@@ -325,6 +325,8 @@ export function signedTimesheetChangeDetails(input: {
   currency?: string | null
   /** The viewer is the sheet's reviewer (heading `TIMESHEET_CHANGE_DETAILS_REVIEWER_HEADING`). */
   viewerIsReviewer?: boolean | null
+  /** Rulebook 1.97.0: passed to `signedTimesheetBookingChanges` (pay inputs loaded). */
+  payLoaded?: boolean | null
 }): SignedTimesheetChangeDetails {
   const jobs = new Map<string, TimesheetChangeJob>()
   for (const job of input.jobs ?? []) if (job && text(job.id)) jobs.set(normalizeDocumentId(job.id), job)
@@ -337,6 +339,7 @@ export function signedTimesheetChangeDetails(input: {
     liveBookings: input.liveBookings,
     tombstonedBookingIds: input.tombstonedBookingIds,
     personIds: input.personIds,
+    payLoaded: input.payLoaded,
   })
 
   // What was signed, by booking id (without case): the person's record and the signed copy's lines.

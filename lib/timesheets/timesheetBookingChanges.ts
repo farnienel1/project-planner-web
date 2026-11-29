@@ -64,6 +64,8 @@ export function signedTimesheetLiveLines(lines: ReadonlyArray<TimesheetPayrollLi
     bookingCreatedAt: line.bookingCreatedAt ?? null,
     bookingUpdatedAt: line.bookingUpdatedAt ?? null,
     scheduleOptionPlace: line.scheduleOptionPlace === true,
+    // Rulebook 1.97.0: what the line pays now (the person's record keeps it per booking; a pay change sends it back).
+    amount: line.amount,
   }))
 }
 
@@ -156,6 +158,8 @@ export function draftBookingChanges(input: {
   /** The period's bookings have arrived from the server (`timesheetSnapshotReady`); nothing reads as changed before. */
   liveLoaded: boolean
   selfSigned: boolean
+  /** Rulebook 1.97.0: the pay inputs have loaded (`timesheetSnapshotReady`), so a pay change can be read. */
+  payLoaded?: boolean
 }): TimesheetChanges {
   // Rulebook 1.54.0: one answer for the bookings (1.47.0) and late extras (`timesheetChangesWithLateExtras`).
   const bookingChange = signedTimesheetBookingChanges({
@@ -168,6 +172,7 @@ export function draftBookingChanges(input: {
     personIds: input.personIds ?? null,
     liveLoaded: input.liveLoaded,
     selfSigned: input.selfSigned,
+    payLoaded: input.payLoaded === true,
   })
   return timesheetChangesWithLateExtras(bookingChange, draftLateExtrasSummary(input.draft)) as TimesheetChanges
 }
@@ -393,6 +398,8 @@ export function draftChangeDetails(input: {
   jobs?: ReadonlyArray<{ id: string; jobNumber?: string | null; siteName?: string | null }> | null
   currency?: string | null
   viewerIsReviewer?: boolean
+  /** Rulebook 1.97.0: as `draftBookingChanges`. */
+  payLoaded?: boolean
 }): SignedTimesheetChangeDetails {
   const fields = timesheetSheetFields(input.draft)
   const signed = signedTimesheetSheetFromDraft(input.draft)
@@ -417,5 +424,6 @@ export function draftChangeDetails(input: {
     entryOptions: { entryFingerprints: draftEntryFingerprints(input.draft), exportedAtStored: draftStoredExported(input.draft) },
     currency: input.currency ?? null,
     viewerIsReviewer: input.viewerIsReviewer === true,
+    payLoaded: input.payLoaded === true,
   })
 }

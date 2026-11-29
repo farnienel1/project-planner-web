@@ -545,6 +545,9 @@ export function TimesheetPeriodPage({
     // operatives row id must never briefly read as removed).
     liveLoaded: bookingsLoaded && !bookingsFailed && operativesLoaded,
     selfSigned: sheetSelfSigned,
+    // Rulebook 1.97.0 (owner 29 Nov, (b)): a rate or working-hours change before the counter-signature sends the sheet
+    // back to the person — read only once the pay inputs have loaded (the line amounts are then the real pay).
+    payLoaded: payInputsProp.ready,
   })
   const changeActions = signedTimesheetActions(bookingChange)
   // Rulebook 1.55.0: this page shows a revision (REV N) — its entries are frozen and it is priced as `decided`.
@@ -699,6 +702,7 @@ export function TimesheetPeriodPage({
     jobs: mergeProjectsAndSmallWorks(projects, smallWorks),
     currency,
     viewerIsReviewer: mode === 'review',
+    payLoaded: payInputsProp.ready,
   })
   const nextStep = timesheetNextStep({
     sheet: makeChangesSheet,

@@ -555,6 +555,8 @@ function parseOperativeSignedBookings(raw: unknown): TimesheetDraft['operativeSi
       personId: typeof row.personId === 'string' ? row.personId : '',
       // Second review #325 item 4: where the booking was when signed (missing on records written before it).
       ...(typeof row.place === 'string' ? { place: row.place } : {}),
+      // Rulebook 1.97.0: what the booking paid when signed (missing on records written before it).
+      ...(typeof row.amountPence === 'number' && Number.isFinite(row.amountPence) ? { amountPence: row.amountPence } : {}),
     }))
     .filter((row) => row.bookingId !== '')
 }

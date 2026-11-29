@@ -21124,3 +21124,90 @@ test('1.96.0: the timesheet document wording, offline toolbox signing, ✕ reboo
   assert.equal(rulebook.variationNumberTaken(rows, 'VO-004'), false)
   assert.deepEqual(rulebook.variationIssuedNumbers(rows), ['VO-001', 'VO-003', 'VO-005', 'VO-003'])
 })
+
+// MARK: - 1.97.0 a pay change before the counter-signature sends the sheet back to the person (owner 29 Nov, (b))
+
+function pay197(over: Record<string, unknown> = {}) {
+  const fp1 = reopen147Fp()
+  const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  // b1 on 18 Nov, b2 on 19 Nov; a new rate effective 19 Nov (£250 → £300) prices only b2's day differently.
+  const history = [
+    { id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') },
+    { id: 'h2', userId: 'op1', dayRate: 300, payBasis: 'day', effectiveAt: Date.parse('2026-11-19T00:00:00Z') },
+  ]
+  const rate = (dayKey: string) => rulebook.payRateOnDay({ user: { id: 'op1', employmentType: 'self_employed' }, history, dayKey, timeZone: 'Europe/London' }).rate
+  const signedLines = [reopen147Live(fp1, 'b1', { amount: 250 }), reopen147Live(fp2, 'b2', { amount: 250 })]
+  const liveLines = [reopen147Live(fp1, 'b1', { amount: rate('2026-11-18') }), reopen147Live(fp2, 'b2', { amount: rate('2026-11-19') })]
+  const docs = [reopen147Doc(), reopen147Doc('b2', { dayKey: '2026-11-19' })]
+  const sheet = {
+    operativeSignedAt: R147_SIGNED,
+    operativeSignedBookingsSignedAt: R147_SIGNED,
+    operativeSignedBookingsAt: R147_SIGNED,
+    operativeSignedBookings: R112.signedTimesheetBookingRecord(signedLines, docs),
+    ...over,
+  }
+  return { sheet, liveLines, docs }
+}
+
+test('1.97.0: a rate change effective mid-run sends the sheet back for only the days from that date', () => {
+  const { sheet, liveLines, docs } = pay197()
+  assert.deepEqual(sheet.operativeSignedBookings.map((row) => row.amountPence), [25000, 25000])
+  const r = reopen147(sheet, liveLines, { liveBookings: docs, payLoaded: true })
+  assert.equal(r.reopened, true)
+  assert.equal(r.waitingFor, 'person')
+  assert.deepEqual(r.payChangedBookingIds, ['b2'])
+  assert.deepEqual(r.changedBookingIds, [])
+  assert.equal(r.message, R112.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE)
+  assert.equal(R112.signedTimesheetActions(r).lineManagerMayCounterSign, false)
+})
+
+test('1.97.0: pay is never compared without pay loaded, once counter-signed, self-signed, or on a pre-1.97.0 record', () => {
+  const { sheet, liveLines, docs } = pay197()
+  const run = (s: Record<string, unknown>, extra: Record<string, unknown> = {}) => reopen147(s, liveLines, { liveBookings: docs, payLoaded: true, ...extra }).reopened
+  assert.equal(run(sheet, { payLoaded: false }), false)
+  assert.equal(run(sheet, { selfSigned: true }), false)
+  assert.equal(run({ ...sheet, managerSignedAt: '2026-11-20T10:00:00Z' }), false)
+  const old = { ...sheet, operativeSignedBookings: sheet.operativeSignedBookings.map(({ amountPence: _a, ...row }) => row) }
+  assert.equal(run(old), false)
+  const key = R112.timesheetReviewerBookingEditKey('bookings', 'b2')
+  const edits = { [key]: { bookingId: 'b2', collection: 'bookings', fingerprint: reopen147Fp({ id: 'b2', dayKey: '2026-11-19' }), place: '', deleted: false, forSignedAtMs: Date.parse(R147_SIGNED) } }
+  assert.equal(run({ ...sheet, reviewerBookingEdits: edits }), false)
+})
+
+test('1.97.0: after Cancel revision, an undone ⚙ leaves no revision due; an undone ✕ (new id) does (owner 24 Nov)', () => {
+  const tz = 'Europe/London'
+  const stored = { date: { seconds: 1763337600, nanoseconds: 0 }, operativeId: 'op1', projectId: 'J1', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '19:00', status: 'Confirmed' }
+  const docOf = (id: string, data: Record<string, unknown>) => R112.timesheetReviewBookingDocument({ collection: 'bookings', id, data, timeZone: tz })!
+  const lineOf = (doc: ReturnType<typeof docOf>, written = R147_BEFORE) =>
+    reopen147Live(R112.timesheetReviewerBookingFingerprint(doc), doc.bookingId, { bookingCreatedAt: written, bookingUpdatedAt: written })
+  const original = docOf('b1', stored)
+  const exported = {
+    operativeSignedAt: R147_SIGNED,
+    operativeSignedBookingsSignedAt: R147_SIGNED,
+    operativeSignedBookingsAt: R147_SIGNED,
+    operativeSignedBookings: R112.signedTimesheetBookingRecord([lineOf(original)], [original]),
+    managerSignedAt: '2026-11-20T10:00:00Z',
+    exportedAt: '2026-11-20T11:00:00Z',
+  }
+  const chain = R112.timesheetVersionsForPeriod([{ documentId: 'timesheet_op1_1', data: exported }])[0]
+  const due = (live: ReturnType<typeof docOf>[], lines: ReturnType<typeof lineOf>[], tombstoned: Array<{ collection: string; bookingId: string }> = []) =>
+    R112.timesheetRevisionDue({ chain, change: R112.signedTimesheetBookingChanges({ sheet: exported, liveLines: lines, liveLoaded: true, liveBookings: live, tombstonedBookingIds: tombstoned }) }).due
+  // ⚙ on the draft, then Cancel revision restores the before-values: the booking is as exported.
+  const edit = R112.timesheetReviewBookingEditWrites({ booking: { ...stored, id: 'b1', collection: 'bookings' } as never, startTime: '07:00', endTime: '16:00', isBreakRemoved: false, timeZone: tz })
+  assert.ok(edit.ok && edit.changed)
+  const draft = { revision: 1, revisionOf: 'timesheet_op1_1', revisionDraft: true }
+  const rec = R112.timesheetReviewerBookingEditRecord({
+    sheet: draft, booking: { collection: 'bookings', bookingId: 'b1' }, editedBy: 'lm',
+    after: R112.timesheetReviewBookingAfterEdit(original as never, edit) as never,
+    before: R112.timesheetReviewerEditBefore({ data: stored, deleted: false }),
+  })!
+  const edited = { ...stored, ...(edit.ok ? edit.set : {}) }
+  const plan = R112.timesheetReviewerUndoPlan({ sheet: { ...draft, reviewerBookingEdits: { [rec.key]: rec.value } }, bookings: [{ collection: 'bookings', bookingId: 'b1', data: edited }], timeZone: tz })
+  const restore = plan.actions[0] as { kind: string; set: Record<string, unknown> }
+  assert.equal(restore.kind, 'restore')
+  const restored = docOf('b1', { ...edited, ...restore.set })
+  assert.equal(due([restored], [lineOf(restored, R147_AFTER)]), false)
+  // ✕ undone: the old id stays tombstoned and the booking comes back under a new id — the exported version is due.
+  const recreated = docOf('b1new', stored)
+  assert.equal(due([recreated], [lineOf(recreated, R147_AFTER)], [{ collection: 'bookings', bookingId: 'b1' }]), true)
+})
