@@ -59,6 +59,15 @@ export const SIGNED_TIMESHEET_CHANGED_COUNTERSIGN_MESSAGE =
 export const SIGNED_TIMESHEET_EXPORTED_CHANGED_MESSAGE =
   'Bookings have changed since this timesheet was exported. The exported timesheet stays as it was — correct anything on the next timesheet.'
 /** Why Export left a sheet out. */
+/**
+ * Rulebook 1.97.0 (owner decision 29 Nov, (b)): the person's popup when only their pay changed after they signed (a rate
+ * or working-hours change landing on days of the pay run) — no booking changed.
+ */
+export const SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE =
+  'Your pay for one or more days changed after you signed (a rate or working-hours change). Please review and sign again.'
+/** Rulebook 1.97.0: the line manager's note while the person signs again after a pay change. */
+export const SIGNED_TIMESHEET_PAY_CHANGED_REVIEWER_MESSAGE =
+  'Pay for one or more days changed after this timesheet was signed (a rate or working-hours change). It is back with the person to review and sign again; you can counter-sign once they have.'
 export const SIGNED_TIMESHEET_EXPORT_SKIPPED_MESSAGE = 'Not exported — bookings changed since it was signed; it is back with the person to sign again.'
 
 /** A record written within this long after the signature belongs to it (the two are written in one save). */
@@ -86,6 +95,11 @@ export type SignedTimesheetBooking = {
    * Working from home / Site survey / custom place). '' when unknown. A change reopens the sheet.
    */
   place?: string
+  /**
+   * Rulebook 1.97.0: what the booking paid when signed — the sum of its live line amounts, in pennies (labour only; leave
+   * and PAYE lines are never on the record). Missing on records written before 1.97.0 (never reopens for pay).
+   */
+  amountPence?: number
 }
 
 /** A live payroll line or a signed snapshot line — only the fields this rule reads. */
@@ -102,6 +116,8 @@ export type SignedTimesheetLine = {
   bookingUpdatedAt?: unknown
   /** 1.54.0: an Office / WFH / Site survey / custom-place manager site booking (never repairs a signed snapshot). */
   scheduleOptionPlace?: unknown
+  /** Rulebook 1.97.0: the line's live amount (money); summed per booking into `amountPence`. */
+  amount?: unknown
 }
 
 /**
@@ -203,6 +219,12 @@ export type SignedTimesheetBookingChanges = {
   snapshotGapBookingIds: string[]
   /** 1.57.0: the only change is that gap (no booking changed, was removed or added since signing). */
   snapshotGapOnly: boolean
+  /**
+   * Rulebook 1.97.0 (owner decision 29 Nov, (b)): bookings on the person's current record whose pay changed since they
+   * signed (a rate or working-hours change; the booking itself unchanged), while the sheet is not yet counter-signed for
+   * that signature. They send the sheet back to the person. Kept apart from `changedBookingIds`.
+   */
+  payChangedBookingIds: string[]
 }
 
 /**
@@ -292,7 +314,7 @@ export function signedTimesheetLineBookingKey(line: SignedTimesheetLine | null |
   return booking ? keyOf(booking.collection, booking.bookingId) : ''
 }
 
-type SideRow = { bookingId: string; fingerprint: string; personId: string; place: string; writtenMs: number | null }
+type SideRow = { bookingId: string; fingerprint: string; personId: string; place: string; writtenMs: number | null; amountPence?: number | null }
 type Side = Map<string, SideRow>
 
 /** Lines grouped by booking, leave and PAYE days left out on every side (a PAYE day is never a timesheet line, §8). */
@@ -331,7 +353,8 @@ function recordSide(raw: unknown): Side | null {
     if (!booking) continue
     const key = keyOf(booking.collection, booking.bookingId)
     if (!side.has(key)) {
-      side.set(key, { bookingId: booking.bookingId, fingerprint: text(r.fingerprint), personId: text(r.personId), place: text(r.place), writtenMs: null })
+      const amountPence = typeof r.amountPence === 'number' && Number.isFinite(r.amountPence) ? Math.round(r.amountPence) : null
+      side.set(key, { bookingId: booking.bookingId, fingerprint: text(r.fingerprint), personId: text(r.personId), place: text(r.place), writtenMs: null, amountPence })
     }
   }
   return side
@@ -713,9 +736,29 @@ export function timesheetReviewerBookingEditRecord(input: {
   }
 }
 
+/** A line's amount in pennies, or null when it carries none (a booking with any such line has no known amount). */
+function linePence(line: SignedTimesheetLine): number | null {
+  return typeof line.amount === 'number' && Number.isFinite(line.amount) ? Math.round(line.amount * 100) : null
+}
+
+/** Live amount per booking key, in pennies; null when a line of that booking carries no amount. */
+function liveAmounts(lines: ReadonlyArray<SignedTimesheetLine | null | undefined>): Map<string, number | null> {
+  const out = new Map<string, number | null>()
+  for (const line of lines) {
+    if (!line || line.isLeave === true || line.isPayeDay === true) continue
+    const key = signedTimesheetLineBookingKey(line)
+    if (!key) continue
+    const pence = linePence(line)
+    const held = out.get(key)
+    out.set(key, held === undefined ? pence : held == null || pence == null ? null : held + pence)
+  }
+  return out
+}
+
 /**
  * Rulebook 1.47.0 §8: what the person signs — one row per booking of the live payroll lines (leave and PAYE days left
- * out), `{ bookingId, collection, fingerprint, personId }`, stored as `operativeSignedBookings` with the operative
+ * out), `{ bookingId, collection, fingerprint, personId, place, amountPence }` (1.97.0: `amountPence`, the sum of the
+ * booking's line amounts in pennies, when every line of it carries one), stored as `operativeSignedBookings` with the operative
  * signature (every app, every signature, a re-signature included) together with `operativeSignedBookingsAt` (the
  * signature's instant). `personId` comes from the booking document (`liveBookings`) when given. Sorted by collection
  * and id so the same bookings always write the same list.
@@ -733,13 +776,25 @@ export function signedTimesheetBookingRecord(
     if (!booking) continue
     const key = keyOf(booking.collection, booking.bookingId)
     const fingerprint = text(line.bookingFingerprint)
+    const pence = linePence(line)
     const held = out.get(key)
     if (held) {
       if (!held.fingerprint && fingerprint) held.fingerprint = fingerprint
+      if (held.amountPence != null) {
+        if (pence == null) delete held.amountPence
+        else held.amountPence += pence
+      }
       continue
     }
     const doc = docs.get(key)
-    out.set(key, { bookingId: booking.bookingId, collection: booking.collection, fingerprint, personId: text(doc?.personId), place: signedTimesheetBookingPlace(doc) })
+    out.set(key, {
+      bookingId: booking.bookingId,
+      collection: booking.collection,
+      fingerprint,
+      personId: text(doc?.personId),
+      place: signedTimesheetBookingPlace(doc),
+      ...(pence != null ? { amountPence: pence } : {}),
+    })
   }
   return Array.from(out.entries())
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -776,6 +831,12 @@ export function signedTimesheetBookingChanges(input: {
    * never read as given to someone else.
    */
   personIds?: ReadonlyArray<string | null | undefined> | null
+  /**
+   * Rulebook 1.97.0: the pay inputs the live line amounts are priced from (pay profile, rate history, working hours) have
+   * loaded, so `liveLines[].amount` is the real pay. Missing / false = pay is never compared (a list that prices with no
+   * rate history must never read a pay change).
+   */
+  payLoaded?: boolean | null
 }): SignedTimesheetBookingChanges {
   const none: SignedTimesheetBookingChanges = {
     changed: false,
@@ -790,6 +851,7 @@ export function signedTimesheetBookingChanges(input: {
     reviewerMessage: null,
     snapshotGapBookingIds: [],
     snapshotGapOnly: false,
+    payChangedBookingIds: [],
   }
   const sheet = input.sheet
   if (!sheet) return none
@@ -893,11 +955,36 @@ export function signedTimesheetBookingChanges(input: {
     }
   }
 
-  const personChanged = operativeSignedMs != null || override ? !isEmptyDiff(personDiff) : false
+  // Rulebook 1.97.0 (owner decision 29 Nov, (b)): between the person's signature and the line manager's counter-signature
+  // for it, a booking on the person's current record that now pays a different amount (a rate or working-hours change on
+  // its day; the booking itself is as signed) sends the sheet back to the person. Pay follows each change's effective day
+  // (`payRateOnDay`, `effectivePayrollTimePolicy`), so only days from that day on can differ. Never once counter-signed
+  // (the signed copy is never re-priced), exported, self-signed, for a booking the reviewer edited from this review, or
+  // for a record written before 1.97.0 (no `amountPence`).
+  const payChanged: string[] = []
+  const managerSignedMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
+  const counterSigned = managerSignedMs != null && operativeSignedMs != null && managerSignedMs >= operativeSignedMs
+  if (input.payLoaded === true && record && !exported && input.selfSigned !== true && !counterSigned) {
+    const amounts = liveAmounts(input.liveLines ?? [])
+    const already = new Set([...(personDiff?.changed ?? []), ...(personDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
+    for (const [key, row] of record) {
+      if (row.amountPence == null || !live.has(key) || reviewerEdits?.has(key)) continue
+      const now = amounts.get(key)
+      if (now == null || Math.abs(now - row.amountPence) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
+      payChanged.push(row.bookingId)
+    }
+  }
+
+  const personChanged = operativeSignedMs != null || override ? !isEmptyDiff(personDiff) || payChanged.length > 0 : false
   const snapshotChanged = !isEmptyDiff(snapshotDiff)
   const gapChanged = gap.length > 0
   if (!personChanged && !snapshotChanged && !gapChanged) return base
-  const gapFields = { snapshotGapBookingIds: gap, snapshotGapOnly: gapChanged && !personChanged && !snapshotChanged }
+  const gapFields = {
+    snapshotGapBookingIds: gap,
+    snapshotGapOnly: gapChanged && !personChanged && !snapshotChanged,
+    payChangedBookingIds: payChanged,
+  }
+  const payOnly = payChanged.length > 0 && isEmptyDiff(personDiff)
   if (!personChanged && !snapshotChanged) {
     // Only the gap: the person signed these bookings; the line manager counter-signs again (or a revision is due).
     const ids = { basis: record ? ('fingerprint' as const) : ('bookingIds' as const), changedBookingIds: [], addedBookingIds: [], removedBookingIds: [] }
@@ -915,7 +1002,7 @@ export function signedTimesheetBookingChanges(input: {
     }
   }
 
-  const used = (personChanged ? personDiff : snapshotDiff) as Diff
+  const used = (payOnly ? { changed: [], added: [], removed: [], basis: 'fingerprint' } : personChanged ? personDiff : snapshotDiff) as Diff
   const ids = {
     ...gapFields,
     basis: used.basis,
@@ -933,8 +1020,13 @@ export function signedTimesheetBookingChanges(input: {
     changed: true,
     reopened: true,
     waitingFor,
-    message: waitingFor === 'person' ? SIGNED_TIMESHEET_CHANGED_MESSAGE : null,
-    reviewerMessage: waitingFor === 'person' ? SIGNED_TIMESHEET_CHANGED_REVIEWER_MESSAGE : SIGNED_TIMESHEET_CHANGED_COUNTERSIGN_MESSAGE,
+    message: waitingFor === 'person' ? (payOnly ? SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : SIGNED_TIMESHEET_CHANGED_MESSAGE) : null,
+    reviewerMessage:
+      waitingFor === 'person'
+        ? payOnly
+          ? SIGNED_TIMESHEET_PAY_CHANGED_REVIEWER_MESSAGE
+          : SIGNED_TIMESHEET_CHANGED_REVIEWER_MESSAGE
+        : SIGNED_TIMESHEET_CHANGED_COUNTERSIGN_MESSAGE,
   }
 }
 

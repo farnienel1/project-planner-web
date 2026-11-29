@@ -509,6 +509,7 @@ const NO_BOOKING_CHANGE: SignedTimesheetBookingChanges = {
   reviewerMessage: null,
   snapshotGapBookingIds: [],
   snapshotGapOnly: false,
+  payChangedBookingIds: [],
 }
 
 /**
