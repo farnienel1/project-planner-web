@@ -125,6 +125,8 @@ export interface Booking {
   source?: 'operative' | 'manager';
   /** Rulebook 1.11.0: the collection the booking's job is stored in (`jobCollection`). */
   jobCollection?: 'projects' | 'smallWorks';
+  /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision). */
+  restoredFrom?: string;
 }
 
 export interface Qualification {

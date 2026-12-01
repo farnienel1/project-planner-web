@@ -250,6 +250,8 @@ export function timesheetReviewBookingDocument(input: {
   const id = documentId(input.id)
   if (!id || !isTimesheetReviewBookingCollection(input.collection)) return null
   const zone = zoneOrLondon(input.timeZone)
+  // 1.98.0 (item 5): a booking re-created by Cancel changes names the booking it puts back.
+  const restoredFrom = typeof input.data?.restoredFrom === 'string' ? input.data.restoredFrom.trim() : ''
   if (input.collection === 'bookings') {
     const parsed = parseBookingDocument(id, input.data, { timeZone: zone })
     if (!parsed.ok) return null
@@ -266,6 +268,7 @@ export function timesheetReviewBookingDocument(input: {
       status: b.status,
       personId: b.operativeId,
       projectId: b.projectId,
+      ...(restoredFrom ? { restoredFrom } : {}),
     }
   }
   const parsed = parseManagerSiteBookingDocument(id, input.data, { timeZone: zone })
@@ -284,6 +287,7 @@ export function timesheetReviewBookingDocument(input: {
     locationType: b.locationType,
     locationId: b.locationId ?? '',
     customLocationName: b.customLocationName ?? '',
+    ...(restoredFrom ? { restoredFrom } : {}),
   }
 }
 

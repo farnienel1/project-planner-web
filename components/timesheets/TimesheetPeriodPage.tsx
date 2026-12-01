@@ -110,7 +110,7 @@ import {
   timesheetNextStep,
   timesheetRevisionCancelConfirmMessage,
   timesheetRevisionDraftState,
-  TIMESHEET_REVISION_DRAFT_CANCELLED_MESSAGE,
+  timesheetRevisionCancelOutcome,
   TIMESHEET_REVIEWER_CANCEL_CHANGES_DONE_MESSAGE,
   TIMESHEET_REVIEWER_CANCEL_CHANGES_LABEL,
   timesheetReviewerCancelChangesConfirmMessage,
@@ -217,6 +217,7 @@ import {
   timesheetOwnerCanAddLateExtras,
   timesheetEntryEffectiveAmount,
   timesheetLateExtraLabel,
+  timesheetLateExtraSignedAmount,
   timesheetLateExtraReviewable,
   TIMESHEET_LATE_EXTRA_ADD_CONFIRM_MESSAGE,
   TIMESHEET_LATE_EXTRA_WAITING_LABEL,
@@ -1555,6 +1556,8 @@ export function TimesheetPeriodPage({
             timesheetSheetChangedByReviewer(signedTimesheetSheetFromDraft(draft)) ||
             // 1.76.0 (owner answer 23 Nov, b): signed price work or expenses changed in Make changes count too.
             bookingChange.signedEntriesChanged === true,
+          // Rulebook 1.98.0 (owner 1 Dec, item 1): signed off again after a pay change — "changed and signed off".
+          payChanged: bookingChange.waitingFor === 'lineManager' && (bookingChange.payChangedBookingIds?.length ?? 0) > 0,
         }))
       }
       setManagerSignOpen(false)
@@ -1659,10 +1662,16 @@ export function TimesheetPeriodPage({
     setBusy(true)
     setError(null)
     try {
-      // Owner 24 Nov: the same restore as Cancel changes first; a booking that could not be put back stays as it is.
+      // Owner 24 Nov: the same restore as Cancel changes first. Rulebook 1.98.0 (owner 1 Dec, item 6): when any change
+      // could not be undone the draft is KEPT and the refusals are shown (`timesheetRevisionCancelOutcome`), as on iOS.
       const undo = await cancelTimesheetReviewerChanges(firestoreDb, { organizationId: organization.id, userId: viewer.id, documentId, timeZone })
-      const cancelled = await cancelTimesheetRevisionDraft({ organizationId: organization.id, documentId })
-      setReviewNotice(cancelled ? undoResultText(undo, TIMESHEET_REVISION_DRAFT_CANCELLED_MESSAGE) : null)
+      const outcome = timesheetRevisionCancelOutcome({ refusedCount: undo.refused.length })
+      if (!outcome.deleteDraft) {
+        setReviewNotice(undoResultText(undo, outcome.message))
+      } else {
+        const cancelled = await cancelTimesheetRevisionDraft({ organizationId: organization.id, documentId })
+        setReviewNotice(cancelled ? undoResultText(undo, outcome.message) : null)
+      }
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'The revision could not be cancelled.')
@@ -2260,7 +2269,11 @@ export function TimesheetPeriodPage({
                 amount:
                   item.managerDecision === 'approved' || item.managerDecision === 'edited'
                     ? timesheetEntryEffectiveAmount(item.managerDecision, item.managerRevisedAmount, item.amount)
-                    : 0,
+                    : // Rulebook 1.98.0 (owner 1 Dec, item 7): edited after its approval — the amount last approved
+                      // (still on the signed copy) is shown, beside "Changed, waiting for approval".
+                      item.lateReason === 'stale-review'
+                      ? (draftLateExtraSignedAmount(draft, item.id) ?? 0)
+                      : 0,
                 original: item.amount,
                 decision: item.managerDecision,
                 removed: item.managerDecision === 'declined',
@@ -3056,6 +3069,13 @@ function TickCross({
       ) : null}
     </span>
   )
+}
+
+/** Rulebook 1.98.0 (item 7): the amount a late extra was last approved at, from the signed copy. */
+function draftLateExtraSignedAmount(draft: TimesheetDraft, id: string): number | null {
+  const override = draft.weeklyReportOverride
+  if (!override) return null
+  return timesheetLateExtraSignedAmount({ weeklyReportOverride: { priceWork: override.priceWork ?? [], expenses: override.expenses ?? [] } }, id)
 }
 
 function ExtraList({

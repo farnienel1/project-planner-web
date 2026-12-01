@@ -35,6 +35,9 @@ import {
 import { resolveTimesheetExportedAtMs, timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
 import { bookingOccupiesDay } from './warningRows'
 import { isSiteLocationType } from './homeOverview'
+import { payRateOnDay } from './payRate'
+import { personIdSet } from './personIds'
+import { dayKeyInZone } from '../orgTime/zoneTime'
 
 export const TIMESHEET_BOOKINGS_CHANGED_NOTICE_TYPE = 'timesheet_bookings_changed'
 export const TIMESHEET_BOOKINGS_CHANGED_NOTICE_TITLE = 'Your signed timesheet has changed'
@@ -293,4 +296,115 @@ export function timesheetRevisionDueNoticeId(sheetDocId: string, sheet: Timeshee
   const exportedMs = realMs(sheet?.exportedAt) ?? realMs(sheet?.exportedAtMs)
   if (!id || exportedMs == null) return null
   return derivedDocumentId(`timesheetRevisionDue|${id}|${exportedMs}`)
+}
+
+// MARK: - 1.98.0 a rate change on a signed, not-exported timesheet (owner decision 1 Dec, item 2)
+
+/** The person's row (`timesheet_bookings_changed`) when their pay changed after they signed and they must sign again. */
+export const TIMESHEET_PAY_CHANGED_NOTICE_TITLE = 'Your timesheet pay has changed'
+/** The line manager's row (`timesheet_pending_manager_signoff`) when pay changed after they signed it off. */
+export const TIMESHEET_PAY_CHANGED_REVIEWER_NOTICE_TITLE = 'Timesheet needs signing off again'
+
+/** "Sam Jones's pay changed after you signed off their timesheet. Open it to sign it off again." */
+export function timesheetPayChangedReviewerNoticeText(personName?: string | null): string {
+  const name = text(personName)
+  return `${name ? `${name}'s` : 'Their'} pay changed after you signed off their timesheet. Open it to sign it off again.`
+}
+
+export type TimesheetPayRateChangeNoticeDecision = {
+  notify: boolean
+  /** Who the sheet now waits for: the person (signed, not counter-signed) or the line manager (signed off). */
+  waitingFor: 'person' | 'lineManager' | null
+  reason:
+    | 'changed'
+    | 'no-sheet'
+    | 'not-signed'
+    | 'exported'
+    | 'self-signed'
+    | 'no-amounts'
+    | 'no-row'
+    | 'not-latest'
+    | 'outside-period'
+    | 'pay-unchanged'
+  /** The signed days whose rate (or basis) the new row changes. */
+  dayKeys: string[]
+}
+
+type PayHistoryRow = NonNullable<Parameters<typeof payRateOnDay>[0]['history']>[number] & { id?: unknown }
+
+/**
+ * Rulebook 1.98.0 §8 / §13 (owner decision 1 Dec, item 2): whether a new pay-rate history row (`operativeDayRateHistory`,
+ * the row every pay change writes, `payRateChangeWrites`) changes the pay of a person's signed, not-exported timesheet,
+ * and who it now waits for — so the server can tell them (rate saves are not booking writes, so the 1.54.0 booking
+ * notice never fires). The decision only compares rates with the rulebook's own `payRateOnDay`, on the days the person
+ * signed (the current `operativeSignedBookings` record's booking days), with and without the new row:
+ * - only a 1.97.0+ signature (the record carries `amountPence`) — older data never notifies;
+ * - only the person's latest-effective row (a seed row written with a change, or a back-dated row behind a later one,
+ *   never notifies: it could otherwise read a fall-back to the live profile as a change);
+ * - never exported (a correction is a revision) or self-signed;
+ * - `waitingFor`: `lineManager` once counter-signed (decision 1: they sign it off again), else `person` (1.97.0).
+ * A working-hours change is not decided here (follow-up); the period page still shows it (`payLoaded`).
+ */
+export function timesheetPayRateChangeNotice(input: {
+  sheet: TimesheetBookingNoticeSheet | null | undefined
+  periodStartDayKey: string
+  periodEndDayKey: string
+  person: Parameters<typeof payRateOnDay>[0]['user'] & { id: string }
+  roster?: Parameters<typeof payRateOnDay>[0]['roster']
+  history: ReadonlyArray<PayHistoryRow>
+  newRowId: string
+  timeZone: string
+  selfSigned?: boolean | null
+}): TimesheetPayRateChangeNoticeDecision {
+  const no = (reason: TimesheetPayRateChangeNoticeDecision['reason']): TimesheetPayRateChangeNoticeDecision => ({ notify: false, waitingFor: null, reason, dayKeys: [] })
+  const sheet = input.sheet
+  if (!sheet) return no('no-sheet')
+  const data = sheet as Record<string, unknown>
+  if (resolveTimesheetExportedAtMs(data) != null) return no('exported')
+  const signedMs = realMs(sheet.operativeSignedAt) ?? realMs(sheet.operativeSignedAtMs)
+  if (signedMs == null) return no('not-signed')
+  if (input.selfSigned === true) return no('self-signed')
+  const recordSignedMs = realMs(data.operativeSignedBookingsSignedAt)
+  const record = Array.isArray(data.operativeSignedBookings) ? (data.operativeSignedBookings as Array<Record<string, unknown>>) : []
+  if (recordSignedMs == null || Math.abs(recordSignedMs - signedMs) > 1000) return no('no-amounts')
+  const signedDays = new Set<string>()
+  for (const row of record) {
+    if (!row || typeof row.amountPence !== 'number') continue
+    const day = text(row.fingerprint).split('|')[0]
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) signedDays.add(day)
+  }
+  if (signedDays.size === 0) return no('no-amounts')
+  const newId = text(input.newRowId)
+  const history = input.history ?? []
+  const newRow = history.find((row) => row && text(row.id) === newId)
+  if (!newRow) return no('no-row')
+  const effectiveMs = timesheetTimestampMs(newRow.effectiveAt)
+  if (effectiveMs == null) return no('no-row')
+  const personIds = new Set(personIdSet(input.person as never, (input.roster ?? []) as never).map((id) => normalizeDocumentId(id)))
+  const own = history.filter((row) => row && (personIds.has(normalizeDocumentId(text(row.userId))) || (text(row.operativeId) && personIds.has(normalizeDocumentId(text(row.operativeId))))))
+  if (own.some((row) => text(row.id) !== newId && (timesheetTimestampMs(row.effectiveAt) ?? -Infinity) > effectiveMs)) return no('not-latest')
+  const effectiveDay = dayKeyInZone(new Date(effectiveMs), input.timeZone)
+  if (effectiveDay > input.periodEndDayKey) return no('outside-period')
+  const without = history.filter((row) => row && text(row.id) !== newId)
+  const changedDays: string[] = []
+  for (const day of [...signedDays].sort()) {
+    if (day < effectiveDay || day < input.periodStartDayKey || day > input.periodEndDayKey) continue
+    const common = { user: input.person, person: input.person, roster: input.roster ?? [], dayKey: day, timeZone: input.timeZone }
+    const after = payRateOnDay({ ...common, history })
+    const before = payRateOnDay({ ...common, history: without })
+    if (after.isPaye || before.isPaye) continue
+    if (after.rate !== before.rate || after.payBasis !== before.payBasis || after.hasRate !== before.hasRate) changedDays.push(day)
+  }
+  if (changedDays.length === 0) return no('pay-unchanged')
+  const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
+  return { notify: true, waitingFor: managerMs != null && managerMs >= signedMs ? 'lineManager' : 'person', reason: 'changed', dayKeys: changedDays }
+}
+
+/** One row per sheet, per signature pair, per recipient (`derivedDocumentId`); null without a signature instant. */
+export function timesheetPayChangedNoticeId(sheetDocId: string, sheet: TimesheetBookingNoticeSheet | null | undefined, recipientId: string): string | null {
+  const id = text(sheetDocId)
+  const signedMs = realMs(sheet?.operativeSignedAt) ?? realMs(sheet?.operativeSignedAtMs)
+  const managerMs = realMs(sheet?.managerSignedAt) ?? realMs(sheet?.approvedAt) ?? 0
+  if (!id || signedMs == null || !text(recipientId)) return null
+  return derivedDocumentId(`timesheetPayChanged|${id}|${signedMs}|${managerMs}|${text(recipientId)}`)
 }

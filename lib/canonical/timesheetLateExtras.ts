@@ -52,6 +52,12 @@ export const TIMESHEET_LATE_EXTRA_WAITING_LABEL = 'Added after sign-off — wait
 export const TIMESHEET_LATE_EXTRA_APPROVED_LABEL = 'Added after sign-off — approved'
 export const TIMESHEET_LATE_EXTRA_DECLINED_LABEL = 'Added after sign-off — declined'
 /**
+ * Rulebook 1.98.0 (owner decision 1 Dec, item 7): an approved late extra the person edited afterwards — shown beside the
+ * amount last approved (still on the signed copy, `timesheetLateExtraSignedAmount`) until the line manager decides the
+ * new version, so the page total and the signed copy agree.
+ */
+export const TIMESHEET_LATE_EXTRA_CHANGED_WAITING_LABEL = 'Changed, waiting for approval'
+/**
  * Third review of #337: a late extra whose id is a signed entry's id (ids without case) or another late extra's is never
  * paid and never reviewed; both sides see this instead of a decision.
  */
@@ -316,6 +322,23 @@ export function timesheetLateExtrasSnapshotRows(
 }
 
 /**
+ * Rulebook 1.98.0 (item 7): the amount a late extra was last approved at — its row on the signed copy
+ * (`weeklyReportOverride.priceWork` / `.expenses`, marked `lateExtra`), else null. Shown beside
+ * `TIMESHEET_LATE_EXTRA_CHANGED_WAITING_LABEL` while an edited approved late extra waits for the line manager.
+ */
+export function timesheetLateExtraSignedAmount(sheet: Record<string, unknown> | null | undefined, id: unknown): number | null {
+  const override = sheet && typeof sheet === 'object' ? sheet.weeklyReportOverride : null
+  const key = normalizeDocumentId(typeof id === 'string' ? id : '')
+  if (!override || typeof override !== 'object' || !key) return null
+  for (const field of ['priceWork', 'expenses']) {
+    for (const row of rowsOf((override as Record<string, unknown>)[field])) {
+      if (row.lateExtra === true && normalizeDocumentId(row.id) === key) return roundPennies(finite(row.amount) ?? 0)
+    }
+  }
+  return null
+}
+
+/**
  * Third review of #337: a signed snapshot's money rows as a report may count them while late extras wait for the line
  * manager. A row marked `lateExtra` counts only while that late extra is still approved at the same pennies (an edited,
  * deleted or declined late extra leaves the snapshot only at the reviewer's next save); every other row is kept. An
@@ -331,11 +354,16 @@ export function timesheetSnapshotMoneyRowsCurrent<R extends { id?: unknown; amou
   const exported = typeof options.exportedAtStored === 'boolean' ? options.exportedAtStored : timesheetExportedFieldSet(data.exportedAt)
   if (exported || !rows.some((row) => row?.lateExtra === true)) return [...rows]
   const approved = new Map<string, number>()
+  // 1.98.0 (item 7): edited after its approval and waiting for the line manager again — the signed row (the amount last
+  // approved) still counts, so the page total and the signed copy agree until the new version is decided.
+  const changedWaiting = new Set<string>()
   for (const late of timesheetLateExtraRows(data, options)) {
     if (late.decision.state === 'approved' && late.decision.paid > 0) approved.set(normalizeDocumentId(late.id), late.decision.paid)
+    if (late.decision.state === 'pending' && late.decision.reason === 'stale-review') changedWaiting.add(normalizeDocumentId(late.id))
   }
   return rows.filter((row) => {
     if (row?.lateExtra !== true) return true
+    if (changedWaiting.has(normalizeDocumentId(row.id))) return true
     const paid = approved.get(normalizeDocumentId(row.id))
     return paid != null && Math.abs(roundPennies(finite(row.amount) ?? 0) - paid) < AMOUNT_EPSILON
   })
@@ -560,6 +588,7 @@ export function timesheetLateExtraLabel(
 ): string | null {
   if (decision.state === 'approved') return TIMESHEET_LATE_EXTRA_APPROVED_LABEL
   if (decision.state === 'declined') return TIMESHEET_LATE_EXTRA_DECLINED_LABEL
+  if (decision.state === 'pending' && decision.reason === 'stale-review') return TIMESHEET_LATE_EXTRA_CHANGED_WAITING_LABEL
   if (decision.state === 'pending') return TIMESHEET_LATE_EXTRA_WAITING_LABEL
   if (decision.state === 'ignored' && (decision.reason === 'id-unusable' || decision.reason === 'no-title')) return TIMESHEET_LATE_EXTRA_ID_UNUSABLE_LABEL
   if (decision.state === 'ignored' && (decision.reason == null || decision.reason === 'id-taken')) return TIMESHEET_LATE_EXTRA_ID_TAKEN_LABEL

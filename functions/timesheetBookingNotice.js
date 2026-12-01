@@ -57,6 +57,8 @@ function bookingDocument(canonical, collection, bookingId, data, timeZone) {
     isBreakRemoved: data.isBreakRemoved === true,
     otMultiplierOverride: typeof data.otMultiplierOverride === 'number' ? data.otMultiplierOverride : null,
     status: data.status,
+    // Rulebook 1.98.0: a booking re-created by Cancel changes names the booking it puts back.
+    ...(typeof data.restoredFrom === 'string' && data.restoredFrom.trim() ? { restoredFrom: data.restoredFrom.trim() } : {}),
   }
   if (collection === 'bookings') return { ...base, personId: trimmed(data.operativeId), projectId: trimmed(data.projectId) }
   return {

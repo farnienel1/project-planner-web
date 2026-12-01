@@ -38,6 +38,22 @@ export const TIMESHEET_REVISION_DRAFT_REFUSED_MESSAGE =
   'This revision is still being prepared by your line manager. You can sign it once they send it to you.'
 export const TIMESHEET_REVISION_DRAFT_SENT_MESSAGE = 'Sent. They have been told the revision is ready to sign.'
 export const TIMESHEET_REVISION_DRAFT_CANCELLED_MESSAGE = 'Revision cancelled.'
+/**
+ * Rulebook 1.98.0 (owner decision 1 Dec, item 6): Cancel revision could not undo every change (a booking changed again
+ * since, no stored before-values, or the reviewer may not re-book it), so the draft is KEPT and the refusals are shown.
+ */
+export const TIMESHEET_REVISION_CANCEL_KEPT_MESSAGE =
+  'Not every change could be undone, so the revision was kept. Sort out the bookings below, then cancel it again or send it.'
+
+/**
+ * Rulebook 1.98.0 (owner decision 1 Dec, item 6): what Cancel revision does after undoing the draft's changes
+ * (`timesheetReviewerUndoPlan`): delete the draft only when nothing was refused; otherwise keep it and say why.
+ */
+export function timesheetRevisionCancelOutcome(input: { refusedCount: number }): { deleteDraft: boolean; message: string } {
+  return input.refusedCount > 0
+    ? { deleteDraft: false, message: TIMESHEET_REVISION_CANCEL_KEPT_MESSAGE }
+    : { deleteDraft: true, message: TIMESHEET_REVISION_DRAFT_CANCELLED_MESSAGE }
+}
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -78,12 +94,9 @@ export function timesheetRevisionCancelConfirmMessage(revisionLabel?: string | n
   // id, so the exported timesheet then shows an update is due.
   const undone =
     changeCount > 0
-      ? ' The booking changes you made are undone first; a booking changed again by someone else since stays as it is.'
+      ? ' The booking changes you made are undone first. If any change cannot be undone (a booking changed again since), the revision is kept and you are told why.'
       : ''
-  const recreated =
-    removedCount > 0
-      ? ' A removed booking is put back as a new booking, so the exported timesheet will show an update is due and the person can review and sign it.'
-      : ''
+  const recreated = removedCount > 0 ? ' A removed booking is put back as a new booking.' : ''
   return `Cancel ${rev}? The revision is deleted and nothing is sent.${undone}${recreated}`
 }
 

@@ -393,9 +393,11 @@ test('1.54.0 fourth review of #337 (5): a stale late extra leaves the figures at
   }
   const waiting = { reopened: true, bookingsChanged: false }
   assert.equal(draftForFigures(signed, waiting).weeklyReportOverride?.expenses.length, 1)
-  // The person edits it to £900: the review is stale, so the old £25 row is no longer shown.
+  // 1.98.0 (owner 1 Dec, item 7): the person edits it to £900 — the review is stale, and the £25 last approved is still
+  // shown ("Changed, waiting for approval") until the line manager decides; deleted, it leaves.
   const edited = { ...signed, lateExtras: [{ ...late, amount: 900 }] }
-  assert.equal(draftForFigures(edited, waiting).weeklyReportOverride?.expenses.length, 0)
+  assert.equal(draftForFigures(edited, waiting).weeklyReportOverride?.expenses.length, 1)
+  assert.equal(draftForFigures({ ...signed, lateExtras: [] }, waiting).weeklyReportOverride?.expenses.length, 0)
   assert.equal(draftForFigures({ ...edited, exportedAt: day, exportedAtStored: true }, null).weeklyReportOverride?.expenses.length, 1)
 })
 

@@ -263,7 +263,9 @@ export function timesheetReviewerUndoPlan(input: {
         refuse('incomplete', TIMESHEET_REVIEWER_UNDO_INCOMPLETE_MESSAGE)
         continue
       }
-      actions.push({ kind: 'recreate', key: entry.key, collection, oldBookingId: bookingId, data: { ...before } })
+      // 1.98.0 (item 5): the stand-in names the booking it puts back (`restoredFrom`), so an exported version still
+      // reads it as that booking once a draft revision (and its records) is deleted.
+      actions.push({ kind: 'recreate', key: entry.key, collection, oldBookingId: bookingId, data: { ...before, restoredFrom: bookingId } })
       continue
     }
     if (!now?.data || now.tombstoned) {

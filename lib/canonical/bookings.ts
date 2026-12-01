@@ -79,6 +79,8 @@ export type CanonicalBooking = {
   updatedAtMs?: number
   /** The collection the booking's job is stored in (1.11.0, `jobCollection`); absent on older bookings. */
   jobCollection?: BookingJobCollection
+  /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision); absent otherwise. */
+  restoredFrom?: string
   /** False for an id iOS cannot hold in a Swift UUID (for example a Firebase user id). */
   operativeIdIsUuid: boolean
   projectIdIsUuid: boolean
@@ -315,6 +317,8 @@ export function parseBookingDocument(
   if (updatedAtMs != null) booking.updatedAtMs = updatedAtMs
   const jobCollection = normalizeBookingJobCollection(row.jobCollection)
   if (jobCollection) booking.jobCollection = jobCollection
+  const restoredFrom = text(row.restoredFrom)
+  if (restoredFrom) booking.restoredFrom = restoredFrom
   return { ok: true, booking, repairs }
 }
 
@@ -632,6 +636,8 @@ export type CanonicalManagerSiteBooking = {
   jobCollection?: BookingJobCollection
   createdAtMs?: number
   updatedAtMs?: number
+  /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision); absent otherwise. */
+  restoredFrom?: string
 }
 
 export type ManagerSiteBookingParseResult =
@@ -696,5 +702,7 @@ export function parseManagerSiteBookingDocument(
   if (updatedAtMs != null) booking.updatedAtMs = updatedAtMs
   const kind = bookingJobCollectionFields({ collection: 'managerSiteBookings', jobCollection: row.jobCollection, locationType })
   if (kind.jobCollection) booking.jobCollection = kind.jobCollection
+  const restoredFrom = text(row.restoredFrom)
+  if (restoredFrom) booking.restoredFrom = restoredFrom
   return { ok: true, booking, repairs }
 }

@@ -44,7 +44,7 @@ test('weekly report spreadsheet includes iOS section titles and named sub contra
         role: 'Engineer',
         lines: [{ kind: 'weekdayStandard', payBasis: 'day', dates: '14–20 Sep', startDayKey: '2026-09-14', endDayKey: '2026-09-20', line: 'Weekday standard', hours: 17, days: 2, rate: 200, rateText: '£200.00/day', pay: 400, source: 'live', divisor: 8.5, multiplier: null }],
         personTotal: 400,
-        check: { state: 'signed', label: 'Timesheet: Signed · Invoice £400.00 ✓', tone: 'good', invoiceTotal: 400, reportTotal: 400, matches: true, changedSinceSigned: false, partialRun: false },
+        check: { state: 'signed', label: 'Timesheet: Signed · Timesheet £400.00 ✓', tone: 'good', invoiceTotal: 400, reportTotal: 400, matches: true, changedSinceSigned: false, partialRun: false },
       },
       {
         personId: 'b',
@@ -52,7 +52,7 @@ test('weekly report spreadsheet includes iOS section titles and named sub contra
         role: 'Engineer',
         lines: [{ kind: 'weekdayStandard', payBasis: 'day', dates: '14–20 Sep', startDayKey: '2026-09-14', endDayKey: '2026-09-20', line: 'Weekday standard', hours: 8.5, days: 1, rate: 180, rateText: '£180.00/day', pay: 180, source: 'live', divisor: 8.5, multiplier: null }],
         personTotal: 180,
-        check: { state: 'signed', label: 'Timesheet: Signed · Invoice £150.00 · report £180.00', tone: 'warn', invoiceTotal: 150, reportTotal: 180, matches: false, changedSinceSigned: false, partialRun: false },
+        check: { state: 'signed', label: 'Timesheet: Signed · Timesheet £150.00 · report £180.00', tone: 'warn', invoiceTotal: 150, reportTotal: 180, matches: false, changedSinceSigned: false, partialRun: false },
       },
     ],
     grandTotal: 580,
@@ -70,10 +70,10 @@ test('weekly report spreadsheet includes iOS section titles and named sub contra
   assert.match(xml, /Pay Summary/)
   // Q1 columns and the Q2 check line.
   assert.match(xml, /<Data ss:Type="String">Dates<\/Data>/)
-  assert.match(xml, /Timesheet: Signed · Invoice £400\.00 ✓/)
-  assert.match(xml, /Invoice £150\.00 · report £180\.00/)
+  assert.match(xml, /Timesheet: Signed · Timesheet £400\.00 ✓/)
+  assert.match(xml, /Timesheet £150\.00 · report £180\.00/)
   const html = buildWeeklyReportHtml(data)
-  assert.match(html, /<tr class="warn">.*Invoice £150\.00 · report £180\.00/)
+  assert.match(html, /<tr class="warn">.*Timesheet £150\.00 · report £180\.00/)
   // Rulebook 1.29.0 §7: the PAYE overtime section (hours only).
   assert.match(xml, /PAYE overtime/)
   assert.match(xml, /Sam Paye/)

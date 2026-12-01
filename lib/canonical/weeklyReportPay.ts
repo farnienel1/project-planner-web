@@ -206,7 +206,7 @@ export type WeeklyReportCheckLine = {
   state: WeeklyReportTimesheetState
   /** "Timesheet: Signed" (with "· 1 of 2 signed" when several runs). */
   stateLabel: string
-  /** "Timesheet: Signed · Invoice £3,141.77 ✓". */
+  /** "Timesheet: Signed · Timesheet £3,141.77 ✓" (1.98.0: "Timesheet", was "Invoice"). */
   label: string
   tone: 'good' | 'warn' | 'neutral'
   /** Invoice rows dated in the range (null when pay is hidden or there is no sheet to invoice). */
@@ -889,13 +889,15 @@ function checkLine(
   if (states.length === 0) states.push('notStarted')
   const least = states.reduce((a, b) => (STATE_ORDER[b] < STATE_ORDER[a] ? b : a))
   const signedCount = states.filter((state) => state === 'signed' || state === 'exported').length
-  const stateLabelBase = revisionStateLabel
-    ? `Timesheet: ${revisionStateLabel}${states.length > 1 ? ` · ${signedCount} of ${states.length} signed` : ''}`
-    : `Timesheet: ${WEEKLY_REPORT_TIMESHEET_STATE_LABELS[least]}${states.length > 1 ? ` · ${signedCount} of ${states.length} signed` : ''}${revision > 0 ? ` · REV ${revision}` : ''}`
   // 1.77.0 (point 6, owner chose (a)): shown with the state, so a viewer who may not see pay is told too. The person
   // signing again comes first (the least advanced).
   const waitingLabel = awaitingResign ? TIMESHEET_REPORT_AWAITING_RESIGN_LABEL : awaitingApproval ? TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL : ''
-  const stateLabel = waitingLabel ? `${stateLabelBase} · ${waitingLabel}` : stateLabelBase
+  const counts = states.length > 1 ? ` · ${signedCount} of ${states.length} signed` : ''
+  // 1.98.0 (owner decision 1 Dec, item 3): when a waiting label applies it replaces the bucket word ("Not started ·
+  // Awaiting re-sign" read as a contradiction); a revision's own label stays.
+  const stateLabel = revisionStateLabel
+    ? `Timesheet: ${revisionStateLabel}${counts}${waitingLabel ? ` · ${waitingLabel}` : ''}`
+    : `Timesheet: ${waitingLabel || WEEKLY_REPORT_TIMESHEET_STATE_LABELS[least]}${counts}${revision > 0 ? ` · REV ${revision}` : ''}`
   const awaiting = [
     awaitingPriceWork > 0.0001 ? `+ ${money(roundPennies(awaitingPriceWork))} price work awaiting sign-off` : '',
     awaitingExpenses > 0.0001 ? `+ ${money(roundPennies(awaitingExpenses))} expenses awaiting sign-off` : '',
@@ -918,7 +920,8 @@ function checkLine(
   }
   const invoiceTotal = roundPennies(invoice)
   const reportTotal = roundPennies(report)
-  const invoiceWord = partialRun ? 'Invoice rows in this period' : 'Invoice'
+  // 1.98.0 (owner decision 1 Dec, item 4; the 1.96.0 CIS rename): the person's document is their timesheet.
+  const invoiceWord = partialRun ? 'Timesheet rows in this period' : 'Timesheet'
   const matches = Math.abs(invoiceTotal - reportTotal) < 0.005 && !changedSinceSigned
   let label = matches
     ? `${stateLabel} · ${invoiceWord} ${money(invoiceTotal)} ✓`

@@ -24,6 +24,8 @@ export interface ManagerSiteBooking {
   jobCollection?: 'projects' | 'smallWorks'
   /** Rulebook 1.29.0: the booking's own overtime rate (1–3; missing = the organisation's). */
   otMultiplierOverride?: number | null
+  /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision). */
+  restoredFrom?: string
   createdAt: Date
   updatedAt: Date
   organizationId?: string
