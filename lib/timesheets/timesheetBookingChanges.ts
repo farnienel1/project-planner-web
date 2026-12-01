@@ -8,6 +8,7 @@ import {
   signedTimesheetBookingChanges,
   signedTimesheetBookingRecord,
   signedTimesheetChangeDetails,
+  signedTimesheetChangesWithPayMarker,
   type SignedTimesheetChangeDetails,
   timesheetChangesWithLateExtras,
   timesheetLateExtrasSummary,
@@ -47,6 +48,8 @@ export function signedTimesheetSheetFromDraft(draft: TimesheetDraft): SignedTime
     revisionDraft: draft.revisionDraft === true,
     // Rulebook 1.98.0: a booking with a line review is never compared for pay after sign-off.
     payrollLineReviews: draft.payrollLineReviews ?? null,
+    // Rulebook 1.99.0: the server's pay-change marker (lists price nothing; the marker is their pay-change signal).
+    payChangeMarker: draft.payChangeMarker ?? null,
     weeklyReportOverride: draft.weeklyReportOverride
       ? {
           approvedAt: draft.weeklyReportOverride.approvedAt,
@@ -324,7 +327,12 @@ export function periodBookingChanges(
   if (!draft || (!draft.operativeSignedAt && !draft.weeklyReportOverride && !draft.managerSignedAt)) return null
   const { users, liveLoaded, coversPeriod, ...collector } = catalogue
   // 1.54.0: late extras need no bookings — waiting ones still put the sheet with the line manager.
-  if (!liveLoaded || (coversPeriod && !coversPeriod(period))) return timesheetChangesWithLateExtras(null, draftLateExtrasSummary(draft))
+  if (!liveLoaded || (coversPeriod && !coversPeriod(period))) {
+    // 1.99.0: a current server pay-change marker reopens the sheet with no bookings loaded.
+    return signedTimesheetChangesWithPayMarker(timesheetChangesWithLateExtras(null, draftLateExtrasSummary(draft)), signedTimesheetSheetFromDraft(draft) as Record<string, unknown>, {
+      selfSigned: userTimesheetSelfSigned(user, [...users]),
+    }) as TimesheetChanges | null
+  }
   // Memoised per loaded bookings, manager site bookings and draft (each a new object when it changes).
   // Second review nit: every input that decides the lines (schedule options, rate history, working hours, operatives,
   // roster, projects) is part of the key by object identity.

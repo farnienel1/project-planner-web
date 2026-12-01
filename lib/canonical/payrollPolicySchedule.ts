@@ -721,3 +721,43 @@ export const WORKING_WEEK = {
 export function isStandardWorkingWeekday(isoWeekday: number): boolean {
   return Number.isInteger(isoWeekday) && isoWeekday >= 1 && isoWeekday <= 5
 }
+
+/**
+ * Rulebook 1.99.0 §4.3 / §8 (owner decision 1 Dec, B): the first organisation-zone day on which the working hours in
+ * effect differ between two versions of the organisation document (or two parsed states) — a working-hours save
+ * (Apply from today, Schedule, Cancel, a history change) — or null when no day's policy changed (a revision bump alone,
+ * an unrelated organisation edit). The policy is constant between the start dates of the two histories, the prior /
+ * current boundary and the scheduled change, so only those days are compared.
+ */
+export function payrollTimePolicyChangedFrom(before: unknown, after: unknown, timeZone?: string | null): string | null {
+  const a = isState(before) ? before : parsePayrollTimePolicyState(before, timeZone)
+  const b = isState(after) ? after : parsePayrollTimePolicyState(after, timeZone)
+  const days = new Set<string>([PAYROLL_POLICY_HISTORY_START])
+  for (const state of [a, b]) {
+    for (const entry of payrollTimePolicyHistoryEntries(state)) days.add(entry.effectiveFrom)
+    if (state.effectiveFrom) days.add(state.effectiveFrom)
+    if (state.scheduled) days.add(state.scheduled.effectiveFrom)
+  }
+  for (const day of [...days].filter(Boolean).sort()) {
+    if (payrollPolicyPayKey(payrollTimePolicyForDayFromState(a, day)) !== payrollPolicyPayKey(payrollTimePolicyForDayFromState(b, day))) return day
+  }
+  return null
+}
+
+/**
+ * The parts of a policy pay reads (review of #483): the stored `standardPaidHours` / `paidHoursDerived` are never read
+ * for pay (1.44.0, the paid day is derived), and a weekend day on "Same as Monday–Friday" never reads its stored
+ * "counts as" (1.49.0) — so a save that only re-stamps them (Apply from today with nothing changed) is not a change.
+ */
+function payrollPolicyPayKey(policy: OrgPayrollTimePolicy): string {
+  const { standardPaidHours: _s, paidHoursDerived: _d, ...rest } = policy as OrgPayrollTimePolicy & { paidHoursDerived?: unknown }
+  const weekend = (day: unknown) => {
+    if (!day || typeof day !== 'object') return day
+    const w = day as Record<string, unknown>
+    if (w.countsAsFollowsWeekday !== true) return w
+    const { countsAsStandardHours: _c, countsAsHours: _h, ...kept } = w
+    return kept
+  }
+  const r = rest as Record<string, unknown>
+  return JSON.stringify({ ...r, saturday: weekend(r.saturday), sunday: weekend(r.sunday) })
+}
