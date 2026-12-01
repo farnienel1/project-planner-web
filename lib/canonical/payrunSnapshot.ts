@@ -442,9 +442,7 @@ function timesheetCell(
   if (states.length === 0) return cell('notStarted', PAYRUN_SNAPSHOT_STATE_LABELS.notStarted, 'neutral', link())
   const least = states.reduce((a, b) => (TIMESHEET_ORDER[b.state] < TIMESHEET_ORDER[a.state] ? b : a))
   const tone: PayrunSnapshotTone = least.state === 'signed' ? 'good' : least.state === 'submitted' ? 'warn' : 'neutral'
-  const base = least.revisionLabel || PAYRUN_SNAPSHOT_STATE_LABELS[least.state]
   const signed = states.filter((entry) => entry.state === 'signed').length
-  const counted = states.length > 1 ? `${base} · ${signed} of ${states.length} signed` : base
   // An open revision's own label already names whose turn it is (1.79.0); the other runs still add their note.
   const others = states.filter((entry) => !entry.revisionOpen)
   const waitingLabel = others.some((entry) => entry.waiting === 'person')
@@ -452,7 +450,11 @@ function timesheetCell(
     : others.some((entry) => entry.waiting === 'lineManager')
       ? TIMESHEET_SNAPSHOT_AWAITING_APPROVAL_LABEL
       : ''
-  const label = waitingLabel ? `${counted} · ${waitingLabel}` : counted
+  // 1.98.0 (owner decision 1 Dec, item 3): a waiting label replaces the bucket word; a revision's own label stays.
+  const counts = states.length > 1 ? ` · ${signed} of ${states.length} signed` : ''
+  const label = least.revisionLabel
+    ? `${least.revisionLabel}${counts}${waitingLabel ? ` · ${waitingLabel}` : ''}`
+    : `${waitingLabel || PAYRUN_SNAPSHOT_STATE_LABELS[least.state]}${counts}`
   return cell(least.state, label, tone, link(least.run, least.documentId))
 }
 

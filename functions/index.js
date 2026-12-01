@@ -50,6 +50,7 @@ const { createAdminRequestDedupe } = require('./email/requestDedupe')
 const { FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore')
 const { createAuthClaimsSync, createAdminAuthClaimsStore } = require('./authClaims')
 const { createTimesheetBookingNotice, createAdminTimesheetNoticeStore } = require('./timesheetBookingNotice')
+const { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore } = require('./timesheetPayChangeNotice')
 const { createReportIntegrityCheck, createAdminReportIntegrityStore } = require('./reportIntegrity')
 const { createTimesheetSignOffReminders, createAdminSignOffReminderStore } = require('./timesheetSignOffReminder')
 const { createOrgComplianceReminders, createAdminOrgComplianceReminderStore } = require('./orgComplianceReminders')
@@ -420,6 +421,41 @@ for (const [exportName, collection] of [
     }
   )
 }
+
+/**
+ * Rulebook 1.98.0 §8 / §13 (owner decision 1 Dec, item 2): a new pay-rate history row (every pay change writes one) on a
+ * person's signed, not-exported timesheet tells the person (before the counter-signature) or their line manager (after
+ * it). `timesheetPayChangeNotice.js` holds the reads; the rule is the packed rulebook's (`timesheetPayRateChangeNotice`).
+ */
+let payChangeNotice = null
+function timesheetPayChangeNoticeHandler() {
+  if (payChangeNotice) return payChangeNotice
+  const db = getFirestore()
+  payChangeNotice = createTimesheetPayChangeNotice({
+    store: createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp)),
+    canonical,
+    logger,
+    serverTimestamp: () => FieldValue.serverTimestamp(),
+  })
+  return payChangeNotice
+}
+
+exports.timesheetPayRateChangedNotice = onDocumentCreated(
+  { document: 'organizations/{orgId}/operativeDayRateHistory/{rowId}', region: 'us-central1' },
+  async (event) => {
+    const row = eventDocData(event.data)
+    if (!row) return
+    try {
+      await timesheetPayChangeNoticeHandler().handle({ orgId: event.params.orgId, rowId: event.params.rowId, row })
+    } catch (error) {
+      logger.error('timesheet pay changed notice failed', {
+        orgId: event.params.orgId,
+        rowId: event.params.rowId,
+        message: (error && error.message) || String(error),
+      })
+    }
+  }
+)
 
 /**
  * Rulebook 1.65.0 §25 / §26 (mass-assignment audit 17 Nov, owner decision B): check every new overtime report and price

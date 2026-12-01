@@ -2207,3 +2207,19 @@ export {
   deadlineRescheduleReasonError,
   deadlineRescheduleReasonText,
 } from './deadlineDisplay'
+// Rulebook 1.98.0 (owner decisions 1 Dec): pay changes after sign-off, the restored booking pairing, late extras edited
+// after approval, and the pay-change notice.
+export {
+  BOOKING_RESTORED_FROM_FIELD,
+  SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE,
+  TIMESHEET_SIGNED_PAY_CHANGED_NOTICE_MESSAGE,
+} from './timesheetBookingChanges'
+export { TIMESHEET_LATE_EXTRA_CHANGED_WAITING_LABEL, timesheetLateExtraSignedAmount } from './timesheetLateExtras'
+export {
+  TIMESHEET_PAY_CHANGED_NOTICE_TITLE,
+  TIMESHEET_PAY_CHANGED_REVIEWER_NOTICE_TITLE,
+  timesheetPayChangedNoticeId,
+  timesheetPayChangedReviewerNoticeText,
+  timesheetPayRateChangeNotice,
+} from './timesheetBookingNotice'
+export { operativeRowBookingRelink } from './operativeRowRelink'

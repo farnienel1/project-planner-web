@@ -23,6 +23,11 @@ if (typeof canonical.timesheetBookingChangeNotice !== 'function' || typeof canon
   throw new Error('packed rulebook missing timesheet booking notice helpers (run npm run build:canonical)')
 }
 
+// Rulebook 1.98.0: the pay-change notice trigger (timesheetPayChangeNotice.js) needs its rule.
+if (typeof canonical.timesheetPayRateChangeNotice !== 'function' || typeof canonical.timesheetPayChangedNoticeId !== 'function') {
+  throw new Error('packed rulebook missing timesheet pay change helpers (run npm run build:canonical)')
+}
+
 // Rulebook 1.65.0: the report check triggers (reportIntegrity.js) need the check rules.
 if (typeof canonical.overtimeReportIntegrity !== 'function' || typeof canonical.payeClaimReportIntegrity !== 'function') {
   throw new Error('packed rulebook missing report check helpers (run npm run build:canonical)')

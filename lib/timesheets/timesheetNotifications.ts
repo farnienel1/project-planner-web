@@ -132,6 +132,7 @@ export async function notifyTimesheetSignedByManager({
   revision,
   signedAt,
   changedByReviewer,
+  payChanged,
   save = saveInboxNotification,
 }: {
   organizationId: string
@@ -156,11 +157,13 @@ export async function notifyTimesheetSignedByManager({
    * (`timesheetSheetChangedByReviewer`) — the person is told their timesheet was updated (`timesheetSignedNoticeText`).
    */
   changedByReviewer?: boolean
+  /** Rulebook 1.98.0 (owner 1 Dec, item 1): this counter-signature follows a pay change after sign-off. */
+  payChanged?: boolean
   save?: InboxSave
 }): Promise<void> {
   const roster = rulebookRoster(users)
   const subject = rulebookPerson(subjectUser, users)
-  const text = timesheetSignedNoticeText({ signedByName, changedByReviewer })
+  const text = timesheetSignedNoticeText({ signedByName, changedByReviewer, payChanged })
   const signerUser = users.find((member) => member.id === signedByUserId)
   const signer = signerUser ? rulebookPerson(signerUser, users) : signedByUserId
   for (const recipientId of timesheetSignedRecipients(subject, signer, roster)) {

@@ -519,9 +519,13 @@ test('1.54.0 third review of #337 (4): a report counts a snapshot late row only 
   const approved = counterSignedSheet({ lateExtras: [late], extraEntryReviews: { L1: lateReview(late) } })
   const rows = [{ id: 'E1', amount: 100 }, { id: 'L1', amount: 25, lateExtra: true }]
   assert.deepEqual(R.timesheetSnapshotMoneyRowsCurrent(approved, rows).map((row) => row.id), ['E1', 'L1'])
-  // The person edited it (the review is stale): the report leaves it out until the reviewer's next save.
+  // 1.98.0 (owner 1 Dec, item 7): the person edited it (the review is stale) — the amount last approved stays counted,
+  // labelled "Changed, waiting for approval", so the page total and the signed copy agree.
   const edited = { ...approved, lateExtras: [{ ...late, amount: 900 }] }
-  assert.deepEqual(R.timesheetSnapshotMoneyRowsCurrent(edited, rows).map((row) => row.id), ['E1'])
+  assert.deepEqual(R.timesheetSnapshotMoneyRowsCurrent(edited, rows).map((row) => row.id), ['E1', 'L1'])
+  const decision = R.timesheetLateExtraDecision(edited, (edited.lateExtras as Record<string, unknown>[])[0])
+  assert.equal(R.timesheetLateExtraLabel(decision), R.TIMESHEET_LATE_EXTRA_CHANGED_WAITING_LABEL)
+  assert.equal(R.timesheetLateExtraSignedAmount({ weeklyReportOverride: { expenses: rows } }, 'l1'), 25)
   // Deleted: out too. Exported: kept as signed.
   assert.deepEqual(R.timesheetSnapshotMoneyRowsCurrent({ ...approved, lateExtras: [] }, rows).map((row) => row.id), ['E1'])
   assert.deepEqual(R.timesheetSnapshotMoneyRowsCurrent({ ...edited, exportedAt: new Date() }, rows).map((row) => row.id), ['E1', 'L1'])

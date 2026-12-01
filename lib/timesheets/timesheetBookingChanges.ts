@@ -45,6 +45,8 @@ export function signedTimesheetSheetFromDraft(draft: TimesheetDraft): SignedTime
     // Rulebook 1.90.0: a draft revision records the reviewer's booking edits too (`timesheetReviewerBookingEditRecord`).
     revision: draft.revision ?? null,
     revisionDraft: draft.revisionDraft === true,
+    // Rulebook 1.98.0: a booking with a line review is never compared for pay after sign-off.
+    payrollLineReviews: draft.payrollLineReviews ?? null,
     weeklyReportOverride: draft.weeklyReportOverride
       ? {
           approvedAt: draft.weeklyReportOverride.approvedAt,
@@ -101,6 +103,7 @@ export function signedTimesheetBookingDocuments(
       status: booking.status,
       personId: booking.operativeId,
       projectId: booking.projectId,
+      ...(booking.restoredFrom ? { restoredFrom: booking.restoredFrom } : {}),
     })),
     ...managerSiteBookings.map((booking) => ({
       bookingId: booking.id,
@@ -115,6 +118,7 @@ export function signedTimesheetBookingDocuments(
       locationType: booking.locationType,
       locationId: booking.locationId ?? '',
       customLocationName: booking.customLocationName ?? '',
+      ...(booking.restoredFrom ? { restoredFrom: booking.restoredFrom } : {}),
     })),
   ]
   byZone.set(zone, rows)

@@ -16444,16 +16444,16 @@ test('1.51.0 check line: signed sheet whose invoice differs from the live bookin
   const live = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets }).people[0]
   assert.equal(live.check?.state, 'signed')
   assert.equal(live.check?.tone, 'warn')
-  assert.equal(live.check?.label, 'Timesheet: Signed · Invoice £200.00 · report £250.00')
+  assert.equal(live.check?.label, 'Timesheet: Signed · Timesheet £200.00 · report £250.00')
   const changed = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...sheets[0], change: { reopened: true, waitingFor: 'person' } }] }).people[0]
   assert.match(String(changed.check?.label), /changed since signed/)
   // Matching invoice: green tick.
   const matching = { ...sheet, weeklyReportOverride: { ...sheet.weeklyReportOverride, lines: [{ ...sheet.weeklyReportOverride.lines[0], amount: 250 }] } }
   const ok = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...sheets[0], sheet: matching }] }).people[0]
-  assert.equal(ok.check?.label, 'Timesheet: Signed · Invoice £250.00 ✓')
+  assert.equal(ok.check?.label, 'Timesheet: Signed · Timesheet £250.00 ✓')
   // A run only partly inside the range: only its rows dated in the range, and the line says so.
   const partial = wr151Run({ range: { start: '2026-11-01', end: '2026-11-08' }, bookings: wr151Bookings.slice(0, 1), sheets: [{ ...sheets[0], sheet: matching }] }).people[0]
-  assert.equal(partial.check?.label, 'Timesheet: Signed · Invoice rows in this period £250.00 ✓')
+  assert.equal(partial.check?.label, 'Timesheet: Signed · Timesheet rows in this period £250.00 ✓')
   assert.equal(changed.check?.tone, 'warn')
   // No sheet → Not started, no timesheet yet (neutral).
   const none = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...sheets[0], sheet: null }] }).people[0].check
@@ -16541,7 +16541,7 @@ test('1.51.0 days inside an approved timesheet week are the signed lines, never 
   // An approved run compares price work and expenses too: the signed snapshot is the invoice.
   const sheet = { operativeSignedAt: new Date('2026-11-16T10:00:00Z'), operativeSignedByName: 'Test Admin', operativeSignatureImageBase64: 'x', weeklyReportOverride: weeks[0].override }
   const checked = wr151Run({ timesheetWeeks: weeks as never, sheets: [{ personId: 'u-admin', startDayKey: '2026-11-01', endDayKey: '2026-11-15', sheet, payrollLines: [] }] }).people[0]
-  assert.equal(checked.check?.label, 'Timesheet: Signed · Invoice £660.59 ✓')
+  assert.equal(checked.check?.label, 'Timesheet: Signed · Timesheet £660.59 ✓')
 })
 
 test('1.51.0 check line compares like with like: an unsigned sheet\'s expense is a neutral note, never a mismatch', () => {
@@ -16551,7 +16551,7 @@ test('1.51.0 check line compares like with like: an unsigned sheet\'s expense is
     bookings: wr151Bookings.slice(0, 1),
     sheets: [{ personId: 'u-admin', startDayKey: '2026-11-01', endDayKey: '2026-11-15', sheet, payrollLines }],
   }).people[0].check
-  assert.equal(check?.label, 'Timesheet: Not started · Invoice £250.00 ✓ · + £40.00 expenses awaiting sign-off')
+  assert.equal(check?.label, 'Timesheet: Not started · Timesheet £250.00 ✓ · + £40.00 expenses awaiting sign-off')
   assert.equal(check?.tone, 'good')
   assert.equal(check?.awaitingClaims, 40)
 })
@@ -16565,7 +16565,7 @@ test('1.51.0 check line: two users records of one person on one run are one invo
     bookings: wr151Bookings.slice(0, 1),
     sheets: [{ ...run, personId: 'u-dup' }, { ...run, personId: 'u-admin' }],
   }).people[0].check
-  assert.equal(check?.label, 'Timesheet: Not started · Invoice £250.00 ✓')
+  assert.equal(check?.label, 'Timesheet: Not started · Timesheet £250.00 ✓')
   assert.equal(check?.invoiceTotal, 250)
 })
 
@@ -16676,7 +16676,7 @@ test('1.53.0 A1 a signed run keeps its pay on the weekly report after a later sw
   }).people[0]
   // Before 1.53.0 the 5 Nov line was dropped (live PAYE): the report showed £500.00 against the £632.35 invoice.
   assert.equal(person.personTotal, 632.35)
-  assert.equal(person.check?.label, 'Timesheet: Signed · Invoice £632.35 ✓')
+  assert.equal(person.check?.label, 'Timesheet: Signed · Timesheet £632.35 ✓')
 })
 
 test('1.53.0 A2 timesheetTotals.hours leaves out a declined labour line, edited booking or not', () => {
@@ -17236,8 +17236,8 @@ test('1.55.0 weekly report check line names the revision used ("· REV 1")', () 
     weeklyReportOverride: { lines: [{ id: 'op-b02-normal', date: '2026-11-02', amount: 250, paidHours: 8.5, days: 1, isOvertime: false }], priceWork: [], expenses: [] },
   }
   const base = { personId: 'u-admin', startDayKey: '2026-11-01', endDayKey: '2026-11-15', sheet, payrollLines: [] }
-  assert.equal(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, revision: 1 }] }).people[0].check?.label, 'Timesheet: Signed · REV 1 · Invoice £250.00 ✓')
-  assert.equal(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [base] }).people[0].check?.label, 'Timesheet: Signed · Invoice £250.00 ✓')
+  assert.equal(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, revision: 1 }] }).people[0].check?.label, 'Timesheet: Signed · REV 1 · Timesheet £250.00 ✓')
+  assert.equal(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [base] }).people[0].check?.label, 'Timesheet: Signed · Timesheet £250.00 ✓')
   // Owner decision 16 Nov (J4): revision due, open, signed off.
   const exportedSheet = { ...sheet, managerSignedAt: new Date('2026-11-16T11:00:00Z'), exportedAt: new Date('2026-11-17T10:00:00Z') }
   const due = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, sheet: exportedSheet, change: { exported: true, changed: true } }] }).people[0].check?.label
@@ -17247,10 +17247,10 @@ test('1.55.0 weekly report check line names the revision used ("· REV 1")', () 
   assert.doesNotMatch(String(gapOnly), /Revision due|changed since signed/)
   const unexportedGap = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, change: { reopened: true, changed: true, waitingFor: 'lineManager', snapshotGapOnly: true } }] }).people[0].check?.label
   // 1.77.0 (point 6, owner chose (a)): the signed figures stand, and the line says the line manager must approve.
-  assert.equal(unexportedGap, 'Timesheet: Signed · Awaiting line manager approval — showing last signed figures · Invoice £250.00 ✓')
+  assert.equal(unexportedGap, 'Timesheet: Awaiting line manager approval — showing last signed figures · Timesheet £250.00 ✓')
   // A real booking change still follows J4.
   const real = wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, change: { reopened: true, changed: true, waitingFor: 'lineManager', snapshotGapOnly: false } }] }).people[0].check?.label
-  assert.notEqual(real, 'Timesheet: Signed · Invoice £250.00 ✓')
+  assert.notEqual(real, 'Timesheet: Signed · Timesheet £250.00 ✓')
   assert.match(String(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, sheet: { operativeSignedAt: null }, revision: 1 }] }).people[0].check?.label), /^Timesheet: REV 1 waiting for signature/)
   const signedOff = { ...sheet, managerSignedAt: new Date('2026-11-16T11:00:00Z') }
   assert.match(String(wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, sheet: signedOff, revision: 1 }] }).people[0].check?.label), /^Timesheet: Signed · REV 1/)
@@ -20019,11 +20019,12 @@ test('1.77.0 point 6 (owner chose (a), 23 Nov): who a report says the sheet wait
   const none = report(null)
   const resign = report({ reopened: true, changed: true, waitingFor: 'person', bookingsChanged: true })
   const approval = report({ reopened: true, changed: true, waitingFor: 'lineManager', bookingsChanged: false, lateExtrasWaiting: true })
-  assert.match(String(resign.people[0].check?.label), / · Awaiting re-sign · /)
+  // 1.98.0 (owner 1 Dec, item 3): the waiting label replaces the bucket word.
+  assert.match(String(resign.people[0].check?.label), /^Timesheet: Awaiting re-sign · /)
   assert.doesNotMatch(String(resign.people[0].check?.label), /showing last signed figures/)
   assert.equal(resign.people[0].check?.awaitingResign, true)
   assert.equal(resign.people[0].check?.showingSignedFigures, false)
-  assert.match(String(approval.people[0].check?.label), / · Awaiting line manager approval — showing last signed figures · /)
+  assert.match(String(approval.people[0].check?.label), /^Timesheet: Awaiting line manager approval — showing last signed figures · /)
   assert.equal(approval.people[0].check?.showingSignedFigures, true)
   assert.doesNotMatch(String(none.people[0].check?.label), /Awaiting/)
   // The re-sign case reports live figures exactly as before 1.77.0 (the label is the only difference from the state
@@ -20050,10 +20051,10 @@ test('1.77.0 point 6 (owner chose (a), 23 Nov): who a report says the sheet wait
   })!
   const plain = String(cell([parsed]))
   assert.doesNotMatch(plain, /Awaiting/)
-  assert.match(String(cell([{ ...parsed, bookingsChange: { reopened: true, changed: true, waitingFor: 'person', bookingsChanged: true } }])), / · Awaiting re-sign$/)
+  assert.match(String(cell([{ ...parsed, bookingsChange: { reopened: true, changed: true, waitingFor: 'person', bookingsChanged: true } }])), /^Awaiting re-sign$/)
   assert.equal(
     cell([{ ...parsed, bookingsChange: { reopened: true, changed: true, waitingFor: 'lineManager', bookingsChanged: false, lateExtrasWaiting: true } }]),
-    `${R112.PAYRUN_SNAPSHOT_STATE_LABELS.submitted} · Awaiting line manager approval`
+    'Awaiting line manager approval'
   )
 })
 
@@ -21207,7 +21208,107 @@ test('1.97.0: after Cancel revision, an undone ⚙ leaves no revision due; an un
   assert.equal(restore.kind, 'restore')
   const restored = docOf('b1', { ...edited, ...restore.set })
   assert.equal(due([restored], [lineOf(restored, R147_AFTER)]), false)
-  // ✕ undone: the old id stays tombstoned and the booking comes back under a new id — the exported version is due.
-  const recreated = docOf('b1new', stored)
-  assert.equal(due([recreated], [lineOf(recreated, R147_AFTER)], [{ collection: 'bookings', bookingId: 'b1' }]), true)
+  // ✕ undone: the old id stays tombstoned and the booking comes back under a new id. 1.98.0 (owner 1 Dec, item 5): the
+  // stand-in stores `restoredFrom` (the undo plan writes it), so the exported version is not due; without it (a booking
+  // re-created before 1.98.0, or by hand) it still is.
+  const undoX = R112.timesheetReviewerUndoPlan({
+    sheet: { ...draft, reviewerBookingEdits: { k: { bookingId: 'b1', collection: 'bookings', deleted: true, forSignedAtMs: 0, forRevisionDraft: true, before: stored } } },
+    bookings: [{ collection: 'bookings', bookingId: 'b1', data: null, tombstoned: true }],
+    timeZone: tz,
+  }).actions[0] as { kind: string; data: Record<string, unknown> }
+  assert.equal(undoX.data.restoredFrom, 'b1')
+  const recreated = docOf('b1new', undoX.data)
+  assert.equal(due([recreated], [lineOf(recreated, R147_AFTER)], [{ collection: 'bookings', bookingId: 'b1' }]), false)
+  const byHand = docOf('b1new', stored)
+  assert.equal(due([byHand], [lineOf(byHand, R147_AFTER)], [{ collection: 'bookings', bookingId: 'b1' }]), true)
+  // Moved to another job after it was put back: a change again.
+  const moved = docOf('b1new', { ...undoX.data, projectId: 'J2' })
+  assert.equal(due([moved], [lineOf(moved, R147_AFTER)], [{ collection: 'bookings', bookingId: 'b1' }]), true)
+})
+
+// MARK: - 1.98.0 timesheet decisions (owner 1 Dec)
+
+function signedOff198(over: Record<string, unknown> = {}) {
+  const { sheet, liveLines, docs } = pay197()
+  const fp1 = reopen147Fp()
+  const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  const signedOff = {
+    ...sheet,
+    managerSignedAt: '2026-11-20T10:00:00Z',
+    weeklyReportOverride: { approvedAt: '2026-11-20T10:00:00Z', lines: [reopen147SnapshotLine(fp1, 'b1', { amount: 250 }), reopen147SnapshotLine(fp2, 'b2', { amount: 250 })] },
+    ...over,
+  }
+  return { sheet: signedOff, liveLines, docs }
+}
+
+test('1.98.0 (item 1): a pay change after sign-off (not exported) sends the sheet back to the line manager, not the person', () => {
+  const { sheet, liveLines, docs } = signedOff198()
+  const r = reopen147(sheet, liveLines, { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([r.reopened, r.waitingFor, r.message], [true, 'lineManager', null])
+  assert.deepEqual(r.payChangedBookingIds, ['b2'])
+  assert.equal(r.reviewerMessage, R112.SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE)
+  assert.deepEqual([R112.signedTimesheetActions(r).lineManagerMayCounterSign, R112.signedTimesheetActions(r).mayExport], [true, false])
+  assert.match(R112.timesheetSignedNoticeText({ signedByName: 'Pat', payChanged: true }).message, /Your pay changed and Pat signed your timesheet off again/)
+})
+
+test('1.98.0 (item 1): never re-read for pay when exported, without pay loaded, on a reviewed line, or on a pre-1.97.0 record', () => {
+  const { sheet, liveLines, docs } = signedOff198()
+  const run = (s: Record<string, unknown>, extra: Record<string, unknown> = {}) => reopen147(s, liveLines, { liveBookings: docs, payLoaded: true, ...extra }).reopened
+  assert.equal(run({ ...sheet, exportedAt: '2026-11-21T10:00:00Z' }), false)
+  assert.equal(run(sheet, { payLoaded: false }), false)
+  assert.equal(run({ ...sheet, payrollLineReviews: { 'op-b2-normal': { decision: 'edited', revisedAmount: 250 } } }), false)
+  assert.equal(run({ ...sheet, operativeSignedBookings: sheet.operativeSignedBookings.map(({ amountPence: _a, ...row }) => row) }), false)
+})
+
+test('1.98.0 (item 2): a new rate row notifies only on a signed day it changes, and says who the sheet waits for', () => {
+  const { sheet } = signedOff198()
+  const history = [
+    { id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') },
+    { id: 'h2', userId: 'op1', dayRate: 300, payBasis: 'day', effectiveAt: Date.parse('2026-11-19T00:00:00Z') },
+  ]
+  const base = { periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-11-30', person: { id: 'op1', employmentType: 'self_employed' }, history, timeZone: 'Europe/London' }
+  const after = R112.timesheetPayRateChangeNotice({ ...base, sheet, newRowId: 'h2' })
+  assert.deepEqual([after.notify, after.waitingFor, after.dayKeys], [true, 'lineManager', ['2026-11-19']])
+  const { managerSignedAt: _m, weeklyReportOverride: _w, ...personSigned } = sheet
+  assert.equal(R112.timesheetPayRateChangeNotice({ ...base, sheet: personSigned, newRowId: 'h2' }).waitingFor, 'person')
+  // The older row (a seed written with the change) never notifies; nor an exported sheet; nor a day before the change.
+  assert.equal(R112.timesheetPayRateChangeNotice({ ...base, sheet, newRowId: 'h1' }).reason, 'not-latest')
+  assert.equal(R112.timesheetPayRateChangeNotice({ ...base, sheet: { ...sheet, exportedAt: '2026-11-21T10:00:00Z' }, newRowId: 'h2' }).notify, false)
+  const late = [history[0], { ...history[1], effectiveAt: Date.parse('2026-11-25T00:00:00Z') }]
+  assert.equal(R112.timesheetPayRateChangeNotice({ ...base, history: late, sheet, newRowId: 'h2' }).reason, 'pay-unchanged')
+  assert.notEqual(R112.timesheetPayChangedNoticeId('timesheet_op1_1', sheet, 'lm'), R112.timesheetPayChangedNoticeId('timesheet_op1_1', sheet, 'admin'))
+})
+
+test('1.98.0 (item 6): Cancel revision keeps the draft when any change could not be undone', () => {
+  assert.deepEqual(R112.timesheetRevisionCancelOutcome({ refusedCount: 0 }), { deleteDraft: true, message: R112.TIMESHEET_REVISION_DRAFT_CANCELLED_MESSAGE })
+  assert.deepEqual(R112.timesheetRevisionCancelOutcome({ refusedCount: 1 }), { deleteDraft: false, message: R112.TIMESHEET_REVISION_CANCEL_KEPT_MESSAGE })
+})
+
+test('1.98.0 (item 8): a booking under an operatives row moves to the account it belongs to, never a ghost, deleted or ambiguous one', () => {
+  const org = 'org1'
+  const users = [
+    { id: 'acct', data: { organizationId: org, email: 'sam@x.com', firstName: 'Sam' } },
+    { id: 'ghost1', data: { organizationId: org, ghost: true, email: '' } },
+  ]
+  const operatives = [
+    { id: 'row1', data: { email: 'Sam@x.com' } },
+    { id: 'row2', data: { linkedUserId: 'ghost1' } },
+    { id: 'row3', data: { linkedUserId: 'acct', email: 'other@x.com' } },
+  ]
+  const claims = new Map([['sam@x.com', 'acct'], ['other@x.com', 'someone']])
+  const decide = (operativeId: string) => R112.operativeRowBookingRelink({ organizationId: org, booking: { operativeId }, operatives, users, emailClaims: claims })
+  assert.deepEqual(decide('row1'), { move: true, fromId: 'row1', toUserId: 'acct' })
+  assert.deepEqual([decide('acct'), decide('row2'), decide('row3'), decide('nobody')].map((d) => (d.move ? 'move' : d.reason)), ['already-account', 'ghost', 'conflict', 'not-a-row'])
+})
+
+test('1.98.0 (item 8): moving a signed booking from the row id to the account id never reopens the sheet or makes a revision due', () => {
+  const fp = reopen147Fp()
+  const docRow = reopen147Doc('b1', { personId: 'row1' })
+  const record = R112.signedTimesheetBookingRecord([reopen147Live(fp)], [docRow])
+  const sheet = { operativeSignedAt: R147_SIGNED, operativeSignedBookingsSignedAt: R147_SIGNED, operativeSignedBookingsAt: R147_SIGNED, operativeSignedBookings: record }
+  const moved = reopen147Doc('b1', { personId: 'acct' })
+  for (const s of [sheet, { ...sheet, managerSignedAt: '2026-11-20T10:00:00Z', exportedAt: '2026-11-20T11:00:00Z' }]) {
+    const r = R112.signedTimesheetBookingChanges({ sheet: s, liveLines: [reopen147Live(fp, 'b1', { bookingUpdatedAt: R147_AFTER })], liveLoaded: true, liveBookings: [moved], personIds: ['acct', 'row1'] })
+    assert.equal(r.changed, false)
+  }
 })
