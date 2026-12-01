@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.98.0 → 1.100.0
-Packed hash: 879e868faadb1685d073b867f0be941d50b3aa3a6ca5bb860df65b4de480ea4f
-Rulebook sha256: 57c681deb0d84a05f3e8e9720e58baf842929a9bd5287ebc6638ac748b59386f
+Rulebook version: 1.100.0 → 1.100.0
+Packed hash: 91a3c35fb5f81203cc25df46b194dff27d20560839682b1622244527c42b6a39
+Rulebook sha256: f03c0905152101433a829d4d0a7c0d3f18713017137b20207bca2dfbb2fc8f64
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME, TIMESHEET_REVIEWER_CHANGES_HEADING, timesheetReviewerChangesForPerson
+Exports added: TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetClarity.ts, lib/canonical/timesheetReviewerChanges.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetReviewerChanges.ts
 Done when:
-- [ ] Packed hash in iOS equals 879e868faadb1685d073b867f0be941d50b3aa3a6ca5bb860df65b4de480ea4f
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 57c681deb0d84a05f3e8e9720e58baf842929a9bd5287ebc6638ac748b59386f)
+- [ ] Packed hash in iOS equals 91a3c35fb5f81203cc25df46b194dff27d20560839682b1622244527c42b6a39
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 f03c0905152101433a829d4d0a7c0d3f18713017137b20207bca2dfbb2fc8f64)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.100.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -36,20 +36,17 @@ Done when:
 
 ## What changed in 1.100.0
 
-- **The person sees what the line manager changed on their bookings** (§8, owner bug 1 Dec: booking adjustments did not show for the user while price work / expense decisions did): new `timesheetReviewerChangesForPerson`, `TIMESHEET_REVIEWER_CHANGES_HEADING`, `TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME`, types `TimesheetReviewerChangeRow`, `TimesheetReviewerChanges` (`lib/canonical/timesheetReviewerChanges.ts`) — rows from the sheet's `reviewerBookingEdits` booking records of the current signature, before → after or Removed, with who made it. Display only. Web: a "Changed by your line manager" card on the person's timesheet period page and sign screen. No storage change (`before` already stored on every reviewer record since 1.90.0).
+- **The person sees what the line manager changed on their bookings** (§8, owner bug 1 Dec: booking adjustments did not show for the user while price work / expense decisions did): new `timesheetReviewerChangesForPerson`, `TIMESHEET_REVIEWER_CHANGES_HEADING`, `TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME`, `TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN`, types `TimesheetReviewerChangeRow`, `TimesheetReviewerChanges` (`lib/canonical/timesheetReviewerChanges.ts`) — rows from the sheet's `reviewerBookingEdits` booking records of the current signature, before (what the person signed, else the record's `before`) → after or Removed, with who made it; nothing shown when the booking is back as signed. Display only. Web: a "Changed by your line manager" card on the person's timesheet period page and sign screen. No storage change (`before` already stored on every reviewer record since 1.90.0).
 
 ## iOS work for 1.100.0
 
 ## iOS work for 1.100.0 (owner bug 1 Dec)
 
-1. **"Changed by your line manager" on My Timesheet.** Call `timesheetReviewerChangesForPerson({ sheet, liveBookings, jobs, roster, timeZone })` through `CanonicalBusinessEngine` on the person's own timesheet (and the sign screen), passing the sheet dictionary with `operativeSignedAt` and `reviewerBookingEdits` exactly as stored, the jobs (`id`, `jobNumber`, `name`), the roster rows (`id`, `firstName`, `surname`) and the organisation zone. Draw the result with the same card as "Changed since you signed" (`heading`, `summary`, rows: `dayLabel`, `title`, `beforeText` struck through → `afterText` bold, `chipLabel` with `tone`, `accessibilityLabel`; three rows then `showAllLabel`). Show it when `rows` is not empty; never on the reviewer's screen. No Swift wording of its own.
+1. **"Changed by your line manager" on My Timesheet.** Call `timesheetReviewerChangesForPerson({ sheet, liveBookings, jobs, roster, timeZone })` through `CanonicalBusinessEngine` on the person's own timesheet (and the sign screen), passing the sheet dictionary with `operativeSignedAt`, `operativeSignedBookings`, `operativeSignedBookingsSignedAt`, `weeklyReportOverride` and `reviewerBookingEdits` exactly as stored, the jobs (`id`, `jobNumber`, `name`), the roster rows (`id`, `firstName`, `surname`) and the organisation zone. Draw the result with the same card as "Changed since you signed" (`heading`, `summary`, rows: `dayLabel`, `title`, `beforeText` struck through → `afterText` bold, `chipLabel` with `tone`, `accessibilityLabel`; three rows then `showAllLabel`). Show it when `rows` is not empty; never on the reviewer's screen. No Swift wording of its own.
 2. **Check `before` is written.** iOS reviewer booking writes must keep passing `before` (`timesheetReviewerEditBefore`) to `timesheetReviewerBookingEditRecord` for every ⚙ / ✕ / trim, not only in Make changes sessions — a record without it shows only the booking as left.
 
 `minimumIosBuild`: not needed (display only).
 
-## New rulebook sections
-
-- 1.100.0 — 2026-12-01
 
 ## Workflow for the iOS agent
 

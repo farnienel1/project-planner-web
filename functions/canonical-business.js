@@ -759,6 +759,7 @@ var ProjectPlannerCanonical = (() => {
     TIMESHEET_REVIEWER_CANCEL_CHANGES_LABEL: () => TIMESHEET_REVIEWER_CANCEL_CHANGES_LABEL,
     TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME: () => TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME,
     TIMESHEET_REVIEWER_CHANGES_HEADING: () => TIMESHEET_REVIEWER_CHANGES_HEADING,
+    TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN: () => TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN,
     TIMESHEET_REVIEWER_ONLY_FIELDS: () => TIMESHEET_REVIEWER_ONLY_FIELDS,
     TIMESHEET_REVIEWER_REVIEW_RECORD_PREFIX: () => TIMESHEET_REVIEWER_REVIEW_RECORD_PREFIX,
     TIMESHEET_REVIEWER_UNDO_CHANGED_SINCE_MESSAGE: () => TIMESHEET_REVIEWER_UNDO_CHANGED_SINCE_MESSAGE,
@@ -18300,7 +18301,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.100.0" : "",
-      sha256: true ? "57c681deb0d84a05f3e8e9720e58baf842929a9bd5287ebc6638ac748b59386f" : ""
+      sha256: true ? "f03c0905152101433a829d4d0a7c0d3f18713017137b20207bca2dfbb2fc8f64" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -33507,6 +33508,7 @@ var ProjectPlannerCanonical = (() => {
 
   // lib/canonical/timesheetReviewerChanges.ts
   var TIMESHEET_REVIEWER_CHANGES_HEADING = "Changed by your line manager";
+  var TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN = "A booking was removed (details not recorded)";
   var TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME = "your line manager";
   function text59(value) {
     return typeof value === "string" ? value.trim() : value == null ? "" : String(value).trim();
@@ -33514,8 +33516,35 @@ var ProjectPlannerCanonical = (() => {
   function record21(value) {
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   }
-  function msOf(value) {
-    return typeof value === "number" && Number.isFinite(value) ? value : -1;
+  function recordMs2(value) {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    const ms = timesheetTimestampMs(value);
+    return ms != null && ms > TIMESHEET_SIGNED_AFTER_MS ? ms : 0;
+  }
+  function rateOf2(value) {
+    const n = typeof value === "number" ? value : typeof value === "string" && value.trim() ? Number(value) : NaN;
+    return Number.isFinite(n) ? n : null;
+  }
+  function signedRows(sheet, signedMs) {
+    const out = /* @__PURE__ */ new Map();
+    if (Math.abs(recordMs2(sheet.operativeSignedBookingsSignedAt) - signedMs) > 1e3) return out;
+    for (const raw of Array.isArray(sheet.operativeSignedBookings) ? sheet.operativeSignedBookings : []) {
+      const row3 = record21(raw);
+      const id2 = normalizeDocumentId(text59(row3.bookingId));
+      if (id2 && parseTimesheetBookingFingerprint(row3.fingerprint) && !out.has(id2)) out.set(id2, { fingerprint: text59(row3.fingerprint), place: text59(row3.place) });
+    }
+    return out;
+  }
+  function snapshotDay(sheet, bookingId, timeZone) {
+    const id2 = normalizeDocumentId(bookingId);
+    for (const raw of Array.isArray(record21(sheet.weeklyReportOverride).lines) ? record21(sheet.weeklyReportOverride).lines : []) {
+      const line = record21(raw);
+      if (normalizeDocumentId(text59(line.bookingId)) !== id2) continue;
+      if (typeof line.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(line.date.trim())) return line.date.trim();
+      const ms = documentInstantMs(line.date);
+      if (ms != null) return dayKeyInZone(new Date(ms), timeZone);
+    }
+    return "";
   }
   function nameOf(id2, roster) {
     const key8 = normalizeDocumentId(id2);
@@ -33536,7 +33565,7 @@ var ProjectPlannerCanonical = (() => {
       workStartTime: bookingClock(before.workStartTime, timeZone) ?? "",
       workEndTime: bookingClock(before.workEndTime, timeZone) ?? "",
       isBreakRemoved: before.isBreakRemoved === true,
-      otMultiplierOverride: typeof before.otMultiplierOverride === "number" ? before.otMultiplierOverride : null
+      otMultiplierOverride: rateOf2(before.otMultiplierOverride)
     };
   }
   function timesheetReviewerChangesForPerson(input) {
@@ -33546,13 +33575,14 @@ var ProjectPlannerCanonical = (() => {
     const docs = /* @__PURE__ */ new Map();
     for (const doc of input.liveBookings ?? []) if (doc && text59(doc.bookingId)) docs.set(normalizeDocumentId(doc.bookingId), doc);
     const signedMs = timesheetReviewerSession(sheet).forSignedAtMs;
+    const signed = signedMs > 0 ? signedRows(sheet, signedMs) : /* @__PURE__ */ new Map();
     const rows3 = [];
     if (signedMs > 0) {
       for (const raw of Object.values(record21(sheet.reviewerBookingEdits))) {
         const value = record21(raw);
         if (value.kind === "extraReview" || value.forRevisionDraft === true) continue;
         if (text59(value.restoredAs) || text59(value.restoredFrom)) continue;
-        if (Math.abs(msOf(value.forSignedAtMs) - signedMs) > 1e3) continue;
+        if (Math.abs(recordMs2(value.forSignedAtMs) - signedMs) > 1e3) continue;
         const bookingId = text59(value.bookingId);
         if (!bookingId) continue;
         const collection = text59(value.collection) || "bookings";
@@ -33568,7 +33598,9 @@ var ProjectPlannerCanonical = (() => {
           }
         }
         let before = null;
-        if (beforeRaw) {
+        const signedRow = signed.get(normalizeDocumentId(bookingId));
+        if (signedRow) before = sideFrom({ fingerprint: signedRow.fingerprint, place: signedRow.place || text59(value.place) }, jobs);
+        else if (beforeRaw) {
           if (deleted) {
             const doc = timesheetReviewBookingDocument({ collection, id: bookingId, data: beforeRaw, timeZone: input.timeZone });
             if (doc) before = sideFrom({ fingerprint: timesheetReviewerBookingFingerprint(doc), place: signedTimesheetBookingPlace(doc), customName: text59(beforeRaw.customLocationName) }, jobs);
@@ -33579,8 +33611,9 @@ var ProjectPlannerCanonical = (() => {
         }
         if (!deleted && !after) continue;
         const side = after ?? before;
-        const dayKey = side?.dayKey ?? "";
-        const title = after?.placeLabel || before?.placeLabel || "A booking";
+        const dayKey = side?.dayKey || (deleted ? snapshotDay(sheet, bookingId, input.timeZone) : "");
+        const unknownRemoval = deleted && !before;
+        const title = unknownRemoval ? TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN : after?.placeLabel || before?.placeLabel || "A booking";
         let changedParts = [];
         let beforeText = null;
         let afterText = null;
@@ -33593,7 +33626,7 @@ var ProjectPlannerCanonical = (() => {
           afterText = sideText(after, shown) || null;
         } else afterText = after ? sideText(after, null) || null : null;
         const where = [longDayLabel(dayKey), title].filter(Boolean).join(", ");
-        const accessibilityLabel = deleted ? `${where}: removed by ${byName2}${beforeText ? `, was ${beforeText}` : ""}` : `${where}: ${changedParts.length ? `${changedParts.map((part) => PART_WORDS[part]).join(" and ")} changed` : "booking changed"} by ${byName2}${beforeText && afterText ? ` from ${beforeText} to ${afterText}` : afterText ? `, now ${afterText}` : ""}`;
+        const accessibilityLabel = unknownRemoval ? `${[longDayLabel(dayKey), `A booking was removed by ${byName2} (details not recorded)`].filter(Boolean).join(": ")}` : deleted ? `${where}: removed by ${byName2}${beforeText ? `, was ${beforeText}` : ""}` : `${where}: ${changedParts.length ? `${changedParts.map((part) => PART_WORDS[part]).join(" and ")} changed` : "booking changed"} by ${byName2}${beforeText && afterText ? ` from ${beforeText} to ${afterText}` : afterText ? `, now ${afterText}` : ""}`;
         rows3.push({
           key: `reviewer:${collection}:${normalizeDocumentId(bookingId)}`,
           type: "booking",
@@ -33601,7 +33634,7 @@ var ProjectPlannerCanonical = (() => {
           chipLabel: deleted ? "Removed" : "Changed",
           tone: deleted ? "red" : "amber",
           dayKey,
-          dayLabel: side?.dayLabel ?? "",
+          dayLabel: timesheetChangeDayLabel(dayKey),
           title,
           beforeText,
           afterText,

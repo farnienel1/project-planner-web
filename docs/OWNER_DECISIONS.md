@@ -1202,7 +1202,7 @@ The owner's answers to `docs/owner-console/PLAN.md` §5 (D1–D17, all recommend
 |---|---|---|
 | 1 Dec | The card shows the changes made under the person's current signature, whether or not the line manager has signed off yet; a change the person has since signed again over is not shown. | done, owner to confirm |
 | 1 Dec | An overtime trim shows as "Changed" (old times → new times), not a separate "Trimmed" chip. | done, owner to confirm |
-| 1 Dec | A change made before 1.90.0 (no stored before-values) shows only the booking as it is now with "Changed", never guessed old times. When the same booking is changed again in a later Make changes session, the card reads from that session's starting values. | done, owner to confirm |
+| 1 Dec | The card compares with what the person signed (so several rounds of changes read signed → now, and a booking put back as signed shows nothing). With no signed record and no stored before-values (older data) it shows only the booking as it is now with "Changed", never guessed old times; a removal with nothing recorded reads "A booking was removed (details not recorded)". | done, owner to confirm |
 
 ## Open questions for the owner
 

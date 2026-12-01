@@ -24,6 +24,7 @@ import {
 } from './timesheetBookingChanges'
 import {
   changedPartsOf,
+  timesheetChangeDayLabel,
   longDayLabel,
   parseTimesheetBookingFingerprint,
   sideFrom,
@@ -38,9 +39,14 @@ import {
 } from './timesheetClarity'
 import { timesheetReviewBookingDocument } from './timesheetReviewBookingWrites'
 import { timesheetReviewerSession } from './timesheetReviewerUndo'
+import { timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
+import { documentInstantMs } from './peopleDocuments'
+import { dayKeyInZone } from '../orgTime/zoneTime'
 
 /** The card heading on the person's timesheet. */
 export const TIMESHEET_REVIEWER_CHANGES_HEADING = 'Changed by your line manager'
+/** Review of #482: a removed booking whose record holds nothing to describe it. */
+export const TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN = 'A booking was removed (details not recorded)'
 /** Who made the change when the roster does not name them. */
 export const TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME = 'your line manager'
 
@@ -70,8 +76,41 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 }
 
-function msOf(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : -1
+/** As `timesheetReviewerSessionRecords` reads a record's signature instant (a number, or a stored timestamp). */
+function recordMs(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  const ms = timesheetTimestampMs(value)
+  return ms != null && ms > TIMESHEET_SIGNED_AFTER_MS ? ms : 0
+}
+
+function rateOf(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN
+  return Number.isFinite(n) ? n : null
+}
+
+/** The bookings the person signed under THIS signature (`operativeSignedBookings`), by booking id without case. */
+function signedRows(sheet: Record<string, unknown>, signedMs: number): Map<string, { fingerprint: string; place: string }> {
+  const out = new Map<string, { fingerprint: string; place: string }>()
+  if (Math.abs(recordMs(sheet.operativeSignedBookingsSignedAt) - signedMs) > 1000) return out
+  for (const raw of Array.isArray(sheet.operativeSignedBookings) ? sheet.operativeSignedBookings : []) {
+    const row = record(raw)
+    const id = normalizeDocumentId(text(row.bookingId))
+    if (id && parseTimesheetBookingFingerprint(row.fingerprint) && !out.has(id)) out.set(id, { fingerprint: text(row.fingerprint), place: text(row.place) })
+  }
+  return out
+}
+
+/** The day of a booking on the signed copy's lines (`weeklyReportOverride.lines`), '' when not there. */
+function snapshotDay(sheet: Record<string, unknown>, bookingId: string, timeZone: string): string {
+  const id = normalizeDocumentId(bookingId)
+  for (const raw of Array.isArray(record(sheet.weeklyReportOverride).lines) ? (record(sheet.weeklyReportOverride).lines as unknown[]) : []) {
+    const line = record(raw)
+    if (normalizeDocumentId(text(line.bookingId)) !== id) continue
+    if (typeof line.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(line.date.trim())) return line.date.trim()
+    const ms = documentInstantMs(line.date as never)
+    if (ms != null) return dayKeyInZone(new Date(ms), timeZone)
+  }
+  return ''
 }
 
 function nameOf(id: string, roster: ReadonlyArray<RosterRow> | null | undefined): string {
@@ -95,7 +134,7 @@ function editBeforeDoc(before: Record<string, unknown>, after: TimesheetChangeSi
     workStartTime: bookingClock(before.workStartTime, timeZone) ?? '',
     workEndTime: bookingClock(before.workEndTime, timeZone) ?? '',
     isBreakRemoved: before.isBreakRemoved === true,
-    otMultiplierOverride: typeof before.otMultiplierOverride === 'number' ? before.otMultiplierOverride : null,
+    otMultiplierOverride: rateOf(before.otMultiplierOverride),
   } as SignedTimesheetBookingDocument
 }
 
@@ -117,13 +156,14 @@ export function timesheetReviewerChangesForPerson(input: {
   const docs = new Map<string, SignedTimesheetBookingDocument>()
   for (const doc of input.liveBookings ?? []) if (doc && text(doc.bookingId)) docs.set(normalizeDocumentId(doc.bookingId), doc)
   const signedMs = timesheetReviewerSession(sheet).forSignedAtMs
+  const signed = signedMs > 0 ? signedRows(sheet, signedMs) : new Map<string, { fingerprint: string; place: string }>()
   const rows: TimesheetReviewerChangeRow[] = []
   if (signedMs > 0) {
     for (const raw of Object.values(record(sheet.reviewerBookingEdits))) {
       const value = record(raw)
       if (value.kind === 'extraReview' || value.forRevisionDraft === true) continue
       if (text(value.restoredAs) || text(value.restoredFrom)) continue
-      if (Math.abs(msOf(value.forSignedAtMs) - signedMs) > 1000) continue
+      if (Math.abs(recordMs(value.forSignedAtMs) - signedMs) > 1000) continue
       const bookingId = text(value.bookingId)
       if (!bookingId) continue
       const collection = text(value.collection) || 'bookings'
@@ -140,9 +180,12 @@ export function timesheetReviewerChangesForPerson(input: {
           if (doc) after = sideFrom({ fingerprint: timesheetReviewerBookingFingerprint(doc), place: signedTimesheetBookingPlace(doc), customName: text(doc.customLocationName) }, jobs)
         }
       }
-      // Before: the record's own before-values, never guessed.
+      // Before: what the person signed (review of #482: a later Make-changes session's record holds only that session's
+      // start), else the record's own before-values; never guessed.
       let before: TimesheetChangeSide | null = null
-      if (beforeRaw) {
+      const signedRow = signed.get(normalizeDocumentId(bookingId))
+      if (signedRow) before = sideFrom({ fingerprint: signedRow.fingerprint, place: signedRow.place || text(value.place) }, jobs)
+      else if (beforeRaw) {
         if (deleted) {
           const doc = timesheetReviewBookingDocument({ collection, id: bookingId, data: beforeRaw, timeZone: input.timeZone })
           if (doc) before = sideFrom({ fingerprint: timesheetReviewerBookingFingerprint(doc), place: signedTimesheetBookingPlace(doc), customName: text(beforeRaw.customLocationName) }, jobs)
@@ -153,21 +196,24 @@ export function timesheetReviewerChangesForPerson(input: {
       }
       if (!deleted && !after) continue
       const side = after ?? before
-      const dayKey = side?.dayKey ?? ''
-      const title = after?.placeLabel || before?.placeLabel || 'A booking'
+      const dayKey = side?.dayKey || (deleted ? snapshotDay(sheet, bookingId, input.timeZone) : '')
+      const unknownRemoval = deleted && !before
+      const title = unknownRemoval ? TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN : after?.placeLabel || before?.placeLabel || 'A booking'
       let changedParts: TimesheetChangePart[] = []
       let beforeText: string | null = null
       let afterText: string | null = null
       if (deleted) beforeText = before ? sideText(before, null) || null : null
       else if (before && after) {
         changedParts = changedPartsOf(before, after)
-        if (changedParts.length === 0) continue // saved with no visible change
+        if (changedParts.length === 0) continue // nothing changed from what the person signed (or no visible change)
         const shown = Array.from(new Set<TimesheetChangePart>(['times', ...changedParts]))
         beforeText = sideText(before, shown) || null
         afterText = sideText(after, shown) || null
       } else afterText = after ? sideText(after, null) || null : null
       const where = [longDayLabel(dayKey), title].filter(Boolean).join(', ')
-      const accessibilityLabel = deleted
+      const accessibilityLabel = unknownRemoval
+        ? `${[longDayLabel(dayKey), `A booking was removed by ${byName} (details not recorded)`].filter(Boolean).join(': ')}`
+        : deleted
         ? `${where}: removed by ${byName}${beforeText ? `, was ${beforeText}` : ''}`
         : `${where}: ${changedParts.length ? `${changedParts.map((part) => PART_WORDS[part]).join(' and ')} changed` : 'booking changed'} by ${byName}${
             beforeText && afterText ? ` from ${beforeText} to ${afterText}` : afterText ? `, now ${afterText}` : ''
@@ -179,7 +225,7 @@ export function timesheetReviewerChangesForPerson(input: {
         chipLabel: deleted ? 'Removed' : 'Changed',
         tone: deleted ? 'red' : 'amber',
         dayKey,
-        dayLabel: side?.dayLabel ?? '',
+        dayLabel: timesheetChangeDayLabel(dayKey),
         title,
         beforeText,
         afterText,

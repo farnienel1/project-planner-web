@@ -2582,6 +2582,7 @@ export {
   timesheetReviewerChangesForPerson,
   TIMESHEET_REVIEWER_CHANGES_HEADING,
   TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME,
+  TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN,
 } from './timesheetReviewerChanges'
 export type { TimesheetReviewerChangeRow, TimesheetReviewerChanges } from './timesheetReviewerChanges'
 export type {

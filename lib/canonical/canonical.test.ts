@@ -21342,3 +21342,23 @@ test('1.100.0: the person sees what the line manager changed or removed from the
   assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { ...sheet, operativeSignedAt: new Date('2026-11-14T10:00:00Z') }, timeZone: 'Europe/London' }).rows.length, 0)
   assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { operativeSignedAt: signed }, timeZone: 'Europe/London' }).rows.length, 0)
 })
+
+test('1.100.0 (review of #482): after Make changes the card reads from what the person signed; back to it shows nothing; an unrecorded removal is named', () => {
+  const signed = new Date('2026-11-12T10:00:00Z')
+  const doc = (end: string) => ({ bookingId: 'B1', collection: 'bookings', dayKey: '2026-11-11', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: end, projectId: 'job1' })
+  const sheet: Record<string, unknown> = {
+    operativeSignedAt: signed,
+    operativeSignedBookingsSignedAt: signed,
+    operativeSignedBookings: [{ bookingId: 'B1', collection: 'bookings', fingerprint: R112.timesheetReviewerBookingFingerprint(doc('16:00') as never), place: '' }],
+  }
+  const edit = (end: string, before: string, existing?: unknown) =>
+    R112.timesheetReviewerBookingEditRecord({ sheet: sheet as never, booking: { collection: 'bookings', bookingId: 'B1' }, editedBy: 'lm1', after: doc(end) as never, before: { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: before }, existing })!
+  const first = edit('17:00', '16:00')
+  sheet.managerSignedAt = new Date('2026-11-13T10:00:00Z')
+  const card = (value: unknown) => R112.timesheetReviewerChangesForPerson({ sheet: { ...sheet, reviewerBookingEdits: { k: value } }, timeZone: 'Europe/London' }).rows
+  assert.deepEqual(card(edit('18:00', '17:00', first.value).value).map((r) => [r.beforeText, r.afterText]), [['07:00–16:00', '07:00–18:00']])
+  assert.equal(card(edit('16:00', '17:00', first.value).value).length, 0)
+  const removed = card({ bookingId: 'B7', collection: 'bookings', deleted: true, fingerprint: '', editedBy: 'lm1', forSignedAtMs: signed.getTime() })[0]
+  assert.equal(removed.title, R112.TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN)
+  assert.match(removed.accessibilityLabel, /removed by your line manager \(details not recorded\)/)
+})

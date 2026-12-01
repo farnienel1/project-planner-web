@@ -2034,6 +2034,7 @@ export {
   timesheetReviewerChangesForPerson,
   TIMESHEET_REVIEWER_CHANGES_HEADING,
   TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME,
+  TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN,
 } from './timesheetReviewerChanges'
 
 // Rulebook 1.78.0 §8 / §13: the sign-off reminder to line managers before payday.
