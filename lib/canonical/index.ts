@@ -2577,6 +2577,13 @@ export {
 } from './timesheetClarity'
 export { timesheetSignedEntryChanges } from './timesheetLateExtras'
 export { TIMESHEET_SIGNED_NOTICE_INVOICE_NEXT } from './timesheetBookingChanges'
+// Rulebook 1.100.0 §8: the "Changed by your line manager" card on the person's timesheet.
+export {
+  timesheetReviewerChangesForPerson,
+  TIMESHEET_REVIEWER_CHANGES_HEADING,
+  TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME,
+} from './timesheetReviewerChanges'
+export type { TimesheetReviewerChangeRow, TimesheetReviewerChanges } from './timesheetReviewerChanges'
 export type {
   TimesheetBookingFingerprintParts,
   TimesheetChangeJob,

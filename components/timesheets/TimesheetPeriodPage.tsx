@@ -53,6 +53,7 @@ import {
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
+import { timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
@@ -774,6 +775,17 @@ export function TimesheetPeriodPage({
   // revision, whose Cancel revision does the same restore and then deletes the draft).
   const undoSheet = { ...makeChangesSheet, reviewerBookingEdits: draft.reviewerBookingEdits ?? null }
   const undoRecordCount = timesheetReviewerSessionRecords(undoSheet).length
+  // Rulebook 1.100.0 (owner bug 1 Dec): the person sees what the line manager changed or removed on their bookings from
+  // the review (`reviewerBookingEdits` of their current signature), as price work and expense decisions already show.
+  const reviewerChanges =
+    mode === 'mine'
+      ? timesheetReviewerChangesForPerson({
+          sheet: undoSheet,
+          jobs: mergeProjectsAndSmallWorks(projects, smallWorks).map((job) => ({ id: job.id, jobNumber: job.jobNumber ?? '', name: job.siteName ?? '' })),
+          roster: lineManagerRosterRows(rosterDocumentsOrgId === organization?.id ? rosterDocuments : [], users),
+          timeZone,
+        })
+      : null
   const cancelChangesOffered =
     !revisionDraftState.draft &&
     timesheetReviewerCancelChangesOffered({
@@ -1890,6 +1902,7 @@ export function TimesheetPeriodPage({
         busy={busy}
         heading={heading}
         outerBack={back}
+        reviewerChanges={managerSignOpen ? null : reviewerChanges}
         summaryRows={sheetRows.length === 0 ? undefined : sheetRows.map((row) =>
           row.kind === 'leave' ? (
             <LeaveInfoLine key={row.key} leave={row.leave} timeZone={timeZone} />
@@ -2038,6 +2051,7 @@ export function TimesheetPeriodPage({
       >
         {/* Owner 24 Nov: what changed since it was signed, then every notice, in this same card above the buttons. */}
         {showChangeDetails ? <TimesheetChangesCard details={changeDetails} embedded /> : null}
+        {reviewerChanges && reviewerChanges.rows.length > 0 ? <TimesheetChangesCard details={reviewerChanges} embedded /> : null}
         <TimesheetNoticesCard
           embedded
           notices={(() => {
@@ -3451,7 +3465,10 @@ function SignSheet({
   outerBack,
   onCancel,
   onConfirm,
+  reviewerChanges,
 }: {
+  /** Rulebook 1.100.0: what the line manager changed on the person's bookings (the person's screen only). */
+  reviewerChanges?: TimesheetReviewerChanges | null
   /** The timesheet's own booking and leave rows, read-only (spec §4.6); undefined when there are none. */
   summaryRows?: ReactNode
   /** The page heading and the way back to the list, kept visible as on the screen before (Timesheet / Review Timesheet). */
@@ -3524,6 +3541,7 @@ function SignSheet({
           ]}
         />
       </PageBand>
+      {reviewerChanges && reviewerChanges.rows.length > 0 ? <TimesheetChangesCard details={reviewerChanges} /> : null}
       <div className="pu-grid2">
         <Card title="You're approving">
           {summaryRows ? (

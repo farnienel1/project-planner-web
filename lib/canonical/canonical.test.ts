@@ -21312,3 +21312,33 @@ test('1.98.0 (item 8): moving a signed booking from the row id to the account id
     assert.equal(r.changed, false)
   }
 })
+
+test('1.100.0: the person sees what the line manager changed or removed from the review, current signature only', () => {
+  const signed = new Date('2026-11-12T10:00:00Z')
+  const sheet: Record<string, unknown> = { operativeSignedAt: signed }
+  const after = { bookingId: 'B1', collection: 'bookings', dayKey: '2026-11-11', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', projectId: 'job1' }
+  const edit = (bookingId: string, opts: Record<string, unknown>) =>
+    R112.timesheetReviewerBookingEditRecord({ sheet: sheet as never, booking: { collection: 'bookings', bookingId }, editedBy: 'lm1', ...opts } as never)!
+  const changed = edit('B1', { after, before: { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '19:00' } })
+  const removed = edit('B2', { after: null, deleted: true, before: { operativeId: 'op1', projectId: 'job1', date: new Date('2026-11-12T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', status: 'Confirmed' } })
+  const noBefore = edit('B3', { after: { ...after, bookingId: 'B3', dayKey: '2026-11-13' } })
+  sheet.reviewerBookingEdits = {
+    [changed.key]: changed.value,
+    [removed.key]: removed.value,
+    [noBefore.key]: noBefore.value,
+    old: { ...changed.value, bookingId: 'B9', forSignedAtMs: signed.getTime() - 86_400_000 },
+    undone: { ...removed.value, bookingId: 'B8', restoredAs: 'B8b' },
+    review: { kind: 'extraReview', entryId: 'e1', forSignedAtMs: signed.getTime() },
+  }
+  const result = R112.timesheetReviewerChangesForPerson({ sheet, jobs: [{ id: 'job1', jobNumber: 'J-1', name: 'Carnaby St' }], roster: [{ id: 'LM1', firstName: 'Pat', surname: 'Lee' }], timeZone: 'Europe/London' })
+  assert.equal(result.heading, R112.TIMESHEET_REVIEWER_CHANGES_HEADING)
+  assert.deepEqual(result.rows.map((r) => [r.dayLabel, r.title, r.chipLabel, r.beforeText, r.afterText, r.byName]), [
+    ['Wed 11 Nov', 'J-1 · Carnaby St', 'Changed', '07:00–19:00', '07:00–16:00', 'Pat Lee'],
+    ['Thu 12 Nov', 'J-1 · Carnaby St', 'Removed', '08:00–12:00', null, 'Pat Lee'],
+    ['Fri 13 Nov', 'J-1 · Carnaby St', 'Changed', null, '07:00–16:00', 'Pat Lee'],
+  ])
+  assert.equal(result.summary, '3 bookings changed by Pat Lee')
+  // Signing again supersedes every record; a sheet without records shows nothing.
+  assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { ...sheet, operativeSignedAt: new Date('2026-11-14T10:00:00Z') }, timeZone: 'Europe/London' }).rows.length, 0)
+  assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { operativeSignedAt: signed }, timeZone: 'Europe/London' }).rows.length, 0)
+})

@@ -2029,6 +2029,12 @@ export {
 } from './timesheetClarity'
 export { timesheetSignedEntryChanges } from './timesheetLateExtras'
 export { TIMESHEET_SIGNED_NOTICE_INVOICE_NEXT } from './timesheetBookingChanges'
+// Rulebook 1.100.0 §8: the "Changed by your line manager" card on the person's timesheet.
+export {
+  timesheetReviewerChangesForPerson,
+  TIMESHEET_REVIEWER_CHANGES_HEADING,
+  TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME,
+} from './timesheetReviewerChanges'
 
 // Rulebook 1.78.0 §8 / §13: the sign-off reminder to line managers before payday.
 export {
