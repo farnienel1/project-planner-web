@@ -739,7 +739,25 @@ export function payrollTimePolicyChangedFrom(before: unknown, after: unknown, ti
     if (state.scheduled) days.add(state.scheduled.effectiveFrom)
   }
   for (const day of [...days].filter(Boolean).sort()) {
-    if (JSON.stringify(payrollTimePolicyForDayFromState(a, day)) !== JSON.stringify(payrollTimePolicyForDayFromState(b, day))) return day
+    if (payrollPolicyPayKey(payrollTimePolicyForDayFromState(a, day)) !== payrollPolicyPayKey(payrollTimePolicyForDayFromState(b, day))) return day
   }
   return null
+}
+
+/**
+ * The parts of a policy pay reads (review of #483): the stored `standardPaidHours` / `paidHoursDerived` are never read
+ * for pay (1.44.0, the paid day is derived), and a weekend day on "Same as Monday–Friday" never reads its stored
+ * "counts as" (1.49.0) — so a save that only re-stamps them (Apply from today with nothing changed) is not a change.
+ */
+function payrollPolicyPayKey(policy: OrgPayrollTimePolicy): string {
+  const { standardPaidHours: _s, paidHoursDerived: _d, ...rest } = policy as OrgPayrollTimePolicy & { paidHoursDerived?: unknown }
+  const weekend = (day: unknown) => {
+    if (!day || typeof day !== 'object') return day
+    const w = day as Record<string, unknown>
+    if (w.countsAsFollowsWeekday !== true) return w
+    const { countsAsStandardHours: _c, countsAsHours: _h, ...kept } = w
+    return kept
+  }
+  const r = rest as Record<string, unknown>
+  return JSON.stringify({ ...r, saturday: weekend(r.saturday), sunday: weekend(r.sunday) })
 }

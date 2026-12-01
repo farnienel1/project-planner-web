@@ -29,6 +29,7 @@ import {
   signedTimesheetBookingPlace,
   signedTimesheetBookingWriteReopens,
   signedTimesheetLineBookingKey,
+  timesheetPayCompareSkippedBookingKeys,
   type SignedTimesheetBookingDocument,
   type SignedTimesheetLine,
   type SignedTimesheetSheet,
@@ -47,6 +48,7 @@ import {
 } from './payrollPolicySchedule'
 import { weekdayPaidHours } from './organizationSettings'
 import { bookingPaySlices } from './timesheetLineEdit'
+import { bookingClock } from './bookings'
 import { personIdSet } from './personIds'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 
@@ -380,8 +382,12 @@ export function timesheetPayRateChangeNotice(input: {
   const record = Array.isArray(data.operativeSignedBookings) ? (data.operativeSignedBookings as Array<Record<string, unknown>>) : []
   if (recordSignedMs == null || Math.abs(recordSignedMs - signedMs) > 1000) return no('no-amounts')
   const signedDays = new Set<string>()
+  // Review of #483: the one skip rule (`timesheetPayCompareSkippedBookingKeys`) — a booking whose pay the reviewer set or
+  // removed is never compared, as on the opened sheet and in the working-hours notice.
+  const skip = timesheetPayCompareSkippedBookingKeys(data)
   for (const row of record) {
     if (!row || typeof row.amountPence !== 'number') continue
+    if (skip.has(`${text(row.collection) || 'bookings'}|${normalizeDocumentId(text(row.bookingId))}`)) continue
     const day = text(row.fingerprint).split('|')[0]
     if (/^\d{4}-\d{2}-\d{2}$/.test(day)) signedDays.add(day)
   }
@@ -435,8 +441,9 @@ function bookingPayPence(
   const hours = payrollHoursResult({
     booking: {
       timeSlot: text(doc.timeSlot) || null,
-      workStartTime: text(doc.workStartTime) || null,
-      workEndTime: text(doc.workEndTime) || null,
+      // As the apps read clock times (a Timestamp, "7:00 AM", "07:00:00"; review of #483).
+      workStartTime: bookingClock(doc.workStartTime, timeZone) ?? null,
+      workEndTime: bookingClock(doc.workEndTime, timeZone) ?? null,
       isBreakRemoved: doc.isBreakRemoved === true,
       otMultiplierOverride: typeof doc.otMultiplierOverride === 'number' ? doc.otMultiplierOverride : null,
     },
@@ -504,20 +511,8 @@ export function timesheetWorkingHoursChangeNotice(input: {
   if (fromDay > input.periodEndDayKey) return no('outside-period')
   const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
   const counterSigned = managerMs != null && managerMs >= signedMs
-  // Never compared (as the opened sheet, 1.98.0): a booking with a line review, or edited by the reviewer from this review.
-  const skip = new Set<string>()
-  for (const id of Object.keys(data.payrollLineReviews && typeof data.payrollLineReviews === 'object' ? (data.payrollLineReviews as object) : {})) {
-    const key = signedTimesheetLineBookingKey({ id } as SignedTimesheetLine)
-    if (key) skip.add(key)
-  }
-  const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === 'object' ? (data.weeklyReportOverride as Record<string, unknown>) : null
-  for (const line of Array.isArray(override?.lines) ? (override!.lines as Array<Record<string, unknown>>) : []) {
-    if (line && (text(line.appliedReviewKey) || text(line.reviewPartOf))) skip.add(signedTimesheetLineBookingKey(line as SignedTimesheetLine))
-  }
-  for (const key of Object.keys(data.reviewerBookingEdits && typeof data.reviewerBookingEdits === 'object' ? (data.reviewerBookingEdits as object) : {})) {
-    const at = key.indexOf('__')
-    if (at > 0) skip.add(`${key.slice(0, at)}|${normalizeDocumentId(key.slice(at + 2))}`)
-  }
+  // Never compared: the one skip rule the opened sheet and the rate notice use (review of #483; a plain ✓ never skips).
+  const skip = timesheetPayCompareSkippedBookingKeys(data)
   const onSheet = timesheetBookingSheetTest({
     personIds: input.personIds,
     periodStartDayKey: input.periodStartDayKey,

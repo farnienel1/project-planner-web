@@ -7124,9 +7124,21 @@ var ProjectPlannerCanonical = (() => {
       if (state.scheduled) days.add(state.scheduled.effectiveFrom);
     }
     for (const day of [...days].filter(Boolean).sort()) {
-      if (JSON.stringify(payrollTimePolicyForDayFromState(a, day)) !== JSON.stringify(payrollTimePolicyForDayFromState(b, day))) return day;
+      if (payrollPolicyPayKey(payrollTimePolicyForDayFromState(a, day)) !== payrollPolicyPayKey(payrollTimePolicyForDayFromState(b, day))) return day;
     }
     return null;
+  }
+  function payrollPolicyPayKey(policy) {
+    const { standardPaidHours: _s, paidHoursDerived: _d, ...rest } = policy;
+    const weekend = (day) => {
+      if (!day || typeof day !== "object") return day;
+      const w = day;
+      if (w.countsAsFollowsWeekday !== true) return w;
+      const { countsAsStandardHours: _c, countsAsHours: _h, ...kept } = w;
+      return kept;
+    };
+    const r = rest;
+    return JSON.stringify({ ...r, saturday: weekend(r.saturday), sunday: weekend(r.sunday) });
   }
 
   // lib/canonical/warningRows.ts
@@ -17372,6 +17384,32 @@ var ProjectPlannerCanonical = (() => {
       }
     };
   }
+  function timesheetPayCompareSkippedBookingKeys(sheet, liveLines) {
+    const out = /* @__PURE__ */ new Set();
+    if (!sheet) return out;
+    const data = sheet;
+    const skips = (decision) => decision === "edited" || decision === "declined";
+    const lineKeys = /* @__PURE__ */ new Map();
+    for (const line of liveLines ?? []) if (line && text21(line.id)) lineKeys.set(text21(line.id).toLowerCase(), signedTimesheetLineBookingKey(line));
+    const reviews = data.payrollLineReviews && typeof data.payrollLineReviews === "object" ? data.payrollLineReviews : {};
+    for (const [id2, review] of Object.entries(reviews)) {
+      if (!review || typeof review !== "object" || !skips(review.decision)) continue;
+      const key8 = lineKeys.get(id2.trim().toLowerCase()) || signedTimesheetLineBookingKey({ id: id2 });
+      if (key8) out.add(key8);
+    }
+    const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === "object" ? data.weeklyReportOverride : null;
+    for (const line of Array.isArray(override?.lines) ? override.lines : []) {
+      if (!line) continue;
+      const applied = text21(line.appliedReviewKey).split("|")[0];
+      if (skips(applied) || text21(line.reviewPartOf)) {
+        const key8 = signedTimesheetLineBookingKey(line);
+        if (key8) out.add(key8);
+      }
+    }
+    const signedMs = realMs2(data.operativeSignedAt) ?? realMs2(data.operativeSignedAtMs);
+    for (const key8 of currentReviewerEdits(data.reviewerBookingEdits, signedMs)?.keys() ?? []) out.add(key8);
+    return out;
+  }
   function linePence(line) {
     return typeof line.amount === "number" && Number.isFinite(line.amount) ? Math.round(line.amount * 100) : null;
   }
@@ -17518,8 +17556,9 @@ var ProjectPlannerCanonical = (() => {
     if (input.payLoaded === true && record24 && !exported && input.selfSigned !== true && !counterSigned) {
       const amounts = liveAmounts(input.liveLines ?? []);
       const already = new Set([...personDiff?.changed ?? [], ...personDiff?.removed ?? []].map((id2) => normalizeDocumentId(id2)));
+      const skipped = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines);
       for (const [key8, row3] of record24) {
-        if (row3.amountPence == null || !live.has(key8) || reviewerEdits?.has(key8)) continue;
+        if (row3.amountPence == null || !live.has(key8) || skipped.has(key8)) continue;
         const now = amounts.get(key8);
         if (now == null || Math.abs(now - row3.amountPence) < 1 || already.has(normalizeDocumentId(row3.bookingId))) continue;
         payChanged.push(row3.bookingId);
@@ -17528,25 +17567,19 @@ var ProjectPlannerCanonical = (() => {
     const payChangedSigned = [];
     if (input.payLoaded === true && record24 && override && !exported && input.selfSigned !== true && counterSigned) {
       const signedPence = /* @__PURE__ */ new Map();
-      const reviewed = /* @__PURE__ */ new Set();
+      const reviewed = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines);
       for (const line of Array.isArray(override.lines) ? override.lines : []) {
         if (!line || line.isLeave === true || line.isPayeDay === true || line.lateExtra === true) continue;
         const key8 = signedTimesheetLineBookingKey(line);
         if (!key8) continue;
-        const raw = line;
-        if (text21(raw.appliedReviewKey) || text21(raw.reviewPartOf)) reviewed.add(key8);
         const pence = linePence(line);
         const held = signedPence.get(key8);
         signedPence.set(key8, held === void 0 ? pence : held == null || pence == null ? null : held + pence);
       }
-      const reviewIds = new Set(Object.keys(sheet.payrollLineReviews && typeof sheet.payrollLineReviews === "object" ? sheet.payrollLineReviews : {}).map((id2) => id2.trim().toLowerCase()));
-      for (const line of input.liveLines ?? []) {
-        if (line && reviewIds.has(text21(line.id).toLowerCase())) reviewed.add(signedTimesheetLineBookingKey(line));
-      }
       const amounts = liveAmounts(input.liveLines ?? []);
       const already = new Set([...snapshotDiff?.changed ?? [], ...snapshotDiff?.removed ?? []].map((id2) => normalizeDocumentId(id2)));
       for (const [key8, row3] of record24) {
-        if (row3.amountPence == null || !live.has(key8) || reviewerEdits?.has(key8) || reviewed.has(key8)) continue;
+        if (row3.amountPence == null || !live.has(key8) || reviewed.has(key8)) continue;
         const signedNow = signedPence.get(key8);
         const now = amounts.get(key8);
         if (signedNow == null || now == null || Math.abs(now - signedNow) < 1 || already.has(normalizeDocumentId(row3.bookingId))) continue;
@@ -18425,7 +18458,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.99.0" : "",
-      sha256: true ? "ed5c3567d699c4ae85f7588624ce70a1304429d1954f054e32dbe585032d1717" : ""
+      sha256: true ? "58096ea44ce374543aa1bf6aabb42e9ff5a5b5d340fce869bc973a8bbca8faa5" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -32570,8 +32603,10 @@ var ProjectPlannerCanonical = (() => {
     const record24 = Array.isArray(data.operativeSignedBookings) ? data.operativeSignedBookings : [];
     if (recordSignedMs == null || Math.abs(recordSignedMs - signedMs) > 1e3) return no("no-amounts");
     const signedDays = /* @__PURE__ */ new Set();
+    const skip = timesheetPayCompareSkippedBookingKeys(data);
     for (const row3 of record24) {
       if (!row3 || typeof row3.amountPence !== "number") continue;
+      if (skip.has(`${text56(row3.collection) || "bookings"}|${normalizeDocumentId(text56(row3.bookingId))}`)) continue;
       const day = text56(row3.fingerprint).split("|")[0];
       if (/^\d{4}-\d{2}-\d{2}$/.test(day)) signedDays.add(day);
     }
@@ -32614,8 +32649,9 @@ var ProjectPlannerCanonical = (() => {
     const hours2 = payrollHoursResult({
       booking: {
         timeSlot: text56(doc.timeSlot) || null,
-        workStartTime: text56(doc.workStartTime) || null,
-        workEndTime: text56(doc.workEndTime) || null,
+        // As the apps read clock times (a Timestamp, "7:00 AM", "07:00:00"; review of #483).
+        workStartTime: bookingClock(doc.workStartTime, timeZone) ?? null,
+        workEndTime: bookingClock(doc.workEndTime, timeZone) ?? null,
         isBreakRemoved: doc.isBreakRemoved === true,
         otMultiplierOverride: typeof doc.otMultiplierOverride === "number" ? doc.otMultiplierOverride : null
       },
@@ -32654,19 +32690,7 @@ var ProjectPlannerCanonical = (() => {
     if (fromDay > input.periodEndDayKey) return no("outside-period");
     const managerMs = realMs3(sheet.managerSignedAt) ?? realMs3(sheet.approvedAt);
     const counterSigned = managerMs != null && managerMs >= signedMs;
-    const skip = /* @__PURE__ */ new Set();
-    for (const id2 of Object.keys(data.payrollLineReviews && typeof data.payrollLineReviews === "object" ? data.payrollLineReviews : {})) {
-      const key8 = signedTimesheetLineBookingKey({ id: id2 });
-      if (key8) skip.add(key8);
-    }
-    const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === "object" ? data.weeklyReportOverride : null;
-    for (const line of Array.isArray(override?.lines) ? override.lines : []) {
-      if (line && (text56(line.appliedReviewKey) || text56(line.reviewPartOf))) skip.add(signedTimesheetLineBookingKey(line));
-    }
-    for (const key8 of Object.keys(data.reviewerBookingEdits && typeof data.reviewerBookingEdits === "object" ? data.reviewerBookingEdits : {})) {
-      const at = key8.indexOf("__");
-      if (at > 0) skip.add(`${key8.slice(0, at)}|${normalizeDocumentId(key8.slice(at + 2))}`);
-    }
+    const skip = timesheetPayCompareSkippedBookingKeys(data);
     const onSheet = timesheetBookingSheetTest({
       personIds: input.personIds,
       periodStartDayKey: input.periodStartDayKey,

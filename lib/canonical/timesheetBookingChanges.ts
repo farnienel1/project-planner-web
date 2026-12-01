@@ -209,7 +209,8 @@ export type SignedTimesheetSheet = {
   /** Rulebook 1.90.0: `true` while a reviewer's revision is a draft (`timesheetRevisionIsDraft`). */
   revisionDraft?: unknown
   /** Rulebook 1.98.0: the line reviews (`payrollLineReviews`, by line id); a reviewed booking's pay is never compared. */
-  payrollLineReviews?: unknown  /** Rulebook 1.99.0: the server's pay-change marker (`TIMESHEET_PAY_CHANGE_MARKER_FIELD`, read only). */
+  payrollLineReviews?: unknown
+  /** Rulebook 1.99.0: the server's pay-change marker (`TIMESHEET_PAY_CHANGE_MARKER_FIELD`, read only). */
   payChangeMarker?: unknown
 }
 
@@ -245,7 +246,8 @@ export type SignedTimesheetBookingChanges = {
    * signed (a rate or working-hours change; the booking itself unchanged), while the sheet is not yet counter-signed for
    * that signature. They send the sheet back to the person. Kept apart from `changedBookingIds`.
    */
-  payChangedBookingIds: string[]  /**
+  payChangedBookingIds: string[]
+  /**
    * Rulebook 1.99.0 (owner decisions 1 Dec, A and B): the sheet carries a current server pay-change marker
    * (`timesheetPayChangeMarker`) — a rate or working-hours change altered pay on the days in `payChangeMarkerDayKeys`.
    * Missing when there is none.
@@ -793,6 +795,44 @@ export function timesheetReviewerBookingEditRecord(input: {
   }
 }
 
+/**
+ * Rulebook 1.99.0 §8 (review of #483): the bookings whose pay is never compared for a pay change — ONE rule for the
+ * opened sheet (1.97.0 / 1.98.0), the rate notice and the working-hours notice. Only a booking whose own pay the
+ * reviewer set or removed: a line review `edited` or `declined` (`payrollLineReviews`, by line id), a signed line that
+ * applied such a review (`appliedReviewKey` starting `edited` / `declined`, or a part an Edit hours review added,
+ * `reviewPartOf`), or a booking the reviewer edited from this review for the current signature (`reviewerBookingEdits`).
+ * A plain ✓ (`approved`) never skips — the line still pays the booking's own pay. Keys are `{collection}|{id}`.
+ */
+export function timesheetPayCompareSkippedBookingKeys(
+  sheet: SignedTimesheetSheet | Record<string, unknown> | null | undefined,
+  liveLines?: ReadonlyArray<SignedTimesheetLine | null | undefined> | null
+): Set<string> {
+  const out = new Set<string>()
+  if (!sheet) return out
+  const data = sheet as Record<string, unknown>
+  const skips = (decision: unknown) => decision === 'edited' || decision === 'declined'
+  const lineKeys = new Map<string, string>()
+  for (const line of liveLines ?? []) if (line && text(line.id)) lineKeys.set(text(line.id).toLowerCase(), signedTimesheetLineBookingKey(line))
+  const reviews = data.payrollLineReviews && typeof data.payrollLineReviews === 'object' ? (data.payrollLineReviews as Record<string, unknown>) : {}
+  for (const [id, review] of Object.entries(reviews)) {
+    if (!review || typeof review !== 'object' || !skips((review as Record<string, unknown>).decision)) continue
+    const key = lineKeys.get(id.trim().toLowerCase()) || signedTimesheetLineBookingKey({ id } as SignedTimesheetLine)
+    if (key) out.add(key)
+  }
+  const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === 'object' ? (data.weeklyReportOverride as Record<string, unknown>) : null
+  for (const line of Array.isArray(override?.lines) ? (override!.lines as Array<Record<string, unknown>>) : []) {
+    if (!line) continue
+    const applied = text(line.appliedReviewKey).split('|')[0]
+    if (skips(applied) || text(line.reviewPartOf)) {
+      const key = signedTimesheetLineBookingKey(line as SignedTimesheetLine)
+      if (key) out.add(key)
+    }
+  }
+  const signedMs = realMs(data.operativeSignedAt) ?? realMs(data.operativeSignedAtMs)
+  for (const key of currentReviewerEdits(data.reviewerBookingEdits, signedMs)?.keys() ?? []) out.add(key)
+  return out
+}
+
 /** A line's amount in pennies, or null when it carries none (a booking with any such line has no known amount). */
 function linePence(line: SignedTimesheetLine): number | null {
   return typeof line.amount === 'number' && Number.isFinite(line.amount) ? Math.round(line.amount * 100) : null
@@ -1029,8 +1069,9 @@ function bookingChangesBeforeMarker(input: {
   if (input.payLoaded === true && record && !exported && input.selfSigned !== true && !counterSigned) {
     const amounts = liveAmounts(input.liveLines ?? [])
     const already = new Set([...(personDiff?.changed ?? []), ...(personDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
+    const skipped = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
     for (const [key, row] of record) {
-      if (row.amountPence == null || !live.has(key) || reviewerEdits?.has(key)) continue
+      if (row.amountPence == null || !live.has(key) || skipped.has(key)) continue
       const now = amounts.get(key)
       if (now == null || Math.abs(now - row.amountPence) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChanged.push(row.bookingId)
@@ -1047,25 +1088,20 @@ function bookingChangesBeforeMarker(input: {
   const payChangedSigned: string[] = []
   if (input.payLoaded === true && record && override && !exported && input.selfSigned !== true && counterSigned) {
     const signedPence = new Map<string, number | null>()
-    const reviewed = new Set<string>()
+    // Review of #483: one skip rule for every pay compare (a plain ✓ never skips).
+    const reviewed = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
     for (const line of Array.isArray(override.lines) ? override.lines : []) {
       if (!line || line.isLeave === true || line.isPayeDay === true || (line as { lateExtra?: unknown }).lateExtra === true) continue
       const key = signedTimesheetLineBookingKey(line)
       if (!key) continue
-      const raw = line as { appliedReviewKey?: unknown; reviewPartOf?: unknown }
-      if (text(raw.appliedReviewKey) || text(raw.reviewPartOf)) reviewed.add(key)
       const pence = linePence(line)
       const held = signedPence.get(key)
       signedPence.set(key, held === undefined ? pence : held == null || pence == null ? null : held + pence)
     }
-    const reviewIds = new Set(Object.keys(sheet.payrollLineReviews && typeof sheet.payrollLineReviews === 'object' ? sheet.payrollLineReviews : {}).map((id) => id.trim().toLowerCase()))
-    for (const line of input.liveLines ?? []) {
-      if (line && reviewIds.has(text(line.id).toLowerCase())) reviewed.add(signedTimesheetLineBookingKey(line))
-    }
     const amounts = liveAmounts(input.liveLines ?? [])
     const already = new Set([...(snapshotDiff?.changed ?? []), ...(snapshotDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
     for (const [key, row] of record) {
-      if (row.amountPence == null || !live.has(key) || reviewerEdits?.has(key) || reviewed.has(key)) continue
+      if (row.amountPence == null || !live.has(key) || reviewed.has(key)) continue
       const signedNow = signedPence.get(key)
       const now = amounts.get(key)
       if (signedNow == null || now == null || Math.abs(now - signedNow) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue

@@ -21,7 +21,7 @@
  */
 
 const { bookingDocument } = require('./timesheetBookingNotice')
-const { markSheetPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow } = require('./timesheetPayChangeNotice')
+const { markSheetPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow, personWithPay, historyIds } = require('./timesheetPayChangeNotice')
 
 const SHEET_LIMIT = 400
 const BOOKING_LIMIT = 5000
@@ -43,6 +43,7 @@ function candidate(canonical, sheet) {
 /**
  * `store`:
  *   usersOfOrganization(orgId) → [{ id, data }]
+ *   platformConfig?() → data | null; payProfile?(orgId, ids) → { id, data } | null  (pay as the apps read it)
  *   operatives?(orgId) → [{ id, data }]
  *   sheetsEndingFrom(orgId, fromMs, limit) → [{ id, data }]  (settings where weekEnd >= fromMs, at most `limit`)
  *   bookingsBetween(orgId, startMs, endExclusiveMs, limit) → { rows: [{ collection, id, data }], complete }
@@ -68,9 +69,13 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
     if (sheets.length === 0) return { written: 0, reason: 'no signed sheets' }
     const roster = (await store.usersOfOrganization(orgId)).map((entry) => ({ ...entry.data, id: entry.id }))
     const operatives = typeof store.operatives === 'function' ? (await store.operatives(orgId)).map((row) => ({ id: row.id, email: trimmed((row.data || {}).email) || null })) : []
-    const actor = trimmed(after.updatedBy) || null
+    // Review of #483: `updatedBy` names this write's saver only when this write stamped it (its `updatedAt` changed);
+    // otherwise it may be an earlier saver, so nobody is left out (the safe side: the saver may get their own notice).
+    const stamped = millis(after.updatedAt) != null && millis(after.updatedAt) !== millis(before.updatedAt)
+    const actor = stamped ? trimmed(after.updatedBy) || null : null
     const bookingsByRun = new Map()
     const historyByUser = new Map()
+    const personByUser = new Map()
     let written = 0
     for (const { id, raw, sheet } of sheets) {
       const uid = trimmed(sheet.userId) || trimmed(canonical.timesheetDocumentSubjectId(id))
@@ -94,13 +99,13 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
       }
       const bookings = bookingsByRun.get(runKey)
       if (!bookings) continue
-      const person = { ...user, id: uid }
-      const ownIds = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : []), ...(Array.isArray(user.sameEmailUserIds) ? user.sameEmailUserIds : [])]
-        .map(trimmed)
-        .filter(Boolean)
+      // Review of #483: priced as the apps price them (pay profile while privatePay is on; history under every id).
+      if (!personByUser.has(uid)) personByUser.set(uid, await personWithPay({ store, canonical, orgId, uid, user }))
+      const person = personByUser.get(uid)
       if (!historyByUser.has(uid)) {
-        historyByUser.set(uid, (await store.historyForUserIds(orgId, [...new Set(ownIds)].slice(0, 10))).map((entry) => plainHistoryRow(entry.id, entry.data)))
+        historyByUser.set(uid, (await store.historyForUserIds(orgId, historyIds(canonical, person, roster))).map((entry) => plainHistoryRow(entry.id, entry.data)))
       }
+      const ownIds = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : []), ...(Array.isArray(user.sameEmailUserIds) ? user.sameEmailUserIds : [])].map(trimmed).filter(Boolean)
       const email = trimmed(user.email).toLowerCase()
       const aliasIds = [...ownIds.slice(1), ...roster.filter((row) => row.id !== uid && email && trimmed(row.email).toLowerCase() === email).map((row) => row.id)]
       const personIds = canonical.bookingIdsForAccount({ id: uid, email: user.email || null, formerIds: user.formerUserIds || [], aliasIds }, operatives)
@@ -120,7 +125,12 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
         selfSigned,
       })
       if (!decision.notify) continue
-      await markSheetPayChange({ store, canonical, orgId, sheetId: id, decidedSheet: sheet, dayKeys: decision.dayKeys, source: 'workingHours', sourceId: fromDay, logger })
+      // Review of #483: the notices only once the marker is on the sheet.
+      const marked = await markSheetPayChange({ store, canonical, orgId, sheetId: id, decidedSheet: sheet, dayKeys: decision.dayKeys, source: 'workingHours', sourceId: fromDay, logger })
+      if (marked !== 'marked') {
+        logger.info('timesheet working hours changed notice: not sent, sheet not marked', { orgId, sheetId: id, fromDay, marked })
+        continue
+      }
       const toPerson = decision.waitingFor === 'person'
       const recipients = toPerson
         ? canonical.timesheetBookingsChangedRecipients(uid, actor, roster)
@@ -156,6 +166,8 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
 function createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore) {
   return {
     usersOfOrganization: payStore.usersOfOrganization,
+    platformConfig: payStore.platformConfig,
+    payProfile: payStore.payProfile,
     historyForUserIds: payStore.historyForUserIds,
     markPayChange: payStore.markPayChange,
     createNotification: payStore.createNotification,

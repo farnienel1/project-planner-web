@@ -93,6 +93,28 @@ async function markSheetPayChange({ store, canonical, orgId, sheetId, decidedShe
   }
 }
 
+/**
+ * Review of #483: the person as the apps price them — while `privatePay` is on for the organisation, their pay profile
+ * (`payProfiles/{id}`, own id then former ids) laid over the users document (`payEditorStartingValues`, the apps' own
+ * rule); with it off, the users document as stored. A store without these reads keeps the users document.
+ */
+async function personWithPay({ store, canonical, orgId, uid, user }) {
+  const person = { ...user, id: uid }
+  if (typeof store.platformConfig !== 'function' || typeof store.payProfile !== 'function') return person
+  const privatePay = canonical.securitySwitchOn((await store.platformConfig()) || {}, orgId, 'privatePay') === true
+  if (!privatePay) return person
+  const ids = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : [])].map(trimmed).filter(Boolean)
+  const found = await store.payProfile(orgId, ids)
+  if (!found) return person
+  const profile = canonical.parsePayProfileDocument(found.id, plainSheet(found.data || {}))
+  return { ...canonical.payEditorStartingValues(person, profile, { privatePay }).record, id: uid }
+}
+
+/** Every id the person's rate history may be filed under (`personIdSet`: own, former, same-email and roster rows), ≤10. */
+function historyIds(canonical, person, roster) {
+  return [...new Set(canonical.personIdSet(person, roster).map(trimmed).filter(Boolean))].slice(0, 10)
+}
+
 /** How far before the effective day a sheet's stored `weekEnd` may sit (zone offsets, end-of-day instants). */
 const WEEK_END_SLACK_MS = 2 * 24 * 60 * 60 * 1000
 
@@ -117,12 +139,9 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
     const effectiveMs = millis(row.effectiveAt)
     if (effectiveMs == null) return { written: 0, reason: 'no effective day' }
     const timeZone = canonical.organizationTimeZone(org.countryCode)
-    const person = { ...user, id: uid }
+    const person = await personWithPay({ store, canonical, orgId, uid, user })
     const roster = (await store.usersOfOrganization(orgId)).map((entry) => ({ ...entry.data, id: entry.id }))
-    const ownIds = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : []), ...(Array.isArray(user.sameEmailUserIds) ? user.sameEmailUserIds : [])]
-      .map(trimmed)
-      .filter(Boolean)
-    const history = (await store.historyForUserIds(orgId, [...new Set(ownIds)].slice(0, 10))).map((entry) => plainHistoryRow(entry.id, entry.data))
+    const history = (await store.historyForUserIds(orgId, historyIds(canonical, person, roster))).map((entry) => plainHistoryRow(entry.id, entry.data))
     if (!history.some((entry) => entry.id === rowId)) history.push(plainHistoryRow(rowId, row))
     const sheetOwners = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : [])].map(trimmed).filter(Boolean).slice(0, 10)
     const sheets = await store.timesheetsCovering(orgId, sheetOwners, effectiveMs - WEEK_END_SLACK_MS)
@@ -149,7 +168,12 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
         selfSigned,
       })
       if (!decision.notify) continue
-      await markSheetPayChange({ store, canonical, orgId, sheetId: sheetRow.id, decidedSheet: sheet, dayKeys: decision.dayKeys, source: 'payRate', sourceId: rowId, logger })
+      // Review of #483: the notices only once the marker is on the sheet (the lists then agree with the notice).
+      const marked = await markSheetPayChange({ store, canonical, orgId, sheetId: sheetRow.id, decidedSheet: sheet, dayKeys: decision.dayKeys, source: 'payRate', sourceId: rowId, logger })
+      if (marked !== 'marked') {
+        logger.info('timesheet pay changed notice: not sent, sheet not marked', { orgId, sheetId: sheetRow.id, rowId, marked })
+        continue
+      }
       const toPerson = decision.waitingFor === 'person'
       const recipients = toPerson
         ? canonical.timesheetBookingsChangedRecipients(uid, actor, roster)
@@ -184,6 +208,16 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
 /** The admin-SDK store, on top of the booking notice store. */
 function createAdminTimesheetPayChangeStore(db, Timestamp, base, FieldValue) {
   return {
+    platformConfig: async () => {
+      const snap = await db.doc('platformConfig/app').get()
+      return snap.exists ? snap.data() : null
+    },
+    payProfile: async (orgId, ids) => {
+      if (!ids.length) return null
+      const snaps = await db.getAll(...ids.map((id) => db.doc(`organizations/${orgId}/payProfiles/${id}`)))
+      const hit = snaps.find((snap) => snap.exists)
+      return hit ? { id: hit.id, data: hit.data() } : null
+    },
     markPayChange: (orgId, sheetId, build) => adminMarkPayChange(db, FieldValue, orgId, sheetId, build),
     organization: base.organization,
     user: base.user,
@@ -214,4 +248,4 @@ async function adminMarkPayChange(db, FieldValue, orgId, sheetId, build) {
   })
 }
 
-module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore, markSheetPayChange, adminMarkPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow }
+module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore, markSheetPayChange, personWithPay, historyIds, adminMarkPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow }

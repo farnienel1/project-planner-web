@@ -17,7 +17,7 @@ const policy = { standardDayStart: '07:00', standardDayEnd: '16:00' }
 const before = { countryCode: 'GB', payrollTimePolicy: policy }
 const after = (from) => ({ ...before, payrollTimePolicy: { ...policy, standardDayEnd: '15:00' }, payrollTimePolicyPrior: policy, payrollTimePolicyEffectiveFrom: from, updatedBy: ADMIN })
 
-function storeWith(extra = {}) {
+function storeWith(extra = {}, options = {}) {
   const created = new Map()
   const markers = new Map()
   const sheet = {
@@ -45,8 +45,11 @@ function storeWith(extra = {}) {
       complete: true,
       rows: [{ collection: 'bookings', id: 'B1', data: { operativeId: PERSON, projectId: 'j1', date: new Date('2026-11-19T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', status: 'Confirmed' } }],
     }),
-    historyForUserIds: async () => [{ id: 'h1', data: { userId: PERSON, dayRate: 250, payBasis: 'day', effectiveAt: new Date('2026-11-01T00:00:00Z') } }],
+    historyForUserIds: async () => (options.noHistory ? [] : [{ id: 'h1', data: { userId: PERSON, dayRate: 250, payBasis: 'day', effectiveAt: new Date('2026-11-01T00:00:00Z') } }]),
+    platformConfig: async () => options.config ?? null,
+    payProfile: async (_org, ids) => (options.payProfiles ?? {})[ids.find((id) => (options.payProfiles ?? {})[id])] ? { id: ids.find((id) => options.payProfiles[id]), data: options.payProfiles[ids.find((id) => options.payProfiles[id])] } : null,
     markPayChange: async (_org, id, build) => {
+      if (options.markResult) return options.markResult
       const marker = build(sheet.data)
       if (!marker) return 'skipped'
       markers.set(id, marker)
@@ -82,4 +85,14 @@ test('1.99.0: an organisation write that changes no working hours reads nothing;
   const later = storeWith()
   await createTimesheetWorkingHoursChangeNotice({ store: later, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-25') })
   assert.deepEqual([later.created.size, later.markers.size], [0, 0])
+})
+
+test('review of #483: privatePay on prices from the pay profile; no notice unless the sheet was marked', async () => {
+  // No rate on the users document and no history row: only the pay profile holds the day rate.
+  const privatePay = storeWith({}, { noHistory: true, config: { privatePay: true }, payProfiles: { [PERSON]: { dayRate: 250, payBasis: 'day', employmentType: 'self_employed' } } })
+  await createTimesheetWorkingHoursChangeNotice({ store: privatePay, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-19') })
+  assert.equal(privatePay.created.size, 1)
+  const notMarked = storeWith({}, { markResult: 'skipped' })
+  await createTimesheetWorkingHoursChangeNotice({ store: notMarked, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-19') })
+  assert.equal(notMarked.created.size, 0)
 })

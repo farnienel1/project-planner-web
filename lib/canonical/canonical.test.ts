@@ -21353,6 +21353,8 @@ test('1.99.0 (B): a working-hours change notifies only for signed days whose pay
   const before = { countryCode: 'GB', payrollTimePolicy: policy }
   const changed = (from: string) => ({ ...before, payrollTimePolicy: { ...policy, standardDayEnd: '15:00' }, payrollTimePolicyPrior: policy, payrollTimePolicyEffectiveFrom: from })
   assert.equal(R112.payrollTimePolicyChangedFrom(before, { ...before }, 'Europe/London'), null)
+  // A save that only re-stamps what pay never reads (a no-op Apply from today) is no change (review of #483).
+  assert.equal(R112.payrollTimePolicyChangedFrom(before, { ...before, payrollTimePolicy: { ...policy, standardPaidHours: 8.5, paidHoursDerived: true } }, 'Europe/London'), null)
   assert.equal(R112.payrollTimePolicyChangedFrom(before, changed('2026-11-19'), 'Europe/London'), '2026-11-19')
   const history = [{ id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') }]
   const base = { sheet, periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-11-30', person: { id: 'op1', employmentType: 'self_employed' }, history, bookings: docs, personIds: ['op1'], before, timeZone: 'Europe/London' }
@@ -21361,4 +21363,23 @@ test('1.99.0 (B): a working-hours change notifies only for signed days whose pay
   assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, sheet: signedOff198().sheet, after: changed('2026-11-19') }).waitingFor, 'lineManager')
   assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, after: changed('2026-11-25') }).reason, 'pay-unchanged')
   assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, sheet: { ...sheet, exportedAt: '2026-11-21T10:00:00Z' }, after: changed('2026-11-19') }).notify, false)
+})
+
+test('1.99.0 (review of #483): one skip rule — a plain ✓ never skips, an edited / declined line does, on every path', () => {
+  const { sheet, docs, liveLines } = pay197()
+  const policy = { standardDayStart: '07:00', standardDayEnd: '16:00' }
+  const before = { countryCode: 'GB', payrollTimePolicy: policy }
+  const after = { ...before, payrollTimePolicy: { ...policy, standardDayEnd: '15:00' }, payrollTimePolicyPrior: policy, payrollTimePolicyEffectiveFrom: '2026-11-19' }
+  const history = [
+    { id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') },
+    { id: 'h2', userId: 'op1', dayRate: 300, payBasis: 'day', effectiveAt: Date.parse('2026-11-19T00:00:00Z') },
+  ]
+  const common = { periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-11-30', person: { id: 'op1', employmentType: 'self_employed' }, history, timeZone: 'Europe/London' }
+  for (const [decision, compared] of [['approved', true], ['edited', false], ['declined', false]] as const) {
+    const reviewed = { ...sheet, payrollLineReviews: { 'op-b2-normal': { decision, revisedAmount: 250 } } }
+    const rate = R112.timesheetPayRateChangeNotice({ ...common, sheet: reviewed, newRowId: 'h2' }).notify
+    const hours = R112.timesheetWorkingHoursChangeNotice({ ...common, history: [history[0]], sheet: reviewed, bookings: docs, personIds: ['op1'], before, after }).notify
+    const opened = reopen147(reviewed, liveLines, { liveBookings: docs, payLoaded: true }).payChangedBookingIds.length > 0
+    assert.deepEqual([rate, hours, opened], [compared, compared, compared], decision)
+  }
 })
