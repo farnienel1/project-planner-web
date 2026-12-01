@@ -62,7 +62,7 @@ export function timesheetChangeDayLabel(dayKey: string): string {
 }
 
 /** "Tuesday 11 Nov" (screen readers). */
-function longDayLabel(dayKey: string): string {
+export function longDayLabel(dayKey: string): string {
   const parts = dayParts(dayKey)
   return parts ? `${WEEKDAYS_LONG[parts.weekday]} ${parts.day} ${MONTHS_SHORT[parts.month]}` : ''
 }
@@ -216,7 +216,7 @@ const CHIP: Record<TimesheetChangeKind, { label: string; tone: 'green' | 'red' |
   removed: { label: 'Removed', tone: 'red' },
   changed: { label: 'Changed', tone: 'amber' },
 }
-const PART_WORDS: Record<TimesheetChangePart, string> = {
+export const PART_WORDS: Record<TimesheetChangePart, string> = {
   times: 'times',
   job: 'job',
   rate: 'overtime rate',
@@ -232,7 +232,7 @@ function snapshotDayKey(raw: unknown, timeZone: string): string {
   return ms == null ? '' : dayKeyInZone(new Date(ms), timeZone)
 }
 
-function sideFrom(
+export function sideFrom(
   ref: { fingerprint: string; place: string; storedText?: string | null; dayKey?: string; storedJob?: string; customName?: string },
   jobs: ReadonlyMap<string, TimesheetChangeJob>
 ): TimesheetChangeSide {
@@ -254,7 +254,7 @@ function sideFrom(
   }
 }
 
-function sideText(side: TimesheetChangeSide, parts: ReadonlyArray<TimesheetChangePart> | null): string {
+export function sideText(side: TimesheetChangeSide, parts: ReadonlyArray<TimesheetChangePart> | null): string {
   const show = (part: TimesheetChangePart) => parts == null || parts.includes(part)
   const out: string[] = []
   if (parts != null && show('day') && side.dayLabel) out.push(side.dayLabel)
@@ -274,7 +274,7 @@ function comparablePlaceLabel(side: TimesheetChangeSide): string {
   return label && label !== 'A job' ? label.toLowerCase() : ''
 }
 
-function changedPartsOf(before: TimesheetChangeSide, after: TimesheetChangeSide): TimesheetChangePart[] {
+export function changedPartsOf(before: TimesheetChangeSide, after: TimesheetChangeSide): TimesheetChangePart[] {
   const parts: TimesheetChangePart[] = []
   if (before.dayKey && after.dayKey && before.dayKey !== after.dayKey) parts.push('day')
   if (before.place && after.place) {

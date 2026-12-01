@@ -1194,6 +1194,20 @@ The owner's answers to `docs/owner-console/PLAN.md` §5 (D1–D17, all recommend
 | 24 Nov | Only staff can open the files (Storage, as variation evidence); an operative never sees them. The list itself is on the firm document every member can read, but operatives have no Sub Contractors page. | done, owner to confirm |
 | 24 Nov | Not built (follow-ups): expiring / expired subcontractor documents on the Warnings page; narrowing the Firestore rule so only staff write `documents` (today any member of the company may write a subcontractor record, as before — `firestore.rules` has 65 bytes of budget left). | Firestore rule **done in 1.82.0** (owner 24 Nov); Warnings follow-up open |
 
+## 1 Dec decisions (for 1.100, line manager booking changes shown to the person)
+
+| Date | Decision | Status |
+|---|---|---|
+| 1 Dec | **Bug fix approved ("fix this"): the person sees the line manager's booking changes.** An adjustment to bookings from the review (⚙ / ✕ / overtime trim) did not show for the person, while declined price work and expenses did. The person's timesheet (web period page and sign screen, iPhone My Timesheet) shows a "Changed by your line manager" card: each changed booking before → after, or removed, with who changed it. Display only; nothing re-priced or re-signed. Rule: `timesheetReviewerChangesForPerson` (§8). | done web + rulebook (1.100.0, w1100-reviewer-changes-shown, draft); iOS open (hand-off v1.100.0) |
+
+## 1.100.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 1 Dec | The card shows the changes made under the person's current signature, whether or not the line manager has signed off yet; a change the person has since signed again over is not shown. | done, owner to confirm |
+| 1 Dec | An overtime trim shows as "Changed" (old times → new times), not a separate "Trimmed" chip. | done, owner to confirm |
+| 1 Dec | The card compares with what the person signed (so several rounds of changes read signed → now, and a booking put back as signed shows nothing). With no signed record and no stored before-values (older data) it shows only the booking as it is now with "Changed", never guessed old times; a removal with nothing recorded reads "A booking was removed (details not recorded)". | done, owner to confirm |
+
 ## Open questions for the owner
 
 | Date | Question |

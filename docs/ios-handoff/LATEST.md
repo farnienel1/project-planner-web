@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.99.0
+# iOS follow-on — rulebook 1.100.0
 
 Generated 2026-12-01 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.99.0 → 1.99.0
-Packed hash: d5692b3c8fb06faf4057501168deb0941e0e45781d92b228607d6a0108e8dd34
-Rulebook sha256: 58096ea44ce374543aa1bf6aabb42e9ff5a5b5d340fce869bc973a8bbca8faa5
+Rulebook version: 1.100.0 → 1.100.0
+Packed hash: eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
+Rulebook sha256: 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,42 +22,34 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: TIMESHEET_PAY_CHANGE_MARKER_FIELD, payrollTimePolicyChangedFrom, signedTimesheetChangesWithPayMarker, timesheetPayChangeMarker, timesheetPayChangeMarkerFields, timesheetWorkingHoursChangeNotice
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/payrollPolicySchedule.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetBookingNotice.ts
+Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/payrollPolicySchedule.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetBookingNotice.ts, lib/canonical/timesheetEntryReviews.ts, lib/canonical/timesheetPayChangeMarker.ts, lib/canonical/userTimesheetQueue.test.ts, lib/canonical/userTimesheetQueue.ts
 Done when:
-- [ ] Packed hash in iOS equals d5692b3c8fb06faf4057501168deb0941e0e45781d92b228607d6a0108e8dd34
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 58096ea44ce374543aa1bf6aabb42e9ff5a5b5d340fce869bc973a8bbca8faa5)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.99.0)
+- [ ] Packed hash in iOS equals eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.100.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.99.0
+## What changed in 1.100.0
 
-- **The server's pay-change marker** (§8, §16, owner decision 1 Dec, A): new `lib/canonical/timesheetPayChangeMarker.ts` — `TIMESHEET_PAY_CHANGE_MARKER_FIELD` (`payChangeMarker`), `timesheetPayChangeMarker`, `timesheetPayChangeMarkerFields`, type `TimesheetPayChangeMarker`; new `signedTimesheetChangesWithPayMarker`. `signedTimesheetBookingChanges` and `userTimesheetQueue` read a current marker as a pay change (`payChangeMarked`, `payChangeMarkerDayKeys` on the result; `SignedTimesheetSheet.payChangeMarker`), so lists, counts, the triangle and Export see it with no rate loading. **Reverses "the changed state is derived, never written" for this server-written marker only.** `timesheetChangedFields` ignores the field and `timesheetOwnerWriteFields` drops it. The `timesheetPayRateChangedNotice` Cloud Function now writes the marker (a transaction) before its rows.
-- **Working-hours changes notify and mark** (§8, §13, decision B): new `payrollTimePolicyChangedFrom`, `timesheetWorkingHoursChangeNotice` (reason `no-bookings` added to the decision type); new Cloud Function `timesheetWorkingHoursChangedNotice` (organisation document update; bounded reads, logged caps).
-- **Security rules** (§16): no app writes `payChangeMarker` on a timesheet; redundant parentheses removed around `orgAdminEither(orgId) || isPlatformOwner()` (no allow / deny change). New emulator suite `tests/timesheetPayChangeMarker.rules.test.ts`.
-- Web: the draft reads the marker (`TimesheetDraft.payChangeMarker`, read only); the list path with no bookings loaded (`periodBookingChanges`) folds it.
-- **Review of #483:** one skip rule for every pay compare, `timesheetPayCompareSkippedBookingKeys` (opened sheet, rate notice, working-hours notice): only `edited` / `declined` line reviews, their applied signed lines and current reviewer edits — a plain ✓ no longer skips (narrows 1.98.0; owner to confirm). `payrollTimePolicyChangedFrom` compares only what pay reads. `timesheetWorkingHoursChangeNotice` reads clock times with `bookingClock`. Functions: pay profile overlay while `privatePay` is on and rate history under `personIdSet` (both functions); notices only after the marker is written; the working-hours actor only when the write stamped `updatedAt`.
+- **The person sees what the line manager changed on their bookings** (§8, owner bug 1 Dec: booking adjustments did not show for the user while price work / expense decisions did): new `timesheetReviewerChangesForPerson`, `TIMESHEET_REVIEWER_CHANGES_HEADING`, `TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME`, `TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN`, types `TimesheetReviewerChangeRow`, `TimesheetReviewerChanges` (`lib/canonical/timesheetReviewerChanges.ts`) — rows from the sheet's `reviewerBookingEdits` booking records of the current signature, before (what the person signed, else the record's `before`) → after or Removed, with who made it; nothing shown when the booking is back as signed. Display only. Web: a "Changed by your line manager" card on the person's timesheet period page and sign screen. No storage change (`before` already stored on every reviewer record since 1.90.0).
 
-## iOS work for 1.99.0
+## iOS work for 1.100.0
 
-## iOS work for 1.99.0 (owner decisions 1 Dec, A and B)
+## iOS work for 1.100.0 (owner bug 1 Dec)
 
-1. **Read the server's pay marker on every list — no rate loading.** The server now writes `payChangeMarker` on a signed, not-exported timesheet when a rate or working-hours change alters its pay. The iOS timesheet draft / stored-sheet dictionary must keep the `payChangeMarker` map exactly as stored (read only) and pass it in the sheet dictionary to the rulebook:
-   - `signedTimesheetBookingChanges` already folds a current marker in (whatever `liveLoaded` says) — no new call where iOS already uses it (opened sheet, recent runs on the landing cards and lists, the hub / menu triangle).
-   - The Awaiting sign-off / Signed off lists and landing counts (`userTimesheetQueue`) must pass each sheet's stored `data` (with `payChangeMarker`) as they do for late extras; the rule folds the marker in (`signedTimesheetChangesWithPayMarker`). Where iOS builds a list change itself with `timesheetChangesWithLateExtras(nil, …)` (an old run with no bookings loaded), wrap it with `signedTimesheetChangesWithPayMarker(change, sheet, { selfSigned })`.
-   - Export (Email and export) must re-check each sheet with the stored marker before it stamps: `signedTimesheetActions(change).mayExport` is false for a marked sheet; skip it and name it, as for a booking change.
-   - The triangle on the My Timesheets entry / row and the line manager's "counter-sign again" state follow `waitingFor` (person before the counter-signature, line manager after); the pay messages are the 1.97.0 / 1.98.0 constants.
-2. **Never write the marker.** iOS saves are partial updates of the fields that changed (`timesheetChangedFields` now ignores `payChangeMarker`; `timesheetOwnerWriteFields` drops it). Check no iOS save rewrites the whole sheet (a set without merge would remove it, and the rules now refuse any app write that touches `payChangeMarker`).
-3. **Notices.** Working-hours changes now send the same rows as rate changes (`timesheet_bookings_changed` to the person, `timesheet_pending_manager_signoff` to the line managers / admins); nothing new to route.
+1. **"Changed by your line manager" on My Timesheet.** Call `timesheetReviewerChangesForPerson({ sheet, liveBookings, jobs, roster, timeZone })` through `CanonicalBusinessEngine` on the person's own timesheet (and the sign screen), passing the sheet dictionary with `operativeSignedAt`, `operativeSignedBookings`, `operativeSignedBookingsSignedAt`, `weeklyReportOverride` and `reviewerBookingEdits` exactly as stored, the jobs (`id`, `jobNumber`, `name`), the roster rows (`id`, `firstName`, `surname`) and the organisation zone. Draw the result with the same card as "Changed since you signed" (`heading`, `summary`, rows: `dayLabel`, `title`, `beforeText` struck through → `afterText` bold, `chipLabel` with `tone`, `accessibilityLabel`; three rows then `showAllLabel`). Show it when `rows` is not empty; never on the reviewer's screen. No Swift wording of its own.
+2. **Check `before` is written.** iOS reviewer booking writes must keep passing `before` (`timesheetReviewerEditBefore`) to `timesheetReviewerBookingEditRecord` for every ⚙ / ✕ / trim, not only in Make changes sessions — a record without it shows only the booking as left.
 
-`minimumIosBuild`: recommended before the functions deploy — an older iPhone ignores the marker, so a marked sheet still looks signed off there and its line manager can export it at the old figures (web refuses).
+`minimumIosBuild`: not needed (display only).
 
-Review of #483: the pay compare now skips only bookings whose line review is `edited` / `declined` (a plain ✓ no longer skips) — automatic through `signedTimesheetBookingChanges`; iOS must pass the sheet's `payrollLineReviews` (with each review's `decision`) and the signed lines' `appliedReviewKey` / `reviewPartOf` as stored.
+## New rulebook sections
 
+- 1.99.0 — 2026-12-01
 
 ## Workflow for the iOS agent
 
