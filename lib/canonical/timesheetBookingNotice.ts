@@ -28,6 +28,7 @@ import { overtimeBookingFingerprint } from './payeOvertime'
 import {
   signedTimesheetBookingPlace,
   signedTimesheetBookingWriteReopens,
+  signedTimesheetLineBookingKey,
   type SignedTimesheetBookingDocument,
   type SignedTimesheetLine,
   type SignedTimesheetSheet,
@@ -36,6 +37,16 @@ import { resolveTimesheetExportedAtMs, timesheetTimestampMs, TIMESHEET_SIGNED_AF
 import { bookingOccupiesDay } from './warningRows'
 import { isSiteLocationType } from './homeOverview'
 import { payRateOnDay } from './payRate'
+import { payrollHoursResult } from './payrollHours'
+import {
+  isPayrollTimePolicyState,
+  parsePayrollTimePolicyState,
+  payrollTimePolicyChangedFrom,
+  payrollTimePolicyForDayFromState,
+  type PayrollTimePolicyState,
+} from './payrollPolicySchedule'
+import { weekdayPaidHours } from './organizationSettings'
+import { bookingPaySlices } from './timesheetLineEdit'
 import { personIdSet } from './personIds'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 
@@ -326,6 +337,7 @@ export type TimesheetPayRateChangeNoticeDecision = {
     | 'not-latest'
     | 'outside-period'
     | 'pay-unchanged'
+    | 'no-bookings'
   /** The signed days whose rate (or basis) the new row changes. */
   dayKeys: string[]
 }
@@ -407,4 +419,128 @@ export function timesheetPayChangedNoticeId(sheetDocId: string, sheet: Timesheet
   const managerMs = realMs(sheet?.managerSignedAt) ?? realMs(sheet?.approvedAt) ?? 0
   if (!id || signedMs == null || !text(recipientId)) return null
   return derivedDocumentId(`timesheetPayChanged|${id}|${signedMs}|${managerMs}|${text(recipientId)}`)
+}
+
+// MARK: - 1.99.0 a working-hours change on a signed, not-exported timesheet (owner decision 1 Dec, B)
+
+/** One booking's pay in pennies under one policy and rate (`payrollHoursResult` → `bookingPaySlices`, as the collector). */
+function bookingPayPence(
+  doc: SignedTimesheetBookingDocument,
+  state: PayrollTimePolicyState,
+  rate: ReturnType<typeof payRateOnDay>,
+  timeZone: string
+): number {
+  const dayKey = text(doc.dayKey)
+  const policy = payrollTimePolicyForDayFromState(state, dayKey)
+  const hours = payrollHoursResult({
+    booking: {
+      timeSlot: text(doc.timeSlot) || null,
+      workStartTime: text(doc.workStartTime) || null,
+      workEndTime: text(doc.workEndTime) || null,
+      isBreakRemoved: doc.isBreakRemoved === true,
+      otMultiplierOverride: typeof doc.otMultiplierOverride === 'number' ? doc.otMultiplierOverride : null,
+    },
+    dayKey,
+    policy,
+    timeZone,
+  })
+  const slices = bookingPaySlices({
+    hours,
+    standardDayHours: weekdayPaidHours(policy),
+    payBasis: rate.payBasis,
+    dayRate: rate.payBasis === 'hourly' ? null : rate.rate,
+    hourlyRate: rate.payBasis === 'hourly' ? rate.rate : null,
+    isPaye: rate.isPaye,
+  })
+  return Math.round(slices.reduce((sum, slice) => sum + slice.pay, 0) * 100)
+}
+
+/**
+ * Rulebook 1.99.0 §8 / §13 (owner decision 1 Dec, B): whether a working-hours change (the organisation document's
+ * payroll policy — Apply from today, Schedule, Cancel, a history change) changes the pay of a person's signed,
+ * not-exported timesheet, and who it now waits for — so the server can mark the sheet (`timesheetPayChangeMarkerFields`)
+ * and tell people, as for a rate change (`timesheetPayRateChangeNotice`). Each booking the person signed (the current
+ * `operativeSignedBookings` record, 1.97.0+ with `amountPence`) that is still on the sheet (`timesheetBookingSheetTest`)
+ * on or after the first changed day (`payrollTimePolicyChangedFrom`) is priced with the rulebook's own pay rule
+ * (`payrollHoursResult`, `bookingPaySlices`, the rate `payRateOnDay`) under the working hours before and after the
+ * change; a difference of a penny or more is a changed day. Skipped as the opened sheet skips them (1.98.0): a booking
+ * with a line review or edited by the reviewer from this review. Same guards as the rate notice: never exported, never
+ * self-signed, never a sheet signed before 1.97.0. `before` / `after`: the organisation document before and after the
+ * write (or parsed states).
+ */
+export function timesheetWorkingHoursChangeNotice(input: {
+  sheet: TimesheetBookingNoticeSheet | null | undefined
+  periodStartDayKey: string
+  periodEndDayKey: string
+  person: Parameters<typeof payRateOnDay>[0]['user'] & { id: string } & TimesheetPerson
+  roster?: Parameters<typeof payRateOnDay>[0]['roster']
+  history: ReadonlyArray<PayHistoryRow>
+  /** The pay run's booking documents (labour and manager site, organisation-zone day keys). */
+  bookings: ReadonlyArray<SignedTimesheetBookingDocument | null | undefined>
+  /** Every id the person's bookings may be filed under (`personIdSet`, `operatives` rows). */
+  personIds: ReadonlyArray<string | null | undefined>
+  before: unknown
+  after: unknown
+  timeZone: string
+  selfSigned?: boolean | null
+}): TimesheetPayRateChangeNoticeDecision {
+  const no = (reason: TimesheetPayRateChangeNoticeDecision['reason']): TimesheetPayRateChangeNoticeDecision => ({ notify: false, waitingFor: null, reason, dayKeys: [] })
+  const sheet = input.sheet
+  if (!sheet) return no('no-sheet')
+  const data = sheet as Record<string, unknown>
+  if (resolveTimesheetExportedAtMs(data) != null) return no('exported')
+  const signedMs = realMs(sheet.operativeSignedAt) ?? realMs(sheet.operativeSignedAtMs)
+  if (signedMs == null) return no('not-signed')
+  if (input.selfSigned === true) return no('self-signed')
+  const recordSignedMs = realMs(data.operativeSignedBookingsSignedAt)
+  const record = Array.isArray(data.operativeSignedBookings) ? (data.operativeSignedBookings as Array<Record<string, unknown>>) : []
+  if (recordSignedMs == null || Math.abs(recordSignedMs - signedMs) > 1000) return no('no-amounts')
+  const signed = record.filter((row) => row && typeof row.amountPence === 'number' && text(row.bookingId))
+  if (signed.length === 0) return no('no-amounts')
+  const before = isPayrollTimePolicyState(input.before) ? input.before : parsePayrollTimePolicyState(input.before, input.timeZone)
+  const after = isPayrollTimePolicyState(input.after) ? input.after : parsePayrollTimePolicyState(input.after, input.timeZone)
+  const fromDay = payrollTimePolicyChangedFrom(before, after, input.timeZone)
+  if (fromDay == null) return no('pay-unchanged')
+  if (fromDay > input.periodEndDayKey) return no('outside-period')
+  const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
+  const counterSigned = managerMs != null && managerMs >= signedMs
+  // Never compared (as the opened sheet, 1.98.0): a booking with a line review, or edited by the reviewer from this review.
+  const skip = new Set<string>()
+  for (const id of Object.keys(data.payrollLineReviews && typeof data.payrollLineReviews === 'object' ? (data.payrollLineReviews as object) : {})) {
+    const key = signedTimesheetLineBookingKey({ id } as SignedTimesheetLine)
+    if (key) skip.add(key)
+  }
+  const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === 'object' ? (data.weeklyReportOverride as Record<string, unknown>) : null
+  for (const line of Array.isArray(override?.lines) ? (override!.lines as Array<Record<string, unknown>>) : []) {
+    if (line && (text(line.appliedReviewKey) || text(line.reviewPartOf))) skip.add(signedTimesheetLineBookingKey(line as SignedTimesheetLine))
+  }
+  for (const key of Object.keys(data.reviewerBookingEdits && typeof data.reviewerBookingEdits === 'object' ? (data.reviewerBookingEdits as object) : {})) {
+    const at = key.indexOf('__')
+    if (at > 0) skip.add(`${key.slice(0, at)}|${normalizeDocumentId(key.slice(at + 2))}`)
+  }
+  const onSheet = timesheetBookingSheetTest({
+    personIds: input.personIds,
+    periodStartDayKey: input.periodStartDayKey,
+    periodEndDayKey: input.periodEndDayKey,
+    person: input.person,
+    timeZone: input.timeZone,
+  })
+  const docs = new Map<string, SignedTimesheetBookingDocument>()
+  for (const doc of input.bookings ?? []) {
+    if (doc && text(doc.bookingId) && onSheet(doc) === 'yes') docs.set(`${text(doc.collection) || 'bookings'}|${normalizeDocumentId(text(doc.bookingId))}`, doc)
+  }
+  if (docs.size === 0) return no('no-bookings')
+  const changedDays = new Set<string>()
+  for (const row of signed) {
+    const key = `${text(row.collection) || 'bookings'}|${normalizeDocumentId(text(row.bookingId))}`
+    const doc = docs.get(key)
+    if (!doc || skip.has(key)) continue
+    const day = text(doc.dayKey)
+    if (day < fromDay) continue
+    const rate = payRateOnDay({ user: input.person, person: input.person, roster: input.roster ?? [], history: input.history ?? [], dayKey: day, timeZone: input.timeZone })
+    if (rate.isPaye || !rate.hasRate) continue
+    if (bookingPayPence(doc, before, rate, input.timeZone) !== bookingPayPence(doc, after, rate, input.timeZone)) changedDays.add(day)
+  }
+  if (changedDays.size === 0) return no('pay-unchanged')
+  return { notify: true, waitingFor: counterSigned ? 'lineManager' : 'person', reason: 'changed', dayKeys: [...changedDays].sort() }
 }

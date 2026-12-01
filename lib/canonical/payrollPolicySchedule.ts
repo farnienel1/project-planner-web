@@ -721,3 +721,25 @@ export const WORKING_WEEK = {
 export function isStandardWorkingWeekday(isoWeekday: number): boolean {
   return Number.isInteger(isoWeekday) && isoWeekday >= 1 && isoWeekday <= 5
 }
+
+/**
+ * Rulebook 1.99.0 §4.3 / §8 (owner decision 1 Dec, B): the first organisation-zone day on which the working hours in
+ * effect differ between two versions of the organisation document (or two parsed states) — a working-hours save
+ * (Apply from today, Schedule, Cancel, a history change) — or null when no day's policy changed (a revision bump alone,
+ * an unrelated organisation edit). The policy is constant between the start dates of the two histories, the prior /
+ * current boundary and the scheduled change, so only those days are compared.
+ */
+export function payrollTimePolicyChangedFrom(before: unknown, after: unknown, timeZone?: string | null): string | null {
+  const a = isState(before) ? before : parsePayrollTimePolicyState(before, timeZone)
+  const b = isState(after) ? after : parsePayrollTimePolicyState(after, timeZone)
+  const days = new Set<string>([PAYROLL_POLICY_HISTORY_START])
+  for (const state of [a, b]) {
+    for (const entry of payrollTimePolicyHistoryEntries(state)) days.add(entry.effectiveFrom)
+    if (state.effectiveFrom) days.add(state.effectiveFrom)
+    if (state.scheduled) days.add(state.scheduled.effectiveFrom)
+  }
+  for (const day of [...days].filter(Boolean).sort()) {
+    if (JSON.stringify(payrollTimePolicyForDayFromState(a, day)) !== JSON.stringify(payrollTimePolicyForDayFromState(b, day))) return day
+  }
+  return null
+}

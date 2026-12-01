@@ -1439,8 +1439,7 @@ service cloud.firestore {
       return existsAfter(tomb) && getAfter(tomb).data.get('overtimeRequestId','') != '' && !exists(tomb);
     }
     function overtimeViewerOf(uid) {
-      return (orgAdminEither(orgId) ||
-      isPlatformOwner()) || uid is string && uid.size() > 0 && (uid == request.auth.uid || callerLineManagesUser(uid));
+      return orgAdminEither(orgId) || isPlatformOwner() || uid is string && uid.size() > 0 && (uid == request.auth.uid || callerLineManagesUser(uid));
     }
     function overtimeOwnBookingEditable(collection, bookingId) {
       let role = callerOrgRole(orgId);
@@ -1470,8 +1469,7 @@ service cloud.firestore {
             affected().hasOnly([
               'status', 'decisions', 'decidedBy', 'decidedAt', 'appliedBookingIds', 'droppedBookingIds', 'staleBookingIds', 'deletedBookingIds',
               'updatedAt', 'updatedBy', 'updatedFrom'
-            ])) ? ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || callerLineManagesUser(resource.data.userId)) : false)
+            ])) ? (orgAdminEither(orgId) || isPlatformOwner() || callerLineManagesUser(resource.data.userId)) : false)
         )));
     }
 
@@ -1488,11 +1486,9 @@ service cloud.firestore {
         (writeMetadataKeysValid(writtenKeys())) && (
           request.resource.data.userId == request.auth.uid
             ? overtimeOwnBookingEditable(request.resource.data.collection, request.resource.data.bookingId)
-            : (callerLineManagesUser(request.resource.data.userId) || (orgAdminEither(orgId) ||
-      isPlatformOwner()))
+            : (callerLineManagesUser(request.resource.data.userId) || orgAdminEither(orgId) || isPlatformOwner())
         );
-      allow delete: if (orgAdminEither(orgId) ||
-      isPlatformOwner());
+      allow delete: if orgAdminEither(orgId) || isPlatformOwner();
     }
 
     match /overtimeReports/{reportId} {
@@ -1786,8 +1782,7 @@ service cloud.firestore {
       allow read: if canAccessOrganization(orgId) && (resource == null && tsId() ? (!privatePayOn(orgId) ||
         tsOwn() || orgAdminEither(orgId) || isPlatformOwner() ||
         tsReviewer() || canViewPayOfAsMember(tsUid(), false)) : (resource.data.get('userId', null) == request.auth.uid && (request.method == 'list' || tsId())) ||
-        (!settingId.matches('^variation(s|Item)_.*') || ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId))) &&
+        (!settingId.matches('^variation(s|Item)_.*') || (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId))) &&
         (!tsId() || (!privatePayOn(orgId) || request.auth != null &&
           tsOwn() ||
           orgAdminEither(orgId) || isPlatformOwner() ||
@@ -1797,7 +1792,7 @@ service cloud.firestore {
 (
         (request.method != 'delete') ? ((
         tsId()
-          ? (isPlatformOwner() || timesheetSubjectFiled() && (resource == null || !tsExportedIn(resource.data) || writtenKeys().hasOnly(['updatedAt', 'updatedBy', 'updatedFrom', 'exportedAt']) && tsSameInstant('exportedAt')) && (tsIsSubject() ? (
+          ? (isPlatformOwner() || !('payChangeMarker' in writtenKeys()) && timesheetSubjectFiled() && (resource == null || !tsExportedIn(resource.data) || writtenKeys().hasOnly(['updatedAt', 'updatedBy', 'updatedFrom', 'exportedAt']) && tsSameInstant('exportedAt')) && (tsIsSubject() ? (
           (request.resource.data.get('userId', null) == null || tsIdIsCallers(request.resource.data.get('userId', null))) && (
             ((tsSameInstant('managerSignedAt') && tsSame('managerSignedByName') && tsSame('managerSignedByUserId') &&
           tsSame('managerSignatureImageBase64') && tsSameInstant('approvedAt') && tsSame('approvedByName') &&
@@ -1806,8 +1801,7 @@ service cloud.firestore {
           )
         ) : tsReviewer()))
           : (request.resource.data.get('userId', null) == (resource == null ? null : resource.data.get('userId', null)) &&
-            (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId))))
+            (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId))))
       )) : ((
         tsId()
           ? (isPlatformOwner() || (tsIsSubject() ? (
@@ -1815,8 +1809,7 @@ service cloud.firestore {
           resource.data.get('managerSignedAt', null) == null && resource.data.get('exportedAt', null) == null &&
           tsEmptyish(resource.data.get('payrollLineReviews', null)) && tsEmptyish(resource.data.get('extraEntryReviews', null))
         ) : (tsReviewer() && !tsExportedIn(resource.data))))
-          : (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || !settingId.matches('^variation(s|Item)_.*') && ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)))
+          : (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || !settingId.matches('^variation(s|Item)_.*') && (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
       ))) ? (!tsId() || (settingId.matches('.*_rev[0-9]+$') ? (settingId.matches('.*_rev[1-9][0-9]?$') && (request.method == 'delete' ? !tsIdIsCallers(resource.data.userId)
           : request.resource.data.get('revisionDraft', null) in [null, resource.data.get('revisionDraft', null)] && !affected().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt'].concat(tsIdIsCallers(resource.data.userId) ? ['priceWorkEntries', 'expenseEntries', 'lateExtras'].concat(resource.data.get('revisionDraft', null) == true ? request.resource.data.keys().concat(resource.data.keys()) : []) : []))))
           : request.method == 'delete' || !request.resource.data.keys().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt', 'revisionDraft']))) : false));
@@ -1882,8 +1875,7 @@ service cloud.firestore {
       allow read: if canAccessOrganization(orgId) &&
         ((resource != null &&
           'userId' in resource.data &&
-          resource.data.userId == request.auth.uid) || (orgAdminEither(orgId) ||
-      isPlatformOwner()));
+          resource.data.userId == request.auth.uid) || orgAdminEither(orgId) || isPlatformOwner());
       allow create: if canAccessOrganization(orgId) && request.resource.data.keys().hasOnly(['organizationId', 'type',
           'title', 'message', 'userId', 'relatedId', 'requiresPermission', 'deepLinkUserId', 'isRead', 'createdAt', 'actorUserId',
           'deepLinkWeekStart', 'dayKey', 'catalogue', 'detail']) &&
@@ -1892,11 +1884,9 @@ service cloud.firestore {
           'timesheet_submission_reminder'] ? request.auth.uid : '') == request.auth.uid &&
         notificationRecipientIsMember();
       allow update: if canAccessOrganization(orgId) &&
-        (resource.data.get('userId', '') == request.auth.uid || (orgAdminEither(orgId) ||
-      isPlatformOwner())) &&
+        (resource.data.get('userId', '') == request.auth.uid || orgAdminEither(orgId) || isPlatformOwner()) &&
         affected().hasOnly(['isRead', 'readAt', 'updatedAt', 'updatedBy', 'updatedFrom']);
-      allow delete: if (orgAdminEither(orgId) ||
-      isPlatformOwner());
+      allow delete: if orgAdminEither(orgId) || isPlatformOwner();
     }
 
     match /materials/{materialId} {
@@ -1960,8 +1950,7 @@ service cloud.firestore {
     }
 
     match /materialCatalogue/{catalogueItemId} {
-      allow create, update, delete: if (orgAdminEither(orgId) ||
-      isPlatformOwner());
+      allow create, update, delete: if orgAdminEither(orgId) || isPlatformOwner();
     }
 
     match /materialSendRecords/{recordId} {
@@ -2310,15 +2299,12 @@ service cloud.firestore {
     }
 
     match /acceptedBookingClashes/{clashId} {
-      allow create, update: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
-      allow delete: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId));
+      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
+      allow delete: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
     }
 
     match /warningResolutions/{resolutionKey} {
-      allow create, update: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)) &&
+      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
         request.resource.data.keys().hasOnly(['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt', 'updatedBy', 'updatedFrom', 'updatedAt']) &&
         (writeMetadataKeysValid(writtenKeys())) &&
         request.resource.data.keys().hasAll(['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt']) &&
@@ -2326,13 +2312,11 @@ service cloud.firestore {
         request.resource.data.status in ['approved', 'dismissed'] &&
         request.resource.data.resolvedByUserId == request.auth.uid &&
         request.resource.data.resolvedAt is timestamp;
-      allow delete: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId));
+      allow delete: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
     }
 
     match /dismissedWarnings/{dismissKey} {
-      allow create, update: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
+      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
       allow delete: if isOrganizationAdmin(orgId);
     }
 
@@ -2461,26 +2445,21 @@ service cloud.firestore {
             callerManagesJobIn(od.get('parentType', '') == 'smallWork' ? 'smallWorks' : 'projects', od.parentId));
       }
       allow read: if resource.data.parentId is string &&
-        ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId));
+        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
       allow create: if request.resource.data.parentId is string &&
         request.resource.data.isDeleted == false &&
-        ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId));
+        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
       allow update: if resource.data.parentId is string &&
         request.resource.data.parentId == resource.data.parentId &&
-        ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)) &&
+        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
         (!affected().hasAny(['voNumber', 'sequence']) || variationNumberWrite());
     }
 
     match /variationTrackers/{parentId} {
-      allow read: if ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId));
+      allow read: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
       allow create, update: if (orgAdminEither(orgId) ||
       isPlatformOwner()) ||
-        ((orgAdminEither(orgId) ||
-      isPlatformOwner()) || isOrgManagerOrAdmin(orgId)) &&
+        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
           callerManagesJobIn(request.resource.data.get('parentType', '') == 'smallWork' ? 'smallWorks' : 'projects', parentId);
     }
 

@@ -14,7 +14,10 @@
  * - the line manager (signed off, not exported — 1.98.0): one `timesheet_pending_manager_signoff` row per reviewer
  *   (`timesheetSubmittedRecipients`: active line managers, else admins), never the person who changed the rate.
  * One row per sheet per signature pair per recipient (`timesheetPayChangedNoticeId`, created with `create()`).
- * Nothing here writes a timesheet. A working-hours change is not handled yet (follow-up).
+ * Rulebook 1.99.0 (owner decision 1 Dec, A): before the rows, the sheet gets the server's pay-change marker
+ * (`payChangeMarker`, `timesheetPayChangeMarkerFields`) in a transaction that re-reads it and writes only while its
+ * signatures are still the ones decided on — the one timesheet write here, so every list sees the change. A
+ * working-hours change is `timesheetWorkingHoursChangeNotice.js`.
  *
  * Every decision is the packed rulebook's; this file only reads documents and writes the rows.
  */
@@ -60,6 +63,34 @@ function plainHistoryRow(id, data) {
 function personName(user) {
   const name = [trimmed(user.firstName), trimmed(user.surname || user.lastName)].filter(Boolean).join(' ')
   return name || trimmed(user.displayName) || trimmed(user.name)
+}
+
+/**
+ * Rulebook 1.99.0: write the pay-change marker on one sheet. `store.markPayChange(orgId, sheetId, build)` runs a
+ * transaction: it re-reads the sheet, calls `build(freshData)` and writes the returned marker (adding the server's
+ * `markedAt`) when it is not null. `build` returns null (nothing written) when the sheet was signed again since the
+ * decision, was exported, or has no person signature.
+ */
+async function markSheetPayChange({ store, canonical, orgId, sheetId, decidedSheet, dayKeys, source, sourceId, logger = console }) {
+  if (typeof store.markPayChange !== 'function') return 'unsupported'
+  const expected = canonical.timesheetPayChangeMarkerFields({ sheet: decidedSheet, dayKeys, source, sourceId })
+  if (!expected) return 'skipped'
+  try {
+    const result = await store.markPayChange(orgId, sheetId, (fresh) => {
+      const next = canonical.timesheetPayChangeMarkerFields({ sheet: plainSheet(fresh || {}), dayKeys, source, sourceId })
+      if (!next) return null
+      const a = next.payChangeMarker
+      const b = expected.payChangeMarker
+      if (a.forSignedAtMs !== b.forSignedAtMs || a.forManagerSignedAtMs !== b.forManagerSignedAtMs) return null
+      // Plain values of this realm (the packed rulebook runs in its own VM context).
+      return JSON.parse(JSON.stringify(a))
+    })
+    logger.info('timesheet pay change marker', { orgId, sheetId, source, result })
+    return result
+  } catch (error) {
+    logger.error('timesheet pay change marker failed', { orgId, sheetId, source, message: (error && error.message) || String(error) })
+    return 'failed'
+  }
 }
 
 /** How far before the effective day a sheet's stored `weekEnd` may sit (zone offsets, end-of-day instants). */
@@ -118,6 +149,7 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
         selfSigned,
       })
       if (!decision.notify) continue
+      await markSheetPayChange({ store, canonical, orgId, sheetId: sheetRow.id, decidedSheet: sheet, dayKeys: decision.dayKeys, source: 'payRate', sourceId: rowId, logger })
       const toPerson = decision.waitingFor === 'person'
       const recipients = toPerson
         ? canonical.timesheetBookingsChangedRecipients(uid, actor, roster)
@@ -150,8 +182,9 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
 }
 
 /** The admin-SDK store, on top of the booking notice store. */
-function createAdminTimesheetPayChangeStore(db, Timestamp, base) {
+function createAdminTimesheetPayChangeStore(db, Timestamp, base, FieldValue) {
   return {
+    markPayChange: (orgId, sheetId, build) => adminMarkPayChange(db, FieldValue, orgId, sheetId, build),
     organization: base.organization,
     user: base.user,
     timesheetsCovering: base.timesheetsCovering,
@@ -168,4 +201,17 @@ function createAdminTimesheetPayChangeStore(db, Timestamp, base) {
   }
 }
 
-module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore }
+/** The admin-SDK marker write: a transaction that re-reads the sheet; `build` decides the marker (or null). */
+async function adminMarkPayChange(db, FieldValue, orgId, sheetId, build) {
+  const ref = db.doc(`organizations/${orgId}/settings/${sheetId}`)
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists) return 'missing'
+    const marker = build(snap.data())
+    if (!marker) return 'skipped'
+    tx.update(ref, { payChangeMarker: { ...marker, markedAt: FieldValue ? FieldValue.serverTimestamp() : new Date() } })
+    return 'marked'
+  })
+}
+
+module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore, markSheetPayChange, adminMarkPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow }

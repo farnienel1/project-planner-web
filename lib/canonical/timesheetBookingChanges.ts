@@ -36,6 +36,7 @@ import { overtimeFingerprintKey } from './bookingFingerprint'
 import { overtimeBookingFingerprint } from './payeOvertime'
 import { documentInstantMs } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
+import { timesheetPayChangeMarker } from './timesheetPayChangeMarker'
 import { resolveTimesheetExportedAtMs, timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
 import { timesheetSnapshotNeedsRebuild } from './timesheetSnapshot'
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
@@ -208,7 +209,8 @@ export type SignedTimesheetSheet = {
   /** Rulebook 1.90.0: `true` while a reviewer's revision is a draft (`timesheetRevisionIsDraft`). */
   revisionDraft?: unknown
   /** Rulebook 1.98.0: the line reviews (`payrollLineReviews`, by line id); a reviewed booking's pay is never compared. */
-  payrollLineReviews?: unknown
+  payrollLineReviews?: unknown  /** Rulebook 1.99.0: the server's pay-change marker (`TIMESHEET_PAY_CHANGE_MARKER_FIELD`, read only). */
+  payChangeMarker?: unknown
 }
 
 export type SignedTimesheetWaitingFor = 'person' | 'lineManager'
@@ -243,7 +245,13 @@ export type SignedTimesheetBookingChanges = {
    * signed (a rate or working-hours change; the booking itself unchanged), while the sheet is not yet counter-signed for
    * that signature. They send the sheet back to the person. Kept apart from `changedBookingIds`.
    */
-  payChangedBookingIds: string[]
+  payChangedBookingIds: string[]  /**
+   * Rulebook 1.99.0 (owner decisions 1 Dec, A and B): the sheet carries a current server pay-change marker
+   * (`timesheetPayChangeMarker`) — a rate or working-hours change altered pay on the days in `payChangeMarkerDayKeys`.
+   * Missing when there is none.
+   */
+  payChangeMarked?: boolean
+  payChangeMarkerDayKeys?: string[]
 }
 
 /**
@@ -867,7 +875,7 @@ export function signedTimesheetBookingRecord(
  * (self-signed: `'person'`). A snapshot frozen empty by the 1.43.0 loading bug is repaired by
  * `timesheetSnapshotNeedsRebuild`, not reopened.
  */
-export function signedTimesheetBookingChanges(input: {
+function bookingChangesBeforeMarker(input: {
   sheet: SignedTimesheetSheet | null | undefined
   liveLines: ReadonlyArray<SignedTimesheetLine | null | undefined> | null | undefined
   liveLoaded: boolean
@@ -1122,6 +1130,74 @@ export function signedTimesheetBookingChanges(input: {
           ? SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE
           : SIGNED_TIMESHEET_CHANGED_COUNTERSIGN_MESSAGE,
   }
+}
+
+type SignedTimesheetBookingChangesInput = Parameters<typeof bookingChangesBeforeMarker>[0]
+
+export function signedTimesheetBookingChanges(input: SignedTimesheetBookingChangesInput): SignedTimesheetBookingChanges {
+  // Rulebook 1.99.0: a current server pay-change marker reopens the sheet whatever has loaded (lists price nothing).
+  return signedTimesheetChangesWithPayMarker(bookingChangesBeforeMarker(input), input.sheet as Record<string, unknown> | null, {
+    selfSigned: input.selfSigned,
+  }) as SignedTimesheetBookingChanges
+}
+
+const NO_CHANGE: SignedTimesheetBookingChanges = {
+  changed: false,
+  exported: false,
+  reopened: false,
+  waitingFor: null,
+  basis: 'none',
+  changedBookingIds: [],
+  addedBookingIds: [],
+  removedBookingIds: [],
+  message: null,
+  reviewerMessage: null,
+  snapshotGapBookingIds: [],
+  snapshotGapOnly: false,
+  payChangedBookingIds: [],
+}
+
+/**
+ * Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): fold the sheet's current server pay-change marker
+ * (`timesheetPayChangeMarker`) into a change answer — the one list-level signal of a rate or working-hours change on a
+ * signed, not-exported sheet. A sheet with no current marker returns `change` as given. Otherwise the sheet reads
+ * changed and reopened, waiting for the person (signed, not counter-signed) or the line manager (signed off), with the
+ * pay messages; `payChangeMarked` and `payChangeMarkerDayKeys` say why. A change already reopened keeps its own answer
+ * (the person wins when the two disagree, the least advanced). A list's answer (`timesheetChangesWithLateExtras`, or
+ * none) gets the late-extras fields with `bookingsChanged` true, so the labour is rebuilt at the next sign-off.
+ * Used by `signedTimesheetBookingChanges` itself and by the list paths that have no bookings loaded
+ * (`userTimesheetQueue`; web `periodBookingChanges`). Old sheets have no marker: unchanged.
+ */
+export function signedTimesheetChangesWithPayMarker<T extends { reopened?: boolean | null; waitingFor?: SignedTimesheetWaitingFor | null }>(
+  change: T | null | undefined,
+  sheet: Record<string, unknown> | null | undefined,
+  options: { selfSigned?: boolean | null } = {}
+): T | (SignedTimesheetBookingChanges & T) | null {
+  const marker = timesheetPayChangeMarker(sheet, { selfSigned: options.selfSigned })
+  if (!marker) return change ?? null
+  const base = (change ?? {}) as Record<string, unknown>
+  // A list's answer (`timesheetChangesWithLateExtras`, or none at all): the late-extras fields, bookings to rebuild.
+  const late =
+    change == null || 'lateExtrasWaiting' in base
+      ? { lateExtrasWaiting: base.lateExtrasWaiting === true, bookingsChanged: true, signedEntriesChanged: base.signedEntriesChanged === true }
+      : {}
+  const marked = { payChangeMarked: true, payChangeMarkerDayKeys: marker.dayKeys }
+  if (change?.reopened === true && !(change.waitingFor === 'lineManager' && marker.waitingFor === 'person')) {
+    return { ...NO_CHANGE, ...change, ...late, ...marked } as SignedTimesheetBookingChanges & T
+  }
+  const person = marker.waitingFor === 'person'
+  return {
+    ...NO_CHANGE,
+    ...change,
+    ...late,
+    ...marked,
+    changed: true,
+    exported: false,
+    reopened: true,
+    waitingFor: marker.waitingFor,
+    message: person ? SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : null,
+    reviewerMessage: person ? SIGNED_TIMESHEET_PAY_CHANGED_REVIEWER_MESSAGE : SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE,
+  } as SignedTimesheetBookingChanges & T
 }
 
 /**

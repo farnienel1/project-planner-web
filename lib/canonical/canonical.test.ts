@@ -21312,3 +21312,53 @@ test('1.98.0 (item 8): moving a signed booking from the row id to the account id
     assert.equal(r.changed, false)
   }
 })
+
+// MARK: - 1.99.0 the server's pay-change marker (owner decisions 1 Dec, A and B)
+
+function marked199(sheet: Record<string, unknown>, dayKeys = ['2026-11-19']) {
+  const fields = R112.timesheetPayChangeMarkerFields({ sheet, dayKeys, source: 'payRate', sourceId: 'h2' })
+  assert.ok(fields)
+  return { ...sheet, ...fields }
+}
+
+test('1.99.0 (A): the pay marker counts only for the signatures it names; old sheets have none', () => {
+  const { sheet } = pay197()
+  const marked = marked199(sheet)
+  assert.deepEqual(R112.timesheetPayChangeMarker(marked), { forSignedAtMs: Date.parse(R147_SIGNED), forManagerSignedAtMs: 0, waitingFor: 'person', dayKeys: ['2026-11-19'], source: 'payRate', sourceId: 'h2' })
+  assert.deepEqual(R112.timesheetPayChangeMarkerFields({ sheet: marked, dayKeys: ['2026-11-18'], source: 'workingHours' })!.payChangeMarker.dayKeys, ['2026-11-18', '2026-11-19'])
+  assert.equal(R112.timesheetPayChangeMarker(sheet), null)
+  assert.equal(R112.timesheetPayChangeMarker({ ...marked, operativeSignedAt: '2026-11-22T09:00:00Z' }), null) // signed again
+  assert.equal(R112.timesheetPayChangeMarker({ ...marked, managerSignedAt: '2026-11-22T09:00:00Z' }), null) // counter-signed after
+  assert.equal(R112.timesheetPayChangeMarker({ ...marked, exportedAt: '2026-11-22T09:00:00Z' }), null)
+  assert.equal(R112.timesheetPayChangeMarker(marked, { selfSigned: true }), null)
+  assert.equal(R112.timesheetPayChangeMarkerFields({ sheet: { ...sheet, exportedAt: '2026-11-22T09:00:00Z' }, dayKeys: ['2026-11-19'], source: 'payRate' }), null)
+  // No app diff or owner save ever carries it.
+  assert.deepEqual(R112.timesheetChangedFields({ managerNote: '' }, { managerNote: 'x', payChangeMarker: { a: 1 } }).set, { managerNote: 'x' })
+  assert.equal('payChangeMarker' in R112.timesheetOwnerWriteFields({ payChangeMarker: {} }, { subjectHasLineManager: true, managerSigned: false }), false)
+})
+
+test('1.99.0 (A): a current marker reopens the sheet for lists with nothing loaded, and blocks Export', () => {
+  const person = R112.signedTimesheetBookingChanges({ sheet: marked199(pay197().sheet), liveLines: [], liveLoaded: false })
+  assert.deepEqual([person.reopened, person.waitingFor, person.message, person.payChangeMarked], [true, 'person', R112.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE, true])
+  const signedOff = marked199(signedOff198().sheet)
+  const manager = R112.signedTimesheetChangesWithPayMarker(R112.timesheetChangesWithLateExtras(null, { waitingForLineManager: false }), signedOff)!
+  assert.deepEqual([manager.waitingFor, manager.reviewerMessage, manager.bookingsChanged], ['lineManager', R112.SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE, true])
+  assert.equal(R112.signedTimesheetActions(manager).mayExport, false)
+  assert.equal(R112.timesheetListBucket(R112.parseTimesheetStatusFields({ ...signedOff, operativeSignedByName: 'Op' }), true, manager), 'awaiting')
+})
+
+test('1.99.0 (B): a working-hours change notifies only for signed days whose pay it changes', () => {
+  const { sheet, docs } = pay197()
+  const policy = { standardDayStart: '07:00', standardDayEnd: '16:00' }
+  const before = { countryCode: 'GB', payrollTimePolicy: policy }
+  const changed = (from: string) => ({ ...before, payrollTimePolicy: { ...policy, standardDayEnd: '15:00' }, payrollTimePolicyPrior: policy, payrollTimePolicyEffectiveFrom: from })
+  assert.equal(R112.payrollTimePolicyChangedFrom(before, { ...before }, 'Europe/London'), null)
+  assert.equal(R112.payrollTimePolicyChangedFrom(before, changed('2026-11-19'), 'Europe/London'), '2026-11-19')
+  const history = [{ id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') }]
+  const base = { sheet, periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-11-30', person: { id: 'op1', employmentType: 'self_employed' }, history, bookings: docs, personIds: ['op1'], before, timeZone: 'Europe/London' }
+  const r = R112.timesheetWorkingHoursChangeNotice({ ...base, after: changed('2026-11-19') })
+  assert.deepEqual([r.notify, r.waitingFor, r.dayKeys], [true, 'person', ['2026-11-19']])
+  assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, sheet: signedOff198().sheet, after: changed('2026-11-19') }).waitingFor, 'lineManager')
+  assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, after: changed('2026-11-25') }).reason, 'pay-unchanged')
+  assert.equal(R112.timesheetWorkingHoursChangeNotice({ ...base, sheet: { ...sheet, exportedAt: '2026-11-21T10:00:00Z' }, after: changed('2026-11-19') }).notify, false)
+})

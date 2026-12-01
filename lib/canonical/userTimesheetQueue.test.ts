@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { timesheetSheetHasActivity, userTimesheetQueue, userTimesheetQueueCounts } from './userTimesheetQueue'
+import { timesheetPayChangeMarkerFields } from './timesheetPayChangeMarker'
 import { ADMIN_ROLE, MANAGER_ROLE, OPERATIVE_ROLE, awaiting, awaitingQueueScenario } from './userTimesheetQueue.scenario'
 
 test('1.66.0 userTimesheetQueue: every waiting sheet, however old, once per person and pay run', () => {
@@ -98,4 +99,15 @@ test('1.66.0 timesheetSheetHasActivity: signatures, entries, late extras, a sign
   // No flag passed: the sheet with activity is picked over the empty copy of the same run stored first.
   const rows = userTimesheetQueue(awaitingQueueScenario())
   assert.equal(rows.find((row) => row.startDayKey === '2026-08-01')?.documentId, 'timesheet_OP-1_1785538800')
+})
+
+test('1.99.0 userTimesheetQueue: a signed-off sheet with a current server pay marker is Awaiting again, with nothing loaded', () => {
+  const input = awaitingQueueScenario()
+  const at = input.sheets.findIndex((sheet) => sheet.startDayKey === '2026-03-01')
+  const data = input.sheets[at].data as Record<string, unknown>
+  const marker = timesheetPayChangeMarkerFields({ sheet: data, dayKeys: ['2026-03-02'], source: 'payRate', sourceId: 'r1' })
+  assert.ok(marker)
+  const sheets = input.sheets.map((sheet, index) => (index === at ? { ...sheet, data: { ...data, ...marker } } : sheet))
+  const march = userTimesheetQueue({ ...input, sheets }).find((row) => row.startDayKey === '2026-03-01')
+  assert.equal(march?.bucket, 'awaiting')
 })

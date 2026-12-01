@@ -19,7 +19,8 @@
  *     `bookingsChange` (`signedTimesheetBookingChanges` folded with the late extras, `timesheetChangesWithLateExtras`).
  *     For an older run it passes the late extras alone, or none and the change is read here from the stored `data`
  *     (`timesheetLateExtrasSummary`): bookings read as not changed (§8 1.47.0), but a late extra waiting for the line
- *     manager still puts an old sheet in Awaiting (§8 1.54.0).
+ *     manager still puts an old sheet in Awaiting (§8 1.54.0). A current server pay-change marker on the stored `data`
+ *     (1.99.0, `signedTimesheetChangesWithPayMarker`) reopens the sheet whatever the caller passed.
  *
  * Pure: the apps load the sheets and the roster, and only render these rows.
  */
@@ -37,6 +38,7 @@ import {
 } from './timesheetPeriod'
 import { userTimesheetSubjects, type UserTimesheetMember, type UserTimesheetViewer } from './userTimesheetAccess'
 import { timesheetChangesWithLateExtras, timesheetLateExtrasSummary } from './timesheetLateExtras'
+import { signedTimesheetChangesWithPayMarker } from './timesheetBookingChanges'
 
 /** A roster member as the queue reads it: User Timesheets access, the person-id fields and the employment fields. */
 export type UserTimesheetQueueMember = UserTimesheetMember &
@@ -223,9 +225,13 @@ export function userTimesheetQueue(input: UserTimesheetQueueInput): UserTimeshee
       const selfSigned =
         typeof member.timesheetSelfSigned === 'boolean' ? member.timesheetSelfSigned : timesheetSelfSigned(member as LeaveSelfBookUser)
       // No booking change from the caller (an old run): the late extras alone, read from the stored sheet (1.54.0).
-      const change =
+      // 1.99.0: a current server pay-change marker on the stored sheet reopens it too (lists price nothing).
+      const change = signedTimesheetChangesWithPayMarker(
         sheet.bookingsChange ??
-        (sheet.data ? timesheetChangesWithLateExtras(null, timesheetLateExtrasSummary(sheet.data, { sheetDocId: text(sheet.documentId) || null })) : null)
+          (sheet.data ? timesheetChangesWithLateExtras(null, timesheetLateExtrasSummary(sheet.data, { sheetDocId: text(sheet.documentId) || null })) : null),
+        sheet.data ?? null,
+        { selfSigned }
+      )
       const bucket = timesheetListBucket(status, !selfSigned, change)
       rows.push({
         key: `${member.id}|${run.startDayKey}|${run.endDayKey}`,
