@@ -36,6 +36,7 @@ import { overtimeFingerprintKey } from './bookingFingerprint'
 import { overtimeBookingFingerprint } from './payeOvertime'
 import { documentInstantMs } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
+import { timesheetPayChangeMarker } from './timesheetPayChangeMarker'
 import { resolveTimesheetExportedAtMs, timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
 import { timesheetSnapshotNeedsRebuild } from './timesheetSnapshot'
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
@@ -209,6 +210,8 @@ export type SignedTimesheetSheet = {
   revisionDraft?: unknown
   /** Rulebook 1.98.0: the line reviews (`payrollLineReviews`, by line id); a reviewed booking's pay is never compared. */
   payrollLineReviews?: unknown
+  /** Rulebook 1.99.0: the server's pay-change marker (`TIMESHEET_PAY_CHANGE_MARKER_FIELD`, read only). */
+  payChangeMarker?: unknown
 }
 
 export type SignedTimesheetWaitingFor = 'person' | 'lineManager'
@@ -244,6 +247,13 @@ export type SignedTimesheetBookingChanges = {
    * that signature. They send the sheet back to the person. Kept apart from `changedBookingIds`.
    */
   payChangedBookingIds: string[]
+  /**
+   * Rulebook 1.99.0 (owner decisions 1 Dec, A and B): the sheet carries a current server pay-change marker
+   * (`timesheetPayChangeMarker`) — a rate or working-hours change altered pay on the days in `payChangeMarkerDayKeys`.
+   * Missing when there is none.
+   */
+  payChangeMarked?: boolean
+  payChangeMarkerDayKeys?: string[]
 }
 
 /**
@@ -785,6 +795,44 @@ export function timesheetReviewerBookingEditRecord(input: {
   }
 }
 
+/**
+ * Rulebook 1.99.0 §8 (review of #483): the bookings whose pay is never compared for a pay change — ONE rule for the
+ * opened sheet (1.97.0 / 1.98.0), the rate notice and the working-hours notice. Only a booking whose own pay the
+ * reviewer set or removed: a line review `edited` or `declined` (`payrollLineReviews`, by line id), a signed line that
+ * applied such a review (`appliedReviewKey` starting `edited` / `declined`, or a part an Edit hours review added,
+ * `reviewPartOf`), or a booking the reviewer edited from this review for the current signature (`reviewerBookingEdits`).
+ * A plain ✓ (`approved`) never skips — the line still pays the booking's own pay. Keys are `{collection}|{id}`.
+ */
+export function timesheetPayCompareSkippedBookingKeys(
+  sheet: SignedTimesheetSheet | Record<string, unknown> | null | undefined,
+  liveLines?: ReadonlyArray<SignedTimesheetLine | null | undefined> | null
+): Set<string> {
+  const out = new Set<string>()
+  if (!sheet) return out
+  const data = sheet as Record<string, unknown>
+  const skips = (decision: unknown) => decision === 'edited' || decision === 'declined'
+  const lineKeys = new Map<string, string>()
+  for (const line of liveLines ?? []) if (line && text(line.id)) lineKeys.set(text(line.id).toLowerCase(), signedTimesheetLineBookingKey(line))
+  const reviews = data.payrollLineReviews && typeof data.payrollLineReviews === 'object' ? (data.payrollLineReviews as Record<string, unknown>) : {}
+  for (const [id, review] of Object.entries(reviews)) {
+    if (!review || typeof review !== 'object' || !skips((review as Record<string, unknown>).decision)) continue
+    const key = lineKeys.get(id.trim().toLowerCase()) || signedTimesheetLineBookingKey({ id } as SignedTimesheetLine)
+    if (key) out.add(key)
+  }
+  const override = data.weeklyReportOverride && typeof data.weeklyReportOverride === 'object' ? (data.weeklyReportOverride as Record<string, unknown>) : null
+  for (const line of Array.isArray(override?.lines) ? (override!.lines as Array<Record<string, unknown>>) : []) {
+    if (!line) continue
+    const applied = text(line.appliedReviewKey).split('|')[0]
+    if (skips(applied) || text(line.reviewPartOf)) {
+      const key = signedTimesheetLineBookingKey(line as SignedTimesheetLine)
+      if (key) out.add(key)
+    }
+  }
+  const signedMs = realMs(data.operativeSignedAt) ?? realMs(data.operativeSignedAtMs)
+  for (const key of currentReviewerEdits(data.reviewerBookingEdits, signedMs)?.keys() ?? []) out.add(key)
+  return out
+}
+
 /** A line's amount in pennies, or null when it carries none (a booking with any such line has no known amount). */
 function linePence(line: SignedTimesheetLine): number | null {
   return typeof line.amount === 'number' && Number.isFinite(line.amount) ? Math.round(line.amount * 100) : null
@@ -867,7 +915,7 @@ export function signedTimesheetBookingRecord(
  * (self-signed: `'person'`). A snapshot frozen empty by the 1.43.0 loading bug is repaired by
  * `timesheetSnapshotNeedsRebuild`, not reopened.
  */
-export function signedTimesheetBookingChanges(input: {
+function bookingChangesBeforeMarker(input: {
   sheet: SignedTimesheetSheet | null | undefined
   liveLines: ReadonlyArray<SignedTimesheetLine | null | undefined> | null | undefined
   liveLoaded: boolean
@@ -1021,8 +1069,9 @@ export function signedTimesheetBookingChanges(input: {
   if (input.payLoaded === true && record && !exported && input.selfSigned !== true && !counterSigned) {
     const amounts = liveAmounts(input.liveLines ?? [])
     const already = new Set([...(personDiff?.changed ?? []), ...(personDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
+    const skipped = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
     for (const [key, row] of record) {
-      if (row.amountPence == null || !live.has(key) || reviewerEdits?.has(key)) continue
+      if (row.amountPence == null || !live.has(key) || skipped.has(key)) continue
       const now = amounts.get(key)
       if (now == null || Math.abs(now - row.amountPence) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChanged.push(row.bookingId)
@@ -1039,25 +1088,20 @@ export function signedTimesheetBookingChanges(input: {
   const payChangedSigned: string[] = []
   if (input.payLoaded === true && record && override && !exported && input.selfSigned !== true && counterSigned) {
     const signedPence = new Map<string, number | null>()
-    const reviewed = new Set<string>()
+    // Review of #483: one skip rule for every pay compare (a plain ✓ never skips).
+    const reviewed = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
     for (const line of Array.isArray(override.lines) ? override.lines : []) {
       if (!line || line.isLeave === true || line.isPayeDay === true || (line as { lateExtra?: unknown }).lateExtra === true) continue
       const key = signedTimesheetLineBookingKey(line)
       if (!key) continue
-      const raw = line as { appliedReviewKey?: unknown; reviewPartOf?: unknown }
-      if (text(raw.appliedReviewKey) || text(raw.reviewPartOf)) reviewed.add(key)
       const pence = linePence(line)
       const held = signedPence.get(key)
       signedPence.set(key, held === undefined ? pence : held == null || pence == null ? null : held + pence)
     }
-    const reviewIds = new Set(Object.keys(sheet.payrollLineReviews && typeof sheet.payrollLineReviews === 'object' ? sheet.payrollLineReviews : {}).map((id) => id.trim().toLowerCase()))
-    for (const line of input.liveLines ?? []) {
-      if (line && reviewIds.has(text(line.id).toLowerCase())) reviewed.add(signedTimesheetLineBookingKey(line))
-    }
     const amounts = liveAmounts(input.liveLines ?? [])
     const already = new Set([...(snapshotDiff?.changed ?? []), ...(snapshotDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
     for (const [key, row] of record) {
-      if (row.amountPence == null || !live.has(key) || reviewerEdits?.has(key) || reviewed.has(key)) continue
+      if (row.amountPence == null || !live.has(key) || reviewed.has(key)) continue
       const signedNow = signedPence.get(key)
       const now = amounts.get(key)
       if (signedNow == null || now == null || Math.abs(now - signedNow) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
@@ -1122,6 +1166,74 @@ export function signedTimesheetBookingChanges(input: {
           ? SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE
           : SIGNED_TIMESHEET_CHANGED_COUNTERSIGN_MESSAGE,
   }
+}
+
+type SignedTimesheetBookingChangesInput = Parameters<typeof bookingChangesBeforeMarker>[0]
+
+export function signedTimesheetBookingChanges(input: SignedTimesheetBookingChangesInput): SignedTimesheetBookingChanges {
+  // Rulebook 1.99.0: a current server pay-change marker reopens the sheet whatever has loaded (lists price nothing).
+  return signedTimesheetChangesWithPayMarker(bookingChangesBeforeMarker(input), input.sheet as Record<string, unknown> | null, {
+    selfSigned: input.selfSigned,
+  }) as SignedTimesheetBookingChanges
+}
+
+const NO_CHANGE: SignedTimesheetBookingChanges = {
+  changed: false,
+  exported: false,
+  reopened: false,
+  waitingFor: null,
+  basis: 'none',
+  changedBookingIds: [],
+  addedBookingIds: [],
+  removedBookingIds: [],
+  message: null,
+  reviewerMessage: null,
+  snapshotGapBookingIds: [],
+  snapshotGapOnly: false,
+  payChangedBookingIds: [],
+}
+
+/**
+ * Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): fold the sheet's current server pay-change marker
+ * (`timesheetPayChangeMarker`) into a change answer — the one list-level signal of a rate or working-hours change on a
+ * signed, not-exported sheet. A sheet with no current marker returns `change` as given. Otherwise the sheet reads
+ * changed and reopened, waiting for the person (signed, not counter-signed) or the line manager (signed off), with the
+ * pay messages; `payChangeMarked` and `payChangeMarkerDayKeys` say why. A change already reopened keeps its own answer
+ * (the person wins when the two disagree, the least advanced). A list's answer (`timesheetChangesWithLateExtras`, or
+ * none) gets the late-extras fields with `bookingsChanged` true, so the labour is rebuilt at the next sign-off.
+ * Used by `signedTimesheetBookingChanges` itself and by the list paths that have no bookings loaded
+ * (`userTimesheetQueue`; web `periodBookingChanges`). Old sheets have no marker: unchanged.
+ */
+export function signedTimesheetChangesWithPayMarker<T extends { reopened?: boolean | null; waitingFor?: SignedTimesheetWaitingFor | null }>(
+  change: T | null | undefined,
+  sheet: Record<string, unknown> | null | undefined,
+  options: { selfSigned?: boolean | null } = {}
+): T | (SignedTimesheetBookingChanges & T) | null {
+  const marker = timesheetPayChangeMarker(sheet, { selfSigned: options.selfSigned })
+  if (!marker) return change ?? null
+  const base = (change ?? {}) as Record<string, unknown>
+  // A list's answer (`timesheetChangesWithLateExtras`, or none at all): the late-extras fields, bookings to rebuild.
+  const late =
+    change == null || 'lateExtrasWaiting' in base
+      ? { lateExtrasWaiting: base.lateExtrasWaiting === true, bookingsChanged: true, signedEntriesChanged: base.signedEntriesChanged === true }
+      : {}
+  const marked = { payChangeMarked: true, payChangeMarkerDayKeys: marker.dayKeys }
+  if (change?.reopened === true && !(change.waitingFor === 'lineManager' && marker.waitingFor === 'person')) {
+    return { ...NO_CHANGE, ...change, ...late, ...marked } as SignedTimesheetBookingChanges & T
+  }
+  const person = marker.waitingFor === 'person'
+  return {
+    ...NO_CHANGE,
+    ...change,
+    ...late,
+    ...marked,
+    changed: true,
+    exported: false,
+    reopened: true,
+    waitingFor: marker.waitingFor,
+    message: person ? SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : null,
+    reviewerMessage: person ? SIGNED_TIMESHEET_PAY_CHANGED_REVIEWER_MESSAGE : SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE,
+  } as SignedTimesheetBookingChanges & T
 }
 
 /**

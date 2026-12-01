@@ -2813,3 +2813,14 @@ export {
 export type { TimesheetPayRateChangeNoticeDecision } from './timesheetBookingNotice'
 export { operativeRowBookingRelink } from './operativeRowRelink'
 export type { OperativeRowRelinkDecision, OperativeRowRelinkInput } from './operativeRowRelink'
+
+// Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): the server's pay-change marker, read by every list.
+export {
+  TIMESHEET_PAY_CHANGE_MARKER_FIELD,
+  timesheetPayChangeMarker,
+  timesheetPayChangeMarkerFields,
+} from './timesheetPayChangeMarker'
+export { signedTimesheetChangesWithPayMarker } from './timesheetBookingChanges'
+export { timesheetWorkingHoursChangeNotice } from './timesheetBookingNotice'
+export { payrollTimePolicyChangedFrom } from './payrollPolicySchedule'
+export type { TimesheetPayChangeMarker, TimesheetPayChangeMarkerSource } from './timesheetPayChangeMarker'

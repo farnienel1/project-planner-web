@@ -29,7 +29,7 @@
 const { initializeApp } = require('firebase-admin/app')
 const { getFirestore } = require('firebase-admin/firestore')
 const { getMessaging } = require('firebase-admin/messaging')
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore')
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore')
 const { logger } = require('firebase-functions')
 const canonical = require('./loadCanonical')
 const { pruneDeadPushTokens, sendFailureSummaries } = require('./prunePushTokens')
@@ -51,6 +51,7 @@ const { FieldPath, FieldValue, Timestamp } = require('firebase-admin/firestore')
 const { createAuthClaimsSync, createAdminAuthClaimsStore } = require('./authClaims')
 const { createTimesheetBookingNotice, createAdminTimesheetNoticeStore } = require('./timesheetBookingNotice')
 const { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore } = require('./timesheetPayChangeNotice')
+const { createTimesheetWorkingHoursChangeNotice, createAdminTimesheetWorkingHoursStore } = require('./timesheetWorkingHoursChangeNotice')
 const { createReportIntegrityCheck, createAdminReportIntegrityStore } = require('./reportIntegrity')
 const { createTimesheetSignOffReminders, createAdminSignOffReminderStore } = require('./timesheetSignOffReminder')
 const { createOrgComplianceReminders, createAdminOrgComplianceReminderStore } = require('./orgComplianceReminders')
@@ -432,7 +433,7 @@ function timesheetPayChangeNoticeHandler() {
   if (payChangeNotice) return payChangeNotice
   const db = getFirestore()
   payChangeNotice = createTimesheetPayChangeNotice({
-    store: createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp)),
+    store: createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp), FieldValue),
     canonical,
     logger,
     serverTimestamp: () => FieldValue.serverTimestamp(),
@@ -453,6 +454,41 @@ exports.timesheetPayRateChangedNotice = onDocumentCreated(
         rowId: event.params.rowId,
         message: (error && error.message) || String(error),
       })
+    }
+  }
+)
+
+/**
+ * Rulebook 1.99.0 §8 / §13 (owner decision 1 Dec, B): a working-hours change on the organisation document that alters
+ * pay on signed, not-exported timesheets marks those sheets (`payChangeMarker`) and tells the person (before the
+ * counter-signature) or their line managers (after it). `timesheetWorkingHoursChangeNotice.js` holds the reads; the rule
+ * is the packed rulebook's (`payrollTimePolicyChangedFrom`, `timesheetWorkingHoursChangeNotice`). An organisation write
+ * that changes no day's working hours stops before any read.
+ */
+let workingHoursNotice = null
+function timesheetWorkingHoursNoticeHandler() {
+  if (workingHoursNotice) return workingHoursNotice
+  const db = getFirestore()
+  const payStore = createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp), FieldValue)
+  workingHoursNotice = createTimesheetWorkingHoursChangeNotice({
+    store: createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore),
+    canonical,
+    logger,
+    serverTimestamp: () => FieldValue.serverTimestamp(),
+  })
+  return workingHoursNotice
+}
+
+exports.timesheetWorkingHoursChangedNotice = onDocumentUpdated(
+  { document: 'organizations/{orgId}', region: 'us-central1' },
+  async (event) => {
+    const before = eventDocData(event.data && event.data.before)
+    const after = eventDocData(event.data && event.data.after)
+    if (!before || !after) return
+    try {
+      await timesheetWorkingHoursNoticeHandler().handle({ orgId: event.params.orgId, before, after })
+    } catch (error) {
+      logger.error('timesheet working hours changed notice failed', { orgId: event.params.orgId, message: (error && error.message) || String(error) })
     }
   }
 )

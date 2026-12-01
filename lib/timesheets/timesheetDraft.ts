@@ -187,6 +187,11 @@ export type TimesheetDraft = {
    * rulebook reads it). Read only here — written by the review's booking batch, never by a draft save.
    */
   reviewerBookingEdits?: Record<string, unknown> | null
+  /**
+   * Rulebook 1.99.0 §8: the server's pay-change marker (`payChangeMarker`, written by Cloud Functions only when a rate or
+   * working-hours change alters a signed sheet's pay). Read only here — never written by a draft save.
+   */
+  payChangeMarker?: Record<string, unknown> | null
   /** Local only: write `operativeSignedBookingsAt` as the server time on the next save. Never stored. */
   operativeSignedBookingsAtPending?: boolean
   /**

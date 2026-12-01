@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.100.0 → 1.100.0
-Packed hash: 91a3c35fb5f81203cc25df46b194dff27d20560839682b1622244527c42b6a39
-Rulebook sha256: f03c0905152101433a829d4d0a7c0d3f18713017137b20207bca2dfbb2fc8f64
+Packed hash: eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
+Rulebook sha256: 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN
+Exports added: TIMESHEET_PAY_CHANGE_MARKER_FIELD, payrollTimePolicyChangedFrom, signedTimesheetChangesWithPayMarker, timesheetPayChangeMarker, timesheetPayChangeMarkerFields, timesheetWorkingHoursChangeNotice
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetReviewerChanges.ts
+Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/payrollPolicySchedule.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetBookingNotice.ts, lib/canonical/timesheetEntryReviews.ts, lib/canonical/timesheetPayChangeMarker.ts, lib/canonical/userTimesheetQueue.test.ts, lib/canonical/userTimesheetQueue.ts
 Done when:
-- [ ] Packed hash in iOS equals 91a3c35fb5f81203cc25df46b194dff27d20560839682b1622244527c42b6a39
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 f03c0905152101433a829d4d0a7c0d3f18713017137b20207bca2dfbb2fc8f64)
+- [ ] Packed hash in iOS equals eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.100.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -47,6 +47,9 @@ Done when:
 
 `minimumIosBuild`: not needed (display only).
 
+## New rulebook sections
+
+- 1.99.0 — 2026-12-01
 
 ## Workflow for the iOS agent
 

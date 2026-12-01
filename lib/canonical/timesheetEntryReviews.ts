@@ -31,6 +31,7 @@
  * Plain data only; each app converts its own document shape.
  */
 
+import { TIMESHEET_PAY_CHANGE_MARKER_FIELD } from './timesheetPayChangeMarker'
 import { normalizeDocumentId } from './scheduleSources'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
@@ -616,6 +617,8 @@ export function timesheetOwnerWriteFields<T extends Record<string, unknown>>(
     }
   }
   for (const key of TIMESHEET_REVIEWER_ONLY_FIELDS) drop(key)
+  // 1.99.0: the server's pay-change marker is never an app write.
+  drop(TIMESHEET_PAY_CHANGE_MARKER_FIELD)
   for (const key of TIMESHEET_MANAGER_SIGN_OFF_FIELDS) drop(key)
   if (input.subjectHasLineManager) {
     for (const key of TIMESHEET_SELF_SIGNED_OWNER_FIELDS) drop(key)
@@ -638,7 +641,8 @@ export function timesheetOwnerWriteFields<T extends Record<string, unknown>>(
 }
 
 /** Fields never part of a timesheet diff: write metadata the app stamps itself, and create-only identity. */
-const TIMESHEET_DIFF_IGNORED_FIELDS = ['updatedAt', 'updatedBy', 'updatedFrom', 'createdAt'] as const
+// 1.99.0: and the server's pay-change marker (`TIMESHEET_PAY_CHANGE_MARKER_FIELD`): no app ever writes or removes it.
+const TIMESHEET_DIFF_IGNORED_FIELDS = ['updatedAt', 'updatedBy', 'updatedFrom', 'createdAt', TIMESHEET_PAY_CHANGE_MARKER_FIELD] as const
 
 /**
  * 1.9.0 (§1, §8): what a timesheet save writes — the fields that differ between `base`, the sheet as this editor

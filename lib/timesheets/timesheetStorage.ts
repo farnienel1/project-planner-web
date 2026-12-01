@@ -597,6 +597,10 @@ export function draftFromFirestoreMap(
     ...(data.reviewerBookingEdits && typeof data.reviewerBookingEdits === 'object' && !Array.isArray(data.reviewerBookingEdits)
       ? { reviewerBookingEdits: reviewerBookingEditsOf(data.reviewerBookingEdits as Record<string, unknown>) }
       : {}),
+    // Rulebook 1.99.0: the server's pay-change marker (read only; never written by a draft save).
+    ...(data.payChangeMarker && typeof data.payChangeMarker === 'object' && !Array.isArray(data.payChangeMarker)
+      ? { payChangeMarker: { ...(data.payChangeMarker as Record<string, unknown>) } }
+      : {}),
     managerSignedAt: status.managerSignedAtMs ? new Date(status.managerSignedAtMs) : null,
     managerSignedByName: status.managerSignedByName || null,
     managerSignedByUserId: status.managerSignedByUserId || null,
