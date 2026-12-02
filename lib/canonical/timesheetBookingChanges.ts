@@ -255,15 +255,10 @@ export type SignedTimesheetBookingChanges = {
   payChangeMarked?: boolean
   payChangeMarkerDayKeys?: string[]
   /**
-   * Rulebook 1.102.0 (owner 2 Dec, item 5): the sheet carries a current server pay-change marker that waits for the
-   * person (before the counter-signature), but with pay loaded every booking on its days pays exactly what the person
-   * signed again (the change was undone) — the marker no longer keeps the sheet waiting on this answer.
-   */
-  payChangeMarkerSettled?: boolean
-  /**
-   * Rulebook 1.102.0 (review of #486, B1): after the counter-signature the marker is kept even when the pay is back to
-   * what was signed — the sheet still waits for the line manager, whose new sign-off replaces the marker; this flag says
-   * the pay changed and changed back (the card's neutral wording).
+   * Rulebook 1.102.0 (owner 2 Dec, item 5; review of #486): the sheet carries a current server pay-change marker, but with
+   * pay loaded every booking on its days pays exactly what was signed again (the change was undone). The marker is never
+   * settled by the opened sheet — it reads as the lists read it until the next signature replaces it (waiting for the
+   * person before the counter-signature, the line manager after); this flag only changes the card's wording.
    */
   payChangeMarkerChangedBack?: boolean
 }
@@ -1213,18 +1208,15 @@ type SignedTimesheetBookingChangesInput = Omit<Parameters<typeof bookingChangesB
 export function signedTimesheetBookingChanges(input: SignedTimesheetBookingChangesInput): SignedTimesheetBookingChanges {
   const compared = new Map<string, 'equal' | 'differs' | 'unknown'>()
   const change = bookingChangesBeforeMarker({ ...input, payCompareOut: compared })
-  // Rulebook 1.102.0 (owner 2 Dec, item 5): a marker whose change was undone — with pay loaded, every day it names has a
-  // compared booking and each pays exactly what was signed. A day nothing could be compared on keeps the marker (never
-  // cleared on a guess). Review of #486 (B1): only a marker that waits for the person (before the counter-signature) is
-  // settled. After the counter-signature the marker is kept — lists price nothing and keep the sheet in Awaiting, so the
-  // page must too, or nobody could sign it off; the line manager signs off again and that signature replaces the marker.
+  // Rulebook 1.102.0 (owner 2 Dec, item 5; review of #486): a marker whose change was undone — with pay loaded, every day
+  // it names has a compared booking and each pays exactly what was signed — is never settled here. Lists price nothing
+  // and keep reading the marker, so the opened sheet must answer the same, or nobody could act on it: it waits for the
+  // person (before the counter-signature) or the line manager (after) until their signature replaces the marker. Only
+  // the card's wording changes (`payChangeMarkerChangedBack`).
   let changedBack = false
   if (input.payLoaded === true) {
     const marker = timesheetPayChangeMarker(input.sheet as Record<string, unknown> | null, { selfSigned: input.selfSigned })
-    if (marker && marker.dayKeys.length > 0 && marker.dayKeys.every((day) => compared.get(day) === 'equal')) {
-      if (marker.waitingFor === 'person') return { ...change, payChangeMarkerSettled: true }
-      changedBack = true
-    }
+    if (marker && marker.dayKeys.length > 0 && marker.dayKeys.every((day) => compared.get(day) === 'equal')) changedBack = true
   }
   // Rulebook 1.99.0: a current server pay-change marker reopens the sheet whatever has loaded (lists price nothing).
   const folded = signedTimesheetChangesWithPayMarker(change, input.sheet as Record<string, unknown> | null, {

@@ -21651,23 +21651,25 @@ test('1.102.0 (item 4): a pay change is its own row in the change card, and the 
   assert.match(R112.timesheetNextStep({ sheet: named, viewerRole: 'reviewer', change: { reopened: true, waitingFor: 'lineManager', changedBookingIds: ['b1'], payChangedBookingIds: ['b2'] }, changedBookingCount: 1, changedDayLabel: 'Wed 18 Nov' }).text, /a booking changed on Wed 18 Nov/)
 })
 
-test('1.102.0 (item 5): a marker whose change was undone no longer keeps the opened sheet waiting', () => {
+test('1.102.0 (item 5, review of #486): a marker whose change was undone keeps the sheet waiting, as the list reads it', () => {
   const { sheet, docs } = pay197()
   const fp1 = reopen147Fp()
   const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
   const live = (b2: number) => [reopen147Live(fp1, 'b1', { amount: 250 }), reopen147Live(fp2, 'b2', { amount: b2 })]
   const marked = marked199(sheet)
   const undone = reopen147(marked, live(250), { liveBookings: docs, payLoaded: true })
-  assert.deepEqual([undone.reopened, undone.payChangeMarkerSettled, undone.payChangeMarked], [false, true, undefined])
+  assert.deepEqual([undone.reopened, undone.waitingFor, undone.payChangeMarked, undone.payChangeMarkerChangedBack], [true, 'person', true, true])
+  assert.equal('payChangeMarkerSettled' in undone, false)
   // Still changed: waits for the person as before.
   assert.equal(reopen147(marked, live(300), { liveBookings: docs, payLoaded: true }).waitingFor, 'person')
   // Without pay loaded (lists) the marker still counts; a marker day nothing could be compared on keeps it.
   assert.equal(reopen147(marked, live(250), { liveBookings: docs }).reopened, true)
-  assert.equal(reopen147(marked199(sheet, ['2026-11-19', '2026-11-24']), live(250), { liveBookings: docs, payLoaded: true }).reopened, true)
+  const partial = reopen147(marked199(sheet, ['2026-11-19', '2026-11-24']), live(250), { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([partial.reopened, partial.payChangeMarkerChangedBack], [true, undefined])
   // Signed off (review of #486, B1): the marker is kept even when pay is back — the line manager signs off again.
   const off = marked199(signedOff198().sheet)
   const back = reopen147(off, live(250), { liveBookings: docs, payLoaded: true })
-  assert.deepEqual([back.reopened, back.waitingFor, back.payChangeMarkerChangedBack, back.payChangeMarkerSettled], [true, 'lineManager', true, undefined])
+  assert.deepEqual([back.reopened, back.waitingFor, back.payChangeMarkerChangedBack], [true, 'lineManager', true])
   assert.equal(reopen147(off, live(300), { liveBookings: docs, payLoaded: true }).waitingFor, 'lineManager')
 })
 
@@ -21690,6 +21692,25 @@ test('1.102.0 (review of #486, B1): a signed-off sheet whose marked pay changed 
   const resigned = { ...off, managerSignedAt: '2026-11-22T10:00:00Z', weeklyReportOverride: { ...off.weeklyReportOverride, approvedAt: '2026-11-22T10:00:00Z' } }
   assert.equal(reopen147(resigned, live, { liveBookings: docs, payLoaded: true }).reopened, false)
   assert.equal(R112.signedTimesheetBookingChanges({ sheet: resigned, liveLines: [], liveLoaded: false } as never).reopened, false)
+})
+
+test('1.102.0 (review of #486): before the counter-signature a changed-back marker reads the same on the list and the page — the person signs again', () => {
+  const { sheet, docs } = pay197()
+  const fp1 = reopen147Fp()
+  const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  const live = [reopen147Live(fp1, 'b1', { amount: 250 }), reopen147Live(fp2, 'b2', { amount: 250 })]
+  const marked = { ...marked199(sheet), operativeSignedByName: 'Op' }
+  const list = R112.signedTimesheetBookingChanges({ sheet: marked, liveLines: [], liveLoaded: false } as never)
+  const page = reopen147(marked, live, { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([page.reopened, page.waitingFor, page.message], [list.reopened, list.waitingFor, list.message])
+  assert.equal(R112.timesheetListBucket(R112.parseTimesheetStatusFields(marked), true, list), R112.timesheetListBucket(R112.parseTimesheetStatusFields(marked), true, page))
+  assert.deepEqual([R112.signedTimesheetActions(page).personMaySignAgain, R112.signedTimesheetActions(page).lineManagerMayCounterSign], [true, false])
+  const card = R112.signedTimesheetChangeDetails({ sheet: marked, liveLines: live, liveLoaded: true, liveBookings: docs, payLoaded: true, timeZone: 'Europe/London' } as never)
+  assert.deepEqual(card.rows.map((r) => [r.kind, r.afterText]), [['pay', R112.TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON]])
+  // Signing again replaces the marker on both.
+  const again = { ...marked, operativeSignedAt: '2026-11-21T09:00:00Z', operativeSignedBookingsSignedAt: '2026-11-21T09:00:00Z', operativeSignedBookingsAt: '2026-11-21T09:00:00Z' }
+  assert.equal(reopen147(again, live, { liveBookings: docs, payLoaded: true }).reopened, false)
+  assert.equal(R112.signedTimesheetBookingChanges({ sheet: again, liveLines: [], liveLoaded: false } as never).reopened, false)
 })
 
 test('1.102.0 (item 6): the ⚙ never writes an unchanged break toggle, and writes a real change', () => {

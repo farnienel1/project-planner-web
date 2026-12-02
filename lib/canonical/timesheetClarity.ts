@@ -218,8 +218,10 @@ export const TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL = 'Not in your signed cop
 /** 1.102.0 (owner 2 Dec, item 4): the reason a pay row gives. */
 export const TIMESHEET_CHANGE_PAY_REASON = 'pay rate / working hours changed'
 export const TIMESHEET_CHANGE_PAY_CHIP = 'Pay changed'
-/** Review of #486 (B1): a signed-off sheet whose marked pay is back to what was signed — the line manager confirms. */
+/** Review of #486: a signed-off sheet whose marked pay is back to what was signed — the line manager confirms. */
 export const TIMESHEET_CHANGE_PAY_CHANGED_BACK = 'Pay changed and changed back — sign off again to confirm'
+/** Review of #486: the same before the counter-signature — the person confirms. */
+export const TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON = 'Pay changed and changed back — sign again to confirm'
 const CHIP: Record<TimesheetChangeKind, { label: string; tone: 'green' | 'red' | 'amber' }> = {
   added: { label: 'Added', tone: 'green' },
   removed: { label: 'Removed', tone: 'red' },
@@ -582,7 +584,9 @@ export function signedTimesheetChangeDetails(input: {
         beforeText: null,
         afterText:
           change.payChangeMarkerChangedBack === true
-            ? TIMESHEET_CHANGE_PAY_CHANGED_BACK
+            ? change.waitingFor === 'person'
+              ? TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON
+              : TIMESHEET_CHANGE_PAY_CHANGED_BACK
             : TIMESHEET_CHANGE_PAY_REASON.charAt(0).toUpperCase() + TIMESHEET_CHANGE_PAY_REASON.slice(1),
         changedParts: [],
         bookingId: null,

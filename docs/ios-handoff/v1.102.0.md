@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.102.0 → 1.102.0
-Packed hash: c6220f0416da0ce0ff5b67ae58380049bcbc56b563b7648e68b3955393bb4fad
-Rulebook sha256: 30d242a98f3f15eb93286f9205867c3afa1058503e311f460a480c8fef34e730
+Packed hash: 187b83b9459a100864d5b23a887778355ba32dc9fd6f26cff8e43a73ad881a46
+Rulebook sha256: 978376126a8c4659c0d4fc5919ea1e177ea9d0f9252f1fc9d618ade39480ea52
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_CHANGE_PAY_CHANGED_BACK
+Exports added: TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetClarity.ts, lib/canonical/userRosterSegment.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetClarity.ts
 Done when:
-- [ ] Packed hash in iOS equals c6220f0416da0ce0ff5b67ae58380049bcbc56b563b7648e68b3955393bb4fad
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 30d242a98f3f15eb93286f9205867c3afa1058503e311f460a480c8fef34e730)
+- [ ] Packed hash in iOS equals 187b83b9459a100864d5b23a887778355ba32dc9fd6f26cff8e43a73ad881a46
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 978376126a8c4659c0d4fc5919ea1e177ea9d0f9252f1fc9d618ade39480ea52)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.102.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -40,7 +40,7 @@ Done when:
 - **Pay compared on bookings the line manager edited** (§8, decision (c)): `timesheetPayCompareSkippedBookingKeys` takes `{ signedOff }` — after the counter-signature a reviewer-edited booking is compared (only removed ones and `edited` / `declined` line reviews are skipped); the opened sheet, the rate notice and the working-hours notice use it.
 - **Export compares pay itself** (§8): web `periodBookingChanges` takes `{ payLoaded }` (and its cache keys on the person object); `prepareExport` passes it once the pay inputs are ready.
 - **Pay rows in "Changed since you signed"** (§8, item 4): `signedTimesheetChangeDetails` rows `kind: 'pay'`, `payRows`, `TIMESHEET_CHANGE_PAY_REASON`, `TIMESHEET_CHANGE_PAY_CHIP`; `timesheetNextStep` pay reason (`TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON`, `timesheetChangeIsPayOnly`, new optional ids on `change`).
-- **A marker whose change was undone** (§8, item 5): with `payLoaded`, `signedTimesheetBookingChanges` no longer folds a current marker that waits for the person when every marker day's bookings pay what was signed (`payChangeMarkerSettled`). After the counter-signature it is kept (review of #486, B1: otherwise list and page disagree and nobody could sign it off) — the line manager signs off again; `payChangeMarkerChangedBack`, `TIMESHEET_CHANGE_PAY_CHANGED_BACK`.
+- **A marker whose change was undone** (§8, item 5): with `payLoaded`, `signedTimesheetBookingChanges` never settles a current marker (review of #486: otherwise list and page disagree and nobody can act) — it waits for the person before the counter-signature and the line manager after, until their signature replaces it. When every marker day's bookings pay what was signed again, only the wording changes: `payChangeMarkerChangedBack`, `TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON` / `TIMESHEET_CHANGE_PAY_CHANGED_BACK`.
 - **⚙ writes only changed fields** (§8, item 6): `timesheetReviewBookingEditWrites` writes `isBreakRemoved` only when it differs from the stored value (missing = false).
 - **Wording** (§8, item 7): `timesheetReviewerChangesForPerson(...).summary` says "removed" / "changed or removed".
 - Not built (owner question (d)): reports keeping the last signed figures with "Awaiting line manager approval" after a pay change; `timesheetChangeIsPayOnly` is the test such a rule would read.
@@ -101,10 +101,11 @@ script; an iPhone that passes `payLoaded: true` on the opened sheet sees it.
 
 ## A marker whose change was undone
 
-- With `payLoaded: true`, `signedTimesheetBookingChanges` ignores a current server marker when every marker day's
-  bookings pay exactly what was signed (`payChangeMarkerSettled: true`) — only while the marker waits for the person. After the counter-signature the marker is
-  kept (`payChangeMarkerChangedBack: true`, row `TIMESHEET_CHANGE_PAY_CHANGED_BACK`): the line manager signs off again.
-  Lists keep reading the marker until the next signature.
+- A marker is never settled (review of #486): `signedTimesheetBookingChanges` reads it as the lists do until the next
+  signature (the person signs again before the counter-signature, the line manager after). When, with `payLoaded: true`,
+  pay is back to what was signed, the result carries `payChangeMarkerChangedBack: true` and the card row reads
+  `TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON` / `TIMESHEET_CHANGE_PAY_CHANGED_BACK`. Nothing to build beyond rendering
+  the row.
 
 ## ⚙ writes only changed fields
 
