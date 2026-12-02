@@ -784,7 +784,7 @@ export function BookLabourFlowScreen({
     phase.kind === 'pickPerson' && listPhase === 'ready' && candidates.length > 0
       ? [
           { value: candidates.length, label: 'unbooked', tone: 'red' },
-          ...(leaveCoverCount > 0 ? [{ value: leaveCoverCount, label: 'half-day leave cover', tone: 'amber' as const }] : []),
+          ...(leaveCoverCount > 0 ? [{ value: leaveCoverCount, label: 'half-day unbooked', tone: 'amber' as const }] : []),
         ]
       : []
 
@@ -992,7 +992,7 @@ function slotLocationLabel(
 
 /*
  * Everything below is presentational (UI pack, owner request 2 Dec 2026): each part renders what it is given and calls
- * the handler it is given. Exported only so `bookLabourView.test.tsx` can render them.
+ * the handler it is given.
  */
 
 export function PersonSummary({ people, dayLine }: { people: BookLabourCandidate[]; dayLine: string }) {
@@ -1167,7 +1167,7 @@ export function PickPerson({
                   ) : null}
                 </span>
                 {person.leaveCover ? (
-                  <Chip tone="amber">Half day</Chip>
+                  <Chip tone="amber">Half-day unbooked</Chip>
                 ) : (
                   <Chip tone="red">Unbooked</Chip>
                 )}

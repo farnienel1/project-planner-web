@@ -521,7 +521,7 @@ button.pu-item:disabled { cursor: not-allowed; opacity: 0.55; }
 .bl-sticky-count { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--pu-ink-2); }
 .bl-continue { min-width: 150px; height: 44px; font-size: 14.5px; }
 .bl-continue:disabled { background: var(--pu-c-slate-bg); color: var(--pu-c-slate-ink); opacity: 1; }
-.bl-sticky-in-card { border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.bl-sticky-in-card { position: static; border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
 .bl-dest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 18px; }
 .bl-dest-btn { height: 46px; border-radius: 12px; border: 1px solid var(--pu-line); background: var(--pu-card); color: var(--pu-ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 0 8px; }
 .bl-dest-btn:hover:not(:disabled) { border-color: var(--dash-hover-line); }
