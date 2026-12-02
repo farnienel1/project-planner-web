@@ -2237,6 +2237,7 @@ export type {
   SignedTimesheetLine,
   SignedTimesheetSheet,
   SignedTimesheetWaitingFor,
+  TimesheetReportChange,
 } from './timesheetBookingChanges'
 export * from './variations'
 
@@ -2564,6 +2565,7 @@ export {
   TIMESHEET_CHANGE_PAY_CHANGED_BACK,
   TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON,
   timesheetChangeIsPayOnly,
+  timesheetPayChangeKeepsSignedFigures,
   TIMESHEET_GENERATE_INVOICE_PROMPT,
   TIMESHEET_GENERATE_LABEL,
   TIMESHEET_GENERATED_TITLE,

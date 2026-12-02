@@ -21745,3 +21745,90 @@ test('1.102.0: timesheetChangeIsPayOnly — pay with no booking change only', ()
   assert.equal(R112.timesheetChangeIsPayOnly({ changedBookingIds: ['b1'] }), false)
   assert.equal(R112.timesheetChangeIsPayOnly(null), false)
 })
+
+test('1.103.0 (owner 2 Dec, (d)): a pay change waiting for the line manager keeps the last signed figures in reports', () => {
+  // The answers `signedTimesheetBookingChanges` / the marker fold give a pay change alone, a booking change with it, and
+  // a pay change waiting for the person.
+  const payLm = { reopened: true, changed: true, exported: false, waitingFor: 'lineManager' as const, bookingsChanged: true, lateExtrasWaiting: false, changedBookingIds: [], addedBookingIds: [], removedBookingIds: [], snapshotGapBookingIds: [], payChangedBookingIds: ['b02'] }
+  const markerLm = { ...payLm, payChangedBookingIds: [], payChangeMarked: true }
+  const payPerson = { ...payLm, waitingFor: 'person' as const }
+  const combined = { ...payLm, changedBookingIds: ['b01'] }
+  const keeps = R112.timesheetPayChangeKeepsSignedFigures
+  assert.equal(keeps(payLm), true)
+  assert.equal(keeps(markerLm), true)
+  assert.equal(keeps(payPerson), false)
+  assert.equal(keeps(combined), false)
+  assert.equal(keeps({ ...payLm, exported: true }), false)
+  assert.equal(keeps({ ...payLm, snapshotGapBookingIds: ['b03'] }), false)
+  assert.equal(keeps(null), false)
+  // The report transform: bookingsChanged false (the feed keeps the signed week); everything else as given.
+  assert.equal(R112.signedTimesheetChangeForReports(payLm)?.bookingsChanged, false)
+  assert.equal(R112.signedTimesheetChangeForReports(markerLm)?.bookingsChanged, false)
+  assert.equal(R112.signedTimesheetChangeForReports(payPerson)?.bookingsChanged, true)
+  assert.equal(R112.signedTimesheetChangeForReports(combined)?.bookingsChanged, true)
+  assert.equal(R112.timesheetReportKeepsSignedFigures(payLm), true)
+  assert.equal(R112.timesheetReportKeepsSignedFigures(combined), false)
+  assert.equal(R112.timesheetReportWaiting(payLm), 'lineManager')
+  assert.equal(R112.timesheetReportWaiting(payPerson), 'person')
+  assert.equal(R112.timesheetReportWaiting(combined), null)
+
+  // The server marker on a signed-off sheet, folded as a list reads it (no bookings loaded): waits for the line manager,
+  // pay only — reports keep the signed figures.
+  const signed = '2026-11-16T10:00:00Z'
+  const signedOff = {
+    operativeSignedAt: signed, operativeSignedByName: 'S', operativeSignatureImageBase64: 'x',
+    managerSignedAt: '2026-11-17T10:00:00Z', managerSignedByName: 'L', managerSignatureImageBase64: 'y',
+    weeklyReportOverride: { lines: [] },
+  }
+  const marked = { ...signedOff, ...R112.timesheetPayChangeMarkerFields({ sheet: signedOff, dayKeys: ['2026-11-02'], source: 'payRate' })! }
+  const listChange = R112.signedTimesheetChangesWithPayMarker(R112.timesheetChangesWithLateExtras(null, { waitingForLineManager: false }), marked)!
+  assert.equal(listChange.waitingFor, 'lineManager')
+  assert.equal(R112.timesheetReportKeepsSignedFigures(listChange as never), true)
+  assert.equal(R112.signedTimesheetChangeForReports(listChange as never)?.bookingsChanged, false)
+
+  // Weekly report check line: the label, and every money figure identical to the same run with no change (signed totals).
+  const sheet = {
+    operativeSignedAt: new Date('2026-11-16T10:00:00Z'),
+    operativeSignedByName: 'Test Admin',
+    operativeSignatureImageBase64: 'x',
+    weeklyReportOverride: { lines: [{ id: 'op-b02-normal', date: '2026-11-02', amount: 250, paidHours: 8.5, days: 1, isOvertime: false }], priceWork: [], expenses: [] },
+  }
+  const base = { personId: 'u-admin', startDayKey: '2026-11-01', endDayKey: '2026-11-15', sheet, payrollLines: [] }
+  const report = (change: Record<string, unknown> | null) => wr151Run({ bookings: wr151Bookings.slice(0, 1), sheets: [{ ...base, change }] as never })
+  const figures = (out: ReturnType<typeof report>) =>
+    JSON.stringify({
+      grandTotal: out.grandTotal,
+      people: out.people.map((p) => ({ lines: p.lines, personTotal: p.personTotal, invoiceTotal: p.check?.invoiceTotal, reportTotal: p.check?.reportTotal, awaitingClaims: p.check?.awaitingClaims })),
+    })
+  const none = report(null)
+  const pay = report(payLm)
+  assert.match(String(pay.people[0].check?.label), /^Timesheet: Awaiting line manager approval — showing last signed figures · /)
+  assert.equal(pay.people[0].check?.showingSignedFigures, true)
+  assert.equal(figures(pay), figures(none))
+  // Waiting for the person (before the counter-signature) and a combined booking change: today's behaviour.
+  const person = report(payPerson)
+  assert.match(String(person.people[0].check?.label), /^Timesheet: Awaiting re-sign · /)
+  assert.equal(person.people[0].check?.showingSignedFigures, false)
+  const both = report(combined)
+  assert.doesNotMatch(String(both.people[0].check?.label), /showing last signed figures/)
+  assert.equal(both.people[0].check?.showingSignedFigures, false)
+
+  // Payrun Snapshot timesheet cell.
+  const SUBJECT = 'p103-subject'
+  const LM = 'p103-lm'
+  const roster = [
+    { id: SUBJECT, firstName: 'S', surname: 'P', email: 's103@x.com', isActive: true, passwordSet: true, employmentType: 'self_employed', assignedManagerUserIds: [LM] },
+    { id: LM, firstName: 'L', surname: 'M', email: 'l103@x.com', isActive: true, passwordSet: true, manager: true, role: 'manager' },
+  ]
+  const cell = (sheets: unknown[]) =>
+    (R112.payrunSnapshotRows({ roster, organization: {}, period: { start: '2026-11-01', end: '2026-11-15' }, sheets, overtimeRequests: [], overtimeReports: [], payeClaimReports: [], priceWork: [], expenses: [], timeZone: 'Europe/London' } as never) as Array<{ personId: string; cells: { timesheet: { label: string } } }>)
+      .find((row) => row.personId === SUBJECT)?.cells.timesheet.label
+  const parsed = R112.parsePayrunSnapshotSheet(`timesheet_${SUBJECT}_2026-11-01`, {
+    userId: SUBJECT, weekStartKey: '2026-11-01', weekEndKey: '2026-11-15',
+    operativeSignedAt: signed, operativeSignedByName: 'S P', operativeSignatureImageBase64: 'x',
+    managerSignedAt: signed, managerSignedByName: 'L M', managerSignatureImageBase64: 'y', weeklyReportOverride: { lines: [] },
+  })!
+  assert.equal(cell([{ ...parsed, bookingsChange: payLm }]), 'Awaiting line manager approval')
+  assert.match(String(cell([{ ...parsed, bookingsChange: payPerson }])), /^Awaiting re-sign$/)
+  assert.doesNotMatch(String(cell([{ ...parsed, bookingsChange: combined }])), /Awaiting line manager approval/)
+})

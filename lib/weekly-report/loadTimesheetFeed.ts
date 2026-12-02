@@ -4,6 +4,7 @@
  * never writes anyone's timesheet (`syncWriteAllowed('weeklyReport')` is false). Who is in the feed is
  * `timesheetParticipant` (M6).
  */
+import { reportChangeFields } from '@/lib/weekly-report/reportChangeFields'
 import { signedTimesheetChangeForReports } from '@/lib/canonical'
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
@@ -146,7 +147,7 @@ export async function loadWeeklyReportTimesheetFeed({
         // Fourth review of #337: the check line reads the snapshot's late rows only while still approved.
         sheet: draft ? timesheetSheetFields(draftWithCurrentLateRows(draft)) : null,
         status: draft ? timesheetStatusFieldsFromDraft(draft) : null,
-        change: checkChange ? { reopened: checkChange.reopened, changed: checkChange.changed, exported: checkChange.exported, waitingFor: checkChange.waitingFor, snapshotGapOnly: checkChange.snapshotGapOnly, lateExtrasWaiting: checkChange.lateExtrasWaiting, bookingsChanged: checkChange.bookingsChanged } : null,
+        change: checkChange ? reportChangeFields(checkChange) : null,
         payrollLines: payroll.lineItems,
         entryFingerprints: draft ? draftEntryFingerprints(draft) : null,
         // Rulebook 1.55.0: the latest version — the check line reads "· REV N", "Revision due" or "REV N waiting for signature".

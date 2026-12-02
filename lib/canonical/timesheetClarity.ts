@@ -26,9 +26,12 @@ import {
   signedTimesheetBookingPlace,
   signedTimesheetChangeForReports,
   signedTimesheetLineBookingKey,
+  timesheetChangeIsPayOnly,
+  timesheetPayChangeKeepsSignedFigures,
   type SignedTimesheetBookingDocument,
   type SignedTimesheetLine,
   type SignedTimesheetSheet,
+  type TimesheetReportChange,
 } from './timesheetBookingChanges'
 import { timesheetSignedEntryChanges, type TimesheetSignedEntryChange } from './timesheetLateExtras'
 import { isTimesheetManagerSigned, isTimesheetOperativeSigned, parseTimesheetStatusFields, resolveTimesheetExportedAtMs } from './timesheetPeriod'
@@ -652,29 +655,8 @@ export function signedTimesheetChangeDetails(input: {
   }
 }
 
-/**
- * Rulebook 1.102.0 (owner 2 Dec, item 4): a sheet's change is pay only — a pay change (`payChangedBookingIds`, or the
- * server's `payChangeMarked`) with no booking changed, added, removed or missing from the signed copy. The one test the
- * next-step line uses; a later report rule (owner question (d): keep the last signed figures while a pay change waits for
- * the line manager, `timesheetReportKeepsSignedFigures` / `timesheetReportWaiting`) can read the same test.
- */
-export function timesheetChangeIsPayOnly(
-  change:
-    | {
-        changedBookingIds?: ReadonlyArray<string> | null
-        addedBookingIds?: ReadonlyArray<string> | null
-        removedBookingIds?: ReadonlyArray<string> | null
-        snapshotGapBookingIds?: ReadonlyArray<string> | null
-        payChangedBookingIds?: ReadonlyArray<string> | null
-        payChangeMarked?: boolean | null
-      }
-    | null
-    | undefined
-): boolean {
-  if (!change) return false
-  if ((change.payChangedBookingIds?.length ?? 0) === 0 && change.payChangeMarked !== true) return false
-  return [change.changedBookingIds, change.addedBookingIds, change.removedBookingIds, change.snapshotGapBookingIds].every((ids) => (ids?.length ?? 0) === 0)
-}
+// Rulebook 1.103.0: `timesheetChangeIsPayOnly` lives with the booking-change rules (the report rule reads it there).
+export { timesheetChangeIsPayOnly, timesheetPayChangeKeepsSignedFigures } from './timesheetBookingChanges'
 
 // MARK: - Whose turn (points 2 and 5)
 
@@ -967,23 +949,14 @@ export const TIMESHEET_SNAPSHOT_AWAITING_APPROVAL_LABEL = 'Awaiting line manager
  * Rulebook 1.77.0 §7 (point 6): the report (weekly report check line, Payrun Snapshot) is showing a waiting sheet's last
  * signed figures — the sheet is reopened for signing (or approval) again, but reports keep its signed copy: only late
  * extras or changed signed price work / expenses wait (1.54.0 / 1.76.0, `bookingsChanged` false), or the only change is a
- * snapshot gap under J1 (1.57.0). A booking change (J4) reports the live bookings instead — not this. Never on an
+ * snapshot gap under J1 (1.57.0), or (1.103.0, owner 2 Dec (d)) only pay changed and the sheet waits for the line manager
+ * (`timesheetPayChangeKeepsSignedFigures`). A booking change (J4) reports the live bookings instead — not this. Never on an
  * exported sheet.
  */
-export function timesheetReportKeepsSignedFigures(
-  change:
-    | {
-        reopened?: boolean | null
-        exported?: boolean | null
-        snapshotGapOnly?: boolean | null
-        bookingsChanged?: boolean | null
-        lateExtrasWaiting?: boolean | null
-        changed?: boolean | null
-      }
-    | null
-    | undefined
-): boolean {
+export function timesheetReportKeepsSignedFigures(change: TimesheetReportChange | null | undefined): boolean {
   if (!change || change.exported === true || change.reopened !== true) return false
+  // 1.103.0 (owner 2 Dec, (d)): a pay change alone waiting for the line manager keeps the signed figures too.
+  if (timesheetPayChangeKeepsSignedFigures(change)) return true
   if (change.snapshotGapOnly === true) {
     // J1 (`SNAPSHOT_GAP_REPORTS`): a gap-only change keeps the signed figures (null), or reads as late extras waiting.
     const forReports = signedTimesheetChangeForReports(change)

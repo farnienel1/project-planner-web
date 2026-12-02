@@ -279,13 +279,72 @@ export const SNAPSHOT_GAP_REPORTS: 'signed' | 'live' = 'signed'
 export const SNAPSHOT_GAP_FROM_MS: number | null = null
 
 /**
+ * Rulebook 1.102.0 (owner 2 Dec, item 4): a sheet's change is pay only — a pay change (`payChangedBookingIds`, or the
+ * server's `payChangeMarked`) with no booking changed, added, removed or missing from the signed copy. The one test the
+ * next-step line and (1.103.0) the report rule read.
+ */
+export function timesheetChangeIsPayOnly(
+  change:
+    | {
+        changedBookingIds?: ReadonlyArray<string> | null
+        addedBookingIds?: ReadonlyArray<string> | null
+        removedBookingIds?: ReadonlyArray<string> | null
+        snapshotGapBookingIds?: ReadonlyArray<string> | null
+        payChangedBookingIds?: ReadonlyArray<string> | null
+        payChangeMarked?: boolean | null
+      }
+    | null
+    | undefined
+): boolean {
+  if (!change) return false
+  if ((change.payChangedBookingIds?.length ?? 0) === 0 && change.payChangeMarked !== true) return false
+  return [change.changedBookingIds, change.addedBookingIds, change.removedBookingIds, change.snapshotGapBookingIds].every((ids) => (ids?.length ?? 0) === 0)
+}
+
+/** The fields the report rules read from a sheet's change (`signedTimesheetBookingChanges` folded for lists). */
+export type TimesheetReportChange = {
+  reopened?: boolean | null
+  changed?: boolean | null
+  exported?: boolean | null
+  waitingFor?: 'person' | 'lineManager' | null
+  snapshotGapOnly?: boolean | null
+  lateExtrasWaiting?: boolean | null
+  bookingsChanged?: boolean | null
+  /** 1.103.0: the booking-change ids and the pay-change signals (`timesheetChangeIsPayOnly`). */
+  changedBookingIds?: ReadonlyArray<string> | null
+  addedBookingIds?: ReadonlyArray<string> | null
+  removedBookingIds?: ReadonlyArray<string> | null
+  snapshotGapBookingIds?: ReadonlyArray<string> | null
+  payChangedBookingIds?: ReadonlyArray<string> | null
+  payChangeMarked?: boolean | null
+}
+
+/**
+ * Rulebook 1.103.0 §7 (owner decision 2 Dec, (d) = yes): a pay change alone (a pay-rate or working-hours marker, or a
+ * live pay comparison; every booking as signed, `timesheetChangeIsPayOnly`) sent a signed-off, not exported sheet back
+ * to the LINE MANAGER (the person need not sign again). Reports — the weekly report feed, its pay rows and check line,
+ * the Payrun Snapshot — keep the last signed figures until the line manager signs it off again, labelled "Awaiting line
+ * manager approval — showing last signed figures" (the late-extras convention, 1.54.0; 1.77.0 point 6). A pay change
+ * that waits for the PERSON (before the counter-signature, or self-signed) and a booking change with it keep the live
+ * figures, as before.
+ */
+export function timesheetPayChangeKeepsSignedFigures(change: TimesheetReportChange | null | undefined): boolean {
+  if (!change || change.exported === true || change.reopened !== true || change.waitingFor !== 'lineManager') return false
+  return timesheetChangeIsPayOnly(change)
+}
+
+/**
  * The booking change a report (weekly report feed, check line, Payrun Snapshot, revision report state) uses: under J1 a
- * change that is only a snapshot gap counts as no change (the signed figures stand); otherwise the change as given.
+ * change that is only a snapshot gap counts as no change (the signed figures stand); 1.103.0: a pay
+ * change alone waiting for the line manager reads as `bookingsChanged: false` (signed figures stand); otherwise the
+ * change as given.
  */
 export function signedTimesheetChangeForReports<
   T extends { snapshotGapOnly?: boolean | null; lateExtrasWaiting?: boolean | null; bookingsChanged?: boolean | null }
 >(change: T | null | undefined): T | null {
   if (!change) return null
+  // 1.103.0 (owner 2 Dec, (d)): a pay change waiting for the line manager keeps the signed figures, as late extras do.
+  if (timesheetPayChangeKeepsSignedFigures(change as TimesheetReportChange)) return { ...change, bookingsChanged: false }
   if (change.snapshotGapOnly !== true || SNAPSHOT_GAP_REPORTS !== 'signed') return change
   // Late extras still wait for the line manager (`timesheetChangesWithLateExtras`): that stays (the check line and the
   // Payrun Snapshot read Submitted), as a late-extras-only change — the signed figures stand, nothing re-priced.

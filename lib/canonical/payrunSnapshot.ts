@@ -188,6 +188,13 @@ export type PayrunSnapshotSheet = {
     lateExtrasWaiting?: boolean | null
     /** 1.54.0 / 1.77.0: false when only late extras or changed signed price work wait (signed figures stand). */
     bookingsChanged?: boolean | null
+    /** 1.103.0: the booking-change ids and pay signals (`timesheetPayChangeKeepsSignedFigures`). */
+    changedBookingIds?: ReadonlyArray<string> | null
+    addedBookingIds?: ReadonlyArray<string> | null
+    removedBookingIds?: ReadonlyArray<string> | null
+    snapshotGapBookingIds?: ReadonlyArray<string> | null
+    payChangedBookingIds?: ReadonlyArray<string> | null
+    payChangeMarked?: boolean | null
   } | null
   /** 1.55.0 §8: the stored document id, so an original and its revisions (`…_rev{N}`) count as one sheet. */
   documentId?: string | null

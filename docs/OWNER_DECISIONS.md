@@ -1844,7 +1844,16 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 2 Dec | **A marker whose change was undone** is never settled by the opened sheet (coordinator, review of #486: settling made the list and the page disagree so nobody could act): it reads as the list reads it until the next signature — the person signs again before the counter-signature, the line manager signs off again after. The card says "Pay changed and changed back — sign again to confirm" / "— sign off again to confirm". | done rulebook (1.102.0) |
 | 2 Dec | **⚙ writes only changed fields**: `isBreakRemoved` only when it differs from the stored value (missing = false). | done rulebook (1.102.0) |
 | 2 Dec | **Wording**: the 1.100 reviewer card reads "1 booking removed by …" / "N bookings changed or removed by …". | done rulebook (1.102.0) |
-| 2 Dec | **(d) not decided**: reports keeping the last signed figures with "Awaiting line manager approval" after a pay change — not built; `timesheetChangeIsPayOnly` is ready for it. | question |
+| 2 Dec | **(d) not decided**: reports keeping the last signed figures with "Awaiting line manager approval" after a pay change — not built; `timesheetChangeIsPayOnly` is ready for it. | answered 2 Dec: (d) = yes — done (1.103.0, rows below) |
+
+## 2 Dec owner answers (for 1.103)
+
+| Date | Decision | Status |
+|---|---|---|
+| 2 Dec | **(a) = yes**: pending people cannot be booked anywhere (`isBookablePerson` / `personSignUpPending`). | done (1.102.0, web #486 / iOS #332) |
+| 2 Dec | **(c) = yes**: once signed off, pay is compared on bookings the line manager edited too (`timesheetPayCompareSkippedBookingKeys` `{ signedOff }`). | done (1.102.0, web #486 / iOS #332) |
+| 2 Dec | **(d) = yes**: when a pay change (pay-rate or working-hours marker, or a live pay comparison; every booking as signed) sends a signed-off timesheet back to the LINE MANAGER and the person need not sign again, the weekly report (feed, pay rows, check line) and the Payrun Snapshot keep the LAST SIGNED figures, labelled "Awaiting line manager approval — showing last signed figures" (Snapshot cell "Awaiting line manager approval") — the late-extras convention (1.54.0, 1.77.0 point 6). The new signed figures are used once the line manager signs off again. A pay change waiting for the PERSON, and one combined with a booking change, keep today's behaviour (live figures). Rule: `timesheetPayChangeKeepsSignedFigures` (on `timesheetChangeIsPayOnly`), read by `signedTimesheetChangeForReports` and `timesheetReportKeepsSignedFigures` / `timesheetReportWaiting`. | done web + rulebook (1.103.0, w1103-pay-reports, draft PR); iOS sync (hand-off v1.103.0) |
+| 2 Dec | **(b) = yes**: the 3 list-only Operatives rows are converted to ghosts with the conversion script (`scripts/convert-no-login-operatives-to-ghosts.mjs`: dry run, fill the line managers, then `--apply`). | open (owner to run the script) |
 
 ## 1.102.0 judgement calls (owner to confirm)
 
