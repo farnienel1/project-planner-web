@@ -20,7 +20,7 @@
 
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
 import { timesheetRevisionReportState } from './timesheetRevisions'
-import { signedTimesheetChangeForReports } from './timesheetBookingChanges'
+import { signedTimesheetChangeForReports, type TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL } from './timesheetClarity'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
@@ -120,7 +120,8 @@ export type WeeklyReportPaySheet = {
   sheet?: Record<string, unknown> | null
   payrollLines?: ReadonlyArray<InvoiceLineInput & { id: string; amount: number }> | null
   /** 1.57.0: `snapshotGapOnly` — under J1 (`SNAPSHOT_GAP_REPORTS`) a gap-only change keeps the signed figures. */
-  change?: { reopened?: boolean | null; changed?: boolean | null; exported?: boolean | null; waitingFor?: 'person' | 'lineManager' | null; snapshotGapOnly?: boolean | null; lateExtrasWaiting?: boolean | null; bookingsChanged?: boolean | null } | null
+  /** 1.103.0: with the booking-change ids and pay signals, so a pay change alone waiting for the line manager keeps the signed figures. */
+  change?: TimesheetReportChange | null
   /** The sheet's sign-off fields when the app holds a loaded copy (`parseTimesheetStatusFields` of the stored sheet). */
   status?: TimesheetStatusFields | null
   /** 1.45.0: the reader's entry fingerprints for a loaded copy (`timesheetInvoiceRows` `entryFingerprints`). */

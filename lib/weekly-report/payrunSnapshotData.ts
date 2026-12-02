@@ -6,6 +6,8 @@
  * a web route. Nothing is written. Online only.
  */
 import { collection, getDocs, query, where } from 'firebase/firestore'
+import type { TimesheetReportChange } from '@/lib/canonical'
+import { reportChangeFields } from '@/lib/weekly-report/reportChangeFields'
 import {
   EXPENSE_ITEMS_COLLECTION,
   OVERTIME_REPORTS_COLLECTION,
@@ -128,7 +130,7 @@ export function payrunSnapshotRowsFor(input: {
    */
   bookingsChange?: (
     sheet: PayrunSnapshotSheet & { draft?: TimesheetDraft }
-  ) => { reopened: boolean; waitingFor: 'person' | 'lineManager' | null; changed?: boolean; exported?: boolean; snapshotGapOnly?: boolean; lateExtrasWaiting?: boolean; bookingsChanged?: boolean } | null
+  ) => (TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }) | null
 }): PayrunSnapshotRow[] {
   const list = input.users.filter((user) => user && user.id)
   const sheets = input.loaded.sheets.map((row): PayrunSnapshotSheet => {
@@ -143,7 +145,7 @@ export function payrunSnapshotRowsFor(input: {
     }
     const change = input.bookingsChange?.(row) ?? null
     return change
-      ? { ...sheet, bookingsChange: { reopened: change.reopened, waitingFor: change.waitingFor, changed: change.changed ?? null, exported: change.exported ?? null, snapshotGapOnly: change.snapshotGapOnly ?? null, lateExtrasWaiting: change.lateExtrasWaiting ?? null, bookingsChanged: change.bookingsChanged ?? null } }
+      ? { ...sheet, bookingsChange: reportChangeFields(change) }
       : sheet
   })
   return payrunSnapshotRows({
