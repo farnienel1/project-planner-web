@@ -11,6 +11,7 @@ import type { Booking, HolidayBooking, Operative, Project, User } from '@/types'
 import { UserRole } from '@/types'
 import {
   isAnonymisedDeletedProfile,
+  isBookablePerson,
   isWarningRowInScope,
   leaveCoverBookingWindow,
   normalizeDocumentId,
@@ -195,6 +196,9 @@ export function buildBookLabourCandidates(input: {
     // A roster row with no `users` account cannot be booked from here (iOS skips it too).
     const user = bookLabourUserForRow(input.users, rowIds, input.userIdAliases)
     if (!user || seen.has(user.id)) return
+    // Rulebook 1.102.0 (owner 2 Dec, (a)): never a person who has not finished sign-up — the unbooked rows already
+    // leave them out; this also covers a leave-cover row resolving to a pending users document.
+    if (!isBookablePerson(user)) return
     const displayName = rosterDisplayName(user)
     if (!displayName) return
     seen.add(user.id)

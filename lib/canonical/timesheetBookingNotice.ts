@@ -382,9 +382,12 @@ export function timesheetPayRateChangeNotice(input: {
   const record = Array.isArray(data.operativeSignedBookings) ? (data.operativeSignedBookings as Array<Record<string, unknown>>) : []
   if (recordSignedMs == null || Math.abs(recordSignedMs - signedMs) > 1000) return no('no-amounts')
   const signedDays = new Set<string>()
+  const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
+  const counterSigned = managerMs != null && managerMs >= signedMs
   // Review of #483: the one skip rule (`timesheetPayCompareSkippedBookingKeys`) — a booking whose pay the reviewer set or
-  // removed is never compared, as on the opened sheet and in the working-hours notice.
-  const skip = timesheetPayCompareSkippedBookingKeys(data)
+  // removed is never compared, as on the opened sheet and in the working-hours notice. 1.102.0 (owner 2 Dec, (c)): once
+  // signed off, a booking the reviewer edited is compared too (`signedOff`).
+  const skip = timesheetPayCompareSkippedBookingKeys(data, null, { signedOff: counterSigned })
   for (const row of record) {
     if (!row || typeof row.amountPence !== 'number') continue
     if (skip.has(`${text(row.collection) || 'bookings'}|${normalizeDocumentId(text(row.bookingId))}`)) continue
@@ -414,8 +417,7 @@ export function timesheetPayRateChangeNotice(input: {
     if (after.rate !== before.rate || after.payBasis !== before.payBasis || after.hasRate !== before.hasRate) changedDays.push(day)
   }
   if (changedDays.length === 0) return no('pay-unchanged')
-  const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
-  return { notify: true, waitingFor: managerMs != null && managerMs >= signedMs ? 'lineManager' : 'person', reason: 'changed', dayKeys: changedDays }
+  return { notify: true, waitingFor: counterSigned ? 'lineManager' : 'person', reason: 'changed', dayKeys: changedDays }
 }
 
 /** One row per sheet, per signature pair, per recipient (`derivedDocumentId`); null without a signature instant. */
@@ -511,8 +513,9 @@ export function timesheetWorkingHoursChangeNotice(input: {
   if (fromDay > input.periodEndDayKey) return no('outside-period')
   const managerMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
   const counterSigned = managerMs != null && managerMs >= signedMs
-  // Never compared: the one skip rule the opened sheet and the rate notice use (review of #483; a plain ✓ never skips).
-  const skip = timesheetPayCompareSkippedBookingKeys(data)
+  // Never compared: the one skip rule the opened sheet and the rate notice use (review of #483; a plain ✓ never skips;
+  // 1.102.0: a reviewer-edited booking is compared once signed off).
+  const skip = timesheetPayCompareSkippedBookingKeys(data, null, { signedOff: counterSigned })
   const onSheet = timesheetBookingSheetTest({
     personIds: input.personIds,
     periodStartDayKey: input.periodStartDayKey,

@@ -16,6 +16,7 @@ import {
   UNKNOWN_BOOKING_PERSON_LABEL,
   FORMER_PERSON_CHIP,
   UNRESOLVED_BOOKING_PERSON_CHIP,
+  isBookablePerson,
   rosterAliasIdsFor,
   scheduleRowPerson,
 } from '@/lib/canonical'
@@ -439,7 +440,11 @@ export function ProjectScheduleWeekOverview({
             roleLabel: role.label,
             roleTone: role.tone,
             // 1.44.0: an unlinked id gets no Quick Add (it would book more under an id nobody can name).
-            quickAdd: who.unresolved ? null : { kind: 'operative' as const, operativeId: b.operativeId },
+            // 1.102.0 (owner 2 Dec, (a)): nor a person who has not finished sign-up (`isBookablePerson`); their booking stays shown.
+            quickAdd:
+              who.unresolved || (linkedUser && !isBookablePerson(linkedUser))
+                ? null
+                : { kind: 'operative' as const, operativeId: b.operativeId },
             unresolved: who.unresolved,
             former: Boolean(who.former),
             personIds: [b.operativeId, op?.id, linkedUser?.id].filter((id): id is string => Boolean(id)),
@@ -483,7 +488,8 @@ export function ProjectScheduleWeekOverview({
             roleTone: role.tone,
             // Booking flow books a roster operative through operative bookings; keep Quick Add on the same path.
             // 1.44.0: an unlinked id gets no Quick Add.
-            quickAdd: who.unresolved
+            // 1.102.0: never for a pending person (`isBookablePerson`).
+            quickAdd: who.unresolved || (manager && !isBookablePerson(manager))
               ? null
               : linkedOperative
                 ? { kind: 'operative' as const, operativeId: linkedOperative.id }

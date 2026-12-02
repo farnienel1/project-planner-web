@@ -1,8 +1,7 @@
 import type { Operative, User } from '@/types'
-import { ghostBadgeLabel, labourBookingKind, personDedupeKey } from '@/lib/canonical'
+import { ghostBadgeLabel, isBookablePerson, labourBookingKind, personDedupeKey, personSignUpPending } from '@/lib/canonical'
 import { labourPersonFromUser } from '@/lib/warnings/unbookedLabourWarnings'
 import { getActiveOperativesForScheduling } from '@/lib/operatives/operativeRosterUtils'
-import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import {
   getManagerUsers,
   getOperativeModeUsers,
@@ -40,24 +39,23 @@ function bookingKindOf(user: User) {
 }
 
 /**
- * Operatives-list user documents (`getOperativeModeUsers`) that can be booked:
- * a current person (never an anonymised Deleted user) who is active. `passwordSet`
- * is not required — a pending invite is a real person on the Operatives list, and
- * Add User does not write `operativeProfiles` (`inviteWritesOperativeProfile` is false).
+ * Operatives-list user documents (`getOperativeModeUsers`) that can be booked: rulebook 1.102.0 `isBookablePerson` — a
+ * current person (never an anonymised Deleted user), active and signed up. Owner decision 2 Dec (a): a pending invite
+ * (`personSignUpPending`: `passwordSet` not true, or status pending) is never offered for a new booking; a ghost is.
  */
 function schedulableOperativeListUsers(users: User[]): User[] {
   // `labourBookingKind` is the same split `unbookedLabourRows` uses, so a user who is never
   // flagged as unbooked labour is not offered here either.
   return getOperativeModeUsers(users).filter(
-    (user) => isCurrentLabourUser(user) && user.isActive && bookingKindOf(user) === 'operative'
+    (user) => isCurrentLabourUser(user) && isBookablePerson(user) && bookingKindOf(user) === 'operative'
   )
 }
 
 /**
  * iOS ScheduleBookablePersonBuilder: one row per email.
  * Roster operatives come first (badge Admin/Manager/Operative from the linked user).
- * Operatives-list user documents with no operative record sharing that email follow,
- * including a pending invite (`passwordSet` false). Their bookings use the user document id,
+ * Operatives-list user documents with no operative record sharing that email follow
+ * (never a pending invite, rulebook 1.102.0). Their bookings use the user document id,
  * the same host id `operativeRecordForUser` uses when no catalogue row exists.
  * Manager/admin app users without a roster profile are appended once.
  */
@@ -65,15 +63,17 @@ export function buildSchedulablePeople(
   operatives: Operative[],
   users: User[]
 ): SchedulablePerson[] {
-  const accepted = users.filter((user) => !isPendingPerson(user))
+  // Rulebook 1.102.0 (owner decision 2 Dec, (a)): nobody pending is offered — no operative-list invite, and no
+  // catalogue row on a pending invite's email (it would book the same person under the row).
+  const accepted = users.filter((user) => !personSignUpPending(user))
   const operativeListUsers = schedulableOperativeListUsers(users)
-  const operativeListIds = new Set(operativeListUsers.map((user) => user.id))
-  // A pending manager/admin invite is still not schedulable. A pending operative-list user is.
+  const acceptedEmails = new Set(accepted.map((user) => emailKey(user.email)).filter(Boolean))
   const pendingEmails = new Set(
     users
-      .filter((user) => isPendingPerson(user) && !operativeListIds.has(user.id))
+      .filter((user) => personSignUpPending(user))
       .map((user) => emailKey(user.email))
-      .filter(Boolean)
+      // A second, signed-up users document on the same email keeps the person bookable.
+      .filter((email) => email && !acceptedEmails.has(email))
   )
   const usersByEmail = new Map<string, User>()
   for (const user of accepted) {
@@ -132,7 +132,7 @@ export function buildSchedulablePeople(
   // Managers list first, then any other account the rulebook books as a manager (an admin by role
   // with no adminAccess flag is still flagged as unbooked, so it must be bookable).
   const managerCandidates = [...getManagerUsers(accepted), ...accepted].filter(
-    (row) => isCurrentLabourUser(row) && row.passwordSet && row.isActive && bookingKindOf(row) === 'manager'
+    (row) => isCurrentLabourUser(row) && isBookablePerson(row) && bookingKindOf(row) === 'manager'
   )
   for (const user of managerCandidates) {
     const key = personDedupeKey(user)

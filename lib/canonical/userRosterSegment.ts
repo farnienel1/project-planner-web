@@ -40,6 +40,34 @@ export function isGhostUser(user: { ghost?: unknown } | null | undefined): boole
   return (user as { ghost?: unknown }).ghost === true
 }
 
+/**
+ * Rulebook 1.102.0 §11 (owner decision 2 Dec, (a)): a person who has not finished sign-up — a users document whose
+ * `passwordSet` is not true, or whose `status` is `pending` (any letter case). Never a ghost operative (no login by
+ * design, 1.34.0). The same test unbooked labour uses for "finished sign-up" (`unbookedLabourRows`).
+ */
+export function personSignUpPending(person: { passwordSet?: unknown; status?: unknown; ghost?: unknown } | null | undefined): boolean {
+  if (!person || typeof person !== 'object') return false
+  if (isGhostUser(person)) return false
+  const status = typeof person.status === 'string' ? person.status.trim().toLowerCase() : ''
+  if (status === 'pending') return true
+  return person.passwordSet !== true
+}
+
+/**
+ * Rulebook 1.102.0 §11 (owner decision 2 Dec, (a)): whether a users document may be offered on any booking picker — a
+ * current person (never an anonymised deleted profile), not inactive, and not pending (`personSignUpPending`). A ghost
+ * operative is bookable. Existing bookings of a pending person are never changed and still shown; only new bookings are
+ * refused. One rule for every picker on both apps (Book labour, Quick Add, the Schedule wizard, Select Operatives).
+ */
+export function isBookablePerson(
+  person: (RosterSegmentProfile & { status?: unknown; isActive?: unknown }) | null | undefined
+): boolean {
+  if (!person || typeof person !== 'object') return false
+  if (isAnonymisedDeletedProfile(person)) return false
+  if (person.isActive === false) return false
+  return !personSignUpPending(person)
+}
+
 function trimmed(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }

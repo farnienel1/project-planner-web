@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createContext, runInContext } from 'node:vm'
 import * as R112 from './index'
+import { timesheetPayCompareSkippedBookingKeys as skipKeys1102 } from './timesheetBookingChanges'
 import { dateFromDayKeyInZone as zoneMidnight112, dayKeyInZone as zoneDayKey112 } from '../orgTime/zoneTime'
 import { parsePayrollPolicy as parsePolicy112 } from './organizationSettings'
 import { payrollPolicyToFirestore as policyToFirestore119 } from './organizationSettings'
@@ -21337,7 +21338,7 @@ test('1.100.0: the person sees what the line manager changed or removed from the
     ['Thu 12 Nov', 'J-1 · Carnaby St', 'Removed', '08:00–12:00', null, 'Pat Lee'],
     ['Fri 13 Nov', 'J-1 · Carnaby St', 'Changed', null, '07:00–16:00', 'Pat Lee'],
   ])
-  assert.equal(result.summary, '3 bookings changed by Pat Lee')
+  assert.equal(result.summary, '3 bookings changed or removed by Pat Lee') // 1.102.0 item 7: one row is a removal
   // Signing again supersedes every record; a sheet without records shows nothing.
   assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { ...sheet, operativeSignedAt: new Date('2026-11-14T10:00:00Z') }, timeZone: 'Europe/London' }).rows.length, 0)
   assert.equal(R112.timesheetReviewerChangesForPerson({ sheet: { operativeSignedAt: signed }, timeZone: 'Europe/London' }).rows.length, 0)
@@ -21555,4 +21556,147 @@ test('1.101.0: a booking under the account id reads exactly as one under the row
   assert.deepEqual(runAs('acct'), row)
   assert.deepEqual(row.signed, [false, [], [], []])
   assert.equal(row.unbooked, 1) // AM only: short of the day, the same either way
+})
+
+// MARK: - 1.102.0 timesheet fixes and pending people (owner decisions 2 Dec)
+
+test('1.102.0 (a): a pending person is never bookable; a ghost, an active signed-up person are; unbooked labour agrees', () => {
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, isActive: true }), true)
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: false, isActive: true }), false)
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', isActive: true }), false) // passwordSet missing = not signed up
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, status: 'Pending', isActive: true } as never), false)
+  assert.equal(R112.isBookablePerson({ email: '', firstName: 'Gus', passwordSet: false, ghost: true, isActive: true }), true)
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, isActive: false }), false)
+  assert.equal(R112.isBookablePerson({ email: '', firstName: 'Deleted', surname: 'user', passwordSet: true, isActive: true }), false)
+  assert.equal(R112.personSignUpPending({ passwordSet: false, ghost: true }), false)
+  assert.equal(R112.personSignUpPending({ passwordSet: true, status: 'active' }), false)
+})
+
+function lmEdit1102() {
+  // b2 on 19 Nov: the person signed 07:00–16:00 at £250; the line manager ⚙ 16:00 → 18:00 and signs off (£323.53).
+  const fpSigned = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  const fpEdited = reopen147Fp({ id: 'b2', dayKey: '2026-11-19', workEndTime: '18:00' })
+  const docSigned = reopen147Doc('b2', { dayKey: '2026-11-19' })
+  const docEdited = reopen147Doc('b2', { dayKey: '2026-11-19', workEndTime: '18:00' })
+  const personSigned = {
+    operativeSignedAt: '2026-11-20T08:00:00Z',
+    operativeSignedBookingsSignedAt: '2026-11-20T08:00:00Z',
+    operativeSignedBookingsAt: '2026-11-20T08:00:00Z',
+    operativeSignedBookings: R112.signedTimesheetBookingRecord([reopen147Live(fpSigned, 'b2', { bookingId: 'b2', amount: 250 })], [docSigned]),
+  }
+  const record = R112.timesheetReviewerBookingEditRecord({
+    sheet: personSigned as never,
+    booking: { collection: 'bookings', bookingId: 'b2' },
+    after: docEdited,
+    before: { timeSlot: 'CUSTOM', workStartTime: '07:00', workEndTime: '16:00' },
+    editedBy: 'lm1',
+  } as never)!
+  const signedOff = {
+    ...personSigned,
+    reviewerBookingEdits: { [record.key]: record.value },
+    managerSignedAt: R147_SIGNED,
+    weeklyReportOverride: { approvedAt: R147_SIGNED, lines: [reopen147SnapshotLine(fpEdited, 'b2', { amount: 323.53 })] },
+  }
+  const live = (amount: number) => [reopen147Live(fpEdited, 'b2', { bookingId: 'b2', amount })]
+  return { signedOff, live, docs: [docEdited], personSigned, fpEdited }
+}
+
+test('1.102.0 (c): a rate change on a booking the line manager edited reopens the signed-off sheet for the line manager', () => {
+  const { signedOff, live, docs } = lmEdit1102()
+  // Same rate: the reviewer's own edit never reopens it.
+  const same = reopen147(signedOff, live(323.53), { liveBookings: docs, payLoaded: true })
+  assert.equal(same.reopened, false)
+  // £250 → £260 (and the overtime with it): £336.47 against the signed £323.53.
+  const r = reopen147(signedOff, live(336.47), { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([r.reopened, r.waitingFor, r.payChangedBookingIds, r.message], [true, 'lineManager', ['b2'], null])
+  assert.equal(r.reviewerMessage, R112.SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE)
+  // The skip set once signed off keeps only line reviews; before sign-off the reviewer's edit is still skipped.
+  assert.equal(skipKeys1102(signedOff, null, { signedOff: true }).has('bookings|b2'), false)
+  assert.equal(skipKeys1102(signedOff).has('bookings|b2'), true)
+  // The server's rate notice agrees.
+  const history = [
+    { id: 'h1', userId: 'op1', dayRate: 250, payBasis: 'day', effectiveAt: Date.parse('2026-11-01T00:00:00Z') },
+    { id: 'h2', userId: 'op1', dayRate: 260, payBasis: 'day', effectiveAt: Date.parse('2026-11-19T00:00:00Z') },
+  ]
+  const notice = R112.timesheetPayRateChangeNotice({ sheet: signedOff as never, periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-11-30', person: { id: 'op1', employmentType: 'self_employed' }, history, newRowId: 'h2', timeZone: 'Europe/London' })
+  assert.deepEqual([notice.notify, notice.waitingFor, notice.dayKeys], [true, 'lineManager', ['2026-11-19']])
+  // An Edit hours (edited) line review is still never compared.
+  const edited = { ...signedOff, payrollLineReviews: { 'op-b2-normal': { decision: 'edited', revisedAmount: 323.53 } } }
+  assert.equal(reopen147(edited, live(336.47), { liveBookings: docs, payLoaded: true }).reopened, false)
+})
+
+test('1.102.0 (item 4): a pay change is its own row in the change card, and the next step names it', () => {
+  const { sheet, liveLines, docs } = signedOff198()
+  const details = R112.signedTimesheetChangeDetails({ sheet, liveLines, liveLoaded: true, liveBookings: docs, payLoaded: true, timeZone: 'Europe/London', viewerIsReviewer: true } as never)
+  assert.deepEqual(
+    details.rows.map((r) => [r.kind, r.chipLabel, r.dayLabel, r.beforeText, r.afterText]),
+    [['pay', 'Pay changed', 'Thu 19 Nov', '£250.00', '£300.00 (pay rate / working hours changed)']]
+  )
+  assert.deepEqual([details.bookingRows, details.payRows, details.summary], [0, 1, 'pay changed on 1 booking'])
+  const change = reopen147(sheet, liveLines, { liveBookings: docs, payLoaded: true })
+  const named = { ...sheet, operativeSignedByName: 'Op', managerSignedByName: 'Pat' }
+  const step = R112.timesheetNextStep({ sheet: named, viewerRole: 'reviewer', change: { ...change, bookingsChanged: true }, changedBookingCount: details.bookingRows })
+  assert.equal(step.text, `Your turn: sign off again — ${R112.TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON}`)
+  // Before the counter-signature: the person's record is the "before".
+  const person = pay197()
+  const own = R112.signedTimesheetChangeDetails({ sheet: person.sheet, liveLines: person.liveLines, liveLoaded: true, liveBookings: person.docs, payLoaded: true, timeZone: 'Europe/London' } as never)
+  assert.deepEqual(own.rows.map((r) => [r.kind, r.beforeText]), [['pay', '£250.00']])
+  // Marker only (a list, nothing priced): the marker's day, no amounts.
+  const marked = R112.signedTimesheetChangeDetails({ sheet: marked199(person.sheet), liveLines: [], liveLoaded: false, timeZone: 'Europe/London' } as never)
+  assert.deepEqual(marked.rows.map((r) => [r.kind, r.dayLabel, r.beforeText, r.afterText]), [['pay', 'Thu 19 Nov', null, 'Pay rate / working hours changed']])
+  assert.equal(marked.summary, 'pay changed on 1 day')
+  // A booking change still reads as before.
+  assert.match(R112.timesheetNextStep({ sheet: named, viewerRole: 'reviewer', change: { reopened: true, waitingFor: 'lineManager', changedBookingIds: ['b1'], payChangedBookingIds: ['b2'] }, changedBookingCount: 1, changedDayLabel: 'Wed 18 Nov' }).text, /a booking changed on Wed 18 Nov/)
+})
+
+test('1.102.0 (item 5): a marker whose change was undone no longer keeps the opened sheet waiting', () => {
+  const { sheet, docs } = pay197()
+  const fp1 = reopen147Fp()
+  const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  const live = (b2: number) => [reopen147Live(fp1, 'b1', { amount: 250 }), reopen147Live(fp2, 'b2', { amount: b2 })]
+  const marked = marked199(sheet)
+  const undone = reopen147(marked, live(250), { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([undone.reopened, undone.payChangeMarkerSettled, undone.payChangeMarked], [false, true, undefined])
+  // Still changed: waits for the person as before.
+  assert.equal(reopen147(marked, live(300), { liveBookings: docs, payLoaded: true }).waitingFor, 'person')
+  // Without pay loaded (lists) the marker still counts; a marker day nothing could be compared on keeps it.
+  assert.equal(reopen147(marked, live(250), { liveBookings: docs }).reopened, true)
+  assert.equal(reopen147(marked199(sheet, ['2026-11-19', '2026-11-24']), live(250), { liveBookings: docs, payLoaded: true }).reopened, true)
+  // Signed off: the signed copy is the "before".
+  const off = marked199(signedOff198().sheet)
+  assert.equal(reopen147(off, live(250), { liveBookings: docs, payLoaded: true }).reopened, false)
+  assert.equal(reopen147(off, live(300), { liveBookings: docs, payLoaded: true }).waitingFor, 'lineManager')
+})
+
+test('1.102.0 (item 6): the ⚙ never writes an unchanged break toggle, and writes a real change', () => {
+  const stored = { id: 'B1', collection: 'bookings', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00' }
+  const edit = (booking: Record<string, unknown>, isBreakRemoved: boolean) =>
+    R112.timesheetReviewBookingEditWrites({ booking: booking as never, startTime: '07:00', endTime: '18:00', isBreakRemoved })
+  for (const value of [undefined, null, false]) {
+    const r = edit({ ...stored, isBreakRemoved: value }, false)
+    assert.ok(r.ok && !('isBreakRemoved' in r.set) && !r.remove.includes('isBreakRemoved'), String(value))
+  }
+  const on = edit(stored, true)
+  assert.ok(on.ok && on.set.isBreakRemoved === true)
+  const off = edit({ ...stored, isBreakRemoved: true }, false)
+  assert.ok(off.ok && off.set.isBreakRemoved === false)
+  const same = edit({ ...stored, isBreakRemoved: true }, true)
+  assert.ok(same.ok && !('isBreakRemoved' in same.set))
+})
+
+test('1.102.0 (item 7): the reviewer card says removed when every row is a removal', () => {
+  const signed = new Date('2026-11-11T09:00:00Z')
+  const sheet: Record<string, unknown> = { operativeSignedAt: signed }
+  const removed = R112.timesheetReviewerBookingEditRecord({ sheet: sheet as never, booking: { collection: 'bookings', bookingId: 'B2' }, after: null, deleted: true, editedBy: 'lm1', before: { operativeId: 'op1', projectId: 'job1', date: new Date('2026-11-12T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', status: 'Confirmed' } } as never)!
+  sheet.reviewerBookingEdits = { [removed.key]: removed.value }
+  const result = R112.timesheetReviewerChangesForPerson({ sheet, roster: [{ id: 'LM1', firstName: 'Pat', surname: 'Lee' }], timeZone: 'Europe/London' })
+  assert.equal(result.summary, '1 booking removed by Pat Lee')
+})
+
+test('1.102.0: timesheetChangeIsPayOnly — pay with no booking change only', () => {
+  assert.equal(R112.timesheetChangeIsPayOnly({ payChangedBookingIds: ['b2'] }), true)
+  assert.equal(R112.timesheetChangeIsPayOnly({ payChangeMarked: true, changedBookingIds: [] }), true)
+  assert.equal(R112.timesheetChangeIsPayOnly({ payChangedBookingIds: ['b2'], removedBookingIds: ['b1'] }), false)
+  assert.equal(R112.timesheetChangeIsPayOnly({ changedBookingIds: ['b1'] }), false)
+  assert.equal(R112.timesheetChangeIsPayOnly(null), false)
 })

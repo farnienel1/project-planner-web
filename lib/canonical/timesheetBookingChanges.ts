@@ -254,6 +254,12 @@ export type SignedTimesheetBookingChanges = {
    */
   payChangeMarked?: boolean
   payChangeMarkerDayKeys?: string[]
+  /**
+   * Rulebook 1.102.0 (owner 2 Dec, item 5): the sheet carries a current server pay-change marker, but with pay loaded
+   * every booking on its days pays exactly what was signed again (the change was undone) — the marker no longer keeps
+   * the sheet waiting on this answer. Lists (no pay loaded) still read the marker until the sheet is signed again.
+   */
+  payChangeMarkerSettled?: boolean
 }
 
 /**
@@ -802,10 +808,21 @@ export function timesheetReviewerBookingEditRecord(input: {
  * applied such a review (`appliedReviewKey` starting `edited` / `declined`, or a part an Edit hours review added,
  * `reviewPartOf`), or a booking the reviewer edited from this review for the current signature (`reviewerBookingEdits`).
  * A plain ✓ (`approved`) never skips — the line still pays the booking's own pay. Keys are `{collection}|{id}`.
+ * 1.102.0: once counter-signed (`signedOff`), a reviewer-edited booking is compared (only a removed one is skipped).
  */
 export function timesheetPayCompareSkippedBookingKeys(
   sheet: SignedTimesheetSheet | Record<string, unknown> | null | undefined,
-  liveLines?: ReadonlyArray<SignedTimesheetLine | null | undefined> | null
+  liveLines?: ReadonlyArray<SignedTimesheetLine | null | undefined> | null,
+  options: {
+    /**
+     * Rulebook 1.102.0 (owner decision 2 Dec, (c)): the compare after sign-off (counter-signed, not exported) — the
+     * signed copy was built from the bookings as the reviewer left them, so a booking the reviewer edited from this review
+     * is compared like any other (a rate change on it reopens the sheet for the line manager). Only a reviewer record of
+     * a booking they removed is still skipped (it has no pay). Before the counter-signature (and by default) every
+     * current reviewer edit is skipped: the person's record holds the booking as they signed it.
+     */
+    signedOff?: boolean | null
+  } = {}
 ): Set<string> {
   const out = new Set<string>()
   if (!sheet) return out
@@ -829,7 +846,10 @@ export function timesheetPayCompareSkippedBookingKeys(
     }
   }
   const signedMs = realMs(data.operativeSignedAt) ?? realMs(data.operativeSignedAtMs)
-  for (const key of currentReviewerEdits(data.reviewerBookingEdits, signedMs)?.keys() ?? []) out.add(key)
+  for (const [key, edit] of currentReviewerEdits(data.reviewerBookingEdits, signedMs) ?? []) {
+    if (options.signedOff === true && !edit.deleted) continue
+    out.add(key)
+  }
   return out
 }
 
@@ -934,7 +954,17 @@ function bookingChangesBeforeMarker(input: {
    * rate history must never read a pay change).
    */
   payLoaded?: boolean | null
+  /** Internal (1.102.0): filled with each compared booking day's outcome (marker days read it). */
+  payCompareOut?: Map<string, 'equal' | 'differs' | 'unknown'> | null
 }): SignedTimesheetBookingChanges {
+  const note = (fingerprint: string, outcome: 'equal' | 'differs' | 'unknown') => {
+    const out = input.payCompareOut
+    const day = text(fingerprint).split('|')[0]
+    if (!out || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return
+    const held = out.get(day)
+    if (held === 'differs' || (held === 'unknown' && outcome === 'equal')) return
+    out.set(day, outcome)
+  }
   const none: SignedTimesheetBookingChanges = {
     changed: false,
     exported: false,
@@ -1073,6 +1103,7 @@ function bookingChangesBeforeMarker(input: {
     for (const [key, row] of record) {
       if (row.amountPence == null || !live.has(key) || skipped.has(key)) continue
       const now = amounts.get(key)
+      note(row.fingerprint, now == null ? 'unknown' : Math.abs(now - row.amountPence) < 1 ? 'equal' : 'differs')
       if (now == null || Math.abs(now - row.amountPence) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChanged.push(row.bookingId)
     }
@@ -1083,13 +1114,15 @@ function bookingChangesBeforeMarker(input: {
   // sends the sheet back to the line manager to sign it off again — the person does not sign again, and the signed copy
   // changes only at that new sign-off (rebuilt from the live figures). Only on a 1.97.0+ signature (the person's record
   // carries `amountPence` for the booking — old data never reopens), never for a booking whose signed lines carry a
-  // review (an Edit hours / decline: the signed amount is not the booking's own pay) or that the reviewer edited from
-  // this review, never exported (a correction is a revision) and never self-signed.
+  // review (an Edit hours / decline: the signed amount is not the booking's own pay), never exported (a correction is a
+  // revision) and never self-signed. 1.102.0 (owner 2 Dec, (c)): a booking the reviewer edited from this review IS
+  // compared — the signed copy was built from it as edited, so a later rate change on it differs from that copy.
   const payChangedSigned: string[] = []
   if (input.payLoaded === true && record && override && !exported && input.selfSigned !== true && counterSigned) {
     const signedPence = new Map<string, number | null>()
     // Review of #483: one skip rule for every pay compare (a plain ✓ never skips).
-    const reviewed = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
+    // 1.102.0 (owner 2 Dec, (c)): a booking the reviewer edited is compared too (`signedOff`).
+    const reviewed = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines, { signedOff: true })
     for (const line of Array.isArray(override.lines) ? override.lines : []) {
       if (!line || line.isLeave === true || line.isPayeDay === true || (line as { lateExtra?: unknown }).lateExtra === true) continue
       const key = signedTimesheetLineBookingKey(line)
@@ -1104,6 +1137,7 @@ function bookingChangesBeforeMarker(input: {
       if (row.amountPence == null || !live.has(key) || reviewed.has(key)) continue
       const signedNow = signedPence.get(key)
       const now = amounts.get(key)
+      note(row.fingerprint, signedNow == null || now == null ? 'unknown' : Math.abs(now - signedNow) < 1 ? 'equal' : 'differs')
       if (signedNow == null || now == null || Math.abs(now - signedNow) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChangedSigned.push(row.bookingId)
     }
@@ -1168,11 +1202,22 @@ function bookingChangesBeforeMarker(input: {
   }
 }
 
-type SignedTimesheetBookingChangesInput = Parameters<typeof bookingChangesBeforeMarker>[0]
+type SignedTimesheetBookingChangesInput = Omit<Parameters<typeof bookingChangesBeforeMarker>[0], 'payCompareOut'>
 
 export function signedTimesheetBookingChanges(input: SignedTimesheetBookingChangesInput): SignedTimesheetBookingChanges {
+  const compared = new Map<string, 'equal' | 'differs' | 'unknown'>()
+  const change = bookingChangesBeforeMarker({ ...input, payCompareOut: compared })
+  // Rulebook 1.102.0 (owner 2 Dec, item 5): a marker whose change was undone — with pay loaded, every day it names has a
+  // compared booking and each pays exactly what was signed — no longer keeps the sheet waiting. A day nothing could be
+  // compared on keeps the marker (never cleared on a guess).
+  if (input.payLoaded === true) {
+    const marker = timesheetPayChangeMarker(input.sheet as Record<string, unknown> | null, { selfSigned: input.selfSigned })
+    if (marker && marker.dayKeys.length > 0 && marker.dayKeys.every((day) => compared.get(day) === 'equal')) {
+      return { ...change, payChangeMarkerSettled: true }
+    }
+  }
   // Rulebook 1.99.0: a current server pay-change marker reopens the sheet whatever has loaded (lists price nothing).
-  return signedTimesheetChangesWithPayMarker(bookingChangesBeforeMarker(input), input.sheet as Record<string, unknown> | null, {
+  return signedTimesheetChangesWithPayMarker(change, input.sheet as Record<string, unknown> | null, {
     selfSigned: input.selfSigned,
   }) as SignedTimesheetBookingChanges
 }
