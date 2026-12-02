@@ -170,7 +170,8 @@ export type TimesheetReviewBookingEdit =
  * undefined leaves the booking's rate, null removes it (the organisation's rate), a number sets it (1–3 in 0.25
  * steps, `overtimeMultiplierValid`). `slotWindow` is the named slot's clock window that day when the stored booking has
  * no clock times (a Full day): unchanged times then keep the slot and write nothing. When the times change the slot
- * becomes `CUSTOM_HOURS` (as the overtime cog does). An unchanged `isBreakRemoved` that was never stored is not added.
+ * becomes `CUSTOM_HOURS` (as the overtime cog does). `isBreakRemoved` is written only when it differs from the stored value
+ * (missing counts as false, 1.102.0) — never an unchanged `false` onto a booking that never stored it.
  */
 export function timesheetReviewBookingEditWrites(input: {
   booking: TimesheetReviewBookingInput | null | undefined
@@ -215,7 +216,8 @@ export function timesheetReviewBookingEditWrites(input: {
     timeSlot: timesChanged && !isCustomSlot(booking.timeSlot) ? 'CUSTOM_HOURS' : undefined,
     workStartTime: timesChanged ? start : undefined,
     workEndTime: timesChanged ? end : undefined,
-    isBreakRemoved: nextBreak === storedBreak && booking.isBreakRemoved === undefined ? undefined : nextBreak,
+    // 1.102.0 (owner 2 Dec, item 6): written only when it differs from the stored value (missing counts as false).
+    isBreakRemoved: nextBreak === storedBreak ? undefined : nextBreak,
   }
   if (rate === null) {
     if (booking.otMultiplierOverride != null) next.otMultiplierOverride = null
@@ -232,7 +234,11 @@ export function timesheetReviewBookingEditWrites(input: {
   for (const [key, value] of Object.entries(write.set)) {
     if ((TIMESHEET_REVIEW_BOOKING_FIELDS as readonly string[]).includes(key)) set[key] = value
   }
-  const remove = write.remove.filter((key) => (TIMESHEET_REVIEW_BOOKING_FIELDS as readonly string[]).includes(key))
+  // 1.102.0 (item 6): the slot group never carries an unchanged break toggle (nor adds `false` to a booking that has none).
+  if (nextBreak === storedBreak) delete set.isBreakRemoved
+  const remove = write.remove.filter(
+    (key) => (TIMESHEET_REVIEW_BOOKING_FIELDS as readonly string[]).includes(key) && !(key === 'isBreakRemoved' && nextBreak === storedBreak)
+  )
   return { ok: true, collection, bookingId, set, remove, changed: Object.keys(set).length > 0 || remove.length > 0 }
 }
 

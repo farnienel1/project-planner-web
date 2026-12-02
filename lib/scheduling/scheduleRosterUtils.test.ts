@@ -238,7 +238,7 @@ test('a role-only name is not shown, and the linked account email is used instea
   assert.equal(people.find((row) => row.id === 'OP-ROLE')?.name, 'role@site.test')
 })
 
-test('a pending operative invite with no operative record can be scheduled, and the Deleted user cannot', () => {
+test('1.102.0: a pending operative invite is never offered (owner 2 Dec, (a)), nor the Deleted user; a ghost is', () => {
   const pending = user({
     id: '57CC31FC-1111-4222-8333-ABCDEF123456',
     email: 'farnienel@hotmail.com',
@@ -259,12 +259,32 @@ test('a pending operative invite with no operative record can be scheduled, and 
     isActive: true,
     permissions: perms({ operativeMode: true }),
   })
-  const people = buildSchedulablePeople([], [pending, tombstone])
+  const statusPending = user({
+    id: 'U-STATUS',
+    email: 'status@site.test',
+    firstName: 'Sam',
+    surname: 'Status',
+    role: UserRole.OPERATIVE,
+    passwordSet: true,
+    status: 'pending',
+    permissions: perms({ operativeMode: true }),
+  } as never)
+  const ghost = user({
+    id: 'U-GHOST',
+    email: '',
+    firstName: 'Gus',
+    surname: 'Ghost',
+    role: UserRole.OPERATIVE,
+    passwordSet: false,
+    ghost: true,
+    permissions: perms({ operativeMode: true }),
+  } as never)
+  const people = buildSchedulablePeople([], [pending, tombstone, statusPending, ghost])
   assert.deepEqual(
     people.map((row) => ({ id: row.id, kind: row.kind, name: row.name, badge: row.badge })),
-    [{ id: pending.id, kind: 'operative', name: 'Test Operative', badge: 'Operative' }]
+    [{ id: 'U-GHOST', kind: 'operative', name: 'Gus Ghost', badge: 'Operative' }]
   )
-  assert.equal(people.some((row) => row.id === tombstone.id), false)
+  assert.equal(people.some((row) => row.id === tombstone.id || row.id === pending.id), false)
 })
 
 test('an accepted operative-list user with no operative record is schedulable, an inactive one is not', () => {
@@ -293,7 +313,7 @@ test('an accepted operative-list user with no operative record is schedulable, a
   assert.deepEqual(people.map((row) => row.id), ['U-LIVE'])
 })
 
-test('a user and an operative that share an email are one row, whether pending or accepted', () => {
+test('a user and an operative that share an email are one row when accepted; none while pending (1.102.0)', () => {
   for (const passwordSet of [false, true]) {
     const people = buildSchedulablePeople(
       [operative({ id: 'OP-PAT', email: 'Pat@Site.test', firstName: 'Pat', lastName: 'Op' })],
@@ -309,11 +329,12 @@ test('a user and an operative that share an email are one row, whether pending o
         }),
       ]
     )
-    assert.deepEqual(people.map((row) => row.id), ['OP-PAT'])
+    // 1.102.0: the catalogue row on a pending invite's email is the same pending person — not offered.
+    assert.deepEqual(people.map((row) => row.id), passwordSet ? ['OP-PAT'] : [])
   }
 })
 
-test('a leftover Deleted-user operative record does not hide a re-added pending operative', () => {
+test('a leftover Deleted-user operative record does not hide a re-added operative (signed up; a pending one is not offered, 1.102.0)', () => {
   const people = buildSchedulablePeople(
     [operative({ id: 'OP-DEL', email: '', firstName: 'Deleted', lastName: 'user' })],
     [
@@ -323,7 +344,7 @@ test('a leftover Deleted-user operative record does not hide a re-added pending 
         firstName: 'New',
         surname: 'Starter',
         role: UserRole.OPERATIVE,
-        passwordSet: false,
+        passwordSet: true,
         permissions: perms({ operativeMode: true }),
       }),
     ]

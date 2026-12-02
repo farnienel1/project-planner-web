@@ -552,7 +552,15 @@ export function TimesheetsScreen({
     // Rulebook 1.47.0 §8 (`signedTimesheetActions`): never export a sheet whose bookings changed since it was signed —
     // its snapshot is stale until the person signs again and the line manager counter-signs again.
     // 1.54.0: nor one whose late extras (added after sign-off) wait for the line manager.
-    const change = periodBookingChanges(changeCatalogueRef.current, member, full, { start: periodStart, end: periodEnd })
+    // Rulebook 1.102.0 (owner 2 Dec, item 3): Export compares pay itself — the pay inputs are ready (checked above and
+    // for this person), so a rate or working-hours change since sign-off is seen even with no server marker yet.
+    const change = periodBookingChanges(
+      changeCatalogueRef.current,
+      member,
+      full,
+      { start: periodStart, end: periodEnd },
+      { payLoaded: payInputsRef.current.ready && !payUnknownFor(member) }
+    )
     if (!signedTimesheetActions(change).mayExport) {
       ;(change?.bookingsChanged === false ? lateSkippedRef : changedSkippedRef).current.push(displayName(member))
       return null

@@ -322,7 +322,13 @@ export function periodBookingChanges(
   catalogue: BookingChangeCatalogue,
   user: User,
   draft: TimesheetDraft | null | undefined,
-  period: { start: Date; end: Date }
+  period: { start: Date; end: Date },
+  /**
+   * Rulebook 1.102.0 (owner 2 Dec, item 3): `payLoaded` — the pay inputs (pay profile, rate history, working hours) for
+   * this person have loaded, so the live line amounts are real pay and a pay change is compared (Export passes it).
+   * Missing = never compared (lists).
+   */
+  options: { payLoaded?: boolean } = {}
 ): TimesheetChanges | null {
   if (!draft || (!draft.operativeSignedAt && !draft.weeklyReportOverride && !draft.managerSignedAt)) return null
   const { users, liveLoaded, coversPeriod, ...collector } = catalogue
@@ -338,6 +344,8 @@ export function periodBookingChanges(
   // roster, projects) is part of the key by object identity.
   const key = [
     user.id,
+    // 1.102.0: the person object itself (their pay fields price the lines once `payLoaded`).
+    objectId(user),
     period.start.getTime(),
     period.end.getTime(),
     collector.timeZone ?? '',
@@ -349,6 +357,7 @@ export function periodBookingChanges(
     objectId(collector.history),
     objectId(collector.payrollPolicy),
     objectId(collector.payrollPolicyState),
+    options.payLoaded === true ? 'pay' : '',
   ].join('|')
   const byManager = periodCache.get(collector.bookings) ?? new WeakMap<object, WeakMap<object, Map<string, TimesheetChanges | null>>>()
   periodCache.set(collector.bookings, byManager)
@@ -374,6 +383,7 @@ export function periodBookingChanges(
     personIds: timesheetPersonIds(user, users, collector.operatives),
     liveLoaded,
     selfSigned: userTimesheetSelfSigned(user, [...users]),
+    payLoaded: options.payLoaded === true,
   })
   memo.set(key, change)
   return change

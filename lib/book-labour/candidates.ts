@@ -11,7 +11,9 @@ import type { Booking, HolidayBooking, Operative, Project, User } from '@/types'
 import { UserRole } from '@/types'
 import {
   isAnonymisedDeletedProfile,
+  isBookablePerson,
   isWarningRowInScope,
+  personSignUpPending,
   leaveCoverBookingWindow,
   normalizeDocumentId,
   unbookedLabourRowsOnDay,
@@ -100,8 +102,31 @@ function isOperativeOnly(user: User): boolean {
   )
 }
 
+/**
+ * Rulebook 1.102.0 (review of #486, N3): when the account found is a kept pending invite placeholder
+ * (`personSignUpPending`, `passwordSet: false`) — never a deactivated account — the person's live signed-up account on the same email — or the one listing it as a
+ * former id — speaks for them, so a real person is never skipped because of a leftover placeholder. Otherwise the same
+ * account (the caller skips it).
+ */
+export function preferBookableAccount<T extends User>(users: ReadonlyArray<T>, user: T | undefined): T | undefined {
+  if (!user || isBookablePerson(user) || !personSignUpPending(user)) return user
+  const email = emailKey(user.email)
+  const live =
+    (email ? users.find((other) => other.id !== user.id && emailKey(other.email) === email && isBookablePerson(other)) : undefined) ??
+    users.find((other) => other.id !== user.id && isBookablePerson(other) && (other.formerUserIds ?? []).some((id) => idKey(id) === idKey(user.id)))
+  return live ?? user
+}
+
 /** The `users` account a rulebook row names: its `userId`, else its `personKey`, also as a same-email or former id. */
 export function bookLabourUserForRow(
+  users: User[],
+  ids: string[],
+  userIdAliases: Readonly<Record<string, string>> | null | undefined
+): User | undefined {
+  return preferBookableAccount(users, bookLabourUserForRowAsStored(users, ids, userIdAliases))
+}
+
+function bookLabourUserForRowAsStored(
   users: User[],
   ids: string[],
   userIdAliases: Readonly<Record<string, string>> | null | undefined
@@ -195,6 +220,9 @@ export function buildBookLabourCandidates(input: {
     // A roster row with no `users` account cannot be booked from here (iOS skips it too).
     const user = bookLabourUserForRow(input.users, rowIds, input.userIdAliases)
     if (!user || seen.has(user.id)) return
+    // Rulebook 1.102.0 (owner 2 Dec, (a)): never a person who has not finished sign-up — the unbooked rows already
+    // leave them out; this also covers a leave-cover row resolving to a pending users document.
+    if (!isBookablePerson(user)) return
     const displayName = rosterDisplayName(user)
     if (!displayName) return
     seen.add(user.id)

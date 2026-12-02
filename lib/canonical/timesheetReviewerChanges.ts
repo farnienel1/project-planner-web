@@ -242,13 +242,17 @@ export function timesheetReviewerChangesForPerson(input: {
   rows.sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : a.key.localeCompare(b.key)))
   const names = Array.from(new Set(rows.map((row) => row.byName)))
   const count = rows.length
+  // 1.102.0 (owner 2 Dec, item 7): say "removed" when every row is a removal, "changed or removed" when some are.
+  const removedCount = rows.filter((row) => row.kind === 'removed').length
+  const verb = removedCount === 0 ? 'changed' : removedCount === count ? 'removed' : 'changed or removed'
   return {
     rows,
     bookingRows: count,
     entryRows: 0,
+    payRows: 0,
     firstDayLabel: rows.find((row) => row.dayLabel)?.dayLabel ?? '',
     heading: TIMESHEET_REVIEWER_CHANGES_HEADING,
-    summary: count ? `${count} ${count === 1 ? 'booking' : 'bookings'} changed by ${names.length === 1 ? names[0] : TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME}` : '',
+    summary: count ? `${count} ${count === 1 ? 'booking' : 'bookings'} ${verb} by ${names.length === 1 ? names[0] : TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME}` : '',
     collapsedCount: Math.min(count, TIMESHEET_CHANGE_DETAILS_COLLAPSED_ROWS),
     showAllLabel: count > TIMESHEET_CHANGE_DETAILS_COLLAPSED_ROWS ? `Show all (${count})` : null,
   }

@@ -8,7 +8,7 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import { managerSiteBookingDisplayTitle } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { OrgPayrollTimePolicy, OrgWarningDetectionSettings } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import { leaveCoverageRows, type LeaveCoverageRow, type LeavePerson } from '@/lib/canonical'
+import { isBookablePerson, leaveCoverageRows, type LeaveCoverageRow, type LeavePerson } from '@/lib/canonical'
 import { isActiveBookingStatus } from '@/lib/ios-parity/enums'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { isPlaceholderOperative } from '@/lib/operatives/operativeRosterUtils'
@@ -50,8 +50,15 @@ export function leavePeopleFrom(
 
   const people: LeavePerson[] = []
   const claimedEmails = new Set<string>()
+  // Rulebook 1.102.0 (review of #486, N2): only people who can be booked (`isBookablePerson`: not pending, not inactive,
+  // not an anonymised profile) — a leave-cover row's "Book the AM / PM" opens Book labour, which lists only them. Their
+  // email is still claimed, so an Operatives row on it is not listed as a second person.
   for (const user of users) {
     const email = emailKey(user.email)
+    if (!isBookablePerson(user)) {
+      if (email) claimedEmails.add(email)
+      continue
+    }
     const name = `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || user.id
     people.push({
       personKey: user.id,

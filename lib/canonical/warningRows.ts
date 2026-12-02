@@ -12,7 +12,7 @@
  */
 
 import { isPersonInWarningScope, type WarningScope } from './staffAccess'
-import { isAnonymisedDeletedProfile, isGhostUser, listedCurrentLabourPeople } from './userRosterSegment'
+import { isAnonymisedDeletedProfile, isGhostUser, listedCurrentLabourPeople, personSignUpPending } from './userRosterSegment'
 import { standardDayCoverage, windowCoverage, parseClockMinutes, type StandardDayBooking } from './engine'
 import { resolveWeekendCoverageDay, type OrgPayrollTimePolicy, type WeekendCoverage } from './organizationSettings'
 import { payrollBreakOnDay } from './payrollHours'
@@ -408,7 +408,8 @@ export function formerIdAliases(people: readonly Pick<LabourPerson, 'id' | 'form
 function hasFinishedSignup(person: LabourPerson): boolean {
   // 1.34.0: a ghost has no login by design; it is a finished, bookable person (an invited ghost too, Q-G3).
   if (isGhostUser(person)) return true
-  return person.passwordSet === true && person.status !== 'pending'
+  // 1.102.0: one "has not finished sign-up" rule for unbooked labour and every booking picker (`isBookablePerson`).
+  return !personSignUpPending(person)
 }
 
 function isManagerOrAdmin(person: LabourPerson): boolean {

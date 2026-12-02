@@ -161,7 +161,8 @@ export type TimesheetChangeSide = {
   storedText: string | null
 }
 
-export type TimesheetChangeKind = 'added' | 'removed' | 'changed'
+/** 1.102.0 (owner 2 Dec, item 4): `pay` — the booking is as signed but now pays a different amount (rate / working hours). */
+export type TimesheetChangeKind = 'added' | 'removed' | 'changed' | 'pay'
 export type TimesheetChangePart = 'times' | 'job' | 'rate' | 'break' | 'day'
 
 export type TimesheetChangeRow = {
@@ -192,8 +193,11 @@ export type TimesheetChangeRow = {
 
 export type SignedTimesheetChangeDetails = {
   rows: TimesheetChangeRow[]
+  /** Booking rows that changed, were added or removed (pay rows not counted). */
   bookingRows: number
   entryRows: number
+  /** 1.102.0: rows whose only change is pay (`kind: 'pay'`). */
+  payRows: number
   /** The first changed booking's day ("Tue 11 Nov"), or '' — what `timesheetNextStep` names. */
   firstDayLabel: string
   /** The card heading: `TIMESHEET_CHANGE_DETAILS_HEADING`. */
@@ -211,10 +215,18 @@ export const TIMESHEET_CHANGE_DETAILS_REVIEWER_HEADING = 'Changed since it was s
 export const TIMESHEET_CHANGE_DETAILS_COLLAPSED_ROWS = 3
 /** Review of 1.77.0 (nit c): the chip of a self-signed sheet's snapshot-gap booking (on the sheet, not in its signed copy). */
 export const TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL = 'Not in your signed copy'
+/** 1.102.0 (owner 2 Dec, item 4): the reason a pay row gives. */
+export const TIMESHEET_CHANGE_PAY_REASON = 'pay rate / working hours changed'
+export const TIMESHEET_CHANGE_PAY_CHIP = 'Pay changed'
+/** Review of #486: a signed-off sheet whose marked pay is back to what was signed — the line manager confirms. */
+export const TIMESHEET_CHANGE_PAY_CHANGED_BACK = 'Pay changed and changed back — sign off again to confirm'
+/** Review of #486: the same before the counter-signature — the person confirms. */
+export const TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON = 'Pay changed and changed back — sign again to confirm'
 const CHIP: Record<TimesheetChangeKind, { label: string; tone: 'green' | 'red' | 'amber' }> = {
   added: { label: 'Added', tone: 'green' },
   removed: { label: 'Removed', tone: 'red' },
   changed: { label: 'Changed', tone: 'amber' },
+  pay: { label: TIMESHEET_CHANGE_PAY_CHIP, tone: 'amber' },
 }
 export const PART_WORDS: Record<TimesheetChangePart, string> = {
   times: 'times',
@@ -480,9 +492,112 @@ export function signedTimesheetChangeDetails(input: {
   // 1.57.0: a booking the person signed that the signed copy lacks — added to what the line manager signs. On a
   // self-signed sheet nobody else signs: the person's own signed copy lacks it (review of 1.77.0, nit c).
   for (const id of change.snapshotGapBookingIds) add(id, 'added', input.selfSigned === true ? TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL : undefined)
+  const currency = text(input.currency) || 'GBP'
+
+  // 1.102.0 (owner 2 Dec, item 4): a booking as signed whose pay now differs (`payChangedBookingIds`, 1.97.0 / 1.98.0) —
+  // what was signed (the signed copy once the line manager signs it off again, else the person's record) → what it
+  // pays now. With only the server's marker (lists, or pay not loaded) the marker's days are listed with no amounts.
+  const sumPence = (into: Map<string, number | null>, id: string, amount: unknown) => {
+    const pence = typeof amount === 'number' && Number.isFinite(amount) ? Math.round(amount * 100) : null
+    const held = into.get(id)
+    into.set(id, held === undefined ? pence : held == null || pence == null ? null : held + pence)
+  }
+  const recordPence = new Map<string, number | null>()
+  for (const raw of Array.isArray(sheet?.operativeSignedBookings) ? (sheet?.operativeSignedBookings as unknown[]) : []) {
+    if (!raw || typeof raw !== 'object') continue
+    const row = raw as Record<string, unknown>
+    const id = normalizeDocumentId(text(row.bookingId))
+    if (id && !recordPence.has(id)) recordPence.set(id, typeof row.amountPence === 'number' ? row.amountPence : null)
+  }
+  const copyPence = new Map<string, number | null>()
+  for (const raw of Array.isArray(override?.lines) ? override.lines : []) {
+    if (!raw || typeof raw !== 'object') continue
+    const line = raw as Record<string, unknown>
+    if (line.isLeave === true || line.isPayeDay === true || line.lateExtra === true) continue
+    const key = signedTimesheetLineBookingKey(line as SignedTimesheetLine)
+    if (key) sumPence(copyPence, key.slice(key.indexOf('|') + 1), line.amount)
+  }
+  const livePence = new Map<string, number | null>()
+  for (const line of input.liveLines ?? []) {
+    if (!line || line.isLeave === true || line.isPayeDay === true) continue
+    const key = signedTimesheetLineBookingKey(line)
+    if (key) sumPence(livePence, key.slice(key.indexOf('|') + 1), line.amount)
+  }
+  const money = (pence: number | null | undefined) => (pence == null ? null : formatMoney(pence / 100, currency))
+  const payDays = new Set<string>()
+  for (const bookingId of change.payChangedBookingIds ?? []) {
+    const id = normalizeDocumentId(bookingId)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const before = beforeOf(id)
+    const after = afterOf(id)
+    const side = after ?? before
+    const dayKey = side?.dayKey ?? ''
+    if (dayKey) payDays.add(dayKey)
+    const title = after?.placeLabel || before?.placeLabel || 'A booking'
+    const was = money(preferSnapshot ? copyPence.get(id) ?? recordPence.get(id) : recordPence.get(id) ?? copyPence.get(id))
+    const now = money(livePence.get(id))
+    const beforeText = was
+    const afterText = now ? `${now} (${TIMESHEET_CHANGE_PAY_REASON})` : TIMESHEET_CHANGE_PAY_REASON
+    const where = [longDayLabel(dayKey), title].filter(Boolean).join(', ')
+    rows.push({
+      key: `pay:${id}`,
+      type: 'booking',
+      kind: 'pay',
+      chipLabel: CHIP.pay.label,
+      tone: CHIP.pay.tone,
+      dayKey,
+      dayLabel: side?.dayLabel ?? '',
+      title,
+      beforeText,
+      afterText,
+      changedParts: [],
+      bookingId,
+      before,
+      after,
+      accessibilityLabel: `${where}: pay changed${was && now ? ` from ${was} to ${now}` : ''}, ${TIMESHEET_CHANGE_PAY_REASON}`,
+    })
+  }
+  if (change.payChangeMarked === true) {
+    for (const dayKey of change.payChangeMarkerDayKeys ?? []) {
+      if (payDays.has(dayKey)) continue
+      payDays.add(dayKey)
+      // The bookings the person signed on that day, named (no amounts: nothing priced).
+      const titles = Array.from(
+        new Set(
+          Array.from(record.keys())
+            .map((id) => beforeOf(id))
+            .filter((side): side is TimesheetChangeSide => Boolean(side && side.dayKey === dayKey && side.placeLabel))
+            .map((side) => side.placeLabel)
+        )
+      )
+      const title = titles.join(', ') || 'Bookings on this day'
+      rows.push({
+        key: `pay-day:${dayKey}`,
+        type: 'booking',
+        kind: 'pay',
+        chipLabel: CHIP.pay.label,
+        tone: CHIP.pay.tone,
+        dayKey,
+        dayLabel: timesheetChangeDayLabel(dayKey),
+        title,
+        beforeText: null,
+        afterText:
+          change.payChangeMarkerChangedBack === true
+            ? change.waitingFor === 'person'
+              ? TIMESHEET_CHANGE_PAY_CHANGED_BACK_PERSON
+              : TIMESHEET_CHANGE_PAY_CHANGED_BACK
+            : TIMESHEET_CHANGE_PAY_REASON.charAt(0).toUpperCase() + TIMESHEET_CHANGE_PAY_REASON.slice(1),
+        changedParts: [],
+        bookingId: null,
+        before: null,
+        after: null,
+        accessibilityLabel: `${[longDayLabel(dayKey), title].filter(Boolean).join(', ')}: pay changed, ${TIMESHEET_CHANGE_PAY_REASON}`,
+      })
+    }
+  }
   rows.sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
 
-  const currency = text(input.currency) || 'GBP'
   const entries: TimesheetSignedEntryChange[] = timesheetSignedEntryChanges(sheet as Record<string, unknown> | null, input.entryOptions ?? {})
   for (const entry of entries) {
     const kind: TimesheetChangeKind = entry.removed ? 'removed' : 'changed'
@@ -508,22 +623,57 @@ export function signedTimesheetChangeDetails(input: {
     })
   }
 
-  const bookingRows = rows.filter((row) => row.type === 'booking').length
-  const entryRows = rows.length - bookingRows
+  const payRowList = rows.filter((row) => row.kind === 'pay')
+  const payRows = payRowList.length
+  const bookingRows = rows.filter((row) => row.type === 'booking' && row.kind !== 'pay').length
+  const entryRows = rows.length - bookingRows - payRows
   const summaryParts: string[] = []
   if (bookingRows) summaryParts.push(plural(bookingRows, 'booking', 'bookings'))
   if (entryRows) summaryParts.push(plural(entryRows, 'price work or expense item', 'price work or expense items'))
+  const payBookings = payRowList.filter((row) => row.bookingId).length
+  const payDayRows = payRows - payBookings
+  const payParts: string[] = []
+  if (payBookings) payParts.push(`pay changed on ${plural(payBookings, 'booking', 'bookings')}`)
+  if (payDayRows) payParts.push(`pay changed on ${plural(payDayRows, 'day', 'days')}`)
   const collapsedCount = Math.min(rows.length, TIMESHEET_CHANGE_DETAILS_COLLAPSED_ROWS)
   return {
     rows,
     bookingRows,
     entryRows,
-    firstDayLabel: rows.find((row) => row.type === 'booking' && row.dayLabel)?.dayLabel ?? '',
+    payRows,
+    firstDayLabel:
+      rows.find((row) => row.type === 'booking' && row.kind !== 'pay' && row.dayLabel)?.dayLabel ??
+      payRowList.find((row) => row.dayLabel)?.dayLabel ??
+      '',
     heading: input.viewerIsReviewer === true ? TIMESHEET_CHANGE_DETAILS_REVIEWER_HEADING : TIMESHEET_CHANGE_DETAILS_HEADING,
-    summary: summaryParts.length ? `${summaryParts.join(' and ')} changed` : '',
+    summary: [summaryParts.length ? `${summaryParts.join(' and ')} changed` : '', ...payParts].filter(Boolean).join(' and '),
     collapsedCount,
     showAllLabel: rows.length > TIMESHEET_CHANGE_DETAILS_COLLAPSED_ROWS ? `Show all (${rows.length})` : null,
   }
+}
+
+/**
+ * Rulebook 1.102.0 (owner 2 Dec, item 4): a sheet's change is pay only — a pay change (`payChangedBookingIds`, or the
+ * server's `payChangeMarked`) with no booking changed, added, removed or missing from the signed copy. The one test the
+ * next-step line uses; a later report rule (owner question (d): keep the last signed figures while a pay change waits for
+ * the line manager, `timesheetReportKeepsSignedFigures` / `timesheetReportWaiting`) can read the same test.
+ */
+export function timesheetChangeIsPayOnly(
+  change:
+    | {
+        changedBookingIds?: ReadonlyArray<string> | null
+        addedBookingIds?: ReadonlyArray<string> | null
+        removedBookingIds?: ReadonlyArray<string> | null
+        snapshotGapBookingIds?: ReadonlyArray<string> | null
+        payChangedBookingIds?: ReadonlyArray<string> | null
+        payChangeMarked?: boolean | null
+      }
+    | null
+    | undefined
+): boolean {
+  if (!change) return false
+  if ((change.payChangedBookingIds?.length ?? 0) === 0 && change.payChangeMarked !== true) return false
+  return [change.changedBookingIds, change.addedBookingIds, change.removedBookingIds, change.snapshotGapBookingIds].every((ids) => (ids?.length ?? 0) === 0)
 }
 
 // MARK: - Whose turn (points 2 and 5)
@@ -541,6 +691,8 @@ export type TimesheetNextStep = {
 }
 
 export const TIMESHEET_NEXT_STEP_INVOICE_TEXT = 'Signed off — next: generate your timesheet'
+/** 1.102.0 (owner 2 Dec, item 4): the reason when only pay changed (the bookings are as signed). */
+export const TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON = 'pay changed (pay rate or working hours)'
 export const TIMESHEET_NEXT_STEP_EXPORTED_TEXT = 'Exported — no further changes (corrections go into a revision)'
 /**
  * Review of 1.77.0 (fix 4): who signs off when the person has no active line manager (and is not self-signed) — the
@@ -586,6 +738,13 @@ export function timesheetNextStep(input: {
     signedEntriesChanged?: boolean | null
     exported?: boolean | null
     changed?: boolean | null
+    /** 1.102.0: the booking-change ids (`signedTimesheetBookingChanges`) — only pay changed when all are empty. */
+    changedBookingIds?: ReadonlyArray<string> | null
+    addedBookingIds?: ReadonlyArray<string> | null
+    removedBookingIds?: ReadonlyArray<string> | null
+    snapshotGapBookingIds?: ReadonlyArray<string> | null
+    payChangedBookingIds?: ReadonlyArray<string> | null
+    payChangeMarked?: boolean | null
   } | null
   revision?: { due?: boolean | null; label?: string | null } | null
   revisionLabel?: string | null
@@ -621,7 +780,10 @@ export function timesheetNextStep(input: {
       (whoseTurn === 'admin' && role === 'admin')
     return { whoseTurn, viewerActs, text: textValue, tone: whoseTurn === 'nobody' ? 'done' : viewerActs ? 'action' : 'waiting', generateInvoice }
   }
+  // 1.102.0 (owner 2 Dec, item 4): when only pay changed (a rate or working-hours change; every booking as signed), say so.
+  const payOnly = timesheetChangeIsPayOnly(change)
   const why = (() => {
+    if (payOnly) return TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON
     const count = input.changedBookingCount ?? 0
     const day = text(input.changedDayLabel)
     if (count === 1 && day) return `a booking changed on ${day}`

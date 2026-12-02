@@ -213,6 +213,18 @@ test('1.47.0 web: periodBookingChanges waits for the bookings and ignores unsign
   assert.equal(periodBookingChanges({ ...catalogue, liveLoaded: true }, person, sheet, period)?.waitingFor, 'person')
 })
 
+test('1.102.0 web (item 3): Export compares pay itself — a rate change since sign-off is read only with payLoaded', () => {
+  const sheet = signedSheet([booking()])
+  const catalogue = { ...collectorBase, users, bookings: [booking()], liveLoaded: true }
+  const raised = { ...person, dayRate: 260 } as User
+  assert.equal(periodBookingChanges(catalogue, person, sheet, period, { payLoaded: true })?.reopened ?? false, false)
+  // A list (no pay loaded) never reads it; Export (payLoaded) does — back to the line manager.
+  assert.equal(periodBookingChanges(catalogue, raised, sheet, period)?.reopened ?? false, false)
+  const change = periodBookingChanges(catalogue, raised, sheet, period, { payLoaded: true })
+  assert.deepEqual([change?.reopened, change?.waitingFor], [true, 'lineManager'])
+  assert.equal(signedTimesheetActions(change).mayExport, false)
+})
+
 test('1.47.0 web: operativeSignedBookings round-trips through storage; an older sheet reads null', () => {
   const sheet = signedSheet([booking()])
   const back = draftFromFirestoreMap(draftToFirestoreMap(sheet))
