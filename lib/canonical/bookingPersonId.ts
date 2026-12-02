@@ -8,7 +8,9 @@
  *   present they must agree — and that account a users document of this organisation, not a ghost, not an anonymised
  *   deleted profile. With no claims map (an app that has not read the organisation's `userEmails`), the claim is read
  *   from the organisation's users documents on the row's email (`matchUsersByEmail`): the one such account, else the
- *   one that has finished sign-up (`passwordSet`), else none.
+ *   one that has finished sign-up (`passwordSet`), else none. With `requireEmailJoin` (filing a booking, the relink
+ *   script) the account must also be what the users-document email join gives — the join every booking reader uses —
+ *   so a link-only row whose email no account has keeps its row id.
  * - `bookingPersonIdForWrite` — a new labour booking is filed under the person's login account when the chosen id is
  *   an `operatives` row that belongs to one; otherwise (a ghost, a list-only person, an account id already, anything
  *   unresolved) the chosen id unchanged.
@@ -77,9 +79,14 @@ function claimFor(email: string, input: BookingPersonContext): string {
   return input.matchUsersByEmail ? accountByEmail(email, input) : ''
 }
 
-export function operativeRowAccount(row: BookingPersonDocument, input: BookingPersonContext): OperativeRowAccountResult {
+export function operativeRowAccount(
+  row: BookingPersonDocument,
+  input: BookingPersonContext,
+  options: { requireEmailJoin?: boolean } = {}
+): OperativeRowAccountResult {
+  const rowEmail = emailOf(row.data)
   const linked = text(row.data.linkedUserId) || text(row.data.userId) || text(row.data.uid)
-  const claimed = claimFor(emailOf(row.data), input)
+  const claimed = claimFor(rowEmail, input)
   if (linked && claimed && normalizeDocumentId(linked) !== normalizeDocumentId(claimed)) return { ok: false, reason: 'conflict' }
   const target = linked || claimed
   if (!target) return { ok: false, reason: 'no-account' }
@@ -88,6 +95,14 @@ export function operativeRowAccount(row: BookingPersonDocument, input: BookingPe
   if (documentOrganizationId(account.data.organizationId) !== input.organizationId) return { ok: false, reason: 'other-organization' }
   if (isGhostUser(account.data)) return { ok: false, reason: 'ghost' }
   if (isAnonymisedDeletedProfile(account.data as never)) return { ok: false, reason: 'deleted' }
+  // Review of #485: every booking reader joins a row to an account by email only (`resolveBookingPerson`,
+  // `bookingIdsForAccount`), so a booking is moved or filed under the account only when that email join gives the
+  // same account (the account's email is the row's email, and it is the one account — else the one signed-up account —
+  // on it). A link or a claim the email join does not agree with keeps the row id (`conflict`).
+  if (options.requireEmailJoin) {
+    const joined = accountByEmail(rowEmail, input)
+    if (!joined || normalizeDocumentId(joined) !== normalizeDocumentId(account.id)) return { ok: false, reason: 'conflict' }
+  }
   return { ok: true, userId: account.id }
 }
 
@@ -104,7 +119,7 @@ export function bookingPersonIdForWrite(input: BookingPersonContext & { candidat
   const key = normalizeDocumentId(candidate)
   const row = input.operatives.find((entry) => normalizeDocumentId(entry.id) === key)
   if (!row) return candidate
-  const account = operativeRowAccount(row, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true })
+  const account = operativeRowAccount(row, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true }, { requireEmailJoin: true })
   return account.ok ? account.userId : candidate
 }
 

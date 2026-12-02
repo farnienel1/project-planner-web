@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.100.0 → 1.101.0
-Packed hash: bcb713c031e80f2c2989343faacd61f015578bb02551c11960e5ee3c6c6dc01f
-Rulebook sha256: 0fa86dadccae80a9fde9b9d4ab7338f26f7962637a696985413c133534765c69
+Packed hash: bd5c32cdb829f905faf9be94e0280a7a2fa9151157663d645253114e2a0c6f5b
+Rulebook sha256: fc63916dde0456c5b5247e580482b51daaa7fdcc00aae10cd1e3411e2737a874
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,10 +24,10 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: OPERATIVE_ROW_DUPLICATE_MESSAGE, bookingPersonIdForEdit, bookingPersonIdForWrite, duplicateOperativeRows, operativeRowAccount, operativeRowDuplicateOf
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/operativeRowRelink.ts, lib/canonical/bookingPersonId.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingPersonId.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/operativeRowRelink.ts
 Done when:
-- [ ] Packed hash in iOS equals bcb713c031e80f2c2989343faacd61f015578bb02551c11960e5ee3c6c6dc01f
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0fa86dadccae80a9fde9b9d4ab7338f26f7962637a696985413c133534765c69)
+- [ ] Packed hash in iOS equals bd5c32cdb829f905faf9be94e0280a7a2fa9151157663d645253114e2a0c6f5b
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 fc63916dde0456c5b5247e580482b51daaa7fdcc00aae10cd1e3411e2737a874)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.101.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -38,6 +38,7 @@ Done when:
 
 - **Bookings filed under the login account** (§11, owner decision 2 Dec): new `operativeRowAccount` (the one row → account rule, now also used by `operativeRowBookingRelink`, same decisions), `bookingPersonIdForWrite`, `bookingPersonIdForEdit`. Web files every new labour booking through them (the booking store's create, Replace and Daily Overview move; an edit keeps the stored id unless the person changed). Figures unchanged (test over schedule, clashes, unbooked labour, leave cover, overtime, the weekly report and signed timesheets).
 - **One Operatives row per person**: new `operativeRowDuplicateOf`, `OPERATIVE_ROW_DUPLICATE_MESSAGE`; web refuses a duplicate row in the operatives store's save. Data health: `duplicateOperativeRows` ("People with more than one Operatives row").
+- **Review of #485 (same version):** `operativeRowAccount` takes `{ requireEmailJoin }`; filing a booking (`bookingPersonIdForWrite`) and the relink decision (`operativeRowBookingRelink`) use the account only when the users-document email join agrees (a link-only row with another email, or a stale claim, keeps the row id / `conflict`; the relink script moves fewer bookings, never more); duplicate detection still follows the link. Web: the Schedule wizard's "already booked" check matches every id the person goes by (`isExactDuplicateBooking` with the roster, `samePersonBookingIds`), so re-running it never writes a second booking now stored under the account; the duplicate-row check in the operatives store fails open on an unexpected error; the Data health card names each row (name, email) and links to its edit page. Rule text: the limits of filing (loaded rows and roster only) and the claim / users-document difference.
 
 ## iOS work for 1.101.0
 
@@ -79,6 +80,16 @@ documents (`organizationId`, `email`, `ghost`, `passwordSet`, names).
 ## Data health
 
 iOS has no Data health screen; web lists `duplicateOperativeRows`.
+
+## Review of #485 (same version)
+
+- `bookingPersonIdForWrite` now files under the account only when the users-document email join agrees (a link-only
+  row keeps its row id). Nothing to change in Swift: call the packed function as above.
+- iOS "already booked" checks in the Scheduling wizard / Select Operatives and Quick Add must match an existing booking
+  under every id the person goes by (`bookingIdsForPerson` / `personIdSet`), not the one id the screen picked — new
+  bookings are now stored under the account while pickers still pass the row id. Check each duplicate check and fix
+  any that compares one id.
+- The Operatives duplicate-row check must fail open (log, then save) if the context cannot be built.
 
 ## New rulebook sections
 

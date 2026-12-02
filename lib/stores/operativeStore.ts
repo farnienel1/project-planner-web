@@ -314,9 +314,15 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
   saveOperative: async (organizationId, operative) => {
     // Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that
     // keeps its email (reactivate, rename, pay) and a row with no email are never refused.
-    const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
-    const context = await storeBookingPersonContext(organizationId)
-    const duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+    // Review of #485: the check fails open — an unexpected error here never blocks a pay or rename save.
+    let duplicate: ReturnType<typeof operativeRowDuplicateOf> = null
+    try {
+      const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
+      const context = await storeBookingPersonContext(organizationId)
+      duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+    } catch (error) {
+      console.warn('Operatives row duplicate check skipped:', error)
+    }
     if (duplicate) {
       const existing = get().operatives.find((row) => row.id === duplicate.existingRowId)
       const name = existing ? `${existing.firstName} ${existing.lastName}`.trim() || existing.email : ''

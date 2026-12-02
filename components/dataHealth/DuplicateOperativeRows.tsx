@@ -28,6 +28,8 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
     [organizationId, operatives, roster]
   )
 
+  const rowsById = useMemo(() => new Map(operatives.map((row) => [row.id, row])), [operatives])
+
   if (!loaded) return null
 
   return (
@@ -46,7 +48,23 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
               ) : (
                 <span className="font-semibold">{group.name}</span>
               )}
-              <span className="text-(--ink3)"> — {group.rowIds.length} active rows: {group.rowIds.join(', ')}</span>
+              <span className="text-(--ink3)"> — {group.rowIds.length} active rows:</span>
+              <ul className="mt-0.5 ml-4 list-disc">
+                {group.rowIds.map((rowId) => {
+                  const row = rowsById.get(rowId)
+                  const name = row ? `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim() : ''
+                  const email = row?.email?.trim() || ''
+                  return (
+                    <li key={rowId}>
+                      <Link className="underline" href={`/dashboard/operatives/${encodeURIComponent(rowId)}/edit`}>
+                        {name || email || 'Operatives row'}
+                      </Link>
+                      {email && name ? <span className="text-(--ink3)"> · {email}</span> : null}
+                      <span className="text-(--ink3)"> · {rowId}</span>
+                    </li>
+                  )
+                })}
+              </ul>
             </li>
           ))}
         </ul>

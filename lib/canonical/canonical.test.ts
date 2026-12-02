@@ -21467,6 +21467,20 @@ test('1.101.0: a new booking is filed under the login account; ghosts, list-only
   assert.deepEqual(R112.operativeRowBookingRelink({ ...r1101Ctx(), booking: { operativeId: 'rowB' } } as never), { move: true, fromId: 'rowB', toUserId: 'acct' })
 })
 
+test('1.101.0 review: a row is filed under the account only when the email join (every reader\'s) agrees', () => {
+  // Linked to acct, but its email is no account's: readers join by email only, so the row id is kept.
+  const linkOnly = r1101Ctx({ operatives: [{ id: 'rowL', data: { linkedUserId: 'acct', email: 'nobody@x.com' } }, { id: 'rowN', data: { linkedUserId: 'acct' } }] })
+  assert.equal(R112.bookingPersonIdForWrite({ ...linkOnly, candidateId: 'rowL' } as never), 'rowL')
+  assert.equal(R112.bookingPersonIdForWrite({ ...linkOnly, candidateId: 'rowN' } as never), 'rowN')
+  assert.equal(R112.operativeRowBookingRelink({ ...linkOnly, booking: { operativeId: 'rowL' } } as never).move, false)
+  // A stale claim (names acct, whose users document has another email) never moves a booking: the script says conflict.
+  const stale = r1101Ctx({ operatives: [{ id: 'rowS', data: { email: 'stale@x.com' } }] })
+  assert.deepEqual(R112.operativeRowBookingRelink({ ...stale, booking: { operativeId: 'rowS' }, emailClaims: new Map([['stale@x.com', 'acct']]) } as never), { move: false, reason: 'conflict' })
+  // Without `requireEmailJoin` (duplicate detection) the link still names the account.
+  assert.deepEqual(R112.operativeRowAccount(linkOnly.operatives[0], linkOnly as never), { ok: true, userId: 'acct' })
+  assert.deepEqual(R112.operativeRowAccount(linkOnly.operatives[0], linkOnly as never, { requireEmailJoin: true }), { ok: false, reason: 'conflict' })
+})
+
 test('1.101.0: an edit keeps the stored person id unless the person changed', () => {
   const edit = (storedId: string, requestedId: string) => R112.bookingPersonIdForEdit({ ...r1101Ctx(), storedId, requestedId } as never)
   assert.deepEqual([edit('rowA', 'rowA'), edit('rowA', 'acct'), edit('rowA', 'rowB'), edit('rowA', ''), edit('acct', 'ROWA')], ['rowA', 'rowA', 'rowA', 'rowA', 'acct'])

@@ -18468,7 +18468,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.101.0" : "",
-      sha256: true ? "0fa86dadccae80a9fde9b9d4ab7338f26f7962637a696985413c133534765c69" : ""
+      sha256: true ? "fc63916dde0456c5b5247e580482b51daaa7fdcc00aae10cd1e3411e2737a874" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -36070,9 +36070,10 @@ var ProjectPlannerCanonical = (() => {
     if (input.emailClaims) return text68(input.emailClaims.get(email));
     return input.matchUsersByEmail ? accountByEmail(email, input) : "";
   }
-  function operativeRowAccount(row3, input) {
+  function operativeRowAccount(row3, input, options = {}) {
+    const rowEmail = emailOf(row3.data);
     const linked = text68(row3.data.linkedUserId) || text68(row3.data.userId) || text68(row3.data.uid);
-    const claimed = claimFor(emailOf(row3.data), input);
+    const claimed = claimFor(rowEmail, input);
     if (linked && claimed && normalizeDocumentId(linked) !== normalizeDocumentId(claimed)) return { ok: false, reason: "conflict" };
     const target = linked || claimed;
     if (!target) return { ok: false, reason: "no-account" };
@@ -36081,6 +36082,10 @@ var ProjectPlannerCanonical = (() => {
     if (documentOrganizationId(account.data.organizationId) !== input.organizationId) return { ok: false, reason: "other-organization" };
     if (isGhostUser(account.data)) return { ok: false, reason: "ghost" };
     if (isAnonymisedDeletedProfile(account.data)) return { ok: false, reason: "deleted" };
+    if (options.requireEmailJoin) {
+      const joined = accountByEmail(rowEmail, input);
+      if (!joined || normalizeDocumentId(joined) !== normalizeDocumentId(account.id)) return { ok: false, reason: "conflict" };
+    }
     return { ok: true, userId: account.id };
   }
   function ownAccount(id2, input) {
@@ -36094,7 +36099,7 @@ var ProjectPlannerCanonical = (() => {
     const key8 = normalizeDocumentId(candidate);
     const row3 = input.operatives.find((entry) => normalizeDocumentId(entry.id) === key8);
     if (!row3) return candidate;
-    const account = operativeRowAccount(row3, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true });
+    const account = operativeRowAccount(row3, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true }, { requireEmailJoin: true });
     return account.ok ? account.userId : candidate;
   }
   function bookingPersonIdForEdit(input) {
@@ -36170,7 +36175,7 @@ var ProjectPlannerCanonical = (() => {
     if (own && documentOrganizationId(own.data.organizationId) === input.organizationId) return { move: false, reason: "already-account" };
     const row3 = input.operatives.find((entry) => normalizeDocumentId(entry.id) === key8);
     if (!row3) return { move: false, reason: "not-a-row" };
-    const resolved = operativeRowAccount(row3, { ...input, matchUsersByEmail: false });
+    const resolved = operativeRowAccount(row3, { ...input, matchUsersByEmail: false }, { requireEmailJoin: true });
     if (!resolved.ok) return { move: false, reason: resolved.reason };
     const account = { id: resolved.userId };
     if (normalizeDocumentId(account.id) === key8) return { move: false, reason: "already-account" };

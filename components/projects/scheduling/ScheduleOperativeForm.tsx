@@ -324,7 +324,7 @@ export function ScheduleOperativeForm({
           // Rulebook 1.41.0 §5: Replace — the overlapping bookings go in the same batch as this create.
           const replaces = replacesNotYetTaken(person.replaceByDay?.[slotKey(slot.date)], alreadyReplaced)
           if (person.kind === 'operative') {
-            if (isExactDuplicateBooking(bookings, project.id, person.personId, slot, { isBreakRemoved: slot.slot === 'CUSTOM' && slot.isBreakRemoved === true, timeZone })) continue
+            if (isExactDuplicateBooking(bookings, project.id, person.personId, slot, { isBreakRemoved: slot.slot === 'CUSTOM' && slot.isBreakRemoved === true, timeZone, users, operatives })) continue
             await createBooking({
               operativeId: person.personId,
               projectId: project.id,

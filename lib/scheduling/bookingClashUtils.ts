@@ -220,10 +220,22 @@ export function isExactDuplicateBooking(
   projectId: string,
   operativeId: string,
   slot: ScheduleDateSlot,
-  options: { isBreakRemoved?: boolean; timeZone?: string } = {}
+  options: {
+    isBreakRemoved?: boolean
+    timeZone?: string
+    /**
+     * Rulebook 1.101.0 review: new bookings are filed under the person's login account, so the wizard's id (an
+     * Operatives row) may differ from the stored one. With the roster, a booking under any id the person goes by
+     * counts (`samePersonBookingIds`, as Book labour's duplicate check).
+     */
+    users?: ReadonlyArray<Pick<User, 'id' | 'email' | 'formerUserIds'>>
+    operatives?: ReadonlyArray<Pick<Operative, 'id' | 'email'>>
+  } = {}
 ): boolean {
   const firestoreSlot = slotToFirestore(slot)
   const zone = organizationZoneOr(options.timeZone)
+  const personIds = samePersonBookingIds(operativeId, options.users ?? [], options.operatives ?? [])
+  personIds.add(normalizeDocumentId(operativeId))
   const wanted = {
     personId: operativeId,
     dayKey: dayKey(slot.date, zone),
@@ -234,7 +246,10 @@ export function isExactDuplicateBooking(
     isBreakRemoved: options.isBreakRemoved === true,
   }
   return bookings.some(
-    (booking) => isActiveBooking(booking) && isSameBookingRequest(operativeBookingIdentityInput(booking, zone), wanted)
+    (booking) =>
+      isActiveBooking(booking) &&
+      personIds.has(normalizeDocumentId(String(booking.operativeId || ''))) &&
+      isSameBookingRequest({ ...operativeBookingIdentityInput(booking, zone), personId: operativeId }, wanted)
   )
 }
 
