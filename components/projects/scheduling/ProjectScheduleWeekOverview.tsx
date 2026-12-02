@@ -317,8 +317,8 @@ export function ProjectScheduleWeekOverview({
   const leavePersonFor = (name: string, target: QuickAddTarget | null): LeaveCheckPerson | null => {
     if (!target) return null
     if (target.kind === 'manager') return { id: target.userId, userId: target.userId, name }
-    const op = operatives.find((o) => idsMatch(o.id, target.operativeId))
-    return { id: target.operativeId, operativeIds: [target.operativeId], email: op?.email ?? null, name }
+    // Guardrail 1 (rulebook 1.101.0): the stored id may be the login account or a row; resolve the person.
+    return leaveCheck.personForBooking(target.operativeId, name)
   }
 
   useEffect(() => {

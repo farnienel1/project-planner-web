@@ -3,11 +3,18 @@
  * `bookingLeaveConflicts`; this file maps the web stores onto it (leave through `holidayBookingLabourInput`, the
  * organisation's standard day from its payroll policy, the roster through `rulebookRoster`).
  */
-import { bookingLeaveConflicts, type BookingLeaveConflict, type PayrollTimePolicyState } from '@/lib/canonical'
+import {
+  bookingIdsForPerson,
+  bookingLeaveConflicts,
+  resolveBookingPerson,
+  type BookingLeaveConflict,
+  type PayrollTimePolicyState,
+} from '@/lib/canonical'
+import { bookingPersonInput } from '@/lib/bookings/bookingPeople'
 import { holidayBookingLabourInput } from '@/lib/annualLeave/holidayDayKeys'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
-import type { HolidayBooking, User } from '@/types'
+import type { HolidayBooking, Operative, User } from '@/types'
 
 export type LeaveConflictPerson = {
   /** The id the booking flow uses for this person (operative row id or users id). */
@@ -55,4 +62,27 @@ export function leaveConflictsForBooking(input: {
 export function leaveConflictDetail(row: Pick<BookingLeaveConflict, 'label' | 'leaveSlot'>): string {
   const slot = row.leaveSlot === 'FULL DAY' ? 'Full day' : row.leaveSlot
   return `${row.label} · ${slot}`
+}
+
+/**
+ * Guardrail 1 (rulebook 1.101.0): the leave-check person for a stored booking person id. A booking is filed under the
+ * person's login account (1.101.0) or, for older bookings, one of their `operatives` rows; their leave may be filed
+ * under either. So the person is resolved by the rulebook (`resolveBookingPerson`) and every id they go by
+ * (`bookingIdsForPerson`) is passed, never the one stored id.
+ */
+export function leaveCheckPersonForBookingId(
+  storedId: string,
+  name: string,
+  users: ReadonlyArray<Pick<User, 'id' | 'email' | 'formerUserIds'>>,
+  operatives: ReadonlyArray<Pick<Operative, 'id' | 'email'>>
+): LeaveConflictPerson & { name: string } {
+  const input = bookingPersonInput(users, operatives)
+  const person = resolveBookingPerson(storedId, input)
+  return {
+    id: storedId,
+    userId: person.accountId,
+    operativeIds: bookingIdsForPerson(storedId, input),
+    email: person.email,
+    name,
+  }
 }

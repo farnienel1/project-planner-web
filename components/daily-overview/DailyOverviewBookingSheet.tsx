@@ -299,12 +299,18 @@ export function DailyOverviewBookingSheet({
     const userId = resolvedUserId || row.userId || null
     const personId = operativeId || userId
     if (!personId) return {}
+    // Guardrail 1 (rulebook 1.101.0): a labour booking may be filed under the login account or an Operatives row;
+    // the person is resolved under every id they go by.
+    const resolved = operativeId ? leaveCheck.personForBooking(operativeId, row.name) : null
     const rows = leaveCheck.checkFor(
       {
         id: personId,
-        userId,
-        operativeIds: operativeId ? [operativeId] : [],
-        email: operatives.find((entry) => normalizeDocumentId(entry.id) === normalizeDocumentId(operativeId))?.email ?? null,
+        userId: userId || resolved?.userId || null,
+        operativeIds: resolved?.operativeIds ?? [],
+        email:
+          resolved?.email ??
+          operatives.find((entry) => normalizeDocumentId(entry.id) === normalizeDocumentId(operativeId))?.email ??
+          null,
         name: row.name,
       },
       day,
