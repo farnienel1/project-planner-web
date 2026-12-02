@@ -499,3 +499,50 @@ button.pu-item:disabled { cursor: not-allowed; opacity: 0.55; }
 .pu-x-versions svg[data-open='true'] { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .pu-x-versions svg { transition: none; } }
 .pu-x-versions-row td { padding-top: 6px; }
+
+/* Book labour (owner request 2 Dec, UI only): person list, destination buttons, slots and the sticky Continue bar.
+   Existing tokens only, light and dark. */
+.bl-page { max-width: 760px; margin: 0 auto; width: 100%; padding-bottom: 16px; }
+.bl-pick { display: flex; flex-direction: column; gap: 12px; }
+.bl-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bl-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-small { margin: 0; font-size: 12.5px; }
+.bl-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.bl-chips .pu-chip { font-size: 11px; padding: 2px 8px; }
+.bl-cover { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; color: var(--pu-c-amber-ink); }
+.bl-chev { color: var(--pu-muted); font-size: 18px; line-height: 1; flex: none; }
+.bl-person { min-height: 64px; }
+.bl-person > .pu-chip { flex: none; }
+.bl-person.on { background: var(--pu-c-blue-bg); }
+.bl-person.on:hover { background: var(--pu-c-blue-bg); }
+.bl-check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--pu-muted); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--pu-primary-ink); }
+.bl-check.on { border-color: var(--pu-primary); background: var(--pu-primary); }
+.bl-sticky { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--pu-card); border: 1px solid var(--pu-line); border-radius: 14px; box-shadow: 0 -6px 18px rgba(15, 27, 51, 0.08); }
+.bl-sticky-count { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--pu-ink-2); }
+.bl-continue { min-width: 150px; height: 44px; font-size: 14.5px; }
+.bl-continue:disabled { background: var(--pu-c-slate-bg); color: var(--pu-c-slate-ink); opacity: 1; }
+.bl-sticky-in-card { border-radius: 0; border-width: 1px 0 0; box-shadow: none; }
+.bl-dest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 18px; }
+.bl-dest-btn { height: 46px; border-radius: 12px; border: 1px solid var(--pu-line); background: var(--pu-card); color: var(--pu-ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; padding: 0 8px; }
+.bl-dest-btn:hover:not(:disabled) { border-color: var(--dash-hover-line); }
+.bl-dest-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.bl-dest-other.on { border: 1.5px solid var(--pu-c-blue-ink); background: var(--pu-c-blue-bg); color: var(--pu-c-blue-ink); }
+.bl-dest-projects.on { border: 1.5px solid var(--pu-c-green-ink); background: var(--pu-c-green-bg); color: var(--pu-c-green-ink); }
+.bl-dest-smallWorks.on { border: 1.5px solid var(--pu-c-amber-ink); background: var(--pu-c-amber-bg); color: var(--pu-c-amber-ink); }
+.bl-job-p { color: var(--pu-c-green-ink); }
+.bl-job-sw { color: var(--pu-c-amber-ink); }
+.bl-custom-loc { padding: 14px 18px; border-top: 1px solid var(--pu-line-2); }
+.bl-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
+.bl-slot { height: 48px; border-radius: 12px; border: 1px solid var(--pu-line); background: var(--pu-c-blue-bg); color: var(--pu-c-blue-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.bl-slot:hover:not(:disabled) { border-color: var(--pu-c-blue-ink); }
+.bl-slot:disabled { opacity: 0.5; cursor: not-allowed; }
+.bl-slot-wide { width: 100%; }
+.bl-spinner { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--pu-blue); border-top-color: transparent; animation: bl-spin 0.8s linear infinite; }
+@keyframes bl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bl-spinner { animation-duration: 2.4s; } }
+@media (max-width: 640px) {
+  .bl-person { padding-left: 14px; padding-right: 14px; }
+  .bl-person > .pu-chip { display: none; }
+  .bl-dest { padding: 12px 14px; gap: 8px; }
+  .bl-continue { flex: 1; min-width: 0; }
+}

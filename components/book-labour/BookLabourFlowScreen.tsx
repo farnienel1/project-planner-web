@@ -59,7 +59,19 @@ import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker
 import { confirmCustomHoursBreak, slotOfferedOnDate, weekendNotesForDates } from '@/lib/scheduling/bookingSlotRules'
 import { useCustomHoursPrefillOnKindChange } from '@/lib/scheduling/useOrganizationPayrollPolicy'
 import { CustomOtherLocationField } from '@/components/scheduling/CustomOtherLocationField'
-import { PanelHeader } from '@/components/settings/primitives'
+import {
+  Card,
+  CardBody,
+  Chip,
+  EmptyState,
+  IconTile,
+  Note,
+  PageBand,
+  PageShell,
+  PuButton,
+  StatRow,
+  type StatItem,
+} from '@/components/ui/page'
 import { canBookOtherLocationsFor } from '@/lib/canonical'
 import { CreateOvertimeRateField, useCreateOvertimeRateFields } from '@/components/overtime/OvertimeRateField'
 import { useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -766,188 +778,203 @@ export function BookLabourFlowScreen({
   const title = isCustom ? 'Custom hours' : 'Book labour'
   if (user && !mayBook) return null
 
+  // Display only (UI pack, owner request 2 Dec): figures counted from the list the page already has.
+  const leaveCoverCount = candidates.filter((person) => person.leaveCover).length
+  const bandStats: StatItem[] =
+    phase.kind === 'pickPerson' && listPhase === 'ready' && candidates.length > 0
+      ? [
+          { value: candidates.length, label: 'unbooked', tone: 'red' },
+          ...(leaveCoverCount > 0 ? [{ value: leaveCoverCount, label: 'half-day leave cover', tone: 'amber' as const }] : []),
+        ]
+      : []
+
   return (
-    <div className="mx-auto max-w-2xl pb-16">
-      <PanelHeader title={title} onBack={phase.kind === 'pickPerson' ? closeFlow : goBack} />
+    <PageShell className="bl-page">
+      <PageBand
+        back={{ label: 'Back', onClick: phase.kind === 'pickPerson' ? closeFlow : goBack }}
+        title={title}
+        subtitle={dayLine}
+      >
+        <StatRow items={bandStats} />
+      </PageBand>
 
       {errorBanner ? (
-        <div className="mt-4 rounded-xl border border-[#F4C0C0] bg-[#FCEBEB] px-4 py-3 text-[13px] text-[#A32D2D]">
+        <Note tone="red" role="alert">
           {errorBanner}
-        </div>
+        </Note>
       ) : null}
 
-      <div className="mt-4 space-y-4">
-        {phase.kind === 'pickPerson' && (
-          <PickPerson
-            dayLine={dayLine}
-            candidates={candidates}
-            phase={listPhase}
-            multiSelect={multiSelect}
-            selectedIds={selectedIds}
-            onToggleMulti={() => {
-              setMultiSelect((value) => !value)
-              setSelectedIds(new Set())
-            }}
-            onToggleId={(id) => {
-              setSelectedIds((prev) => {
-                const next = new Set(prev)
-                if (next.has(id)) next.delete(id)
-                else next.add(id)
-                return next
-              })
-            }}
-            onPick={(person) => beginBooking([person])}
-            onContinue={() => {
-              if (selectedBlocks.length > 0) return
-              beginBooking(candidates.filter((c) => selectedIds.has(c.id)))
-            }}
-            blocked={
-              <MultiPersonBookingBlocks
-                blocks={selectedBlocks}
-                daysText={blockDaysText}
-                onRemove={(personKey) =>
-                  setSelectedIds((prev) => {
-                    const next = new Set(prev)
-                    next.delete(personKey)
-                    return next
-                  })
-                }
-              />
-            }
-            continueBlocked={selectedBlocks.length > 0}
-          />
-        )}
-
-        {phase.kind !== 'pickPerson' && fallbackPerson ? (
-          <PersonSummary people={activeParty} dayLine={dayLine} />
-        ) : null}
-
-        {(phase.kind === 'pickDestination' ||
-          phase.kind === 'pickOtherLocation' ||
-          phase.kind === 'pickProject') && (
-          <BookToSelector
-            otherEnabled={otherEnabled}
-            selected={
-              phase.kind === 'pickOtherLocation'
-                ? 'other'
-                : phase.kind === 'pickProject'
-                  ? phase.smallWorks
-                    ? 'smallWorks'
-                    : 'projects'
-                  : undefined
-            }
-            onOther={() => {
-              if (!otherEnabled) return
-              setPhase({ kind: 'pickOtherLocation' })
-            }}
-            onProjects={() => {
-              setProjectSearch('')
-              setPhase({ kind: 'pickProject', smallWorks: false })
-            }}
-            onSmallWorks={() => {
-              setProjectSearch('')
-              setPhase({ kind: 'pickProject', smallWorks: true })
-            }}
-          />
-        )}
-
-        {phase.kind === 'pickOtherLocation' && (
-          <LocationList
-            picks={otherPicks}
-            onPick={(pick) =>
-              toSlotManager({
-                locationType: pick.locationType,
-                customLocationName: pick.customLocationName,
-                returnRoute: 'other',
-              })
-            }
-          />
-        )}
-
-        {phase.kind === 'pickProject' && (
-          <ProjectList
-            smallWorks={phase.smallWorks}
-            search={projectSearch}
-            onSearch={setProjectSearch}
-            list={phase.smallWorks ? liveSmallWorks : liveProjects}
-            onPick={(project) => onSelectProject(project, phase.smallWorks)}
-          />
-        )}
-
-        {phase.kind === 'pickSlotManager' && (
-          <SlotPicker
-            label={slotLocationLabel(phase, allWorks)}
-            dayLine={dayLine}
-            day={day}
-            policy={payroll}
-            disabled={saving}
-            onSlot={(slot) =>
-              void savePartyBookings({
-                slot,
-                locationType: phase.locationType,
-                locationId: phase.locationId,
-                customLocationName: phase.customLocationName,
-              })
-            }
-            onCustom={() =>
-              setPhase({
-                kind: 'pickCustomManager',
-                locationType: phase.locationType,
-                locationId: phase.locationId,
-                customLocationName: phase.customLocationName,
-                returnRoute: phase.returnRoute,
-              })
-            }
-          />
-        )}
-
-        {phase.kind === 'pickSlotOperative' && (
-          <SlotPicker
-            label={`${phase.project.jobNumber} ${phase.project.siteName}`}
-            dayLine={dayLine}
-            day={day}
-            policy={payroll}
-            disabled={saving}
-            onSlot={(slot) =>
-              void savePartyBookings({
-                slot,
-                locationType: jobKind(phase.project, phase.project.collection) === 'smallWorks' ? 'small_work' : 'project',
-                locationId: phase.project.id,
-              })
-            }
-            onCustom={() => setPhase({ kind: 'pickCustomOperative', project: phase.project })}
-          />
-        )}
-
-        {(phase.kind === 'pickCustomManager' || phase.kind === 'pickCustomOperative') && (
-          <CustomHoursForm
-            start={customStart}
-            end={customEnd}
-            breakRemoved={breakRemoved}
-            policy={payroll}
-            date={day}
-            saving={saving}
-            onStart={setCustomStart}
-            onEnd={setCustomEnd}
-            onBreak={setBreakRemoved}
-            rateField={<CreateOvertimeRateField dayKey={dayKey(day)} value={customRate} onChange={setCustomRate} />}
-            otMultiplierOverride={customRate}
-            onSave={() => {
-              if (phase.kind === 'pickCustomManager') {
-                validateCustomAndSave(phase.locationType, phase.locationId, phase.customLocationName)
-              } else {
-                validateCustomAndSave(
-                  jobKind(phase.project, phase.project.collection) === 'smallWorks' ? 'small_work' : 'project',
-                  phase.project.id
-                )
+      {phase.kind === 'pickPerson' && (
+        <PickPerson
+          dayLine={dayLine}
+          candidates={candidates}
+          phase={listPhase}
+          multiSelect={multiSelect}
+          selectedIds={selectedIds}
+          onToggleMulti={() => {
+            setMultiSelect((value) => !value)
+            setSelectedIds(new Set())
+          }}
+          onToggleId={(id) => {
+            setSelectedIds((prev) => {
+              const next = new Set(prev)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              return next
+            })
+          }}
+          onSelectAll={(ids) => setSelectedIds(new Set(ids))}
+          onPick={(person) => beginBooking([person])}
+          onContinue={() => {
+            if (selectedBlocks.length > 0) return
+            beginBooking(candidates.filter((c) => selectedIds.has(c.id)))
+          }}
+          blocked={
+            <MultiPersonBookingBlocks
+              blocks={selectedBlocks}
+              daysText={blockDaysText}
+              onRemove={(personKey) =>
+                setSelectedIds((prev) => {
+                  const next = new Set(prev)
+                  next.delete(personKey)
+                  return next
+                })
               }
-            }}
-          />
-        )}
-      </div>
+            />
+          }
+          continueBlocked={selectedBlocks.length > 0}
+        />
+      )}
+
+      {phase.kind !== 'pickPerson' && fallbackPerson ? (
+        <PersonSummary people={activeParty} dayLine={dayLine} />
+      ) : null}
+
+      {(phase.kind === 'pickDestination' ||
+        phase.kind === 'pickOtherLocation' ||
+        phase.kind === 'pickProject') && (
+        <BookToSelector
+          otherEnabled={otherEnabled}
+          selected={
+            phase.kind === 'pickOtherLocation'
+              ? 'other'
+              : phase.kind === 'pickProject'
+                ? phase.smallWorks
+                  ? 'smallWorks'
+                  : 'projects'
+                : undefined
+          }
+          onOther={() => {
+            if (!otherEnabled) return
+            setPhase({ kind: 'pickOtherLocation' })
+          }}
+          onProjects={() => {
+            setProjectSearch('')
+            setPhase({ kind: 'pickProject', smallWorks: false })
+          }}
+          onSmallWorks={() => {
+            setProjectSearch('')
+            setPhase({ kind: 'pickProject', smallWorks: true })
+          }}
+        />
+      )}
+
+      {phase.kind === 'pickOtherLocation' && (
+        <LocationList
+          picks={otherPicks}
+          onPick={(pick) =>
+            toSlotManager({
+              locationType: pick.locationType,
+              customLocationName: pick.customLocationName,
+              returnRoute: 'other',
+            })
+          }
+        />
+      )}
+
+      {phase.kind === 'pickProject' && (
+        <ProjectList
+          smallWorks={phase.smallWorks}
+          search={projectSearch}
+          onSearch={setProjectSearch}
+          list={phase.smallWorks ? liveSmallWorks : liveProjects}
+          onPick={(project) => onSelectProject(project, phase.smallWorks)}
+        />
+      )}
+
+      {phase.kind === 'pickSlotManager' && (
+        <SlotPicker
+          label={slotLocationLabel(phase, allWorks)}
+          dayLine={dayLine}
+          day={day}
+          policy={payroll}
+          disabled={saving}
+          onSlot={(slot) =>
+            void savePartyBookings({
+              slot,
+              locationType: phase.locationType,
+              locationId: phase.locationId,
+              customLocationName: phase.customLocationName,
+            })
+          }
+          onCustom={() =>
+            setPhase({
+              kind: 'pickCustomManager',
+              locationType: phase.locationType,
+              locationId: phase.locationId,
+              customLocationName: phase.customLocationName,
+              returnRoute: phase.returnRoute,
+            })
+          }
+        />
+      )}
+
+      {phase.kind === 'pickSlotOperative' && (
+        <SlotPicker
+          label={`${phase.project.jobNumber} ${phase.project.siteName}`}
+          dayLine={dayLine}
+          day={day}
+          policy={payroll}
+          disabled={saving}
+          onSlot={(slot) =>
+            void savePartyBookings({
+              slot,
+              locationType: jobKind(phase.project, phase.project.collection) === 'smallWorks' ? 'small_work' : 'project',
+              locationId: phase.project.id,
+            })
+          }
+          onCustom={() => setPhase({ kind: 'pickCustomOperative', project: phase.project })}
+        />
+      )}
+
+      {(phase.kind === 'pickCustomManager' || phase.kind === 'pickCustomOperative') && (
+        <CustomHoursForm
+          start={customStart}
+          end={customEnd}
+          breakRemoved={breakRemoved}
+          policy={payroll}
+          date={day}
+          saving={saving}
+          onStart={setCustomStart}
+          onEnd={setCustomEnd}
+          onBreak={setBreakRemoved}
+          rateField={<CreateOvertimeRateField dayKey={dayKey(day)} value={customRate} onChange={setCustomRate} />}
+          otMultiplierOverride={customRate}
+          onSave={() => {
+            if (phase.kind === 'pickCustomManager') {
+              validateCustomAndSave(phase.locationType, phase.locationId, phase.customLocationName)
+            } else {
+              validateCustomAndSave(
+                jobKind(phase.project, phase.project.collection) === 'smallWorks' ? 'small_work' : 'project',
+                phase.project.id
+              )
+            }
+          }}
+        />
+      )}
 
       {conflictGate.dialog}
-    </div>
+    </PageShell>
   )
 }
 
@@ -963,7 +990,12 @@ function slotLocationLabel(
   return project ? `${project.jobNumber} ${project.siteName}` : 'Site'
 }
 
-function PersonSummary({ people, dayLine }: { people: BookLabourCandidate[]; dayLine: string }) {
+/*
+ * Everything below is presentational (UI pack, owner request 2 Dec 2026): each part renders what it is given and calls
+ * the handler it is given. Exported only so `bookLabourView.test.tsx` can render them.
+ */
+
+export function PersonSummary({ people, dayLine }: { people: BookLabourCandidate[]; dayLine: string }) {
   const first = people[0]
   let title = 'No one selected'
   let subtitle = dayLine
@@ -979,50 +1011,58 @@ function PersonSummary({ people, dayLine }: { people: BookLabourCandidate[]; day
       .join(', ')} +${people.length - 2} · ${dayLine}`
   }
   return (
-    <div className="flex items-center gap-3 card p-3">
-      <Avatar name={first?.displayName || 'P'} operative={first?.user.permissions.operativeMode} />
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-medium">{title}</p>
-        <p className="text-[11px] text-(--ink3)">{subtitle}</p>
+    <section className="pu-card">
+      <div className="pu-item">
+        <Avatar name={first?.displayName || 'P'} operative={first?.user.permissions.operativeMode} />
+        <span className="grow">
+          <b className="bl-ellipsis">{title}</b>
+          <small className="pu-sub">{subtitle}</small>
+        </span>
       </div>
-    </div>
+    </section>
   )
 }
 
 function Avatar({ name, operative }: { name: string; operative?: boolean }) {
   return (
-    <span
-      className={`grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full text-[12px] font-medium text-white ${
-        operative
-          ? 'bg-linear-to-br/srgb from-[#185FA5] to-[#378ADD]'
-          : 'bg-linear-to-br/srgb from-[#534AB7] to-[#7F77DD]'
-      }`}
-    >
+    <IconTile tone={operative ? 'blue' : 'purple'} round>
       {initialsFrom(name)}
-    </span>
+    </IconTile>
   )
 }
 
 function RoleChips({ person }: { person: BookLabourCandidate }) {
   return (
-    <div className="mt-0.5 flex flex-wrap gap-1">
+    <span className="bl-chips">
       {person.user.permissions.operativeMode ? (
-        <Chip label="Operative" className="bg-(--blue-t) text-(--blue)" />
+        <Chip tone="blue">Operative</Chip>
       ) : (
         person.roleChips
           .filter((chip) => chip !== 'Operative')
-          .map((chip) => <Chip key={chip} label={chip} className="bg-[#EEEDFE] text-[#3C3489]" />)
+          .map((chip) => (
+            <Chip key={chip} tone="purple">
+              {chip}
+            </Chip>
+          ))
       )}
-      {person.tradeDisplay ? <Chip label={person.tradeDisplay} className="bg-[#FBEAF0] text-[#993556]" /> : null}
-    </div>
+      {person.tradeDisplay ? <Chip tone="outline">{person.tradeDisplay}</Chip> : null}
+    </span>
   )
 }
 
-function Chip({ label, className }: { label: string; className: string }) {
-  return <span className={`rounded-full px-1.5 py-px text-[9px] font-medium ${className}`}>{label}</span>
+function StateCard({ title, children, busy }: { title?: ReactNode; children?: ReactNode; busy?: boolean }) {
+  return (
+    <section className="pu-card" aria-busy={busy || undefined} role={busy ? 'status' : undefined}>
+      <EmptyState
+        tile={busy ? <span className="bl-spinner" aria-hidden="true" /> : undefined}
+        title={title}
+        description={children}
+      />
+    </section>
+  )
 }
 
-function PickPerson({
+export function PickPerson({
   dayLine,
   candidates,
   phase,
@@ -1030,6 +1070,7 @@ function PickPerson({
   selectedIds,
   onToggleMulti,
   onToggleId,
+  onSelectAll,
   onPick,
   onContinue,
   blocked,
@@ -1044,115 +1085,123 @@ function PickPerson({
   selectedIds: Set<string>
   onToggleMulti: () => void
   onToggleId: (id: string) => void
+  /** Ticks every listed person (multi-select only); an empty list clears the ticks. */
+  onSelectAll?: (ids: string[]) => void
   onPick: (person: BookLabourCandidate) => void
   onContinue: () => void
 }) {
   if (phase === 'error') {
     return (
-      <div className="card py-16 text-center">
-        <p className="text-[17px] font-semibold">Unbooked labour did not load</p>
-        <p className="mt-2 text-[13px] text-(--ink3)">
-          Check your connection and open Book labour again.
-        </p>
-      </div>
+      <StateCard title="Unbooked labour did not load">
+        Check your connection and open Book labour again.
+      </StateCard>
     )
   }
   if (phase === 'noAccess') {
     return (
-      <div className="card py-16 text-center">
-        <p className="text-[17px] font-semibold">You can&apos;t see unbooked labour for the whole company</p>
-        <p className="mt-2 text-[13px] text-(--ink3)">
-          Unbooked labour is listed for people who can see every booking. Ask an admin to book this day.
-        </p>
-      </div>
+      <StateCard title={<>You can&apos;t see unbooked labour for the whole company</>}>
+        Unbooked labour is listed for people who can see every booking. Ask an admin to book this day.
+      </StateCard>
     )
   }
   if (phase === 'loading') {
-    return (
-      <div className="card py-16 text-center">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-(--blue) border-t-transparent" />
-        <p className="mt-3 text-[13px] text-(--ink3)">Loading unbooked labour…</p>
-      </div>
-    )
+    return <StateCard busy title="Loading unbooked labour…" />
   }
   if (candidates.length === 0) {
     return (
-      <div className="card py-16 text-center">
-        <p className="text-[17px] font-semibold">Everyone is booked</p>
-        <p className="mt-2 text-[13px] text-(--ink3)">
-          No unbooked team members for this day.
-        </p>
-      </div>
+      <StateCard title="Everyone is booked">No unbooked team members for this day.</StateCard>
     )
   }
+  const allSelected = candidates.every((person) => selectedIds.has(person.id))
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2 rounded-[14px] bg-[#FCEBEB] px-3 py-2.5">
-        <p className="flex-1 text-[12px] font-medium text-[#A32D2D]">
-          {dayLine} · {candidates.length} unbooked
-        </p>
-        <button
-          type="button"
-          onClick={onToggleMulti}
-          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-            multiSelect ? 'bg-(--blue) text-white' : 'bg-white/70 text-[#A32D2D]'
-          }`}
-        >
-          {multiSelect ? 'Multi-select on' : 'Multi-select'}
-        </button>
-      </div>
-      <p className="px-1 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">
-        {multiSelect ? 'Select people' : 'Select a person'}
-      </p>
-      <div className="divide-y divide-(--line) overflow-hidden card">
-        {candidates.map((person) => (
-          <button
-            key={person.id}
-            type="button"
-            onClick={() => (multiSelect ? onToggleId(person.id) : onPick(person))}
-            aria-pressed={multiSelect ? selectedIds.has(person.id) : undefined}
-            className="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-(--bg)"
-          >
-            {multiSelect ? (
-              <span
-                className={`grid h-5 w-5 place-items-center rounded-full border ${
-                  selectedIds.has(person.id) ? 'border-(--blue) bg-(--blue) text-white' : 'border-(--ink3)'
-                }`}
+    <div className="bl-pick">
+      <Card
+        title={multiSelect ? 'Select people' : 'Select a person'}
+        subtitle={`${dayLine} · ${candidates.length} unbooked`}
+        actions={
+          <span className="bl-actions">
+            {multiSelect && onSelectAll ? (
+              <PuButton
+                size="sm"
+                onClick={() => onSelectAll(allSelected ? [] : candidates.map((person) => person.id))}
               >
-                {selectedIds.has(person.id) ? '✓' : ''}
-              </span>
+                {allSelected ? 'Clear' : 'Select all'}
+              </PuButton>
             ) : null}
-            <Avatar name={person.displayName} operative={person.user.permissions.operativeMode} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px] font-medium">{person.displayName}</p>
-              <RoleChips person={person} />
-              {person.leaveCover ? (
-                <p className="mt-0.5 text-[11px] text-[#854F0B]">
-                  {person.leaveCover.leaveLabel} annual leave · book the {person.leaveCover.workingLabel}
-                  {person.leaveCover.hours ? ` ${person.leaveCover.hours.start}–${person.leaveCover.hours.end}` : ''}
-                </p>
-              ) : null}
-            </div>
-            {!multiSelect ? <span className="text-(--ink3)">›</span> : null}
-          </button>
-        ))}
-      </div>
+            <PuButton
+              size="sm"
+              variant={multiSelect ? 'primary' : undefined}
+              aria-pressed={multiSelect}
+              onClick={onToggleMulti}
+            >
+              {multiSelect ? 'Multi-select on' : 'Multi-select'}
+            </PuButton>
+          </span>
+        }
+      >
+        <div className="pu-list">
+          {candidates.map((person) => {
+            const selected = selectedIds.has(person.id)
+            return (
+              <button
+                key={person.id}
+                type="button"
+                onClick={() => (multiSelect ? onToggleId(person.id) : onPick(person))}
+                aria-pressed={multiSelect ? selected : undefined}
+                className={`pu-item bl-person${multiSelect && selected ? ' on' : ''}`}
+              >
+                {multiSelect ? (
+                  <span className={`bl-check${selected ? ' on' : ''}`} aria-hidden="true">
+                    {selected ? '✓' : ''}
+                  </span>
+                ) : null}
+                <Avatar name={person.displayName} operative={person.user.permissions.operativeMode} />
+                <span className="grow">
+                  <b className="bl-ellipsis">{person.displayName}</b>
+                  <RoleChips person={person} />
+                  {person.leaveCover ? (
+                    <small className="bl-cover">
+                      {person.leaveCover.leaveLabel} annual leave · book the {person.leaveCover.workingLabel}
+                      {person.leaveCover.hours ? ` ${person.leaveCover.hours.start}–${person.leaveCover.hours.end}` : ''}
+                    </small>
+                  ) : null}
+                </span>
+                {person.leaveCover ? (
+                  <Chip tone="amber">Half day</Chip>
+                ) : (
+                  <Chip tone="red">Unbooked</Chip>
+                )}
+                {!multiSelect ? (
+                  <span className="bl-chev" aria-hidden="true">
+                    ›
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      </Card>
       {multiSelect ? blocked : null}
       {multiSelect ? (
-        <button
-          type="button"
-          disabled={selectedIds.size === 0 || continueBlocked}
-          onClick={onContinue}
-          className="btn primary block disabled:bg-(--ink3)"
-        >
-          {selectedIds.size === 0 ? 'Continue' : `Continue · ${selectedIds.size}`}
-        </button>
+        <div className="bl-sticky">
+          <span className="bl-sticky-count">
+            {selectedIds.size === 0 ? 'No one selected' : `${selectedIds.size} selected`}
+          </span>
+          <button
+            type="button"
+            disabled={selectedIds.size === 0 || continueBlocked}
+            onClick={onContinue}
+            className="pu-btn primary bl-continue"
+          >
+            {selectedIds.size === 0 ? 'Continue' : `Continue · ${selectedIds.size}`}
+          </button>
+        </div>
       ) : null}
     </div>
   )
 }
 
-function BookToSelector({
+export function BookToSelector({
   otherEnabled,
   selected,
   onOther,
@@ -1165,73 +1214,32 @@ function BookToSelector({
   onProjects: () => void
   onSmallWorks: () => void
 }) {
+  const cells: { id: BookToTab; label: string; enabled: boolean; onClick: () => void }[] = [
+    { id: 'other', label: 'Other', enabled: otherEnabled, onClick: onOther },
+    { id: 'projects', label: 'Projects', enabled: true, onClick: onProjects },
+    { id: 'smallWorks', label: 'Small works', enabled: true, onClick: onSmallWorks },
+  ]
   return (
-    <div>
-      <p className="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">Book to</p>
-      <div className="grid grid-cols-3 gap-2">
-        <BookToCell
-          label="Other"
-          selected={selected === 'other'}
-          enabled={otherEnabled}
-          accent="var(--blue)"
-          fill="#E6F1FB"
-          onClick={onOther}
-        />
-        <BookToCell
-          label="Projects"
-          selected={selected === 'projects'}
-          enabled
-          accent="#0F6E56"
-          fill="#E1F5EE"
-          onClick={onProjects}
-        />
-        <BookToCell
-          label="Small works"
-          selected={selected === 'smallWorks'}
-          enabled
-          accent="#854F0B"
-          fill="#FAECE7"
-          onClick={onSmallWorks}
-        />
+    <Card title="Book to">
+      <div className="bl-dest" role="group" aria-label="Book to">
+        {cells.map((cell) => (
+          <button
+            key={cell.id}
+            type="button"
+            disabled={!cell.enabled}
+            onClick={cell.onClick}
+            aria-pressed={selected === cell.id}
+            className={`bl-dest-btn bl-dest-${cell.id}${selected === cell.id ? ' on' : ''}`}
+          >
+            {cell.label}
+          </button>
+        ))}
       </div>
-    </div>
+    </Card>
   )
 }
 
-function BookToCell({
-  label,
-  selected,
-  enabled,
-  accent,
-  fill,
-  onClick,
-}: {
-  label: string
-  selected: boolean
-  enabled: boolean
-  accent: string
-  fill: string
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={!enabled}
-      onClick={onClick}
-      className="rounded-xl border py-2.5 text-[11px] font-medium disabled:opacity-45"
-      style={{
-        borderColor: selected ? accent : '#E5E7EB',
-        background: selected ? fill : '#fff',
-        color: selected ? accent : enabled ? '#111827' : '#9CA3AF',
-        borderWidth: selected ? 1.5 : 0.5,
-      }}
-    >
-      {label}
-    </button>
-  )
-}
-
-function LocationList({
+export function LocationList({
   picks,
   onPick,
 }: {
@@ -1239,36 +1247,38 @@ function LocationList({
   onPick: (pick: ScheduleLocationPick) => void
 }) {
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <p className="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">Select location</p>
+    <Card title="Select location">
       {picks.length === 0 ? (
-        <p className="muted small">No saved Other locations. Add a custom one for this booking.</p>
+        <CardBody>
+          <p className="pu-muted bl-small">No saved Other locations. Add a custom one for this booking.</p>
+        </CardBody>
       ) : (
-        <div className="divide-y divide-(--line) overflow-hidden card">
+        <div className="pu-list">
           {picks.map((pick) => (
-            <button
-              key={pick.id}
-              type="button"
-              onClick={() => onPick(pick)}
-              className="flex w-full items-center justify-between px-3.5 py-3 text-left text-[13px] font-medium hover:bg-(--bg)"
-            >
-              {pick.title}
-              <span className="text-(--ink3)">›</span>
+            <button key={pick.id} type="button" onClick={() => onPick(pick)} className="pu-item">
+              <span className="grow">
+                <b>{pick.title}</b>
+              </span>
+              <span className="bl-chev" aria-hidden="true">
+                ›
+              </span>
             </button>
           ))}
         </div>
       )}
-      <CustomOtherLocationField
-        onUse={(name) => {
-          const pick = oneOffCustomLocationPick(name)
-          if (pick) onPick(pick)
-        }}
-      />
-    </div>
+      <div className="bl-custom-loc">
+        <CustomOtherLocationField
+          onUse={(name) => {
+            const pick = oneOffCustomLocationPick(name)
+            if (pick) onPick(pick)
+          }}
+        />
+      </div>
+    </Card>
   )
 }
 
-function ProjectList({
+export function ProjectList({
   smallWorks,
   search,
   onSearch,
@@ -1292,51 +1302,52 @@ function ProjectList({
     : list
   if (list.length === 0) {
     return (
-      <div className="card py-16 text-center">
-        <p className="text-[17px] font-semibold">No live {smallWorks ? 'small works' : 'projects'}</p>
-        <p className="mt-2 text-[13px] text-(--ink3)">Create or activate work to book here.</p>
-      </div>
+      <StateCard title={`No live ${smallWorks ? 'small works' : 'projects'}`}>Create or activate work to book here.</StateCard>
     )
   }
   return (
-    <div className="space-y-3">
-      <input
-        value={search}
-        onChange={(e) => onSearch(e.target.value)}
-        placeholder={smallWorks ? 'Search small works…' : 'Search projects…'}
-        className="w-full rounded-xl border border-(--line2) bg-(--card) px-3 py-2 text-[14px] outline-hidden"
-      />
-      <p className="px-1 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">
-        {smallWorks ? 'Active small works' : 'Active projects'} · {filtered.length}
-      </p>
-      <div className="divide-y divide-(--line) overflow-hidden card">
+    <Card title={smallWorks ? 'Active small works' : 'Active projects'} count={filtered.length}>
+      <div className="pu-toolbar">
+        <label className="pu-field">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+          </svg>
+          <input
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder={smallWorks ? 'Search small works…' : 'Search projects…'}
+            aria-label={smallWorks ? 'Search small works' : 'Search projects'}
+          />
+        </label>
+      </div>
+      <div className="pu-list">
         {filtered.length === 0 ? (
-          <p className="py-8 text-center text-[13px] text-(--ink3)">No matches</p>
+          <EmptyState title="No matches" />
         ) : (
           filtered.map((project) => (
-            <button
-              key={project.id}
-              type="button"
-              onClick={() => onPick(project)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-(--bg)"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-medium">
-                  <span className={smallWorks ? 'text-[#854F0B]' : 'text-(--blue)'}>{project.jobNumber}</span>{' '}
-                  {project.siteName}
-                </p>
-                <p className="truncate text-[10px] text-(--ink3)">{projectLocality(project)}</p>
-              </div>
-              <span className="text-(--ink3)">›</span>
+            <button key={project.id} type="button" onClick={() => onPick(project)} className="pu-item">
+              <IconTile tone={smallWorks ? 'amber' : 'green'} size="sm">
+                {smallWorks ? 'SW' : 'P'}
+              </IconTile>
+              <span className="grow">
+                <b className="bl-ellipsis">
+                  <span className={smallWorks ? 'bl-job-sw' : 'bl-job-p'}>{project.jobNumber}</span> {project.siteName}
+                </b>
+                <small className="pu-sub bl-ellipsis">{projectLocality(project)}</small>
+              </span>
+              <span className="bl-chev" aria-hidden="true">
+                ›
+              </span>
             </button>
           ))
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 
-function SlotPicker({
+export function SlotPicker({
   label,
   dayLine,
   day,
@@ -1354,51 +1365,46 @@ function SlotPicker({
   onCustom: () => void
 }) {
   return (
-    <div className="space-y-3">
-      <p className="text-[15px] font-semibold">{label}</p>
-      <p className="text-[11px] text-(--ink3)">{dayLine}</p>
-      <p className="px-1 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">Select slot</p>
-      <div className="grid grid-cols-3 gap-2.5">
-        {(
-          [
-            ['FULL_DAY', 'FULL DAY'],
-            ['AM', 'AM'],
-            ['PM', 'PM'],
-          ] as const
-        )
-          // Rulebook 1.13.0 (Q2, `allowedTimeSlotsOnDay`): Saturday and Sunday are Custom hours only.
-          .filter(([slot]) => slotOfferedOnDate(slot, day, policy))
-          .map(([slot, title]) => (
-          <button
-            key={slot}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSlot(slot)}
-            className="rounded-xl border border-(--blue)/35 bg-(--blue-t) py-3 text-[13px] font-medium text-(--blue) disabled:opacity-50"
-          >
-            {title}
-          </button>
+    <Card title={label} subtitle={dayLine}>
+      <CardBody>
+        <span className="pu-label">Select slot</span>
+        <div className="bl-slots">
+          {(
+            [
+              ['FULL_DAY', 'FULL DAY'],
+              ['AM', 'AM'],
+              ['PM', 'PM'],
+            ] as const
+          )
+            // Rulebook 1.13.0 (Q2, `allowedTimeSlotsOnDay`): Saturday and Sunday are Custom hours only.
+            .filter(([slot]) => slotOfferedOnDate(slot, day, policy))
+            .map(([slot, title]) => (
+              <button
+                key={slot}
+                type="button"
+                disabled={disabled}
+                onClick={() => onSlot(slot)}
+                className="bl-slot"
+              >
+                {title}
+              </button>
+            ))}
+        </div>
+        {/* Rulebook 1.17.0 (`weekendBookingNotes`). */}
+        {weekendNotesForDates([day], policy).map((note) => (
+          <p key={note} className="pu-muted bl-small">
+            {note}
+          </p>
         ))}
-      </div>
-      {/* Rulebook 1.17.0 (`weekendBookingNotes`). */}
-      {weekendNotesForDates([day], policy).map((note) => (
-        <p key={note} className="px-1 text-[11px] text-(--ink3)">
-          {note}
-        </p>
-      ))}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={onCustom}
-        className="w-full rounded-xl border border-(--blue)/35 bg-(--blue-t) py-3 text-[13px] font-medium text-(--blue) disabled:opacity-50"
-      >
-        Custom
-      </button>
-    </div>
+        <button type="button" disabled={disabled} onClick={onCustom} className="bl-slot bl-slot-wide">
+          Custom
+        </button>
+      </CardBody>
+    </Card>
   )
 }
 
-function CustomHoursForm({
+export function CustomHoursForm({
   start,
   end,
   breakRemoved,
@@ -1428,27 +1434,26 @@ function CustomHoursForm({
   otMultiplierOverride?: number | null
 }) {
   return (
-    <div className="space-y-4 card p-4">
-      <HoursTimelinePicker
-        start={start}
-        end={end}
-        breakRemoved={breakRemoved}
-        policy={policy}
-        date={date}
-        otMultiplierOverride={otMultiplierOverride}
-        onStart={onStart}
-        onEnd={onEnd}
-        onBreak={onBreak}
-      />
-      {rateField}
-      <button
-        type="button"
-        disabled={saving}
-        onClick={onSave}
-        className="w-full rounded-[14px] bg-(--blue) py-3 text-[15px] font-semibold text-white disabled:opacity-50"
-      >
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-    </div>
+    <Card>
+      <CardBody>
+        <HoursTimelinePicker
+          start={start}
+          end={end}
+          breakRemoved={breakRemoved}
+          policy={policy}
+          date={date}
+          otMultiplierOverride={otMultiplierOverride}
+          onStart={onStart}
+          onEnd={onEnd}
+          onBreak={onBreak}
+        />
+        {rateField}
+      </CardBody>
+      <div className="bl-sticky bl-sticky-in-card">
+        <button type="button" disabled={saving} onClick={onSave} className="pu-btn primary block">
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </Card>
   )
 }
