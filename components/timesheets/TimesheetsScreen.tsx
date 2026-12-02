@@ -58,7 +58,7 @@ import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride
 import { exportedTimesheetRosterGroups, subjectForUser, timesheetRosterGroups, userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, payRunListStartDayKey, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
-import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
+import { periodBookingChanges, signedTimesheetSheetFromDraft, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import {
   invoiceLinesForTimesheet,
   invoiceLinesTotal,
@@ -563,7 +563,7 @@ export function TimesheetsScreen({
       { payLoaded: payInputsRef.current.ready && !payUnknownFor(member) }
     )
     if (!signedTimesheetActions(change).mayExport) {
-      changeSkippedRef.current.push({ name: displayName(member), reason: exportSkipReason(change) })
+      changeSkippedRef.current.push({ name: displayName(member), reason: exportSkipReason(change, signedTimesheetSheetFromDraft(full)) })
       return null
     }
     const built = applyWeeklyReportOverride({

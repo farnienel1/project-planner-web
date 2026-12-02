@@ -8,8 +8,8 @@
  * On each organisation write the rulebook finds the first day whose working hours changed
  * (`payrollTimePolicyChangedFrom`; most organisation writes change none and stop there, with no reads). Then it reads,
  * bounded: the organisation's timesheets whose stored `weekEnd` (a Timestamp or text) or `weekEndKey` is on or after
- * that day (at most `SHEET_LIMIT`; a log line when there are more), only the signed, not-exported ones with a 1.97.0+ record go on; the roster and
- * `operatives` rows; per pay run the labour and manager site bookings (at most `BOOKING_LIMIT` each — a run over the
+ * that day (at most `SHEET_LIMIT` per stored shape, every merged row decided; a log line when one shape has more),
+ * only the signed, not-exported ones with a 1.97.0+ record go on; the roster and `operatives` rows; per pay run the labour and manager site bookings (at most `BOOKING_LIMIT` each — a run over the
  * limit is skipped with a log line, never decided on part of its bookings); per person their rate history. For each
  * sheet the rulebook decides (`timesheetWorkingHoursChangeNotice`, every booking priced under the old and the new
  * working hours) and, when pay changed, the sheet gets the server's marker (`markSheetPayChange`, a transaction) and the
@@ -51,8 +51,9 @@ function candidate(canonical, sheet) {
  *   usersOfOrganization(orgId) → [{ id, data }]
  *   platformConfig?() → data | null; payProfile?(orgId, ids) → { id, data } | null  (pay as the apps read it)
  *   operatives?(orgId) → [{ id, data }]
- *   sheetsEndingFrom(orgId, fromMs, limit) → [{ id, data }]  (settings whose weekEnd — a Timestamp or text — or
- *                                                              weekEndKey is on or after fromMs; at most `limit` per shape)
+ *   sheetsEndingFrom(orgId, fromMs, limit) → { rows: [{ id, data }], limitReached }
+ *     (settings whose weekEnd — a Timestamp or text — or weekEndKey is on or after fromMs; at most `limit` rows per
+ *     stored shape, merged by id, so at most 3 × `limit`; `limitReached` when one shape had more than `limit`)
  *   bookingsBetween(orgId, startMs, endExclusiveMs, limit) → { rows: [{ collection, id, data }], complete }
  *   historyForUserIds(orgId, userIds) → [{ id, data }]         (operativeDayRateHistory where userId in userIds, ≤10)
  *   markPayChange(orgId, sheetId, build) → 'marked' | 'skipped' | 'missing'
@@ -66,10 +67,12 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
     const fromDay = canonical.payrollTimePolicyChangedFrom(before, after, timeZone)
     if (!fromDay) return { written: 0, reason: 'no working-hours change' }
     const fromMs = Date.parse(`${fromDay}T00:00:00Z`) - WEEK_END_SLACK_MS
-    const rows = await store.sheetsEndingFrom(orgId, fromMs, SHEET_LIMIT + 1)
-    if (rows.length > SHEET_LIMIT) warn('timesheet working hours notice: sheet limit reached', { orgId, fromDay, limit: SHEET_LIMIT })
+    // Each stored shape is read with its own bound (`SHEET_LIMIT` rows); the warning fires only when one of them had more.
+    // Every row of the merged results is decided (at most `SHEET_LIMIT` per shape).
+    const read = await store.sheetsEndingFrom(orgId, fromMs, SHEET_LIMIT)
+    const rows = Array.isArray(read) ? read : read.rows
+    if (!Array.isArray(read) && read.limitReached) warn('timesheet working hours notice: sheet limit reached', { orgId, fromDay, limit: SHEET_LIMIT })
     const sheets = rows
-      .slice(0, SHEET_LIMIT)
       .filter((row) => row.id.startsWith('timesheet_'))
       .map((row) => ({ id: row.id, raw: row.data || {}, sheet: plainSheet(row.data || {}) }))
       .filter((row) => candidate(canonical, row.sheet))
@@ -189,14 +192,19 @@ function createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore) {
       // instant on that day both match ("2026-11-28" <= "2026-11-28T…"). Firestore range filters only return values
       // of the bound's type, so the queries never overlap by type; documents are merged by id.
       const fromDayKey = new Date(fromMs).toISOString().slice(0, 10)
+      // One row more than `limit` per query tells whether that shape has more than `limit`; the extra row is not kept.
       const snaps = await Promise.all([
-        settings.where('weekEnd', '>=', Timestamp.fromMillis(fromMs)).orderBy('weekEnd').limit(limit).get(),
-        settings.where('weekEnd', '>=', fromDayKey).orderBy('weekEnd').limit(limit).get(),
-        settings.where('weekEndKey', '>=', fromDayKey).orderBy('weekEndKey').limit(limit).get(),
+        settings.where('weekEnd', '>=', Timestamp.fromMillis(fromMs)).orderBy('weekEnd').limit(limit + 1).get(),
+        settings.where('weekEnd', '>=', fromDayKey).orderBy('weekEnd').limit(limit + 1).get(),
+        settings.where('weekEndKey', '>=', fromDayKey).orderBy('weekEndKey').limit(limit + 1).get(),
       ])
       const byId = new Map()
-      for (const snap of snaps) for (const doc of snap.docs) if (!byId.has(doc.id)) byId.set(doc.id, { id: doc.id, data: doc.data() })
-      return [...byId.values()]
+      let limitReached = false
+      for (const snap of snaps) {
+        if (snap.docs.length > limit) limitReached = true
+        for (const doc of snap.docs.slice(0, limit)) if (!byId.has(doc.id)) byId.set(doc.id, { id: doc.id, data: doc.data() })
+      }
+      return { rows: [...byId.values()], limitReached }
     },
     bookingsBetween: async (orgId, startMs, endExclusiveMs, limit) => {
       const rows = []

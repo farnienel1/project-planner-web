@@ -139,7 +139,75 @@ test('the admin store finds sheets by a Timestamp weekEnd, a text weekEnd and we
     },
   }
   const store = createAdminTimesheetWorkingHoursStore(db, FakeTimestamp, {})
-  const rows = await store.sheetsEndingFrom(ORG, Date.parse('2026-11-28T00:00:00Z'), 50)
+  const { rows, limitReached } = await store.sheetsEndingFrom(ORG, Date.parse('2026-11-28T00:00:00Z'), 50)
   assert.deepEqual(rows.map((row) => row.id).sort(), ['timesheet_a_1', 'timesheet_b_1', 'timesheet_c_1', 'timesheet_d_1'])
-  assert.deepEqual(queries, [50, 50, 50])
+  assert.equal(limitReached, false)
+  // One row over the bound per query, never kept: a shape with more than `limit` reports it.
+  assert.deepEqual(queries, [51, 51, 51])
+  const over = await store.sheetsEndingFrom(ORG, Date.parse('2026-11-28T00:00:00Z'), 1)
+  assert.equal(over.limitReached, true)
+  assert.ok(over.rows.length <= 3)
+})
+
+test('review of #491: 300 Timestamp-shaped and 200 text-shaped sheets are all decided, with no limit warning', async () => {
+  class FakeTimestamp {
+    constructor(ms) { this.ms = ms }
+    static fromMillis(ms) { return new FakeTimestamp(ms) }
+  }
+  const users = {}
+  const docs = {}
+  const bookingRows = []
+  for (let i = 0; i < 500; i += 1) {
+    const uid = `p${i}`
+    users[uid] = { organizationId: ORG, firstName: `P${i}`, employmentType: 'self_employed', isActive: true, assignedManagerUserIds: [LM] }
+    const bookingFp = canonical.overtimeBookingFingerprint({ id: `B${i}`, personId: '', dayKey: '2026-11-19', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', isBreakRemoved: false, otMultiplierOverride: null, status: 'Confirmed' })
+    docs[`timesheet_${uid}_1763251200`] = {
+      userId: uid, weekStartKey: '2026-11-16',
+      ...(i < 300 ? { weekEnd: new FakeTimestamp(Date.parse('2026-11-30T00:00:00Z')), weekEndKey: '2026-11-30' } : { weekEnd: '2026-11-30' }),
+      operativeSignedAt: new Date(signedAt), operativeSignedBookingsSignedAt: new Date(signedAt),
+      operativeSignedBookings: [{ bookingId: `B${i}`, collection: 'bookings', fingerprint: bookingFp, personId: uid, place: 'job|j1', amountPence: 25000 }],
+    }
+    bookingRows.push({ collection: 'bookings', id: `B${i}`, data: { operativeId: uid, projectId: 'j1', date: new Date('2026-11-19T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', status: 'Confirmed' } })
+  }
+  users[LM] = { organizationId: ORG, firstName: 'Pat', manager: true, isActive: true, passwordSet: true }
+  const compare = (value, bound) => (bound instanceof FakeTimestamp ? value instanceof FakeTimestamp && value.ms >= bound.ms : typeof value === 'string' && value >= bound)
+  const db = {
+    collection: () => {
+      const query = (filters, max) => ({
+        where: (field, op, bound) => query([...filters, [field, bound]], max),
+        orderBy: () => query(filters, max),
+        limit: (n) => query(filters, n),
+        get: async () => {
+          const hits = Object.entries(docs).filter(([, data]) => filters.every(([field, bound]) => compare(data[field], bound)))
+          return { docs: hits.slice(0, max).map(([id, data]) => ({ id, data: () => data })) }
+        },
+      })
+      return query([], Infinity)
+    },
+  }
+  const marked = new Set()
+  const created = new Map()
+  const warnings = []
+  const store = {
+    ...createAdminTimesheetWorkingHoursStore(db, FakeTimestamp, {}),
+    usersOfOrganization: async () => Object.entries(users).map(([id, data]) => ({ id, data })),
+    operatives: async () => [],
+    bookingsBetween: async () => ({ complete: true, rows: bookingRows }),
+    historyForUserIds: async (_org, ids) => [{ id: `h-${ids[0]}`, data: { userId: ids[0], dayRate: 250, payBasis: 'day', effectiveAt: new Date('2026-11-01T00:00:00Z') } }],
+    platformConfig: async () => null,
+    payProfile: async () => null,
+    markPayChange: async (_org, id, build) => {
+      if (!build(docs[id])) return 'skipped'
+      marked.add(id)
+      return 'marked'
+    },
+    createNotification: async (_org, id, fields) => {
+      if (created.has(id)) return 'exists'
+      created.set(id, fields)
+      return 'created'
+    },
+  }
+  await createTimesheetWorkingHoursChangeNotice({ store, canonical, logger: { info() {}, warn: (...args) => warnings.push(args) } }).handle({ orgId: ORG, before, after: after('2026-11-19') })
+  assert.deepEqual(warnings, [])
+  assert.equal(marked.size, 500)
 })
