@@ -63,3 +63,16 @@ test('1.101.0: someone else’s leave is never matched', () => {
   })
   assert.equal(rows.length, 0)
 })
+
+// My Schedule self-booking (follow-up 2 Dec): the viewer is checked as `personForBooking(userId)`, so leave filed under
+// their Operatives row is found, not only leave under the login id. (Leave stored with the email as `userId` is not a
+// key `bookingLeaveConflicts` reads — rulebook §5 matches ids only; the email is passed for the roster fold.)
+test('My Schedule: the viewer’s own leave under their Operatives row is found', () => {
+  const person = leaveCheckPersonForBookingId('acct-a', 'You', users, operatives)
+  assert.equal(person.email?.toLowerCase(), 'rae@example.com')
+  for (const holiday of [leave({ operativeId: 'ROW-R', userId: undefined }), leave({ operativeId: 'row-r', userId: undefined })]) {
+    const rows = leaveConflictsForBooking({ people: [person], dayKeys: ['2026-12-02'], holidays: [holiday], users, timeZone: 'Europe/London', timeSlot: 'FULL DAY' })
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].personId, 'acct-a')
+  }
+})

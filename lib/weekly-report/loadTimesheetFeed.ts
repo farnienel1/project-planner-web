@@ -17,10 +17,11 @@ import { payPeriodsOverlapping } from '@/lib/timesheets/timesheetPayrollPolicy'
 import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
 import { draftWithCurrentLateRows, periodBookingChanges } from '@/lib/timesheets/timesheetBookingChanges'
 import { listTimesheetStates } from '@/lib/timesheets/timesheetStorage'
+import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import { findUserAndOperative, resolveDisplayName, resolvePersonRole, resolvePersonTrade } from '@/lib/weekly-report/weeklyReportPayroll'
 import { mergeDuplicatePersonWeeks, type ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
-import type { PayrollTimePolicyState, WeeklyReportPaySheet } from '@/lib/canonical'
+import type { PayrollTimePolicyState, TimesheetChanges, WeeklyReportPaySheet } from '@/lib/canonical'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
 import { draftEntryFingerprints, timesheetSheetFields } from '@/lib/timesheets/timesheetAdjustments'
 import { timesheetStatusFieldsFromDraft } from '@/lib/timesheets/timesheetHubStats'
@@ -36,6 +37,31 @@ function participatesInPeriod(user: User, period: { start: Date; end: Date }, ti
     },
     { startDayKey: dayKey(period.start, timeZone), endDayKey: dayKey(period.end, timeZone) },
     timeZone
+  )
+}
+
+/**
+ * Whether a fully approved sheet's signed week stays in the weekly report feed (its signed figures, never re-priced).
+ * Rulebook 1.47.0 §8: a signed, unexported sheet whose bookings changed since it was signed is not approved until it is
+ * signed (and counter-signed) again — the report shows its live bookings, never the stale snapshot. 1.57.0 (J1,
+ * `SNAPSHOT_GAP_REPORTS`): a change that is only a snapshot gap keeps the signed figures. 1.54.0: late extras waiting for
+ * the line manager never take a signed sheet out (its signed money stands). 1.103.0 (owner 2 Dec, (d)): nor does a pay
+ * change alone waiting for the line manager (`signedTimesheetChangeForReports` → `timesheetPayChangeKeepsSignedFigures`).
+ * 1.55.0 (J4): a revision due is not approved either; an open revision is not fully approved, so it never reaches here.
+ */
+export function feedKeepsSignedWeek(
+  draft: Pick<TimesheetDraft, 'revision' | 'exportedAt'>,
+  checkChange: TimesheetChanges | null
+): boolean {
+  const change = signedTimesheetChangeForReports(checkChange)
+  if (change?.reopened && change.bookingsChanged !== false) return false
+  return (
+    timesheetRevisionReportState({
+      revision: draft.revision ?? 0,
+      exported: Boolean(draft.exportedAt),
+      signedOff: true,
+      change,
+    }).state !== 'due'
   )
 }
 
@@ -154,26 +180,7 @@ export async function loadWeeklyReportTimesheetFeed({
         revision: draft?.revision ?? 0,
       })
       if (!draft || !isTimesheetFullyApproved(draft, user, users)) continue
-      // Rulebook 1.47.0 §8: a signed, unexported sheet whose bookings changed since it was signed is not approved until
-      // it is signed (and counter-signed) again — the report shows its live bookings, never the stale snapshot.
-      // 1.57.0 (J1, `SNAPSHOT_GAP_REPORTS`): a change that is only a snapshot gap keeps the signed figures here.
-      const change = signedTimesheetChangeForReports(checkChange)
-      // 1.54.0: late extras waiting for the line manager never take a signed sheet out of the feed (its signed money
-      // stands; only approved late extras are in its snapshot).
-      if (change?.reopened && change.bookingsChanged !== false) continue
-      // Rulebook 1.55.0 (owner decision 16 Nov, J4): a revision due (the exported latest version's bookings changed) is
-      // not approved either — the live bookings are reported until the revision is signed off. An open revision is not
-      // fully approved, so it never reaches here.
-      if (
-        timesheetRevisionReportState({
-          revision: draft.revision ?? 0,
-          exported: Boolean(draft.exportedAt),
-          signedOff: true,
-          change,
-        }).state === 'due'
-      ) {
-        continue
-      }
+      if (!feedKeepsSignedWeek(draft, checkChange)) continue
       let working = draft
       if (!working.weeklyReportOverride) {
         working = applyWeeklyReportOverride({

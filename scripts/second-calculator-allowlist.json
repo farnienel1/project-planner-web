@@ -200,7 +200,7 @@
   {
     "path": "lib/stores/bookingStore.ts",
     "pattern": "londonMidnight",
-    "count": 4,
+    "count": 2,
     "reason": "FU-2: londonTime.ts helpers default to the open organisation's zone (organizationZoneOr, rulebook §1 since 1.9.0) despite the London name; rename to org-zone names is a follow-up, not a behaviour change."
   },
   {

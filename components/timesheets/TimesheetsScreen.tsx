@@ -58,7 +58,7 @@ import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride
 import { exportedTimesheetRosterGroups, subjectForUser, timesheetRosterGroups, userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, payRunListStartDayKey, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
-import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
+import { periodBookingChanges, signedTimesheetSheetFromDraft, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import {
   invoiceLinesForTimesheet,
   invoiceLinesTotal,
@@ -125,7 +125,8 @@ import { FORMER_PERSON_CHIP, UNRESOLVED_BOOKING_PERSON_CHIP } from '@/lib/canoni
 import { loadFormerPeople } from '@/lib/people/formerPeople'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import type { FormerPerson } from '@/lib/canonical'
-import { SIGNED_TIMESHEET_EXPORT_SKIPPED_MESSAGE, TIMESHEET_LATE_EXTRAS_EXPORT_SKIPPED_MESSAGE, signedTimesheetActions } from '@/lib/canonical'
+import { signedTimesheetActions } from '@/lib/canonical'
+import { exportSkipReason, exportSkipSummaryLines, type ExportSkipReason } from '@/lib/timesheets/exportSkipReasons'
 
 /** Third review #325: Export left a sheet out because the bookings or pay inputs were still loading. */
 /**
@@ -409,9 +410,9 @@ export function TimesheetsScreen({
     scheduleOptions,
   }
   const changeCatalogueRef = useRef(changeCatalogue)
-  // Review #325 nit: the people Export left out because their bookings changed since they signed.
-  const changedSkippedRef = useRef<string[]>([])
-  const lateSkippedRef = useRef<string[]>([])
+  // Review #325 nit: the people Export left out because their sheet changed since it was signed, each with the reason
+  // (bookings, pay, late extras, signed price work / expenses — `exportSkipReason`).
+  const changeSkippedRef = useRef<Array<{ name: string; reason: ExportSkipReason }>>([])
   // Third review #325: the people Export left out because the bookings or pay inputs were still loading.
   const inputsSkippedRef = useRef<string[]>([])
   changeCatalogueRef.current = changeCatalogue
@@ -562,7 +563,7 @@ export function TimesheetsScreen({
       { payLoaded: payInputsRef.current.ready && !payUnknownFor(member) }
     )
     if (!signedTimesheetActions(change).mayExport) {
-      ;(change?.bookingsChanged === false ? lateSkippedRef : changedSkippedRef).current.push(displayName(member))
+      changeSkippedRef.current.push({ name: displayName(member), reason: exportSkipReason(change, signedTimesheetSheetFromDraft(full)) })
       return null
     }
     const built = applyWeeklyReportOverride({
@@ -602,7 +603,7 @@ export function TimesheetsScreen({
       documentId: sheet.documentId,
     })
     if (result === 'stamped') return true
-    if (result === 'late-extras-waiting') lateSkippedRef.current.push(displayName(sheet.member))
+    if (result === 'late-extras-waiting') changeSkippedRef.current.push({ name: displayName(sheet.member), reason: 'lateExtras' })
     return false
   }
 
@@ -769,8 +770,7 @@ export function TimesheetsScreen({
     const exportedAt = new Date()
     const runKey = `${exportedAt.getTime()}|${exportRuns.map((run) => payRunKey(run, timeZone)).join(',')}`
     const emptyProblemOf = () => emailProblem
-    changedSkippedRef.current = []
-    lateSkippedRef.current = []
+    changeSkippedRef.current = []
     inputsSkippedRef.current = []
     // Review #342 item 1: a person whose pay could not be read is never exported on a stripped record; named below.
     const payUnknownSkipped = visible
@@ -799,8 +799,7 @@ export function TimesheetsScreen({
               stampError: run.stopped?.reason === 'stamp' ? reasonOf(run.stopped.error) : null,
             }),
         sending && run.skipped.length > 0 ? `Already exported, left as it was: ${run.skipped.join(', ')}.` : '',
-        changedSkippedRef.current.length > 0 ? `${SIGNED_TIMESHEET_EXPORT_SKIPPED_MESSAGE} (${changedSkippedRef.current.join(', ')})` : '',
-        lateSkippedRef.current.length > 0 ? `${TIMESHEET_LATE_EXTRAS_EXPORT_SKIPPED_MESSAGE} (${lateSkippedRef.current.join(', ')})` : '',
+        ...exportSkipSummaryLines(changeSkippedRef.current),
         inputsSkippedRef.current.length > 0 ? `${EXPORT_INPUTS_LOADING_SKIPPED_MESSAGE} (${inputsSkippedRef.current.join(', ')})` : '',
         payUnknownSkipped.length > 0 ? `${EXPORT_PAY_UNKNOWN_SKIPPED_MESSAGE} (${payUnknownSkipped.join(', ')})` : '',
       ]
