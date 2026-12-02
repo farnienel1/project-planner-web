@@ -2230,6 +2230,14 @@ export {
   timesheetPayRateChangeNotice,
 } from './timesheetBookingNotice'
 export { operativeRowBookingRelink } from './operativeRowRelink'
+export {
+  bookingPersonIdForEdit,
+  bookingPersonIdForWrite,
+  duplicateOperativeRows,
+  OPERATIVE_ROW_DUPLICATE_MESSAGE,
+  operativeRowAccount,
+  operativeRowDuplicateOf,
+} from './bookingPersonId'
 
 // Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): the server's pay-change marker, read by every list.
 export {

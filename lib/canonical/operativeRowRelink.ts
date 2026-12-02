@@ -7,7 +7,8 @@
  * - the booking's `operativeId` is an `operatives` row id of the organisation and NOT a users id of it (a converted
  *   ghost's row keeps its users id, so a ghost's own id is never moved);
  * - the row belongs to exactly one account: its stored link (`linkedUserId`, else `userId`, else `uid`) and/or the
- *   organisation's email claim on its email (`userEmails/{email}.userId`) — when both are present they must agree;
+ *   organisation's email claim on its email (`userEmails/{email}.userId`) — when both are present they must agree —
+ *   and (1.101.0 review) the users-document email join gives that same account (else `conflict`);
  * - that account is a users document of this organisation (`documentOrganizationId`), not a ghost, and not an
  *   anonymised deleted profile (`isAnonymisedDeletedProfile`; a deleted person's bookings stay as they are).
  *
@@ -17,7 +18,7 @@
  */
 import { documentOrganizationId } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import { isAnonymisedDeletedProfile, isGhostUser } from './userRosterSegment'
+import { operativeRowAccount } from './bookingPersonId'
 
 export type OperativeRowRelinkInput = {
   organizationId: string
@@ -50,17 +51,12 @@ export function operativeRowBookingRelink(input: OperativeRowRelinkInput): Opera
   if (own && documentOrganizationId(own.data.organizationId) === input.organizationId) return { move: false, reason: 'already-account' }
   const row = input.operatives.find((entry) => normalizeDocumentId(entry.id) === key)
   if (!row) return { move: false, reason: 'not-a-row' }
-  const linked = text(row.data.linkedUserId) || text(row.data.userId) || text(row.data.uid)
-  const email = text(row.data.email).toLowerCase()
-  const claimed = email ? text(input.emailClaims?.get(email)) : ''
-  if (linked && claimed && normalizeDocumentId(linked) !== normalizeDocumentId(claimed)) return { move: false, reason: 'conflict' }
-  const target = linked || claimed
-  if (!target) return { move: false, reason: 'no-account' }
-  const account = usersById.get(normalizeDocumentId(target))
-  if (!account) return { move: false, reason: 'no-account' }
-  if (documentOrganizationId(account.data.organizationId) !== input.organizationId) return { move: false, reason: 'other-organization' }
-  if (isGhostUser(account.data)) return { move: false, reason: 'ghost' }
-  if (isAnonymisedDeletedProfile(account.data as never)) return { move: false, reason: 'deleted' }
+  // 1.101.0: the shared row → account rule (`operativeRowAccount`); claims for the link-or-claim step, plus the users-document email join (`requireEmailJoin`).
+  // Review of #485: only when the users-document email join (every reader's) gives the same account, so the move
+  // never changes whom a booking reads as; a stale claim or a link-only row is `conflict`.
+  const resolved = operativeRowAccount(row, { ...input, matchUsersByEmail: false }, { requireEmailJoin: true })
+  if (!resolved.ok) return { move: false, reason: resolved.reason }
+  const account = { id: resolved.userId }
   if (normalizeDocumentId(account.id) === key) return { move: false, reason: 'already-account' }
   return { move: true, fromId, toUserId: account.id }
 }

@@ -49,3 +49,20 @@ test('1.53.0 A8 "already booked" is the rulebook booking identity (canonical slo
   assert.equal(isExactDuplicateBooking(existing, 'p1', 'op1', slot, { timeZone: zone, isBreakRemoved: true }), false)
   assert.equal(isExactDuplicateBooking([{ ...existing[0], status: 'Cancelled' }], 'p1', 'op1', slot, { timeZone: zone }), false)
 })
+
+test('1.101.0 review: "already booked" matches a booking stored under the person\'s login account', () => {
+  const zone = 'Europe/London'
+  // Rulebook 1.101.0 files new bookings under the account (A); the wizard still asks with the Operatives row (R).
+  const existing = [booking('a', '2026-11-04', '07:30', '16:00', { operativeId: 'acct-A', timeSlot: 'CUSTOM' as never })]
+  const slot = { date: at('2026-11-04T00:00:00Z'), slot: 'CUSTOM' as const, workStartTime: '07:30', workEndTime: '16:00' }
+  const users = [{ id: 'acct-A', email: 'ada@x.com' }]
+  const operatives = [{ id: 'row-R', email: 'Ada@X.com' }]
+  assert.equal(isExactDuplicateBooking(existing, 'p1', 'row-R', slot, { timeZone: zone, users, operatives }), true)
+  // Without the roster the ids are compared alone (as before).
+  assert.equal(isExactDuplicateBooking(existing, 'p1', 'row-R', slot, { timeZone: zone }), false)
+  // Another person on the same day and times is not a duplicate.
+  assert.equal(
+    isExactDuplicateBooking(existing, 'p1', 'row-S', slot, { timeZone: zone, users, operatives: [...operatives, { id: 'row-S', email: 's@x.com' }] }),
+    false
+  )
+})

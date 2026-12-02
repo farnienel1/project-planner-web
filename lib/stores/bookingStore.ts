@@ -27,6 +27,7 @@ import { londonMidnight } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { serializeBooking } from '@/lib/ios-parity/converters'
 import { resolveBookingJobCollection } from '@/lib/bookings/jobCollection'
+import { bookingOperativeIdForEdit, bookingOperativeIdForWrite } from '@/lib/bookings/bookingPersonWrite'
 import { announceSignedTimesheetDelete, announceSignedTimesheetMove } from '@/lib/bookings/signedTimesheetDeleteNotice'
 import type { Booking } from '@/types'
 import {
@@ -176,7 +177,10 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const firestore = requireDb()
     const organizationId = bookingData.organizationId?.trim() || ''
     if (!organizationId) throw new Error('Missing organisation for booking')
-    const booking = await newBookingRecord(bookingData, organizationId)
+    // Rulebook 1.101.0 (`bookingPersonIdForWrite`): filed under the person's login account when the chosen id is their
+    // Operatives row; a ghost or list-only person keeps their id.
+    const operativeId = await bookingOperativeIdForWrite(organizationId, bookingData.operativeId)
+    const booking = await newBookingRecord({ ...bookingData, operativeId }, organizationId)
     const id = booking.id
     const payload = serializeBooking(booking)
     const captured = captureOrganizationContext()
@@ -213,7 +217,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const deletedBy = auth?.currentUser?.uid
     if (!deletedBy) throw new Error('Sign in again to move this booking.')
     const captured = captureOrganizationContext()
-    const booking = await newBookingRecord(bookingData, organizationId)
+    const operativeId = await bookingOperativeIdForWrite(organizationId, bookingData.operativeId)
+    const booking = await newBookingRecord({ ...bookingData, operativeId }, organizationId)
     const id = booking.id
     // The same create payload as `createBooking` (write metadata, a plain create of a fresh id), plus the delete and
     // its tombstone (`bookingTombstoneWriteFields`) in the same batch.
@@ -266,9 +271,15 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       (jobChanged ? updates.jobCollection : updates.jobCollection ?? booking.jobCollection) ??
       (await resolveBookingJobCollection(organizationId, nextJobId)) ??
       undefined
+    // Rulebook 1.101.0 (`bookingPersonIdForEdit`): the stored person id is kept unless the person was changed.
+    const requestedPerson = updates.operativeId
+    const personUpdate = requestedPerson
+      ? { operativeId: await bookingOperativeIdForEdit(organizationId, booking.operativeId, requestedPerson) }
+      : {}
     const next: Booking = {
       ...booking,
       ...updates,
+      ...personUpdate,
       id,
       date: londonMidnight((updates.date as Date | undefined) || booking.date, organizationZoneOr()),
       updatedAt: new Date(),

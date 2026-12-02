@@ -1812,3 +1812,23 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 25 Nov | **"Multiple floors" chip** in the deadline floor picker on web and iOS (owner: yes): picking it lists the deadline under the Multiple floors section, the same as picking two or more floors (`deadlineFloorGroup`, 1.94.1). | done web + rulebook (1.94.1, #468) + iOS (#312), merged 25 Nov |
 | 25 Nov | **Deadlines Reopen and reschedule reasons before launch** (owner: "do it before launch"): Reopen on a completed deadline (progress back to before completion, "Reopened at 50%"), reschedule reasons required on both apps from one list with Other needing a note (rulebook 1.95.0). | done rulebook (1.95.0) + web (#468) + iOS (#312), merged 25 Nov |
 | 25 Nov | **Deadlines: completed deadlines keep Reschedule on both apps** (owner: "reschedule is fine, but iOS and web app have to match for wording"); Reopen added before launch; Tasks-style popup on web and the filters (Trade, Location, Responsible, Critical path only, Sort) on both, same words. | done web (#467, #468) + iOS (#312), merged 25 Nov |
+
+## 2 Dec decisions (for 1.101, booking person id)
+
+| Date | Decision | Status |
+|---|---|---|
+| 2 Dec | **Bookings for a person with a login are filed under their login account id**, never an Operatives row id ("yes build the fix"); ghosts and list-only people keep their row id; an edit never rewrites an existing booking's person id unless the person changed. Rule: `bookingPersonIdForWrite` / `bookingPersonIdForEdit`. Old bookings are moved by the owner's relink script (1.98.0). | done web + rulebook (1.101.0, draft PR); iOS open (hand-off v1.101.0) |
+| 2 Dec | **Never a second Operatives row for the same person** (same email without case, or the email's login account already has a row); ghosts (no email) never blocked; editing, renaming, reactivating an existing row never blocked. Rule: `operativeRowDuplicateOf`. | done web + rulebook (1.101.0); iOS open |
+| 2 Dec | **Data health lists people with more than one Operatives row** (admins, read only). Rule: `duplicateOperativeRows`. | done web (1.101.0) |
+| 2 Dec | "Ensure it does not break anything": a test proves a booking under the account id reads exactly as one under the row id (schedule, clashes, unbooked labour, leave cover, overtime, weekly report, signed timesheets). | done (1.101.0) |
+
+## 1.101.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 2 Dec | Without the organisation's email claims (the web stores do not hold them), a row's account is read from the users documents on its email: the one such account, else the one that finished sign-up, else none (the row id is kept). | done, owner to confirm |
+| 2 Dec | Data health counts only **active** rows (the ghost conversion script deliberately leaves linked inactive duplicates). | done, owner to confirm |
+| 2 Dec | Reactivating an inactive row is never refused, even when another active row of the person exists (owner: never block an existing row's edit). | done, owner to confirm |
+| 2 Dec | The reviewer's undo re-creates a deleted booking under the id it was deleted with (a restore), not the account id. | done, owner to confirm |
+| 2 Dec | The check runs in the web operatives store; web has no page that creates a new row today (Add operative is the ghost / invite path), so in practice it guards edits that move a row onto another person's email. | done |
+
