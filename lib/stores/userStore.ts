@@ -9,6 +9,7 @@ import type { Operative, User } from '@/types'
 import { auth, db } from '@/lib/firebase/config'
 import { formerPersonNeededFor, isPermissionDenied } from '@/lib/people/formerPeople'
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
+import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from '@/lib/people/personRosterRows'
 import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
 import {
   ORG_MEMBERSHIP_PERMISSION_KEYS,
@@ -662,19 +663,42 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!orgId) throw new Error('Organisation not loaded.')
 
     const personIds = [userId, ...parseFormerUserIds(stored)]
-    const byEmail = async (collectionName: 'operatives' | 'managers') =>
-      email
-        ? (await getDocs(query(collection(db, 'organizations', orgId, collectionName), where('email', '==', email))).catch(() => null))
-            ?.docs.map((row) => ({ id: row.id, email: String(row.data().email || ''), data: row.data() as Record<string, unknown> })) ?? []
-        : []
-    const [operativeRows, managerRows] = await Promise.all([byEmail('operatives'), byEmail('managers')])
-    // Rulebook 1.34.0: a converted ghost keeps its operatives row under the same id (its email cleared).
-    if (stored.ghost === true && !operativeRows.some((row) => row.id === userId)) {
-      const own = await getDoc(doc(db, 'organizations', orgId, 'operatives', userId)).catch(() => null)
-      if (own?.exists()) operativeRows.push({ id: userId, email: '', data: own.data() as Record<string, unknown> })
+    // Data health 2 Dec (rows left behind): read the person's rows by every stored spelling of their email, by their
+    // own ids and by account link, then keep those that are theirs (`personRosterRowBelongs`). Before, only
+    // `email == <lower case>` was read, so a row stored with another letter case, keyed by the users id, or linked to
+    // the account was left on the Managers / Operatives list with no person.
+    const emailValues = personEmailQueryValues(opts?.email, String(stored.email || ''), email)
+    const linkIds = Array.from(new Set(personIds.flatMap((id) => [id, id.toUpperCase(), id.toLowerCase()]))).slice(0, 30)
+    const rowsFor = async (collectionName: 'operatives' | 'managers') => {
+      const base = collection(db, 'organizations', orgId, collectionName)
+      const reads = [
+        ...(emailValues.length > 0 ? [getDocs(query(base, where('email', 'in', emailValues.slice(0, 30))))] : []),
+        ...(['linkedUserId', 'userId', 'uid'] as const).map((field) => getDocs(query(base, where(field, 'in', linkIds)))),
+      ]
+      const found = new Map<string, { id: string; email: string; userId: string; data: Record<string, unknown> }>()
+      const add = (id: string, data: Record<string, unknown>) => {
+        const row = { id, data }
+        if (found.has(id) || !personRosterRowBelongs(row, { ids: personIds, email })) return
+        found.set(id, { id, email: String(data.email || ''), userId: personRosterRowLink(row), data })
+      }
+      for (const snap of await Promise.all(reads.map((read) => read.catch(() => null)))) {
+        for (const row of snap?.docs ?? []) add(row.id, row.data() as Record<string, unknown>)
+      }
+      for (const id of personIds) {
+        const own = await getDoc(doc(db, 'organizations', orgId, collectionName, id)).catch(() => null)
+        if (own?.exists()) add(id, own.data() as Record<string, unknown>)
+      }
+      return Array.from(found.values())
     }
+    const [operativeRows, managerRows] = await Promise.all([rowsFor('operatives'), rowsFor('managers')])
     const lookup = Array.from(
-      new Set([...personIds, ...operativeRows.map((row) => row.id)].flatMap((id) => [id, id.toUpperCase(), id.toLowerCase()]))
+      new Set(
+        [...personIds, ...operativeRows.map((row) => row.id), ...managerRows.map((row) => row.id)].flatMap((id) => [
+          id,
+          id.toUpperCase(),
+          id.toLowerCase(),
+        ])
+      )
     )
     const bookings: Array<{ id: string; operativeId: string; dateMs: number }> = []
     const managerSiteBookings: Array<{ id: string; userId: string; dateMs: number }> = []
@@ -798,7 +822,9 @@ export const useUserStore = create<UserStoreState>(() => ({
       bookings,
       managerSiteBookings,
       operativeRows,
-      managerRows,
+      // Review of #490 (finding 3): only admins delete managers rows (firestore.rules), so an operatives manager's plan
+      // leaves them out — otherwise the whole row step is refused after users/{id} is gone and the operatives row stays.
+      managerRows: actorManagesOperatives ? [] : managerRows,
       invitations,
       nowIso: new Date().toISOString(),
       tz: organizationTimeZone(orgData && typeof orgData.countryCode === 'string' ? orgData.countryCode : null),

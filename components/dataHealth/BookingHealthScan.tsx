@@ -31,6 +31,7 @@ import {
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { bookingHealthRows, type BookingHealthKind, type BookingHealthRow } from '@/lib/canonical'
 import { bookingStatusRepairs, isLegacyPlaceholderBookingRow } from '@/lib/dataHealth/bookingHealthActions'
+import { BOOKING_SCAN_INFO_COPY, bookingScanProblemRows } from '@/lib/dataHealth/bookingScanKinds'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { bookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
@@ -45,6 +46,7 @@ const KIND_COPY: Record<BookingHealthKind, string> = {
   missing_job: 'Job deleted — shows as “Deleted job”',
   ios_cannot_read: 'Id is not a UUID — iOS keeps it as a stored id',
 }
+
 
 /** Short in-page help for each problem (owner, 3 Nov). */
 const KIND_HELP: Record<BookingHealthKind, string> = {
@@ -67,7 +69,9 @@ async function allIds(orgId: string, name: string): Promise<string[]> {
 export function BookingHealthScan({ organizationId }: { organizationId: string }) {
   const [running, setRunning] = useState(false)
   const [scanned, setScanned] = useState<number | null>(null)
-  const [rows, setRows] = useState<BookingHealthRow[]>([])
+  const [allRows, setRows] = useState<BookingHealthRow[]>([])
+  const rows = bookingScanProblemRows(allRows)
+  const infoCount = allRows.length - rows.length
   const [error, setError] = useState<string | null>(null)
   const [docs, setDocs] = useState<Array<{ id: string; data: Record<string, unknown> }>>([])
   const [fixing, setFixing] = useState(false)
@@ -139,7 +143,13 @@ export function BookingHealthScan({ organizationId }: { organizationId: string }
         getDoc(doc(db, 'organizations', organizationId)),
       ])
       const members = Object.keys((orgSnap.data()?.members as Record<string, unknown> | undefined) ?? {})
-      const userIds = [...usersSnap.docs.map((row) => row.id), ...members]
+      // A booking filed under a person's former invite id or same-email account is still theirs (`personIdSet`), and
+      // an Operatives row's account link names its person — so none of them reads as "Person no longer exists".
+      const idList = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+      const userIds = [
+        ...usersSnap.docs.flatMap((row) => [row.id, ...idList(row.data().formerUserIds), ...idList(row.data().sameEmailUserIds)]),
+        ...members,
+      ]
 
       const docs: Array<{ id: string; data: Record<string, unknown> }> = []
       let cursor: QueryDocumentSnapshot | null = null
@@ -194,6 +204,11 @@ export function BookingHealthScan({ organizationId }: { organizationId: string }
         <p className="text-sm text-(--ink2)">
           {scanned} bookings read · {rows.length === 0 && !running ? 'no problems found' : `${rows.length} problems`}
           {Object.entries(counts).map(([kind, count]) => ` · ${KIND_COPY[kind as BookingHealthKind]}: ${count}`)}
+        </p>
+      ) : null}
+      {scanned != null && infoCount > 0 ? (
+        <p className="text-sm text-(--ink3)">
+          For information: {BOOKING_SCAN_INFO_COPY}: {infoCount}. No action needed.
         </p>
       ) : null}
       {notice ? <p className="banner" data-hue="green">{notice}</p> : null}
