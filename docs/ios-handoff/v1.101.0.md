@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.100.0 → 1.101.0
-Packed hash: bd5c32cdb829f905faf9be94e0280a7a2fa9151157663d645253114e2a0c6f5b
-Rulebook sha256: fc63916dde0456c5b5247e580482b51daaa7fdcc00aae10cd1e3411e2737a874
+Packed hash: 272da77a8d86f3253f5c81ec0acb0e735869fd9e0db0a0358930c809d6bc6d72
+Rulebook sha256: e5435658768fef950a152ef866e7e02b0653e18971474ddfd21d0430a02fa1f0
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -26,8 +26,8 @@ Exports added: OPERATIVE_ROW_DUPLICATE_MESSAGE, bookingPersonIdForEdit, bookingP
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingPersonId.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/operativeRowRelink.ts
 Done when:
-- [ ] Packed hash in iOS equals bd5c32cdb829f905faf9be94e0280a7a2fa9151157663d645253114e2a0c6f5b
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 fc63916dde0456c5b5247e580482b51daaa7fdcc00aae10cd1e3411e2737a874)
+- [ ] Packed hash in iOS equals 272da77a8d86f3253f5c81ec0acb0e735869fd9e0db0a0358930c809d6bc6d72
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 e5435658768fef950a152ef866e7e02b0653e18971474ddfd21d0430a02fa1f0)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.101.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web

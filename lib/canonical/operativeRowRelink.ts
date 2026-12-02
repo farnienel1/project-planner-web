@@ -51,7 +51,7 @@ export function operativeRowBookingRelink(input: OperativeRowRelinkInput): Opera
   if (own && documentOrganizationId(own.data.organizationId) === input.organizationId) return { move: false, reason: 'already-account' }
   const row = input.operatives.find((entry) => normalizeDocumentId(entry.id) === key)
   if (!row) return { move: false, reason: 'not-a-row' }
-  // 1.101.0: the shared row → account rule (`operativeRowAccount`); claims only here, never a users-email guess.
+  // 1.101.0: the shared row → account rule (`operativeRowAccount`); claims for the link-or-claim step, plus the users-document email join (`requireEmailJoin`).
   // Review of #485: only when the users-document email join (every reader's) gives the same account, so the move
   // never changes whom a booking reads as; a stale claim or a link-only row is `conflict`.
   const resolved = operativeRowAccount(row, { ...input, matchUsersByEmail: false }, { requireEmailJoin: true })
