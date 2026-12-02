@@ -48,7 +48,7 @@ async function countBookingsUnder(organizationId: string, id: string): Promise<n
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { confirmQualificationWrite } from '@/lib/qualifications/certificateUpload'
 import { operativeQualificationPatch } from '@/lib/qualifications/qualificationPatch'
-import { EDIT_OF_MISSING_DOCUMENT_MESSAGE } from '@/lib/canonical'
+import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf } from '@/lib/canonical'
 import { asTimestamp } from '@/lib/ios-parity/firestoreCodec'
 import {
   noteOperativeRows,
@@ -312,6 +312,16 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
   },
 
   saveOperative: async (organizationId, operative) => {
+    // Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that
+    // keeps its email (reactivate, rename, pay) and a row with no email are never refused.
+    const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
+    const context = await storeBookingPersonContext(organizationId)
+    const duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+    if (duplicate) {
+      const existing = get().operatives.find((row) => row.id === duplicate.existingRowId)
+      const name = existing ? `${existing.firstName} ${existing.lastName}`.trim() || existing.email : ''
+      throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
+    }
     const id = operative.id || newUuid()
     await securitySwitchesReady()
     // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, pay goes only to the pay profile.

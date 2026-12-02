@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.100.0
+# iOS follow-on — rulebook 1.101.0
 
-Generated 2026-12-01 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-02 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.100.0 → 1.100.0
-Packed hash: eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
-Rulebook sha256: 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c
+Rulebook version: 1.100.0 → 1.101.0
+Packed hash: bcb713c031e80f2c2989343faacd61f015578bb02551c11960e5ee3c6c6dc01f
+Rulebook sha256: 0fa86dadccae80a9fde9b9d4ab7338f26f7962637a696985413c133534765c69
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,34 +22,67 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_PAY_CHANGE_MARKER_FIELD, payrollTimePolicyChangedFrom, signedTimesheetChangesWithPayMarker, timesheetPayChangeMarker, timesheetPayChangeMarkerFields, timesheetWorkingHoursChangeNotice
+Exports added: OPERATIVE_ROW_DUPLICATE_MESSAGE, bookingPersonIdForEdit, bookingPersonIdForWrite, duplicateOperativeRows, operativeRowAccount, operativeRowDuplicateOf
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/payrollPolicySchedule.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetBookingNotice.ts, lib/canonical/timesheetEntryReviews.ts, lib/canonical/timesheetPayChangeMarker.ts, lib/canonical/userTimesheetQueue.test.ts, lib/canonical/userTimesheetQueue.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/operativeRowRelink.ts, lib/canonical/bookingPersonId.ts
 Done when:
-- [ ] Packed hash in iOS equals eb113b1be1f2bd9675bd817ee068c2e7c66179b751c3304bfcd1d12f01513d52
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3c869a194514af95811843f40d71bd25f937a7e6431c436c6564f3e7ca81ea8c)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.100.0)
+- [ ] Packed hash in iOS equals bcb713c031e80f2c2989343faacd61f015578bb02551c11960e5ee3c6c6dc01f
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0fa86dadccae80a9fde9b9d4ab7338f26f7962637a696985413c133534765c69)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.101.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.100.0
+## What changed in 1.101.0
 
-- **The person sees what the line manager changed on their bookings** (§8, owner bug 1 Dec: booking adjustments did not show for the user while price work / expense decisions did): new `timesheetReviewerChangesForPerson`, `TIMESHEET_REVIEWER_CHANGES_HEADING`, `TIMESHEET_REVIEWER_CHANGES_DEFAULT_NAME`, `TIMESHEET_REVIEWER_CHANGES_REMOVED_UNKNOWN`, types `TimesheetReviewerChangeRow`, `TimesheetReviewerChanges` (`lib/canonical/timesheetReviewerChanges.ts`) — rows from the sheet's `reviewerBookingEdits` booking records of the current signature, before (what the person signed, else the record's `before`) → after or Removed, with who made it; nothing shown when the booking is back as signed. Display only. Web: a "Changed by your line manager" card on the person's timesheet period page and sign screen. No storage change (`before` already stored on every reviewer record since 1.90.0).
+- **Bookings filed under the login account** (§11, owner decision 2 Dec): new `operativeRowAccount` (the one row → account rule, now also used by `operativeRowBookingRelink`, same decisions), `bookingPersonIdForWrite`, `bookingPersonIdForEdit`. Web files every new labour booking through them (the booking store's create, Replace and Daily Overview move; an edit keeps the stored id unless the person changed). Figures unchanged (test over schedule, clashes, unbooked labour, leave cover, overtime, the weekly report and signed timesheets).
+- **One Operatives row per person**: new `operativeRowDuplicateOf`, `OPERATIVE_ROW_DUPLICATE_MESSAGE`; web refuses a duplicate row in the operatives store's save. Data health: `duplicateOperativeRows` ("People with more than one Operatives row").
 
-## iOS work for 1.100.0
+## iOS work for 1.101.0
 
-## iOS work for 1.100.0 (owner bug 1 Dec)
+# iOS notes for 1.101.0 (owner decision 2 Dec)
 
-1. **"Changed by your line manager" on My Timesheet.** Call `timesheetReviewerChangesForPerson({ sheet, liveBookings, jobs, roster, timeZone })` through `CanonicalBusinessEngine` on the person's own timesheet (and the sign screen), passing the sheet dictionary with `operativeSignedAt`, `operativeSignedBookings`, `operativeSignedBookingsSignedAt`, `weeklyReportOverride` and `reviewerBookingEdits` exactly as stored, the jobs (`id`, `jobNumber`, `name`), the roster rows (`id`, `firstName`, `surname`) and the organisation zone. Draw the result with the same card as "Changed since you signed" (`heading`, `summary`, rows: `dayLabel`, `title`, `beforeText` struck through → `afterText` bold, `chipLabel` with `tone`, `accessibilityLabel`; three rows then `showAllLabel`). Show it when `rows` is not empty; never on the reviewer's screen. No Swift wording of its own.
-2. **Check `before` is written.** iOS reviewer booking writes must keep passing `before` (`timesheetReviewerEditBefore`) to `timesheetReviewerBookingEditRecord` for every ⚙ / ✕ / trim, not only in Make changes sessions — a record without it shows only the booking as left.
+Bookings for a person who has a login must be filed under their login account id, never one of their Operatives row
+ids; and nobody gets a second Operatives row. Call the packed rulebook through `CanonicalBusinessEngine`; keep no
+Swift copy.
 
-`minimumIosBuild`: not needed (display only).
+## Booking writes → `bookingPersonIdForWrite` / `bookingPersonIdForEdit`
+
+Context for both: `{ organizationId, operatives: [{ id, data }], users: [{ id, data }], matchUsersByEmail: true }` from
+`OperativeStore` rows (with `linkedUserId` / `userId` / `uid`, `email`, `isActive`) and the organisation's users
+documents (`organizationId`, `email`, `ghost`, `passwordSet`, names).
+
+- `Core/BookingStore.swift` — `addBooking`, `addBookingReplacing` (both overloads), `addBookings` /
+  `addBookingsReturningResults`, `addBookingsReportingProblem`: set `operativeId = bookingPersonIdForWrite(candidateId:
+  operativeId)` once, at the store, before the payload is built (one place covers every screen).
+- `Core/BookingStore.swift` — `updateBooking` / `updateBookingReturningResult` / `updateBookingReportingProblem`: when
+  the edit carries a person, `operativeId = bookingPersonIdForEdit(storedId:, requestedId:)` (the stored id is kept
+  unless the person changed — never rewrite an existing booking's person id).
+- `Core/Offline/BookingWritePatch.swift` and `Core/OfflineSyncCoordinator.swift`: the queued create already carries the
+  resolved id (resolved at the store); a replayed edit must not resolve again.
+- Screens that call the store (no change needed once the store resolves; listed to check): `Views/BookLabourFlowView.swift`
+  (`saveOperativeProjectSlot`, `saveOperativeBooking`), `Views/DailyOverviewView.swift` (`saveOperativeBookingEdit`,
+  the move into labour), `Views/ProjectDetailView.swift` / Scheduling wizard and Select Operatives, Quick Add,
+  `Views/MyScheduleView.swift`.
+- Not changed: the reviewer's undo re-create keeps the id the booking was deleted with; manager site bookings
+  (`userId`) and subcontractor bookings are not affected.
+
+## Operatives rows → `operativeRowDuplicateOf`
+
+- `Core/OperativeStore.swift` `addOperative(…)` and `FirebaseBackend.saveOperative(_:organizationId:mode:previous:)`
+  (create mode, and an edit that changes the email): call `operativeRowDuplicateOf({ …context, draft: { id, email } })`
+  first; when it returns a row, refuse with `OPERATIVE_ROW_DUPLICATE_MESSAGE` and name the existing record.
+  An edit that keeps its email (reactivate, rename, pay) and a row with no email (ghost) are never refused.
+- `Views/SubcontractorsView.swift` `saveOperative()` — check whether it writes an `operatives` row; if so, the same.
+
+## Data health
+
+iOS has no Data health screen; web lists `duplicateOperativeRows`.
 
 ## New rulebook sections
 
-- 1.99.0 — 2026-12-01
+- 1.101.0 — 2026-12-02
 
 ## Workflow for the iOS agent
 

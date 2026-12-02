@@ -21433,3 +21433,112 @@ test('1.99.0 (review of #483): one skip rule — a plain ✓ never skips, an edi
     assert.deepEqual([rate, hours, opened], [compared, compared, compared], decision)
   }
 })
+
+// MARK: - 1.101.0 bookings filed under the login account; one Operatives row per person (owner decision 2 Dec)
+
+const R1101_ORG = 'org1'
+const r1101Ctx = (over: Record<string, unknown> = {}) => ({
+  organizationId: R1101_ORG,
+  operatives: [
+    { id: 'rowA', data: { email: 'Fin@X.com', isActive: true } },
+    { id: 'rowB', data: { linkedUserId: 'acct', email: 'fin@x.com', isActive: true } },
+    { id: 'rowGhost', data: { linkedUserId: 'ghost1', isActive: true } },
+    { id: 'rowList', data: { email: 'listonly@x.com', isActive: true } },
+    { id: 'rowOld', data: { email: 'old@x.com', isActive: false } },
+  ],
+  users: [
+    { id: 'acct', data: { organizationId: R1101_ORG, email: 'fin@x.com', firstName: 'Fin', surname: 'Donovan', passwordSet: true } },
+    { id: 'ghost1', data: { organizationId: R1101_ORG, email: '', ghost: true, firstName: 'Gus' } },
+    { id: 'away', data: { organizationId: 'other', email: 'away@x.com' } },
+  ],
+  ...over,
+})
+
+test('1.101.0: a new booking is filed under the login account; ghosts, list-only people and unresolved ids keep their id', () => {
+  const write = (candidateId: string, over: Record<string, unknown> = {}) => R112.bookingPersonIdForWrite({ ...r1101Ctx(over), candidateId } as never)
+  assert.deepEqual(['rowA', 'ROWB', 'acct', 'rowGhost', 'ghost1', 'rowList', 'nobody', ''].map((id) => write(id)), ['acct', 'acct', 'acct', 'rowGhost', 'ghost1', 'rowList', 'nobody', ''])
+  // Claims decide when the app has them; a claim that disagrees with the row's link keeps the row id.
+  assert.equal(write('rowB', { emailClaims: new Map([['fin@x.com', 'someone']]) }), 'rowB')
+  // Two signed-up accounts on one email: no guess.
+  const two = r1101Ctx()
+  two.users.push({ id: 'acct2', data: { organizationId: R1101_ORG, email: 'fin@x.com', passwordSet: true } } as never)
+  assert.equal(R112.bookingPersonIdForWrite({ ...two, candidateId: 'rowA' } as never), 'rowA')
+  // The relink script's decision is the same rule (claims only).
+  assert.deepEqual(R112.operativeRowBookingRelink({ ...r1101Ctx(), booking: { operativeId: 'rowB' } } as never), { move: true, fromId: 'rowB', toUserId: 'acct' })
+})
+
+test('1.101.0: an edit keeps the stored person id unless the person changed', () => {
+  const edit = (storedId: string, requestedId: string) => R112.bookingPersonIdForEdit({ ...r1101Ctx(), storedId, requestedId } as never)
+  assert.deepEqual([edit('rowA', 'rowA'), edit('rowA', 'acct'), edit('rowA', 'rowB'), edit('rowA', ''), edit('acct', 'ROWA')], ['rowA', 'rowA', 'rowA', 'rowA', 'acct'])
+  assert.equal(edit('rowA', 'rowList'), 'rowList')
+  assert.equal(edit('rowList', 'rowB'), 'acct')
+})
+
+test('1.101.0: a second Operatives row for the same person is refused; legitimate saves are not', () => {
+  const dup = (draft: Record<string, unknown>, over: Record<string, unknown> = {}) => R112.operativeRowDuplicateOf({ ...r1101Ctx(over), draft } as never)
+  assert.deepEqual(dup({ email: ' FIN@x.com ' }), { existingRowId: 'rowA', reason: 'row', accountId: null })
+  // The account already has a row (linked) under another email.
+  const linkedOnly = r1101Ctx({ operatives: [{ id: 'rowB', data: { linkedUserId: 'acct', email: 'old-fin@x.com' } }] })
+  assert.deepEqual(R112.operativeRowDuplicateOf({ ...linkedOnly, draft: { email: 'fin@x.com' } } as never), { existingRowId: 'rowB', reason: 'account', accountId: 'acct' })
+  // Never blocked: no email (ghost), a new person, editing / reactivating an existing row with its email, an inactive old row.
+  assert.equal(dup({ email: '' }), null)
+  assert.equal(dup({ email: 'new@x.com' }), null)
+  assert.equal(dup({ id: 'rowA', email: 'fin@x.com' }), null)
+  assert.equal(dup({ id: 'rowOld', email: 'old@x.com' }), null)
+  assert.equal(dup({ email: 'old@x.com' }), null)
+  // An edit that moves a row onto another person's email is refused.
+  assert.deepEqual(dup({ id: 'rowList', email: 'fin@x.com' })?.existingRowId, 'rowA')
+})
+
+test('1.101.0: Data health lists people with more than one active Operatives row, by the person fold', () => {
+  assert.deepEqual(R112.duplicateOperativeRows(r1101Ctx() as never), [{ personKey: 'account:acct', userId: 'acct', name: 'Fin Donovan', rowIds: ['rowA', 'rowB'] }])
+  assert.deepEqual(R112.duplicateOperativeRows(r1101Ctx({ operatives: [{ id: 'rowA', data: { email: 'fin@x.com' } }, { id: 'rowB', data: { email: 'fin@x.com', isActive: false } }] }) as never), [])
+})
+
+test('1.101.0: a booking under the account id reads exactly as one under the row id everywhere', () => {
+  const runAs = (personId: string) => {
+    // Schedule: the row resolves to the same person.
+    const schedule = resolveBookingPerson(personId, { accounts: [{ id: 'acct', email: 'fin@x.com' }], operatives: [{ id: 'rowA', email: 'fin@x.com' }] })
+    // Clashes.
+    const clashes = R112.operativeClashGroups({
+      people: { accounts: [{ id: 'acct', email: 'fin@x.com' }], operatives: [{ id: 'rowA', email: 'fin@x.com' }] },
+      operativeBookings: [{ id: 'b1', operativeId: personId, dayKey: '2026-10-22', timeSlot: 'FULL DAY' }, { id: 'b2', operativeId: 'acct', dayKey: '2026-10-22', timeSlot: 'AM' }],
+    })
+    // Daily Overview / warnings: unbooked labour.
+    const labourPerson = { id: 'acct', email: 'fin@x.com', name: 'Fin', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false }
+    const unbooked = R112.unbookedLabourRowsOnDay({
+      dayKey: '2026-10-21', includeWeekends: false, people: [labourPerson],
+      operatives: [{ id: 'rowA', email: 'fin@x.com', name: 'Fin', isActive: true, isPlaceholder: false, profileWeight: 1 }],
+      bookings: [{ personId, dayKey: '2026-10-21', kind: 'operative', timeSlot: 'AM' }], holidays: [],
+    })
+    // Leave cover.
+    const cover = leaveInput({
+      people: [{ personKey: 'acct', name: 'Fin', userId: 'acct', operativeIds: ['rowA'] }],
+      leave: [{ id: 'L1', userId: 'acct', startDayKey: '2026-10-12', endDayKey: '2026-10-12', timeSlot: 'AM', approved: true }],
+      bookings: [{ id: 'B1', personId, kind: 'operative', dayKey: '2026-10-12', timeSlot: 'PM', label: 'J100' }],
+    })
+    // Overtime lines (person ids as the apps pass them: account + rows).
+    const ids = bookingIdsForAccount({ id: 'acct', email: 'fin@x.com' }, [{ id: 'rowA', email: 'fin@x.com' }])
+    const overtime = r129.payeOvertimeLines({ personIds: ids, bookings: [r129Booking('B1', '2026-11-04', '06:30', '14:00', { personId })], organization: R129_ORG, timeZone: R129_TZ, range: { start: '2026-11-01', end: '2026-11-30' } })
+    // Weekly report pay.
+    const report = wr151Run({ people: [{ ...wr151Admin, ids: ['u-admin', 'op-admin'] }], bookings: wr151Bookings.map((b) => ({ ...b, personId: personId === 'acct' ? 'u-admin' : 'op-admin' })) })
+    // Signed timesheet: a booking signed under one id and now under the other is not a change.
+    const fp = reopen147Fp()
+    const record = R112.signedTimesheetBookingRecord([reopen147Live(fp)], [reopen147Doc('b1', { personId: 'rowA' })])
+    const sheet = { operativeSignedAt: R147_SIGNED, operativeSignedBookingsSignedAt: R147_SIGNED, operativeSignedBookingsAt: R147_SIGNED, operativeSignedBookings: record }
+    const signed = R112.signedTimesheetBookingChanges({ sheet, liveLines: [reopen147Live(fp)], liveLoaded: true, liveBookings: [reopen147Doc('b1', { personId })], personIds: ['acct', 'rowA'] })
+    return {
+      schedule: [schedule.accountId, schedule.operativeId],
+      clashes: clashes.map((g) => [g.personKey, g.bookingIds]),
+      unbooked: unbooked.length,
+      cover,
+      overtime: overtime.map((l) => [l.bookingId, l.state, l.figures?.text]),
+      report: [report.grandTotal, report.people.map((p) => p.lines.map((l) => [l.line, l.hours, l.pay]))],
+      signed: [signed.changed, signed.addedBookingIds, signed.removedBookingIds, signed.changedBookingIds],
+    }
+  }
+  const row = runAs('rowA')
+  assert.deepEqual(runAs('acct'), row)
+  assert.deepEqual(row.signed, [false, [], [], []])
+  assert.equal(row.unbooked, 1) // AM only: short of the day, the same either way
+})
