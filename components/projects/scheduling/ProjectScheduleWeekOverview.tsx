@@ -22,6 +22,7 @@ import {
 } from '@/lib/canonical'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { weekDaysFrom } from '@/lib/scheduling/scheduleUtils'
+import { preferBookableAccount } from '@/lib/book-labour/candidates'
 import {
   bookingPayrollHours,
   bookingTimesText,
@@ -424,7 +425,8 @@ export function ProjectScheduleWeekOverview({
         .map((b): DayRow => {
           const who = scheduleRowPerson(b.operativeId, bookingPeople)
           const op = who.operativeId ? operativeById.get(who.operativeId) : undefined
-          const linkedUser = who.accountId ? userById.get(who.accountId) : undefined
+          // 1.102.0 (review of #486, N3): a kept pending placeholder never hides the person's live account.
+          const linkedUser = preferBookableAccount(users, who.accountId ? userById.get(who.accountId) : undefined)
           // The account decides the colour: an admin or manager with an operative profile stays blue.
           const role = roleForUser(linkedUser)
           const name = who.unresolved
@@ -463,7 +465,7 @@ export function ProjectScheduleWeekOverview({
         .filter((b) => bookingOnScheduleDay(b.date, dayKey, zone))
         .map((b): DayRow => {
           const who = scheduleRowPerson(b.userId, bookingPeople)
-          const manager = who.accountId ? userById.get(who.accountId) : undefined
+          const manager = preferBookableAccount(users, who.accountId ? userById.get(who.accountId) : undefined)
           const linkedOperative = who.operativeId ? operativeById.get(who.operativeId) : undefined
           const managerRow = who.managerId ? managers.find((m) => m.id === who.managerId) : undefined
           const name = who.unresolved
@@ -493,7 +495,7 @@ export function ProjectScheduleWeekOverview({
               ? null
               : linkedOperative
                 ? { kind: 'operative' as const, operativeId: linkedOperative.id }
-                : { kind: 'manager' as const, userId: b.userId },
+                : { kind: 'manager' as const, userId: manager && manager.id !== who.accountId ? manager.id : b.userId },
             unresolved: who.unresolved,
             former: Boolean(who.former),
             personIds: [b.userId, manager?.id, linkedOperative?.id].filter((id): id is string => Boolean(id)),
@@ -541,6 +543,7 @@ export function ProjectScheduleWeekOverview({
     projectManagerBookings,
     subBookings,
     bookingPeople,
+    users,
     userById,
     operativeById,
     subcontractors,

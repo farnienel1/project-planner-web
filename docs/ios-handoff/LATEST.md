@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.101.0 → 1.102.0
-Packed hash: 917ddc8f53c2d1e4ea4e2b553c3715be097146e9056a76ff8ddc705c1fff7e7a
-Rulebook sha256: 649d20121ba448449fa5cf98688952fcd66b3a718b3acae5dd7b78c498f7fc2f
+Rulebook version: 1.102.0 → 1.102.0
+Packed hash: c6220f0416da0ce0ff5b67ae58380049bcbc56b563b7648e68b3955393bb4fad
+Rulebook sha256: 30d242a98f3f15eb93286f9205867c3afa1058503e311f460a480c8fef34e730
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_CHANGE_PAY_CHIP, TIMESHEET_CHANGE_PAY_REASON, TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON, isBookablePerson, personSignUpPending, timesheetChangeIsPayOnly
+Exports added: TIMESHEET_CHANGE_PAY_CHANGED_BACK
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetBookingNotice.ts, lib/canonical/timesheetClarity.ts, lib/canonical/timesheetReviewBookingWrites.ts, lib/canonical/timesheetReviewerChanges.ts, lib/canonical/userRosterSegment.ts, lib/canonical/warningRows.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetClarity.ts, lib/canonical/userRosterSegment.ts
 Done when:
-- [ ] Packed hash in iOS equals 917ddc8f53c2d1e4ea4e2b553c3715be097146e9056a76ff8ddc705c1fff7e7a
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 649d20121ba448449fa5cf98688952fcd66b3a718b3acae5dd7b78c498f7fc2f)
+- [ ] Packed hash in iOS equals c6220f0416da0ce0ff5b67ae58380049bcbc56b563b7648e68b3955393bb4fad
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 30d242a98f3f15eb93286f9205867c3afa1058503e311f460a480c8fef34e730)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.102.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -36,11 +36,11 @@ Done when:
 
 ## What changed in 1.102.0
 
-- **Pending people cannot be booked** (§11, owner decision 2 Dec, (a)): new `personSignUpPending`, `isBookablePerson` (`lib/canonical/userRosterSegment.ts`); unbooked labour's "finished sign-up" test is `personSignUpPending` (a `status` of "Pending" in another letter case now counts too). Web: the Schedule wizard (`buildSchedulablePeople`: no pending operative invite, no Operatives row on a pending email), Quick Add on the job week grid, Book labour (also leave-cover rows). Existing bookings unchanged and still shown.
+- **Pending people cannot be booked** (§11, owner decision 2 Dec, (a)): new `personSignUpPending` (`passwordSet === false` or status pending; a missing field reads as signed up), `isBookablePerson` (`lib/canonical/userRosterSegment.ts`); unbooked labour's "finished sign-up" test is `personSignUpPending` (a `status` of "Pending" in another letter case now counts too). Web: the Schedule wizard (`buildSchedulablePeople`: no pending operative invite, no Operatives row on a pending email), Quick Add on the job week grid, Book labour, leave-cover people (`leavePeopleFrom`); a kept pending placeholder never hides the live account (`preferBookableAccount`). Existing bookings unchanged and still shown.
 - **Pay compared on bookings the line manager edited** (§8, decision (c)): `timesheetPayCompareSkippedBookingKeys` takes `{ signedOff }` — after the counter-signature a reviewer-edited booking is compared (only removed ones and `edited` / `declined` line reviews are skipped); the opened sheet, the rate notice and the working-hours notice use it.
 - **Export compares pay itself** (§8): web `periodBookingChanges` takes `{ payLoaded }` (and its cache keys on the person object); `prepareExport` passes it once the pay inputs are ready.
 - **Pay rows in "Changed since you signed"** (§8, item 4): `signedTimesheetChangeDetails` rows `kind: 'pay'`, `payRows`, `TIMESHEET_CHANGE_PAY_REASON`, `TIMESHEET_CHANGE_PAY_CHIP`; `timesheetNextStep` pay reason (`TIMESHEET_NEXT_STEP_PAY_CHANGED_REASON`, `timesheetChangeIsPayOnly`, new optional ids on `change`).
-- **A marker whose change was undone** (§8, item 5): with `payLoaded`, `signedTimesheetBookingChanges` no longer folds a current marker when every marker day's bookings pay what was signed (`payChangeMarkerSettled`). Lists still read it.
+- **A marker whose change was undone** (§8, item 5): with `payLoaded`, `signedTimesheetBookingChanges` no longer folds a current marker that waits for the person when every marker day's bookings pay what was signed (`payChangeMarkerSettled`). After the counter-signature it is kept (review of #486, B1: otherwise list and page disagree and nobody could sign it off) — the line manager signs off again; `payChangeMarkerChangedBack`, `TIMESHEET_CHANGE_PAY_CHANGED_BACK`.
 - **⚙ writes only changed fields** (§8, item 6): `timesheetReviewBookingEditWrites` writes `isBreakRemoved` only when it differs from the stored value (missing = false).
 - **Wording** (§8, item 7): `timesheetReviewerChangesForPerson(...).summary` says "removed" / "changed or removed".
 - Not built (owner question (d)): reports keeping the last signed figures with "Awaiting line manager approval" after a pay change; `timesheetChangeIsPayOnly` is the test such a rule would read.
@@ -53,8 +53,8 @@ Call the packed rulebook through `CanonicalBusinessEngine`; keep no Swift copy o
 
 ## (a) Pending people cannot be booked anywhere → `isBookablePerson` / `personSignUpPending`
 
-A pending person is a users document that has not finished sign-up (`passwordSet` not true, or `status` pending in any
-letter case); never a ghost. Existing bookings of a pending person stay and are still shown; only new bookings are
+A pending person is a users document that has not finished sign-up (`passwordSet` exactly false, or `status` pending in
+any letter case); never a ghost. A missing `passwordSet` reads as signed up (as `parseUserDocument` does). Existing bookings of a pending person stay and are still shown; only new bookings are
 refused.
 
 - `Core/ScheduleBookingConflictSupport.swift` — `ScheduleBookablePersonBuilder.operativesForScheduling` (its comment says
@@ -66,6 +66,11 @@ refused.
   without pending people); also skip a candidate whose users document is not `isBookablePerson` (a leave-cover row).
 - Quick Add: `Views/ScheduleQuickAddSheet.swift`, `Core/ScheduleWeekGrid.swift`, `Views/ProjectDetailView.swift` — a
   row whose account is not `isBookablePerson` gets no Quick Add (the booking itself stays on the grid).
+- Leave-cover people (wherever iOS builds `LeavePerson`s for `leaveCoverageRows`): only `isBookablePerson` people; an
+  Operatives row on such a person's email is not a second person (web `leavePeopleFrom`).
+- A kept pending invite placeholder must never hide the person's live signed-up account on the same email (or the one
+  listing it in `formerUserIds`): where Book labour or the week grid resolves a row's account and gets a non-bookable one,
+  use that live account (web `preferBookableAccount`, used by `bookLabourUserForRow` and the week grid's Quick Add).
 - My Schedule books the signed-in person only (never pending); Daily Overview's booking sheet edits an existing
   booking (no person picker); subcontractor flows book firms, not users — no change.
 - Web change for reference: `lib/scheduling/scheduleRosterUtils.ts` `buildSchedulablePeople`,
@@ -97,8 +102,9 @@ script; an iPhone that passes `payLoaded: true` on the opened sheet sees it.
 ## A marker whose change was undone
 
 - With `payLoaded: true`, `signedTimesheetBookingChanges` ignores a current server marker when every marker day's
-  bookings pay exactly what was signed (`payChangeMarkerSettled: true`). Lists keep reading the marker until the sheet
-  is signed again (they price nothing).
+  bookings pay exactly what was signed (`payChangeMarkerSettled: true`) — only while the marker waits for the person. After the counter-signature the marker is
+  kept (`payChangeMarkerChangedBack: true`, row `TIMESHEET_CHANGE_PAY_CHANGED_BACK`): the line manager signs off again.
+  Lists keep reading the marker until the next signature.
 
 ## ⚙ writes only changed fields
 
@@ -111,9 +117,6 @@ script; an iPhone that passes `payLoaded: true` on the opened sheet sees it.
 - `timesheetReviewerChangesForPerson(...).summary`: "1 booking removed by Pat Lee" when every row is a removal, "3
   bookings changed or removed by Pat Lee" when some are. Shown as returned.
 
-## New rulebook sections
-
-- 1.102.0 — 2026-12-02
 
 ## Workflow for the iOS agent
 

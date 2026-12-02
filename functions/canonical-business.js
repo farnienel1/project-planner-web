@@ -695,6 +695,7 @@ var ProjectPlannerCanonical = (() => {
     TIMESHEET_CHANGE_DETAILS_HEADING: () => TIMESHEET_CHANGE_DETAILS_HEADING,
     TIMESHEET_CHANGE_DETAILS_REVIEWER_HEADING: () => TIMESHEET_CHANGE_DETAILS_REVIEWER_HEADING,
     TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL: () => TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL,
+    TIMESHEET_CHANGE_PAY_CHANGED_BACK: () => TIMESHEET_CHANGE_PAY_CHANGED_BACK,
     TIMESHEET_CHANGE_PAY_CHIP: () => TIMESHEET_CHANGE_PAY_CHIP,
     TIMESHEET_CHANGE_PAY_REASON: () => TIMESHEET_CHANGE_PAY_REASON,
     TIMESHEET_CLOSE_OF_PLAY_HOUR: () => TIMESHEET_CLOSE_OF_PLAY_HOUR,
@@ -4560,7 +4561,7 @@ var ProjectPlannerCanonical = (() => {
     if (isGhostUser(person)) return false;
     const status = typeof person.status === "string" ? person.status.trim().toLowerCase() : "";
     if (status === "pending") return true;
-    return person.passwordSet !== true;
+    return person.passwordSet === false;
   }
   function isBookablePerson(person) {
     if (!person || typeof person !== "object") return false;
@@ -17684,15 +17685,18 @@ var ProjectPlannerCanonical = (() => {
   function signedTimesheetBookingChanges(input) {
     const compared = /* @__PURE__ */ new Map();
     const change = bookingChangesBeforeMarker({ ...input, payCompareOut: compared });
+    let changedBack = false;
     if (input.payLoaded === true) {
       const marker = timesheetPayChangeMarker(input.sheet, { selfSigned: input.selfSigned });
       if (marker && marker.dayKeys.length > 0 && marker.dayKeys.every((day) => compared.get(day) === "equal")) {
-        return { ...change, payChangeMarkerSettled: true };
+        if (marker.waitingFor === "person") return { ...change, payChangeMarkerSettled: true };
+        changedBack = true;
       }
     }
-    return signedTimesheetChangesWithPayMarker(change, input.sheet, {
+    const folded = signedTimesheetChangesWithPayMarker(change, input.sheet, {
       selfSigned: input.selfSigned
     });
+    return changedBack ? { ...folded, payChangeMarkerChangedBack: true } : folded;
   }
   var NO_CHANGE = {
     changed: false,
@@ -18512,7 +18516,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.102.0" : "",
-      sha256: true ? "649d20121ba448449fa5cf98688952fcd66b3a718b3acae5dd7b78c498f7fc2f" : ""
+      sha256: true ? "30d242a98f3f15eb93286f9205867c3afa1058503e311f460a480c8fef34e730" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -29887,6 +29891,7 @@ var ProjectPlannerCanonical = (() => {
   var TIMESHEET_CHANGE_NOT_IN_SIGNED_COPY_LABEL = "Not in your signed copy";
   var TIMESHEET_CHANGE_PAY_REASON = "pay rate / working hours changed";
   var TIMESHEET_CHANGE_PAY_CHIP = "Pay changed";
+  var TIMESHEET_CHANGE_PAY_CHANGED_BACK = "Pay changed and changed back \u2014 sign off again to confirm";
   var CHIP = {
     added: { label: "Added", tone: "green" },
     removed: { label: "Removed", tone: "red" },
@@ -30176,7 +30181,7 @@ var ProjectPlannerCanonical = (() => {
           dayLabel: timesheetChangeDayLabel(dayKey),
           title,
           beforeText: null,
-          afterText: TIMESHEET_CHANGE_PAY_REASON.charAt(0).toUpperCase() + TIMESHEET_CHANGE_PAY_REASON.slice(1),
+          afterText: change.payChangeMarkerChangedBack === true ? TIMESHEET_CHANGE_PAY_CHANGED_BACK : TIMESHEET_CHANGE_PAY_REASON.charAt(0).toUpperCase() + TIMESHEET_CHANGE_PAY_REASON.slice(1),
           changedParts: [],
           bookingId: null,
           before: null,

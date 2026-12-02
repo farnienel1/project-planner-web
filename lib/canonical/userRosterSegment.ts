@@ -42,15 +42,16 @@ export function isGhostUser(user: { ghost?: unknown } | null | undefined): boole
 
 /**
  * Rulebook 1.102.0 §11 (owner decision 2 Dec, (a)): a person who has not finished sign-up — a users document whose
- * `passwordSet` is not true, or whose `status` is `pending` (any letter case). Never a ghost operative (no login by
- * design, 1.34.0). The same test unbooked labour uses for "finished sign-up" (`unbookedLabourRows`).
+ * `passwordSet` is `false`, or whose `status` is `pending` (any letter case). Never a ghost operative (no login by
+ * design, 1.34.0). A missing `passwordSet` reads as signed up, as the users reader does (`parseUserDocument` defaults it
+ * to true; review of #486, N1) — legacy accounts stay bookable. Unbooked labour uses the same test.
  */
 export function personSignUpPending(person: { passwordSet?: unknown; status?: unknown; ghost?: unknown } | null | undefined): boolean {
   if (!person || typeof person !== 'object') return false
   if (isGhostUser(person)) return false
   const status = typeof person.status === 'string' ? person.status.trim().toLowerCase() : ''
   if (status === 'pending') return true
-  return person.passwordSet !== true
+  return person.passwordSet === false
 }
 
 /**

@@ -21563,7 +21563,9 @@ test('1.101.0: a booking under the account id reads exactly as one under the row
 test('1.102.0 (a): a pending person is never bookable; a ghost, an active signed-up person are; unbooked labour agrees', () => {
   assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, isActive: true }), true)
   assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: false, isActive: true }), false)
-  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', isActive: true }), false) // passwordSet missing = not signed up
+  // Review of #486 (N1): a missing passwordSet reads as signed up, as parseUserDocument does.
+  assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', isActive: true }), true)
+  assert.equal(R112.personSignUpPending({ passwordSet: null }), false)
   assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, status: 'Pending', isActive: true } as never), false)
   assert.equal(R112.isBookablePerson({ email: '', firstName: 'Gus', passwordSet: false, ghost: true, isActive: true }), true)
   assert.equal(R112.isBookablePerson({ email: 'a@x.com', firstName: 'A', passwordSet: true, isActive: false }), false)
@@ -21662,10 +21664,32 @@ test('1.102.0 (item 5): a marker whose change was undone no longer keeps the ope
   // Without pay loaded (lists) the marker still counts; a marker day nothing could be compared on keeps it.
   assert.equal(reopen147(marked, live(250), { liveBookings: docs }).reopened, true)
   assert.equal(reopen147(marked199(sheet, ['2026-11-19', '2026-11-24']), live(250), { liveBookings: docs, payLoaded: true }).reopened, true)
-  // Signed off: the signed copy is the "before".
+  // Signed off (review of #486, B1): the marker is kept even when pay is back — the line manager signs off again.
   const off = marked199(signedOff198().sheet)
-  assert.equal(reopen147(off, live(250), { liveBookings: docs, payLoaded: true }).reopened, false)
+  const back = reopen147(off, live(250), { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([back.reopened, back.waitingFor, back.payChangeMarkerChangedBack, back.payChangeMarkerSettled], [true, 'lineManager', true, undefined])
   assert.equal(reopen147(off, live(300), { liveBookings: docs, payLoaded: true }).waitingFor, 'lineManager')
+})
+
+test('1.102.0 (review of #486, B1): a signed-off sheet whose marked pay changed back is never stuck — list and page agree, the line manager signs off again', () => {
+  const { docs } = pay197()
+  const fp1 = reopen147Fp()
+  const fp2 = reopen147Fp({ id: 'b2', dayKey: '2026-11-19' })
+  const live = [reopen147Live(fp1, 'b1', { amount: 250 }), reopen147Live(fp2, 'b2', { amount: 250 })]
+  const off = { ...marked199(signedOff198().sheet), operativeSignedByName: 'Op', managerSignedByName: 'Pat' }
+  // The list (nothing priced): Awaiting, waiting for the line manager.
+  const list = R112.signedTimesheetBookingChanges({ sheet: off, liveLines: [], liveLoaded: false } as never)
+  assert.equal(R112.timesheetListBucket(R112.parseTimesheetStatusFields(off), true, list), 'awaiting')
+  // The page (pay loaded): the same answer, so the line manager may sign off again; no export meanwhile.
+  const page = reopen147(off, live, { liveBookings: docs, payLoaded: true })
+  assert.deepEqual([page.reopened, page.waitingFor], [list.reopened, list.waitingFor])
+  assert.deepEqual([R112.signedTimesheetActions(page).lineManagerMayCounterSign, R112.signedTimesheetActions(page).mayExport], [true, false])
+  const card = R112.signedTimesheetChangeDetails({ sheet: off, liveLines: live, liveLoaded: true, liveBookings: docs, payLoaded: true, timeZone: 'Europe/London', viewerIsReviewer: true } as never)
+  assert.deepEqual(card.rows.map((r) => [r.kind, r.dayLabel, r.afterText]), [['pay', 'Thu 19 Nov', R112.TIMESHEET_CHANGE_PAY_CHANGED_BACK]])
+  // Signing off again replaces the marker: nothing waits any more.
+  const resigned = { ...off, managerSignedAt: '2026-11-22T10:00:00Z', weeklyReportOverride: { ...off.weeklyReportOverride, approvedAt: '2026-11-22T10:00:00Z' } }
+  assert.equal(reopen147(resigned, live, { liveBookings: docs, payLoaded: true }).reopened, false)
+  assert.equal(R112.signedTimesheetBookingChanges({ sheet: resigned, liveLines: [], liveLoaded: false } as never).reopened, false)
 })
 
 test('1.102.0 (item 6): the ⚙ never writes an unchanged break toggle, and writes a real change', () => {

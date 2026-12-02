@@ -892,3 +892,15 @@ test('Book labour leave-cover rows follow the viewer warning scope', () => {
   })
   assert.deepEqual(inScope.map((row) => row.id), ['U-REP'])
 })
+
+test('1.102.0 (review of #486, N3): a kept pending placeholder never hides the live signed-up account on its email', () => {
+  const placeholder = user({ id: 'PH-1', email: 'Fin@X.com', passwordSet: false })
+  const live = user({ id: 'acct', email: 'fin@x.com', passwordSet: true })
+  // A row naming the placeholder id resolves to the person's live account.
+  assert.equal(bookLabourUserForRow([placeholder, live], ['PH-1'], null)?.id, 'acct')
+  // Through a former id too (no shared email).
+  const relinked = user({ id: 'acct2', email: 'other@x.com', passwordSet: true, formerUserIds: ['PH-2'] } as never)
+  assert.equal(bookLabourUserForRow([user({ id: 'PH-2', email: 'old@x.com', passwordSet: false }), relinked], ['PH-2'], null)?.id, 'acct2')
+  // A pending person with no live account stays the placeholder (the candidate list then skips it).
+  assert.equal(bookLabourUserForRow([placeholder], ['PH-1'], null)?.id, 'PH-1')
+})
