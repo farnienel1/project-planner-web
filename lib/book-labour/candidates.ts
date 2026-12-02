@@ -13,6 +13,7 @@ import {
   isAnonymisedDeletedProfile,
   isBookablePerson,
   isWarningRowInScope,
+  personSignUpPending,
   leaveCoverBookingWindow,
   normalizeDocumentId,
   unbookedLabourRowsOnDay,
@@ -102,13 +103,13 @@ function isOperativeOnly(user: User): boolean {
 }
 
 /**
- * Rulebook 1.102.0 (review of #486, N3): when the account found is not bookable (`isBookablePerson`: a kept pending invite
- * placeholder, `passwordSet: false`), the person's live signed-up account on the same email — or the one listing it as a
+ * Rulebook 1.102.0 (review of #486, N3): when the account found is a kept pending invite placeholder
+ * (`personSignUpPending`, `passwordSet: false`) — never a deactivated account — the person's live signed-up account on the same email — or the one listing it as a
  * former id — speaks for them, so a real person is never skipped because of a leftover placeholder. Otherwise the same
  * account (the caller skips it).
  */
 export function preferBookableAccount<T extends User>(users: ReadonlyArray<T>, user: T | undefined): T | undefined {
-  if (!user || isBookablePerson(user)) return user
+  if (!user || isBookablePerson(user) || !personSignUpPending(user)) return user
   const email = emailKey(user.email)
   const live =
     (email ? users.find((other) => other.id !== user.id && emailKey(other.email) === email && isBookablePerson(other)) : undefined) ??

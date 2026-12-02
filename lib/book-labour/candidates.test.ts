@@ -8,7 +8,7 @@ import {
   enabledScheduleLocationPicks,
   oneOffCustomLocationPick,
 } from '../settings/organizationSettings.ts'
-import { bookLabourDayLine, bookLabourListPhase, bookLabourUserForRow, buildBookLabourCandidates } from './candidates.ts'
+import { bookLabourDayLine, bookLabourListPhase, bookLabourUserForRow, buildBookLabourCandidates, preferBookableAccount } from './candidates.ts'
 import { bookingWriteFields } from '../canonical/index.ts'
 import { orgWarningScope } from '../warnings/warningScopeRoster.ts'
 import { jobAccessViewer } from '../access/bookingAccess.ts'
@@ -903,4 +903,15 @@ test('1.102.0 (review of #486, N3): a kept pending placeholder never hides the l
   assert.equal(bookLabourUserForRow([user({ id: 'PH-2', email: 'old@x.com', passwordSet: false }), relinked], ['PH-2'], null)?.id, 'acct2')
   // A pending person with no live account stays the placeholder (the candidate list then skips it).
   assert.equal(bookLabourUserForRow([placeholder], ['PH-1'], null)?.id, 'PH-1')
+})
+
+test('1.102.0: preferBookableAccount swaps only a pending placeholder, never a deactivated account', () => {
+  const live = user({ id: 'live', email: 'sam@x.test', passwordSet: true })
+  const placeholder = user({ id: 'ph', email: 'sam@x.test', passwordSet: false })
+  const deactivated = user({ id: 'off', email: 'jo@x.test', passwordSet: true, isActive: false })
+  const duplicate = user({ id: 'dup', email: 'jo@x.test', passwordSet: true })
+  const users = [live, placeholder, deactivated, duplicate]
+  assert.equal(preferBookableAccount(users, placeholder)?.id, 'live')
+  assert.equal(preferBookableAccount(users, live)?.id, 'live')
+  assert.equal(preferBookableAccount(users, deactivated)?.id, 'off')
 })
