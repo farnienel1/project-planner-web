@@ -146,6 +146,14 @@ function personName(user: Pick<User, 'firstName' | 'surname' | 'email'> | undefi
   return full || user.email || 'Staff member'
 }
 
+/** The roster as the rulebook's booking-person functions take it (`resolveBookingPerson`, `bookingPersonKey`). */
+function activeUserBookingPeople(input: { users: User[]; operatives: NamedOperative[] }) {
+  return {
+    accounts: input.users.map((user) => ({ id: user.id, email: user.email, formerIds: user.formerUserIds ?? [] })),
+    operatives: input.operatives.map((operative) => ({ id: operative.id, email: operative.email ?? null })),
+  }
+}
+
 export function buildProjectActiveUsers(input: {
   projectId: string
   operativeBookings: OperativeBooking[]
@@ -162,10 +170,7 @@ export function buildProjectActiveUsers(input: {
   // A booking's `operativeId` may be a catalogue row or the person's users id (Book labour books an operative with
   // no catalogue row under it). The rulebook decides who it names (`resolveBookingPerson`), and one person's
   // bookings under several ids are one row (`bookingPersonKey`).
-  const people = {
-    accounts: input.users.map((user) => ({ id: user.id, email: user.email, formerIds: user.formerUserIds ?? [] })),
-    operatives: input.operatives.map((operative) => ({ id: operative.id, email: operative.email ?? null })),
-  }
+  const people = activeUserBookingPeople(input)
   const operativeGroups = new Map<string, { storedId: string; bookings: OperativeBooking[] }>()
   for (const booking of input.operativeBookings) {
     if (!idsMatch(booking.projectId, input.projectId) || isCancelled(booking.status)) continue
@@ -279,8 +284,14 @@ export function activeUserDayRows(
 
   if (summaryId.startsWith('op-')) {
     const operativeId = summaryId.slice(3)
+    // Guardrail 1 (rulebook 1.101.0): the summary is keyed by the person's Operatives row, but their bookings may be
+    // filed under their login account (new bookings are) or any other id they go by. Match the person, never one id.
+    const people = activeUserBookingPeople(input)
+    const personKey = bookingPersonKey(operativeId, people)
     for (const booking of input.operativeBookings) {
-      if (!idsMatch(booking.operativeId, operativeId)) continue
+      const storedId = String(booking.operativeId || '').trim()
+      if (!storedId) continue
+      if (!idsMatch(storedId, operativeId) && bookingPersonKey(storedId, people) !== personKey) continue
       if (!idsMatch(booking.projectId, input.projectId) || isCancelled(booking.status)) continue
       rows.push(dayRow(booking, policy))
     }

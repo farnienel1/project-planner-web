@@ -335,3 +335,48 @@ test('Active users lists an operative booked under their users id (no Operatives
   assert.equal(both[0].bookingCount, 2)
   assert.equal(both[0].totalHours, 4)
 })
+
+// Rulebook 1.101.0: new bookings are filed under the login account; older ones under the Operatives row. The person's
+// summary is keyed by the row, so the day history must find bookings under every id they go by.
+test('1.101.0: day history of a person keyed by their row includes bookings filed under their login account', () => {
+  const booking = (id: string, operativeId: string, iso: string) => ({
+    id,
+    operativeId,
+    projectId: 'job-1',
+    date: new Date(iso),
+    timeSlot: 'FULL DAY',
+    status: 'Confirmed',
+  })
+  const input = {
+    projectId: 'job-1',
+    payrollPolicy: policy,
+    operativeBookings: [
+      booking('under-row', 'ROW-R', '2026-12-01T12:00:00Z'),
+      booking('under-account', 'acct-a', '2026-12-02T12:00:00Z'),
+      booking('someone-else', 'acct-b', '2026-12-03T12:00:00Z'),
+    ],
+    operatives: [
+      { id: 'ROW-R', firstName: 'Rae', lastName: 'Row', email: 'rae@example.com' },
+      { id: 'ROW-B', firstName: 'Bo', lastName: 'Other', email: 'bo@example.com' },
+    ],
+    managerBookings: [],
+    users: [user({ id: 'acct-a', email: 'Rae@Example.com' }), user({ id: 'acct-b', email: 'bo@example.com' })],
+    subcontractorBookings: [],
+    subcontractors: [],
+  }
+  const summaries = buildProjectActiveUsers(input)
+  const rae = summaries.find((row) => row.displayName === 'Rae Row')
+  assert.ok(rae, 'one summary for the person')
+  assert.equal(rae.id, 'op-ROW-R')
+  assert.equal(summaries.filter((row) => row.kind === 'operative').length, 2)
+  const days = activeUserDayRows(rae.id, input)
+  assert.deepEqual(
+    days.map((row) => row.id).sort(),
+    ['under-account', 'under-row']
+  )
+  // Keyed by the account (a person with no row) works the same way.
+  assert.deepEqual(
+    activeUserDayRows('op-acct-a', input).map((row) => row.id).sort(),
+    ['under-account', 'under-row']
+  )
+})

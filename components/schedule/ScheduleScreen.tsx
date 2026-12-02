@@ -131,7 +131,8 @@ function LeaveCheckedBookingEditSheet(props: Parameters<typeof BookingEditSheet>
   const personId = String(props.booking.operativeId || '')
   const conflictsFor = personId
     ? leaveCheck.checkFor(
-        { id: personId, userId: personId, operativeIds: [personId], name: props.operativeName || 'This person' },
+        // Guardrail 1 (rulebook 1.101.0): every id the booked person goes by, never the one stored id.
+        leaveCheck.personForBooking(personId, props.operativeName || 'This person'),
         new Date(props.booking.date),
         [props.booking.id]
       )

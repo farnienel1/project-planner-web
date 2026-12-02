@@ -14,7 +14,7 @@ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
-import { leaveConflictsForBooking, type LeaveConflictPerson } from '@/lib/scheduling/leaveConflicts'
+import { leaveCheckPersonForBookingId, leaveConflictsForBooking, type LeaveConflictPerson } from '@/lib/scheduling/leaveConflicts'
 import {
   conflictRowKey,
   leaveConflictRows,
@@ -201,5 +201,14 @@ export function useLeaveConflictCheck(payrollOverride?: OrgPayrollTimePolicy | P
     [rowsFor, clashRowsFor]
   )
 
-  return { rowsFor, clashRowsFor, checkFor }
+  /**
+   * Guardrail 1 (rulebook 1.101.0): the person for a stored booking person id (`operativeId`), under every id they go
+   * by — the booking may be filed under their login account and their leave under their Operatives row, or the reverse.
+   */
+  const personForBooking = useCallback(
+    (storedId: string, name: string): LeaveCheckPerson => leaveCheckPersonForBookingId(storedId, name, users, operatives),
+    [users, operatives]
+  )
+
+  return { rowsFor, clashRowsFor, checkFor, personForBooking }
 }
