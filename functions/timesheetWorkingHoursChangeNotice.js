@@ -7,8 +7,8 @@
  *
  * On each organisation write the rulebook finds the first day whose working hours changed
  * (`payrollTimePolicyChangedFrom`; most organisation writes change none and stop there, with no reads). Then it reads,
- * bounded: the organisation's timesheets whose stored `weekEnd` is on or after that day (at most `SHEET_LIMIT`; a log
- * line when there are more), only the signed, not-exported ones with a 1.97.0+ record go on; the roster and
+ * bounded: the organisation's timesheets whose stored `weekEnd` (a Timestamp or text) or `weekEndKey` is on or after
+ * that day (at most `SHEET_LIMIT`; a log line when there are more), only the signed, not-exported ones with a 1.97.0+ record go on; the roster and
  * `operatives` rows; per pay run the labour and manager site bookings (at most `BOOKING_LIMIT` each — a run over the
  * limit is skipped with a log line, never decided on part of its bookings); per person their rate history. For each
  * sheet the rulebook decides (`timesheetWorkingHoursChangeNotice`, every booking priced under the old and the new
@@ -33,6 +33,12 @@ function trimmed(value) {
   return String(value ?? '').trim()
 }
 
+/** A day stored as plain text (`2026-11-30`) is that day as it stands, never moved through a time zone. */
+function storedDayKey(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : ''
+}
+
 /** Whether a stored sheet is worth deciding: signed by the person, not exported, with a 1.97.0+ record. */
 function candidate(canonical, sheet) {
   if (canonical.resolveTimesheetExportedAtMs(sheet) != null) return false
@@ -45,7 +51,8 @@ function candidate(canonical, sheet) {
  *   usersOfOrganization(orgId) → [{ id, data }]
  *   platformConfig?() → data | null; payProfile?(orgId, ids) → { id, data } | null  (pay as the apps read it)
  *   operatives?(orgId) → [{ id, data }]
- *   sheetsEndingFrom(orgId, fromMs, limit) → [{ id, data }]  (settings where weekEnd >= fromMs, at most `limit`)
+ *   sheetsEndingFrom(orgId, fromMs, limit) → [{ id, data }]  (settings whose weekEnd — a Timestamp or text — or
+ *                                                              weekEndKey is on or after fromMs; at most `limit` per shape)
  *   bookingsBetween(orgId, startMs, endExclusiveMs, limit) → { rows: [{ collection, id, data }], complete }
  *   historyForUserIds(orgId, userIds) → [{ id, data }]         (operativeDayRateHistory where userId in userIds, ≤10)
  *   markPayChange(orgId, sheetId, build) → 'marked' | 'skipped' | 'missing'
@@ -83,8 +90,8 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
       if (!user || !sameOrganization(user, orgId)) continue
       const startMs = millis(raw.weekStart)
       const endMs = millis(raw.weekEnd)
-      const start = trimmed(sheet.weekStartKey) || (startMs == null ? '' : canonical.dayKeyInOrganizationZone(new Date(startMs).toISOString(), timeZone))
-      const end = trimmed(sheet.weekEndKey) || (endMs == null ? '' : canonical.dayKeyInOrganizationZone(new Date(endMs).toISOString(), timeZone))
+      const start = trimmed(sheet.weekStartKey) || storedDayKey(raw.weekStart) || (startMs == null ? '' : canonical.dayKeyInOrganizationZone(new Date(startMs).toISOString(), timeZone))
+      const end = trimmed(sheet.weekEndKey) || storedDayKey(raw.weekEnd) || (endMs == null ? '' : canonical.dayKeyInOrganizationZone(new Date(endMs).toISOString(), timeZone))
       if (!start || !end || end < fromDay) continue
       const runKey = `${start}|${end}`
       if (!bookingsByRun.has(runKey)) {
@@ -176,13 +183,20 @@ function createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore) {
       return snap.docs.map((doc) => ({ id: doc.id, data: doc.data() }))
     },
     sheetsEndingFrom: async (orgId, fromMs, limit) => {
-      const snap = await db
-        .collection(`organizations/${orgId}/settings`)
-        .where('weekEnd', '>=', Timestamp.fromMillis(fromMs))
-        .orderBy('weekEnd')
-        .limit(limit)
-        .get()
-      return snap.docs.map((doc) => ({ id: doc.id, data: doc.data() }))
+      const settings = db.collection(`organizations/${orgId}/settings`)
+      // A sheet's end is stored as a Timestamp, as text (an ISO instant or a day key, older builds) or only as
+      // `weekEndKey`. Three bounded queries, one per shape; a text bound on the day alone, so a day key and an ISO
+      // instant on that day both match ("2026-11-28" <= "2026-11-28T…"). Firestore range filters only return values
+      // of the bound's type, so the queries never overlap by type; documents are merged by id.
+      const fromDayKey = new Date(fromMs).toISOString().slice(0, 10)
+      const snaps = await Promise.all([
+        settings.where('weekEnd', '>=', Timestamp.fromMillis(fromMs)).orderBy('weekEnd').limit(limit).get(),
+        settings.where('weekEnd', '>=', fromDayKey).orderBy('weekEnd').limit(limit).get(),
+        settings.where('weekEndKey', '>=', fromDayKey).orderBy('weekEndKey').limit(limit).get(),
+      ])
+      const byId = new Map()
+      for (const snap of snaps) for (const doc of snap.docs) if (!byId.has(doc.id)) byId.set(doc.id, { id: doc.id, data: doc.data() })
+      return [...byId.values()]
     },
     bookingsBetween: async (orgId, startMs, endExclusiveMs, limit) => {
       const rows = []

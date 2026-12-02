@@ -39,7 +39,6 @@ import {
   type BookingDownloadRequest,
 } from '@/lib/firebase/bookingDownloadBound'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
-import { normalizeDocumentId } from '@/lib/canonical'
 
 /** Current listener bound per organisation. A new organisation starts again from the launch bound. */
 let bookingDownloadOrgId = ''
@@ -116,9 +115,6 @@ interface BookingState {
   ) => Promise<void>
   updateBooking: (id: string, updates: Partial<Booking>, options?: BookingReplaceOptions) => Promise<void>
   deleteBooking: (id: string, organizationId: string) => Promise<void>
-  getBookingsForDate: (date: Date) => Booking[]
-  getBookingsForOperative: (operativeId: string, date: Date) => Booking[]
-  checkConflict: (operativeId: string, date: Date, timeSlot: string) => Booking | null
 }
 
 function requireDb() {
@@ -349,26 +345,6 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       set({ error: error instanceof Error ? error.message : 'Failed to delete booking' })
       throw error
     }
-  },
-
-  getBookingsForDate: (date: Date) => {
-    const target = londonMidnight(date, organizationZoneOr())
-    return get().bookings.filter((booking) => {
-      const bookingDate = booking.date instanceof Date ? booking.date : new Date(booking.date)
-      return londonMidnight(bookingDate, organizationZoneOr()).getTime() === target.getTime()
-    })
-  },
-
-  getBookingsForOperative: (operativeId: string, date: Date) => {
-    return get().getBookingsForDate(date).filter((booking) => normalizeDocumentId(booking.operativeId) === normalizeDocumentId(operativeId))
-  },
-
-  checkConflict: (operativeId: string, date: Date, timeSlot: string) => {
-    return (
-      get().getBookingsForOperative(operativeId, date).find((booking) => {
-        return booking.timeSlot === timeSlot || booking.timeSlot === 'FULL DAY' || timeSlot === 'FULL DAY'
-      }) || null
-    )
   },
 }))
 

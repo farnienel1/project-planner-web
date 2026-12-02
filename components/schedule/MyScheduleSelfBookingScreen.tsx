@@ -526,8 +526,10 @@ export function MyScheduleSelfBookingScreen({
         },
       ]
     })
+    // Guardrail 1: the viewer under every id they go by (login, former ids, Operatives rows on their email) and their
+    // email — leave may be filed under any of them (`leaveCheckPersonForBookingId`, as Book labour).
     const leaveRows = leaveCheck.rowsFor(
-      [{ id: userId, userId, name: 'You' }],
+      [leaveCheck.personForBooking(userId, 'You')],
       days.map((day) => orgDayKey(day, zone)),
       {
         timeSlot: args.timeSlot,
@@ -1019,7 +1021,7 @@ export function MyScheduleSelfBookingScreen({
           payroll={payrollPolicy}
           // 1.16.0 §5 (`bookingLeaveConflicts`): moving your own booking onto a day you have leave asks first.
           conflictsFor={leaveCheck.checkFor(
-            { id: userId, userId, name: 'You' },
+            leaveCheck.personForBooking(userId, 'You'),
             managerSiteBookingToScheduleBooking(editingManagerBooking, projectsById, organizationId).date,
             [editingManagerBooking.id]
           )}

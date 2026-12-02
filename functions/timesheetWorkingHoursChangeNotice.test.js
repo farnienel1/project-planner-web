@@ -3,7 +3,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const canonical = require('./loadCanonical')
-const { createTimesheetWorkingHoursChangeNotice } = require('./timesheetWorkingHoursChangeNotice')
+const { createTimesheetWorkingHoursChangeNotice, createAdminTimesheetWorkingHoursStore } = require('./timesheetWorkingHoursChangeNotice')
 
 const ORG = 'org-1'
 const PERSON = 'person-1'
@@ -95,4 +95,51 @@ test('review of #483: privatePay on prices from the pay profile; no notice unles
   const notMarked = storeWith({}, { markResult: 'skipped' })
   await createTimesheetWorkingHoursChangeNotice({ store: notMarked, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-19') })
   assert.equal(notMarked.created.size, 0)
+})
+
+test('a sheet whose weekEnd is stored as text (no weekEndKey) is decided like any other', async () => {
+  const textEnd = storeWith({ weekEndKey: undefined, weekStartKey: undefined, weekStart: '2026-11-16', weekEnd: '2026-11-30' })
+  await createTimesheetWorkingHoursChangeNotice({ store: textEnd, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-19') })
+  assert.deepEqual([...textEnd.created.values()].map((f) => [f.userId, f.type]), [[PERSON, 'timesheet_bookings_changed']])
+  const isoEnd = storeWith({ weekEndKey: undefined, weekEnd: '2026-11-30T00:00:00.000Z' })
+  await createTimesheetWorkingHoursChangeNotice({ store: isoEnd, canonical, logger: quiet }).handle({ orgId: ORG, before, after: after('2026-11-19') })
+  assert.equal(isoEnd.created.size, 1)
+})
+
+test('the admin store finds sheets by a Timestamp weekEnd, a text weekEnd and weekEndKey, once each, bounded', async () => {
+  class FakeTimestamp {
+    constructor(ms) { this.ms = ms }
+    static fromMillis(ms) { return new FakeTimestamp(ms) }
+  }
+  const docs = {
+    timesheet_a_1: { weekEnd: new FakeTimestamp(Date.parse('2026-11-30T00:00:00Z')), weekEndKey: '2026-11-30' },
+    timesheet_b_1: { weekEnd: '2026-11-30' },
+    timesheet_c_1: { weekEnd: '2026-11-28T12:00:00.000Z' },
+    timesheet_d_1: { weekEndKey: '2026-12-15' },
+    timesheet_old_1: { weekEnd: '2026-10-31', weekEndKey: '2026-10-31' },
+  }
+  const queries = []
+  function compare(value, bound) {
+    if (bound instanceof FakeTimestamp) return value instanceof FakeTimestamp ? value.ms >= bound.ms : null
+    return typeof value === 'string' ? value >= bound : null
+  }
+  const db = {
+    collection: () => {
+      const query = (filters, max) => ({
+        where: (field, op, bound) => query([...filters, [field, bound]], max),
+        orderBy: () => query(filters, max),
+        limit: (n) => query(filters, n),
+        get: async () => {
+          queries.push(max)
+          const hits = Object.entries(docs).filter(([, data]) => filters.every(([field, bound]) => compare(data[field], bound) === true))
+          return { docs: hits.slice(0, max).map(([id, data]) => ({ id, data: () => data })) }
+        },
+      })
+      return query([], Infinity)
+    },
+  }
+  const store = createAdminTimesheetWorkingHoursStore(db, FakeTimestamp, {})
+  const rows = await store.sheetsEndingFrom(ORG, Date.parse('2026-11-28T00:00:00Z'), 50)
+  assert.deepEqual(rows.map((row) => row.id).sort(), ['timesheet_a_1', 'timesheet_b_1', 'timesheet_c_1', 'timesheet_d_1'])
+  assert.deepEqual(queries, [50, 50, 50])
 })

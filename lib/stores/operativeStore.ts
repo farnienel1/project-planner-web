@@ -93,7 +93,6 @@ interface OperativeState {
   saveManager: (organizationId: string, manager: Manager) => Promise<string>
   /** `formerRecordSkipped` true when the former-person record (rulebook 1.59.0) was refused; the row was deleted. */
   deleteOperative: (id: string, organizationId: string) => Promise<{ formerRecordSkipped: boolean }>
-  deleteManager: (id: string, organizationId: string) => Promise<void>
   /** Data health "Remove row": drop a row another path already deleted from this screen's lists (no write). */
   forgetRemovedRow: (kind: 'manager' | 'operative', id: string, organizationId: string) => void
   cleanupLegacyPlaceholderManagers: (organizationId: string) => Promise<number>
@@ -487,13 +486,6 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     }
   },
   
-  deleteManager: async (id, organizationId) => {
-    await deleteDoc(doc(db, 'organizations', organizationId, 'managers', id))
-    markRowsRemoved(`managers:${organizationId}`, [id])
-    forgetOrgCollectionDoc(MANAGERS_KEY, organizationId, id)
-    set({ managers: get().managers.filter((m) => m.id !== id) })
-  },
-
   forgetRemovedRow: (kind, id, organizationId) => {
     if (kind === 'manager') {
       markRowsRemoved(`managers:${organizationId}`, [id])

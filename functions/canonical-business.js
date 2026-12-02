@@ -18524,8 +18524,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.103.0" : "",
-      sha256: true ? "7a69e1d3a34fcd5af2c94bb14f4d0cab7a98e1e737e33b95303851b7d6d962d3" : ""
+      version: true ? "1.103.1" : "",
+      sha256: true ? "73679cbd802b04bf9b4e32786da72098db06627335edbce898f7808f1309121a" : ""
     };
   }
   function rulebookVersionLabel(version) {
