@@ -692,7 +692,13 @@ export const useUserStore = create<UserStoreState>(() => ({
     }
     const [operativeRows, managerRows] = await Promise.all([rowsFor('operatives'), rowsFor('managers')])
     const lookup = Array.from(
-      new Set([...personIds, ...operativeRows.map((row) => row.id)].flatMap((id) => [id, id.toUpperCase(), id.toLowerCase()]))
+      new Set(
+        [...personIds, ...operativeRows.map((row) => row.id), ...managerRows.map((row) => row.id)].flatMap((id) => [
+          id,
+          id.toUpperCase(),
+          id.toLowerCase(),
+        ])
+      )
     )
     const bookings: Array<{ id: string; operativeId: string; dateMs: number }> = []
     const managerSiteBookings: Array<{ id: string; userId: string; dateMs: number }> = []
@@ -816,7 +822,9 @@ export const useUserStore = create<UserStoreState>(() => ({
       bookings,
       managerSiteBookings,
       operativeRows,
-      managerRows,
+      // Review of #490 (finding 3): only admins delete managers rows (firestore.rules), so an operatives manager's plan
+      // leaves them out — otherwise the whole row step is refused after users/{id} is gone and the operatives row stays.
+      managerRows: actorManagesOperatives ? [] : managerRows,
       invitations,
       nowIso: new Date().toISOString(),
       tz: organizationTimeZone(orgData && typeof orgData.countryCode === 'string' ? orgData.countryCode : null),
