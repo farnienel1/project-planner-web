@@ -92,6 +92,27 @@ export function personIdSet(
   person: PersonIdsInput | null | undefined,
   roster?: ReadonlyArray<PersonRosterRow> | null
 ): string[] {
+  return personIdentity(person, roster).ids
+}
+
+/**
+ * 1.104.0 (§5, §10): every email `person` goes by — their own email and the email of every roster row that is the
+ * same person (the rows `personIdSet` folds in) — trimmed and lower case. Older iOS builds stored annual leave with
+ * the account's email as `userId` (`leaveRecordsForAccount`); leave matchers that start from `personIdSet` add these.
+ * Empty when the person has no id.
+ */
+export function personEmailSet(
+  person: PersonIdsInput | null | undefined,
+  roster?: ReadonlyArray<PersonRosterRow> | null
+): string[] {
+  return personIdentity(person, roster).emails
+}
+
+/** The ids (stored case) and emails (lower case) of one person, grown over the roster. */
+function personIdentity(
+  person: PersonIdsInput | null | undefined,
+  roster?: ReadonlyArray<PersonRosterRow> | null
+): { ids: string[]; emails: string[] } {
   const out: string[] = []
   const seen = new Set<string>()
   const add = (id: string) => {
@@ -102,7 +123,7 @@ export function personIdSet(
     return true
   }
   for (const id of ownIds(person)) add(id)
-  if (out.length === 0) return []
+  if (out.length === 0) return { ids: [], emails: [] }
   const emails = new Set<string>()
   const personEmail = idKey(person?.email)
   if (personEmail) emails.add(personEmail)
@@ -123,5 +144,5 @@ export function personIdSet(
       }
     }
   }
-  return out
+  return { ids: out, emails: [...emails] }
 }

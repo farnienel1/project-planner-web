@@ -21832,3 +21832,40 @@ test('1.103.0 (owner 2 Dec, (d)): a pay change waiting for the line manager keep
   assert.match(String(cell([{ ...parsed, bookingsChange: payPerson }])), /^Awaiting re-sign$/)
   assert.doesNotMatch(String(cell([{ ...parsed, bookingsChange: combined }])), /Awaiting line manager approval/)
 })
+
+test('1.104.0: bookingLeaveConflicts matches leave stored under the person\'s email (older iOS builds)', () => {
+  const day = { standardDayStart: '08:00', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
+  const holidays = [
+    // Older iOS builds stored the account's email as `userId` (§10, leaveRecordsForAccount).
+    { id: 'E1', userId: '  Jo.Smith@Example.com ', startDayKey: '2026-12-07', endDayKey: '2026-12-07', timeSlot: 'FULL DAY', status: 'approved' },
+    // The email of a second users document of the same person (same id via sameEmailUserIds).
+    { id: 'E2', userId: 'jo.old@example.com', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY', status: 'pending' },
+    // Someone else's email never matches.
+    { id: 'E3', userId: 'someone.else@example.com', startDayKey: '2026-12-09', endDayKey: '2026-12-09', timeSlot: 'FULL DAY', status: 'approved' },
+  ]
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09']
+  const roster = [
+    { id: 'JO', email: 'jo.smith@example.com', sameEmailUserIds: [] as string[], formerUserIds: ['JO-OLD'] },
+    { id: 'JO-OLD', email: 'JO.OLD@example.com' },
+    { id: 'OTHER', email: 'someone.else@example.com' },
+  ]
+  {
+    const lib = R112
+    // Person given with an email of their own, in another letter case.
+    const withEmail = lib.bookingLeaveConflicts({ people: [{ id: 'JO', userId: 'JO', email: 'JO.SMITH@EXAMPLE.COM' }], dayKeys: days, holidays, roster, day })
+    assert.deepEqual(withEmail.map((row: { dayKey: string; leaveId: string; status: string }) => [row.dayKey, row.leaveId, row.status]), [
+      ['2026-12-07', 'E1', 'approved'],
+      ['2026-12-08', 'E2', 'pending'],
+    ])
+    // Person given by id only: the emails come from the roster rows that are them.
+    const idOnly = lib.bookingLeaveConflicts({ people: ['jo'], dayKeys: days, holidays, roster, day })
+    assert.deepEqual(idOnly.map((row: { leaveId: string }) => row.leaveId), ['E1', 'E2'])
+    // No roster and no email: an email-as-userId record cannot be tied to the person.
+    assert.deepEqual(lib.bookingLeaveConflicts({ people: ['JO'], dayKeys: days, holidays, day }), [])
+    // An unrelated person never picks up the email-stored leave.
+    const stranger = lib.bookingLeaveConflicts({ people: [{ id: 'X', email: 'x@example.com' }], dayKeys: days, holidays, roster, day })
+    assert.deepEqual(stranger, [])
+  }
+  assert.deepEqual(R112.personEmailSet({ id: 'JO', email: ' Jo.Smith@Example.com ' }, roster), ['jo.smith@example.com', 'jo.old@example.com'])
+  assert.deepEqual(R112.personEmailSet({ id: '' , email: 'a@b.com' }, roster), [])
+})
