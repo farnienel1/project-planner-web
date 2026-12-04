@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.103.1
+# iOS follow-on — rulebook 1.104.0
 
-Generated 2026-12-02 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-04 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.103.0 → 1.103.1
-Packed hash: e96c595ef736a4755a4a7c75a9ab464e2861441137315a0136078b360f52a727
-Rulebook sha256: 73679cbd802b04bf9b4e32786da72098db06627335edbce898f7808f1309121a
+Rulebook version: 1.103.1 → 1.104.0
+Packed hash: 5e427ce63985d9d311bc6beca82fdec5459ccdcd199dc2695a6058a10e9122bc
+Rulebook sha256: 80f56a72b8540d143278ef62f3a87a21c6ea6aa565a781b6079ecc793654490c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,32 +22,35 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: personEmailSet
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingLeaveConflicts.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/notificationRecipients.ts, lib/canonical/personIds.ts
 Done when:
-- [ ] Packed hash in iOS equals e96c595ef736a4755a4a7c75a9ab464e2861441137315a0136078b360f52a727
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 73679cbd802b04bf9b4e32786da72098db06627335edbce898f7808f1309121a)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.103.1)
+- [ ] Packed hash in iOS equals 5e427ce63985d9d311bc6beca82fdec5459ccdcd199dc2695a6058a10e9122bc
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 80f56a72b8540d143278ef62f3a87a21c6ea6aa565a781b6079ecc793654490c)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.104.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.103.1
+## What changed in 1.104.0
 
-- **The working-hours check finds sheets with a text end** (§8, wording; follow-up to 1.99.0's known limit): the `timesheetWorkingHoursChangedNotice` Cloud Function reads the organisation's timesheets by a Timestamp `weekEnd`, a text `weekEnd` (an ISO instant or a day key) and `weekEndKey`, each bounded, merged by id; a text day key is read as that day. No rulebook function changes; the packed script changes only in its stamp.
+- **Booking leave check matches leave stored under the person's email** (§5, owner 4 Dec: fix all leftovers). `bookingLeaveConflicts` also matches a record whose `userId` (or `operativeId`) is an email the person goes by — the person's own email and the email of every roster row that is them — trimmed and without case, the way `leaveRecordsForAccount` (§10) already reads leave older iOS builds stored under the account's email. New `personEmailSet(person, roster)` (`personIds.ts`; `personIdSet` and it share one roster walk). Web callers already pass the person's email and the roster (`leaveConflictsForBooking`). Guardrail 3: more purple leave rows can appear in booking flows (My Schedule self-booking, Book labour, the Schedule wizard, Daily Overview sheet, scheduling week, Schedule) — never fewer.
 
-## iOS work for 1.103.1
+## iOS work for 1.104.0
 
-Only the mirror sync is required for the rulebook. Two web follow-ups (PR "1.103.1 follow-ups") with an iOS side:
+Mirror sync, then check every Swift caller of `bookingLeaveConflicts` (through `CanonicalBusinessEngine`) passes what the new email match needs:
 
-- **Pending person in a group edit** (rulebook 1.102.0 `personSignUpPending` / `isBookablePerson`): web has no group-edit flow (the Schedule wizard only creates), so nothing changed on web. iOS does — `Project Planner/Views/ScheduleOperativeView.swift` (`ScheduleEditPrefill.personId(for:in: bookablePeople)`, ~line 609) matches each existing booking's person against `bookablePeople`, which leaves out pending people. Check that a pending person already in the edited group is shown and kept as is (never silently dropped from the edit or re-booked), and is not offered for a new add. Add a test.
-- **Export skip reasons** (web `lib/timesheets/exportSkipReasons.ts`): web Export now names why it skipped each sheet — bookings changed (with the person, or with the line manager to counter-sign again), pay changed (same split), late extras waiting, signed price work / expenses changed — using the rulebook messages. iOS Email and export may follow with the same rulebook messages (optional).
+- Each person's `email` (or a `roster` with the people's emails, `formerUserIds` and `sameEmailUserIds`). With neither, leave stored under the account email (older iOS builds) still will not show as a purple row.
+- Places to check: Select Operatives / Scheduling wizard (`ScheduleOperativeView.swift`, `SelectOperativesView.swift`), Quick Add, Book labour, My Schedule self-booking, and the booking edit sheets that list leave conflicts.
+- Add a test: a person whose leave record has `userId` = their email (another letter case) gets the leave conflict row; a stranger's email does not.
+
+Guardrail 3: more leave rows can appear in iOS booking flows, never fewer. No Firebase field changes.
 
 ## New rulebook sections
 
-- 1.103.1 — 2026-12-02
+- 1.104.0 — 2026-12-04
 
 ## Workflow for the iOS agent
 

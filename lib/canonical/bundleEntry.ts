@@ -664,6 +664,7 @@ export {
   lineManagerPeerRecipients,
   notificationCatalogRow,
   personIdSet,
+  personEmailSet,
   timesheetNotificationDedupeKey,
   lineManagerPeerNoticeKey,
   timesheetSignedRecipients,

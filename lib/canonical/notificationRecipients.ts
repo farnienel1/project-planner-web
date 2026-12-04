@@ -28,7 +28,7 @@ import { idKey, idText, personIdSet, rosterMemberActive, type PersonIdsInput, ty
 import type { StaffAccountRole } from './staffAccess'
 import { isGhostUser } from './userRosterSegment'
 
-export { personIdSet } from './personIds'
+export { personIdSet, personEmailSet } from './personIds'
 export type { PersonIdsInput, PersonRosterRow } from './personIds'
 
 /** A roster row for the recipient rules: `PersonRosterRow` with the resolved staff role. */

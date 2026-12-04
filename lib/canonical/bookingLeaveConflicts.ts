@@ -12,14 +12,16 @@
  *   06:30–14:30 → AM 06:30–10:30), and a stored named AM / PM booking is that leave half (`leaveComparableInterval`). A booking with no interval (no slot, no times) conflicts with any leave.
  * - Pending leave is listed too, with `status: 'pending'` (shown softer). Rejected leave never is.
  * - People match leave by every id they go by (`personIdSet` over the roster, plus their `userId` and
- *   `operativeIds`), compared without case (`normalizeDocumentId`), like `leaveCoverageRows`.
+ *   `operativeIds`), compared without case (`normalizeDocumentId`), like `leaveCoverageRows`. 1.104.0: also a
+ *   record whose `userId` is an email the person goes by (`personEmailSet`: their own and their roster rows'),
+ *   trimmed and without case — older iOS builds stored the account's email there (§10, `leaveRecordsForAccount`).
  * - One row per (person, day): approved wins over pending; then full day over a half.
  *
  * Plain data in, plain data out. Apps parse leave with `parseHolidayDocument` / `labourHolidayInput` first.
  */
 
 import { intervalsOverlap, leaveComparableInterval, leaveHalfDayWindows, type MinuteInterval, type StandardDayInput } from './engine'
-import { idKey, idText, personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
+import { idKey, idText, personEmailSet, personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
 import { leaveSlotKind } from './leaveCoverage'
 import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 
@@ -126,6 +128,9 @@ export function bookingLeaveConflicts(input: BookingLeaveConflictInput): Booking
       const keys = new Set(
         [
           ...personIdSet(given as PersonIdsInput, input.roster),
+          // 1.104.0: older iOS builds stored leave with the account's email as `userId` (§10,
+          // `leaveRecordsForAccount`): the person's email and the email of every roster row that is them match too.
+          ...personEmailSet(given as PersonIdsInput, input.roster),
           idText((given as { userId?: string | null }).userId),
           ...(((given as { operativeIds?: ReadonlyArray<string> | null }).operativeIds) || []).map(idText),
         ]
