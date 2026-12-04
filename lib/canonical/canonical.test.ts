@@ -21838,7 +21838,7 @@ test('1.104.0: bookingLeaveConflicts matches leave stored under the person\'s em
   const holidays = [
     // Older iOS builds stored the account's email as `userId` (§10, leaveRecordsForAccount).
     { id: 'E1', userId: '  Jo.Smith@Example.com ', startDayKey: '2026-12-07', endDayKey: '2026-12-07', timeSlot: 'FULL DAY', status: 'approved' },
-    // The email of a second users document of the same person (same id via sameEmailUserIds).
+    // The email of a second users document of the same person (linked through formerUserIds).
     { id: 'E2', userId: 'jo.old@example.com', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY', status: 'pending' },
     // Someone else's email never matches.
     { id: 'E3', userId: 'someone.else@example.com', startDayKey: '2026-12-09', endDayKey: '2026-12-09', timeSlot: 'FULL DAY', status: 'approved' },

@@ -63,7 +63,8 @@ function signedDraft(markerFor: 'lineManager' | 'person'): TimesheetDraft {
 const catalogue = { users, liveLoaded: false } as unknown as Parameters<typeof periodBookingChanges>[0]
 
 /**
- * What the weekly report gets for one fully approved sheet, exactly as `loadWeeklyReportTimesheetFeed` decides it: the
+ * What the weekly report gets for one fully approved sheet, following the steps `loadWeeklyReportTimesheetFeed` takes (this rebuilds its glue, so it tests
+ * `feedKeepsSignedWeek` and the canonical feed, not the loader itself): the
  * signed week joins the feed only when `feedKeepsSignedWeek` says so, and the report then reads the signed lines
  * (`weeklyReportTimesheetFeed`) and treats the person's days as covered (`timesheetFeedCovers`, so live bookings on
  * those days are not reported). Dropped: no signed rows and the days not covered (the live bookings are reported).
@@ -162,7 +163,8 @@ test('feed: an exported sheet whose bookings changed has a revision due and leav
   const exportedChange = changeOf({ changed: true, exported: true, reopened: false, bookingsChanged: true, changedBookingIds: ['B1'] })
   assert.deepEqual(reportFor(exportedDraft, exportedChange), DROPPED)
   // Not exported (no revision can be due) and not reopened: the signed week stays.
-  assert.deepEqual(reportFor(signedDraft('lineManager'), exportedChange), KEPT_SIGNED)
+  const notExportedChange = changeOf({ changed: true, exported: false, reopened: false, bookingsChanged: true, changedBookingIds: ['B1'] })
+  assert.deepEqual(reportFor(signedDraft('lineManager'), notExportedChange), KEPT_SIGNED)
   // Exported with nothing changed: the signed week stays.
   assert.deepEqual(reportFor(exportedDraft, changeOf({ exported: true })), KEPT_SIGNED)
 })
