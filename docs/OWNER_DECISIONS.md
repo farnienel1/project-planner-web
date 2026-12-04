@@ -1871,3 +1871,13 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 2 Dec | **Bookings full scan: a non-UUID person or job id is no longer a "problem"** (owner screenshots: 86 of 277). Since rulebook 1.101.0 every new booking is filed under the login account id (a Firebase uid), and iOS keeps non-UUID ids as stored (§1, since 1.6.0 / 1.7.0), so the count would grow with every booking. It is shown as an information count instead. Guardrail 3: only `ios_cannot_read` rows leave the problem list; a booking whose person or job is really missing is still listed. The scan also reads a person's `formerUserIds` / `sameEmailUserIds` as theirs (fewer false "Person no longer exists"). | done web (draft PR); iOS n/a (no scan) |
 | 2 Dec | **Remove row** on "Managers and Operatives list rows with no person" (admins). The row is deleted alone when nothing is filed under its id, or together with its former-person record (1.59.0) so past bookings, leave and timesheets read "Former: <name>"; refused when the row still has bookings from today on, when a current person now goes by it, or when the record cannot be written. Operatives with no app account get no button. | done web (draft PR), owner to confirm |
 | 2 Dec | **A person delete removes all their list rows**: web now finds rows by email in any letter case, by the person's own id, and by account link (a linked row on someone else's email is never removed). Before, only `email == <lower case>` was read, leaving rows behind. | done web (draft PR); iOS follow-up: iOS catalogue operative / manager / user deletes write no `deletedPeople` record (past bookings then read "Unknown person") |
+
+## 3 Dec decisions
+
+| Date | Decision | Status |
+|---|---|---|
+| 3 Dec | **iPad stays supported** (owner: "Leave iPad as it is"); the iOS app keeps targeting iPhone and iPad. | decided (no change) |
+| 3 Dec | **iPhone Book labour restyle choices** (iOS #335): the blue band's large title is the day, with "Book labour" in the bar above; the shared custom-hours editor keeps its old look for now; turning multi-select on keeps existing ticks (web clears them). | owner confirmed 3 Dec |
+| 3 Dec | **Export skip wording** "Not exported — bookings changed since it was signed off; it is waiting for the line manager to sign it off again." (web #491). | owner confirmed 3 Dec |
+| 3 Dec | **Remove row** on Managers / Operatives list rows with no login: option (a), keep them listed in Data health with the button (as built, 2 Dec row above). | owner confirmed 3 Dec |
+| 3 Dec | Netlify `FIREBASE_SERVICE_ACCOUNT_JSON` is set (owner: yes; value never shared). | confirmed |
