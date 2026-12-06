@@ -2,7 +2,7 @@
 
 import { LONDON_TIME_ZONE } from '@/lib/orgTime/zoneTime'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DeveloperShell } from '@/components/developer/DeveloperShell'
 import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { useAnalyticsStore } from '@/lib/analytics/analyticsStore'
@@ -45,21 +45,24 @@ export function DeveloperErrorsScreen() {
     [platform, organizationId]
   )
 
-  const applyErrors = useCallback(
-    (request: Promise<ErrorsResponse>) =>
-      request
-        .then((next) => {
-          setData(next)
-          setError('')
-        })
-        .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : 'Could not load the error reports.')
-        })
-        .finally(() => {
-          setLoading(false)
-        }),
-    []
-  )
+  // Only the latest request applies: changing the filters while a read is in flight drops the older answer.
+  const latestRequest = useRef(0)
+  const applyErrors = useCallback((request: Promise<ErrorsResponse>) => {
+    const id = ++latestRequest.current
+    return request
+      .then((next) => {
+        if (id !== latestRequest.current) return
+        setData(next)
+        setError('')
+      })
+      .catch((err: unknown) => {
+        if (id !== latestRequest.current) return
+        setError(err instanceof Error ? err.message : 'Could not load the error reports.')
+      })
+      .finally(() => {
+        if (id === latestRequest.current) setLoading(false)
+      })
+  }, [])
 
   const load = useCallback(async () => {
     setLoading(true)

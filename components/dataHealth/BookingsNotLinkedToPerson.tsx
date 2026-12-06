@@ -9,7 +9,7 @@
  * booking under the id then shows as that person everywhere, on both apps. Admin only. Reads whole collections.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collection, getDocs } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { linkPersonIdErrorMessage, linkPersonIdToPerson, loadFiledUnder, loadOrgRoster } from '@/lib/dataHealth/linkPersonId'
@@ -133,21 +133,24 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
     return { roster: orgRoster, bookings: rows }
   }, [organizationId])
 
-  const applyCheck = useCallback(
-    (check: ReturnType<typeof fetchCheck>) =>
-      check
-        .then(({ roster: orgRoster, bookings }) => {
-          setRoster(orgRoster)
-          setLoaded({ bookings })
-        })
-        .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : 'Could not read the bookings')
-        })
-        .finally(() => {
-          setRunning(false)
-        }),
-    []
-  )
+  // Only the latest check applies: after a company switch (or a second "Check again"), an older answer is dropped.
+  const latestCheck = useRef(0)
+  const applyCheck = useCallback((check: ReturnType<typeof fetchCheck>) => {
+    const id = ++latestCheck.current
+    return check
+      .then(({ roster: orgRoster, bookings }) => {
+        if (id !== latestCheck.current) return
+        setRoster(orgRoster)
+        setLoaded({ bookings })
+      })
+      .catch((err: unknown) => {
+        if (id !== latestCheck.current) return
+        setError(err instanceof Error ? err.message : 'Could not read the bookings')
+      })
+      .finally(() => {
+        if (id === latestCheck.current) setRunning(false)
+      })
+  }, [])
 
   const run = useCallback(async () => {
     setRunning(true)

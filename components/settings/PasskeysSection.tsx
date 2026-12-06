@@ -18,12 +18,12 @@ function dateText(ms: number | null, timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(ms)
 }
 
+const noSubscribe = () => () => {}
+
 /**
  * Settings → Sign-in & password → Passkeys: add a passkey (needs an emailed code or passkey sign-in within the last
  * 30 minutes), list them, remove one. Hidden while the passkeys switch is off or the browser cannot use passkeys.
  */
-const noSubscribe = () => () => {}
-
 export function PasskeysSection() {
   const timeZone = useOrganizationTimeZone()
   // Browser support is read on the client only (the server render shows nothing, as before).
