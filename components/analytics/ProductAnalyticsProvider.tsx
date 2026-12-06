@@ -29,6 +29,7 @@ export function ProductAnalyticsProvider({ children }: { children: React.ReactNo
   const [allowed, setAllowed] = useState(false)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the consent choice from localStorage after mount
     setAllowed(hasGrantedAnalyticsConsent())
     return subscribeAnalyticsConsent(() => setAllowed(hasGrantedAnalyticsConsent()))
   }, [])

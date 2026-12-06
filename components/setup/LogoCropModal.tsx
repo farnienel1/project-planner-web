@@ -63,6 +63,7 @@ export function LogoCropModal({ file, onCancel, onConfirm }: LogoCropModalProps)
   } | null>(null)
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount flag: the portal needs document.body
     setMounted(true)
   }, [])
 

@@ -41,6 +41,7 @@ export function AccountMenu({
   const [theme, setTheme] = useState<ThemePreference>('light')
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved theme (localStorage, matchMedia) after mount and on open
     setTheme(readStoredTheme() || systemTheme())
   }, [open])
 

@@ -52,6 +52,7 @@ export function useMyProfileSummary(): MyProfileSummary | null {
   const bankRange = useMemo(
     () =>
       myProfileBankHolidayRange({
+        // eslint-disable-next-line react-hooks/purity -- read when the inputs change; `dayKey` re-runs it at the organisation's midnight
         nowMs: Date.now(),
         timeZone,
         user: (user ?? null) as never,
@@ -91,6 +92,7 @@ export function useMyProfileSummary(): MyProfileSummary | null {
     if (!user || !orgId || !bankLoaded || !adjustmentsLoaded || !employmentReady) return null
     const orgData = (orgDocument.data ?? {}) as Record<string, unknown>
     return myProfileSummary({
+      // eslint-disable-next-line react-hooks/purity -- read when the inputs change; `dayKey` re-runs it at the organisation's midnight
       nowMs: Date.now(),
       timeZone,
       viewer: { id: user.id, email: user.email },

@@ -90,20 +90,21 @@ export function isPermissionDenied(error: unknown): boolean {
  * them, and the screen simply shows "Unknown person" as before).
  */
 export function useFormerPeople(organizationId: string | null | undefined, enabled = true): FormerPerson[] {
-  const [rows, setRows] = useState<FormerPerson[]>([])
+  const org = (organizationId || '').trim()
+  // The rows are kept with the organisation they were read for; nothing is returned for another organisation, with
+  // no organisation, or when not enabled (derived here instead of clearing state in the effect).
+  const [loaded, setLoaded] = useState<{ org: string; rows: FormerPerson[] } | null>(null)
   useEffect(() => {
-    const org = (organizationId || '').trim()
-    if (!org || !enabled) {
-      setRows([])
-      return
-    }
+    if (!org || !enabled) return
     let live = true
     void loadFormerPeople(getFirebaseDb(), org).then((next) => {
-      if (live) setRows(next)
+      if (live) setLoaded({ org, rows: next })
     })
     return () => {
       live = false
     }
-  }, [organizationId, enabled])
-  return rows
+  }, [org, enabled])
+  return enabled && org && loaded?.org === org ? loaded.rows : NO_FORMER_PEOPLE
 }
+
+const NO_FORMER_PEOPLE: FormerPerson[] = []

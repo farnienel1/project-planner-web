@@ -42,6 +42,7 @@ export function CompletePasswordResetScreen() {
 
   useEffect(() => {
     if (!isPasswordResetAction(action)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- auth flow left as it is: the link is checked once per action
       setChecking(false)
       setError('This reset link is missing its code. Request a new password reset from the sign-in page.')
       return

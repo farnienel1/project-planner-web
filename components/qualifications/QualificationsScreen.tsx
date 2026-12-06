@@ -54,6 +54,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   useEffect(() => {
     if (!canManageOrg) return
     if (consumeCreateQuery()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads and strips ?new=1 from the URL (history.replaceState) once
       setTab('organisation')
       setName('')
       setError(null)
@@ -61,12 +62,17 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     }
   }, [canManageOrg])
 
+  // A new organisation with no operatives loaded yet shows the spinner again (adjusted while rendering, not in the effect).
+  const [spinnerOrgId, setSpinnerOrgId] = useState(organization?.id)
+  if (spinnerOrgId !== organization?.id) {
+    setSpinnerOrgId(organization?.id)
+    if (organization?.id && operatives.length === 0) setLoading(true)
+  }
+
   useEffect(() => {
     if (!organization?.id) return
     let cancelled = false
     const orgId = organization.id
-    const showSpinner = useOperativeStore.getState().operatives.length === 0
-    if (showSpinner) setLoading(true)
 
     const refresh = async () => {
       const [, existing] = await Promise.all([

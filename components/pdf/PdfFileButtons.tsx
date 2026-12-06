@@ -28,6 +28,7 @@ export function PdfFileButtons({
   // Read after mount so the server render and the first client render match.
   const [shareable, setShareable] = useState(false)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- navigator.canShare is read after mount so server and client render match
     setShareable(canSharePdf(fileName))
   }, [fileName])
 

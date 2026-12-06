@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
 import { MARKETING_PLANS, setupPathForPlan, type MarketingPlan } from '@/lib/marketing/content'
 import { MktIcon } from '@/components/marketing/icons'
@@ -23,9 +23,12 @@ export function PlanCards({
   const annual = plans.find((plan) => plan.key === 'year') || plans[1] || monthly
   const [interval, setInterval] = useState<SubscriptionPlanKey>(selectedKey === 'year' ? 'year' : 'month')
 
-  useEffect(() => {
+  // Follow a new `selectedKey` from the parent (adjusted while rendering, not in an effect).
+  const [syncedKey, setSyncedKey] = useState(selectedKey)
+  if (syncedKey !== selectedKey) {
+    setSyncedKey(selectedKey)
     if (selectedKey === 'year' || selectedKey === 'month') setInterval(selectedKey)
-  }, [selectedKey])
+  }
 
   const plan = interval === 'year' ? annual : monthly
   const selected = selectedKey ? selectedKey === plan.key : true

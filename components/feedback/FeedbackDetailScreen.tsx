@@ -49,6 +49,12 @@ export function FeedbackDetailScreen({ ideaId }: { ideaId: string }) {
   const [sortNewest, setSortNewest] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editBody, setEditBody] = useState('')
+  // The 15-minute edit window is judged against a clock that moves on every 30 seconds (not read during render).
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     void loadBoard(false).then(() => loadSuggestionExtras(ideaId, false))
@@ -212,7 +218,7 @@ export function FeedbackDetailScreen({ ideaId }: { ideaId: string }) {
           ) : null}
           {ideaComments.map((comment) => {
             const mine = comment.authorUserId === user?.id
-            const canEdit = mine && Date.now() - comment.createdAt.getTime() <= 15 * 60_000
+            const canEdit = mine && nowMs - comment.createdAt.getTime() <= 15 * 60_000
             return (
               <div key={comment.id} className="rounded-xl bg-(--soft) p-3">
                 <p className="text-xs font-semibold text-(--ink3)">

@@ -39,6 +39,7 @@ export function PasskeySignIn({
   const fallback = ownerOnly ? '/developer' : '/dashboard'
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser WebAuthn support is read after mount so server and client render match
     setAvailable(passkeysAvailableHere())
   }, [])
 

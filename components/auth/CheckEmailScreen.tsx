@@ -25,6 +25,7 @@ export function CheckEmailScreen({ email, publicLayout = false }: { email?: stri
 
   useEffect(() => {
     const payload = loadFounderConfirmEmailPayload()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the saved sign-up email payload from browser storage after mount
     setStored(payload)
     if (payload?.lastError) {
       setStatus('error')

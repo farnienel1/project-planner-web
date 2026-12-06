@@ -207,6 +207,7 @@ export function HomeScreen() {
     loadManagers(orgId)
     loadUsers(orgId)
     loadBookings(orgId)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- "settled" follows the manager store's in-flight flag, read right after the load starts
     setManagerBookingsSettled(false)
     managerSawLoad.current = false
     loadManagerSiteBookings(orgId)
@@ -238,8 +239,6 @@ export function HomeScreen() {
     const orgId = organization?.id
     if (!orgId || pauseHomeLoads || !seeWarningsTile) return
     let cancelled = false
-    setMaterialsSettled(false)
-    setSendRecordsSettled(false)
     // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): the warning count listens to resolutions, accepted clashes and dismissed
     // warnings, so an approval or dismissal on any platform updates the tile without reopening Home.
     let resolvedKeys: string[] | null = null
@@ -282,6 +281,9 @@ export function HomeScreen() {
       cancelled = true
       window.clearTimeout(deferred)
       for (const stop of stops) stop()
+      // Not settled again until the next run's reads finish (reset here, not in the next run's body).
+      setMaterialsSettled(false)
+      setSendRecordsSettled(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- zustand loaders are stable
   }, [organization?.id, pauseHomeLoads, seeWarningsTile])
@@ -292,8 +294,6 @@ export function HomeScreen() {
     const orgId = organization?.id
     if (!orgId || !teamPanels) return
     void loadSubcontractors(orgId)
-    setSubcontractorBookings([])
-    setSubcontractorBookingsOrgId('')
     const stop = watchSubcontractorBookings(
       orgId,
       (rows) => {
@@ -305,7 +305,12 @@ export function HomeScreen() {
         setSubcontractorBookingsOrgId(orgId)
       }
     )
-    return stop
+    return () => {
+      stop()
+      // The rows belong to this listener: clear them when it stops (not in the next run's body).
+      setSubcontractorBookings([])
+      setSubcontractorBookingsOrgId('')
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- zustand loaders are stable
   }, [organization?.id, teamPanels])
 
@@ -319,6 +324,7 @@ export function HomeScreen() {
 
   useEffect(() => {
     if (!user) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this person's saved Home layout from localStorage
     setMetricIds(loadSavedOverviewMetrics(user.id))
     setActionIds(loadSavedQuickActionOrder(user.id, displayUser || user, users))
     try {
