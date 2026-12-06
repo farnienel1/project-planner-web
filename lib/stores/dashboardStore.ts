@@ -52,15 +52,23 @@ interface DashboardStore {
   heroMetrics: TileId[]
   loading: boolean
   loadLayout: (userId: string, orgId: string) => Promise<void>
+  /** `dashboardLayoutKey(userId, orgId)` of the last finished `loadLayout`; null before the first. */
+  loadedFor: string | null
   saveLayout: (userId: string, orgId: string, config: DashboardLayoutConfig, options?: SaveDashboardLayoutOptions) => Promise<void>
   setLayout: (layout: TileId[]) => void
   setHeroMetrics: (heroMetrics: TileId[]) => void
+}
+
+/** Which user and organisation a loaded layout belongs to. */
+export function dashboardLayoutKey(userId: string, orgId: string): string {
+  return `${userId}|${orgId}`
 }
 
 export const useDashboardStore = create<DashboardStore>((set) => ({
   layout: DEFAULT_LAYOUT,
   heroMetrics: DEFAULT_HERO_METRICS,
   loading: false,
+  loadedFor: null,
 
   loadLayout: async (userId, orgId) => {
     set({ loading: true })
@@ -73,7 +81,7 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
     } catch (err) {
       console.error('Failed to load dashboard layout', err)
     } finally {
-      set({ loading: false })
+      set({ loading: false, loadedFor: dashboardLayoutKey(userId, orgId) })
     }
   },
 

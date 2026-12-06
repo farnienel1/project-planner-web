@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
 import {
+  dashboardLayoutKey,
   useDashboardStore,
   DEFAULT_LAYOUT,
   type TileId,
@@ -24,6 +25,7 @@ export default function DashboardEditPage() {
     layout: savedLayout,
     heroMetrics: savedHeroMetrics,
     loading: layoutLoading,
+    loadedFor: layoutLoadedFor,
     loadLayout,
     saveLayout,
   } = useDashboardStore()
@@ -49,8 +51,10 @@ export default function DashboardEditPage() {
     }
   }, [organization?.id, user?.id, loadLayout])
 
-  // Seed the draft from the saved layout once it has loaded (render-time update, not an effect).
-  if (draftLayout === null && !layoutLoading) {
+  // Seed the draft from the saved layout once it has loaded for this user and organisation (render-time update, not
+  // an effect). Before, a direct visit seeded the default tiles before the load began, and Save wrote them back.
+  const layoutKey = organization?.id && user?.id ? dashboardLayoutKey(user.id, organization.id) : null
+  if (draftLayout === null && !layoutLoading && layoutKey !== null && layoutLoadedFor === layoutKey) {
     setDraftLayout([...savedLayout])
     setDraftHeroMetrics([...savedHeroMetrics])
   }
