@@ -8,17 +8,7 @@ import {
   trackerTouchDragEnd,
   trackerTouchDragMove,
   trackerTouchDragStart,
-  variationPinnedMoveText,
 } from './variationTrackerDrag'
-
-test('the locked message names the variation and uses the rulebook text', () => {
-  assert.equal(
-    variationPinnedMoveText({ voNumber: 'VO-003', status: 'submitted' }),
-    `VO-003 is submitted and locked. ${VARIATION_PINNED_MESSAGE}`
-  )
-  assert.equal(variationPinnedMoveText({ voNumber: 'VO-004', status: 'Closed' }), `VO-004 is closed and locked. ${VARIATION_PINNED_MESSAGE}`)
-  assert.equal(variationPinnedMoveText({ voNumber: 'VO-005', status: 'sent' }), VARIATION_PINNED_MESSAGE)
-})
 
 test('only open rows can be picked up, and only while dragging is allowed', () => {
   assert.equal(trackerRowMovable({ status: 'open' }, true), true)

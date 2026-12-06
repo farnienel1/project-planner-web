@@ -926,6 +926,66 @@ export function variationRenumberMissingRefusal(
 export const VARIATION_RENUMBER_STALE_MESSAGE = 'Someone else changed the variations — reload'
 export const VARIATION_PINNED_MESSAGE = 'Submitted and closed variations keep their numbers. They cannot be moved.'
 
+/**
+ * VO tracker wording shared by every app (1.105.0, §22; owner answers 23 Nov on iOS #273). The words only: who may
+ * reopen is the status control's rule, who may unlock is `canRenumberVariations`, and the write is
+ * `variationStatusWriteFields('open')` / `variationTrackerWriteFields(stored, { kind: 'unlockOrder' })`.
+ */
+export const VARIATION_REOPEN_TO_MOVE_TEXT = 'To move it, reopen it: change its status back to Open.'
+export const VARIATION_REOPEN_ASK_TEXT = 'An admin or a manager can reopen it.'
+export const VARIATION_REOPEN_BUTTON_LABEL = 'Reopen'
+export const VARIATION_UNLOCK_ORDER_BUTTON_LABEL = 'Unlock order'
+export const VARIATION_ORDER_UNLOCKED_MESSAGE = 'Order unlocked. You can drag open variations again.'
+export const VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE = 'Order saved. No numbers changed.'
+export const VARIATION_RENUMBER_COPIES_FAILED_TEXT = 'The copy older iPhone builds read did not all update — save again.'
+
+/**
+ * What the tracker says when someone tries to move a Submitted or Closed variation: "VO-003 is submitted and locked."
+ * then `VARIATION_PINNED_MESSAGE` (only the message for an unknown or Open status). `mayReopen` adds how to unpin it:
+ * true (the viewer may change its status) → `VARIATION_REOPEN_TO_MOVE_TEXT`, false → `VARIATION_REOPEN_ASK_TEXT`,
+ * left out → nothing more.
+ */
+export function variationPinnedMoveText(
+  row: { voNumber?: unknown; status?: unknown } | null | undefined,
+  options?: { mayReopen?: boolean | null } | null
+): string {
+  const label = VARIATION_STATUS_LABELS[text(row?.status).toLowerCase()]
+  const name = text(row?.voNumber) || 'This variation'
+  const base = label && label !== 'Open' ? `${name} is ${label.toLowerCase()} and locked. ${VARIATION_PINNED_MESSAGE}` : VARIATION_PINNED_MESSAGE
+  const mayReopen = options?.mayReopen
+  if (mayReopen === true) return `${base} ${VARIATION_REOPEN_TO_MOVE_TEXT}`
+  if (mayReopen === false) return `${base} ${VARIATION_REOPEN_ASK_TEXT}`
+  return base
+}
+
+/** After Reopen on a pinned variation: "VO-003 is open again. Drag it to its new place." */
+export function variationReopenedMessage(voNumber: unknown): string {
+  return `${text(voNumber) || 'The variation'} is open again. Drag it to its new place.`
+}
+
+/**
+ * After a tracker save: `VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE` when no number changed, else
+ * "Saved: VO-004 → VO-003, VO-003 → VO-004."; either way followed by `VARIATION_RENUMBER_COPIES_FAILED_TEXT` when a
+ * settings copy failed (a save that only writes positions writes the copies too; review of #498).
+ */
+export function variationRenumberSavedMessage(
+  changed: ReadonlyArray<{ from?: unknown; to?: unknown }> | null | undefined,
+  copiesFailed?: boolean | null
+): string {
+  const rows = (changed || []).filter((row) => row && text(row.from) !== text(row.to))
+  const saved = rows.length === 0 ? VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE : `Saved: ${rows.map((row) => `${text(row.from)} → ${text(row.to)}`).join(', ')}.`
+  return copiesFailed ? `${saved} ${VARIATION_RENUMBER_COPIES_FAILED_TEXT}` : saved
+}
+
+/**
+ * A tracker save that failed for another reason than the stale or pinned refusal (those are shown alone):
+ * "Nothing was renumbered: {reason}", or "Nothing was renumbered." with no reason.
+ */
+export function variationRenumberFailedMessage(reason: unknown): string {
+  const why = text(reason)
+  return why ? `Nothing was renumbered: ${why}` : 'Nothing was renumbered.'
+}
+
 function renumberFingerprint(rows: ReadonlyArray<VariationRenumberInputRow> | null | undefined): string {
   return (rows || [])
     .filter((row) => row && text(row.id))

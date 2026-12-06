@@ -21869,3 +21869,45 @@ test('1.104.0: bookingLeaveConflicts matches leave stored under the person\'s em
   assert.deepEqual(R112.personEmailSet({ id: 'JO', email: ' Jo.Smith@Example.com ' }, roster), ['jo.smith@example.com', 'jo.old@example.com'])
   assert.deepEqual(R112.personEmailSet({ id: '' , email: 'a@b.com' }, roster), [])
 })
+
+test('1.105.0: VO tracker wording (pinned move text with reopen help, reopen, unlock, save and failure messages)', () => {
+  const R = R112
+  assert.equal(
+    R.variationPinnedMoveText({ voNumber: 'VO-003', status: 'submitted' }),
+    `VO-003 is submitted and locked. ${R.VARIATION_PINNED_MESSAGE}`
+  )
+  assert.equal(R.variationPinnedMoveText({ voNumber: 'VO-004', status: 'Closed' }), `VO-004 is closed and locked. ${R.VARIATION_PINNED_MESSAGE}`)
+  assert.equal(R.variationPinnedMoveText({ voNumber: 'VO-005', status: 'sent' }), R.VARIATION_PINNED_MESSAGE)
+  assert.equal(R.variationPinnedMoveText({ voNumber: '', status: 'closed' }), `This variation is closed and locked. ${R.VARIATION_PINNED_MESSAGE}`)
+  assert.equal(
+    R.variationPinnedMoveText({ voNumber: 'VO-003', status: 'submitted' }, { mayReopen: true }),
+    `VO-003 is submitted and locked. ${R.VARIATION_PINNED_MESSAGE} To move it, reopen it: change its status back to Open.`
+  )
+  assert.equal(
+    R.variationPinnedMoveText({ voNumber: 'VO-003', status: 'submitted' }, { mayReopen: false }),
+    `VO-003 is submitted and locked. ${R.VARIATION_PINNED_MESSAGE} An admin or a manager can reopen it.`
+  )
+  assert.equal(R.variationPinnedMoveText(null), R.VARIATION_PINNED_MESSAGE)
+  assert.equal(R.variationReopenedMessage('VO-003'), 'VO-003 is open again. Drag it to its new place.')
+  assert.equal(R.variationReopenedMessage(''), 'The variation is open again. Drag it to its new place.')
+  assert.equal(R.VARIATION_REOPEN_BUTTON_LABEL, 'Reopen')
+  assert.equal(R.VARIATION_UNLOCK_ORDER_BUTTON_LABEL, 'Unlock order')
+  assert.equal(R.VARIATION_ORDER_UNLOCKED_MESSAGE, 'Order unlocked. You can drag open variations again.')
+  assert.equal(R.variationRenumberSavedMessage([]), 'Order saved. No numbers changed.')
+  assert.equal(R.variationRenumberSavedMessage([{ from: 'VO-002', to: 'VO-002' }]), 'Order saved. No numbers changed.')
+  assert.equal(
+    R.variationRenumberSavedMessage([{ from: 'VO-004', to: 'VO-003' }, { from: 'VO-003', to: 'VO-004' }]),
+    'Saved: VO-004 → VO-003, VO-003 → VO-004.'
+  )
+  assert.equal(
+    R.variationRenumberSavedMessage([{ from: 'VO-004', to: 'VO-003' }], true),
+    'Saved: VO-004 → VO-003. The copy older iPhone builds read did not all update — save again.'
+  )
+  assert.equal(
+    R.variationRenumberSavedMessage([], true),
+    'Order saved. No numbers changed. The copy older iPhone builds read did not all update — save again.'
+  )
+  assert.equal(R.variationRenumberFailedMessage('offline'), 'Nothing was renumbered: offline')
+  assert.equal(R.variationRenumberFailedMessage(''), 'Nothing was renumbered.')
+  assert.equal(R.variationRenumberFailedMessage(null), 'Nothing was renumbered.')
+})
