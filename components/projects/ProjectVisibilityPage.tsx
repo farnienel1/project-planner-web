@@ -56,9 +56,6 @@ export function ProjectVisibilityPage({
     () => new Set(project.hiddenOperativeUserIds ?? [])
   )
   const [saving, setSaving] = useState(false)
-  // The job as this screen opened it (the base the save diffs against).
-  const [openedJob, setOpenedJob] = useState(project)
-  if (openedJob.id !== project.id) setOpenedJob(project)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,11 +112,9 @@ export function ProjectVisibilityPage({
         },
         organization.id
       )
-      // The hidden list is compared with what is stored now, not when the screen opened: after one save, unhiding the
-      // same person and saving again must still write (before, the input matched the opened base and nothing was saved).
-      await saveProject(input, collection, {
-        base: { ...openedJob, hiddenOperativeUserIds: project.hiddenOperativeUserIds },
-      })
+      // This screen edits only the hidden list, so the save compares with the job as stored now: exactly that change is
+      // written. Before, it compared with the job as the screen opened, so unhiding someone after a save wrote nothing.
+      await saveProject(input, collection, { base: project })
       setSaved(true)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save visibility')
