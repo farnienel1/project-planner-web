@@ -69,7 +69,7 @@ import {
   resolveSubcontractorBookingPeople,
 } from '@/lib/subcontractors/bookingPeople'
 import { bookingJobLabel, weekdayPaidHours, weeklyReportPayeOvertime, OVERTIME_RATE_CHANGED_MARK, overtimePersonIds, type OvertimeBookingInput, type PayrollTimePolicyState } from '@/lib/canonical'
-import { catalogueOperativePaySubjects, normalizeDocumentId } from '@/lib/canonical'
+import { normalizeDocumentId, weeklyReportPricedPeople } from '@/lib/canonical'
 
 export type WeeklyReportWarningRow = {
   status: string
@@ -457,34 +457,18 @@ export function buildWeeklyReportData({
     })
   }
   for (const week of timesheetWeeks) claim(week.userId, personForBooking({ userId: week.userId }))
-  // Pay strip (review #342): the users whose pay the Pay Summary reads, matched exactly as `weeklyReportPayRows` matches
-  // them — every id each person goes by (`person.ids`), without case (`normalizeDocumentId`), first person wins — for
-  // every booking, approved timesheet week and timesheet (the invoice check line) in the range.
-  const pricedUserIds = new Set<string>()
-  const pricedCatalogueOperativeIds = new Set<string>()
-  const pricedOwner = new Map<string, CanonicalPayPerson>()
-  for (const person of people) {
-    for (const id of [person.id, ...(person.ids ?? [])]) {
-      const key = normalizeDocumentId(id)
-      if (key && !pricedOwner.has(key)) pricedOwner.set(key, person)
-    }
-  }
-  const notePriced = (id: string | null | undefined) => {
-    const person = pricedOwner.get(normalizeDocumentId(id))
-    if (person?.user) pricedUserIds.add(person.id)
-    else if (person?.operative && catalogueSubjectKeys.has(normalizeDocumentId(person.id))) pricedCatalogueOperativeIds.add(person.id)
-  }
-  // Review of #347: only the rows the rulebook reads pay for as catalogue operatives (`catalogueOperativePaySubjects`: no
-  // stored account link, not a roster id or email) are waited for — a row linked to a missing account is never read.
-  const catalogueSubjectKeys = new Set(
-    catalogueOperativePaySubjects(
-      operatives.map((row) => ({ id: row.id, email: row.email ?? '', linkedUserId: row.linkedUserId ?? '' })),
-      users as never
-    ).map((subject) => normalizeDocumentId(subject.id))
-  )
-  payBookings.forEach((booking) => notePriced(booking.personId))
-  timesheetWeeks.forEach((week) => notePriced(week.userId))
-  timesheetSheets.forEach((sheet) => notePriced(sheet.personId))
+  // Pay strip (review #342, #347): the people whose pay the Pay Summary reads — rulebook 1.106.0 `weeklyReportPricedPeople`,
+  // matched exactly as `weeklyReportPayRows` matches them; catalogue operatives only as `catalogueOperativePaySubjects` reads them.
+  const priced = weeklyReportPricedPeople({
+    people,
+    bookings: payBookings,
+    timesheetWeeks: timesheetWeeks as never,
+    sheets: timesheetSheets,
+    operatives: operatives.map((row) => ({ id: row.id, email: row.email ?? '', linkedUserId: row.linkedUserId ?? '' })),
+    users: users as never,
+  })
+  const pricedUserIds = new Set<string>(priced.userIds)
+  const pricedCatalogueOperativeIds = new Set<string>(priced.catalogueOperativeIds)
 
   // Rulebook 1.51.0 §7 (Q1–Q3): the Pay Summary, check lines and every booking's paid hours and days.
   const history2 = [...Object.values(history.byUserId).flat(), ...Object.values(history.byOperativeId).flat()]

@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.105.0
+# iOS follow-on — rulebook 1.106.0
 
 Generated 2026-12-06 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.105.0 → 1.105.0
-Packed hash: 033d1c15847a16f09929f2bb53d4ded983ad1f7c0d369ed223feceb09cacc93d
-Rulebook sha256: cb94772328153229e599bee41da95a9433c5be4f6cf320a9e096a19911e5a8e6
+Rulebook version: 1.105.0 → 1.106.0
+Packed hash: d894de3d4b019d70895b06d2ce09a702e12becf4e3841aabbc36b60e8178f9a8
+Rulebook sha256: 6ba67ca6b9401e39823845f30be3af0bc671e002d7fd7125ff8c0cd582069b2c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,33 +24,32 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/variations.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/weeklyReportPay.ts
 Done when:
-- [ ] Packed hash in iOS equals 033d1c15847a16f09929f2bb53d4ded983ad1f7c0d369ed223feceb09cacc93d
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 cb94772328153229e599bee41da95a9433c5be4f6cf320a9e096a19911e5a8e6)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.105.0)
+- [ ] Packed hash in iOS equals d894de3d4b019d70895b06d2ce09a702e12becf4e3841aabbc36b60e8178f9a8
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 6ba67ca6b9401e39823845f30be3af0bc671e002d7fd7125ff8c0cd582069b2c)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.106.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.105.0
+## What changed in 1.106.0
 
-- **VO tracker wording in the rulebook** (§22; launch checklist 1.137, follow-up of iOS #273, owner answers 23 Nov). New words-only exports: `variationPinnedMoveText(row, { mayReopen })` (moved from web `lib/variations/variationTrackerDrag.ts`, now with the reopen help), `variationReopenedMessage`, `variationRenumberSavedMessage`, `variationRenumberFailedMessage`, `VARIATION_REOPEN_TO_MOVE_TEXT`, `VARIATION_REOPEN_ASK_TEXT`, `VARIATION_REOPEN_BUTTON_LABEL`, `VARIATION_UNLOCK_ORDER_BUTTON_LABEL`, `VARIATION_ORDER_UNLOCKED_MESSAGE`, `VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE`, `VARIATION_RENUMBER_COPIES_FAILED_TEXT`. Web's tracker now also offers **Reopen** on a pinned row (as iOS). No rule, write, permission or Firebase change.
+- **The Weekly Report's pay wait in the rulebook** (§7; launch checklist 1.83). New `weeklyReportPricedPeople(input)` → `{ userIds, catalogueOperativeIds }`: the people whose pay the report waits for, matched as `weeklyReportPayRows` matches, catalogue operatives only as `catalogueOperativePaySubjects` reads them. Replaces web `weeklyReportData.ts`'s own matching and iOS `WeeklyReportPayInputs.pricedUserIds` / `pricedCatalogueOperativeIds`. The iPhone no longer waits for an `operatives` row linked to a missing account, and a shared id goes to the first person in `people`, not the lowest id. No figure changes.
 
-## iOS work for 1.105.0
+## iOS work for 1.106.0
 
-Mirror sync, then swap the VO tracker's own strings for the rulebook's (words only; nothing about who may do what changes):
+Mirror sync, then let the rulebook say whose pay the Weekly Report waits for (launch checklist 1.83):
 
-- `Core/Rulebook+Variations.swift` `variationPinnedMoveText(voNumber:status:)`: call the packed `variationPinnedMoveText(row, { mayReopen })` through `CanonicalBusinessEngine` and delete the Swift-built string.
-- `Views/Variations/VariationTrackerView.swift`: the two reopen help lines (`VARIATION_REOPEN_TO_MOVE_TEXT` / `VARIATION_REOPEN_ASK_TEXT`, via `mayReopen` = the status control's rule), `Reopen` (`VARIATION_REOPEN_BUTTON_LABEL`), `{VO} is open again…` (`variationReopenedMessage`), `Unlock order` (`VARIATION_UNLOCK_ORDER_BUTTON_LABEL`), `Order unlocked…` (`VARIATION_ORDER_UNLOCKED_MESSAGE`), `Order saved. No numbers changed.` / `Saved: …` / the older-iPhone copy line (`variationRenumberSavedMessage(changed, copiesFailed)`), `Nothing was renumbered: …` (`variationRenumberFailedMessage`).
-- Two wording changes iOS picks up by calling the rulebook: the reopen help for people who may not change the status now reads "An admin or a manager can reopen it." (who may change a status, not only the job's managers), and the older-iPhone copy line also follows "Order saved. No numbers changed." when a save of positions only had a copy fail.
-- Reopen: offer it only while the tracker can be dragged, and read the variation by id when it is pressed (as `reopen(_:)` already does).
-- iOS-only lines with no web counterpart stay in Swift (`Drag an open variation…`, `Admins and this job's managers…`, `This order is not saved yet.`, `Save order` / `Undo`).
-- Add a test that the tracker's pinned text, reopen and save messages equal the packed function results.
+- `Core/WeeklyReportPayInputs.swift`: replace `pricedUserIds(_:)` and `pricedCatalogueOperativeIds(_:)` with one call to the packed `weeklyReportPricedPeople({ people, bookings, timesheetWeeks, sheets, operatives, users })` through `CanonicalBusinessEngine`, passing the same `people`, `bookings`, `timesheetWeeks` and `sheets` the report gives `weeklyReportPayRows` (same order), plus the company's `operatives` rows (`id`, `email`, `linkedUserId`) and users documents. Delete the two Swift helpers.
+- `Views/WeeklyReportView.swift` (the pay gate): read `userIds` and `catalogueOperativeIds` from that result. The PAYE overtime people are still added as now.
+- Two behaviour changes iOS picks up: an `operatives` row linked to an account that no longer exists is no longer waited for (web never did), and an id two people share belongs to the first person in `people`, as `weeklyReportPayRows` matches — not the lowest id. No figure changes.
+- Test: the rulebook case in web `lib/canonical/canonical.test.ts` ("1.106.0 weeklyReportPricedPeople") run through the engine.
 
-No Firebase field changes; `minimumIosBuild` unchanged.
+## New rulebook sections
 
+- 1.106.0 — 2026-12-06
 
 ## Workflow for the iOS agent
 
