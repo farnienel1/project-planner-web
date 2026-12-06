@@ -39,6 +39,8 @@ import { bookingOccupiesDay } from './warningRows'
 import { leaveDaysInRange } from './leaveRequests'
 import { parseClockMinutes } from './engine'
 import { formerPersonForId, formerPersonLabel, type FormerPersonInput } from './formerPeople'
+import { catalogueOperativePaySubjects, type CatalogueOperativeRow } from './payProfile'
+import type { PersonRosterRow } from './personIds'
 
 // MARK: - Inputs
 
@@ -430,6 +432,60 @@ function labelFor(row: RowAcc): string {
 }
 
 // MARK: - The rule
+
+export type WeeklyReportPricedPeopleInput = Pick<WeeklyReportPayInput, 'people' | 'bookings' | 'timesheetWeeks' | 'sheets'> & {
+  /** The company's `operatives` rows, for `catalogueOperativePaySubjects`. */
+  operatives?: ReadonlyArray<CatalogueOperativeRow> | null
+  /** The company's users documents (the roster), for `catalogueOperativePaySubjects`. */
+  users?: ReadonlyArray<PersonRosterRow> | null
+}
+
+export type WeeklyReportPricedPeople = {
+  /** Users ids (`person.id` of a person with a users document) whose pay this report reads. */
+  userIds: string[]
+  /** `operatives` row ids of people with no account (`catalogueOperativePaySubjects`) whose pay this report reads. */
+  catalogueOperativeIds: string[]
+}
+
+/**
+ * Rulebook 1.106.0 §7 (the pay wait): the people whose pay the Weekly Report reads, so the report waits for their pay
+ * (users documents and `payProfiles`) and no one else's. A person counts when a booking, an approved timesheet week or a
+ * timesheet in `input` belongs to them, matched exactly as `weeklyReportPayRows` matches — every id each person goes by,
+ * without case, the first person in `people` wins. A person with a users document is a user; a person with only an
+ * `operatives` row counts only when that row is a catalogue operative (`catalogueOperativePaySubjects`: no account link,
+ * not a roster id or email). Ids come back in the order first seen.
+ */
+export function weeklyReportPricedPeople(input: WeeklyReportPricedPeopleInput): WeeklyReportPricedPeople {
+  const owner = new Map<string, WeeklyReportPayPerson>()
+  for (const person of input.people || []) {
+    if (!person || !idKey(person.id)) continue
+    for (const id of [person.id, ...(person.ids ?? [])]) {
+      const key = idKey(id)
+      if (key && !owner.has(key)) owner.set(key, person)
+    }
+  }
+  const catalogueKeys = new Set(
+    catalogueOperativePaySubjects(input.operatives, input.users).map((subject) => idKey(subject.id))
+  )
+  const userIds: string[] = []
+  const catalogueOperativeIds: string[] = []
+  const seen = new Set<string>()
+  const note = (id: unknown) => {
+    const person = owner.get(idKey(id))
+    if (!person || seen.has(person.id)) return
+    if (person.user) {
+      seen.add(person.id)
+      userIds.push(person.id)
+    } else if (person.operative && catalogueKeys.has(idKey(person.id))) {
+      seen.add(person.id)
+      catalogueOperativeIds.push(person.id)
+    }
+  }
+  for (const booking of input.bookings || []) note(booking?.personId)
+  for (const week of input.timesheetWeeks || []) note(week?.userId)
+  for (const sheet of input.sheets || []) note(sheet?.personId)
+  return { userIds, catalogueOperativeIds }
+}
 
 /**
  * Rulebook 1.51.0 §7: the Weekly Report's Pay Summary for one range and viewer — the rows, each person's total and

@@ -21911,3 +21911,37 @@ test('1.105.0: VO tracker wording (pinned move text with reopen help, reopen, un
   assert.equal(R.variationRenumberFailedMessage(''), 'Nothing was renumbered.')
   assert.equal(R.variationRenumberFailedMessage(null), 'Nothing was renumbered.')
 })
+
+// Rulebook 1.106.0 §7: `weeklyReportPricedPeople` — whose pay the Weekly Report waits for (1.83, web/iPhone parity).
+test('1.106.0 weeklyReportPricedPeople: users and catalogue operatives, matched as weeklyReportPayRows matches', () => {
+  const people = [
+    { id: 'U1', name: 'Ann', role: 'operative', ids: ['U1', 'ann-op'], user: {} as never },
+    { id: 'op-free', name: 'Bob', role: 'operative', ids: ['op-free'], operative: {} as never },
+    // Row linked to a deleted account: never read as a catalogue operative, so never waited for.
+    { id: 'op-linked', name: 'Cat', role: 'operative', ids: ['op-linked'], operative: {} as never },
+    // A second person sharing Ann's alias: the first person in `people` wins.
+    { id: 'U2', name: 'Dan', role: 'operative', ids: ['U2', 'ANN-OP'], user: {} as never },
+  ]
+  // Through the packed surface (bundleEntry.ts), so the iPhone's script has it too.
+  const priced = (bundleSurface as unknown as typeof R112).weeklyReportPricedPeople
+  assert.equal(typeof priced, 'function', 'weeklyReportPricedPeople is in bundleEntry.ts')
+  const result = priced({
+    people,
+    bookings: [
+      { id: 'b1', personId: 'ann-op', dayKey: '2026-12-01' },
+      { id: 'b2', personId: 'OP-FREE', dayKey: '2026-12-01' },
+      { id: 'b3', personId: 'op-linked', dayKey: '2026-12-01' },
+      { id: 'b4', personId: 'nobody', dayKey: '2026-12-01' },
+    ],
+    timesheetWeeks: [{ userId: 'u1' } as never],
+    sheets: [],
+    operatives: [
+      { id: 'op-free', email: '' },
+      { id: 'op-linked', email: '', linkedUserId: 'gone-user' },
+    ],
+    users: [{ id: 'U1' }, { id: 'U2' }] as never,
+  })
+  // ann-op is Ann's (first in `people`), so Dan — reached only through that shared id — is not waited for.
+  assert.deepEqual(result, { userIds: ['U1'], catalogueOperativeIds: ['op-free'] })
+  assert.deepEqual(R112.weeklyReportPricedPeople({ people: [], bookings: [] }), { userIds: [], catalogueOperativeIds: [] })
+})
