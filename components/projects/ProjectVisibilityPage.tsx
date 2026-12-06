@@ -115,7 +115,11 @@ export function ProjectVisibilityPage({
         },
         organization.id
       )
-      await saveProject(input, collection, { base: openedJob })
+      // The hidden list is compared with what is stored now, not when the screen opened: after one save, unhiding the
+      // same person and saving again must still write (before, the input matched the opened base and nothing was saved).
+      await saveProject(input, collection, {
+        base: { ...openedJob, hiddenOperativeUserIds: project.hiddenOperativeUserIds },
+      })
       setSaved(true)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save visibility')

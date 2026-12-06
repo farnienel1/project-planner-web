@@ -114,6 +114,19 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       initial?.usesMapPinForLocation === true ||
       (initial?.usesMapPinForLocation !== false && initial?.latitude != null && initial?.longitude != null),
   })
+  // The pin picker's starting values. Kept as one object while these fields stay the same, so a re-render of this form
+  // (a store load finishing) does not restart the picker and lose an unsaved pin (review of #505).
+  const pinPickerStart = useMemo(
+    () => ({
+      addressLine1: form.addressLine1,
+      addressLine2: form.addressLine2,
+      townCity: form.townCity,
+      postcode: form.postcode,
+      latitude: form.latitude ? Number(form.latitude) : undefined,
+      longitude: form.longitude ? Number(form.longitude) : undefined,
+    }),
+    [form.addressLine1, form.addressLine2, form.townCity, form.postcode, form.latitude, form.longitude]
+  )
 
   // The job's own type stays in the list even when no other job uses it.
   const showRecoveredJobTypes = useEffectEvent((recovered: string[]) => {
@@ -562,14 +575,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         open={pinPickerOpen}
         siteName={form.siteName || (collection === 'smallWorks' ? 'New small works' : 'New project')}
         jobNumber={form.jobNumber}
-        initial={{
-          addressLine1: form.addressLine1,
-          addressLine2: form.addressLine2,
-          townCity: form.townCity,
-          postcode: form.postcode,
-          latitude: form.latitude ? Number(form.latitude) : undefined,
-          longitude: form.longitude ? Number(form.longitude) : undefined,
-        }}
+        initial={pinPickerStart}
         onClose={() => setPinPickerOpen(false)}
         onSave={(payload) => {
           setForm((current) => ({
