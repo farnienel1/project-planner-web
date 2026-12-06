@@ -50,6 +50,8 @@ export function SiteMapBoard({
 
   useEffect(() => {
     let cancelled = false
+    // The same Map for the board's whole life; the cleanup clears the one this effect used.
+    const markers = markerRefs.current
 
     loadLeaflet()
       .then((L) => {
@@ -77,7 +79,7 @@ export function SiteMapBoard({
       cancelled = true
       mapRef.current?.remove()
       mapRef.current = null
-      markerRefs.current.clear()
+      markers.clear()
       officeFitDone.current = false
       setMapReady(false)
     }

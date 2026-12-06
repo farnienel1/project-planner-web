@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
@@ -48,7 +48,6 @@ export function ScheduleSubcontractorForm({
   const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('All Types')
-  const previousTypeFilter = useRef(typeFilter)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,26 +55,37 @@ export function ScheduleSubcontractorForm({
     if (organization?.id) loadSubcontractors(organization.id)
   }, [organization?.id, loadSubcontractors])
 
-  useEffect(() => {
+  // Keep the chosen firm visible: a new type filter, or the firm dropping out of the list, picks the first one.
+  const [selectionFor, setSelectionFor] = useState<{
+    typeFilter: string
+    subcontractors: typeof subcontractors
+    selectedId: string
+  } | null>(null)
+  if (
+    !selectionFor ||
+    selectionFor.typeFilter !== typeFilter ||
+    selectionFor.subcontractors !== subcontractors ||
+    selectionFor.selectedId !== selectedSubcontractorId
+  ) {
     const list = subcontractors
       .filter((sub) => typeFilter === 'All Types' || sub.subcontractorType === typeFilter)
       .sort((a, b) => a.name.localeCompare(b.name))
     const first = list[0]
-    const filterChanged = previousTypeFilter.current !== typeFilter
-    previousTypeFilter.current = typeFilter
+    const filterChanged = selectionFor != null && selectionFor.typeFilter !== typeFilter
+    let selectedId = selectedSubcontractorId
     if (!first) {
+      selectedId = ''
       setSelectedSubcontractorId('')
       setUseGeneralAttendance(true)
       setSelectedContactIds(new Set())
-      return
-    }
-    const stillVisible = list.some((sub) => sub.id === selectedSubcontractorId)
-    if (filterChanged || !stillVisible) {
+    } else if (filterChanged || !list.some((sub) => sub.id === selectedSubcontractorId)) {
+      selectedId = first.id
       setSelectedSubcontractorId(first.id)
       setUseGeneralAttendance(true)
       setSelectedContactIds(new Set())
     }
-  }, [typeFilter, subcontractors, selectedSubcontractorId])
+    setSelectionFor({ typeFilter, subcontractors, selectedId })
+  }
 
   const typeFilters = useMemo(() => {
     const types = new Set(subcontractors.map((s) => s.subcontractorType))

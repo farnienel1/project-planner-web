@@ -546,6 +546,7 @@ export function ProjectScheduleWeekOverview({
     users,
     userById,
     operativeById,
+    managers,
     subcontractors,
     payroll,
   ])

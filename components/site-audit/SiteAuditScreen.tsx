@@ -448,7 +448,8 @@ function ProjectListView({
   const timeZone = useOrganizationTimeZone()
   const filtered = useMemo(() => {
     const tab = filter === 'All' ? 'all' : filter === 'Active' ? 'active' : filter === 'Upcoming' ? 'upcoming' : 'completed'
-    return worksInTab(projects, tab, Date.now(), timeZone)
+    // `undefined` = the rulebook reads the clock now (`now ?? Date.now()`), each time the list recomputes, as before.
+    return worksInTab(projects, tab, undefined, timeZone)
   }, [projects, filter, timeZone])
 
   const auditCountForProject = (id: string) => audits.filter((a) => a.projectId === id).length
@@ -607,6 +608,7 @@ export function SiteAuditScreen() {
   const personal = usePersonalSiteAudits()
   // Back from the Create Personal Site Audit page (`?view=personal`): open the Personal list.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL (outside React) once after hydration; a lazy initial state would differ between the server and browser render
     if (new URLSearchParams(window.location.search).get('view') === 'personal') setView({ type: 'personal' })
   }, [])
 

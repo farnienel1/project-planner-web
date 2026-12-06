@@ -151,12 +151,16 @@ export function ProjectWorkspaceChrome({
 
   const showVariations = canSeeJobVariations(user, project, rosterManagers)
   const [openVariations, setOpenVariations] = useState(0)
+  // The count clears when variations stop being shown (no access, or no company).
+  const variationsOn = showVariations && Boolean(organization?.id)
+  const [variationsWereOn, setVariationsWereOn] = useState(variationsOn)
+  if (variationsWereOn !== variationsOn) {
+    setVariationsWereOn(variationsOn)
+    if (!variationsOn) setOpenVariations(0)
+  }
 
   useEffect(() => {
-    if (!showVariations || !organization?.id) {
-      setOpenVariations(0)
-      return
-    }
+    if (!showVariations || !organization?.id) return
     return subscribeParentVariations(
       organization.id,
       project.id,

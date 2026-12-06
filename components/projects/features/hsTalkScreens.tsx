@@ -56,12 +56,17 @@ export function HsTalkBody({
   ].join('::')
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A different talk (or its issue, signatures or people) clears the old preview while the new one is drawn.
+  const [shownKey, setShownKey] = useState(previewKey)
+  if (shownKey !== previewKey) {
+    setShownKey(previewKey)
+    setSrc(null)
+    setError(null)
+  }
 
   useEffect(() => {
     let cancelled = false
     let objectUrl = ''
-    setSrc(null)
-    setError(null)
     if (customFile) {
       // The site's frame-src allows only this origin and blob:, so the uploaded file is fetched (connect-src allows
       // Firebase Storage) and previewed from a blob URL. A gs:// or path reference gets a fresh download URL first.

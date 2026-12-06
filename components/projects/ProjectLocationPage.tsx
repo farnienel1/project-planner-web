@@ -27,21 +27,34 @@ export function ProjectLocationPage({
   collection?: 'projects' | 'smallWorks'
 }) {
   const pinned = mapCoordinateForProject(project)
-  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(pinned)
+  const hasPin = pinned != null
+  // A pinned job shows its pin; otherwise the address is looked up, and the map stays empty until it resolves.
+  const [geocoded, setGeocoded] = useState<{ latitude: number; longitude: number } | null>(null)
+  const geocodeKey = hasPin
+    ? null
+    : JSON.stringify([
+        project.addressLine1,
+        project.addressLine2,
+        project.townCity,
+        project.postcode,
+        project.siteAddress,
+        project.siteName,
+        project.usesMapPinForLocation,
+      ])
+  const [geocodedFor, setGeocodedFor] = useState(geocodeKey)
+  if (geocodedFor !== geocodeKey) {
+    setGeocodedFor(geocodeKey)
+    setGeocoded(null)
+  }
+  const coords = pinned ?? geocoded
   const valid = hasValidSiteLocation(project)
   const display = locationDisplayText(project)
   const appleUrl = appleMapsUrlForProject({ ...project, siteName: project.siteName })
   const googleUrl = googleMapsUrlForProject(project)
 
   useEffect(() => {
+    if (hasPin) return
     let cancelled = false
-    if (pinned) {
-      setCoords(pinned)
-      return () => {
-        cancelled = true
-      }
-    }
-    setCoords(null)
     void resolveSiteCoordinate(
       {
         addressLine1: project.addressLine1,
@@ -53,7 +66,7 @@ export function ProjectLocationPage({
       },
       null
     ).then((point) => {
-      if (!cancelled) setCoords(point)
+      if (!cancelled) setGeocoded(point)
     })
     return () => {
       cancelled = true
@@ -66,8 +79,7 @@ export function ProjectLocationPage({
     project.siteAddress,
     project.siteName,
     project.usesMapPinForLocation,
-    pinned?.latitude,
-    pinned?.longitude,
+    hasPin,
   ])
 
   return (

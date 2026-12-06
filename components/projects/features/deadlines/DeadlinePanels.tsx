@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
@@ -184,7 +184,12 @@ export function DetailSheet({
   onReopen: () => void
 }) {
   const [percent, setPercent] = useState(progressPercent(item))
-  useEffect(() => setPercent(progressPercent(item)), [item])
+  // The slider follows the stored progress whenever the deadline changes.
+  const [percentFor, setPercentFor] = useState(item)
+  if (percentFor !== item) {
+    setPercentFor(item)
+    setPercent(progressPercent(item))
+  }
   const view = deadlineView(item, now)
   const completed = view.group === 'completed'
   const before = predecessors(items, item)

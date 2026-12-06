@@ -179,7 +179,8 @@ export function ProjectHealthSafetySection({
   const [scheduleDate, setScheduleDate] = useState(defaultScheduleDate)
   const [scheduleTime, setScheduleTime] = useState(defaultScheduleTime)
   const [platformTalks, setPlatformTalks] = useState<HSToolboxTalk[]>([])
-  const [libraryLoading, setLibraryLoading] = useState(false)
+  // The library loads once on mount, so it starts out loading.
+  const [libraryLoading, setLibraryLoading] = useState(true)
 
   const bannerGradient = isOperativeMode(user)
     ? 'bg-linear-to-br/srgb from-[#19c4b3] to-[#0fae9e]'
@@ -194,7 +195,6 @@ export function ProjectHealthSafetySection({
   }, [organization, project.id, isSmallWorks, load, loadUsers])
 
   useEffect(() => {
-    setLibraryLoading(true)
     loadPlatformToolboxLibrary()
       .then(setPlatformTalks)
       .catch(() => setPlatformTalks([]))
@@ -212,11 +212,13 @@ export function ProjectHealthSafetySection({
   )
 
   const scheduledIssues = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
     const now = Date.now()
     return projectIssues.filter((i) => i.publishAt && i.publishAt.getTime() > now)
   }, [projectIssues])
 
   const activeIssues = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
     const now = Date.now()
     return projectIssues.filter((i) => !i.publishAt || i.publishAt.getTime() <= now)
   }, [projectIssues])
@@ -239,6 +241,7 @@ export function ProjectHealthSafetySection({
       .map((sig) => {
         const issue = data.issues.find((i) => i.id === sig.issueId)
         if (!issue || !projectIdsMatch(issue.projectId, project.id)) return null
+        // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
         if (issue.publishAt && issue.publishAt.getTime() > Date.now()) return null
         return {
           issue,
@@ -1236,6 +1239,7 @@ export function ProjectHealthSafetySection({
                 !schedulePublishAt
               }
             >
+              {/* eslint-disable-next-line react-hooks/purity -- the label compares the chosen time with the time of this render, as before */}
               {schedulePublishAt && schedulePublishAt.getTime() <= Date.now()
                 ? 'Issue now (time is in the past)'
                 : 'Schedule talk'}

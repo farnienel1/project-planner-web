@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CheckIcon, MagnifyingGlassIcon } from '@heroicons/react/24/solid'
 import type { HSToolboxTalk, User } from '@/types'
 import {
@@ -249,20 +249,16 @@ export function HsTalkPicker({
   const filtered = useMemo(() => filterToolboxTalks(talks, search, trade), [talks, search, trade])
   const groups = useMemo(() => groupTalksByCategory(filtered), [filtered])
 
-  useEffect(() => {
-    if (search.trim()) {
+  // A search or trade filter opens every matching category; otherwise keep the open ones, or open the first.
+  const [openFor, setOpenFor] = useState<{ search: string; trade: string; groups: typeof groups } | null>(null)
+  if (!openFor || openFor.search !== search || openFor.trade !== trade || openFor.groups !== groups) {
+    setOpenFor({ search, trade, groups })
+    if (search.trim() || trade !== 'All') {
       setOpenCategories(groups.map((group) => group.category))
-      return
+    } else if (!groups.some((group) => openCategories.includes(group.category))) {
+      setOpenCategories(groups[0] ? [groups[0].category] : [])
     }
-    if (trade !== 'All') {
-      setOpenCategories(groups.map((group) => group.category))
-      return
-    }
-    setOpenCategories((current) => {
-      if (groups.some((group) => current.includes(group.category))) return current
-      return groups[0] ? [groups[0].category] : []
-    })
-  }, [search, trade, groups])
+  }
 
   return (
     <div className="space-y-2">

@@ -238,6 +238,7 @@ function DocumentKindBlock({
       ) : (
         <div className="rows">
           {entries.map((entry) => {
+            // eslint-disable-next-line react-hooks/purity -- the badge follows the clock on every render, as before (an expired certificate must not keep saying "expires today" overnight)
             const state = subcontractorDocumentExpiryState(entry.expiresOn, Date.now(), timeZone)
             const uploaded = dateText(entry.uploadedAtMs, timeZone)
             return (

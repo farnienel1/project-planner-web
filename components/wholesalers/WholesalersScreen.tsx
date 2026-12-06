@@ -14,7 +14,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { newWholesalerId, useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { canAccessWholesalers, canViewWholesalerOrderHistory } from '@/lib/permissions'
-import { consumeCreateQuery } from '@/lib/navigation/createMenu'
+import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { lineMatchesMaterialQuery } from '@/lib/materials/materialCatalogSearch'
@@ -42,10 +42,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
     if (user && !canManage) router.replace('/dashboard')
   }, [user, canManage, router])
 
-  useEffect(() => {
-    if (!canManage) return
-    if (consumeCreateQuery()) setEditor(emptyWholesaler())
-  }, [canManage])
+  useCreateQuery(canManage, () => setEditor(emptyWholesaler()))
 
   useEffect(() => {
     if (!organization?.id) return

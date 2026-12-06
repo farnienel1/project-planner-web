@@ -219,20 +219,29 @@ export function ScheduleOperativeForm({
     }
   }
 
-  useEffect(() => {
+  // New dates (or times), leave arriving after people were picked (1.16.0) or new working hours re-list the
+  // picked people's days; no dates left sends the wizard back to the dates step.
+  const slotsKey = slotsList.map((s) => `${slotKey(s.date)}:${s.slot}:${s.workStartTime}:${s.workEndTime}`).join('|')
+  const holidaysKey = holidays.map((h) => `${h.id}:${h.status}`).join('|')
+  const [draftsBuiltFor, setDraftsBuiltFor] = useState<{
+    slotsKey: string
+    holidaysKey: string
+    payrollPolicy: typeof payrollPolicy
+  } | null>(null)
+  if (
+    !draftsBuiltFor ||
+    draftsBuiltFor.slotsKey !== slotsKey ||
+    draftsBuiltFor.holidaysKey !== holidaysKey ||
+    draftsBuiltFor.payrollPolicy !== payrollPolicy
+  ) {
+    setDraftsBuiltFor({ slotsKey, holidaysKey, payrollPolicy })
     if (slotsList.length === 0) {
       setDraftPeople([])
       if (step !== 'dates') setStep('dates')
-      return
+    } else {
+      rebuildDraftPeopleForNewSlots(slotsList)
     }
-    rebuildDraftPeopleForNewSlots(slotsList)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    slotsList.map((s) => `${slotKey(s.date)}:${s.slot}:${s.workStartTime}:${s.workEndTime}`).join('|'),
-    // Leave arriving after people were picked re-lists the days (1.16.0).
-    holidays.map((h) => `${h.id}:${h.status}`).join('|'),
-    payrollPolicy,
-  ])
+  }
 
   const handleTogglePerson = (person: SchedulablePerson) => {
     setError(null)

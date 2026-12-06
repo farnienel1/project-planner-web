@@ -238,11 +238,10 @@ export function useSiteAuditOutbox(
   filter?: { kind?: SiteAuditOutboxRecord['kind']; projectId?: string }
 ): SiteAuditOutboxRecord[] {
   const [records, setRecords] = useState<SiteAuditOutboxRecord[]>([])
+  // Signed out or no company: the list is empty.
+  if ((!organizationId || !userId) && records.length > 0) setRecords([])
   useEffect(() => {
-    if (!organizationId || !userId) {
-      setRecords([])
-      return
-    }
+    if (!organizationId || !userId) return
     let active = true
     const load = () => {
       void store
