@@ -19,9 +19,12 @@ export function CommandPalette({
   const router = useRouter()
   const [query, setQuery] = useState('')
 
-  useEffect(() => {
+  // Clear the search each time the palette opens (adjusted while rendering, not in an effect).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
     if (open) setQuery('')
-  }, [open])
+  }
 
   useEffect(() => {
     if (!open) return

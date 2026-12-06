@@ -31,6 +31,7 @@ export function MarketingShell({
 
   useEffect(() => {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the dismissed-banner flag from localStorage after mount
       setAnnc(window.localStorage.getItem(ANNC_KEY) !== '1')
     } catch {
       setAnnc(true)
@@ -44,9 +45,12 @@ export function MarketingShell({
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  useEffect(() => {
+  // Close the mobile menu when the page changes (adjusted while rendering, not in an effect).
+  const [menuPathname, setMenuPathname] = useState(pathname)
+  if (menuPathname !== pathname) {
+    setMenuPathname(pathname)
     setMenuOpen(false)
-  }, [pathname])
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

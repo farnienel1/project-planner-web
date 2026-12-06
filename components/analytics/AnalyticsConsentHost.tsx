@@ -50,6 +50,8 @@ export function AnalyticsConsentHost({ autoPrompt = false }: { autoPrompt?: bool
   const [dialogOpen, setDialogOpen] = useState(false)
 
   useEffect(() => {
+    // Reads the stored choice after mount (localStorage), so the server and first client render match.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs with localStorage and the consent event
     setChoice(getAnalyticsConsent())
     setReady(true)
     return subscribeAnalyticsConsent(setChoice)

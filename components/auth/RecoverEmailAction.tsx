@@ -24,6 +24,7 @@ export function EmailActionNotFoundGate({ children }: { children: React.ReactNod
     const search = window.location.search
     const action = parseEmailActionSearch(new URLSearchParams(search.replace(/^\?/, '')))
     if (!action.oobCode) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads window.location after mount (the 404 page is server rendered)
     setHandleAction(true)
     const href = emailActionRecoveryHref(window.location.pathname, search)
     if (href) window.location.replace(href)

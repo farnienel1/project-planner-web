@@ -257,6 +257,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   }, [user?.id, recordLastSeenIfDue])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the consent choice from localStorage after mount
     setAnalyticsAllowed(hasGrantedAnalyticsConsent())
     return subscribeAnalyticsConsent(() => setAnalyticsAllowed(hasGrantedAnalyticsConsent()))
   }, [])
@@ -348,6 +349,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user?.id) return
     const local = readLocalNavigateConfig(user.id)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this person's saved sidebar from localStorage
     if (local) setNavigateConfig(local)
   }, [user?.id])
   useEffect(() => {
@@ -360,6 +362,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
     }
     const remote = parseNavigateConfig(raw)
     if (remote) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- applies the synced sidebar after the local copy and saves it to localStorage
       setNavigateConfig(remote)
       writeLocalNavigateConfig(user.id, remote)
     }

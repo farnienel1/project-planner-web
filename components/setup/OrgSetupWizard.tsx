@@ -177,6 +177,7 @@ export function OrgSetupWizard() {
   useEffect(() => {
     const draft = readWizardDraft()
     if (draft) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- restores the saved wizard draft from browser storage after mount
       if (draft.firstName) setFirstName(draft.firstName)
       if (draft.surname) setSurname(draft.surname)
       if (draft.mobileNumber) setMobileNumber(draft.mobileNumber)
@@ -192,6 +193,7 @@ export function OrgSetupWizard() {
     if (!draftReady) return
     const plan = searchParams.get('plan')
     if (plan && PLAN_KEYS.includes(plan as SubscriptionPlanKey)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL's plan and Stripe "cancelled" return apply after the saved draft
       setPlanKey(plan as SubscriptionPlanKey)
     }
     if (searchParams.get('cancelled') === '1') {
@@ -299,6 +301,7 @@ export function OrgSetupWizard() {
   useEffect(() => {
     if (!firebaseUser) return
     if (signedInUser) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- prefills the sign-up form from the signed-in Firebase account (sign-up flow left as it is)
       setFirstName((value) => value || signedInUser.firstName)
       setSurname((value) => value || signedInUser.surname)
       setEmail(signedInUser.email || firebaseUser.email || '')

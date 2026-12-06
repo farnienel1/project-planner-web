@@ -493,10 +493,14 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
     const handle = window.setTimeout(() => {
       if (similar.length > 0 && user?.id) void trackEvent('idea_similar_shown', { userId: user.id })
     }, 300)
-    const suggested = suggestCategoryFromText(`${title} ${details}`)
-    if (suggested !== 'Other') setCategory(suggested)
     return () => window.clearTimeout(handle)
   }, [title, details, similar.length, user?.id])
+
+  // The category follows the text as it is typed (set in the change handlers, not in an effect).
+  const suggestCategory = (nextTitle: string, nextDetails: string) => {
+    const suggested = suggestCategoryFromText(`${nextTitle} ${nextDetails}`)
+    if (suggested !== 'Other') setCategory(suggested)
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -548,6 +552,7 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
           value={title}
           onChange={(e) => {
             setTitle(e.target.value)
+            suggestCategory(e.target.value, details)
             setContinueAnyway(false)
           }}
           className="pp-in mt-1"
@@ -592,7 +597,10 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
             <label className="eyebrow mt-3 block">What problem does this solve on site?</label>
             <textarea
               value={details}
-              onChange={(e) => setDetails(e.target.value)}
+              onChange={(e) => {
+                setDetails(e.target.value)
+                suggestCategory(title, e.target.value)
+              }}
               className="pp-in mt-1 min-h-[120px]"
               maxLength={2000}
               placeholder="e.g. On Monday mornings I can't see which operatives are on which job without scrolling…"

@@ -149,7 +149,6 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     setFiltersState(next)
     writeStored(`${FILTERS_KEY}.${mode}`, JSON.stringify(next))
   }
-  const setFilter = <K extends keyof TaskFilters>(key: K, value: Required<TaskFilters>[K]) => setFilters({ ...prunedFilters, [key]: value })
   const chooseSort = (next: TaskSortKey) => {
     setSortState(next)
     writeStored(`${SORT_KEY}.${mode}`, next)
@@ -250,10 +249,17 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     const same = next.projectId === filters.projectId && next.smallWorksId === filters.smallWorksId && next.creatorKey === filters.creatorKey
     return same ? filters : next
   }, [ws.filterInputsLoaded, filters, filterLocations, allOptions])
+  // The dropped filter is taken into state while rendering and saved on this device in an effect (as `setFilters` does).
+  const [prunedToSave, setPrunedToSave] = useState<{ key: string; value: Required<TaskFilters> } | null>(null)
+  if (prunedFilters !== filters) {
+    setFiltersState(prunedFilters)
+    setPrunedToSave({ key: `${FILTERS_KEY}.${mode}`, value: prunedFilters })
+  }
   useEffect(() => {
-    if (prunedFilters !== filters) setFilters(prunedFilters)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setFilters is a plain setter that also saves
-  }, [prunedFilters, filters])
+    if (prunedToSave) writeStored(prunedToSave.key, JSON.stringify(prunedToSave.value))
+  }, [prunedToSave])
+  // Declared after `prunedFilters` (it reads it), so the compiler can keep that memo.
+  const setFilter = <K extends keyof TaskFilters>(key: K, value: Required<TaskFilters>[K]) => setFilters({ ...prunedFilters, [key]: value })
   const effectiveFilters = mode === 'location' ? { ...prunedFilters, projectId: '', smallWorksId: '' } : prunedFilters
   const activeCount = taskActiveFilterCount(effectiveFilters)
 

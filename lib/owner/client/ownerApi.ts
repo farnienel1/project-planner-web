@@ -113,6 +113,11 @@ export type OwnerActivityResponse = {
 
 export type OwnerActivityState = { activity: OwnerActivityResponse | null; error: string | null; loading: boolean; refresh: () => void }
 
+/** One read: the period, the test-data choice and the tick (each Refresh or poll bumps `n`). */
+function requestKey(period: string, includeTestData: boolean, tick: { n: number; forced: boolean }): string {
+  return `${period}|${includeTestData ? 1 : 0}|${tick.n}|${tick.forced ? 1 : 0}`
+}
+
 /**
  * Activity counts read from the records themselves (bookings, projects, small works, completed tasks), per console
  * period. Read when the page opens, when the period or test-data choice changes, every 5 minutes while the tab is
@@ -122,14 +127,16 @@ export type OwnerActivityState = { activity: OwnerActivityResponse | null; error
 export function useOwnerActivity(period: string, includeTestData: boolean, enabled = true): OwnerActivityState {
   const [activity, setActivity] = useState<OwnerActivityResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  // `loading` is derived: true until the read for the current request has finished (no setState in the effect body).
+  const [settledRequest, setSettledRequest] = useState<string | null>(null)
   // `forced` asks the server to count again (Refresh) instead of its 60-second cache.
   const [tick, setTick] = useState<{ n: number; forced: boolean }>({ n: 0, forced: false })
   const refresh = useCallback(() => setTick((value) => ({ n: value.n + 1, forced: true })), [])
+  const request = requestKey(period, includeTestData, tick)
+  const loading = enabled && settledRequest !== request
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    setLoading(true)
     ownerGet<OwnerActivityResponse>('/api/owner/activity', { period, includeTestData, refresh: tick.forced }, controller.signal)
       .then((value) => {
         setActivity(value)
@@ -141,7 +148,7 @@ export function useOwnerActivity(period: string, includeTestData: boolean, enabl
         setError(err instanceof Error ? err.message : 'Could not count the activity.')
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!controller.signal.aborted) setSettledRequest(request)
       })
     // Re-count every 5 minutes, but not while the tab is hidden (review of #366: cost).
     const timer = window.setInterval(() => {
@@ -152,7 +159,8 @@ export function useOwnerActivity(period: string, includeTestData: boolean, enabl
       controller.abort()
       window.clearInterval(timer)
     }
-  }, [period, includeTestData, enabled, tick])
+    // `request` changes exactly when period, includeTestData or tick does: no extra reads.
+  }, [period, includeTestData, enabled, tick, request])
   return { activity, error, loading, refresh }
 }
 
@@ -180,13 +188,15 @@ export type OwnerOverviewState = { overview: OwnerOverviewResponse | null; error
 export function useOwnerOverview(period: string, includeTestData: boolean, enabled = true): OwnerOverviewState {
   const [overview, setOverview] = useState<OwnerOverviewResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  // `loading` is derived: true until the read for the current request has finished (no setState in the effect body).
+  const [settledRequest, setSettledRequest] = useState<string | null>(null)
   const [tick, setTick] = useState<{ n: number; forced: boolean }>({ n: 0, forced: false })
   const refresh = useCallback(() => setTick((value) => ({ n: value.n + 1, forced: true })), [])
+  const request = requestKey(period, includeTestData, tick)
+  const loading = enabled && settledRequest !== request
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    setLoading(true)
     ownerGet<OwnerOverviewResponse>('/api/owner/overview', { period, includeTestData, refresh: tick.forced }, controller.signal)
       .then((value) => {
         setOverview(value)
@@ -197,7 +207,7 @@ export function useOwnerOverview(period: string, includeTestData: boolean, enabl
         setError(err instanceof Error ? err.message : 'Could not load the overview.')
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!controller.signal.aborted) setSettledRequest(request)
       })
     const timer = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
@@ -207,6 +217,7 @@ export function useOwnerOverview(period: string, includeTestData: boolean, enabl
       controller.abort()
       window.clearInterval(timer)
     }
-  }, [period, includeTestData, enabled, tick])
+    // `request` changes exactly when period, includeTestData or tick does: no extra reads.
+  }, [period, includeTestData, enabled, tick, request])
   return { overview, error, loading, refresh }
 }
