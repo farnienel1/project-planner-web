@@ -795,9 +795,10 @@ export function TimesheetPeriodPage({
     })
   const addExtrasRef = useRef<HTMLDivElement | null>(null)
 
+  const persistOrganizationId = organization?.id
   const persist = useCallback(
     async (next: TimesheetDraft, options: { rebuildSnapshot?: boolean; refreshSignedMoney?: boolean } = {}) => {
-      if (!organization?.id) return
+      if (!persistOrganizationId) return
       // 1.43.0: never save over a sheet that could not be loaded (a second copy under another id).
       if (loadFailed) throw new Error(TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE)
       // Never build `weeklyReportOverride` or save pay figures from defaults / an empty history (failed load).
@@ -843,7 +844,7 @@ export function TimesheetPeriodPage({
         roster: rulebookRoster(users),
       })
       const reviews = await saveTimesheetDraft({
-        organizationId: organization.id,
+        organizationId: persistOrganizationId,
         userId: subjectUser.id,
         weekStart: periodStart,
         weekEnd: periodEnd,
@@ -866,7 +867,7 @@ export function TimesheetPeriodPage({
       }
     },
     [
-      organization?.id,
+      persistOrganizationId,
       loadFailed,
       payInputs.ready,
       payInputs.message,
@@ -901,17 +902,37 @@ export function TimesheetPeriodPage({
 
   // The roster at load time, without reloading the sheet each time the roster listener republishes.
   const usersRef = useRef(users)
-  usersRef.current = users
   // 1.43.0: the subject as a ref, so a roster refresh (a new object for the same person) neither reloads the sheet nor
   // re-subscribes its listener; both depend on the subject's id only.
   const subjectRef = useRef(subjectUser)
-  subjectRef.current = subjectUser
+  // Kept current after each render (refs are not written during render); declared before the effects that read them.
+  useEffect(() => {
+    usersRef.current = users
+    subjectRef.current = subjectUser
+  })
+
+  // A new sheet to load starts loading (render-time reset, not an effect); the initial state already covers the first.
+  const loadKey = { organizationId: organization?.id, subjectId: subjectUser.id, periodStart, periodEnd, timeZone, loadAttempt, documentId }
+  const [prevLoadKey, setPrevLoadKey] = useState(loadKey)
+  if (
+    prevLoadKey.organizationId !== loadKey.organizationId ||
+    prevLoadKey.subjectId !== loadKey.subjectId ||
+    prevLoadKey.periodStart !== loadKey.periodStart ||
+    prevLoadKey.periodEnd !== loadKey.periodEnd ||
+    prevLoadKey.timeZone !== loadKey.timeZone ||
+    prevLoadKey.loadAttempt !== loadKey.loadAttempt ||
+    prevLoadKey.documentId !== loadKey.documentId
+  ) {
+    setPrevLoadKey(loadKey)
+    if (loadKey.organizationId) {
+      setLoading(true)
+      setLoadFailed(false)
+    }
+  }
 
   useEffect(() => {
     if (!organization?.id) return
     let cancelled = false
-    setLoading(true)
-    setLoadFailed(false)
     // Rulebook 1.45.0: every id the person goes by (`personIdSet`), so evidence on a sheet filed under an older id is kept.
     loadTimesheetDraft(organization.id, subjectUser.id, periodStart, timeZone, periodEnd, subjectEvidenceOwnerIds(subjectRef.current, usersRef.current), documentId)
       .then((loaded) => {

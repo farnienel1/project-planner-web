@@ -165,9 +165,12 @@ function BookingCard({
   const cardRef = useRef<HTMLDivElement>(null)
   const past = isPast(booking.date) && !isToday(booking.date)
 
-  useEffect(() => {
+  // Becoming highlighted opens the card (render-time, not an effect).
+  const [prevHighlighted, setPrevHighlighted] = useState(isHighlighted)
+  if (prevHighlighted !== isHighlighted) {
+    setPrevHighlighted(isHighlighted)
     if (isHighlighted) setExpanded(true)
-  }, [isHighlighted])
+  }
 
   useEffect(() => {
     if (isHighlighted && cardRef.current) {
@@ -509,13 +512,17 @@ export function ScheduleScreen({
     focusDate ? isPast(startOfDay(focusDate)) && !isToday(focusDate) : false
   )
 
-  useEffect(() => {
+  // A new focus day moves the selection and week to it (render-time, not an effect; the initial state above already
+  // covers the first one).
+  const [prevFocusDate, setPrevFocusDate] = useState(focusDate)
+  if (prevFocusDate !== focusDate) {
+    setPrevFocusDate(focusDate)
     if (focusDate) {
       setSelectedDate(focusDate)
       setWeekStart(organizationCalendarWeekStart(focusDate))
       if (isPast(startOfDay(focusDate)) && !isToday(focusDate)) setShowPast(true)
     }
-  }, [focusDate])
+  }
 
   // An earlier week, or "Show past", reaches before the launch booking download.
   const openOrganizationId = useAuthStore((state) => state.organization?.id || '')

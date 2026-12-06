@@ -36,9 +36,14 @@ function clockText(value: unknown): string | null {
 export function useClashDecisions(organizationId: string | null | undefined): WarningDecisions | null {
   const [keys, setKeys] = useState<{ org: string; resolvedKeys: string[]; approvedKeys: string[] } | null>(null)
   const [accepted, setAccepted] = useState<{ org: string; rows: AcceptedClashRecord[] } | null>(null)
-  useEffect(() => {
+  // A new organisation starts with no approvals until its listeners answer (render-time reset, not an effect).
+  const [prevOrganizationId, setPrevOrganizationId] = useState(organizationId)
+  if (prevOrganizationId !== organizationId) {
+    setPrevOrganizationId(organizationId)
     setKeys(null)
     setAccepted(null)
+  }
+  useEffect(() => {
     if (!organizationId) return
     const org = organizationId
     const stopKeys = watchWarningResolutionKeys(org, (next) => setKeys({ org, ...next }))

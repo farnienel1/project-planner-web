@@ -55,7 +55,10 @@ export function useSnapshotAutoRepair(input: {
   onRepaired?: () => void
 }): void {
   const latest = useRef(input)
-  latest.current = input
+  // Kept current after each render (refs are not written during render); runs before the repair effect below.
+  useEffect(() => {
+    latest.current = input
+  })
   const running = useRef(false)
   const { organizationId, viewer, sheets, ready, catalogue } = input
   // Re-check of #368: the effect runs again when a listed person's own pay status changes (loading → ready).

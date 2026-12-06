@@ -38,13 +38,16 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     return Array.from(new Set(values)).sort((a, b) => a - b)
   }, [startMs, endMs, extraYears])
 
-  useEffect(() => {
-    if (!organizationId) {
-      setRegionResolved(true)
-      return
-    }
-    let cancelled = false
+  // A new organisation is unresolved until its details load (render-time reset, not an effect).
+  const [prevOrganizationId, setPrevOrganizationId] = useState(organizationId)
+  if (prevOrganizationId !== organizationId) {
+    setPrevOrganizationId(organizationId)
     setRegionResolved(false)
+  }
+
+  useEffect(() => {
+    if (!organizationId) return
+    let cancelled = false
     loadOrganizationDetails(organizationId)
       .then((details) => {
         if (cancelled) return
@@ -78,7 +81,8 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     }
   }, [region, years])
 
-  const loaded = regionResolved && loadedKey === requestKey
+  // No organisation: nothing to resolve (the default region stands).
+  const loaded = (!organizationId || regionResolved) && loadedKey === requestKey
 
   const yearCount = countHolidaysInRange(holidays, rangeStart, rangeEnd)
   return {

@@ -291,6 +291,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
   const [open, setOpen] = useState<PayeClaimItem | null>(null)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the browser address after mount (not available during the server render)
     if (params.get('add') === '1' && mine) setAdding(true)
   }, [mine])
   // Rulebook 1.32.0 §26: every record of this person (`overtimePersonIds`), and the review state of each item.

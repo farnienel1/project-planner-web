@@ -224,12 +224,18 @@ export function TimesheetsHub() {
     if (!canAccessOperativeTimesheets(user, usersLoading, users)) router.replace(TIMESHEETS_HUB_PATH)
   }, [surface, user, users, usersLoading, router])
 
+  // A new organisation (or Retry) starts the details load again (render-time reset, not an effect).
+  const [prevDetailsKey, setPrevDetailsKey] = useState({ organizationId: organization?.id, inputsAttempt })
+  if (prevDetailsKey.organizationId !== organization?.id || prevDetailsKey.inputsAttempt !== inputsAttempt) {
+    setPrevDetailsKey({ organizationId: organization?.id, inputsAttempt })
+    if (organization?.id) setDetailsLoad('loading')
+  }
+
   useEffect(() => {
     if (!organization?.id) return
     let cancelled = false
     let settled = false
     loadUsers(organization.id)
-    setDetailsLoad('loading')
     const detailsPromise = loadOrganizationDetails(organization.id)
     const applyDetails = (details: Awaited<ReturnType<typeof loadOrganizationDetails>>) => {
       if (cancelled) return
@@ -272,6 +278,20 @@ export function TimesheetsHub() {
   const recentRuns = useMemo(() => recentPayRuns(invoicing, new Date(), timeZone, HUB_CHANGE_SCAN_RUNS), [invoicing, timeZone])
   const hubScanFromDayKey = useMemo(() => payRunsStartDayKey(recentRuns, timeZone), [recentRuns, timeZone])
 
+  // A new booking window (or Retry) starts the pay-history load again (render-time reset, not an effect).
+  const historyKey = { organizationId: organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt }
+  const [prevHistoryKey, setPrevHistoryKey] = useState(historyKey)
+  if (
+    prevHistoryKey.organizationId !== historyKey.organizationId ||
+    prevHistoryKey.needsNestedCatalogue !== historyKey.needsNestedCatalogue ||
+    prevHistoryKey.surface !== historyKey.surface ||
+    prevHistoryKey.hubScanFromDayKey !== historyKey.hubScanFromDayKey ||
+    prevHistoryKey.inputsAttempt !== historyKey.inputsAttempt
+  ) {
+    setPrevHistoryKey(historyKey)
+    if (historyKey.organizationId && historyKey.needsNestedCatalogue) setHistoryLoad('loading')
+  }
+
   useEffect(() => {
     if (!organization?.id || !needsNestedCatalogue) return
     let cancelled = false
@@ -281,7 +301,6 @@ export function TimesheetsHub() {
     loadOperatives(organization.id)
     loadProjects(organization.id)
     loadSmallWorks(organization.id)
-    setHistoryLoad('loading')
     loadOperativeDayRateHistoryOrNull(organization.id)
       .then((rows) => {
         if (cancelled) return
@@ -696,9 +715,12 @@ function MineTimesheetsList({
   const [drafts, setDrafts] = useState<Map<string, TimesheetDraft>>(new Map())
   const [discoveredPast, setDiscoveredPast] = useState<Array<{ start: Date; end: Date }>>(pastPeriods)
 
-  useEffect(() => {
+  // New past periods from the parent replace the list (render-time reset, not an effect).
+  const [prevPastPeriods, setPrevPastPeriods] = useState(pastPeriods)
+  if (prevPastPeriods !== pastPeriods) {
+    setPrevPastPeriods(pastPeriods)
     setDiscoveredPast(pastPeriods)
-  }, [pastPeriods])
+  }
 
   const periodKey = (period: { start: Date; end: Date }) =>
     `${periodStartKey(period.start, timeZone)}|${dayKey(period.end, timeZone)}`
@@ -1015,9 +1037,12 @@ function ManagerTimesheetsTile({
   // snapshot; the rows are mapped onto the people from the current roster below.
   const queryKey = `${reviewIds.join(',')}#${exportedRoster.map((member) => member.id).join(',')}#${hasAdminAccess(user) ? 'admin' : ''}#${rosterLoaded ? 'roster' : ''}`
   const usersRef = useRef(users)
-  usersRef.current = users
   const exportedRosterRef = useRef(exportedRoster)
-  exportedRosterRef.current = exportedRoster
+  // Kept current after each render (refs are not written during render); runs before the load below.
+  useEffect(() => {
+    usersRef.current = users
+    exportedRosterRef.current = exportedRoster
+  })
   useEffect(() => {
     const users = usersRef.current
     const exportedRoster = exportedRosterRef.current
@@ -1083,8 +1108,6 @@ function ManagerTimesheetsTile({
     }
   }, [loaded])
 
-  const catalogueRef = useRef(changeCatalogue)
-  catalogueRef.current = changeCatalogue
   // Rulebook 1.66.0 §8: the same rows User Timesheets lists — every stored sheet however old (`userTimesheetQueue`), a
   // reopened sheet where `timesheetListBucket` now puts it (an old run whose bookings are not loaded: not changed).
   const queueRows = useMemo(() => {
@@ -1095,9 +1118,9 @@ function ManagerTimesheetsTile({
       sheets: loaded.sheets,
       invoicing,
       timeZone,
-      bookingChange: (member, draft, run) => periodBookingChanges(catalogueRef.current, member, draft, run),
+      bookingChange: (member, draft, run) => periodBookingChanges(changeCatalogue, member, draft, run),
     })
-    // The catalogue is read through a ref; re-run when its bookings or load state change.
+    // The catalogue is read as it is when this runs; re-run when its bookings or load state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, user, users, invoicing, timeZone, changeCatalogue.bookings, changeCatalogue.managerSiteBookings, changeCatalogue.liveLoaded])
   const stats = useMemo(() => {

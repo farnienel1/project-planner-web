@@ -1,7 +1,7 @@
 'use client'
 import { OvertimeRateField } from '@/components/overtime/OvertimeRateField'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Modal } from '@/components/ui'
 import { formatAbbreviatedDayInZone } from '@/lib/orgTime/zoneTime'
 import { FilterChip } from '@/components/ios/primitives'
@@ -142,8 +142,7 @@ export function DailyOverviewBookingSheet({
       organizationMultiplier: organizationOvertimeMultiplier(rateOrgDocument ?? {}, bookingDayKey(day), timeZone),
       newDocument,
     })
-  const hoursTouched = useRef(false)
-  // The same flag for render (the ref is read only in effects): whether the person changed the hours on screen.
+  // Whether the person changed the hours on screen.
   const [hoursEdited, setHoursEdited] = useState(false)
   const leaveCheck = useLeaveConflictCheck(payroll)
   const leaveGate = useBookingConflictGate('Save')
@@ -163,8 +162,11 @@ export function DailyOverviewBookingSheet({
       .catch(() => {})
   }, [organization?.id, loadProjects, loadSmallWorks])
 
-  useEffect(() => {
-    hoursTouched.current = false
+  // Seed once per booking (render-time, not an effect). Later store updates must not wipe slider changes.
+  const [seededFor, setSeededFor] = useState<{ bookingId: string | undefined } | null>(null)
+  const seedingNewBooking = !seededFor || seededFor.bookingId !== row.bookingId
+  if (seedingNewBooking) {
+    setSeededFor({ bookingId: row.bookingId })
     setHoursEdited(false)
     const operative = bookings.find((entry) => entry.id === row.bookingId)
     const manager = managerSiteBookings.find((entry) => entry.id === row.bookingId)
@@ -172,16 +174,18 @@ export function DailyOverviewBookingSheet({
     setSlot(sheetSlotChoiceFromRaw(row.timeSlotRaw, row))
     setWorkStartTime(row.workStartTime || prefill.start)
     setWorkEndTime(row.workEndTime || prefill.end)
-    // Seed once per booking. Later store updates must not wipe slider changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.bookingId])
+  }
 
-  useEffect(() => {
-    if (hoursTouched.current) return
-    if (row.workStartTime && row.workEndTime) return
-    setWorkStartTime(row.workStartTime || prefill.start)
-    setWorkEndTime(row.workEndTime || prefill.end)
-  }, [row.bookingId, row.workStartTime, row.workEndTime, prefill.start, prefill.end])
+  // Until the hours are edited, a booking with no clock times follows the day's prefill as it loads.
+  const prefillKey = [row.bookingId, row.workStartTime, row.workEndTime, prefill.start, prefill.end].join('|')
+  const [prevPrefillKey, setPrevPrefillKey] = useState<string | null>(null)
+  if (prevPrefillKey !== prefillKey) {
+    setPrevPrefillKey(prefillKey)
+    if (!seedingNewBooking && !hoursEdited && !(row.workStartTime && row.workEndTime)) {
+      setWorkStartTime(row.workStartTime || prefill.start)
+      setWorkEndTime(row.workEndTime || prefill.end)
+    }
+  }
 
   const catalogues = useMemo(() => splitBookingMoveCatalogues(projects, smallWorks), [projects, smallWorks])
   // Rulebook 1.21.0 §21 (`bookableJobs`): the jobs this viewer may book onto — visible, not inactive and writable
@@ -207,8 +211,9 @@ export function DailyOverviewBookingSheet({
   )
   const otherPicks = enabledScheduleLocationPicks(scheduleOpts)
   const catalogue = tab === 'smallWorks' ? visibleSmallWorks : visibleProjects
-  const counts = useMemo(() => worksTabCounts(catalogue, Date.now(), timeZone), [catalogue, timeZone])
-  const filtered = worksInTab(catalogue, statusFilter, Date.now(), timeZone).filter((project) => {
+  // `now` left out: the rulebook reads the clock itself (`now ?? Date.now()`), the same instant as before.
+  const counts = worksTabCounts(catalogue, undefined, timeZone)
+  const filtered = worksInTab(catalogue, statusFilter, undefined, timeZone).filter((project) => {
     const q = search.trim().toLowerCase()
     if (!q) return true
     return project.siteName.toLowerCase().includes(q) || project.jobNumber.toLowerCase().includes(q)
@@ -580,17 +585,14 @@ export function DailyOverviewBookingSheet({
             otMultiplierOverride={overtimeRate}
             showBreakdown={false}
             onStart={(value) => {
-              hoursTouched.current = true
               setHoursEdited(true)
               setWorkStartTime(value)
             }}
             onEnd={(value) => {
-              hoursTouched.current = true
               setHoursEdited(true)
               setWorkEndTime(value)
             }}
             onBreak={(value) => {
-              hoursTouched.current = true
               setHoursEdited(true)
               setBreakRemoved(value)
             }}
