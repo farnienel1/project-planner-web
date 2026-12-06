@@ -1,17 +1,10 @@
-import { VARIATION_PINNED_MESSAGE, VARIATION_STATUS_LABELS, variationIsPinned } from '@/lib/canonical'
+import { variationIsPinned } from '@/lib/canonical'
 
 /**
  * Display helpers for the VO tracker's drag and drop (owner 23 Nov, UI batch 3). They decide nothing about numbers:
  * the order and numbers are always `variationRenumberPlan`, and a pinned variation is `variationIsPinned` (status
- * only, rulebook 1.63.0).
+ * only, rulebook 1.63.0). The pinned-row message is the rulebook's `variationPinnedMoveText` (1.105.0).
  */
-
-/** The message shown when someone tries to move a Submitted or Closed variation, built on `VARIATION_PINNED_MESSAGE`. */
-export function variationPinnedMoveText(row: { voNumber?: string | null; status?: string | null }): string {
-  const label = VARIATION_STATUS_LABELS[String(row.status || '').toLowerCase()]
-  const name = String(row.voNumber || '').trim() || 'This variation'
-  return label && label !== 'Open' ? `${name} is ${label.toLowerCase()} and locked. ${VARIATION_PINNED_MESSAGE}` : VARIATION_PINNED_MESSAGE
-}
 
 /**
  * The open order after moving `fromId` to the place of `toId`. Only open variations are in `openIds`, so a pinned row

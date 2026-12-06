@@ -35,11 +35,16 @@ import {
 } from '@/lib/variations/variationStorage'
 import {
   VARIATION_PINNED_MESSAGE,
+  VARIATION_REOPEN_BUTTON_LABEL,
   formatMoney,
   variationDateText,
   variationIsPinned,
   variationListTotals,
+  variationPinnedMoveText,
   variationPreviousNumbers,
+  variationRenumberFailedMessage,
+  variationRenumberSavedMessage,
+  variationReopenedMessage,
   variationRenumberPlan,
   variationTrackerOrder,
   variationTotals,
@@ -52,7 +57,6 @@ import {
   trackerTouchDragMove,
   trackerTouchDragStart,
   trackerOrderAfterMove,
-  variationPinnedMoveText,
   type TrackerTouchDrag,
 } from '@/lib/variations/variationTrackerDrag'
 
@@ -97,7 +101,7 @@ export function VariationTrackerScreen({
   const [dragId, setDragId] = useState<string | null>(null)
   const [filter, setFilter] = useState<VariationListFilter>('all')
   const [heading, setHeading] = useState('')
-  const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean } | null>(null)
+  const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean; reopen?: Variation } | null>(null)
   const [busy, setBusy] = useState(false)
   const baseRows = useRef<Variation[] | null>(null)
   const dragging = useRef<string | null>(null)
@@ -156,8 +160,23 @@ export function VariationTrackerScreen({
     if (next) setOrder(next)
   }
 
-  // Owner 23 Nov: trying to move a Submitted or Closed variation says why it cannot move.
-  const showLocked = (row: Variation) => setMessage({ text: variationPinnedMoveText(row), tone: 'locked' })
+  // Owner 23 Nov: trying to move a Submitted or Closed variation says why it cannot move, and how to reopen it
+  // (rulebook 1.105.0 wording, as iOS). Everyone on the tracker has the status buttons, so Reopen is offered.
+  const showLocked = (row: Variation) => setMessage({ text: variationPinnedMoveText(row, { mayReopen: true }), tone: 'locked', reopen: row })
+
+  // Reopen writes exactly what the status buttons write (`variationStatusWriteFields('open')`); the number is kept.
+  const reopen = async (row: Variation) => {
+    if (!organization?.id || !actor) return
+    setBusy(true)
+    try {
+      await setVariationStatus({ organizationId: organization.id, variation: row, status: 'open', actor })
+      setMessage({ text: variationReopenedMessage(row.voNumber), tone: 'ok' })
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : 'Could not change the status.', tone: 'warn' })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // Touch / pen: the row under the finger (`data-vo-id`), or null.
   const rowIdAt = (x: number, y: number): string | null => {
@@ -181,14 +200,10 @@ export function VariationTrackerScreen({
         // `receivesJobNotification` for this job's managers, then `excludeActor`.
         notifyUserIds: variationRecipientIds(users, actor.uid, assignedManagerIds(project)),
       })
-      setMessage(
-        result.changed.length === 0
-          ? { text: 'Order saved. No numbers changed.', tone: 'ok' }
-          : {
-              text: `Saved: ${result.changed.map((row) => `${row.from} → ${row.to}`).join(', ')}.${result.copiesFailed.length ? ' The copy older iPhone builds read did not all update — save again.' : ''}`,
-              tone: result.copiesFailed.length ? 'warn' : 'ok',
-            }
-      )
+      setMessage({
+        text: variationRenumberSavedMessage(result.changed, result.copiesFailed.length > 0),
+        tone: result.changed.length > 0 && result.copiesFailed.length ? 'warn' : 'ok',
+      })
     } catch (error) {
       console.error('[variations] tracker save failed', error)
       // `variationRenumberPlan` refused an order that would move a pinned variation (`VARIATION_PINNED_MESSAGE`).
@@ -197,7 +212,7 @@ export function VariationTrackerScreen({
         return
       }
       setMessage({
-        text: error instanceof VariationsChangedError ? error.message : error instanceof Error ? `Nothing was renumbered: ${error.message}` : 'Nothing was renumbered.',
+        text: error instanceof VariationsChangedError ? error.message : variationRenumberFailedMessage(error instanceof Error ? error.message : null),
         tone: 'warn',
       })
     } finally {
@@ -428,6 +443,11 @@ export function VariationTrackerScreen({
             <div className="grow small">📌 {message.text}</div>
             {message.reload ? (
               <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+            ) : null}
+            {message.reopen ? (
+              <button type="button" className="btn sm" disabled={busy} onClick={() => void reopen(message.reopen as Variation)}>
+                {VARIATION_REOPEN_BUTTON_LABEL}
+              </button>
             ) : null}
             <button type="button" className="btn sm ghost" onClick={() => setMessage(null)}>OK</button>
           </div>

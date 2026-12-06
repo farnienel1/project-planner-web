@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.104.0
+# iOS follow-on — rulebook 1.105.0
 
-Generated 2026-12-04 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-06 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.103.1 → 1.104.0
-Packed hash: 5e427ce63985d9d311bc6beca82fdec5459ccdcd199dc2695a6058a10e9122bc
-Rulebook sha256: 80f56a72b8540d143278ef62f3a87a21c6ea6aa565a781b6079ecc793654490c
+Rulebook version: 1.104.0 → 1.105.0
+Packed hash: 406f6b0182617996ffd2a70d23eb9cf6270132dc4e714bf9b31fbbe1c9620f85
+Rulebook sha256: ed92b470b12dd4352cfb11f07c3af00f98c9a5a0aeac156ef403533d023a3dc1
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,35 +22,36 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: personEmailSet
+Exports added: VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE, VARIATION_ORDER_UNLOCKED_MESSAGE, VARIATION_RENUMBER_COPIES_FAILED_TEXT, VARIATION_REOPEN_ASK_TEXT, VARIATION_REOPEN_BUTTON_LABEL, VARIATION_REOPEN_TO_MOVE_TEXT, VARIATION_UNLOCK_ORDER_BUTTON_LABEL, variationPinnedMoveText, variationRenumberFailedMessage, variationRenumberSavedMessage, variationReopenedMessage
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingLeaveConflicts.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/notificationRecipients.ts, lib/canonical/personIds.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/variations.ts
 Done when:
-- [ ] Packed hash in iOS equals 5e427ce63985d9d311bc6beca82fdec5459ccdcd199dc2695a6058a10e9122bc
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 80f56a72b8540d143278ef62f3a87a21c6ea6aa565a781b6079ecc793654490c)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.104.0)
+- [ ] Packed hash in iOS equals 406f6b0182617996ffd2a70d23eb9cf6270132dc4e714bf9b31fbbe1c9620f85
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 ed92b470b12dd4352cfb11f07c3af00f98c9a5a0aeac156ef403533d023a3dc1)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.105.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.104.0
+## What changed in 1.105.0
 
-- **Booking leave check matches leave stored under the person's email** (§5, owner 4 Dec: fix all leftovers). `bookingLeaveConflicts` also matches a record whose `userId` (or `operativeId`) is an email the person goes by — the person's own email and the email of every roster row that is them — trimmed and without case, the way `leaveRecordsForAccount` (§10) already reads leave older iOS builds stored under the account's email. New `personEmailSet(person, roster)` (`personIds.ts`; `personIdSet` and it share one roster walk). Web callers already pass the person's email and the roster (`leaveConflictsForBooking`). Guardrail 3: more purple leave rows can appear in booking flows (My Schedule self-booking, Book labour, the Schedule wizard, Daily Overview sheet, scheduling week, Schedule) — never fewer.
+- **VO tracker wording in the rulebook** (§22; launch checklist 1.137, follow-up of iOS #273, owner answers 23 Nov). New words-only exports: `variationPinnedMoveText(row, { mayReopen })` (moved from web `lib/variations/variationTrackerDrag.ts`, now with the reopen help), `variationReopenedMessage`, `variationRenumberSavedMessage`, `variationRenumberFailedMessage`, `VARIATION_REOPEN_TO_MOVE_TEXT`, `VARIATION_REOPEN_ASK_TEXT`, `VARIATION_REOPEN_BUTTON_LABEL`, `VARIATION_UNLOCK_ORDER_BUTTON_LABEL`, `VARIATION_ORDER_UNLOCKED_MESSAGE`, `VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE`, `VARIATION_RENUMBER_COPIES_FAILED_TEXT`. Web's tracker now also offers **Reopen** on a pinned row (as iOS). No rule, write, permission or Firebase change.
 
-## iOS work for 1.104.0
+## iOS work for 1.105.0
 
-Mirror sync, then check every Swift caller of `bookingLeaveConflicts` (through `CanonicalBusinessEngine`) passes what the new email match needs:
+Mirror sync, then swap the VO tracker's own strings for the rulebook's (words only; nothing about who may do what changes):
 
-- Each person's `email` (or a `roster` with the people's emails, `formerUserIds` and `sameEmailUserIds`). With neither, leave stored under the account email (older iOS builds) still will not show as a purple row.
-- Places to check: Select Operatives / Scheduling wizard (`ScheduleOperativeView.swift`, `SelectOperativesView.swift`), Quick Add, Book labour, My Schedule self-booking, and the booking edit sheets that list leave conflicts.
-- Add a test: a person whose leave record has `userId` = their email (another letter case) gets the leave conflict row; a stranger's email does not.
+- `Core/Rulebook+Variations.swift` `variationPinnedMoveText(voNumber:status:)`: call the packed `variationPinnedMoveText(row, { mayReopen })` through `CanonicalBusinessEngine` and delete the Swift-built string.
+- `Views/Variations/VariationTrackerView.swift`: the two reopen help lines (`VARIATION_REOPEN_TO_MOVE_TEXT` / `VARIATION_REOPEN_ASK_TEXT`, via `mayReopen` = the status control's rule), `Reopen` (`VARIATION_REOPEN_BUTTON_LABEL`), `{VO} is open again…` (`variationReopenedMessage`), `Unlock order` (`VARIATION_UNLOCK_ORDER_BUTTON_LABEL`), `Order unlocked…` (`VARIATION_ORDER_UNLOCKED_MESSAGE`), `Order saved. No numbers changed.` / `Saved: …` / the older-iPhone copy line (`variationRenumberSavedMessage(changed, copiesFailed)`), `Nothing was renumbered: …` (`variationRenumberFailedMessage`).
+- iOS-only lines with no web counterpart stay in Swift (`Drag an open variation…`, `Admins and this job's managers…`, `This order is not saved yet.`, `Save order` / `Undo`).
+- Add a test that the tracker's pinned text, reopen and save messages equal the packed function results.
 
-Guardrail 3: more leave rows can appear in iOS booking flows, never fewer. No Firebase field changes.
+No Firebase field changes; `minimumIosBuild` unchanged.
 
 ## New rulebook sections
 
-- 1.104.0 — 2026-12-04
+- 1.105.0 — 2026-12-06
 
 ## Workflow for the iOS agent
 
