@@ -64,6 +64,8 @@ export function dashboardLayoutKey(userId: string, orgId: string): string {
   return `${userId}|${orgId}`
 }
 
+let layoutRequest = 0
+
 export const useDashboardStore = create<DashboardStore>((set) => ({
   layout: DEFAULT_LAYOUT,
   heroMetrics: DEFAULT_HERO_METRICS,
@@ -71,9 +73,12 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
   loadedFor: null,
 
   loadLayout: async (userId, orgId) => {
+    // Only the latest call writes: an older load finishing last must not leave another company's layout (or key).
+    const request = ++layoutRequest
     set({ loading: true })
     try {
       const config = await loadDashboardLayout(userId, orgId)
+      if (request !== layoutRequest) return
       set({
         layout: config.layout,
         heroMetrics: config.heroMetrics,
@@ -81,7 +86,7 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
     } catch (err) {
       console.error('Failed to load dashboard layout', err)
     } finally {
-      set({ loading: false, loadedFor: dashboardLayoutKey(userId, orgId) })
+      if (request === layoutRequest) set({ loading: false, loadedFor: dashboardLayoutKey(userId, orgId) })
     }
   },
 

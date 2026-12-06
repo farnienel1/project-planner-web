@@ -54,6 +54,14 @@ export default function DashboardEditPage() {
   // Seed the draft from the saved layout once it has loaded for this user and organisation (render-time update, not
   // an effect). Before, a direct visit seeded the default tiles before the load began, and Save wrote them back.
   const layoutKey = organization?.id && user?.id ? dashboardLayoutKey(user.id, organization.id) : null
+  // A company (or user) switch while the editor is open starts again from that company's saved layout, so Save never
+  // writes one company's tiles to another.
+  const [draftFor, setDraftFor] = useState(layoutKey)
+  if (draftFor !== layoutKey) {
+    setDraftFor(layoutKey)
+    setDraftLayout(null)
+    setDraftHeroMetrics(null)
+  }
   if (draftLayout === null && !layoutLoading && layoutKey !== null && layoutLoadedFor === layoutKey) {
     setDraftLayout([...savedLayout])
     setDraftHeroMetrics([...savedHeroMetrics])
