@@ -2253,6 +2253,7 @@ export {
   weeklyReportDayText,
   weeklyReportLeaveRows,
   weeklyReportPayRows,
+  weeklyReportPricedPeople,
   WEEKLY_REPORT_NO_TIMESHEET,
   WEEKLY_REPORT_PAY_COLUMNS,
   WEEKLY_REPORT_PERSON_NOT_FOUND,
@@ -2280,6 +2281,8 @@ export type {
   WeeklyReportPaySheet,
   WeeklyReportPaySignedLine,
   WeeklyReportPayWeek,
+  WeeklyReportPricedPeople,
+  WeeklyReportPricedPeopleInput,
   WeeklyReportTimesheetState,
 } from './weeklyReportPay'
 
