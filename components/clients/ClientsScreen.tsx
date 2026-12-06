@@ -25,7 +25,7 @@ import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { canViewClients, hasAdminAccess, isOperativeMode } from '@/lib/permissions'
-import { consumeCreateQuery } from '@/lib/navigation/createMenu'
+import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { visibleWorks } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import { notifyClientCreated } from '@/lib/firebase/notifyInbox'
@@ -224,9 +224,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     setCreateOpen(true)
   }
 
-  useEffect(() => {
-    if (consumeCreateQuery()) openCreate()
-  }, [])
+  useCreateQuery(true, openCreate)
 
   const openEdit = (client: Client) => {
     setName(client.name)

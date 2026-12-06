@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation'
 import { FolderIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canManageJobTypes } from '@/lib/permissions'
-import { consumeCreateQuery } from '@/lib/navigation/createMenu'
+import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { runOrgLoad } from '@/lib/stores/orgLoadCache'
 import {
@@ -38,26 +38,31 @@ export function JobTypesScreen() {
     if (user && !canManage) router.replace('/dashboard')
   }, [user, canManage, router])
 
-  useEffect(() => {
-    if (!canManage) return
-    if (consumeCreateQuery()) {
-      setError(null)
-      setName('')
-      setAddOpen(true)
+  useCreateQuery(canManage, () => {
+    setError(null)
+    setName('')
+    setAddOpen(true)
+  })
+
+  // On a company switch, show that company's cached list at once (or the spinner) before the load.
+  const [shownOrgId, setShownOrgId] = useState<string | undefined>(undefined)
+  if (shownOrgId !== organization?.id) {
+    setShownOrgId(organization?.id)
+    if (organization?.id) {
+      const peek = peekCachedJobTypes(organization.id)
+      if (peek?.length) {
+        setJobTypes(peek)
+        setLoading(false)
+      } else {
+        setLoading(true)
+      }
     }
-  }, [canManage])
+  }
 
   useEffect(() => {
     if (!organization?.id) return
     let cancelled = false
     const orgId = organization.id
-    const peek = peekCachedJobTypes(orgId)
-    if (peek?.length) {
-      setJobTypes(peek)
-      setLoading(false)
-    } else {
-      setLoading(true)
-    }
 
     const showList = (names: string[]) => {
       const sorted = [...names].sort((a, b) => a.localeCompare(b))

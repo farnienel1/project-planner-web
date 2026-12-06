@@ -109,7 +109,9 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
 
   const authorName = user ? `${user.firstName} ${user.surname}`.trim() || user.email : 'Unknown'
   const itemsRef = useRef(items)
-  itemsRef.current = items
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
   const cardRefs = useRef<Record<string, HTMLElement | null>>({})
 
   useEffect(() => {

@@ -9,7 +9,7 @@
  */
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CheckCircleIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -57,8 +57,8 @@ export function ProjectVisibilityPage({
   )
   const [saving, setSaving] = useState(false)
   // The job as this screen opened it (the base the save diffs against).
-  const openedJob = useRef(project)
-  if (openedJob.current.id !== project.id) openedJob.current = project
+  const [openedJob, setOpenedJob] = useState(project)
+  if (openedJob.id !== project.id) setOpenedJob(project)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -66,9 +66,12 @@ export function ProjectVisibilityPage({
     if (organization?.id) loadUsers(organization.id)
   }, [organization, loadUsers])
 
-  useEffect(() => {
+  // A different job, or the stored list changing (another device), resets the toggles.
+  const [hiddenFor, setHiddenFor] = useState({ id: project.id, ids: project.hiddenOperativeUserIds })
+  if (hiddenFor.id !== project.id || hiddenFor.ids !== project.hiddenOperativeUserIds) {
+    setHiddenFor({ id: project.id, ids: project.hiddenOperativeUserIds })
     setHiddenOperatives(new Set(project.hiddenOperativeUserIds ?? []))
-  }, [project.id, project.hiddenOperativeUserIds])
+  }
 
   const dirty = !sameIds(hiddenOperatives, project.hiddenOperativeUserIds)
 
@@ -112,7 +115,7 @@ export function ProjectVisibilityPage({
         },
         organization.id
       )
-      await saveProject(input, collection, { base: openedJob.current })
+      await saveProject(input, collection, { base: openedJob })
       setSaved(true)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save visibility')

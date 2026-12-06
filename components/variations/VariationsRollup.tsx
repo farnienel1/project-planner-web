@@ -41,6 +41,8 @@ export function VariationsRollup() {
   const jobs = [...projects, ...smallWorks]
   const visibleJobs = jobs.filter((job) => canSeeJobVariations(user, job, managers))
   const admin = hasAdminAccess(user)
+  // The listeners below follow the visible job ids, not the (new each render) job objects.
+  const visibleJobIdsKey = JSON.stringify(visibleJobs.map((job) => job.id))
 
   useEffect(() => {
     if (!organization?.id || !db || !user || !canSeeAnyVariations(user)) return
@@ -54,13 +56,14 @@ export function VariationsRollup() {
         () => setError('Variations did not load.')
       )
     }
-    const unsubs = visibleJobs.map((job) =>
+    const jobIds = JSON.parse(visibleJobIdsKey) as string[]
+    const unsubs = jobIds.map((jobId) =>
       subscribeParentVariations(
         organization.id,
-        job.id,
+        jobId,
         (next) => {
           setRows((current) => {
-            const others = current.filter((row) => row.parentId !== job.id)
+            const others = current.filter((row) => row.parentId !== jobId)
             return [...others, ...next]
           })
         },
@@ -68,7 +71,7 @@ export function VariationsRollup() {
       )
     )
     return () => unsubs.forEach((stop) => stop())
-  }, [organization?.id, admin, visibleJobs.map((job) => job.id).join('|'), user])
+  }, [organization?.id, admin, visibleJobIdsKey, user])
 
   // Rulebook 1.79.0 §13: a variation notice opens `/dashboard/variations?open={id}`. Once the variation is among the
   // rows this page already listens to, move to its job's Variations with that variation open. Until then (or when it
@@ -82,13 +85,13 @@ export function VariationsRollup() {
     if (!row) return
     // Job ids compare without case (§1): an iOS upper-case `parentId` matches a lower-case stored job id.
     const parent = normalizeDocumentId(row.parentId)
-    const job = visibleJobs.find((item) => normalizeDocumentId(item.id) === parent)
-    if (!job) return
+    const jobId = (JSON.parse(visibleJobIdsKey) as string[]).find((id) => normalizeDocumentId(id) === parent)
+    if (!jobId) return
     const smallWorksJob =
-      smallWorks.some((item) => normalizeDocumentId(item.id) === normalizeDocumentId(job.id)) || row.parentType === 'smallWork'
+      smallWorks.some((item) => normalizeDocumentId(item.id) === normalizeDocumentId(jobId)) || row.parentType === 'smallWork'
     const base = smallWorksJob ? '/dashboard/small-works' : '/dashboard/projects'
-    router.replace(`${base}/${encodeURIComponent(job.id)}/variations?open=${encodeURIComponent(row.id)}`)
-  }, [rows, visibleJobs.map((job) => job.id).join('|'), smallWorks, router])
+    router.replace(`${base}/${encodeURIComponent(jobId)}/variations?open=${encodeURIComponent(row.id)}`)
+  }, [rows, visibleJobIdsKey, smallWorks, router])
 
   if (!canSeeAnyVariations(user)) {
     return (

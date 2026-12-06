@@ -144,12 +144,11 @@ export function VariationsWorkspace({
   const base = parentType === 'smallWork' ? `/dashboard/small-works/${project.id}` : `/dashboard/projects/${project.id}`
 
   const allowed = canSeeJobVariations(user, project, managers)
+  // Nothing to load (no access, or no company): stop loading. As before, it does not start loading again later.
+  if ((!allowed || !organization?.id) && loading) setLoading(false)
 
   useEffect(() => {
-    if (!allowed || !organization?.id) {
-      setLoading(false)
-      return
-    }
+    if (!allowed || !organization?.id) return
     loadUsers(organization.id)
     loadManagers(organization.id)
     void loadSubcontractors(organization.id)
@@ -199,6 +198,7 @@ export function VariationsWorkspace({
     const wanted = params.get('open')?.trim().toLowerCase()
     if (!wanted) return
     const row = rows.find((item) => item.id.toLowerCase() === wanted && !item.isDeleted)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- acts on the ?open= query (outside React) once the rows have loaded, then strips it from the URL
     if (row) setOpenId(row.id)
     params.delete('open')
     const rest = params.toString()
@@ -212,6 +212,7 @@ export function VariationsWorkspace({
     const id = params.get('edit')
     if (!id) return
     const row = rows.find((item) => item.id === id && !item.isDeleted)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- acts on the ?edit= query (outside React) once the rows have loaded, then strips it from the URL
     if (row && canEditVariationContent(user, project, managers)) setEditing(row)
     params.delete('edit')
     const rest = params.toString()

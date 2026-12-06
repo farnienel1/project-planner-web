@@ -109,9 +109,12 @@ export function MaterialsSendListSheet({
   const [savingContactPhone, setSavingContactPhone] = useState(false)
   const [deliveryAt, setDeliveryAt] = useState(() => defaultMaterialDeliveryRequiredAt(new Date().toISOString()))
 
-  useEffect(() => {
+  // A new material list selects every item again.
+  const [selectedFor, setSelectedFor] = useState(materials)
+  if (selectedFor !== materials) {
+    setSelectedFor(materials)
     setSelectedMaterialIds(new Set(materials.map((item) => item.id)))
-  }, [materials])
+  }
 
   useEffect(() => {
     if (!organization?.id) return

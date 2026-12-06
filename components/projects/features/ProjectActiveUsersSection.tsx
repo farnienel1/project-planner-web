@@ -75,14 +75,17 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   const [subBookings, setSubBookings] = useState<SubcontractorBookingRow[]>([])
   const [payroll, setPayroll] = useState<OrgPayrollTimePolicy>(DEFAULT_PAYROLL_POLICY)
   const [loading, setLoading] = useState(enabled)
+  // Loading starts again whenever the load below restarts (turned on, or another company).
+  const loadKey = enabled && organization?.id ? organization.id : null
+  const [loadingFor, setLoadingFor] = useState<string | null | undefined>(undefined)
+  if (loadingFor !== loadKey) {
+    setLoadingFor(loadKey)
+    setLoading(loadKey != null)
+  }
 
   useEffect(() => {
-    if (!enabled || !organization?.id) {
-      setLoading(false)
-      return
-    }
+    if (!enabled || !organization?.id) return
     let cancelled = false
-    setLoading(true)
     const orgId = organization.id
     Promise.all([
       loadBookings(orgId, { fullHistory: true }),
@@ -161,12 +164,12 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
   const { organization, user } = useAuthStore()
   const { managers, loadManagers } = useOperativeStore()
   const [rosterReady, setRosterReady] = useState(() => hasAdminAccess(user))
+  // No manager roster needed: ready at once (and it stays ready, as before).
+  const rosterNotNeeded = !organization?.id || hasAdminAccess(user) || !user?.permissions.manager
+  if (rosterNotNeeded && !rosterReady) setRosterReady(true)
 
   useEffect(() => {
-    if (!organization?.id || hasAdminAccess(user) || !user?.permissions.manager) {
-      setRosterReady(true)
-      return
-    }
+    if (!organization?.id || hasAdminAccess(user) || !user?.permissions.manager) return
     let cancelled = false
     loadManagers(organization.id).finally(() => {
       if (!cancelled) setRosterReady(true)

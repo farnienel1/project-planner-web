@@ -38,10 +38,15 @@ export type MyWorksPicksState = {
 export function useMyWorksPicks(organizationId: string | null | undefined, uid: string | null | undefined, enabled: boolean): MyWorksPicksState {
   const [state, setState] = useState<MyWorksPicksState & { key: string }>({ picks: NEVER_SAVED, loaded: false, error: null, key: '' })
   const key = enabled && organizationId && uid ? `${organizationId}/${uid}` : ''
+  // Organisation context: a switch re-subscribes; the previous company's picks are never shown (cleared here, so
+  // coming back to a company waits for its own read again).
+  const [subscribedKey, setSubscribedKey] = useState(key)
+  if (subscribedKey !== key) {
+    setSubscribedKey(key)
+    setState({ picks: NEVER_SAVED, loaded: false, error: null, key: '' })
+  }
   useEffect(() => {
     if (!key || !organizationId || !uid) return
-    // Organisation context: a switch re-subscribes; the previous company's picks are never shown.
-    setState({ picks: NEVER_SAVED, loaded: false, error: null, key })
     const unsubscribe = onSnapshot(
       doc(getFirebaseDb(), 'organizations', organizationId, MY_WORKS_PICKS_COLLECTION, uid),
       (snap) => setState({ picks: parseMyWorksPicks(snap.exists() ? snap.data() : null), loaded: true, error: null, key }),

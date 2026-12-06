@@ -59,24 +59,32 @@ export function SitePinPickerSheet({
   const [error, setError] = useState<string | null>(null)
   const addressDriven = useRef(false)
   const draftRef = useRef(draft)
-  draftRef.current = draft
-
   useEffect(() => {
-    if (!open) return
-    const start =
-      initial.latitude != null && initial.longitude != null
-        ? { latitude: initial.latitude, longitude: initial.longitude }
-        : null
-    setDraft(start)
-    setAddressFields({
-      addressLine1: initial.addressLine1 || '',
-      addressLine2: initial.addressLine2 || '',
-      townCity: initial.townCity || '',
-      postcode: initial.postcode || '',
-    })
-    setResolvedAddress(formatSiteAddress(initial))
-    setError(null)
-    addressDriven.current = false
+    draftRef.current = draft
+  }, [draft])
+
+  // Opening the sheet (or new starting values while open) starts again from the job's pin and address.
+  const [startedFor, setStartedFor] = useState<{ open: boolean; initial: typeof initial } | null>(null)
+  if (!startedFor || startedFor.open !== open || startedFor.initial !== initial) {
+    setStartedFor({ open, initial })
+    if (open) {
+      const start =
+        initial.latitude != null && initial.longitude != null
+          ? { latitude: initial.latitude, longitude: initial.longitude }
+          : null
+      setDraft(start)
+      setAddressFields({
+        addressLine1: initial.addressLine1 || '',
+        addressLine2: initial.addressLine2 || '',
+        townCity: initial.townCity || '',
+        postcode: initial.postcode || '',
+      })
+      setResolvedAddress(formatSiteAddress(initial))
+      setError(null)
+    }
+  }
+  useEffect(() => {
+    if (open) addressDriven.current = false
   }, [open, initial])
 
   useEffect(() => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { formatPostcodeForDisplay, formatPostcodeForSave, postcodeInputValue } from '@/lib/maps/ukPostcode'
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -84,8 +84,8 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   const managersFieldRef = useRef<HTMLDivElement>(null)
   // The job as this form opened it: the save diffs against it, so a field changed on another device while the
   // form was open (and not touched here) is not written back.
-  const openedJob = useRef<Project | null>(initial ?? null)
-  if ((openedJob.current?.id ?? null) !== (initial?.id ?? null)) openedJob.current = initial ?? null
+  const [openedJob, setOpenedJob] = useState<Project | null>(initial ?? null)
+  if ((openedJob?.id ?? null) !== (initial?.id ?? null)) setOpenedJob(initial ?? null)
 
   const [jobTypes, setJobTypes] = useState<string[]>([...DEFAULT_JOB_TYPES])
   const blankIdentity = emptyProjectCreateIdentity()
@@ -115,20 +115,23 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       (initial?.usesMapPinForLocation !== false && initial?.latitude != null && initial?.longitude != null),
   })
 
+  // The job's own type stays in the list even when no other job uses it.
+  const showRecoveredJobTypes = useEffectEvent((recovered: string[]) => {
+    const names = [...recovered]
+    if (initial?.customJobType && !names.includes(initial.customJobType)) {
+      names.push(initial.customJobType)
+    }
+    if (initial?.jobType && !names.includes(initial.jobType)) names.push(initial.jobType)
+    setJobTypes(names.sort((a, b) => a.localeCompare(b)))
+  })
+
   useEffect(() => {
     if (organization?.id) {
       loadClients(organization.id)
       loadManagers(organization.id)
       loadUsers(organization.id)
       recoverJobTypesFromWork(organization.id)
-        .then((recovered) => {
-          const names = [...recovered]
-          if (initial?.customJobType && !names.includes(initial.customJobType)) {
-            names.push(initial.customJobType)
-          }
-          if (initial?.jobType && !names.includes(initial.jobType)) names.push(initial.jobType)
-          setJobTypes(names.sort((a, b) => a.localeCompare(b)))
-        })
+        .then((recovered) => showRecoveredJobTypes(recovered))
         .catch(() => {})
     }
   }, [organization, loadClients, loadManagers, loadUsers])
@@ -348,7 +351,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         ),
         createdAt: initial?.createdAt,
       }
-      const id = await saveProject(input, collection, { base: openedJob.current })
+      const id = await saveProject(input, collection, { base: openedJob })
       onSaved(id)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save project')

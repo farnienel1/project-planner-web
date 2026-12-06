@@ -13,7 +13,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
 import { canManageMaterialCatalogue } from '@/lib/permissions'
-import { consumeCreateQuery } from '@/lib/navigation/createMenu'
+import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { duplicateKey, filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
@@ -57,17 +57,15 @@ export function MaterialCatalogueScreen() {
     if (user && !canManage) router.replace('/dashboard')
   }, [user, canManage, router])
 
-  useEffect(() => {
-    if (!canManage || !user) return
-    if (consumeCreateQuery()) {
-      setExistingId(null)
-      setEditor({
-        ...emptyDraft(),
-        createdByUserId: user.id,
-        createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
-      })
-    }
-  }, [canManage, user])
+  useCreateQuery(canManage && Boolean(user), () => {
+    if (!user) return
+    setExistingId(null)
+    setEditor({
+      ...emptyDraft(),
+      createdByUserId: user.id,
+      createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
+    })
+  })
 
   useEffect(() => {
     if (organization?.id) loadItems(organization.id)
@@ -85,10 +83,12 @@ export function MaterialCatalogueScreen() {
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b))
   }, [filtered])
   const [expanded, setExpanded] = useState<string[]>([])
-
-  useEffect(() => {
+  // Every category opens again whenever the grouping changes (search, new items).
+  const [expandedFor, setExpandedFor] = useState<typeof grouped | null>(null)
+  if (expandedFor !== grouped) {
+    setExpandedFor(grouped)
     setExpanded(grouped.map(([category]) => category))
-  }, [grouped])
+  }
 
   const brands = new Set(items.map((item) => materialBrandStored(item.brand)).filter(Boolean)).size
   const categories = new Set(items.map((item) => item.category || 'Other')).size
