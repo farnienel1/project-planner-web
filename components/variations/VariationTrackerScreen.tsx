@@ -63,7 +63,7 @@ import {
 const TH = { padding: '10px 10px', fontWeight: 600 } as const
 const TD = { padding: '12px 10px', verticalAlign: 'top' } as const
 
-/** The Items cell in words: only the kinds there are ("2 materials", "1 subcontractor", "3 files"), else "None yet". */
+/** The items in words: only the kinds there are ("2 materials", "1 subcontractor", "3 files"), else "No items yet". */
 function trackerItemsLines(t: { materialsCount: number; customCount: number; subcontractorCount: number; evidenceCount: number }): string[] {
   const n = (count: number, one: string, many: string) => (count > 0 ? `${count} ${count === 1 ? one : many}` : null)
   const lines = [
@@ -72,7 +72,7 @@ function trackerItemsLines(t: { materialsCount: number; customCount: number; sub
     n(t.subcontractorCount, 'subcontractor', 'subcontractors'),
     n(t.evidenceCount, 'file', 'files'),
   ].filter((line): line is string => Boolean(line))
-  return lines.length ? lines : ['None yet']
+  return lines.length ? lines : ['No items yet']
 }
 
 const NOTES = [
@@ -487,27 +487,25 @@ export function VariationTrackerScreen({
           {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
               full text instead of scroll boxes, the widest column for the words, related columns side by side,
               one dates column, consistent padding and top alignment. */}
-          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1080 : 980, tableLayout: 'fixed' }}>
+          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1110 : 1000 }}>
             <colgroup>
-              <col style={{ width: 104 }} />
-              <col style={{ width: 104 }} />
-              <col style={{ minWidth: 260 }} />
-              <col style={{ width: 236 }} />
-              <col style={{ width: 72 }} />
-              {showCost ? <col style={{ width: 108 }} /> : null}
+              <col style={{ width: 96 }} />
+              <col style={{ width: 96 }} />
+              <col />
+              <col style={{ width: 228 }} />
+              <col style={{ width: 64 }} />
+              {showCost ? <col style={{ width: 110 }} /> : null}
               <col style={{ width: 150 }} />
-              <col style={{ width: 160 }} />
-              <col style={{ width: 104 }} />
+              <col style={{ width: 100 }} />
             </colgroup>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--ink3)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 <th style={TH} aria-label="Move" />
                 <th style={TH}>VO</th>
-                <th style={TH}>Heading and description</th>
+                <th style={{ ...TH, minWidth: 300 }}>Heading and description</th>
                 <th style={TH}>Status</th>
                 <th style={{ ...TH, textAlign: 'right' }}>Hours</th>
                 {showCost ? <th style={{ ...TH, textAlign: 'right' }}>Cost</th> : null}
-                <th style={TH}>Items</th>
                 <th style={TH}>Dates</th>
                 <th style={TH} aria-label="Actions" />
               </tr>
@@ -613,7 +611,7 @@ export function VariationTrackerScreen({
                       {step?.changed ? <b className="tabular-nums" style={{ display: 'block', color: 'var(--warn)' }}>→ {step.to}</b> : null}
                       {previous.length ? <span className="xs muted" style={{ display: 'block' }}>was {previous.join(', ')}</span> : null}
                     </td>
-                    <td style={TD}>
+                    <td style={{ ...TD, minWidth: 300 }}>
                       <InlineText
                         label={`Heading of ${row.voNumber}`}
                         value={row.heading}
@@ -621,6 +619,8 @@ export function VariationTrackerScreen({
                         bold
                       />
                       <InlineText label={`Description of ${row.voNumber}`} value={row.description} multiline onSave={(value) => patch(row, { description: value.trim() })} />
+                      {/* Items are a detail of the variation, read with its words (fewer columns; review of #499). */}
+                      <span className="xs muted" style={{ display: 'block', marginTop: 4 }}>{trackerItemsLines(t).join(' · ')}</span>
                     </td>
                     <td style={TD}>
                       <VariationStatusButtons
@@ -641,11 +641,6 @@ export function VariationTrackerScreen({
                     {showCost ? (
                       <td className="tabular-nums" style={{ ...TD, textAlign: 'right', fontWeight: 600 }}>{formatMoney(t.costTotal, currency)}</td>
                     ) : null}
-                    <td className="xs" style={{ ...TD, color: 'var(--ink2)' }}>
-                      {trackerItemsLines(t).map((line) => (
-                        <span key={line} style={{ display: 'block' }}>{line}</span>
-                      ))}
-                    </td>
                     <td className="xs tabular-nums" style={{ ...TD, color: 'var(--ink2)' }}>
                       <span style={{ display: 'block' }}>Raised {variationDateText(row.createdAt.getTime(), timeZone)}</span>
                       {row.createdByName ? <span className="muted" style={{ display: 'block' }}>by {row.createdByName}</span> : null}
@@ -682,7 +677,7 @@ export function VariationTrackerScreen({
               })}
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={showCost ? 9 : 8} style={{ padding: 20 }} className="muted">No variations.</td>
+                  <td colSpan={showCost ? 8 : 7} style={{ padding: 20 }} className="muted">No variations.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -758,23 +753,41 @@ function InlineText({
   bold?: boolean
 }) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  // A new saved value (this device or another) replaces the draft, during render rather than in an effect.
+  const [savedValue, setSavedValue] = useState(value)
+  if (savedValue !== value) {
+    setSavedValue(value)
+    setDraft(value)
+  }
   const ref = useRef<HTMLTextAreaElement | null>(null)
   // Owner 6 Dec: the whole heading and description are shown, never a small box that scrolls; the box grows with the
-  // text (and with the column width when the window is resized).
-  useLayoutEffect(() => {
+  // text, and again when its column gets narrower or wider (width changes only, in the next frame, so the height it
+  // sets never feeds back into the observer; review of #499).
+  const fit = () => {
     const node = ref.current
     if (!node) return
-    const fit = () => {
-      node.style.height = 'auto'
-      node.style.height = `${node.scrollHeight}px`
-    }
-    fit()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(fit)
+    node.style.height = 'auto'
+    node.style.height = `${node.scrollHeight}px`
+  }
+  useLayoutEffect(fit, [draft])
+  useEffect(() => {
+    const node = ref.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    let lastWidth = node.getBoundingClientRect().width
+    let frame = 0
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? lastWidth
+      if (Math.abs(width - lastWidth) < 1) return
+      lastWidth = width
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
+    })
     observer.observe(node)
-    return () => observer.disconnect()
-  }, [draft])
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [])
   const commit = () => {
     if (draft !== value) void onSave(draft)
   }
@@ -789,7 +802,7 @@ function InlineText({
       onBlur={commit}
       onKeyDown={(event) => {
         // A heading is one line: Enter saves it. A description takes new lines.
-        if (event.key === 'Enter' && !multiline) {
+        if (event.key === 'Enter' && !multiline && !event.nativeEvent.isComposing) {
           event.preventDefault()
           event.currentTarget.blur()
         }
@@ -797,7 +810,7 @@ function InlineText({
       }}
       style={{
         display: 'block',
-        width: '100%',
+        width: 'calc(100% + 12px)',
         border: '1px solid transparent',
         borderRadius: 8,
         background: 'transparent',
