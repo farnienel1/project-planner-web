@@ -45,14 +45,13 @@ function NotificationJobResolver() {
   const section: NotificationJobSection = (NOTIFICATION_JOB_SECTIONS as ReadonlyArray<string>).includes(rawSection)
     ? (rawSection as NotificationJobSection)
     : 'health-safety'
-  const [missing, setMissing] = useState(false)
+  // The job id the lookup found nothing for; an empty id is missing straight away (derived, not set in the effect).
+  const [missingFor, setMissingFor] = useState<string | null>(null)
+  const missing = !jobId || missingFor === jobId
 
   useEffect(() => {
     const orgId = organization?.id
-    if (!orgId || !db || !jobId) {
-      if (!jobId) setMissing(true)
-      return
-    }
+    if (!orgId || !db || !jobId) return
     const firestore = db
     let cancelled = false
     ;(async () => {
@@ -107,7 +106,7 @@ function NotificationJobResolver() {
           }
         }
       }
-      if (!cancelled) setMissing(true)
+      if (!cancelled) setMissingFor(jobId)
     })()
     return () => {
       cancelled = true

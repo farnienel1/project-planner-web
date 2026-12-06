@@ -53,6 +53,20 @@ export default function WeeklyReportPage() {
     }
   }, [loading, user, allowed, router])
 
+  // Opening the report for an organisation starts from its remembered invoicing settings and a subcontractor list that
+  // is loading: set during render when the organisation (or access) changes, before the effect below subscribes.
+  const openReportOrgId = allowed && organization?.id ? organization.id : null
+  const [startedForOrgId, setStartedForOrgId] = useState<string | null>(null)
+  if (startedForOrgId !== openReportOrgId) {
+    setStartedForOrgId(openReportOrgId)
+    if (openReportOrgId) {
+      const remembered = readRememberedInvoicing(openReportOrgId)
+      setRememberedInvoicing(remembered)
+      setInvoicingReadFinished(Boolean(remembered))
+      setSubsLoading(true)
+    }
+  }
+
   useEffect(() => {
     if (!allowed || !organization?.id) return
     loadBookings(organization.id, { fullHistory: true })
@@ -63,9 +77,6 @@ export default function WeeklyReportPage() {
     loadSmallWorks(organization.id)
     loadHolidayBookings(organization.id)
     loadSubcontractors(organization.id)
-    const remembered = readRememberedInvoicing(organization.id)
-    setRememberedInvoicing(remembered)
-    setInvoicingReadFinished(Boolean(remembered))
     let cancelled = false
     const cap = window.setTimeout(() => {
       if (cancelled) return
@@ -88,7 +99,6 @@ export default function WeeklyReportPage() {
         if (!cancelled && readRememberedInvoicing(organization.id)) setInvoicingReadFinished(true)
       })
     // Rulebook 1.10.0 (1.9.0 leftover): subcontractor bookings are live while the weekly report is open.
-    setSubsLoading(true)
     const stopSubs = watchSubcontractorBookings(
       organization.id,
       (rows) => {

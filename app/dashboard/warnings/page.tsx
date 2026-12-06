@@ -144,7 +144,14 @@ export default function WarningsPage() {
   const [bookingsSettled, setBookingsSettled] = useState(false)
   const managerSawLoad = useRef(false)
   const bookingsSawLoad = useRef(false)
-  const lastPublished = useRef<{ orgId: string; result: OrgWarningsResult } | null>(null)
+  // The warnings last published for an organisation, with the scan and lanes they came from (state, not a ref, so it is
+  // never read during render). Cleared when the organisation changes.
+  const [lastPublished, setLastPublished] = useState<{
+    orgId: string
+    generated: OrgWarningsResult
+    lanes: ReturnType<typeof warningScanLanes>
+    result: OrgWarningsResult
+  } | null>(null)
   // Live `organizations/{orgId}`: a save on iOS or in Settings re-reads the details. Firebase always wins.
   const { data: liveOrgData, loaded: liveOrgLoaded } = useOrganizationDocument()
 
@@ -152,11 +159,12 @@ export default function WarningsPage() {
     if (!loading && !user) router.push('/login')
   }, [loading, user, router])
 
-  useEffect(() => {
+  // A newly opened organisation starts with nothing loaded or published: reset during render, before its loads start.
+  const [loadsResetForOrgId, setLoadsResetForOrgId] = useState(organization?.id)
+  if (loadsResetForOrgId !== organization?.id) {
+    setLoadsResetForOrgId(organization?.id)
     if (organization?.id) {
-      const orgId = organization.id
-      let cancelled = false
-      lastPublished.current = null
+      setLastPublished(null)
       setDetectionSettled(false)
       setLiveOrgReadSettled(false)
       setRosterReady(false)
@@ -167,6 +175,13 @@ export default function WarningsPage() {
       setSendRecordsReady(false)
       setManagerSettled(false)
       setBookingsSettled(false)
+    }
+  }
+
+  useEffect(() => {
+    if (organization?.id) {
+      const orgId = organization.id
+      let cancelled = false
       void loadUsers(orgId).finally(() => {
         if (!cancelled) setRosterReady(true)
       })
@@ -181,6 +196,8 @@ export default function WarningsPage() {
       loadBookings(orgId)
       const bookingState = useBookingStore.getState()
       bookingsSawLoad.current = bookingState.loading
+      // Reads the booking store right after starting its load: an already-loaded store is settled at once.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- syncs with the outside booking store just loaded
       if (bookingState.ready || !bookingState.loading) setBookingsSettled(true)
       managerSawLoad.current = false
       loadManagerSiteBookings(orgId)
@@ -246,6 +263,16 @@ export default function WarningsPage() {
   ])
 
   // Approvals and removals (accepted clashes, dismissed warnings, resolutions). Retry re-runs only this load.
+  // A retry (or a new organisation) starts with the decisions not loaded and no failures: reset during render.
+  const decisionsLoadKey = organization?.id ? `${organization.id}#${decisionsAttempt}` : null
+  const [decisionsResetKey, setDecisionsResetKey] = useState(decisionsLoadKey)
+  if (decisionsResetKey !== decisionsLoadKey) {
+    setDecisionsResetKey(decisionsLoadKey)
+    if (decisionsLoadKey) {
+      setDecisionsOrgId(null)
+      setDecisionFailures(NO_WARNING_DECISION_FAILURES)
+    }
+  }
   useEffect(() => {
     const orgId = organization?.id
     if (!orgId) return
@@ -253,8 +280,6 @@ export default function WarningsPage() {
     // Review L5: a retry (or a new organisation) starts again with no live snapshot recorded; the listeners below
     // re-subscribe in the same commit and record theirs as they arrive.
     liveDecisions.current = { orgId, kinds: new Set() }
-    setDecisionsOrgId(null)
-    setDecisionFailures(NO_WARNING_DECISION_FAILURES)
     void Promise.all([
       loadAcceptedBookingClashes(orgId)
         .then((rows) => {
@@ -507,18 +532,23 @@ export default function WarningsPage() {
     ]
   )
 
-  const visible = useMemo(() => {
-    const previous = lastPublished.current && lastPublished.current.orgId === orgId ? lastPublished.current.result : null
-    if (!scheduleReady || !generated) return previous
-    const kept = publishReadyWarningLanes({
-      previous,
-      computed: generated,
-      lanes,
-      sameOrganization: !previous || lastPublished.current?.orgId === orgId,
-    })
-    if (orgId) lastPublished.current = { orgId, result: kept }
-    return kept
-  }, [generated, lanes, orgId, scheduleReady])
+  // Publish once per new scan or lane change (render-time update of `lastPublished`, as the memo did with a ref).
+  const previousPublished = lastPublished && lastPublished.orgId === orgId ? lastPublished.result : null
+  let visible: OrgWarningsResult | null = previousPublished
+  if (scheduleReady && generated) {
+    if (lastPublished && lastPublished.orgId === orgId && lastPublished.generated === generated && lastPublished.lanes === lanes) {
+      visible = lastPublished.result
+    } else {
+      const kept = publishReadyWarningLanes({
+        previous: previousPublished,
+        computed: generated,
+        lanes,
+        sameOrganization: !previousPublished || lastPublished?.orgId === orgId,
+      })
+      if (orgId) setLastPublished({ orgId, generated, lanes, result: kept })
+      visible = kept
+    }
+  }
 
   const decisionsReady = Boolean(orgId) && decisionsOrgId === orgId
   const decisionsFailed = warningDecisionsFailed(decisionFailures)
@@ -549,17 +579,21 @@ export default function WarningsPage() {
   }
   const scanning = !active || (!scheduleReady && shown.coreCount === 0)
 
+  // Plain ids for the handlers below, so their dependency lists match what they read.
+  const openOrgId = organization?.id
+  const viewerId = user?.id
+
   const handleDismissQualification = useCallback(
     async (warning: { dismissKey: string; operativeId: string; qualificationId: string; dayKey: string }) => {
-      if (!organization?.id || !user?.id) return
+      if (!openOrgId || !viewerId) return
       try {
         await dismissQualificationWarning({
-          organizationId: organization.id,
+          organizationId: openOrgId,
           dismissKey: warning.dismissKey,
           operativeId: warning.operativeId,
           qualificationId: warning.qualificationId,
           expiryDayKey: warning.dayKey,
-          dismissedByUserId: user.id,
+          dismissedByUserId: viewerId,
         })
       } catch (error) {
         // Owner decision 8: the refusal sound, then the error goes where it went before.
@@ -568,7 +602,7 @@ export default function WarningsPage() {
       }
       setDismissedWarnings((current) => [
         ...current.filter((entry) => entry.dismissKey !== warning.dismissKey),
-        { dismissKey: warning.dismissKey, kind: 'qualification_expired', dismissedAt: new Date(), dismissedByUserId: user.id },
+        { dismissKey: warning.dismissKey, kind: 'qualification_expired', dismissedAt: new Date(), dismissedByUserId: viewerId },
       ])
       feedback(
         resolvedFeedbackEvent(visible, {
@@ -578,7 +612,7 @@ export default function WarningsPage() {
         })
       )
     },
-    [organization?.id, user?.id, visible, resolvedKeys, acceptedClashes, dismissedKeys]
+    [openOrgId, viewerId, visible, resolvedKeys, acceptedClashes, dismissedKeys]
   )
 
   // Owner bug 17 Nov: a permanent dismissal is `warningResolutions/{resolutionKey}` with status `dismissed`
@@ -588,10 +622,10 @@ export default function WarningsPage() {
   // listener confirms them.
   const handleDismissWarning = useCallback(
     async (resolutionKeys: string[]) => {
-      if (!organization?.id || !user?.id) throw new Error('Sign in again to dismiss this warning.')
+      if (!openOrgId || !viewerId) throw new Error('Sign in again to dismiss this warning.')
       let written: string[]
       try {
-        written = await dismissWarningResolutions(organization.id, resolutionKeys, user.id, latestResolvedKeys.current)
+        written = await dismissWarningResolutions(openOrgId, resolutionKeys, viewerId, latestResolvedKeys.current)
       } catch (error) {
         feedback('actionRefused')
         throw error
@@ -606,7 +640,7 @@ export default function WarningsPage() {
         })
       )
     },
-    [organization?.id, user?.id, visible, dismissedKeys]
+    [openOrgId, viewerId, visible, dismissedKeys]
   )
 
   const handleAcceptClash = useCallback(
@@ -616,18 +650,18 @@ export default function WarningsPage() {
       resolutionKey?: string
       pairs?: Array<{ bookingAId: string; bookingBId: string }>
     }) => {
-      if (!organization?.id || !user?.id) return
+      if (!openOrgId || !viewerId) return
       const pairs = clash.pairs && clash.pairs.length > 0 ? clash.pairs : null
       try {
         // Both `acceptedBookingClashes` and `warningResolutions` (`clashApprovalWrites`), so iOS sees it too.
         if (pairs) {
           // Operative cluster (`operativeClashGroups`): approve every overlapping pair.
-          await approveBookingClashPairs(organization.id, pairs, user.id)
+          await approveBookingClashPairs(openOrgId, pairs, viewerId)
         } else {
           await approveBookingClash(
-            organization.id,
+            openOrgId,
             { bookingAId: clash.bookingAId, bookingBId: clash.bookingBId, resolutionKey: clash.resolutionKey },
-            user.id
+            viewerId
           )
         }
       } catch (error) {
@@ -642,7 +676,7 @@ export default function WarningsPage() {
         bookingAId: pair.bookingAId,
         bookingBId: pair.bookingBId,
         acceptedAt: new Date(),
-        acceptedByUserId: user.id,
+        acceptedByUserId: viewerId,
       }))
       feedback(
         resolvedFeedbackEvent(visible, {
@@ -654,23 +688,23 @@ export default function WarningsPage() {
         })
       )
       const [accepted, resolved] = await Promise.all([
-        loadAcceptedBookingClashes(organization.id),
-        loadResolvedWarningKeys(organization.id),
+        loadAcceptedBookingClashes(openOrgId),
+        loadResolvedWarningKeys(openOrgId),
       ])
       setAcceptedClashes(accepted)
       setResolvedKeys(resolved)
     },
-    [organization?.id, user?.id, visible, dismissedKeys]
+    [openOrgId, viewerId, visible, dismissedKeys]
   )
 
   const handleDeleteBooking = useCallback(
     async (bookingId: string) => {
-      if (!organization?.id) return
+      if (!openOrgId) return
       // Rulebook §2 (1.33.0): a labour booking is deleted with its tombstone; there is no cancel. The ⌫ is shown only
       // when `bookingRemoveAction` is `delete` (`canRemoveClashEntry`).
-      await deleteBooking(bookingId, organization.id)
+      await deleteBooking(bookingId, openOrgId)
     },
-    [deleteBooking, organization?.id]
+    [deleteBooking, openOrgId]
   )
 
   // Rulebook §2 (1.33.0): the clash row's remove button per booking — `bookingRemoveAction` on the stored booking and
@@ -700,10 +734,10 @@ export default function WarningsPage() {
 
   const handleDeleteManagerBooking = useCallback(
     async (bookingId: string) => {
-      if (!organization?.id) return
-      await deleteManagerSiteBooking(organization.id, bookingId)
+      if (!openOrgId) return
+      await deleteManagerSiteBooking(openOrgId, bookingId)
     },
-    [deleteManagerSiteBooking, organization?.id]
+    [deleteManagerSiteBooking, openOrgId]
   )
 
   if (loading || !user || !canViewWarnings(user)) return null

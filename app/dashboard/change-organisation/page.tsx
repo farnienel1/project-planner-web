@@ -117,6 +117,9 @@ export default function ChangeOrganisationPage() {
     return () => {
       cancelled = true
     }
+    // Keyed on ids on purpose: the auth store replaces the user/organization objects on every profile refresh, and
+    // refetching the membership list each time would be a behaviour change. The latest values are read when it runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on ids, see above
   }, [firebaseUser?.uid, organization?.id, activeOrgId])
 
   async function reload() {

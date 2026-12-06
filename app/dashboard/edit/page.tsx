@@ -49,12 +49,11 @@ export default function DashboardEditPage() {
     }
   }, [organization?.id, user?.id, loadLayout])
 
-  useEffect(() => {
-    if (draftLayout === null && !layoutLoading) {
-      setDraftLayout([...savedLayout])
-      setDraftHeroMetrics([...savedHeroMetrics])
-    }
-  }, [draftLayout, layoutLoading, savedLayout, savedHeroMetrics])
+  // Seed the draft from the saved layout once it has loaded (render-time update, not an effect).
+  if (draftLayout === null && !layoutLoading) {
+    setDraftLayout([...savedLayout])
+    setDraftHeroMetrics([...savedHeroMetrics])
+  }
 
   const filtered = TILE_CATALOGUE.filter((m) => {
     const catOk = activeCategory === 'All' || m.category === activeCategory

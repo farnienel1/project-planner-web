@@ -34,17 +34,16 @@ export default function SetupSuccessClient() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const sessionId = searchParams.get('session_id')
-  const [status, setStatus] = useState<'loading' | 'success' | 'choose' | 'error'>('loading')
-  const [message, setMessage] = useState('Confirming your subscription…')
+  const [sessionStatus, setStatus] = useState<'loading' | 'success' | 'choose' | 'error'>('loading')
+  const [sessionMessage, setMessage] = useState('Confirming your subscription…')
+  // No Stripe session in the link is an error straight away (derived, not set in the effect).
+  const status = sessionId ? sessionStatus : 'error'
+  const message = sessionId ? sessionMessage : 'Missing Stripe session. Please contact support if you were charged.'
   const [choice, setChoice] = useState<AdditionalChoice | null>(null)
   const [switching, setSwitching] = useState(false)
 
   useEffect(() => {
-    if (!sessionId) {
-      setStatus('error')
-      setMessage('Missing Stripe session. Please contact support if you were charged.')
-      return
-    }
+    if (!sessionId) return
 
     let cancelled = false
 

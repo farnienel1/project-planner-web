@@ -142,6 +142,9 @@ function MySchedulePageContent() {
     [user, operatives, users, userIdAliases]
   )
 
+  const userId = user?.id
+  const organizationId = organization?.id
+
   const personalBookings = useMemo(() => {
     const merged: Booking[] = []
     const ids = new Set(linkedOperativeIds.map((id) => id.toLowerCase()))
@@ -150,16 +153,16 @@ function MySchedulePageContent() {
       merged.push(...bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase())))
     }
 
-    if (user?.id) {
-      const mineIds = samePersonIds(user.id, users, userIdAliases)
+    if (userId) {
+      const mineIds = samePersonIds(userId, users, userIdAliases)
       const mine = managerSiteBookings.filter((b) => mineIds.has(b.userId))
       merged.push(
-        ...mine.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organization?.id))
+        ...mine.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organizationId))
       )
     }
 
     return merged.sort((a, b) => a.date.getTime() - b.date.getTime())
-  }, [bookings, linkedOperativeIds, managerSiteBookings, projectsById, organization?.id, user?.id, users, userIdAliases])
+  }, [bookings, linkedOperativeIds, managerSiteBookings, projectsById, organizationId, userId, users, userIdAliases])
 
   // Rulebook 1.39.0 §10: the clash marker on the viewer's own bookings (`myScheduleClashMarkers`), computed from the
   // same labour and manager site bookings this page shows, exactly as Warnings groups them.
@@ -168,13 +171,13 @@ function MySchedulePageContent() {
     return ids.size > 0 ? bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase())) : []
   }, [bookings, linkedOperativeIds])
   const ownManagerBookings = useMemo(() => {
-    if (!user?.id) return []
-    const mineIds = samePersonIds(user.id, users, userIdAliases)
+    if (!userId) return []
+    const mineIds = samePersonIds(userId, users, userIdAliases)
     return managerSiteBookings.filter((b) => mineIds.has(b.userId))
-  }, [managerSiteBookings, user?.id, users, userIdAliases])
+  }, [managerSiteBookings, userId, users, userIdAliases])
   const viewerIdsForClash = useMemo(
-    () => (user?.id ? Array.from(new Set([...linkedOperativeIds, ...samePersonIds(user.id, users, userIdAliases)])) : []),
-    [user?.id, linkedOperativeIds, users, userIdAliases]
+    () => (userId ? Array.from(new Set([...linkedOperativeIds, ...samePersonIds(userId, users, userIdAliases)])) : []),
+    [userId, linkedOperativeIds, users, userIdAliases]
   )
   const clashPlaceLabel = useCallback((jobId: string | null | undefined) => projectsById.get(String(jobId || '')) || 'Booking', [projectsById])
   const clashManagerPlaceLabel = useCallback(
@@ -229,10 +232,10 @@ function MySchedulePageContent() {
 
   const handleDeleteBooking = useCallback(
     async (bookingId: string) => {
-      if (!organization?.id) return
-      await deleteBooking(bookingId, organization.id)
+      if (!organizationId) return
+      await deleteBooking(bookingId, organizationId)
     },
-    [deleteBooking, organization?.id]
+    [deleteBooking, organizationId]
   )
 
   if (loading || !user || !organization?.id) return null

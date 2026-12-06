@@ -22,18 +22,17 @@ export default function SetupPasswordClient() {
   const [invitation, setInvitation] = useState<InvitationSummary | null>(null)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [summaryLoading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [formError, setError] = useState<string | null>(null)
+  // No invitation id in the link: not loading, and the missing-link error (derived, not set in the effect).
+  const loading = invitationId ? summaryLoading : false
+  const error = invitationId ? formError : 'Missing invitation link. Open the link from your invite email.'
   const [website, setWebsite] = useState('')
   const [ageConfirmed, setAgeConfirmed] = useState(false)
 
   useEffect(() => {
-    if (!invitationId) {
-      setError('Missing invitation link. Open the link from your invite email.')
-      setLoading(false)
-      return
-    }
+    if (!invitationId) return
 
     let cancelled = false
     void fetchInvitationSummary(invitationId)
