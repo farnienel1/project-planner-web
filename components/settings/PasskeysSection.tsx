@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import {
   addPasskey,
@@ -18,33 +18,35 @@ function dateText(ms: number | null, timeZone: string): string {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(ms)
 }
 
+const noSubscribe = () => () => {}
+
 /**
  * Settings → Sign-in & password → Passkeys: add a passkey (needs an emailed code or passkey sign-in within the last
  * 30 minutes), list them, remove one. Hidden while the passkeys switch is off or the browser cannot use passkeys.
  */
 export function PasskeysSection() {
   const timeZone = useOrganizationTimeZone()
-  const [available, setAvailable] = useState(false)
+  // Browser support is read on the client only (the server render shows nothing, as before).
+  const available = useSyncExternalStore(noSubscribe, passkeysAvailableHere, () => false)
   const [rows, setRows] = useState<PasskeyRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [label, setLabel] = useState('')
 
-  const load = useCallback(async () => {
-    try {
-      setRows(await listPasskeys())
-    } catch (loadError) {
-      setRows([])
-      setError(loadError instanceof Error ? loadError.message : 'Could not load your passkeys.')
-    }
-  }, [])
+  const applyRows = useCallback(
+    (request: Promise<PasskeyRow[]>) =>
+      request.then(setRows, (loadError: unknown) => {
+        setRows([])
+        setError(loadError instanceof Error ? loadError.message : 'Could not load your passkeys.')
+      }),
+    []
+  )
+  const load = useCallback(() => applyRows(listPasskeys()), [applyRows])
 
   useEffect(() => {
-    const ok = passkeysAvailableHere()
-    setAvailable(ok)
-    if (ok) void load()
-  }, [load])
+    if (available) void applyRows(listPasskeys())
+  }, [available, applyRows])
 
   // "Take me to passkeys" (the passkey reminder) links here with #passkeys; this section renders after the page, so
   // scroll to it once it is on screen.

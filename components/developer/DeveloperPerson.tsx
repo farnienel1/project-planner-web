@@ -70,35 +70,54 @@ export function DeveloperPersonScreen({ uid }: { uid: string }) {
   )
   const { run, dialog } = useOwnerFreshAction()
 
+  // Another person (uid) starts a new load (the effect below), so "loading" is set from that render on.
+  const [loadedUid, setLoadedUid] = useState(uid)
+  if (loadedUid !== uid) {
+    setLoadedUid(uid)
+    setLoading(true)
+  }
+  const applyPerson = useCallback(
+    (request: Promise<OwnerPersonResponse>) =>
+      request
+        .then((next) => {
+          setData(next)
+          setError('')
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Could not load this person.')
+        })
+        .finally(() => {
+          setLoading(false)
+        }),
+    []
+  )
+  const fetchPerson = useCallback(
+    (refresh = false) => ownerGet<OwnerPersonResponse>(`/api/owner/people/${encodeURIComponent(uid)}`, { refresh }),
+    [uid]
+  )
   const load = useCallback(
     async (refresh = false) => {
       setLoading(true)
-      try {
-        setData(await ownerGet<OwnerPersonResponse>(`/api/owner/people/${encodeURIComponent(uid)}`, { refresh }))
-        setError('')
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load this person.')
-      } finally {
-        setLoading(false)
-      }
+      await applyPerson(fetchPerson(refresh))
     },
-    [uid]
+    [applyPerson, fetchPerson]
   )
   useEffect(() => {
-    void load()
-  }, [load])
-  useEffect(() => {
-    if (!data || !changeNameAsked) return
+    void applyPerson(fetchPerson())
+  }, [applyPerson, fetchPerson])
+  // `?changeName=` is acted on once, in the first render that has the person (during render, not in an effect).
+  if (data && changeNameAsked) {
     setChangeNameAsked(null)
-    if (data.isPlatformOwner) return
-    if (!data.organisations.some((org) => org.id === changeNameAsked)) {
-      setNotice('')
-      setError(`Organisation ${changeNameAsked} is not one of their organisations, so no name change was opened. Use Change name to pick one.`)
-      return
+    if (!data.isPlatformOwner) {
+      if (!data.organisations.some((org) => org.id === changeNameAsked)) {
+        setNotice('')
+        setError(`Organisation ${changeNameAsked} is not one of their organisations, so no name change was opened. Use Change name to pick one.`)
+      } else {
+        setNameOrgId(changeNameAsked)
+        setAction('name')
+      }
     }
-    setNameOrgId(changeNameAsked)
-    setAction('name')
-  }, [data, changeNameAsked])
+  }
 
   if (loading && !data && !error) return <LoadingSpinner label="Loading person…" />
   if (!data) {
@@ -492,9 +511,14 @@ function NameDialog({
   const [preview, setPreview] = useState<NameChangeSummary | null>(null)
   const [previewError, setPreviewError] = useState('')
   const scoped = { scope: 'organization' as const, organizationId }
-  useEffect(() => {
+  // A new name or organisation clears the last check at once; the effect below runs the new one.
+  const [previewFor, setPreviewFor] = useState({ uid, firstName, surname, organizationId })
+  if (previewFor.uid !== uid || previewFor.firstName !== firstName || previewFor.surname !== surname || previewFor.organizationId !== organizationId) {
+    setPreviewFor({ uid, firstName, surname, organizationId })
     setPreview(null)
     setPreviewError('')
+  }
+  useEffect(() => {
     if (!firstName.trim() || !surname.trim() || !organizationId) return
     const timer = window.setTimeout(() => {
       ownerChangeUserName({ uid, firstName, surname, preview: true, scope: 'organization', organizationId })
@@ -570,9 +594,14 @@ function EmailDialog({ uid, name, onClose, onDone, run }: DialogProps) {
   const [previewError, setPreviewError] = useState('')
   const typed = email.trim().toLowerCase()
   const matches = typed !== '' && typed === confirm.trim().toLowerCase()
-  useEffect(() => {
+  // A new email or reset choice clears the last check at once; the effect below runs the new one.
+  const [previewFor, setPreviewFor] = useState({ uid, typed, matches, sendReset })
+  if (previewFor.uid !== uid || previewFor.typed !== typed || previewFor.matches !== matches || previewFor.sendReset !== sendReset) {
+    setPreviewFor({ uid, typed, matches, sendReset })
     setPreview(null)
     setPreviewError('')
+  }
+  useEffect(() => {
     if (!matches) return
     const timer = window.setTimeout(() => {
       ownerPreviewChangeEmail({ uid, newEmail: typed, sendReset })

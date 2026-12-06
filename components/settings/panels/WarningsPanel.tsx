@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
@@ -195,14 +195,17 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const dirtyRef = useRef(false)
   const draftRef = useRef(draft)
   const flowRef = useRef(flow)
   const onBackRef = useRef(onBack)
-  draftRef.current = draft
-  flowRef.current = flow
-  onBackRef.current = onBack
-  dirtyRef.current = flow.phase === 'dirty' || flow.phase === 'saving' || flow.phase === 'error'
+  const flowDirty = flow.phase === 'dirty' || flow.phase === 'saving' || flow.phase === 'error'
+  // The handlers read the latest values through these refs; they are synced after each render commits (layout effect,
+  // so before any later effect or event), never written during render.
+  useLayoutEffect(() => {
+    draftRef.current = draft
+    flowRef.current = flow
+    onBackRef.current = onBack
+  })
   const saving = flow.phase === 'saving'
   const saved = flow.phase === 'saved'
   const canSave = (flow.phase === 'dirty' || flow.phase === 'error') && settingsDraftIsDirty(baseline, draft)
@@ -213,19 +216,20 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
   }, [organization?.id, loadUsers])
 
   // Firebase wins: every snapshot (this tab, another tab, or iOS) replaces a clean draft.
-  // Nothing from the browser is ever written back over a server value.
-  useEffect(() => {
-    if (!serverDetection || dirtyRef.current) return
-    const loaded = copyWarningDetection(serverDetection)
-    setDraft(loaded)
-    setBaseline(copyWarningDetection(serverDetection))
-    draftRef.current = loaded
-  }, [serverDetection])
+  // Nothing from the browser is ever written back over a server value. Done during render when the snapshot changes
+  // (a snapshot that lands while the draft has unsaved edits is skipped, as before).
+  const [seenServerDetection, setSeenServerDetection] = useState<typeof serverDetection>(null)
+  if (seenServerDetection !== serverDetection) {
+    setSeenServerDetection(serverDetection)
+    if (serverDetection && !flowDirty) {
+      setDraft(copyWarningDetection(serverDetection))
+      setBaseline(copyWarningDetection(serverDetection))
+    }
+  }
 
   function applySaveFlow(event: WarningSettingsSaveEvent) {
     const step = stepWarningSettingsSave(flowRef.current, event)
     flowRef.current = step.state
-    dirtyRef.current = step.state.phase === 'dirty' || step.state.phase === 'saving' || step.state.phase === 'error'
     setFlow(step.state)
     return step
   }
@@ -244,7 +248,10 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
   // default "Hours to cover" windows.
   const coverage: WeekendCoverage = draft.weekendCoverage ?? parseWeekendCoverage(undefined, draft.includeWeekendsForUnbookedLabour)
   const payrollToday = orgData ? effectivePayrollTimePolicy(orgData, todayKey, timeZone) : null
-  const excluded = draft.excludedUserIdsFromUnbookedWarnings ?? []
+  const excluded = useMemo(
+    () => draft.excludedUserIdsFromUnbookedWarnings ?? [],
+    [draft.excludedUserIdsFromUnbookedWarnings]
+  )
   // Current people only (rulebook roster: no pending invites, inactive or deleted profiles); a saved exclusion that
   // names nobody current gets its own row so it can be unticked. Nothing is written until Save.
   const pickerRows = useMemo(
@@ -544,6 +551,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
                 const resolved = resolveWeekendCoverageDay(coverage, true, payrollToday, day)
                 const label = day === 'saturday' ? 'Saturday' : 'Sunday'
                 const setDay = (partial: Partial<WeekendCoverage['saturday']>) =>
+                  // eslint-disable-next-line react-hooks/refs -- false positive: setDay is only called from this row's onChange handlers, never during render
                   patch({
                     weekendCoverage: {
                       ...coverage,

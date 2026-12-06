@@ -126,6 +126,15 @@ export function PlatformScoreboardSection() {
   const activity = ownerActivity.activity
 
   const orgIdsKey = visibleOrgs.map((org) => org.id).sort().join(',')
+  // No organisations to read (once loaded): the timesheet value is the empty total, set during render, not in an effect.
+  const noTimesheetOrgs = !orgIdsKey && !loading
+  const [noTimesheetOrgsShown, setNoTimesheetOrgsShown] = useState(false)
+  if (noTimesheetOrgs !== noTimesheetOrgsShown) {
+    setNoTimesheetOrgsShown(noTimesheetOrgs)
+    if (noTimesheetOrgs) setTimesheetValue(emptyTimesheets)
+  }
+  // Trial "ends in N days" counts from when the console opened (no clock read during render).
+  const [openedAt] = useState(() => Date.now())
 
   useEffect(() => {
     void load()
@@ -135,10 +144,7 @@ export function PlatformScoreboardSection() {
   useEffect(() => {
     let cancelled = false
     if (loading && !orgIdsKey) return
-    if (!orgIdsKey) {
-      setTimesheetValue(emptyTimesheets)
-      return
-    }
+    if (!orgIdsKey) return
     const orgUsers = includeTestData ? users : users.filter((user) => !isTestPerson(user, testOrgIds))
     void loadSignedTimesheetValueTotals({
       organizationIds: orgIdsKey.split(',').filter(Boolean),
@@ -252,14 +258,14 @@ export function PlatformScoreboardSection() {
         items.push({ id: `cancel-${org.id}`, text: `${org.name}: cancels at period end`, href: `/developer/organisations/${org.id}` })
       }
       if (billing?.status === 'trialing' && billing.trialEnd) {
-        const days = Math.ceil((billing.trialEnd.getTime() - Date.now()) / 86400000)
+        const days = Math.ceil((billing.trialEnd.getTime() - openedAt) / 86400000)
         if (days <= 3 && days >= 0) {
           items.push({ id: `trial-${org.id}`, text: `${org.name}: trial ends in ${days} day${days === 1 ? '' : 's'}`, href: `/developer/organisations/${org.id}` })
         }
       }
     }
     return items.slice(0, 8)
-  }, [visibleOrgs])
+  }, [visibleOrgs, openedAt])
 
   const metrics = useMemo(() => {
     const range = periodRange

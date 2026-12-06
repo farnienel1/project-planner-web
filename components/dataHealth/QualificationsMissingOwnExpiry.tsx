@@ -27,6 +27,12 @@ export function QualificationsMissingOwnExpiry({ organizationId }: { organizatio
   const [libraryLoadedOrgId, setLibraryLoadedOrgId] = useState<string | null>(null)
   const [libraryFailedOrgId, setLibraryFailedOrgId] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // A new organisation starts with no failure shown (the Retry button clears it for a new attempt).
+  const [libraryCheckOrgId, setLibraryCheckOrgId] = useState(organizationId)
+  if (libraryCheckOrgId !== organizationId) {
+    setLibraryCheckOrgId(organizationId)
+    setLibraryFailedOrgId(null)
+  }
 
   useEffect(() => {
     void loadUsers(organizationId)
@@ -37,7 +43,6 @@ export function QualificationsMissingOwnExpiry({ organizationId }: { organizatio
   // snapshot is a failure here, shown as an error — never a list built without the library.
   useEffect(() => {
     let cancelled = false
-    setLibraryFailedOrgId(null)
     void loadQualifications(organizationId)
       .catch(() => undefined)
       .then(() => {
@@ -67,7 +72,10 @@ export function QualificationsMissingOwnExpiry({ organizationId }: { organizatio
         <p className="banner mt-2" data-hue="red">
           {QUALIFICATION_LIBRARY_LOAD_FAILED_MESSAGE}
         </p>
-        <button type="button" className="btn sm mt-2" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" className="btn sm mt-2" onClick={() => {
+            setLibraryFailedOrgId(null)
+            setAttempt((n) => n + 1)
+          }}>
           Retry
         </button>
       </section>

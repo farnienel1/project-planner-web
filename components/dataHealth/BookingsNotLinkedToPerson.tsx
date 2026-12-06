@@ -9,7 +9,7 @@
  * booking under the id then shows as that person everywhere, on both apps. Admin only. Reads whole collections.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { collection, getDocs } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { linkPersonIdErrorMessage, linkPersonIdToPerson, loadFiledUnder, loadOrgRoster } from '@/lib/dataHealth/linkPersonId'
@@ -57,14 +57,21 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
   // Rulebook 1.59.0 §11: deleted people's ids are listed apart, "Former person · Jane Smith".
   const formerPeople = useFormerPeople(organizationId)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [running, setRunning] = useState(false)
+  // The first check starts on mount (and again when the organisation changes), so "running" starts true.
+  const [running, setRunning] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [checkedOrgId, setCheckedOrgId] = useState(organizationId)
+  if (checkedOrgId !== organizationId) {
+    setCheckedOrgId(organizationId)
+    setRunning(true)
+    setError(null)
+  }
   const [notice, setNotice] = useState<string | null>(null)
   const [picking, setPicking] = useState<string | null>(null)
   const [impact, setImpact] = useState<LinkBookingPersonImpact | null>(null)
   const [payAck, setPayAck] = useState(false)
   // Review r319: only the open row's latest count may land (row A's late answer never shows as row B's).
-  const impactRequest = useRef(createLatestRequest())
+  const [impactRequest] = useState(createLatestRequest)
   const [choice, setChoice] = useState<string>('')
   const [saving, setSaving] = useState(false)
   const [roster, setRoster] = useState<LinkCandidateProfile[]>([])
@@ -80,63 +87,80 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
     void loadManagers(organizationId)
   }, [organizationId, loadUsers, loadOperatives, loadManagers])
 
+  // Reads only; the caller applies the result, so no state is set from an effect body (React rules, 1.76).
+  const fetchCheck = useCallback(async () => {
+    const db = getFirebaseDb()
+    const zone = organizationZoneOr()
+    const [bookingSnap, managerSnap, projectSnap, smallWorkSnap, orgRoster] = await Promise.all([
+      getDocs(collection(db, 'organizations', organizationId, 'bookings')),
+      getDocs(collection(db, 'organizations', organizationId, 'managerSiteBookings')),
+      getDocs(collection(db, 'organizations', organizationId, 'projects')),
+      getDocs(collection(db, 'organizations', organizationId, 'smallWorks')),
+      loadOrgRoster(organizationId),
+    ])
+    const jobs = new Map<string, string>()
+    for (const row of [...projectSnap.docs, ...smallWorkSnap.docs]) jobs.set(row.id.toLowerCase(), jobLabel(row.data()))
+    const jobName = (id: string | undefined) => (id ? jobs.get(id.toLowerCase()) ?? '' : '')
+    const rows: UnresolvedBookingInput[] = []
+    for (const snap of bookingSnap.docs) {
+      const parsed = parseBookingDocument(snap.id, snap.data(), { timeZone: zone })
+      if (!parsed.ok) continue
+      const b = parsed.booking
+      rows.push({
+        id: b.id,
+        personId: b.operativeId,
+        dayKey: dayKeyInZone(new Date(b.dateMs), zone),
+        jobId: b.projectId,
+        jobName: jobName(b.projectId),
+        bookedBy: b.bookedBy,
+        collection: 'bookings',
+      })
+    }
+    for (const snap of managerSnap.docs) {
+      const parsed = parseManagerSiteBookingDocument(snap.id, snap.data(), { timeZone: zone })
+      if (!parsed.ok) continue
+      const b = parsed.booking
+      rows.push({
+        id: b.id,
+        personId: b.userId,
+        dayKey: dayKeyInZone(new Date(b.dateMs), zone),
+        jobId: b.locationId ?? '',
+        jobName: jobName(b.locationId),
+        bookedBy: typeof snap.data().bookedBy === 'string' ? (snap.data().bookedBy as string) : '',
+        collection: 'managerSiteBookings',
+      })
+    }
+    return { roster: orgRoster, bookings: rows }
+  }, [organizationId])
+
+  // Only the latest check applies: after a company switch (or a second "Check again"), an older answer is dropped.
+  const [latestCheck] = useState(createLatestRequest)
+  const applyCheck = useCallback((check: ReturnType<typeof fetchCheck>) => {
+    const token = latestCheck.begin('check')
+    return check
+      .then(({ roster: orgRoster, bookings }) => {
+        if (!latestCheck.isCurrent(token)) return
+        setRoster(orgRoster)
+        setLoaded({ bookings })
+      })
+      .catch((err: unknown) => {
+        if (!latestCheck.isCurrent(token)) return
+        setError(err instanceof Error ? err.message : 'Could not read the bookings')
+      })
+      .finally(() => {
+        if (latestCheck.isCurrent(token)) setRunning(false)
+      })
+  }, [latestCheck])
+
   const run = useCallback(async () => {
     setRunning(true)
     setError(null)
-    try {
-      const db = getFirebaseDb()
-      const zone = organizationZoneOr()
-      const [bookingSnap, managerSnap, projectSnap, smallWorkSnap, orgRoster] = await Promise.all([
-        getDocs(collection(db, 'organizations', organizationId, 'bookings')),
-        getDocs(collection(db, 'organizations', organizationId, 'managerSiteBookings')),
-        getDocs(collection(db, 'organizations', organizationId, 'projects')),
-        getDocs(collection(db, 'organizations', organizationId, 'smallWorks')),
-        loadOrgRoster(organizationId),
-      ])
-      setRoster(orgRoster)
-      const jobs = new Map<string, string>()
-      for (const row of [...projectSnap.docs, ...smallWorkSnap.docs]) jobs.set(row.id.toLowerCase(), jobLabel(row.data()))
-      const jobName = (id: string | undefined) => (id ? jobs.get(id.toLowerCase()) ?? '' : '')
-      const rows: UnresolvedBookingInput[] = []
-      for (const snap of bookingSnap.docs) {
-        const parsed = parseBookingDocument(snap.id, snap.data(), { timeZone: zone })
-        if (!parsed.ok) continue
-        const b = parsed.booking
-        rows.push({
-          id: b.id,
-          personId: b.operativeId,
-          dayKey: dayKeyInZone(new Date(b.dateMs), zone),
-          jobId: b.projectId,
-          jobName: jobName(b.projectId),
-          bookedBy: b.bookedBy,
-          collection: 'bookings',
-        })
-      }
-      for (const snap of managerSnap.docs) {
-        const parsed = parseManagerSiteBookingDocument(snap.id, snap.data(), { timeZone: zone })
-        if (!parsed.ok) continue
-        const b = parsed.booking
-        rows.push({
-          id: b.id,
-          personId: b.userId,
-          dayKey: dayKeyInZone(new Date(b.dateMs), zone),
-          jobId: b.locationId ?? '',
-          jobName: jobName(b.locationId),
-          bookedBy: typeof snap.data().bookedBy === 'string' ? (snap.data().bookedBy as string) : '',
-          collection: 'managerSiteBookings',
-        })
-      }
-      setLoaded({ bookings: rows })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read the bookings')
-    } finally {
-      setRunning(false)
-    }
-  }, [organizationId])
+    await applyCheck(fetchCheck())
+  }, [applyCheck, fetchCheck])
 
   useEffect(() => {
-    void run()
-  }, [run])
+    void applyCheck(fetchCheck())
+  }, [applyCheck, fetchCheck])
 
   const people = useMemo(
     () => ({
@@ -203,7 +227,7 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
         setChoice('')
         setImpact(null)
         setPayAck(false)
-        impactRequest.current.clear()
+        impactRequest.clear()
         await loadUsers(organizationId, { force: true })
         await run()
       }
@@ -299,7 +323,7 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
                   >
                     {saving ? 'Linking…' : 'Link'}
                   </button>
-                  <button type="button" className="btn sm ghost" disabled={saving} onClick={() => { setPicking(null); setChoice(''); setImpact(null); setPayAck(false); impactRequest.current.clear() }}>
+                  <button type="button" className="btn sm ghost" disabled={saving} onClick={() => { setPicking(null); setChoice(''); setImpact(null); setPayAck(false); impactRequest.clear() }}>
                     Cancel
                   </button>
                 </div>
@@ -312,9 +336,9 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
                     setChoice('')
                     setImpact(null)
                     setPayAck(false)
-                    const token = impactRequest.current.begin(row.personId)
+                    const token = impactRequest.begin(row.personId)
                     void loadFiledUnder(organizationId, row.personId).then((filed) => {
-                      if (impactRequest.current.isCurrent(token)) setImpact(linkBookingPersonImpact(filed))
+                      if (impactRequest.isCurrent(token)) setImpact(linkBookingPersonImpact(filed))
                     })
                   }}
                 >

@@ -111,7 +111,7 @@ export function UserAvatar({
       const now = prev.base === base ? prev : { base, round: 0, failures: 0 }
       return { base, round: now.round + 1, failures: now.failures }
     })
-  }, [base])
+  }, [base, setRetry])
 
   const markFailed = useCallback(
     (key: string, failedSrc: string, refreshed: boolean) => {
@@ -121,18 +121,14 @@ export function UserAvatar({
         return { ...now, failures: now.failures + 1 }
       })
     },
-    [base]
+    [base, setRetry]
   )
 
-  // A path that Storage could not resolve counts as one failed round.
-  useEffect(() => {
-    if (resolveFailed) {
-      setRetry((prev) => {
-        const now = prev.base === base ? prev : { base, round: 0, failures: 0 }
-        return now.round === current.round && now.failures <= now.round ? { ...now, failures: now.round + 1 } : now
-      })
-    }
-  }, [resolveFailed, base, current.round])
+  // A path that Storage could not resolve counts as one failed round (once per round; set during render, not in an
+  // effect — `current` is this photo's retry state, so the round always matches).
+  if (resolveFailed && current.failures <= current.round) {
+    setRetry({ ...current, failures: current.round + 1 })
+  }
 
   // Retry a failed load after a delay, and whenever the browser is back online or the tab is shown.
   useEffect(() => {

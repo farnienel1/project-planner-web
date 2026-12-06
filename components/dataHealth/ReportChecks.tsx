@@ -25,6 +25,13 @@ export function ReportChecks({ organizationId }: { organizationId: string }) {
   const { users, loadUsers } = useOrgUserStore()
   const [rows, setRows] = useState<ReturnType<typeof parseReportCheckDocument>[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A new organisation starts from "loading" again.
+  const [loadedForOrgId, setLoadedForOrgId] = useState(organizationId)
+  if (loadedForOrgId !== organizationId) {
+    setLoadedForOrgId(organizationId)
+    setRows(null)
+    setError(null)
+  }
 
   useEffect(() => {
     void loadUsers(organizationId)
@@ -32,8 +39,6 @@ export function ReportChecks({ organizationId }: { organizationId: string }) {
 
   useEffect(() => {
     let cancelled = false
-    setRows(null)
-    setError(null)
     const checks = collection(getFirebaseDb(), 'organizations', organizationId, REPORT_CHECKS_COLLECTION)
     getDocs(query(checks, where('ok', '==', false), limit(200)))
       .then((snap) => {

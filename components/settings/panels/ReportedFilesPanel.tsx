@@ -34,25 +34,40 @@ export function ReportedFilesPanel({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
+  // Reads the reports; state is set only in the read's callbacks (never straight from the effect body).
+  const fetchReports = useCallback(async () => {
     if (!organizationId) return
     const context = captureOrganizationContext()
-    setError(null)
-    try {
-      const next = await listFileReports(organizationId)
-      if (!organizationContextStillCurrent(organizationId, context)) return
-      setRows(next)
-    } catch {
-      if (!organizationContextStillCurrent(organizationId, context)) return
-      setRows([])
-      setError('Reported files could not be loaded.')
-    }
+    await listFileReports(organizationId).then(
+      (next) => {
+        if (!organizationContextStillCurrent(organizationId, context)) return
+        setRows(next)
+      },
+      () => {
+        if (!organizationContextStillCurrent(organizationId, context)) return
+        setRows([])
+        setError('Reported files could not be loaded.')
+      }
+    )
   }, [organizationId])
 
+  const load = useCallback(async () => {
+    if (!organizationId) return
+    setError(null)
+    await fetchReports()
+  }, [organizationId, fetchReports])
+
+  // Another organisation clears the last error as its read starts (during render, not in the effect).
+  const [errorOrgId, setErrorOrgId] = useState(organizationId)
+  if (errorOrgId !== organizationId) {
+    setErrorOrgId(organizationId)
+    if (organizationId) setError(null)
+  }
+
   useEffect(() => {
-    void load()
+    void fetchReports()
     if (organizationId) loadUsers(organizationId)
-  }, [load, loadUsers, organizationId])
+  }, [fetchReports, loadUsers, organizationId])
 
   const nameFor = useMemo(() => {
     const byId = new Map(users.map((entry) => [entry.id, personDisplayName(entry)]))

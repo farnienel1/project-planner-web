@@ -263,6 +263,7 @@ export function RegisterInterestPerson({ id }: { id: string }) {
     try {
       const raw = window.sessionStorage.getItem(ORDER_KEY)
       const parsed = raw ? (JSON.parse(raw) as unknown) : []
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads sessionStorage after mount (browser-only; a lazy initial value would differ between server and client render)
       if (Array.isArray(parsed)) setOrder(parsed.filter((item): item is string => typeof item === 'string'))
     } catch {
       setOrder([])

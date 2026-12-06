@@ -3,6 +3,7 @@
 import { LONDON_TIME_ZONE } from '@/lib/orgTime/zoneTime'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createLatestRequest } from '@/lib/dataHealth/latestRequest'
 import { DeveloperShell } from '@/components/developer/DeveloperShell'
 import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { useAnalyticsStore } from '@/lib/analytics/analyticsStore'
@@ -33,21 +34,45 @@ export function DeveloperErrorsScreen() {
     void loadOrganisations()
   }, [loadOrganisations])
 
+  // A filter change starts a new load (the effect below), so it shows "Refreshing…" from that render on.
+  const [loadedFilters, setLoadedFilters] = useState({ platform, organizationId })
+  if (loadedFilters.platform !== platform || loadedFilters.organizationId !== organizationId) {
+    setLoadedFilters({ platform, organizationId })
+    setLoading(true)
+  }
+
+  const fetchErrors = useCallback(
+    () => ownerGet<ErrorsResponse>('/api/owner/errors', { platform, organizationId }),
+    [platform, organizationId]
+  )
+
+  // Only the latest request applies: changing the filters while a read is in flight drops the older answer.
+  const [latestRequest] = useState(createLatestRequest)
+  const applyErrors = useCallback((request: Promise<ErrorsResponse>) => {
+    const token = latestRequest.begin('errors')
+    return request
+      .then((next) => {
+        if (!latestRequest.isCurrent(token)) return
+        setData(next)
+        setError('')
+      })
+      .catch((err: unknown) => {
+        if (!latestRequest.isCurrent(token)) return
+        setError(err instanceof Error ? err.message : 'Could not load the error reports.')
+      })
+      .finally(() => {
+        if (latestRequest.isCurrent(token)) setLoading(false)
+      })
+  }, [latestRequest])
+
   const load = useCallback(async () => {
     setLoading(true)
-    try {
-      setData(await ownerGet<ErrorsResponse>('/api/owner/errors', { platform, organizationId }))
-      setError('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the error reports.')
-    } finally {
-      setLoading(false)
-    }
-  }, [platform, organizationId])
+    await applyErrors(fetchErrors())
+  }, [applyErrors, fetchErrors])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    void applyErrors(fetchErrors())
+  }, [applyErrors, fetchErrors])
 
   const orgName = useMemo(() => {
     const names = new Map(organisations.map((org) => [org.id, org.name]))
