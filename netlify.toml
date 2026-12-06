@@ -1,5 +1,7 @@
 [build]
   command = "npm run build"
+  # Skips Deploy Previews for Dependabot and docs-only pull requests (owner 6 Dec: save credits). Production always builds.
+  ignore = "sh scripts/netlify-ignore.sh"
 
 [build.environment]
   # Builds and functions run on Node 22 (Next 16 supports it; @netlify/blobs 11 needs >= 22.12).
