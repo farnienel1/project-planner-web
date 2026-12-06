@@ -6,6 +6,6 @@ import nextVitals from 'eslint-config-next/core-web-vitals'
 export default defineConfig([
   ...nextVitals,
   // eslint-plugin-react-hooks 7 (eslint-config-next 16) React Compiler rules — set-state-in-effect, refs,
-  // preserve-manual-memoization, purity — are errors again (launch checklist 1.76: every warning fixed, 6 Dec).
+  // preserve-manual-memoization, purity — are errors (CI runs `npm run lint`).
   globalIgnores(['.next/**', 'node_modules/**', 'out/**', 'build/**', 'next-env.d.ts']),
 ])

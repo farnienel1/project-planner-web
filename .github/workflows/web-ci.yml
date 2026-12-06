@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
+      - name: Lint
+        # Errors fail the build (the React hooks rules included); warnings are reported only.
+        run: npm run lint
       - name: No second calculators outside lib/canonical
         # Own weekend cut-offs, browser / London business dates, single-id person matching (feature-completeness.md).
         run: npm run check:calculators
