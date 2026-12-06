@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { FormEvent, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { arrayUnion, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { useFormerPeople } from '@/lib/people/formerPeople'
@@ -195,11 +195,9 @@ export function AddUserScreen() {
   // owner decision 7 Nov "1b": hidden until the iPhone 1.34 update is out).
   const mayCreateGhost = Boolean(user && canCreateGhost(user))
   const organizationId = organization?.id ?? null
-  const [ghostSwitchOn, setGhostSwitchOn] = useState(() => ghostAccountsEnabledFor(organizationId))
-  useEffect(() => {
-    setGhostSwitchOn(ghostAccountsEnabledFor(organizationId))
-    return onPlatformConfigChange(() => setGhostSwitchOn(ghostAccountsEnabledFor(organizationId)))
-  }, [organizationId])
+  // The live `platformConfig/app` switch, re-read whenever it changes (an outside store, so useSyncExternalStore).
+  const readGhostSwitch = () => ghostAccountsEnabledFor(organizationId)
+  const ghostSwitchOn = useSyncExternalStore(onPlatformConfigChange, readGhostSwitch, readGhostSwitch)
   const ghostToggleShown = ghostToggleVisible({ canCreateGhost: mayCreateGhost, ghostAccountsEnabled: ghostSwitchOn })
   const [ghost, setGhost] = useState(false)
   const ghostOn = ghost && ghostToggleShown
@@ -264,6 +262,7 @@ export function AddUserScreen() {
   // `?ghost=1` (the old "Create New Operative" link) opens with the Ghost account toggle on.
   useEffect(() => {
     if (typeof window === 'undefined') return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address after mount (browser-only; a lazy initial value would differ between server and client render)
     if (new URLSearchParams(window.location.search).get('ghost') === '1') setGhost(true)
   }, [])
   useEffect(() => {

@@ -557,6 +557,7 @@ export function EditUserProfile({
   // range My Profile and Annual leave load, so the three show the same figure.
   // Rulebook 1.40.0 (review r306 #2): the employment type from the person's stored pay record (the pay profile while
   // `privatePay` is on), never the unsaved draft and never the users document alone.
+  // eslint-disable-next-line react-hooks/refs -- the stored record lives in the `savedUser` ref (written in about a dozen save paths); mirroring it into state is a larger change, listed as a follow-up
   const leaveEmployment = useLeaveEmployment(organization?.id, target ? savedUser.current ?? target : null)
   const leaveBankRange = useMemo(
     () => userLeaveBankHolidayRange({ user: target, employment: leaveEmployment.employment, orgDefaults: orgLeaveDefaults }),
@@ -592,13 +593,14 @@ export function EditUserProfile({
   // Owner bug 24 Nov: the options and the selected value come from the same rulebook rules over the UNFOLDED roster
   // (every users document of the organisation), the same input the profile page's `lineManagerSummary` reads, so the
   // two screens can never disagree.
+  const lineManagerSubjectId = target?.id
   const managers = useMemo(() => {
     const byId = new Map(rosterDocs.map((row) => [row.id, row]))
-    const subject = target?.id ? rosterDocs.find((row) => row.id === target.id) ?? { id: target.id } : null
+    const subject = lineManagerSubjectId ? rosterDocs.find((row) => row.id === lineManagerSubjectId) ?? { id: lineManagerSubjectId } : null
     return lineManagerCandidates(subject as never, rosterDocs as never)
       .map((candidate) => byId.get(candidate.id))
       .filter((row): row is (typeof rosterDocs)[number] => Boolean(row))
-  }, [rosterDocs, target?.id])
+  }, [rosterDocs, lineManagerSubjectId])
   const selectedLineManagerId = target ? lineManagerSelectedIds(target as never, rosterDocs as never)[0] ?? '' : ''
   const storedLineManagerLabel = useMemo(() => {
     if (!target || !selectedLineManagerId) return ''
@@ -714,10 +716,15 @@ export function EditUserProfile({
       })
   )
   const taxSubjectId = target?.id
-  useEffect(() => {
+  // Another person or a change in the viewer's access clears the tax IDs at once (during render); the effect reloads.
+  const [taxIdsFor, setTaxIdsFor] = useState({ taxSubjectId, canViewTaxIds })
+  if (taxIdsFor.taxSubjectId !== taxSubjectId || taxIdsFor.canViewTaxIds !== canViewTaxIds) {
+    setTaxIdsFor({ taxSubjectId, canViewTaxIds })
     setTaxIds(null)
     setTaxDraft({ utrNumber: null, vatNumber: null })
     setShowTaxIds(false)
+  }
+  useEffect(() => {
     if (!taxSubjectId || !canViewTaxIds) return
     let cancelled = false
     const legacy = target ? { utrNumber: target.utrNumber, vatNumber: target.vatNumber } : null
@@ -762,8 +769,14 @@ export function EditUserProfile({
   // only on an operative's invitation they sent that is not accepted yet (adding is Add User). Otherwise locked.
   const [sentInvitation, setSentInvitation] = useState<SentInvitation | null>(null)
   const invitationLookupEmail = target && !target.passwordSet && !canAdminTools ? target.email : ''
-  useEffect(() => {
+  // A new lookup clears the last answer at once (during render); the effect below runs the new lookup.
+  const invitationLookup = [invitationLookupEmail, organization?.id, currentUser?.id, currentUser?.email].join('\n')
+  const [invitationLookupShown, setInvitationLookupShown] = useState(invitationLookup)
+  if (invitationLookupShown !== invitationLookup) {
+    setInvitationLookupShown(invitationLookup)
     setSentInvitation(null)
+  }
+  useEffect(() => {
     if (!invitationLookupEmail || !organization?.id || !currentUser?.id) return
     let cancelled = false
     loadSentInvitation({

@@ -80,20 +80,28 @@ export function DeveloperStatusScreen() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
+  const applyStatus = useCallback(
+    (request: Promise<StatusResponse>) =>
+      request
+        .then((next) => {
+          setData(next)
+          setError('')
+        })
+        .catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Could not load the status.')
+        })
+        .finally(() => {
+          setLoading(false)
+        }),
+    []
+  )
   const load = useCallback(async () => {
     setLoading(true)
-    try {
-      setData(await ownerGet<StatusResponse>('/api/owner/status'))
-      setError('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load the status.')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+    await applyStatus(ownerGet<StatusResponse>('/api/owner/status'))
+  }, [applyStatus])
   useEffect(() => {
-    void load()
-  }, [load])
+    void applyStatus(ownerGet<StatusResponse>('/api/owner/status'))
+  }, [applyStatus])
 
   if (loading && !data && !error) return <LoadingSpinner label="Checking status…" />
 

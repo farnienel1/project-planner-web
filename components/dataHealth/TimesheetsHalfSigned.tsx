@@ -37,6 +37,13 @@ export function TimesheetsHalfSigned({ organizationId }: { organizationId: strin
   const { users, loadUsers } = useOrgUserStore()
   const [sheets, setSheets] = useState<SheetDoc[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A new organisation starts from "loading" again.
+  const [loadedForOrgId, setLoadedForOrgId] = useState(organizationId)
+  if (loadedForOrgId !== organizationId) {
+    setLoadedForOrgId(organizationId)
+    setSheets(null)
+    setError(null)
+  }
 
   useEffect(() => {
     void loadUsers(organizationId)
@@ -44,8 +51,6 @@ export function TimesheetsHalfSigned({ organizationId }: { organizationId: strin
 
   useEffect(() => {
     let cancelled = false
-    setSheets(null)
-    setError(null)
     const db = getFirebaseDb()
     const settings = collection(db, 'organizations', organizationId, 'settings')
     void (async () => {

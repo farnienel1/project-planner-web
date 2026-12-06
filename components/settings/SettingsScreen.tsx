@@ -132,12 +132,17 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
   const snapshot = JSON.stringify({ firstName, surname, mobile, vatNumber, utrNumber })
   const dirty = settingsDraftIsDirty(baseline, snapshot)
   const userId = user?.id || ''
+  // A new signed-in person starts a new tax-ID read (the effect below), so it shows "loading" from that render on.
+  const [taxIdsUserId, setTaxIdsUserId] = useState(userId)
+  if (taxIdsUserId !== userId) {
+    setTaxIdsUserId(userId)
+    if (userId) setTaxIdsState('loading')
+  }
 
   // Billing details live in users/{uid}/private/taxIds (canonical sensitiveProfile), same as iOS.
   useEffect(() => {
     if (!userId) return
     let cancelled = false
-    setTaxIdsState('loading')
     const legacy = useAuthStore.getState().user
     loadTaxIds(userId, legacy ? { utrNumber: legacy.utrNumber, vatNumber: legacy.vatNumber } : null)
       .then((ids) => {
@@ -521,15 +526,16 @@ export default function SettingsScreen({ initialPanel = 'main' }: { initialPanel
   const { data: settingsOrgDocument, loaded: settingsOrgLoaded } = useOrganizationDocument()
   const paydayBanner = isAdmin ? payePaydayBanner({ organization: settingsOrgDocument, loaded: settingsOrgLoaded, viewerIsAdmin: true }) : null
 
-  useEffect(() => {
+  // A new address (or access change) opens its panel; done during render, not in an effect.
+  const [shownInitialPanel, setShownInitialPanel] = useState(safeInitialPanel)
+  if (shownInitialPanel !== safeInitialPanel) {
+    setShownInitialPanel(safeInitialPanel)
     setPanel(safeInitialPanel)
-  }, [safeInitialPanel])
+  }
 
-  useEffect(() => {
-    if (!canAccessOrgHub && isOrganisationHubPanel(panel)) {
-      setPanel('main')
-    }
-  }, [canAccessOrgHub, panel])
+  if (!canAccessOrgHub && isOrganisationHubPanel(panel)) {
+    setPanel('main')
+  }
 
   const blockedOrgPanel = Boolean(user) && !canAccessOrgHub && isOrganisationHubPanel(requestedPanel)
 

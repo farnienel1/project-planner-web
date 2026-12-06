@@ -250,10 +250,13 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     return () => window.clearTimeout(timer)
   }, [organization?.id, users.length, rosterLoadedOrgId, rosterError, rosterAttempt, loadUsers])
 
-  useEffect(() => {
+  // A new tab starts on Active with an empty search (during render, not in an effect).
+  const [segmentTab, setSegmentTab] = useState(tab)
+  if (segmentTab !== tab) {
+    setSegmentTab(tab)
     setSegment('active')
     setSearch('')
-  }, [tab])
+  }
 
   const effectiveTab: ManageUsersTab = showRoleTabs ? tab : managersScope ? 'managers' : 'operatives'
   const section = ROLE_TABS.find((item) => item.tab === effectiveTab)?.section ?? 'Users'
@@ -323,16 +326,17 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     liveOrganization.loaded && liveOrganization.data && typeof liveOrganization.data.members === 'object'
       ? (liveOrganization.data.members as Record<string, unknown>)
       : null
+  const syncOrganizationId = organization?.id
   const typeOutOfSync = useMemo(
     () =>
-      isAdminViewer && liveMembers && organization?.id
+      isAdminViewer && liveMembers && syncOrganizationId
         ? users.filter(
             (user) =>
               matchesRosterSegment(user, 'active') &&
-              !accountTypeSyncState({ person: accountTypeSubject(user), organizationId: organization.id, members: liveMembers }).inSync
+              !accountTypeSyncState({ person: accountTypeSubject(user), organizationId: syncOrganizationId, members: liveMembers }).inSync
           )
         : [],
-    [isAdminViewer, liveMembers, organization?.id, users]
+    [isAdminViewer, liveMembers, syncOrganizationId, users]
   )
   const missingLineManager = useMemo(
     () =>

@@ -119,7 +119,12 @@ export function DeveloperUsersScreen() {
       )
   }
 
-  useEffect(() => setQuery(jumpQuery), [jumpQuery])
+  // A new "jump to" search from the console replaces the search box (during render, not in an effect).
+  const [jumpQueryShown, setJumpQueryShown] = useState(jumpQuery)
+  if (jumpQueryShown !== jumpQuery) {
+    setJumpQueryShown(jumpQuery)
+    setQuery(jumpQuery)
+  }
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query.trim()), 300)
     return () => window.clearTimeout(timer)
@@ -130,9 +135,15 @@ export function DeveloperUsersScreen() {
     [debounced, filter, sort, includeTestData, seen, joined, org]
   )
 
+  // New search settings or a refresh start a new load (the effect below), so "loading" is set from that render on.
+  const [loadingFor, setLoadingFor] = useState({ params, tick })
+  if (loadingFor.params !== params || loadingFor.tick !== tick) {
+    setLoadingFor({ params, tick })
+    setLoading(true)
+  }
+
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
     ownerGet<PeopleResponse>('/api/owner/directory/people', { ...params, refresh: tick > 0 }, controller.signal)
       .then((value) => {
         setPage(value)

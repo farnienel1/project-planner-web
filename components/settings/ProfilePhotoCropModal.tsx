@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 
 const OUTPUT = 512
+const noSubscribe = () => () => {}
 
 type Crop = { x: number; y: number; size: number }
 
@@ -16,7 +17,8 @@ export function ProfilePhotoCropModal({
   onCancel: () => void
   onConfirm: (croppedFile: File) => void
 }) {
-  const [mounted, setMounted] = useState(false)
+  // The portal needs `document`: false in the server render, true on the client.
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false)
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [natural, setNatural] = useState({ w: 0, h: 0 })
@@ -25,8 +27,8 @@ export function ProfilePhotoCropModal({
   const [drag, setDrag] = useState<{ startX: number; startY: number; start: Crop } | null>(null)
 
   useEffect(() => {
-    setMounted(true)
     const url = URL.createObjectURL(file)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the object URL is an outside resource made and revoked with the file; making it during render would leak or revoke it under Strict Mode
     setSrc(url)
     return () => URL.revokeObjectURL(url)
   }, [file])

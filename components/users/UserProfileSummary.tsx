@@ -100,11 +100,11 @@ export function UserProfileSummary({
       ),
     [currentUser, target, users]
   )
+  // No pay profile is read (or kept) while the gate is shut; cleared during render, not in an effect.
+  const payProfileGateShut = !organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id)
+  if (payProfileGateShut && payProfile !== null) setPayProfile(null)
   useEffect(() => {
-    if (!organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id)) {
-      setPayProfile(null)
-      return
-    }
+    if (!organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id)) return
     let cancelled = false
     void loadPayProfile(organization.id, target.id).then((profile) => {
       if (!cancelled) setPayProfile(profile)

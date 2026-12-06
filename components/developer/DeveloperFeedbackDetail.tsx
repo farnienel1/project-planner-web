@@ -49,18 +49,25 @@ export function DeveloperFeedbackDetailScreen({ ideaId }: { ideaId: string }) {
   }, [ideaId, loadBoard, loadSuggestionExtras, load, range.start])
 
   const suggestion = suggestions.find((row) => row.id === ideaId)
-  useEffect(() => {
+  // The form refills whenever the request or the notes change in the store (as the old effect did), during render.
+  const [syncedSuggestion, setSyncedSuggestion] = useState<typeof suggestion | null>(null)
+  const [syncedNotes, setSyncedNotes] = useState<typeof internalNotes | null>(null)
+  if (syncedSuggestion !== suggestion || syncedNotes !== internalNotes) {
+    setSyncedSuggestion(suggestion)
+    setSyncedNotes(internalNotes)
     if (suggestion) {
       setResponse(suggestion.officialResponse || '')
       setNotes(internalNotes[suggestion.id]?.notes || '')
     }
-  }, [suggestion, internalNotes])
+  }
+  // "Votes in the last 14 days" counts back from when the screen opened (no clock read during render).
+  const [openedAt] = useState(() => Date.now())
 
   if (loading && !suggestion) return <LoadingSpinner />
   if (!suggestion) return <EmptyState title="Request not found" description="It may have been deleted." />
 
   const recentVotes = votes.filter(
-    (vote) => vote.suggestionId === suggestion.id && Date.now() - vote.createdAt.getTime() <= 14 * 86_400_000
+    (vote) => vote.suggestionId === suggestion.id && openedAt - vote.createdAt.getTime() <= 14 * 86_400_000
   ).length
   const usage = relatedFeatureUsage(events, suggestion.relatedFeature, range)
   const voters = votes.filter((vote) => vote.suggestionId === suggestion.id)
