@@ -104,8 +104,6 @@ function DocumentKindBlock({
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // The day the expiry badges are measured from: when this block opened.
-  const [nowMs] = useState(() => Date.now())
   const label = SUBCONTRACTOR_DOCUMENT_LABELS[kind]
   const inputId = `sub-doc-expiry-${kind}`
   // Owner report 25 Nov: an upload kept running after the person left the firm, and its result then showed on another
@@ -240,7 +238,8 @@ function DocumentKindBlock({
       ) : (
         <div className="rows">
           {entries.map((entry) => {
-            const state = subcontractorDocumentExpiryState(entry.expiresOn, nowMs, timeZone)
+            // eslint-disable-next-line react-hooks/purity -- the badge follows the clock on every render, as before (an expired certificate must not keep saying "expires today" overnight)
+            const state = subcontractorDocumentExpiryState(entry.expiresOn, Date.now(), timeZone)
             const uploaded = dateText(entry.uploadedAtMs, timeZone)
             return (
               <div key={entry.id} className="ritem" style={{ boxShadow: 'none', background: 'var(--soft)', cursor: 'default' }}>

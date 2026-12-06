@@ -446,12 +446,11 @@ function ProjectListView({
 
   // Rulebook 1.21.0 (`worksInTab`): the shared tabs on the organisation's day; inactive jobs are under Completed.
   const timeZone = useOrganizationTimeZone()
-  // The day the tabs are cut on: when this list opened.
-  const [nowMs] = useState(() => Date.now())
   const filtered = useMemo(() => {
     const tab = filter === 'All' ? 'all' : filter === 'Active' ? 'active' : filter === 'Upcoming' ? 'upcoming' : 'completed'
-    return worksInTab(projects, tab, nowMs, timeZone)
-  }, [projects, filter, nowMs, timeZone])
+    // `undefined` = the rulebook reads the clock now (`now ?? Date.now()`), each time the list recomputes, as before.
+    return worksInTab(projects, tab, undefined, timeZone)
+  }, [projects, filter, timeZone])
 
   const auditCountForProject = (id: string) => audits.filter((a) => a.projectId === id).length
 
