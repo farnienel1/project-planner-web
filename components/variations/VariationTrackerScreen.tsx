@@ -101,7 +101,7 @@ export function VariationTrackerScreen({
   const [dragId, setDragId] = useState<string | null>(null)
   const [filter, setFilter] = useState<VariationListFilter>('all')
   const [heading, setHeading] = useState('')
-  const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean; reopen?: Variation } | null>(null)
+  const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean; reopenId?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const baseRows = useRef<Variation[] | null>(null)
   const dragging = useRef<string | null>(null)
@@ -162,10 +162,18 @@ export function VariationTrackerScreen({
 
   // Owner 23 Nov: trying to move a Submitted or Closed variation says why it cannot move, and how to reopen it
   // (rulebook 1.105.0 wording, as iOS). Everyone on the tracker has the status buttons, so Reopen is offered.
-  const showLocked = (row: Variation) => setMessage({ text: variationPinnedMoveText(row, { mayReopen: true }), tone: 'locked', reopen: row })
+  // Reopen is offered only while rows can be dragged, so "Drag it to its new place" is true afterwards (review of #498).
+  const showLocked = (row: Variation) =>
+    setMessage({ text: variationPinnedMoveText(row, { mayReopen: true }), tone: 'locked', reopenId: canDrag ? row.id : undefined })
 
   // Reopen writes exactly what the status buttons write (`variationStatusWriteFields('open')`); the number is kept.
-  const reopen = async (row: Variation) => {
+  // It reads the row as it is now (review of #498): a row removed or already open meanwhile is not written.
+  const reopen = async (id: string) => {
+    const row = byId.get(id)
+    if (!row || !variationIsPinned(row)) {
+      setMessage(null)
+      return
+    }
     if (!organization?.id || !actor) return
     setBusy(true)
     try {
@@ -202,7 +210,7 @@ export function VariationTrackerScreen({
       })
       setMessage({
         text: variationRenumberSavedMessage(result.changed, result.copiesFailed.length > 0),
-        tone: result.changed.length > 0 && result.copiesFailed.length ? 'warn' : 'ok',
+        tone: result.copiesFailed.length ? 'warn' : 'ok',
       })
     } catch (error) {
       console.error('[variations] tracker save failed', error)
@@ -444,8 +452,8 @@ export function VariationTrackerScreen({
             {message.reload ? (
               <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
             ) : null}
-            {message.reopen ? (
-              <button type="button" className="btn sm" disabled={busy} onClick={() => void reopen(message.reopen as Variation)}>
+            {message.reopenId ? (
+              <button type="button" className="btn sm" disabled={busy || !canDrag} onClick={() => void reopen(message.reopenId as string)}>
                 {VARIATION_REOPEN_BUTTON_LABEL}
               </button>
             ) : null}

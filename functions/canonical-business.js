@@ -18543,7 +18543,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.105.0" : "",
-      sha256: true ? "ed92b470b12dd4352cfb11f07c3af00f98c9a5a0aeac156ef403533d023a3dc1" : ""
+      sha256: true ? "cb94772328153229e599bee41da95a9433c5be4f6cf320a9e096a19911e5a8e6" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -20711,7 +20711,7 @@ var ProjectPlannerCanonical = (() => {
   var VARIATION_RENUMBER_STALE_MESSAGE = "Someone else changed the variations \u2014 reload";
   var VARIATION_PINNED_MESSAGE = "Submitted and closed variations keep their numbers. They cannot be moved.";
   var VARIATION_REOPEN_TO_MOVE_TEXT = "To move it, reopen it: change its status back to Open.";
-  var VARIATION_REOPEN_ASK_TEXT = "An admin or a manager assigned to this job can reopen it.";
+  var VARIATION_REOPEN_ASK_TEXT = "An admin or a manager can reopen it.";
   var VARIATION_REOPEN_BUTTON_LABEL = "Reopen";
   var VARIATION_UNLOCK_ORDER_BUTTON_LABEL = "Unlock order";
   var VARIATION_ORDER_UNLOCKED_MESSAGE = "Order unlocked. You can drag open variations again.";
@@ -20731,8 +20731,7 @@ var ProjectPlannerCanonical = (() => {
   }
   function variationRenumberSavedMessage(changed, copiesFailed) {
     const rows3 = (changed || []).filter((row3) => row3 && text30(row3.from) !== text30(row3.to));
-    if (rows3.length === 0) return VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE;
-    const saved = `Saved: ${rows3.map((row3) => `${text30(row3.from)} \u2192 ${text30(row3.to)}`).join(", ")}.`;
+    const saved = rows3.length === 0 ? VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE : `Saved: ${rows3.map((row3) => `${text30(row3.from)} \u2192 ${text30(row3.to)}`).join(", ")}.`;
     return copiesFailed ? `${saved} ${VARIATION_RENUMBER_COPIES_FAILED_TEXT}` : saved;
   }
   function variationRenumberFailedMessage(reason) {

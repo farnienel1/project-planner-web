@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.104.0 → 1.105.0
-Packed hash: 406f6b0182617996ffd2a70d23eb9cf6270132dc4e714bf9b31fbbe1c9620f85
-Rulebook sha256: ed92b470b12dd4352cfb11f07c3af00f98c9a5a0aeac156ef403533d023a3dc1
+Rulebook version: 1.105.0 → 1.105.0
+Packed hash: 033d1c15847a16f09929f2bb53d4ded983ad1f7c0d369ed223feceb09cacc93d
+Rulebook sha256: cb94772328153229e599bee41da95a9433c5be4f6cf320a9e096a19911e5a8e6
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE, VARIATION_ORDER_UNLOCKED_MESSAGE, VARIATION_RENUMBER_COPIES_FAILED_TEXT, VARIATION_REOPEN_ASK_TEXT, VARIATION_REOPEN_BUTTON_LABEL, VARIATION_REOPEN_TO_MOVE_TEXT, VARIATION_UNLOCK_ORDER_BUTTON_LABEL, variationPinnedMoveText, variationRenumberFailedMessage, variationRenumberSavedMessage, variationReopenedMessage
+Exports added: none
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/variations.ts
 Done when:
-- [ ] Packed hash in iOS equals 406f6b0182617996ffd2a70d23eb9cf6270132dc4e714bf9b31fbbe1c9620f85
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 ed92b470b12dd4352cfb11f07c3af00f98c9a5a0aeac156ef403533d023a3dc1)
+- [ ] Packed hash in iOS equals 033d1c15847a16f09929f2bb53d4ded983ad1f7c0d369ed223feceb09cacc93d
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 cb94772328153229e599bee41da95a9433c5be4f6cf320a9e096a19911e5a8e6)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.105.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -44,14 +44,13 @@ Mirror sync, then swap the VO tracker's own strings for the rulebook's (words on
 
 - `Core/Rulebook+Variations.swift` `variationPinnedMoveText(voNumber:status:)`: call the packed `variationPinnedMoveText(row, { mayReopen })` through `CanonicalBusinessEngine` and delete the Swift-built string.
 - `Views/Variations/VariationTrackerView.swift`: the two reopen help lines (`VARIATION_REOPEN_TO_MOVE_TEXT` / `VARIATION_REOPEN_ASK_TEXT`, via `mayReopen` = the status control's rule), `Reopen` (`VARIATION_REOPEN_BUTTON_LABEL`), `{VO} is open again…` (`variationReopenedMessage`), `Unlock order` (`VARIATION_UNLOCK_ORDER_BUTTON_LABEL`), `Order unlocked…` (`VARIATION_ORDER_UNLOCKED_MESSAGE`), `Order saved. No numbers changed.` / `Saved: …` / the older-iPhone copy line (`variationRenumberSavedMessage(changed, copiesFailed)`), `Nothing was renumbered: …` (`variationRenumberFailedMessage`).
+- Two wording changes iOS picks up by calling the rulebook: the reopen help for people who may not change the status now reads "An admin or a manager can reopen it." (who may change a status, not only the job's managers), and the older-iPhone copy line also follows "Order saved. No numbers changed." when a save of positions only had a copy fail.
+- Reopen: offer it only while the tracker can be dragged, and read the variation by id when it is pressed (as `reopen(_:)` already does).
 - iOS-only lines with no web counterpart stay in Swift (`Drag an open variation…`, `Admins and this job's managers…`, `This order is not saved yet.`, `Save order` / `Undo`).
 - Add a test that the tracker's pinned text, reopen and save messages equal the packed function results.
 
 No Firebase field changes; `minimumIosBuild` unchanged.
 
-## New rulebook sections
-
-- 1.105.0 — 2026-12-06
 
 ## Workflow for the iOS agent
 

@@ -932,7 +932,7 @@ export const VARIATION_PINNED_MESSAGE = 'Submitted and closed variations keep th
  * `variationStatusWriteFields('open')` / `variationTrackerWriteFields(stored, { kind: 'unlockOrder' })`.
  */
 export const VARIATION_REOPEN_TO_MOVE_TEXT = 'To move it, reopen it: change its status back to Open.'
-export const VARIATION_REOPEN_ASK_TEXT = 'An admin or a manager assigned to this job can reopen it.'
+export const VARIATION_REOPEN_ASK_TEXT = 'An admin or a manager can reopen it.'
 export const VARIATION_REOPEN_BUTTON_LABEL = 'Reopen'
 export const VARIATION_UNLOCK_ORDER_BUTTON_LABEL = 'Unlock order'
 export const VARIATION_ORDER_UNLOCKED_MESSAGE = 'Order unlocked. You can drag open variations again.'
@@ -965,15 +965,15 @@ export function variationReopenedMessage(voNumber: unknown): string {
 
 /**
  * After a tracker save: `VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE` when no number changed, else
- * "Saved: VO-004 → VO-003, VO-003 → VO-004." with `VARIATION_RENUMBER_COPIES_FAILED_TEXT` when a settings copy failed.
+ * "Saved: VO-004 → VO-003, VO-003 → VO-004."; either way followed by `VARIATION_RENUMBER_COPIES_FAILED_TEXT` when a
+ * settings copy failed (a save that only writes positions writes the copies too; review of #498).
  */
 export function variationRenumberSavedMessage(
   changed: ReadonlyArray<{ from?: unknown; to?: unknown }> | null | undefined,
   copiesFailed?: boolean | null
 ): string {
   const rows = (changed || []).filter((row) => row && text(row.from) !== text(row.to))
-  if (rows.length === 0) return VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE
-  const saved = `Saved: ${rows.map((row) => `${text(row.from)} → ${text(row.to)}`).join(', ')}.`
+  const saved = rows.length === 0 ? VARIATION_ORDER_SAVED_NO_CHANGE_MESSAGE : `Saved: ${rows.map((row) => `${text(row.from)} → ${text(row.to)}`).join(', ')}.`
   return copiesFailed ? `${saved} ${VARIATION_RENUMBER_COPIES_FAILED_TEXT}` : saved
 }
 

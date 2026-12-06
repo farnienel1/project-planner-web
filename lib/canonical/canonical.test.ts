@@ -21885,7 +21885,7 @@ test('1.105.0: VO tracker wording (pinned move text with reopen help, reopen, un
   )
   assert.equal(
     R.variationPinnedMoveText({ voNumber: 'VO-003', status: 'submitted' }, { mayReopen: false }),
-    `VO-003 is submitted and locked. ${R.VARIATION_PINNED_MESSAGE} An admin or a manager assigned to this job can reopen it.`
+    `VO-003 is submitted and locked. ${R.VARIATION_PINNED_MESSAGE} An admin or a manager can reopen it.`
   )
   assert.equal(R.variationPinnedMoveText(null), R.VARIATION_PINNED_MESSAGE)
   assert.equal(R.variationReopenedMessage('VO-003'), 'VO-003 is open again. Drag it to its new place.')
@@ -21902,6 +21902,10 @@ test('1.105.0: VO tracker wording (pinned move text with reopen help, reopen, un
   assert.equal(
     R.variationRenumberSavedMessage([{ from: 'VO-004', to: 'VO-003' }], true),
     'Saved: VO-004 → VO-003. The copy older iPhone builds read did not all update — save again.'
+  )
+  assert.equal(
+    R.variationRenumberSavedMessage([], true),
+    'Order saved. No numbers changed. The copy older iPhone builds read did not all update — save again.'
   )
   assert.equal(R.variationRenumberFailedMessage('offline'), 'Nothing was renumbered: offline')
   assert.equal(R.variationRenumberFailedMessage(''), 'Nothing was renumbered.')
