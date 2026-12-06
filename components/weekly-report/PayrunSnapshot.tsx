@@ -101,10 +101,16 @@ export function PayrunSnapshot({
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadPayrunSnapshotInputs>> | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
+  // New inputs clear the previous snapshot and error (render-time reset, not an effect).
+  const [prevLoadInputs, setPrevLoadInputs] = useState({ organizationId, users, timeZone })
+  if (prevLoadInputs.organizationId !== organizationId || prevLoadInputs.users !== users || prevLoadInputs.timeZone !== timeZone) {
+    setPrevLoadInputs({ organizationId, users, timeZone })
     setLoaded(null)
     setError(null)
+  }
+
+  useEffect(() => {
+    let cancelled = false
     loadPayrunSnapshotInputs({ organizationId, users, timeZone })
       .then((result) => {
         if (!cancelled) setLoaded(result)

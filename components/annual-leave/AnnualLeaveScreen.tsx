@@ -51,9 +51,12 @@ export function AnnualLeaveScreen() {
   const [orgLeaveDefaults, setOrgLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
   const [leaveDefaultsOrgId, setLeaveDefaultsOrgId] = useState<string | null>(null)
 
-  useEffect(() => {
+  // A new `?tab=` switches the tab (render-time reset, not an effect).
+  const [prevRequestedTab, setPrevRequestedTab] = useState(requestedTab)
+  if (prevRequestedTab !== requestedTab) {
+    setPrevRequestedTab(requestedTab)
     setTab(requestedTab)
-  }, [requestedTab])
+  }
 
   useEffect(() => {
     if (!organization?.id) return

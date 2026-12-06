@@ -109,16 +109,20 @@ export function OperativeAnnualLeaveManagement({
   // A notification (`annual_leave_adjusted` → `annualLeavePerson`) opens one person: `?person=<users id>`.
   const searchParams = useSearchParams()
   const requestedPersonId = searchParams?.get('person') ?? ''
-  useEffect(() => {
-    if (!requestedPersonId) return
-    // Every id the person goes by (`leaveIds`, from `leaveRecordsForAccount`), without case.
-    const wanted = normalizeDocumentId(requestedPersonId)
-    const match = people.find((p) => (p.leaveIds ?? []).includes(wanted))
-    if (match) {
-      setActiveTab('manage')
-      setSelectedPerson(match)
+  // Re-checked whenever the requested id or the people list changes (render-time, not an effect).
+  const [prevPersonRequest, setPrevPersonRequest] = useState<{ id: string; people: typeof people } | null>(null)
+  if (!prevPersonRequest || prevPersonRequest.id !== requestedPersonId || prevPersonRequest.people !== people) {
+    setPrevPersonRequest({ id: requestedPersonId, people })
+    if (requestedPersonId) {
+      // Every id the person goes by (`leaveIds`, from `leaveRecordsForAccount`), without case.
+      const wanted = normalizeDocumentId(requestedPersonId)
+      const match = people.find((p) => (p.leaveIds ?? []).includes(wanted))
+      if (match) {
+        setActiveTab('manage')
+        setSelectedPerson(match)
+      }
     }
-  }, [requestedPersonId, people])
+  }
 
   const tradeChoices = useMemo(
     () => Array.from(new Set(people.map((p) => p.tradeLabel).filter(Boolean))).sort(),

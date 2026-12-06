@@ -26,6 +26,7 @@ export function useWarningsSortDirection(userId: string): {
 
   useLayoutEffect(() => {
     if (!id) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- re-reads this device's stored sort (browser storage) after hydration, before paint
     setSortDirectionState(readWarningsSortDirection(id))
   }, [id])
 

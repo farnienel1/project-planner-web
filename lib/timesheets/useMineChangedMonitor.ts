@@ -106,10 +106,16 @@ export function useMineChangedMonitor(): void {
 
   // 1. The person's own timesheets.
   const [sheets, setSheets] = useState<{ key: string; rows: TimesheetStateRow[]; loaded: boolean }>({ key: '', rows: [], loaded: false })
+  // A new listener starts empty and unanswered (render-time reset, not an effect).
+  const sheetsListenKey = `${enabled}|${organizationId}|${userId}`
+  const [prevSheetsListenKey, setPrevSheetsListenKey] = useState<string | null>(null)
+  if (prevSheetsListenKey !== sheetsListenKey) {
+    setPrevSheetsListenKey(sheetsListenKey)
+    if (enabled && organizationId && userId) setSheets({ key: `${organizationId}|${userId}`, rows: [], loaded: false })
+  }
   useEffect(() => {
     if (!enabled || !organizationId || !userId) return
     const key = `${organizationId}|${userId}`
-    setSheets({ key, rows: [], loaded: false })
     return onSnapshot(
       query(collection(db, 'organizations', organizationId, 'settings'), where('userId', '==', userId)),
       { includeMetadataChanges: true },
@@ -127,14 +133,16 @@ export function useMineChangedMonitor(): void {
   // 2. Their `operatives` rows on their email.
   const email = (subject?.email ?? '').trim()
   const [ownOperatives, setOwnOperatives] = useState<{ key: string; rows: Operative[]; loaded: boolean }>({ key: '', rows: [], loaded: false })
+  // A new listener starts empty: unanswered, or answered at once when there is no email (render-time reset).
+  const operativesListenKey = `${enabled}|${organizationId}|${email}`
+  const [prevOperativesListenKey, setPrevOperativesListenKey] = useState<string | null>(null)
+  if (prevOperativesListenKey !== operativesListenKey) {
+    setPrevOperativesListenKey(operativesListenKey)
+    if (enabled && organizationId) setOwnOperatives({ key: `${organizationId}|${email}`, rows: [], loaded: !email })
+  }
   useEffect(() => {
-    if (!enabled || !organizationId) return
+    if (!enabled || !organizationId || !email) return
     const key = `${organizationId}|${email}`
-    if (!email) {
-      setOwnOperatives({ key, rows: [], loaded: true })
-      return
-    }
-    setOwnOperatives({ key, rows: [], loaded: false })
     const values = [...new Set([email, email.toLowerCase()])]
     return onSnapshot(
       query(collection(db, 'organizations', organizationId, 'operatives'), where('email', 'in', values)),
@@ -163,6 +171,16 @@ export function useMineChangedMonitor(): void {
   // 3. Their labour and manager site bookings in the window.
   const [labour, setLabour] = useState<Parts<Booking>>(() => emptyParts([]))
   const [site, setSite] = useState<Parts<ManagerSiteBooking>>(() => emptyParts([]))
+  // New listeners start with every part unanswered (render-time reset, not an effect).
+  const bookingsListenKey = `${enabled}|${organizationId}|${scanFromDayKey}|${idsKey}`
+  const [prevBookingsListenKey, setPrevBookingsListenKey] = useState<string | null>(null)
+  if (prevBookingsListenKey !== bookingsListenKey) {
+    setPrevBookingsListenKey(bookingsListenKey)
+    if (enabled && organizationId && scanFromDayKey && personIds.length > 0) {
+      setLabour(emptyParts(chunks(personIds, 1).map((ids) => ids.join(','))))
+      setSite(emptyParts(chunks(personIds, 1).map((ids) => ids.join(','))))
+    }
+  }
   useEffect(() => {
     if (!enabled || !organizationId || !scanFromDayKey || personIds.length === 0) return
     const bound = bookingDownloadConstraints({ loadedFromDayKey: scanFromDayKey, fullHistory: false })
@@ -170,8 +188,6 @@ export function useMineChangedMonitor(): void {
     // gone) is dropped on its own — that part is loaded and empty — and never blocks the others.
     const labourParts = chunks(personIds, 1).map((ids) => ids.join(','))
     const siteParts = chunks(personIds, 1).map((ids) => ids.join(','))
-    setLabour(emptyParts(labourParts))
-    setSite(emptyParts(siteParts))
     const stops: Unsubscribe[] = []
     for (const part of labourParts) {
       stops.push(

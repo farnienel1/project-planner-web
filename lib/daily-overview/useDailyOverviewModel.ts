@@ -6,7 +6,7 @@
  * Loading stays with each screen: this hook reads stores and the live organisation document only, never Firestore.
  */
 
-import { useMemo, useRef } from 'react'
+import { useMemo, useState } from 'react'
 import { webJobAccessViewer } from '@/lib/access/readPlan'
 import { enforcedReadsFor } from '@/lib/access/securitySwitches'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
@@ -64,18 +64,21 @@ export function useDailyOverviewModel(input: {
   // Rulebook 1.10.0: settings come from the one live organisations/{orgId} listener, so a working-hours or
   // warning-settings save on another device re-draws the day without a reload. Until this organisation's document
   // arrives the last settings stay (the defaults on first paint), as Daily Overview always did.
-  const lastSettings = useRef<DailyOverviewSettings>(DEFAULT_DAILY_OVERVIEW_SETTINGS)
-  const settings = useMemo(() => {
-    const next = dailyOverviewSettings({
-      organizationId,
-      liveOrganizationId: liveOrganization.organizationId,
-      data: liveOrganization.data,
-      day,
-      timeZone,
-    })
-    if (next) lastSettings.current = next
-    return lastSettings.current
-  }, [organizationId, liveOrganization.organizationId, liveOrganization.data, day, timeZone])
+  const nextSettings = useMemo(
+    () =>
+      dailyOverviewSettings({
+        organizationId,
+        liveOrganizationId: liveOrganization.organizationId,
+        data: liveOrganization.data,
+        day,
+        timeZone,
+      }),
+    [organizationId, liveOrganization.organizationId, liveOrganization.data, day, timeZone]
+  )
+  // The last settings this hook had, kept in state (render-time update, not a ref written during render).
+  const [lastSettings, setLastSettings] = useState<DailyOverviewSettings>(DEFAULT_DAILY_OVERVIEW_SETTINGS)
+  if (nextSettings && nextSettings !== lastSettings) setLastSettings(nextSettings)
+  const settings = nextSettings ?? lastSettings
   const settingsLoaded = Boolean(organizationId) && liveOrganization.organizationId === organizationId && liveOrganization.loaded
 
   const model = useMemo(

@@ -225,11 +225,15 @@ export function BookLabourFlowScreen({
     setCustomEnd(hours.end)
   })
 
-  useEffect(() => {
-    if (!liveDetails) return
-    setPayroll(liveDetails.payrollTimePolicy)
-    setPayrollState(liveDetails.payrollTimePolicyState)
-  }, [liveDetails])
+  // Taken from the live organisation document whenever it changes (render-time, not an effect); kept when it goes away.
+  const [prevLiveDetails, setPrevLiveDetails] = useState<typeof liveDetails>(null)
+  if (prevLiveDetails !== liveDetails) {
+    setPrevLiveDetails(liveDetails)
+    if (liveDetails) {
+      setPayroll(liveDetails.payrollTimePolicy)
+      setPayrollState(liveDetails.payrollTimePolicyState)
+    }
+  }
 
   // Like the Warnings scan (`warningScanLanes`): each source counts as loaded only once its load for this
   // organisation has finished, so the list never shows "Everyone is booked" from half-loaded data.
@@ -239,19 +243,26 @@ export function BookLabourFlowScreen({
     manager: boolean
     operatives: boolean
     projects: boolean
-  }>({
-    orgId: '',
+  }>(() => ({
+    orgId: organization?.id ?? '',
     bookings: false,
     manager: false,
     operatives: false,
     projects: false,
-  })
+  }))
+  // A new organisation starts with nothing settled (render-time reset, not an effect).
+  const [prevSettleOrgId, setPrevSettleOrgId] = useState(organization?.id)
+  if (prevSettleOrgId !== organization?.id) {
+    setPrevSettleOrgId(organization?.id)
+    if (organization?.id) {
+      setLoadsSettled({ orgId: organization.id, bookings: false, manager: false, operatives: false, projects: false })
+    }
+  }
 
   useEffect(() => {
     if (!organization?.id) return
     const orgId = organization.id
     let cancelled = false
-    setLoadsSettled({ orgId, bookings: false, manager: false, operatives: false, projects: false })
     const settle = (key: 'bookings' | 'manager' | 'operatives' | 'projects') => () => {
       if (!cancelled) setLoadsSettled((current) => (current.orgId === orgId ? { ...current, [key]: true } : current))
     }

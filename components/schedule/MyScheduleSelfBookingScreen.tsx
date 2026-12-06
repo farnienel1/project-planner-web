@@ -651,8 +651,9 @@ export function MyScheduleSelfBookingScreen({
   }
   const bookableProjects = bookableWorks({ ...bookableAccess, projects, catalogue: 'projects' })
   const bookableSmallWorks = bookableWorks({ ...bookableAccess, projects: smallWorks, catalogue: 'smallWorks' })
-  const filteredProjects = searchWorks(worksInTab(bookableProjects, projectStatus, Date.now(), timeZone), projectQuery)
-  const filteredSmallWorks = searchWorks(worksInTab(bookableSmallWorks, smallStatus, Date.now(), timeZone), smallQuery)
+  // `now` left out (here and in the counts below): the rulebook reads the clock itself (`now ?? Date.now()`).
+  const filteredProjects = searchWorks(worksInTab(bookableProjects, projectStatus, undefined, timeZone), projectQuery)
+  const filteredSmallWorks = searchWorks(worksInTab(bookableSmallWorks, smallStatus, undefined, timeZone), smallQuery)
 
   function SlotPicker({
     locKey,
@@ -974,7 +975,7 @@ export function MyScheduleSelfBookingScreen({
         </BookColumn>
         <BookColumn title="Projects" hue="proj" count={filteredProjects.length}>
           <ColumnSearch value={projectQuery} onChange={setProjectQuery} placeholder="Search projects…" />
-          <StatusFilters value={projectStatus} counts={worksTabCounts(bookableProjects, Date.now(), timeZone)} onChange={setProjectStatus} />
+          <StatusFilters value={projectStatus} counts={worksTabCounts(bookableProjects, undefined, timeZone)} onChange={setProjectStatus} />
           {filteredProjects.length === 0 ? (
             <p className="muted small">No projects in this filter.</p>
           ) : (
@@ -991,7 +992,7 @@ export function MyScheduleSelfBookingScreen({
         </BookColumn>
         <BookColumn title="Small works" hue="sw" count={filteredSmallWorks.length}>
           <ColumnSearch value={smallQuery} onChange={setSmallQuery} placeholder="Search small works…" />
-          <StatusFilters value={smallStatus} counts={worksTabCounts(bookableSmallWorks, Date.now(), timeZone)} onChange={setSmallStatus} />
+          <StatusFilters value={smallStatus} counts={worksTabCounts(bookableSmallWorks, undefined, timeZone)} onChange={setSmallStatus} />
           {filteredSmallWorks.length === 0 ? (
             <p className="muted small">No small works in this filter.</p>
           ) : (

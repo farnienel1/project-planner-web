@@ -300,8 +300,9 @@ export function TimesheetsScreen({
     return lineManagerLabelResolver(lineManagerRosterRows(documents, users))
   }, [user, openOrganizationId, rosterDocuments, rosterDocumentsOrgId, users])
 
+  const reloadOrganizationId = organization?.id
   const reload = useCallback(async () => {
-    if (!organization?.id) return
+    if (!reloadOrganizationId) return
     const generation = ++reloadGeneration.current
     const stale = () => generation !== reloadGeneration.current
     const userIds = roster.map((row) => row.id)
@@ -320,7 +321,7 @@ export function TimesheetsScreen({
         // person is nobody in the organisation, as "Unknown person · …", never dropped.
         setExportedRows(
           await loadExportedTimesheetHistory({
-            organizationId: organization.id,
+            organizationId: reloadOrganizationId,
             users: roster,
             roster: users,
             includeUnresolved: hasAdminAccess(user),
@@ -339,7 +340,7 @@ export function TimesheetsScreen({
       return
     }
 
-    const listKey = `${organization.id}|${teamTab}`
+    const listKey = `${reloadOrganizationId}|${teamTab}`
     if (paintedListKey.current !== listKey) {
       paintedListKey.current = listKey
       setQueueSheets([])
@@ -352,7 +353,7 @@ export function TimesheetsScreen({
       const aliasIds = roster.flatMap((member) => timesheetMemberIds(member, users))
       // Rulebook 1.66.0 §8 (owner decision 17 Nov): every stored sheet, however old — never a window of recent runs.
       const loaded = await loadTimesheetQueueSheets({
-        organizationId: organization.id,
+        organizationId: reloadOrganizationId,
         userIds: aliasIds,
         timeZone,
         // Admins: the recent runs are also read by `weekStartKey`, so a sheet stored under another spelling of an id (or
@@ -368,19 +369,26 @@ export function TimesheetsScreen({
     } finally {
       if (!stale()) setRecordsLoading(false)
     }
-  }, [organization?.id, roster, user, users, timeZone, teamTab, invoicing, loading, rosterLoadedHere, formerPeopleReady])
+  }, [reloadOrganizationId, roster, user, users, timeZone, teamTab, invoicing, rosterLoadedHere, formerPeopleReady])
 
+  // Reloads when its inputs change and when the roster's `loading` flag flips (as before, when `loading` sat in the
+  // callback's list).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- `reload` is the shared list fetch (also Retry and auto-repair); it marks the list loading before its first await
     void reload()
-  }, [reload])
+  }, [reload, loading])
 
   // Rulebook 1.32.0 §8: the export never includes the exporter's own sheet; say so when theirs is signed and waiting.
   const [ownSheet, setOwnSheet] = useState<{ signed: boolean; exported: boolean; draft: TimesheetDraft } | null>(null)
+  // Leaving the Signed off tab (or losing the organisation or user) clears it (render-time reset, not an effect).
+  const ownSheetWanted = teamTab === 'signed' && Boolean(organization?.id) && Boolean(user?.id)
+  const [prevOwnSheetWanted, setPrevOwnSheetWanted] = useState(ownSheetWanted)
+  if (prevOwnSheetWanted !== ownSheetWanted) {
+    setPrevOwnSheetWanted(ownSheetWanted)
+    if (!ownSheetWanted) setOwnSheet(null)
+  }
   useEffect(() => {
-    if (teamTab !== 'signed' || !organization?.id || !user?.id) {
-      setOwnSheet(null)
-      return
-    }
+    if (teamTab !== 'signed' || !organization?.id || !user?.id) return
     let live = true
     loadTimesheetDraft(organization.id, user.id, periodStart, timeZone, periodEnd)
       .then((draft) => live && setOwnSheet({ signed: Boolean(draft.operativeSignedAt), exported: Boolean(draft.exportedAt), draft }))
@@ -415,7 +423,10 @@ export function TimesheetsScreen({
   const changeSkippedRef = useRef<Array<{ name: string; reason: ExportSkipReason }>>([])
   // Third review #325: the people Export left out because the bookings or pay inputs were still loading.
   const inputsSkippedRef = useRef<string[]>([])
-  changeCatalogueRef.current = changeCatalogue
+  // Kept current after each render for Export (refs are not written during render; render reads `changeCatalogue`).
+  useEffect(() => {
+    changeCatalogueRef.current = changeCatalogue
+  })
   // Rulebook 1.66.0 §8: the list checks booking changes over the same window as the hub tile (the last
   // RECENT_PAY_RUN_COUNT pay runs, `recentPayRuns`), so both count the same rows. Older runs read their bookings as not
   // changed (their waiting late extras still count). Export keeps its own full check before it stamps a sheet.
@@ -438,13 +449,13 @@ export function TimesheetsScreen({
             timeZone,
             bookingChange: (member, draft, run) =>
               periodBookingChanges(
-                { ...changeCatalogueRef.current, coversPeriod: (period) => periodStartKey(period.start, timeZone) >= queueChangeFromDayKey },
+                { ...changeCatalogue, coversPeriod: (period) => periodStartKey(period.start, timeZone) >= queueChangeFromDayKey },
                 member,
                 draft,
                 run
               ),
           }),
-    // The catalogue is read through a ref; re-run when the bookings or pay inputs change.
+    // The catalogue is read as it is when this runs; re-run when the bookings or pay inputs change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [queueSheets, teamTab, user, users, invoicing, timeZone, bookings, managerSiteBookings, bookingsReady, queueChangeFromDayKey]
   )
@@ -480,7 +491,7 @@ export function TimesheetsScreen({
   })
 
   // Review #325 nit: the viewer's own sheet is not "signed" while its bookings changed since they signed (1.47.0).
-  const ownSheetChange = ownSheet && user ? periodBookingChanges(changeCatalogueRef.current, user, ownSheet.draft, { start: periodStart, end: periodEnd }) : null
+  const ownSheetChange = ownSheet && user ? periodBookingChanges(changeCatalogue, user, ownSheet.draft, { start: periodStart, end: periodEnd }) : null
   const ownSheetNotice = ownSheet
     ? timesheetExportOwnSheetNotice({ ownSheetSigned: ownSheet.signed && ownSheetChange?.waitingFor !== 'person', ownSheetExported: ownSheet.exported })
     : null
@@ -519,7 +530,10 @@ export function TimesheetsScreen({
   // Rulebook 1.43.0 (review r318): the bookings gate as it is NOW (not as it was when Export was pressed), re-checked
   // before each person — `coverage` can drop mid-export (a re-plan, a network blip).
   const payInputsRef = useRef(payInputs)
-  payInputsRef.current = payInputs
+  // Kept current after each render (refs are not written during render); read mid-export.
+  useEffect(() => {
+    payInputsRef.current = payInputs
+  })
   const payUnknownFor = (member: User): boolean => payStatusFor(member) !== 'ready'
 
   /**

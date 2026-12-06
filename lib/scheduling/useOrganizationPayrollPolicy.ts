@@ -54,7 +54,10 @@ export function useCustomHoursPrefillOnKindChange(
 ): void {
   const applied = useRef<{ kind: string; policy: unknown } | null>(null)
   const applyRef = useRef(apply)
-  applyRef.current = apply
+  // Kept current after each render (refs are not written during render); runs before the effect below.
+  useEffect(() => {
+    applyRef.current = apply
+  })
   const datesKey = dates.map((date) => date.getTime()).join('|')
   useEffect(() => {
     const prefill = customHoursPrefillForDates(dates, policy)

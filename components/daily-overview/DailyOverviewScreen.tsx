@@ -84,12 +84,15 @@ export function DailyOverviewScreen() {
   const [bookLabourOpen, setBookLabourOpen] = useState(false)
   const [editingRow, setEditingRow] = useState<OverviewBookingTarget | null>(null)
 
-  useEffect(() => {
+  // A `?date=` in the address opens that day (render-time, whenever the search params change).
+  const [prevSearchParams, setPrevSearchParams] = useState<typeof searchParams | null>(null)
+  if (prevSearchParams !== searchParams) {
+    setPrevSearchParams(searchParams)
     const raw = searchParams.get('date')
     if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
       setDay(dateFromDayKey(raw))
     }
-  }, [searchParams])
+  }
 
   useEffect(() => {
     if (!organization?.id) return
@@ -115,9 +118,14 @@ export function DailyOverviewScreen() {
 
 
   // Rulebook 1.9.0 §1: subcontractor bookings are live while Daily Overview is open.
+  // A new organisation starts with no subcontractor bookings (render-time reset, not an effect).
+  const [prevSubcontractorOrgId, setPrevSubcontractorOrgId] = useState(organization?.id)
+  if (prevSubcontractorOrgId !== organization?.id) {
+    setPrevSubcontractorOrgId(organization?.id)
+    if (organization?.id) setSubcontractorBookings([])
+  }
   useEffect(() => {
     if (!organization?.id) return
-    setSubcontractorBookings([])
     return watchSubcontractorBookings(organization.id, setSubcontractorBookings, () => setSubcontractorBookings([]))
   }, [organization?.id])
 
