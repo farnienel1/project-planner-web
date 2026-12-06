@@ -89,9 +89,15 @@ export default function SiteMapPage() {
   ])
 
   // Rulebook 1.9.0 §1: subcontractor bookings are live while the screen showing them is open (Daily Overview's model).
+  // A different organisation (or the screen becoming allowed) starts from an empty list: reset during render.
+  const subcontractorWatchKey = organization?.id && allowed ? organization.id : null
+  const [prevSubcontractorWatchKey, setPrevSubcontractorWatchKey] = useState(subcontractorWatchKey)
+  if (prevSubcontractorWatchKey !== subcontractorWatchKey) {
+    setPrevSubcontractorWatchKey(subcontractorWatchKey)
+    if (subcontractorWatchKey) setSubcontractorBookings([])
+  }
   useEffect(() => {
     if (!organization?.id || !allowed) return
-    setSubcontractorBookings([])
     return watchSubcontractorBookings(organization.id, setSubcontractorBookings, () => setSubcontractorBookings([]))
   }, [organization?.id, allowed])
 

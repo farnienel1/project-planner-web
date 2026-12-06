@@ -6,7 +6,7 @@
 
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { collection, getDocs, limit, query } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -74,14 +74,16 @@ export default function DataHealthPage() {
   const { user, organization } = useAuthStore()
   const [rows, setRows] = useState<Row[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [running, setRunning] = useState(false)
+  // The sample last finished for this organisation and user; "running" is derived from it rather than set in the effect.
+  const [finishedFor, setFinishedFor] = useState<{ orgId: string; user: typeof user } | null>(null)
+  const running =
+    isDev && !!organization?.id && !!user && (finishedFor?.orgId !== organization.id || finishedFor.user !== user)
 
   useEffect(() => {
     if (!isDev) return
     const orgId = organization?.id
     if (!orgId || !user) return
     let cancelled = false
-    setRunning(true)
     ;(async () => {
       try {
         const db = getFirebaseDb()
@@ -114,7 +116,7 @@ export default function DataHealthPage() {
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Health check failed')
       } finally {
-        if (!cancelled) setRunning(false)
+        if (!cancelled) setFinishedFor({ orgId, user })
       }
     })()
     return () => {
@@ -123,11 +125,11 @@ export default function DataHealthPage() {
   }, [organization?.id, user])
 
   const isAdmin = hasAdminAccess(user)
-  const [dataCheckPanelOn, setDataCheckPanelOn] = useState(() => dataCheckPanelEnabledFor(organization?.id))
-  useEffect(() => {
-    setDataCheckPanelOn(dataCheckPanelEnabledFor(organization?.id))
-    return onPlatformConfigChange(() => setDataCheckPanelOn(dataCheckPanelEnabledFor(organization?.id)))
-  }, [organization?.id])
+  const dataCheckPanelOn = useSyncExternalStore(
+    onPlatformConfigChange,
+    () => dataCheckPanelEnabledFor(organization?.id),
+    () => false
+  )
   const scan =
     isAdmin && organization?.id ? (
       <div className="space-y-4">

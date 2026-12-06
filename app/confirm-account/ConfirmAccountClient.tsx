@@ -12,13 +12,14 @@ export default function ConfirmAccountClient() {
   const searchParams = useSearchParams()
   const token = searchParams.get('token')?.trim() || ''
   const [message, setMessage] = useState('Confirming your account…')
-  const [error, setError] = useState<string | null>(null)
+  const [confirmError, setError] = useState<string | null>(null)
+  const tokenIsValid = Boolean(token) && isValidUuid(token)
+  const error = tokenIsValid
+    ? confirmError
+    : 'This confirmation link is missing or invalid. Open the link from your setup email.'
 
   useEffect(() => {
-    if (!token || !isValidUuid(token)) {
-      setError('This confirmation link is missing or invalid. Open the link from your setup email.')
-      return
-    }
+    if (!tokenIsValid) return
 
     let cancelled = false
     async function confirm() {
@@ -79,7 +80,7 @@ export default function ConfirmAccountClient() {
     return () => {
       cancelled = true
     }
-  }, [token, router])
+  }, [token, tokenIsValid, router])
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#f4f6f9] px-5 py-10">
