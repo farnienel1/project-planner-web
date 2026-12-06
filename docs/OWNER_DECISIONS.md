@@ -1882,3 +1882,10 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 3 Dec | **Export skip wording** "Not exported — bookings changed since it was signed off; it is waiting for the line manager to sign it off again." (web #491). | owner confirmed 3 Dec |
 | 3 Dec | **Remove row** on Managers / Operatives list rows with no login: option (a), keep them listed in Data health with the button (as built, 2 Dec row above). | owner confirmed 3 Dec |
 | 3 Dec | Netlify `FIREBASE_SERVICE_ACCOUNT_JSON` is set (owner: yes; value never shared). | confirmed |
+
+## 6 Dec decisions
+
+| Date | Decision | Status |
+|---|---|---|
+| 6 Dec | **Ghost conversion: skip the 2 test rows.** The dry run (`convert-no-login-operatives-to-ghosts.mjs --all`) found only the owner's own test accounts in TEST PRICING; nothing real to convert (checklist 1.188 closed). | owner decided 6 Dec |
+| 6 Dec | **Netlify credits.** Production deploys were skipped from 25 Nov to 6 Dec ("account credit usage exceeded"; live site stayed on #472, rulebook 1.95). Owner added credits. Deploy Previews are no longer built for Dependabot pull requests or for pull requests that change only `docs/`, `.github/` or `*.md` (`scripts/netlify-ignore.sh`); production always builds. | owner decided 6 Dec; web PR |
