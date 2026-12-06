@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { VariationStatusButtons } from './VariationStatusButtons'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -59,6 +59,21 @@ import {
   trackerOrderAfterMove,
   type TrackerTouchDrag,
 } from '@/lib/variations/variationTrackerDrag'
+
+const TH = { padding: '10px 10px', fontWeight: 600 } as const
+const TD = { padding: '12px 10px', verticalAlign: 'top' } as const
+
+/** The items in words: only the kinds there are ("2 materials", "1 subcontractor", "3 files"), else "No items yet". */
+function trackerItemsLines(t: { materialsCount: number; customCount: number; subcontractorCount: number; evidenceCount: number }): string[] {
+  const n = (count: number, one: string, many: string) => (count > 0 ? `${count} ${count === 1 ? one : many}` : null)
+  const lines = [
+    n(t.materialsCount, 'material', 'materials'),
+    n(t.customCount, 'custom item', 'custom items'),
+    n(t.subcontractorCount, 'subcontractor', 'subcontractors'),
+    n(t.evidenceCount, 'file', 'files'),
+  ].filter((line): line is string => Boolean(line))
+  return lines.length ? lines : ['No items yet']
+}
 
 const NOTES = [
   'Every variation on the job is here, in its current order. Turning the tracker on renumbered nothing.',
@@ -469,19 +484,30 @@ export function VariationTrackerScreen({
         ) : null}
 
         <div className="card" style={{ overflowX: 'auto' }}>
-          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: 990 }}>
+          {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
+              full text instead of scroll boxes, the widest column for the words, related columns side by side,
+              one dates column, consistent padding and top alignment. */}
+          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1150 : 1040 }}>
+            <colgroup>
+              <col style={{ width: 96 }} />
+              <col style={{ width: 96 }} />
+              <col />
+              <col style={{ width: 228 }} />
+              <col style={{ width: 64 }} />
+              {showCost ? <col style={{ width: 110 }} /> : null}
+              <col style={{ width: 150 }} />
+              <col style={{ width: 100 }} />
+            </colgroup>
             <thead>
-              <tr style={{ textAlign: 'left', color: 'var(--ink3)', fontSize: 12 }}>
-                <th style={{ padding: '10px 8px', width: 112 }} aria-label="Move" />
-                <th style={{ padding: '10px 8px', width: 130 }}>VO</th>
-                <th style={{ padding: '10px 8px' }}>Heading and description</th>
-                <th style={{ padding: '10px 8px', width: 130 }}>Status</th>
-                <th style={{ padding: '10px 8px', width: 70, textAlign: 'right' }}>Hours</th>
-                <th style={{ padding: '10px 8px', width: 120 }}>Items</th>
-                {showCost ? <th style={{ padding: '10px 8px', width: 110, textAlign: 'right' }}>Cost</th> : null}
-                <th style={{ padding: '10px 8px', width: 150 }}>Raised</th>
-                <th style={{ padding: '10px 8px', width: 110 }}>Submitted</th>
-                <th style={{ padding: '10px 8px', width: 150 }} aria-label="Actions" />
+              <tr style={{ textAlign: 'left', color: 'var(--ink3)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <th style={TH} aria-label="Move" />
+                <th style={TH}>VO</th>
+                <th style={{ ...TH, minWidth: 300 }}>Heading and description</th>
+                <th style={TH}>Status</th>
+                <th style={{ ...TH, textAlign: 'right' }}>Hours</th>
+                {showCost ? <th style={{ ...TH, textAlign: 'right' }}>Cost</th> : null}
+                <th style={TH}>Dates</th>
+                <th style={TH} aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -534,7 +560,7 @@ export function VariationTrackerScreen({
                     }}
                   >
                     <td
-                      style={{ padding: '10px 8px', verticalAlign: 'top' }}
+                      style={TD}
                       // Owner 23 Nov: pressing on a pinned row's handle cell (mouse or finger) says it is locked.
                       onPointerDown={pinned && canDrag ? () => showLocked(row) : undefined}
                     >
@@ -580,12 +606,12 @@ export function VariationTrackerScreen({
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '10px 8px', verticalAlign: 'top' }}>
+                    <td style={TD}>
                       <b className="tabular-nums">{step?.changed ? <s style={{ opacity: 0.6 }}>{row.voNumber}</s> : row.voNumber}</b>
                       {step?.changed ? <b className="tabular-nums" style={{ display: 'block', color: 'var(--warn)' }}>→ {step.to}</b> : null}
                       {previous.length ? <span className="xs muted" style={{ display: 'block' }}>was {previous.join(', ')}</span> : null}
                     </td>
-                    <td style={{ padding: '10px 8px', verticalAlign: 'top' }}>
+                    <td style={{ ...TD, minWidth: 300 }}>
                       <InlineText
                         label={`Heading of ${row.voNumber}`}
                         value={row.heading}
@@ -593,8 +619,10 @@ export function VariationTrackerScreen({
                         bold
                       />
                       <InlineText label={`Description of ${row.voNumber}`} value={row.description} multiline onSave={(value) => patch(row, { description: value.trim() })} />
+                      {/* Items are a detail of the variation, read with its words (fewer columns; review of #499). */}
+                      <span className="xs muted" style={{ display: 'block', marginTop: 4 }}>{trackerItemsLines(t).join(' · ')}</span>
                     </td>
-                    <td style={{ padding: '10px 8px', verticalAlign: 'top' }}>
+                    <td style={TD}>
                       <VariationStatusButtons
                         label={`Status of ${row.voNumber}`}
                         value={row.status}
@@ -609,31 +637,26 @@ export function VariationTrackerScreen({
                         }}
                       />
                     </td>
-                    <td className="tabular-nums" style={{ padding: '10px 8px', verticalAlign: 'top', textAlign: 'right' }}>{Math.round(t.labourHours * 100) / 100}</td>
-                    <td className="xs" style={{ padding: '10px 8px', verticalAlign: 'top' }}>
-                      {t.materialsCount} mat · {t.customCount} custom · {t.subcontractorCount} sub
-                      <span style={{ display: 'block' }}>📎 {t.evidenceCount}</span>
-                    </td>
+                    <td className="tabular-nums" style={{ ...TD, textAlign: 'right', fontWeight: 600 }}>{Math.round(t.labourHours * 100) / 100}</td>
                     {showCost ? (
-                      <td className="tabular-nums" style={{ padding: '10px 8px', verticalAlign: 'top', textAlign: 'right' }}>{formatMoney(t.costTotal, currency)}</td>
+                      <td className="tabular-nums" style={{ ...TD, textAlign: 'right', fontWeight: 600 }}>{formatMoney(t.costTotal, currency)}</td>
                     ) : null}
-                    <td className="xs" style={{ padding: '10px 8px', verticalAlign: 'top' }}>
-                      {row.createdByName}
-                      <span style={{ display: 'block' }}>{variationDateText(row.createdAt.getTime(), timeZone)}</span>
-                    </td>
-                    <td className="xs tabular-nums" style={{ padding: '10px 8px', verticalAlign: 'top' }}>
+                    <td className="xs tabular-nums" style={{ ...TD, color: 'var(--ink2)' }}>
+                      <span style={{ display: 'block' }}>Raised {variationDateText(row.createdAt.getTime(), timeZone)}</span>
+                      {row.createdByName ? <span className="muted" style={{ display: 'block' }}>by {row.createdByName}</span> : null}
                       {/* Owner 16 Nov: the date the variation went to the client, in the organisation zone. Shown only while it is
                           Submitted or Closed — a variation reopened to Open keeps its old `submittedAt`, which is not shown. */}
-                      {((row.status === 'submitted' || row.status === 'closed') && row.submittedAt
-                        ? variationDateText(row.submittedAt.getTime(), timeZone)
-                        : '') || '—'}
+                      {(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (
+                        <span style={{ display: 'block', marginTop: 4 }}>Submitted {variationDateText(row.submittedAt.getTime(), timeZone)}</span>
+                      ) : null}
                     </td>
-                    <td style={{ padding: '10px 8px', verticalAlign: 'top' }}>
-                      <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <td style={TD}>
+                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                         <Link href={`${base}?edit=${encodeURIComponent(row.id)}`} className="btn sm ghost">Edit items</Link>
                         <button
                           type="button"
                           className="btn sm ghost"
+                          style={{ color: 'var(--red)' }}
                           onClick={async () => {
                             if (!organization?.id || !user) return
                             if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return
@@ -654,7 +677,7 @@ export function VariationTrackerScreen({
               })}
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={showCost ? 10 : 9} style={{ padding: 20 }} className="muted">No variations.</td>
+                  <td colSpan={showCost ? 8 : 7} style={{ padding: 20 }} className="muted">No variations.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -730,34 +753,80 @@ function InlineText({
   bold?: boolean
 }) {
   const [draft, setDraft] = useState(value)
-  useEffect(() => setDraft(value), [value])
+  // A new saved value (this device or another) replaces the draft, during render rather than in an effect.
+  const [savedValue, setSavedValue] = useState(value)
+  if (savedValue !== value) {
+    setSavedValue(value)
+    setDraft(value)
+  }
+  const ref = useRef<HTMLTextAreaElement | null>(null)
+  // Owner 6 Dec: the whole heading and description are shown, never a small box that scrolls; the box grows with the
+  // text, and again when its column gets narrower or wider (width changes only, in the next frame, so the height it
+  // sets never feeds back into the observer; review of #499).
+  const fit = () => {
+    const node = ref.current
+    if (!node) return
+    node.style.height = 'auto'
+    node.style.height = `${node.scrollHeight}px`
+  }
+  useLayoutEffect(fit, [draft])
+  useEffect(() => {
+    const node = ref.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    let lastWidth = -1
+    let frame = 0
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? lastWidth
+      const first = lastWidth < 0
+      if (Math.abs(width - lastWidth) < 1) return
+      lastWidth = width
+      if (first) return // the first report only records the starting width
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
+    })
+    observer.observe(node)
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [])
   const commit = () => {
     if (draft !== value) void onSave(draft)
   }
-  const style = {
-    width: '100%',
-    border: '1px solid transparent',
-    borderRadius: 8,
-    background: 'transparent',
-    padding: '4px 6px',
-    fontWeight: bold ? 700 : 400,
-    color: bold ? 'var(--ink)' : 'var(--ink2)',
-    resize: 'vertical' as const,
-  }
-  return multiline ? (
-    <textarea aria-label={label} value={draft} rows={2} placeholder="Add a description" onChange={(event) => setDraft(event.target.value)} onBlur={commit} style={style} className="focus:border-(--line2)" />
-  ) : (
-    <input
+  return (
+    <textarea
+      ref={ref}
       aria-label={label}
       value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      rows={1}
+      placeholder={multiline ? 'Add a description' : 'Add a heading'}
+      onChange={(event) => setDraft(multiline ? event.target.value : event.target.value.replace(/\n/g, ' '))}
       onBlur={commit}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+        // A heading is one line: Enter saves it. A description takes new lines.
+        if (event.key === 'Enter' && !multiline && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
         if (event.key === 'Escape') setDraft(value)
       }}
-      style={style}
-      className="focus:border-(--line2)"
+      style={{
+        display: 'block',
+        width: 'calc(100% + 12px)',
+        border: '1px solid transparent',
+        borderRadius: 8,
+        background: 'transparent',
+        padding: '3px 6px',
+        margin: '0 -6px',
+        fontWeight: bold ? 700 : 400,
+        fontSize: bold ? 14 : 13,
+        lineHeight: 1.45,
+        color: bold ? 'var(--ink)' : 'var(--ink2)',
+        resize: 'none',
+        overflow: 'hidden',
+        overflowWrap: 'anywhere',
+      }}
+      className="hover:border-(--line) focus:border-(--line2)"
     />
   )
 }
