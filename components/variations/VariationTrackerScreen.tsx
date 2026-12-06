@@ -487,7 +487,7 @@ export function VariationTrackerScreen({
           {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
               full text instead of scroll boxes, the widest column for the words, related columns side by side,
               one dates column, consistent padding and top alignment. */}
-          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1110 : 1000 }}>
+          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1150 : 1040 }}>
             <colgroup>
               <col style={{ width: 96 }} />
               <col style={{ width: 96 }} />
@@ -773,12 +773,14 @@ function InlineText({
   useEffect(() => {
     const node = ref.current
     if (!node || typeof ResizeObserver === 'undefined') return
-    let lastWidth = node.getBoundingClientRect().width
+    let lastWidth = -1
     let frame = 0
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width ?? lastWidth
+      const first = lastWidth < 0
       if (Math.abs(width - lastWidth) < 1) return
       lastWidth = width
+      if (first) return // the first report only records the starting width
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(fit)
     })
