@@ -83,7 +83,7 @@ export function variationNumberChangeAnswer(
 export type VariationNumberChangeWrites = {
   from: string
   to: string
-  /** `variationNumberChangeWriteFields(...).set` for `variations/{id}`. */
+  /** `variationNumberChangeWriteFields(...).set` for `variations/{id}` (1.108.0: with `sequence` when it moves). */
   variationSet: Record<string, unknown>
   /** `variationNumberChangeTrackerWriteFields`: `create` → a transaction `set`; else an update of `set` + `remove`. */
   tracker: { create: boolean; set: Record<string, unknown>; remove: string[] }
@@ -112,8 +112,20 @@ export function variationNumberChangeWrites(input: {
   const targetData = targetId ? input.stored.get(targetId) : undefined
   if (!targetId || !targetData) throw new VariationNumberChangeRefusedError(VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE)
   const rows = [...input.stored.entries()].map(([id, data]) => input.parse(id, data))
-  const number = variationNumberChangeAnswer({ ...input.ask, variationId: targetId }, [...rows, ...input.screenOnly], input.tracker)
-  const write = variationNumberChangeWriteFields({ stored: targetData, number, at: input.at, byUid: input.actorUid, platform: 'web' })
+  const all = [...rows, ...input.screenOnly]
+  const number = variationNumberChangeAnswer({ ...input.ask, variationId: targetId }, all, input.tracker)
+  // 1.108.0: the same rows the choice read (the stored copies read in this transaction, removed included), so the
+  // write also moves the variation to its new number's place (`variationNumberChangeSequence` → `sequence` in `set`).
+  const write = variationNumberChangeWriteFields({
+    stored: targetData,
+    variationId: targetId,
+    variations: all.map(variationNumberChangeRow),
+    tracker: { prefix: input.tracker.prefix, padding: input.tracker.padding },
+    number,
+    at: input.at,
+    byUid: input.actorUid,
+    platform: 'web',
+  })
   if (!write) throw new VariationNumberChangeRefusedError(VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE)
   const tracker = variationNumberChangeTrackerWriteFields(input.trackerData, {
     parentId: input.parentId,

@@ -120,7 +120,17 @@ export async function changeVariationNumber(input: any) {
   if (choice.needsConfirm && !input.confirmedReuse) throw new VariationNumberChangeConfirmError(choice.needsConfirm)
   const row = w.__FIX__.rows.find((r: any) => r.id === input.variationId)
   const at = new Date('2026-12-07T10:00:00Z')
-  const write = variationNumberChangeWriteFields({ stored: row, number: choice.number, at, byUid: input.actor.uid, platform: 'web' })
+  // 1.108.0: every variation of the job (removed included) and the tracker format, so `set` carries the new place.
+  const write = variationNumberChangeWriteFields({
+    stored: row,
+    variationId: row.id,
+    variations: w.__FIX__.rows,
+    tracker: { prefix: w.__FIX__.tracker?.prefix, padding: w.__FIX__.tracker?.padding },
+    number: choice.number,
+    at,
+    byUid: input.actor.uid,
+    platform: 'web',
+  })
   w.__WRITES__ = [...(w.__WRITES__ || []), { variation: plain(write?.set), trackerVersion: (w.__FIX__.tracker?.version ?? 0) + 1 }]
   patchRow(row.id, { ...(write?.set || {}) })
   w.__FIX__.tracker = { ...w.__FIX__.tracker, version: (w.__FIX__.tracker?.version ?? 0) + 1 }

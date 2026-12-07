@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { variationFromFirestore } from '@/lib/variations/variationCodec'
+import { variationRenumberPlan, variationTrackerOrder } from '@/lib/canonical'
+import { variationFromFirestore, variationToFirestore } from '@/lib/variations/variationCodec'
 import {
   VariationNumberChangeConfirmError,
   VariationNumberChangeRefusedError,
@@ -63,7 +64,7 @@ const run = (input: { ask: VariationNumberChangeAsk; stored: Map<string, Record<
     at: AT,
   })
 
-test('a free number: the variation gets voNumber, one numberHistory entry and the stamps; no sequence', () => {
+test('a free number already in its place: voNumber, one numberHistory entry and the stamps; no sequence (nothing moves)', () => {
   const out = run({ ask: ask('7'), stored: docs([['v1', stored(1)], ['v3', stored(3, { numberHistory: [{ from: 'VO-002', to: 'VO-003', at: 0, byUid: 'x' }] })]]) })
   assert.equal(out.from, 'VO-003')
   assert.equal(out.to, 'VO-007')
@@ -156,7 +157,9 @@ test('changeVariationNumber: stale lock cleared first, then ONE transaction that
     'transaction.update(variationRef(input.organizationId, id), writes.variationSet)',
     'if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)',
     'else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))',
-    'variationNumberChangeWriteFields({ stored: item.data() as Record<string, unknown>, number: outcome.writes.to',
+    'stored: item.data() as Record<string, unknown>,',
+    'variations: outcome.rows,',
+    'if (itemWrite) await updateDoc(itemRef, sequence != null ? { ...itemWrite.set, sequence } : itemWrite.set)',
     'await saveVariationSettingsLog(',
     "type: 'variation_renumbered',",
   ]
@@ -168,4 +171,93 @@ test('changeVariationNumber: stale lock cleared first, then ONE transaction that
   }
   assert.equal((fn.match(/runTransaction\(/g) || []).length, 1, 'one transaction for the change (the stale lock clear has its own)')
   assert.ok(fn.includes('excludeActor(input.notifyUserIds || [], input.actor.uid)'))
+})
+
+// ---- Rulebook 1.108.0: a changed number moves to its number's place ------------------------------------------------
+
+/** The job after the write: each stored document with the transaction's `set` laid over the changed one. */
+function after(stores: Map<string, Record<string, unknown>>, id: string, set: Record<string, unknown>) {
+  return [...stores.entries()].map(([key, data]) => variationFromFirestore(key, key === id ? { ...data, ...set } : data))
+}
+const liveOrder = (rows: Variation[]) => variationTrackerOrder(rows.filter((row) => !row.isDeleted))
+
+test('VO-003 → VO-011 above open VO-004 and VO-005: the write moves it to the last place (sequence 3), no pending renumber', () => {
+  // Places 1–3: VO-003, VO-004, VO-005 open; VO-011 a removed, never-sent variation (reused after the question).
+  const stores = docs([
+    ['v3', stored(3, { sequence: 1 })],
+    ['v4', stored(4, { sequence: 2 })],
+    ['v5', stored(5, { sequence: 3 })],
+    ['v11', stored(11, { sequence: 4, isDeleted: true })],
+  ])
+  const out = run({ ask: ask('11', 'v3', true), stored: stores })
+  assert.equal(out.to, 'VO-011')
+  assert.equal(out.variationSet.sequence, 3, 'the new place is written with the number')
+  assert.ok(Number.isInteger(out.variationSet.sequence))
+  const rows = after(stores, 'v3', out.variationSet)
+  // The bug 1.108.0 fixes: before, the plan over the stored order read VO-011 → VO-004, VO-004 → VO-005, VO-005 → VO-011.
+  const plan = variationRenumberPlan({ rows, order: liveOrder(rows), prefix: 'VO-', padding: 3 })
+  assert.deepEqual(plan.rows.filter((row) => row.changed), [], 'no pending renumber after the change')
+  assert.deepEqual(liveOrder(rows), ['v4', 'v5', 'v3'])
+})
+
+test('a following drag or ↑ ↓ keeps the changed number on its variation', () => {
+  const stores = docs([
+    ['v3', stored(3, { sequence: 1 })],
+    ['v4', stored(4, { sequence: 2 })],
+    ['v5', stored(5, { sequence: 3 })],
+  ])
+  const out = run({ ask: ask('20', 'v3'), stored: stores })
+  const rows = after(stores, 'v3', out.variationSet)
+  // ↑ on VO-005 (swap with VO-004): only those two trade numbers; VO-020 stays on v3.
+  const order = liveOrder(rows)
+  const plan = variationRenumberPlan({ rows, order: [order[1], order[0], order[2]], prefix: 'VO-', padding: 3 })
+  const v3 = plan.rows.find((row) => row.id === 'v3')
+  assert.equal(v3?.to, 'VO-020')
+  assert.equal(v3?.changed, false)
+  assert.deepEqual(plan.rows.filter((row) => row.changed).map((row) => `${row.from}→${row.to}`).sort(), ['VO-004→VO-005', 'VO-005→VO-004'])
+})
+
+test('sequence goes to both places: variations/{id} (set) and the settings copies built from it', () => {
+  const stores = docs([
+    ['v3', stored(3, { sequence: 1 })],
+    ['v4', stored(4, { sequence: 2 })],
+    ['v5', stored(5, { sequence: 3 })],
+  ])
+  const out = run({ ask: ask('9', 'v3'), stored: stores })
+  assert.equal(out.variationSet.sequence, 3)
+  // The settings log entry is `variationToFirestore` of the stored copy with `set` laid over it (as in the storage).
+  const logEntry = variationToFirestore(variationFromFirestore('v3', { ...stores.get('v3'), ...out.variationSet }))
+  assert.equal(logEntry.sequence, 3)
+  assert.equal(logEntry.voNumber, 'VO-009')
+  // The settings item copy takes the transaction's `sequence` over its own write (and the source lock below).
+  const source = fs.readFileSync(path.join(process.cwd(), 'lib/variations/variationStorage.ts'), 'utf8')
+  assert.ok(source.includes('const sequence = outcome.writes.variationSet.sequence'))
+  assert.ok(source.includes('{ ...outcome.stored, ...outcome.writes.variationSet }'))
+})
+
+test('a job never given places (all sequence 0) writes no sequence: it already sorts by number', () => {
+  const stores = docs([
+    ['v3', stored(3, { sequence: 0 })],
+    ['v4', stored(4, { sequence: 0 })],
+  ])
+  const out = run({ ask: ask('9', 'v3'), stored: stores })
+  assert.ok(!('sequence' in out.variationSet))
+})
+
+test('a settings-only variation (no variations/{id} document) counts when the place is chosen, as on iOS', () => {
+  const stores = docs([
+    ['v3', stored(3, { sequence: 1 })],
+    ['v4', stored(4, { sequence: 2 })],
+  ])
+  const screenOnly = [variationFromFirestore('v5', stored(5, { sequence: 3 }))]
+  const without = run({ ask: ask('11', 'v3'), stored: stores })
+  const withRow = run({ ask: ask('11', 'v3'), stored: stores, screenOnly })
+  // Without it VO-011 would take place 2 (after VO-004); with it, place 3, after the settings-only VO-005.
+  assert.equal(without.variationSet.sequence, 2)
+  assert.equal(withRow.variationSet.sequence, 3)
+  // The storage passes the same rows (stored + settings-only) to the preview and the settings copy's write.
+  const source = fs.readFileSync(path.join(process.cwd(), 'lib/variations/variationStorage.ts'), 'utf8')
+  assert.ok(source.includes('const readRows = [...[...current.entries()].map(([id, data]) => variationFromFirestore(id, data)), ...screenOnly]'))
+  assert.ok(source.includes('variations: readRows.map(variationNumberChangeRow),'))
+  assert.ok(source.includes('rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...screenOnly].map(variationNumberChangeRow),'))
 })

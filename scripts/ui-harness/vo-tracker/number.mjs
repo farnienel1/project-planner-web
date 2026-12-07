@@ -6,7 +6,7 @@
 //   - a refusal is shown inline with the rulebook's words (taken, retired, format) and nothing is written;
 //   - a reuse asks the rulebook's question with "Use it again" / Cancel; Cancel goes back to the field;
 //   - "Use it again" writes once (confirmedReuse), closes the dialog, shows the drag save's banner, and the row reads
-//     the new number with "was VO-003".
+//     the new number with "was VO-003"; 1.108.0: it moves to its number's place, with no pending renumber.
 // At 1440 and 390 in light and dark, with screenshots of the dialog, a refusal, the question and the saved row.
 // Exits 1 on a failure.
 import fs from 'node:fs'
@@ -29,6 +29,7 @@ const check = (label, ok, detail = '') => {
 const calls = (p, name) => p.evaluate((n) => window.__CALLS__.filter((c) => c.name === n), name)
 
 async function shot(p, name, selector) {
+  if (selector) await p.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const box = selector ? await p.locator(selector).first().boundingBox() : null
   const vp = p.viewportSize()
   if (box) {
@@ -112,8 +113,14 @@ for (const width of [1440, 390]) {
     const cell = (await p.locator(`${row('v3')} td.vt-c-vo`).textContent()) || ''
     check(`${tag}: the row shows the new number and "was VO-003"`, cell.includes('VO-011') && cell.includes('was VO-003'), cell)
     const writes = await p.evaluate(() => window.__WRITES__)
-    check(`${tag}: the rulebook's write set (number, history, stamps; no sequence)`, writes?.[0]?.variation?.voNumber === 'VO-011' && writes[0].variation.numberHistory.at(-1).from === 'VO-003' && !('sequence' in writes[0].variation) && writes[0].variation.updatedFrom === 'web', JSON.stringify(writes))
+    // 1.108.0: with `sequence` (10: after VO-010, where VO-011 belongs).
+    check(`${tag}: the rulebook's write set (number, place, history, stamps)`, writes?.[0]?.variation?.voNumber === 'VO-011' && writes[0].variation.sequence === 10 && writes[0].variation.numberHistory.at(-1).from === 'VO-003' && writes[0].variation.updatedFrom === 'web', JSON.stringify(writes))
     check(`${tag}: focus returns to Change number`, await p.evaluate((sel) => document.activeElement === document.querySelector(sel), button('VO-011')))
+    // 1.108.0: the write moves the row to its new number's place, so nothing shows as a pending renumber.
+    check(`${tag}: the write carries an integer sequence`, Number.isInteger(writes?.[0]?.variation?.sequence), JSON.stringify(writes?.[0]?.variation))
+    check(`${tag}: no pending renumber after the change`, (await p.locator('.vt-vonew').count()) === 0)
+    const ids = await p.locator('tr[data-vo-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-vo-id')))
+    check(`${tag}: the row sits in number order (after VO-010)`, ids.indexOf('v3') === ids.indexOf('v10') + 1, ids.join(','))
     await shot(p, `num-saved-${width}-${theme}.png`, row('v3'))
     check(`${tag}: no page errors`, errors.length === 0, errors.join(' | '))
     await context.close()

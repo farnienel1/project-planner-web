@@ -1080,13 +1080,19 @@ export async function changeVariationNumber(input: {
   const now = Timestamp.now()
   const stamp = { updatedAt: now, updatedByUid: input.actor.uid, ...(writeMetadataFields(input.actor.uid, 'web') ?? {}) }
   // The instant answer on the stored copies (throws on a refusal or an unanswered question).
-  const number = variationNumberChangeAnswer(
-    { ...ask, variationId: targetId ?? input.variationId },
-    [...[...current.entries()].map(([id, data]) => variationFromFirestore(id, data)), ...screenOnly],
-    trackerStoredNow
-  )
+  const readRows = [...[...current.entries()].map(([id, data]) => variationFromFirestore(id, data)), ...screenOnly]
+  const number = variationNumberChangeAnswer({ ...ask, variationId: targetId ?? input.variationId }, readRows, trackerStoredNow)
   const preview = targetId
-    ? variationNumberChangeWriteFields({ stored: current.get(targetId), number, at: now, byUid: input.actor.uid, platform: 'web' })
+    ? variationNumberChangeWriteFields({
+        stored: current.get(targetId),
+        variationId: targetId,
+        variations: readRows.map(variationNumberChangeRow),
+        tracker: { prefix: trackerStoredNow.prefix, padding: trackerStoredNow.padding },
+        number,
+        at: now,
+        byUid: input.actor.uid,
+        platform: 'web',
+      })
     : null
   if (targetId && preview?.clearStaleLockFirst) await clearStaleNumberLock(input.organizationId, targetId, stamp)
 
@@ -1115,7 +1121,15 @@ export async function changeVariationNumber(input: {
     transaction.update(variationRef(input.organizationId, id), writes.variationSet)
     if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)
     else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))
-    return { id, writes, stored: stored.get(id) as Record<string, unknown> }
+    const tracker = trackerFromFirestore(input.parentId, trackerData ?? undefined)
+    return {
+      id,
+      writes,
+      stored: stored.get(id) as Record<string, unknown>,
+      // The rows and tracker this transaction read, for the settings copy's write (1.108.0 `variations`, `tracker`).
+      rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...screenOnly].map(variationNumberChangeRow),
+      tracker: { prefix: tracker.prefix, padding: tracker.padding },
+    }
   })
 
   let copiesFailed = false
@@ -1123,8 +1137,19 @@ export async function changeVariationNumber(input: {
   try {
     const item = await getDoc(itemRef)
     if (item.exists()) {
-      const itemWrite = variationNumberChangeWriteFields({ stored: item.data() as Record<string, unknown>, number: outcome.writes.to, at: now, byUid: input.actor.uid, platform: 'web' })
-      if (itemWrite) await updateDoc(itemRef, itemWrite.set)
+      const itemWrite = variationNumberChangeWriteFields({
+        stored: item.data() as Record<string, unknown>,
+        variationId: outcome.id,
+        variations: outcome.rows,
+        tracker: outcome.tracker,
+        number: outcome.writes.to,
+        at: now,
+        byUid: input.actor.uid,
+        platform: 'web',
+      })
+      // 1.108.0: the copy takes the same place as `variations/{id}` (the transaction's `sequence`, when it moved).
+      const sequence = outcome.writes.variationSet.sequence
+      if (itemWrite) await updateDoc(itemRef, sequence != null ? { ...itemWrite.set, sequence } : itemWrite.set)
     }
   } catch (error) {
     copiesFailed = true
