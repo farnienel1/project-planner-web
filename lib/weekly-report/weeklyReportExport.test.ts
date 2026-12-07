@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildWeeklyReportHtml, buildWeeklyReportSpreadsheetXml } from './weeklyReportGenerator.ts'
 import { buildWeeklyReportPdf } from './weeklyReportPdf.ts'
 import type { WeeklyReportData } from './weeklyReportData.ts'
+import { weeklyReportSections } from './weeklyReportSections.ts'
 
 test('weekly report spreadsheet includes iOS section titles and named sub contractors', () => {
   const data: WeeklyReportData = {
@@ -84,6 +85,76 @@ test('weekly report spreadsheet includes iOS section titles and named sub contra
   assert.ok(alice >= 0 && bob > alice)
   assert.match(pay.slice(alice, bob), /Timesheet: Signed/)
 })
+
+test('Pay Summary: a blank row after each person (total, then check line), before the next person and the Grand Total', () => {
+  const line = (pay: number) => ({ kind: 'weekdayStandard' as const, payBasis: 'day' as const, dates: '14–20 Sep', startDayKey: '2026-09-14', endDayKey: '2026-09-20', line: 'Weekday standard', hours: 8.5, days: 1, rate: pay, rateText: `£${pay}.00/day`, pay, source: 'live' as const, divisor: 8.5, multiplier: null })
+  const data = {
+    ...payOrderData(),
+    paySummary: [
+      { personId: 'a', person: 'Alice', role: 'Operative', lines: [line(200), line(200)], personTotal: 400, check: { state: 'signed', label: 'Timesheet: Signed · Timesheet £400.00 ✓', tone: 'good', invoiceTotal: 400, reportTotal: 400, matches: true, changedSinceSigned: false, partialRun: false } },
+      { personId: 'b', person: 'Bob', role: 'Operative', lines: [line(180)], personTotal: 180 },
+      { personId: 'c', person: 'Cara', role: 'Manager', lines: [line(250)], personTotal: 250, check: { state: 'signed', label: 'Timesheet: Signed · Timesheet £200.00 · report £250.00', tone: 'warn', invoiceTotal: 200, reportTotal: 250, matches: false, changedSinceSigned: false, partialRun: false } },
+    ],
+    grandTotal: 830,
+  } as WeeklyReportData
+  const section = weeklyReportSections(data).find((entry) => entry.key === 'paySummary')!
+  const shape = section.rows.map((row) =>
+    row.every((cell) => cell === '') ? 'blank' : row[0] && !row[0].endsWith(' total') ? `line ${row[0]}` : row[0].endsWith(' total') ? row[0] : row[3].startsWith('Timesheet:') ? 'check' : row[6]
+  )
+  assert.deepEqual(shape, [
+    'line Alice', 'line Alice', 'Alice total', 'check', 'blank',
+    'line Bob', 'Bob total', 'blank',
+    'line Cara', 'Cara total', 'check', 'blank',
+    'Grand Total',
+  ])
+  assert.equal(section.rows.length, section.tones?.length)
+  // Blank rows carry no tone and every column, so no figure moves.
+  for (const [index, row] of section.rows.entries()) {
+    if (row.every((cell) => cell === '')) {
+      assert.equal(row.length, section.headers.length)
+      assert.equal(section.tones?.[index], null)
+    }
+  }
+  assert.deepEqual(section.rows.filter((row) => row[0].endsWith(' total') || row[6] === 'Grand Total').map((row) => row[7]), ['£400.00', '£180.00', '£250.00', '£830.00'])
+  // Excel: the same order, one empty row between people.
+  const xml = buildWeeklyReportSpreadsheetXml(data)
+  const pay = (xml.split('>Pay Summary<')[1] || '').split('</Table>')[0]
+  const rows = pay.match(/<Row>.*?<\/Row>/g) ?? []
+  const blank = (row: string) => !/<Data ss:Type="String">[^<]+<\/Data>/.test(row)
+  const at = (text: string) => rows.findIndex((row) => row.includes(`>${text}<`))
+  assert.ok(blank(rows[at('Alice total') + 2]) && rows[at('Alice total') + 1].includes('Timesheet: Signed'))
+  assert.ok(blank(rows[at('Bob total') + 1]))
+  assert.ok(blank(rows[at('Grand Total') - 1]))
+  assert.ok(at('Grand Total') > at('Cara total'))
+  // HTML and PDF draw the blank as a gap.
+  assert.equal((buildWeeklyReportHtml(data).match(/<tr class="gap">/g) ?? []).length, 3)
+})
+
+function payOrderData(): WeeklyReportData {
+  return {
+    organizationName: 'Raccord MEP',
+    reportPeriod: { start: new Date('2026-09-14T00:00:00Z'), end: new Date('2026-09-20T00:00:00Z'), label: '14–20 Sep 2026' },
+    invoicingPeriodLabel: 'Sep 2026',
+    generatedAt: new Date('2026-09-21T12:00:00Z'),
+    warnings: [],
+    projectGroups: [],
+    allProjectWorkTotal: 0,
+    subContractorRows: [],
+    subContractorTotal: 0,
+    annualLeaveRows: [],
+    annualLeaveTotal: 0,
+    managerScheduleRows: [],
+    managerScheduleTotal: 0,
+    priceWorkRows: [],
+    priceWorkTotal: 0,
+    expenseRows: [],
+    expenseTotal: 0,
+    paySummary: [],
+    grandTotal: 0,
+    payeOvertimeRows: [],
+    payeOvertimeTotal: 0,
+  }
+}
 
 test('weekly report pdf downloads as a coloured PDF document', async () => {
   const data: WeeklyReportData = {

@@ -181,7 +181,7 @@ export function weeklyReportSections(data: WeeklyReportData): WeeklyReportSectio
     })
   }
 
-  // Q1 / Q2: Person | Role | Dates | Line | Hours | Days | Rate | Pay, a total row and the invoice check line.
+  // Q1 / Q2: Person | Role | Dates | Line | Hours | Days | Rate | Pay, a total row, the invoice check line and a blank row.
   const payRows: string[][] = []
   const payTones: Array<'good' | 'warn' | 'total' | null> = []
   for (const person of data.paySummary) {
@@ -206,6 +206,10 @@ export function weeklyReportSections(data: WeeklyReportData): WeeklyReportSectio
       payRows.push(['', '', '', person.check.label, '', '', '', ''])
       payTones.push(person.check.tone === 'warn' ? 'warn' : person.check.tone === 'good' ? 'good' : null)
     }
+    // Owner request (test week, 7 Dec): one blank row after each person's total and check line, so the total stands
+    // out before the next person and before the Grand Total. Every renderer draws an all-blank row as a gap.
+    payRows.push(WEEKLY_REPORT_PAY_COLUMNS.map(() => ''))
+    payTones.push(null)
   }
   if (data.paySummary.length) {
     payRows.push(['', '', '', '', '', '', 'Grand Total', money(data.grandTotal)])
