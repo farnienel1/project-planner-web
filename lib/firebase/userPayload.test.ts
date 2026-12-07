@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { User } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
-import { buildSaveUserPayload, changedUserPayload } from './userPayload.ts'
+import { buildSaveUserPayload, changedUserPayload, linkedOperativeSyncPayload } from './userPayload.ts'
 
 function person(partial: Partial<User> = {}): User {
   return {
@@ -81,4 +81,19 @@ test('changing the pay basis writes the basis, the new amount and removes the ol
 test('a profile save never writes profilePhotoUpdatedAt (only the photo upload does)', () => {
   const payload = buildSaveUserPayload(person({ profilePhotoURL: 'https://x/p.jpg', profilePhotoUpdatedAt: new Date() }))
   assert.equal('profilePhotoUpdatedAt' in payload, false)
+})
+
+test('linked operative sync: with private pay on, the operatives row gets no pay field (rules refuse it)', () => {
+  const user = person({ payBasis: 'day', dayRate: 180 } as Partial<User>)
+  const payload = linkedOperativeSyncPayload(user, { privatePay: true })
+  for (const key of ['payBasis', 'dayRate', 'hourlyRate']) assert.equal(key in payload, false, key)
+  assert.equal(payload.firstName, 'Test')
+  assert.equal(payload.email, 'op@example.com')
+})
+
+test('linked operative sync: with private pay off, the rate is still copied as before', () => {
+  const user = person({ payBasis: 'day', dayRate: 180 } as Partial<User>)
+  const payload = linkedOperativeSyncPayload(user, { privatePay: false })
+  assert.equal(payload.payBasis, 'day')
+  assert.equal(payload.dayRate, 180)
 })
