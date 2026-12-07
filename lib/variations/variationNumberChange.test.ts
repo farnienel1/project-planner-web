@@ -100,12 +100,19 @@ test('a job with no tracker document: the tracker is created (enable) in the sam
   assert.deepEqual(out.tracker.remove, [])
 })
 
-test('refusals throw the rulebook message and write nothing: taken, retired, pinned, format, locked, missing', () => {
+test('refusals throw the rulebook message and write nothing: taken, pinned, format, locked, missing', () => {
   const base = (over: Record<string, unknown> = {}) => docs([['v1', stored(1, over)], ['v3', stored(3)]])
   const refused = (fn: () => unknown, message: RegExp) =>
     assert.throws(fn, (error: unknown) => error instanceof VariationNumberChangeRefusedError && message.test(error.message))
   refused(() => run({ ask: ask('1'), stored: base() }), /VO-001 is already used on this job/)
-  refused(() => run({ ask: ask('1'), stored: base({ isDeleted: true, submittedAt: 5 }) }), /VO-001 was on a variation sent to the client/)
+  // 1.109.0 (owner 7 Dec): a removed variation's number that was sent to the client is no longer refused — it asks first.
+  assert.throws(
+    () => run({ ask: ask('1'), stored: base({ isDeleted: true, submittedAt: 5 }) }),
+    (error: unknown) =>
+      error instanceof VariationNumberChangeConfirmError &&
+      error.question === 'VO-001 was on a variation sent to the client that has since been removed. The client may already have a VO-001. Use VO-001 again for this variation?'
+  )
+  assert.equal(run({ ask: ask('1', 'v3', true), stored: base({ isDeleted: true, submittedAt: 5 }) }).to, 'VO-001')
   refused(() => run({ ask: ask('9', 'v1'), stored: base({ status: 'submitted' }) }), /Submitted and closed variations keep their numbers/)
   refused(() => run({ ask: ask('X4'), stored: base() }), /Enter the number like VO-004/)
   refused(() => run({ ask: ask('3'), stored: base() }), /That is already its number/)

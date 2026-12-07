@@ -3,7 +3,7 @@
 // `?removed=1` (a removed never-sent VO-011 and a removed sent VO-012):
 //   - offered on open rows only, where a drag is (not on pinned rows, a locked order or a filtered list);
 //   - the dialog opens with the field pre-filled and focused; Esc closes it and focus returns to the button;
-//   - a refusal is shown inline with the rulebook's words (taken, retired, format) and nothing is written;
+//   - a refusal is shown inline with the rulebook's words (taken, format) and nothing is written;
 //   - a reuse asks the rulebook's question with "Use it again" / Cancel; Cancel goes back to the field;
 //   - "Use it again" writes once (confirmedReuse), closes the dialog, shows the drag save's banner, and the row reads
 //     the new number with "was VO-003"; 1.108.0: it moves to its number's place, with no pending renumber.
@@ -82,14 +82,21 @@ for (const width of [1440, 390]) {
     await p.waitForSelector(dialog)
     await save(p, '2')
     check(`${tag}: taken`, (await p.locator(`${dialog} [role=alert]`).textContent()).includes('VO-002 is already used on this job. Pick another number.'))
-    await save(p, '12')
-    check(`${tag}: retired (removed after it was sent)`, (await p.locator(`${dialog} [role=alert]`).textContent()).includes('VO-012 was on a variation sent to the client, so it can never be used again.'))
     await save(p, 'AB-4')
     check(`${tag}: format`, (await p.locator(`${dialog} [role=alert]`).textContent()).includes('Enter the number like VO-004 (or just 4).'))
     await save(p, '1')
-    check(`${tag}: retired (submitted)`, (await p.locator(`${dialog} [role=alert]`).textContent()).includes('VO-001 was on a variation sent to the client'))
+    // 1.109.0: a number a live Submitted variation holds now is taken (it used to read "retired").
+    check(`${tag}: taken (submitted)`, (await p.locator(`${dialog} [role=alert]`).textContent()).includes('VO-001 is already used on this job.'))
     await p.screenshot({ path: path.join(shots, `num-refused-${width}-${theme}.png`) })
     check(`${tag}: a refusal writes nothing`, (await calls(p, 'changeVariationNumber')).length === 0)
+
+    // 1.109.0 (owner 7 Dec): a removed variation's number that was sent to the client asks the sent question.
+    await save(p, '12')
+    const sentQuestion = (await p.locator(`${dialog} .vt-dlg-confirm p`).textContent()) || ''
+    check(`${tag}: the sent question is the rulebook's`, sentQuestion === 'VO-012 was on a variation sent to the client that has since been removed. The client may already have a VO-012. Use VO-012 again for this variation?', sentQuestion)
+    await p.click(`${dialog} .vt-dlg-confirm button:has-text("Cancel")`)
+    await p.waitForTimeout(100)
+    check(`${tag}: nothing written after Cancel`, (await calls(p, 'changeVariationNumber')).length === 0)
 
     // Reuse: the question, Cancel back to the field, then Use it again.
     await save(p, 'vo 11')

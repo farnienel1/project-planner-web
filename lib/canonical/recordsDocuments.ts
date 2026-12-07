@@ -938,8 +938,9 @@ export function variationRenumberWriteFields(input: {
  * `{ from, to, at, byUid }` entry, so "was VO-004" and the Excel's previous numbers keep working) and the stamps every
  * variation write carries (`updatedAt` = `at`, `updatedByUid`, and `writeMetadataFields(byUid, platform)`'s
  * `updatedBy` / `updatedFrom`). 1.108.0: and `sequence` when the variation must move to the place its new number
- * belongs (`variationNumberChangeSequence` over `variations`, the STORED variations of the job, removed included, and
- * `tracker` `{ prefix, padding }`), so the tracker shows no pending renumber after the change; only this variation's
+ * belongs (`variationNumberChangeSequence` over `variations` — the STORED variations of the job, removed included, plus
+ * any variation shown that is stored only in its settings copies; the same list `variationNumberChangeChoice` gets —
+ * and `tracker` `{ prefix, padding }`), so the tracker shows no pending renumber after the change; only this variation's
  * place is written. Without `variations` no `sequence` is written (the 1.107.0 behaviour, which left the bug). Null
  * when the stored variation is Submitted or Closed (`variationIsPinned`) or `number` is blank or already its number.
  * `clearStaleLockFirst` is true when the stored copy still has `voNumberLocked: true` (an Open variation reopened
@@ -954,7 +955,10 @@ export function variationNumberChangeWriteFields(input: {
   platform: unknown
   /** 1.108.0: the variation's id (default `stored.id`), to find it in `variations`, without case. */
   variationId?: unknown
-  /** 1.108.0: every stored variation of the job, removed included (as `variationRenumberPlan` takes them). */
+  /**
+   * 1.108.0: every stored variation of the job, removed included, plus any variation shown that is stored only in its
+   * settings copies (1.109.0 wording; the same list `variationNumberChangeChoice` gets).
+   */
   variations: ReadonlyArray<VariationRenumberInputRow | null | undefined> | null | undefined
   /** 1.108.0: the tracker's `prefix` and `padding`. */
   tracker?: { prefix?: unknown; padding?: unknown } | null
