@@ -164,16 +164,10 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
   return (
     <FeatureScreen>
       <div className="mb-4 flex items-center justify-between gap-2">
+        {/* Owner request 7 Dec: a clear "+ Add" here, so a new audit for this job never needs the Site audit hub. */}
         {canCreate && (
-          <button
-            type="button"
-            onClick={openNewAudit}
-            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--blue) text-white shadow-md hover:bg-[#134d88]"
-            aria-label="New site audit"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
+          <button type="button" onClick={openNewAudit} className="pu-btn primary ml-auto" aria-label="Add site audit">
+            <span aria-hidden="true">+</span> Add
           </button>
         )}
       </div>

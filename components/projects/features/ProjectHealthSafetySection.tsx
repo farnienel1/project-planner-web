@@ -629,7 +629,7 @@ export function ProjectHealthSafetySection({
                               }
                             )
                           }
-                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
+                          className="inline-flex h-8 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700"
                         >
                           View
                         </button>
@@ -639,7 +639,8 @@ export function ProjectHealthSafetySection({
                             if (pending) openSign(issue)
                             else setViewSignedIssue(issue)
                           }}
-                          className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                          // Owner request 7 Dec: one width and height for "Sign now" and "Signed", so View lines up on every row.
+                          className={`inline-flex h-8 min-w-[5.5rem] items-center justify-center rounded-xl px-3 text-xs font-bold ${
                             pending ? 'bg-[#0fae9e] text-white' : 'bg-slate-100 text-slate-600'
                           }`}
                         >
