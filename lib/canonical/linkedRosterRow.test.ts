@@ -300,3 +300,20 @@ test('1.113.0: personPhone is the profile mobile first, else the row phone', () 
   assert.equal(personPhone({ user: {}, row: { mobileNumber: '0113' } }), '0113')
   assert.equal(personPhone({ user: null, row: undefined }), '')
 })
+
+test('1.113.2: the staff fallback never takes a row whose email claim names someone else, wherever they are', () => {
+  const user = { id: 'U1', data: luke({ organizationId: 'home-org' }) }
+  const rows = [{ id: 'R-claimed', data: { email: 'luke@example.com' } }]
+  const claims = new Map([['luke@example.com', 'Q1']])
+  // Q is not in users at all (left the company, or deleted).
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user], emailClaims: claims, actor: 'staff' }), null)
+  // Q is homed in another company.
+  const q = { id: 'Q1', data: luke({ email: 'luke@example.com', organizationId: 'org-elsewhere' }) }
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, q], emailClaims: claims, actor: 'staff' }), null)
+  // The id-matched row is refused too when its email is claimed by someone else.
+  const byId = [{ id: 'U1', data: { email: 'luke@example.com' } }]
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows: byId, users: [user], emailClaims: claims, actor: 'staff' }), null)
+  // A claim naming the person (any letter case) keeps the row.
+  const mine = new Map([['luke@example.com', 'u1']])
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user], emailClaims: mine, actor: 'staff' })?.id, 'R-claimed')
+})

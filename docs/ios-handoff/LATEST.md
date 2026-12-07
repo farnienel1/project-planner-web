@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.113.1
+# iOS follow-on — rulebook 1.113.2
 
 Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.113.0 → 1.113.1
-Packed hash: 4ab63ea2c6eeee49fc7127aecc12fabca67063e9ce9d6e689fc8d15e39652ac8
-Rulebook sha256: a379b793d9b49ef9e18b395bdf1b2b20bea61c352b114f382ea82da4b48290e2
+Rulebook version: 1.113.1 → 1.113.2
+Packed hash: 2505897ae348920d00bc3dd11b62ffb0aa08aeb8090f7035595272cfc9bf7345
+Rulebook sha256: c9f98ce922de2033dd2fd8bed9af1ea3ff348b974cd7cbcf60a13a33ad852d0d
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -26,21 +26,23 @@ Exports added: none
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/linkedRosterRow.test.ts, lib/canonical/linkedRosterRow.ts
 Done when:
-- [ ] Packed hash in iOS equals 4ab63ea2c6eeee49fc7127aecc12fabca67063e9ce9d6e689fc8d15e39652ac8
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 a379b793d9b49ef9e18b395bdf1b2b20bea61c352b114f382ea82da4b48290e2)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.113.1)
+- [ ] Packed hash in iOS equals 2505897ae348920d00bc3dd11b62ffb0aa08aeb8090f7035595272cfc9bf7345
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 c9f98ce922de2033dd2fd8bed9af1ea3ff348b974cd7cbcf60a13a33ad852d0d)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.113.2)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.113.1
+## What changed in 1.113.2
 
-- **The person's own row: email claims, shared emails and the signed-in email** (§11; review of #530). `linkedRosterRowFor` takes the organisation's email claims (`emailClaims`, from `userEmails/{email}`) for the emails in play, so a row on an email two accounts share goes to the claimed one; a `staff` save's email-match fallback is refused when another live account of the organisation has the same email (the row is matched by id only, so no active flag or pay is written onto a row that is as much the other account's); an id match needs the row's email empty, or the person's current or previous email (`previousEmail`, new); a `self` save reads the person's own account under the signed-in email, so a profile email not confirmed yet still finds the row on the Auth email; a deleted (anonymised) profile has no row. No rules deploy; `minimumIosBuild` not needed.
+- **A row claimed by someone else is never taken over** (§11; re-check of #530). The `staff` fallback of `linkedRosterRowFor` refuses a row whenever the organisation's raw email claim for its email (`emailClaims`) names another account — even when that account is not among the users documents passed, is homed in another company, or was deleted — as it already did for a stored link. Before, only a claim that resolved to a usable account of this company refused it, so a row claimed by someone who had left could be written by another person's save. No rules deploy; `minimumIosBuild` not needed.
 
-## iOS work for 1.113.1
+## iOS work for 1.113.2
 
-1.113.1 is a patch on 1.113.0 (review of web #530). This hand-off is the whole iOS work for 1.113.0 and 1.113.1 together; do both in one sync.
+1.113.1 and 1.113.2 are patches on 1.113.0 (reviews of web #530). This hand-off is the whole iOS work for 1.113.0, 1.113.1 and 1.113.2 together; do them in one sync.
+
+1.113.2: the staff fallback refuses a row whenever the raw `userEmails` claim for its email names someone else, even an account that is not in `users`, is homed elsewhere or was deleted — nothing to change in Swift beyond passing `emailClaims` (below).
 
 Mirror sync (`scripts/sync-rulebook-from-web.sh`), then move the iPhone's profile → Operatives row copy onto the rulebook. Owner decision 7 Dec: "well yes? its on their card as well as in their profile?" — the phone on a person's profile (`users/{uid}.mobileNumber`) and on their own Operatives row (`operatives/{id}.phone`) must match.
 
@@ -70,7 +72,7 @@ Firebase: no new fields, no rules deploy (the current rules already accept both 
 
 ## New rulebook sections
 
-- 1.113.1 — 2026-12-07
+- 1.113.2 — 2026-12-07
 
 ## Workflow for the iOS agent
 

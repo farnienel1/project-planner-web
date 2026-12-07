@@ -9,7 +9,8 @@
  *   `operativeRowAccount` gives no row (review of #522: the person's home is another company, two accounts share the
  *   email, or the row's id is the person's id with another email) falls back to this organisation's row whose id is the
  *   person's id (the row's email empty, or the person's current or previous email), or whose email is the person's
- *   current email when no other live account has it — never a row linked to, or claimed by, another account. A self
+ *   current email when no other live account has it — never a row whose stored link or email claim names another account
+ *   (1.113.2: whether or not that account is in `users`, in this company, or still exists). A self
  *   save reads the person's own account under the signed-in email. A deleted (anonymised) profile has no row.
  *   Prefers an active row.
  * - `linkedRosterRowProfileFields` — the partial write (`operativeRowWriteFields` / `managerRowWriteFields`) of that row
@@ -145,6 +146,10 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
     const account = operativeRowAccount(row, context)
     if (account.ok && normalizeDocumentId(account.userId) !== userId) return false
     const rowEmail = text(data.email).toLowerCase()
+    // 1.113.2 (re-check of #530): the raw email claim, as the raw link above — a claim naming anyone else refuses the
+    // row even when that account is not in `users`, is homed in another company, or was deleted.
+    const claimed = rowEmail ? text(input.emailClaims?.get(rowEmail)) : ''
+    if (claimed && normalizeDocumentId(claimed) !== userId) return false
     if (normalizeDocumentId(row.id) === userId) {
       // An id match holds only a row with no email, or the person's current or previous email.
       return rowEmail === '' || rowEmail === userEmail || (previousEmail !== '' && rowEmail === previousEmail)
