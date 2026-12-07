@@ -206,7 +206,7 @@ test('line totals: one rulebook function for the reader, the totals and the prev
   assert.equal(parseVariationDocument('v1', stored)!.customLines[0].lineTotal, variationLineTotal({ quantity: 2, cost: 150.5 }))
 })
 
-test('renumber plan: pinned keep their numbers, open share their own numbers, deleted numbers never reused', () => {
+test('renumber plan: pinned keep their numbers, open share their own numbers, deleted numbers never handed out by a drag', () => {
   const rows = [
     { id: 'a', voNumber: 'VO-001', status: 'open', sequence: 1 },
     { id: 'b', voNumber: 'VO-002', status: 'submitted', sequence: 2, voNumberLocked: true },
