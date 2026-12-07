@@ -103,16 +103,26 @@ test('the crash: a sheet with no stored end read over "start → Invalid Date" t
   )
 })
 
-test('a sheet with no stored end is read over its payment run (as User Timesheets and iOS read it)', () => {
-  const run = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz)
-  assert.ok(run)
-  assert.equal(dayKeyInZone(run.start, tz), '2026-10-05')
-  assert.equal(dayKeyInZone(run.end, tz), '2026-10-11')
-  // A stored end wins; nothing readable is null, never an Invalid Date.
-  assert.equal(dayKeyInZone(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, weekly, tz)!.end, tz), '2026-10-09')
-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, null, tz), null)
-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '', endDayKey: '2026-10-09' }, weekly, tz), null)
-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, weekly, tz), null)
+test('a sheet with no stored end: resolveTimesheetPeriod against the live run (as iOS periodMatchingStoredStart)', () => {
+  // Today inside the run that starts on the sheet's start: the live run.
+  const live = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-10-08')
+  assert.ok(live)
+  assert.equal(dayKeyInZone(live.start, tz), '2026-10-05')
+  assert.equal(dayKeyInZone(live.end, tz), '2026-10-11')
+  // A past sheet with no end is that one day (never remapped onto a wider window).
+  const past = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-11-20')
+  assert.ok(past)
+  assert.equal(dayKeyInZone(past.start, tz), '2026-10-05')
+  assert.equal(dayKeyInZone(past.end, tz), '2026-10-05')
+  // A stored end wins.
+  assert.equal(dayKeyInZone(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, weekly, tz, '2026-11-20')!.end, tz), '2026-10-09')
+  // No invoicing settings: the defaults (iOS `.default`), never null.
+  const defaults = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, null, tz, '2026-11-20')
+  assert.ok(defaults)
+  assert.equal(dayKeyInZone(defaults.end, tz), '2026-10-05')
+  // Nothing readable is null, never an Invalid Date.
+  assert.equal(payrunSnapshotSheetRun({ startDayKey: '', endDayKey: '2026-10-09' }, weekly, tz, '2026-10-08'), null)
+  assert.equal(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, weekly, tz, '2026-10-08'), null)
 })
 
 test('the Snapshot rows build with a no-end sheet, and the booking change is read (not dropped)', () => {
@@ -121,6 +131,7 @@ test('the Snapshot rows build with a no-end sheet, and the booking change is rea
     users,
     invoicing: weekly,
     timeZone: tz,
+    todayKey: '2026-10-08',
     read: (person, draft, run) => periodBookingChanges(catalogue, person, draft, run),
   })
   const change = reader.change(sheet)
@@ -154,10 +165,26 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
   assert.equal(reportedErrors.length, 1)
   assert.equal(payrunSnapshotRowHasUnreadSheet('ada-new', people, reader.unreadOwnerIds), true)
   assert.equal(payrunSnapshotRowHasUnreadSheet('boss', people, reader.unreadOwnerIds), false)
-  // No payment runs set up and no stored end: not read, and said so on the row.
-  const noRuns = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({ users, invoicing: null, timeZone: tz, read: () => null })
-  assert.equal(noRuns.change(sheet), null)
-  assert.equal(payrunSnapshotRowHasUnreadSheet('ada', users, noRuns.unreadOwnerIds), true)
+  // A thrown null is still reported as an error.
+  const nullThrow: unknown[] = []
+  const nullReader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
+    users,
+    invoicing: weekly,
+    timeZone: tz,
+    read: () => {
+      throw null
+    },
+    onError: (error) => nullThrow.push(error),
+  })
+  assert.equal(nullReader.change(sheet), null)
+  assert.ok(nullThrow[0] instanceof Error)
+  // A sheet with no readable pay run (end before start): not read, reported, and said so on the row.
+  const noRunErrors: unknown[] = []
+  const bad = { ...sheet, endDayKey: '2026-09-01' }
+  const noRun = payrunSnapshotChangeReader<typeof bad, NonNullable<typeof bad.draft>, null>({ users, invoicing: weekly, timeZone: tz, read: () => null, onError: (error) => noRunErrors.push(error) })
+  assert.equal(noRun.change(bad), null)
+  assert.equal(noRunErrors.length, 1)
+  assert.equal(payrunSnapshotRowHasUnreadSheet('ada', users, noRun.unreadOwnerIds), true)
 })
 
 test('a sheet filed under a former id still gets its booking change (owner through personIdSet, as iOS)', () => {

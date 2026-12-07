@@ -171,15 +171,18 @@ export function PayrunSnapshot({
   // Owner 7 Dec: one sheet whose booking changes cannot be read (no stored end, or the rule throws) keeps its stored
   // state and marks its person's row; if the rows themselves cannot be worked out, the Snapshot says so here instead of
   // replacing the whole Weekly report with the error screen.
-  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadOwnerIds: ReadonlySet<string>; error: unknown } => {
-    if (!(orgPayReady && loaded && period)) return { rows: [], unreadOwnerIds: new Set<string>(), error: null }
+  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadOwnerIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
+    if (!(orgPayReady && loaded && period)) return { rows: [], unreadOwnerIds: new Set<string>(), error: null, sheetErrors: [] }
+    // Collected here and reported in an effect (never a side effect inside the memo).
+    const sheetErrors: unknown[] = []
     const reader = changeCatalogue
       ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<LoadedSheet['draft']>, ReturnType<typeof periodBookingChanges>>({
           users,
           invoicing: changeInputs?.invoicing ?? null,
           timeZone,
+          todayKey,
           read: (person, draft, run) => periodBookingChanges(changeCatalogue, person, draft, run),
-          onError: (error) => void reportClientError('caught', error),
+          onError: (error) => sheetErrors.push(error),
         })
       : null
     try {
@@ -193,16 +196,21 @@ export function PayrunSnapshot({
         operatives: operativeRows,
         bookingsChange: reader ? reader.change : undefined,
       })
-      return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null }
+      return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null, sheetErrors }
     } catch (error) {
-      return { rows: [], unreadOwnerIds: new Set<string>(), error }
+      // As `guardedReportBuild`: a thrown null / undefined is still a failure.
+      return { rows: [], unreadOwnerIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
     }
-  }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs]) // eslint-disable-line react-hooks/exhaustive-deps
   const candidateRows = computed.rows
   const rowsError = computed.error
   useEffect(() => {
     if (rowsError) void reportClientError('caught', rowsError)
   }, [rowsError])
+  const sheetErrors = computed.sheetErrors
+  useEffect(() => {
+    for (const sheetError of sheetErrors) void reportClientError('caught', sheetError)
+  }, [sheetErrors])
   const rowPeople = useMemo(() => reportGatePeople(users, candidateRows.map((row) => row.personId)), [candidateRows, users])
   const payGate = reportPayGate({
     organizationStatus: payStatusOrg,
