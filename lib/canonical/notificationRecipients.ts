@@ -257,6 +257,34 @@ export function toolboxTalkRecipients(
   return excludeActor(ids, issuer, roster)
 }
 
+/**
+ * 1.111.0 (§13, owner report 7 Dec): `toolbox_talk_issued` when people are added to a talk that was already issued
+ * ("Send to further operatives"). The added people (`toolboxTalkRecipients`: accounts, without the issuer), minus
+ * anyone who was already a recipient of the issue under any of their ids — they had their notice when it was issued,
+ * and "Remind pending" (`hs_toolbox_reminder`) is how they are chased. Each added person gets exactly one notice.
+ */
+export function toolboxTalkAddedRecipients(
+  currentIds: ReadonlyArray<string> | null | undefined,
+  addedIds: ReadonlyArray<string> | null | undefined,
+  issuer: NotificationPerson,
+  roster: Roster
+): string[] {
+  const members = rosterOf(roster)
+  const already = new Set<string>()
+  for (const raw of currentIds || []) {
+    const given = idText(raw)
+    if (!given) continue
+    already.add(idKey(given))
+    const account = members.length > 0 ? notificationRecipientAccountId(given, members) : null
+    if (account) already.add(idKey(account))
+  }
+  return toolboxTalkRecipients(
+    (addedIds || []).filter((raw) => !already.has(idKey(idText(raw)))),
+    issuer,
+    roster
+  ).filter((id) => !already.has(idKey(id)))
+}
+
 /** `idea_status` / `idea_shipped` / `idea_comment` / `idea_merged`: the idea's author and voters, without the actor. */
 export function ideaRecipients(ids: ReadonlyArray<string> | null | undefined, actor: NotificationPerson, roster: Roster): string[] {
   return excludeActor(ids, actor, roster)
@@ -455,8 +483,8 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
   row('variation_renumbered', 'Variation renumbered', 'receivesJobNotification, then excludeActor', ['web', 'ios'], 'ok. relatedId is the job id.'),
   row('variation_added', 'Variation added to a job', 'receivesJobNotification, then excludeActor', ['web', 'ios'],
     "1.79.0: opens that variation on its job (web /dashboard/variations?open=, iOS reads the variation's job); iOS writes the job's catalogue."),
-  row('toolbox_talk_issued', 'Toolbox talk issued', 'toolboxTalkRecipients', ['web', 'ios'],
-    "1.79.0: relatedId the job id with the job's catalogue; opens that job's Health & safety."),
+  row('toolbox_talk_issued', 'Toolbox talk issued, or people added to an issued talk (1.111.0)', 'toolboxTalkRecipients; toolboxTalkAddedRecipients for people added later', ['web', 'ios'],
+    "1.79.0: relatedId the job id with the job's catalogue; opens that job's Health & safety. 1.111.0: Send to further operatives notifies only the newly added people, once."),
   row('hs_toolbox_reminder', 'Reminder to the people who have not signed a toolbox talk', 'toolboxTalkRecipients', ['web', 'ios'], '1.79.0: as toolbox_talk_issued.'),
   row('booking_created', 'People booked onto a job', 'bookingCreatedRecipients', ['web', 'ios'],
     'web writes it from 1.10.0. iOS: the "New Booking Created" batch row has no userId (never an inbox row) — stop writing it.'),

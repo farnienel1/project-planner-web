@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.110.2
+Version: 1.111.2
 Updated: 2026-12-07
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -527,6 +527,7 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
 - Timesheets: `timesheetSubmittedRecipients(subject, roster)` — the subject's active line managers, else the active admins (never the subject); nobody when the sheet is self-signed. `timesheetSignedRecipients(subject, signer, roster)` — the subject, unless they signed. `lineManagerPeerRecipients(subject, actor, roster)` — the subject's other active line managers (no admin fallback).
 - Annual leave: `holidayRequestRecipients(requester, roster)` — `leaveApproverIds` without the requester; nobody when the leave is self-booked. `holidayDecisionRecipients(requester, decider, roster)` — the requester, unless they decided.
 - `bookingCreatedRecipients`, `deadlineAssignedRecipients`, `toolboxTalkRecipients`, `ideaRecipients` — the given ids without the actor.
+- **People added to an issued toolbox talk** (1.111.0, "Send to further operatives"): `toolboxTalkAddedRecipients(currentIds, addedIds, issuer, roster)` — the added people as `toolboxTalkRecipients` returns them, minus anyone already a recipient of that issue under any of their ids. Each gets one `toolbox_talk_issued`, the same notice as at first issue; the people already on it get nothing ("Remind pending" chases them with `hs_toolbox_reminder`). "Already on it" is the issue's recipients at the moment of the add: someone removed from a talk and then added again gets a fresh notice.
 - **Company activity** (`operative_created`, `manager_created`, `client_created`, `project_created`, `small_works_created`, `warning_removed`, `COMPANY_ACTIVITY_NOTICE_TYPES`): `companyActivityRecipients(actor, roster)` — the active admins and super admins outside operative mode, without the actor. One row per admin with `userId` and `actorUserId`; a row without `userId` is never written.
 - **PAYE overtime** (1.29.0, §25): `overtimeRequestRecipients(requester, roster)` — the requester's active line managers and every active admin outside operative mode, never the requester (push; `deepLinkUserId` the requester, opens Users' → that person → Overtime, `notificationDestination` kind `overtimeUser`); `overtimeReviewedRecipients(requester, decider, roster)` — "Overtime update", the requester unless they decided (push; opens their Overtime page, kind `overtimeMine`); `bookingHoursChangedRecipients(owner, jobManagerIds, roster)` — when a PAYE manager or admin changes their own booking directly, the job's managers and their line managers, never them (inbox only; opens the booking day). `relatedId` is the request id (`overtimeRequest`) or the booking id (`booking`).
 - **Push test** (`push_test`, Settings "send a test notification"): `pushTestRecipients(actor)` — the signed-in user only. It is the one type pushed to its actor (`notificationPushesToActor`); no toggle turns it off. On web its only effect is the inbox row.
@@ -563,7 +564,7 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
 | `variation` | Variation created | `receivesJobNotification`, then `excludeActor` | yes | web, ios | ok (iOS reads the type and passes the job managers). |
 | `variation_renumbered` | Variation renumbered | `receivesJobNotification`, then `excludeActor` | yes | web, ios | ok. relatedId is the job id. |
 | `variation_added` | Variation added to a job | `receivesJobNotification`, then `excludeActor` | yes | web, ios | 1.79.0: opens that variation on its job (web `/dashboard/variations?open=`, iOS reads the variation's job); iOS writes the job's `catalogue`. |
-| `toolbox_talk_issued` | Toolbox talk issued | `toolboxTalkRecipients` | yes | web, ios | 1.79.0: relatedId the job id with the job's `catalogue`; opens that job's Health & safety. |
+| `toolbox_talk_issued` | Toolbox talk issued, or people added to an issued talk (1.111.0) | `toolboxTalkRecipients`; `toolboxTalkAddedRecipients` for people added later | yes | web, ios | 1.79.0: relatedId the job id with the job's `catalogue`; opens that job's Health & safety. 1.111.0: Send to further operatives notifies only the newly added people, once. |
 | `hs_toolbox_reminder` | Reminder to the people who have not signed a toolbox talk | `toolboxTalkRecipients` | yes | web, ios | 1.79.0: as `toolbox_talk_issued`. |
 | `booking_created` | People booked onto a job | `bookingCreatedRecipients` | yes | web, ios | web writes it from 1.10.0. iOS: the "New Booking Created" batch row has no `userId` (never an inbox row) — stop writing it. |
 | `task_created` | Task assigned | `excludeActor` (the assignees) | yes | web, ios | web writes it from 1.10.0. The Settings diagnostic writes `push_test`, not this type. |
@@ -1202,6 +1203,15 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.111.2 — 2026-12-07
+- **Merge only**: brings in the 1.110.x rules (§26 personal site audit save) from the integration branch under 1.111; no rule changes.
+
+### 1.111.1 — 2026-12-07
+- **Wording only** (§13, review of 1.111.0): "already on the issue" for `toolboxTalkAddedRecipients` means the issue's recipients when the people are added, so someone removed from a talk and added again gets a fresh `toolbox_talk_issued`. No function changes.
+
+### 1.111.0 — 2026-12-07
+- **People added to an issued toolbox talk are told** (§13; owner report 7 Dec: the person a talk was sent to heard nothing until "Remind pending"). "Send to further operatives" wrote the new signature rows but no notice on web or iOS. New `toolboxTalkAddedRecipients(currentIds, addedIds, issuer, roster)` → the newly added accounts without the issuer and without anyone already on the issue; each gets one `toolbox_talk_issued` (same title, message, `relatedId` and `catalogue` as the first issue). The first issue (`toolboxTalkRecipients`) and "Remind pending" (`hs_toolbox_reminder`, unsigned people only) are unchanged. iOS: call `toolboxTalkAddedRecipients` after `addRecipients` (tracking and scheduled talks) and write the notice through `NotificationService`.
 
 ### 1.110.2 — 2026-12-07
 - **Review of 1.110.1 (§26).** "Save anyway" after a failed "saved already?" check is narrowed: only a **personal** audit, and only when the check is **refused** (permission-denied). A check that cannot reach the server (offline, unavailable, deadline exceeded, a timeout) keeps the audit "Not sent" with its error for Retry, as before 1.110.1, so an unreachable server never leaves it stuck on sending; a project audit is never saved after a failed check, refused or not (a stored copy may have been edited since, and a stale outbox copy must not merge over it). The wrong-person message reads "Photos uploaded, but the audit was not saved. Sign in as the person who made this audit, then retry." (no doubled "Retry"). No `lib/canonical` function or rules change. `minimumIosBuild` not needed.

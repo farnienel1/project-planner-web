@@ -1,7 +1,7 @@
 {
-  "rulebookVersion": "1.110.2",
-  "rulebookSha256": "fac93a1d3338d6d9f2812eb2659562d6d642effee45c3e5f97cb2954e968763c",
-  "bundleSha256": "2d79c12866c71adb31470c4bbc88452b5caf803ce4f89c1f1a6acde3ce8d27d2",
+  "rulebookVersion": "1.111.2",
+  "rulebookSha256": "b59f6a1623249e39e4b25c7b89b4134e9fcfd155722f0b78354f1455684efa58",
+  "bundleSha256": "4622a7560127379fc1e968d200c3758d151f2608cd8976dffc1f5df4f84a134f",
   "crossPlatformContractSha256": "713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92",
   "dataParityFixtureSha256": "c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f",
   "exports": [
@@ -2351,6 +2351,7 @@
     "toggleTaskPerson",
     "tokenizeMaterialSearch",
     "tokenizeQualificationSearch",
+    "toolboxTalkAddedRecipients",
     "toolboxTalkRecipients",
     "tradeTypeInventoryWriteFields",
     "unbookedLabourRows",
