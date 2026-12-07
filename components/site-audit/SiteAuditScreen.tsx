@@ -281,6 +281,8 @@ function ProjectAuditsView({
   audits,
   onBack,
   addHref,
+  jobsFailed,
+  onRetry,
 }: {
   projectId: string
   projectJobNumber: string
@@ -289,6 +291,9 @@ function ProjectAuditsView({
   onBack: () => void
   /** The job's own New site audit page (locked to this job), or null when this person may not start one here. */
   addHref: string | null
+  /** The person's jobs did not load, so whether they may add here is unknown (as the job's Site audits page). */
+  jobsFailed: boolean
+  onRetry: () => void
 }) {
   const [typeFilter, setTypeFilter] = useState<AuditTypeFilter>('All')
   const [selectedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
@@ -342,6 +347,15 @@ function ProjectAuditsView({
         )}
       </div>
 
+      {jobsFailed && (
+        <div className="text-center">
+          <p className="text-sm text-(--red)">{SITE_AUDIT_JOBS_FAILED_MESSAGE}</p>
+          <button type="button" onClick={onRetry} className="pu-btn sm mt-2">
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="rounded-2xl bg-linear-to-br/srgb from-blue-600 to-blue-800 px-5 py-5 text-white shadow-lg">
         <p className="text-[11px] font-bold uppercase tracking-widest text-blue-200">This project</p>
         <p className="mt-1 text-2xl font-bold">
@@ -382,11 +396,13 @@ function ProjectAuditsView({
       {filtered.length === 0 ? (
         <div className="empty py-14 text-center">
           <p className="text-sm font-bold text-slate-700">No site audits</p>
-          <p className="mt-1 text-xs text-slate-400">Create your first audit for this project.</p>
           {addHref && (
-            <Link href={addHref} className="mt-4 inline-block text-sm font-semibold text-(--blue)">
-              + Add site audit
-            </Link>
+            <>
+              <p className="mt-1 text-xs text-slate-400">Create your first audit for this project.</p>
+              <Link href={addHref} className="mt-4 inline-block text-sm font-semibold text-(--blue)">
+                + Add site audit
+              </Link>
+            </>
           )}
         </div>
       ) : (
@@ -803,6 +819,8 @@ export function SiteAuditScreen() {
         audits={audits}
         onBack={() => setView({ type: view.from })}
         addHref={addHref}
+        jobsFailed={Boolean(job) && mayCreateAudits && jobAllowed === 'failed'}
+        onRetry={jobContext.retry}
       />
     )
   }
