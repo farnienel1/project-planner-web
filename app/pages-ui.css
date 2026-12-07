@@ -73,10 +73,10 @@
   /* VO tracker (docs/design/vo-tracker-ui/, UI only): the chosen status option, the renumber pill, banner edges,
      pinned / dragged row tints and the band switches. Ratios (text on its fill) are in the PR; all AA. */
   --pu-vt-open-bg: #FDF3DF;
-  --pu-vt-open-ink: #6B4100; /* 8.4:1 */
+  --pu-vt-open-ink: #6B4100; /* 8.0:1 */
   --pu-vt-open-line: #F1C981;
   --pu-vt-sub-bg: #E7F6EE;
-  --pu-vt-sub-ink: #0B6B47; /* 6.1:1 */
+  --pu-vt-sub-ink: #0B6B47; /* 5.9:1 */
   --pu-vt-sub-line: #9FD9BD;
   --pu-vt-clo-bg: #EEF1F6;
   --pu-vt-clo-ink: #334155; /* 9.2:1 */

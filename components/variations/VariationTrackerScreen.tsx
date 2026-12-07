@@ -513,13 +513,13 @@ export function VariationTrackerScreen({
               one dates column, consistent padding and top alignment. */}
           <table ref={tableRef} className="vt-table" style={{ minWidth: showCost ? 1150 : 1040 }}>
             <colgroup>
-              <col style={{ width: 84 }} />
+              <col style={{ width: 80 }} />
               <col style={{ width: 104 }} />
               <col />
               <col style={{ width: 252 }} />
               <col style={{ width: 64 }} />
               {showCost ? <col style={{ width: 104 }} /> : null}
-              <col style={{ width: 170 }} />
+              <col style={{ width: 186 }} />
               <col style={{ width: 124 }} />
             </colgroup>
             <thead>

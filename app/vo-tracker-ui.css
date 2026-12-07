@@ -86,7 +86,7 @@
 .vt-table th { text-align: left; padding: 10px 12px; background: var(--pu-th-bg); border-bottom: 1px solid var(--pu-line); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); white-space: nowrap; }
 .vt-table th:first-child { border-top-left-radius: 13px; }
 .vt-table th:last-child { border-top-right-radius: 13px; }
-.vt-table .vt-th-text { min-width: 300px; }
+.vt-table .vt-th-text { min-width: 290px; }
 .vt-table td { padding: 14px 12px; vertical-align: top; border-bottom: 1px solid var(--pu-line-2); }
 .vt-table tbody tr:last-child td { border-bottom: 0; }
 .vt-table .vt-num { text-align: right; white-space: nowrap; }
@@ -95,6 +95,9 @@
 .vt-row.vt-pinned td { background: var(--pu-vt-pin-row); }
 .vt-row.vt-dragging td { background: var(--pu-vt-drag-row); }
 .vt-row.vt-dragging { position: relative; z-index: 2; box-shadow: 0 10px 24px var(--pu-vt-drag-shadow); }
+/* Muted text fails AA on the blue drag tint (light 4.1:1), so the dragged row's secondary text uses ink-2 (9.2:1). */
+.vt-row.vt-dragging .vt-was, .vt-row.vt-dragging .vt-vonum s, .vt-row.vt-dragging .vt-dates dt,
+.vt-row.vt-dragging .vt-dates dd.vt-by, .vt-row.vt-dragging .vt-grip { color: var(--pu-ink-2); }
 
 /* Move cell: grip (the same 44 × 44 handle), stacked ↑ ↓ icon buttons, or the pin button on a pinned row */
 .vt-mv { display: flex; align-items: center; gap: 2px; }
@@ -146,6 +149,10 @@
   .vt-table { min-width: 0 !important; }
   .vt-table colgroup, .vt-table thead { display: none; }
   .vt-table, .vt-table tbody { display: block; }
+  /* Rows are taller as cards: when a touch drag moves a row, the browser's scroll anchoring would shift the overlay's
+     scroll by a whole card and land the finger on the next row up. Rows are never scroll anchors here, so the same
+     gesture moves the row as it does in the table layout (scripts/ui-harness/vo-tracker, touchDrag at 390px). */
+  .vt-table tbody { overflow-anchor: none; }
   .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
   .vt-table tbody tr:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
   .vt-table tbody tr:last-child { border-bottom: 0; border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
