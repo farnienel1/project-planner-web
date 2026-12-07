@@ -79,3 +79,61 @@
 .vt-banner-green { background: var(--pu-c-green-bg); color: var(--pu-c-green-ink); }
 .vt-banner-red { background: var(--pu-note-red-bg); color: var(--pu-note-red-ink); border-color: var(--pu-vt-red-line); }
 .vt-banner-amber { background: var(--pu-note-amber-bg); color: var(--pu-note-amber-ink); border-color: var(--pu-vt-amber-line); }
+
+/* Table card: white card, 14px radius; sideways scroll inside the card above 1100px only */
+.vt-tcard { background: var(--pu-card); border: 1px solid var(--pu-line); border-radius: 14px; overflow-x: auto; min-width: 0; }
+.vt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; color: var(--pu-ink); }
+.vt-table th { text-align: left; padding: 10px 12px; background: var(--pu-th-bg); border-bottom: 1px solid var(--pu-line); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); white-space: nowrap; }
+.vt-table th:first-child { border-top-left-radius: 13px; }
+.vt-table th:last-child { border-top-right-radius: 13px; }
+.vt-table .vt-th-text { min-width: 300px; }
+.vt-table td { padding: 14px 12px; vertical-align: top; border-bottom: 1px solid var(--pu-line-2); }
+.vt-table tbody tr:last-child td { border-bottom: 0; }
+.vt-table .vt-num { text-align: right; white-space: nowrap; }
+.vt-table td.vt-num { font-size: 14px; font-weight: 700; color: var(--pu-ink); }
+.vt-row:hover td { background: var(--pu-row-hover); }
+.vt-row.vt-pinned td { background: var(--pu-vt-pin-row); }
+.vt-row.vt-dragging td { background: var(--pu-vt-drag-row); }
+.vt-row.vt-dragging { position: relative; z-index: 2; box-shadow: 0 10px 24px var(--pu-vt-drag-shadow); }
+
+/* Move cell: grip (the same 44 × 44 handle), stacked ↑ ↓ icon buttons, or the pin button on a pinned row */
+.vt-mv { display: flex; align-items: center; gap: 2px; }
+.vt-grip { color: var(--pu-muted); border-radius: 8px; }
+.vt-grip:hover { color: var(--pu-ink); }
+.vt-grip.vt-grip-off { opacity: 0.35; }
+.vt-grip .vt-i { width: 18px; height: 18px; }
+.vt-ud { display: flex; flex-direction: column; gap: 2px; }
+.vt-ib { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--pu-line); border-radius: 6px; background: var(--pu-card); color: var(--pu-ink-2); cursor: pointer; }
+.vt-ib .vt-i { width: 14px; height: 14px; }
+.vt-ib:hover:not(:disabled) { border-color: var(--dash-hover-line); color: var(--pu-ink); }
+.vt-ib:disabled { opacity: 0.35; cursor: not-allowed; }
+.vt-pin { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--pu-line); border-radius: 9px; background: var(--pu-card); color: var(--pu-muted); cursor: pointer; }
+.vt-pin:hover { color: var(--pu-ink); border-color: var(--dash-hover-line); }
+
+/* VO cell: bold tabular number; renumber preview = old number struck and muted, new number in an amber pill */
+.vt-vonum { display: inline-block; font-weight: 700; font-size: 13.5px; letter-spacing: 0.01em; white-space: nowrap; }
+.vt-vonum s { color: var(--pu-muted); font-weight: 600; }
+.vt-vonew { display: table; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--pu-vt-open-bg); color: var(--pu-vt-open-ink); border: 1px solid var(--pu-vt-open-line); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.vt-was { display: block; margin-top: 4px; font-size: 11.5px; color: var(--pu-muted); }
+
+/* Heading and description: the same InlineText; hover hairline, focus blue border and a soft ring */
+.vt-it { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; line-height: 1.45; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.vt-it:hover { border-color: var(--pu-line); }
+.vt .vt-it:focus, .vt .vt-it:focus-visible { border-color: var(--pu-blue); outline: none; background: var(--pu-card); box-shadow: 0 0 0 3px var(--pu-vt-focus-ring); }
+.vt-it-h { font-size: 14px; font-weight: 600; color: var(--pu-ink); }
+.vt-it-d { font-size: 13px; font-weight: 400; color: var(--pu-ink-2); white-space: pre-wrap; }
+.vt-it::placeholder { color: var(--pu-muted); }
+.vt-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vt-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; background: var(--pu-th-bg); border: 1px solid var(--pu-line); font-size: 11.5px; font-weight: 600; color: var(--pu-ink-2); white-space: nowrap; }
+
+/* Dates: two-column list, same words */
+.vt-dates { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; font-size: 12px; color: var(--pu-ink-2); }
+.vt-dates dt { grid-column: 1; color: var(--pu-muted); }
+.vt-dates dd { grid-column: 2; margin: 0; }
+.vt-dates dd.vt-by { color: var(--pu-muted); }
+
+/* Actions: Edit items (pencil) and Remove (bin, red), same link and button */
+.vt-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.vt .vt-act { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vt .vt-act.vt-danger { color: var(--pu-c-red-ink); }
+.vt-empty-row td { padding: 28px 16px; text-align: center; color: var(--pu-muted); }

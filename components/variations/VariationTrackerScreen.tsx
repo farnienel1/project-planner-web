@@ -62,9 +62,6 @@ import {
   type TrackerTouchDrag,
 } from '@/lib/variations/variationTrackerDrag'
 
-const TH = { padding: '10px 10px', fontWeight: 600 } as const
-const TD = { padding: '12px 10px', verticalAlign: 'top' } as const
-
 /** The items in words: only the kinds there are ("2 materials", "1 subcontractor", "3 files"), else "No items yet". */
 function trackerItemsLines(t: { materialsCount: number; customCount: number; subcontractorCount: number; evidenceCount: number }): string[] {
   const n = (count: number, one: string, many: string) => (count > 0 ? `${count} ${count === 1 ? one : many}` : null)
@@ -497,31 +494,33 @@ export function VariationTrackerScreen({
           </div>
         ) : null}
 
-        <div className="card" style={{ overflowX: 'auto' }}>
+        {/* The table card scrolls sideways above 1100px only; below it each row is a card (CSS only, same table, rows
+            keep `data-vo-id`). It never scrolls vertically: the touch drag's edge scroll uses the overlay. */}
+        <div className="vt-tcard">
           {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
               full text instead of scroll boxes, the widest column for the words, related columns side by side,
               one dates column, consistent padding and top alignment. */}
-          <table ref={tableRef} className="w-full text-sm" style={{ borderCollapse: 'collapse', minWidth: showCost ? 1150 : 1040 }}>
+          <table ref={tableRef} className="vt-table" style={{ minWidth: showCost ? 1150 : 1040 }}>
             <colgroup>
-              <col style={{ width: 96 }} />
-              <col style={{ width: 96 }} />
+              <col style={{ width: 84 }} />
+              <col style={{ width: 104 }} />
               <col />
-              <col style={{ width: 228 }} />
+              <col style={{ width: 252 }} />
               <col style={{ width: 64 }} />
-              {showCost ? <col style={{ width: 110 }} /> : null}
-              <col style={{ width: 150 }} />
-              <col style={{ width: 100 }} />
+              {showCost ? <col style={{ width: 104 }} /> : null}
+              <col style={{ width: 170 }} />
+              <col style={{ width: 124 }} />
             </colgroup>
             <thead>
-              <tr style={{ textAlign: 'left', color: 'var(--ink3)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                <th style={TH} aria-label="Move" />
-                <th style={TH}>VO</th>
-                <th style={{ ...TH, minWidth: 300 }}>Heading and description</th>
-                <th style={TH}>Status</th>
-                <th style={{ ...TH, textAlign: 'right' }}>Hours</th>
-                {showCost ? <th style={{ ...TH, textAlign: 'right' }}>Cost</th> : null}
-                <th style={TH}>Dates</th>
-                <th style={TH} aria-label="Actions" />
+              <tr>
+                <th aria-label="Move" />
+                <th>VO</th>
+                <th className="vt-th-text">Heading and description</th>
+                <th>Status</th>
+                <th className="vt-num">Hours</th>
+                {showCost ? <th className="vt-num">Cost</th> : null}
+                <th>Dates</th>
+                <th aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -567,36 +566,32 @@ export function VariationTrackerScreen({
                       setDragId(null)
                       if (order) void save(order)
                     }}
-                    style={{
-                      borderTop: '1px solid var(--line)',
-                      background: dragId === row.id ? 'var(--blue-t)' : pinned ? 'var(--soft)' : undefined,
-                      opacity: dragId && dragId !== row.id ? 0.92 : 1,
-                    }}
+                    // Pinned rows: a slight tint; the row being dragged: blue tint and a lift; the others as today (0.92).
+                    className={dragId === row.id ? 'vt-row vt-dragging' : pinned ? 'vt-row vt-pinned' : 'vt-row'}
+                    style={{ opacity: dragId && dragId !== row.id ? 0.92 : 1 }}
                   >
                     <td
-                      style={TD}
+                      className="vt-c-mv"
                       // Owner 23 Nov: pressing on a pinned row's handle cell (mouse or finger) says it is locked.
                       onPointerDown={pinned && canDrag ? () => showLocked(row) : undefined}
                     >
                       {pinned ? (
                         <button
                           type="button"
-                          className="btn sm ghost"
-                          style={{ padding: '0 6px' }}
+                          className="vt-pin"
                           title={VARIATION_PINNED_MESSAGE}
                           aria-label={`${row.voNumber} is locked`}
                           onClick={() => showLocked(row)}
                         >
-                          📌
+                          <Icon name="pin" />
                         </button>
                       ) : (
-                        <span className="row" style={{ gap: 2 }}>
+                        <span className="vt-mv">
                           <span
                             aria-hidden
+                            className={draggable ? 'vt-grip' : 'vt-grip vt-grip-off'}
                             style={{
                               cursor: draggable ? 'grab' : 'default',
-                              color: 'var(--ink3)',
-                              fontSize: 18,
                               touchAction: draggable ? 'none' : undefined,
                               // A 44 × 44 touch target; the negative margin keeps the row height as before.
                               display: 'inline-flex',
@@ -613,19 +608,25 @@ export function VariationTrackerScreen({
                               startPointerDrag(row.id, event.pointerId, event.clientX, event.clientY)
                             }}
                           >
-                            ⋮⋮
+                            <Icon name="grip" />
                           </span>
-                          <button type="button" className="btn sm ghost" style={{ padding: '0 6px' }} disabled={!canDrag || openIds.indexOf(row.id) <= 0} aria-label={`Move ${row.voNumber} up`} onClick={() => moveBy(row.id, -1)}>↑</button>
-                          <button type="button" className="btn sm ghost" style={{ padding: '0 6px' }} disabled={!canDrag || openIds.indexOf(row.id) === openIds.length - 1} aria-label={`Move ${row.voNumber} down`} onClick={() => moveBy(row.id, 1)}>↓</button>
+                          <span className="vt-ud">
+                            <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) <= 0} aria-label={`Move ${row.voNumber} up`} onClick={() => moveBy(row.id, -1)}>
+                              <Icon name="up" />
+                            </button>
+                            <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) === openIds.length - 1} aria-label={`Move ${row.voNumber} down`} onClick={() => moveBy(row.id, 1)}>
+                              <Icon name="down" />
+                            </button>
+                          </span>
                         </span>
                       )}
                     </td>
-                    <td style={TD}>
-                      <b className="tabular-nums">{step?.changed ? <s style={{ opacity: 0.6 }}>{row.voNumber}</s> : row.voNumber}</b>
-                      {step?.changed ? <b className="tabular-nums" style={{ display: 'block', color: 'var(--warn)' }}>→ {step.to}</b> : null}
-                      {previous.length ? <span className="xs muted" style={{ display: 'block' }}>was {previous.join(', ')}</span> : null}
+                    <td className="vt-c-vo">
+                      <b className="vt-vonum">{step?.changed ? <s>{row.voNumber}</s> : row.voNumber}</b>
+                      {step?.changed ? <b className="vt-vonew">→ {step.to}</b> : null}
+                      {previous.length ? <span className="vt-was">was {previous.join(', ')}</span> : null}
                     </td>
-                    <td style={{ ...TD, minWidth: 300 }}>
+                    <td className="vt-c-txt">
                       <InlineText
                         label={`Heading of ${row.voNumber}`}
                         value={row.heading}
@@ -634,10 +635,15 @@ export function VariationTrackerScreen({
                       />
                       <InlineText label={`Description of ${row.voNumber}`} value={row.description} multiline onSave={(value) => patch(row, { description: value.trim() })} />
                       {/* Items are a detail of the variation, read with its words (fewer columns; review of #499). */}
-                      <span className="xs muted" style={{ display: 'block', marginTop: 4 }}>{trackerItemsLines(t).join(' · ')}</span>
+                      <span className="vt-items">
+                        {trackerItemsLines(t).map((line) => (
+                          <span key={line} className="vt-chip">{line}</span>
+                        ))}
+                      </span>
                     </td>
-                    <td style={TD}>
+                    <td className="vt-c-st">
                       <VariationStatusButtons
+                        variant="tracker"
                         label={`Status of ${row.voNumber}`}
                         value={row.status}
                         onChange={async (status) => {
@@ -651,26 +657,34 @@ export function VariationTrackerScreen({
                         }}
                       />
                     </td>
-                    <td className="tabular-nums" style={{ ...TD, textAlign: 'right', fontWeight: 600 }}>{Math.round(t.labourHours * 100) / 100}</td>
+                    <td className="vt-c-h vt-num" data-label="Hours">{Math.round(t.labourHours * 100) / 100}</td>
                     {showCost ? (
-                      <td className="tabular-nums" style={{ ...TD, textAlign: 'right', fontWeight: 600 }}>{formatMoney(t.costTotal, currency)}</td>
+                      <td className="vt-c-c vt-num" data-label="Cost">{formatMoney(t.costTotal, currency)}</td>
                     ) : null}
-                    <td className="xs tabular-nums" style={{ ...TD, color: 'var(--ink2)' }}>
-                      <span style={{ display: 'block' }}>Raised {variationDateText(row.createdAt.getTime(), timeZone)}</span>
-                      {row.createdByName ? <span className="muted" style={{ display: 'block' }}>by {row.createdByName}</span> : null}
-                      {/* Owner 16 Nov: the date the variation went to the client, in the organisation zone. Shown only while it is
-                          Submitted or Closed — a variation reopened to Open keeps its old `submittedAt`, which is not shown. */}
-                      {(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (
-                        <span style={{ display: 'block', marginTop: 4 }}>Submitted {variationDateText(row.submittedAt.getTime(), timeZone)}</span>
-                      ) : null}
+                    <td className="vt-c-d">
+                      <dl className="vt-dates">
+                        <dt>Raised</dt>
+                        <dd>{variationDateText(row.createdAt.getTime(), timeZone)}</dd>
+                        {row.createdByName ? <dd className="vt-by">by {row.createdByName}</dd> : null}
+                        {/* Owner 16 Nov: the date the variation went to the client, in the organisation zone. Shown only while it is
+                            Submitted or Closed — a variation reopened to Open keeps its old `submittedAt`, which is not shown. */}
+                        {(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (
+                          <>
+                            <dt>Submitted</dt>
+                            <dd>{variationDateText(row.submittedAt.getTime(), timeZone)}</dd>
+                          </>
+                        ) : null}
+                      </dl>
                     </td>
-                    <td style={TD}>
-                      <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                        <Link href={`${base}?edit=${encodeURIComponent(row.id)}`} className="btn sm ghost">Edit items</Link>
+                    <td className="vt-c-a">
+                      <span className="vt-acts">
+                        <Link href={`${base}?edit=${encodeURIComponent(row.id)}`} className="btn sm ghost vt-act">
+                          <Icon name="edit" />
+                          Edit items
+                        </Link>
                         <button
                           type="button"
-                          className="btn sm ghost"
-                          style={{ color: 'var(--red)' }}
+                          className="btn sm ghost vt-act vt-danger"
                           onClick={async () => {
                             if (!organization?.id || !user) return
                             if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return
@@ -682,6 +696,7 @@ export function VariationTrackerScreen({
                             }
                           }}
                         >
+                          <Icon name="trash" />
                           Remove
                         </button>
                       </span>
@@ -690,8 +705,8 @@ export function VariationTrackerScreen({
                 )
               })}
               {visible.length === 0 ? (
-                <tr>
-                  <td colSpan={showCost ? 8 : 7} style={{ padding: 20 }} className="muted">No variations.</td>
+                <tr className="vt-empty-row">
+                  <td colSpan={showCost ? 8 : 7}>No variations.</td>
                 </tr>
               ) : null}
             </tbody>
@@ -824,23 +839,9 @@ function InlineText({
         }
         if (event.key === 'Escape') setDraft(value)
       }}
-      style={{
-        display: 'block',
-        width: 'calc(100% + 12px)',
-        border: '1px solid transparent',
-        borderRadius: 8,
-        background: 'transparent',
-        padding: '3px 6px',
-        margin: '0 -6px',
-        fontWeight: bold ? 700 : 400,
-        fontSize: bold ? 14 : 13,
-        lineHeight: 1.45,
-        color: bold ? 'var(--ink)' : 'var(--ink2)',
-        resize: 'none',
-        overflow: 'hidden',
-        overflowWrap: 'anywhere',
-      }}
-      className="hover:border-(--line) focus:border-(--line2)"
+      // Heading 14px semibold, description 13px; hover shows a hairline, focus a blue border and a soft ring
+      // (app/vo-tracker-ui.css; `overflow: hidden` and `resize: none` stay so `fit` sets the full height).
+      className={bold ? 'vt-it vt-it-h' : 'vt-it vt-it-d'}
     />
   )
 }
