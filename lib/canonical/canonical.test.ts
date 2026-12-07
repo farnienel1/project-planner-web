@@ -22021,9 +22021,9 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
   assert.equal(B.variationWasEverSent({ status: 'sent' }), true)
   assert.equal(B.variationWasEverSent({ status: 'open', statusHistory: [{ status: 'open' }], submittedAt: null }), false)
 
-  // The write: number + one history entry + stamps; sequence untouched; null for pinned / unchanged.
+  // The write: number + one history entry + stamps; no job rows given → no sequence (1.108.0 below); null for pinned / unchanged.
   const stored = { id: 'a', voNumber: 'VO-001', status: 'open', sequence: 1, numberHistory: [{ from: 'VO-009', to: 'VO-001', at: 1, byUid: 'x' }] }
-  assert.deepEqual(B.variationNumberChangeWriteFields({ stored, number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' }), {
+  assert.deepEqual(B.variationNumberChangeWriteFields({ stored, variations: [], number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' }), {
     set: {
       voNumber: 'VO-004',
       numberHistory: [{ from: 'VO-009', to: 'VO-001', at: 1, byUid: 'x' }, { from: 'VO-001', to: 'VO-004', at: 99, byUid: 'u1' }],
@@ -22034,12 +22034,12 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
     },
     clearStaleLockFirst: false,
   })
-  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, voNumberLocked: true }, number: 'VO-004', at: 1, byUid: 'u1', platform: 'ios' })?.clearStaleLockFirst, true)
-  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, status: 'submitted' }, number: 'VO-004', at: 1, byUid: 'u1', platform: 'web' }), null)
-  assert.equal(B.variationNumberChangeWriteFields({ stored, number: 'VO-001', at: 1, byUid: 'u1', platform: 'web' }), null)
-  assert.equal(B.variationNumberChangeWriteFields({ stored, number: '  ', at: 1, byUid: 'u1', platform: 'web' }), null)
+  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, voNumberLocked: true }, variations: [], number: 'VO-004', at: 1, byUid: 'u1', platform: 'ios' })?.clearStaleLockFirst, true)
+  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, status: 'submitted' }, variations: [], number: 'VO-004', at: 1, byUid: 'u1', platform: 'web' }), null)
+  assert.equal(B.variationNumberChangeWriteFields({ stored, variations: [], number: 'VO-001', at: 1, byUid: 'u1', platform: 'web' }), null)
+  assert.equal(B.variationNumberChangeWriteFields({ stored, variations: [], number: '  ', at: 1, byUid: 'u1', platform: 'web' }), null)
   // "was VO-001" and the Excel's previous numbers read the appended history.
-  const written = { ...stored, ...B.variationNumberChangeWriteFields({ stored, number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' })!.set }
+  const written = { ...stored, ...B.variationNumberChangeWriteFields({ stored, variations: [], number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' })!.set }
   assert.deepEqual(B.variationPreviousNumbers(written), ['VO-009', 'VO-001'])
 
   // nextVariationNumber is unchanged: after VO-004 (removed, never sent) is reused by a change, next is still max + 1.
@@ -22125,4 +22125,130 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
   runInContext(source, sandbox)
   const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
   assert.deepEqual(JSON.parse(JSON.stringify(packed.variationNumberChangeChoice({ typed: '4', variationId: 'a', variations: rows, tracker, role: admin }))), choose('4'))
+})
+
+// Rulebook 1.108.0 §22 (bug of 7 Dec in 1.107.0; session-lead choice, owner to confirm): a changed number moves the
+// variation to the place its new number belongs, so the tracker shows no pending renumber and the next drag does not
+// undo the change. Only the changed variation's `sequence` is written; pinned rows are never written.
+test('1.108.0 variationNumberChangeSequence / variationNumberChangeWriteFields: a changed number takes its place', () => {
+  const B = bundleSurface as unknown as typeof R112
+  assert.equal(typeof (B as unknown as Record<string, unknown>).variationNumberChangeSequence, 'function', 'variationNumberChangeSequence is in bundleEntry.ts')
+  const tracker = { prefix: 'VO-', padding: 3 }
+  type Row = { id: string; voNumber: string; status: string; sequence?: number; isDeleted?: boolean; numberHistory?: { from: string; to: string }[] }
+  const change = (rows: Row[], id: string, number: string) => {
+    const stored = rows.find((row) => row.id === id)!
+    const write = B.variationNumberChangeWriteFields({ stored, variations: rows, tracker, number, at: 5, byUid: 'u1', platform: 'web' })!
+    const after = rows.map((row) => (row.id === id ? { ...row, ...write.set } : row)) as Row[]
+    return { write, after, plan: B.variationRenumberPlan({ rows: after, prefix: 'VO-', padding: 3 }) }
+  }
+  const numbersInOrder = (after: Row[]) => B.variationTrackerOrder(after).map((id) => after.find((row) => row.id === id)!.voNumber)
+
+  // The reported bug: VO-003 → VO-011 while VO-004, VO-005 are open. It moves below VO-005; the plan proposes nothing.
+  const open = [
+    { id: 'a', voNumber: 'VO-003', status: 'open', sequence: 1 },
+    { id: 'b', voNumber: 'VO-004', status: 'open', sequence: 2 },
+    { id: 'c', voNumber: 'VO-005', status: 'open', sequence: 3 },
+  ]
+  const up = change(open, 'a', 'VO-011')
+  assert.equal(up.write.set.sequence, 3)
+  assert.deepEqual(Object.keys(up.write.set).sort(), ['numberHistory', 'sequence', 'updatedAt', 'updatedBy', 'updatedByUid', 'updatedFrom', 'voNumber'])
+  assert.deepEqual(numbersInOrder(up.after), ['VO-004', 'VO-005', 'VO-011'])
+  assert.deepEqual(up.plan.rows.filter((row) => row.changed), [])
+  // Before 1.108.0 (sequence kept) the same plan proposed VO-011→VO-004, VO-004→VO-005, VO-005→VO-011.
+  const kept = open.map((row) => (row.id === 'a' ? { ...row, voNumber: 'VO-011', numberHistory: [{ from: 'VO-003', to: 'VO-011' }] } : row))
+  assert.equal(B.variationRenumberPlan({ rows: kept }).rows.filter((row) => row.changed).length, 3)
+
+  // A lower free number (VO-001, removed and never sent): the row moves first; the plan proposes nothing.
+  const withRemoved = [...open.map((row) => (row.id === 'c' ? { ...row, sequence: 4 } : row)), { id: 'r', voNumber: 'VO-001', status: 'open', isDeleted: true, sequence: 9 }]
+  const down = change(withRemoved, 'c', 'VO-001')
+  assert.equal(down.write.set.sequence, 1)
+  assert.deepEqual(numbersInOrder(down.after), ['VO-001', 'VO-003', 'VO-004'])
+  assert.deepEqual(down.plan.rows.filter((row) => row.changed), [])
+
+  // Already in its place (VO-004 → VO-006 at the bottom… here the middle row to a number still between): no sequence.
+  const between = [
+    { id: 'a', voNumber: 'VO-002', status: 'open', sequence: 1 },
+    { id: 'b', voNumber: 'VO-004', status: 'open', sequence: 2 },
+    { id: 'c', voNumber: 'VO-008', status: 'open', sequence: 3 },
+  ]
+  const stay = change(between, 'b', 'VO-006')
+  assert.equal('sequence' in stay.write.set, false)
+  assert.deepEqual(stay.plan.rows.filter((row) => row.changed), [])
+
+  // Pinned rows are never written and keep their order with every other row; the changed row passes as few as it can.
+  const pinned = [
+    { id: 'a', voNumber: 'VO-003', status: 'open', sequence: 1 },
+    { id: 's', voNumber: 'VO-002', status: 'submitted', sequence: 2 },
+    { id: 'b', voNumber: 'VO-004', status: 'open', sequence: 3 },
+    { id: 'k', voNumber: 'VO-006', status: 'closed', sequence: 4 },
+    { id: 'c', voNumber: 'VO-005', status: 'open', sequence: 5 },
+  ]
+  const pinnedChange = change(pinned, 'a', 'VO-011')
+  assert.equal(pinnedChange.write.set.sequence, 5)
+  assert.deepEqual(B.variationTrackerOrder(pinnedChange.after), ['s', 'b', 'k', 'c', 'a'])
+  assert.deepEqual(pinnedChange.plan.rows.filter((row) => row.changed), [])
+  assert.equal(pinnedChange.plan.refused, null)
+  for (const id of ['s', 'k']) assert.deepEqual(pinnedChange.after.find((row) => row.id === id), pinned.find((row) => row.id === id))
+  // A pinned row's number never moves and a pinned row is never changed itself.
+  assert.equal(B.variationNumberChangeSequence({ variations: pinned, variationId: 's', number: 'VO-020', tracker }), null)
+
+  // A job never given places (no `sequence`): the tracker sorts by number, so nothing needs writing.
+  const unplaced = [
+    { id: 'a', voNumber: 'VO-003', status: 'open' },
+    { id: 'b', voNumber: 'VO-004', status: 'open' },
+    { id: 'c', voNumber: 'VO-005', status: 'open' },
+  ]
+  const noPlaces = change(unplaced, 'a', 'VO-011')
+  assert.equal('sequence' in noPlaces.write.set, false)
+  assert.deepEqual(numbersInOrder(noPlaces.after), ['VO-004', 'VO-005', 'VO-011'])
+  assert.deepEqual(noPlaces.plan.rows.filter((row) => row.changed), [])
+
+  // A drag after the change behaves as any drag: numbers follow the new order, lowest first, among the open rows.
+  // Moving VO-005 (c) above VO-004 (b) swaps those two; the changed row keeps VO-011.
+  const afterUp = up.after
+  const swap = B.variationRenumberPlan({ rows: afterUp, order: ['c', 'b', 'a'], prefix: 'VO-', padding: 3 })
+  assert.deepEqual(swap.rows.map((row) => [row.id, row.to]), [['c', 'VO-004'], ['b', 'VO-005'], ['a', 'VO-011']])
+  assert.deepEqual(swap.rows.map((row) => row.sequence), [1, 2, 3])
+  // Dragging the changed row itself to the top hands it the lowest open number (VO-011 is in the open pool).
+  const top = B.variationRenumberPlan({ rows: afterUp, order: ['a', 'b', 'c'], prefix: 'VO-', padding: 3 })
+  assert.deepEqual(top.rows.map((row) => [row.id, row.to]), [['a', 'VO-004'], ['b', 'VO-005'], ['c', 'VO-011']])
+
+  // Review of #517 (1): the place where the changed row KEEPS its new number comes first, even when another place
+  // changes fewer numbers in total. Older data already out of order (c = VO-005 placed first, a and b share a place).
+  const messy = [
+    { id: 'c', voNumber: 'VO-005', status: 'open', sequence: 1 },
+    { id: 'a', voNumber: 'VO-003', status: 'open', sequence: 2 },
+    { id: 'b', voNumber: 'VO-004', status: 'open', sequence: 2 },
+    { id: 'd', voNumber: 'VO-006', status: 'open', sequence: 3 },
+  ]
+  const keeps = change(messy, 'd', 'VO-001')
+  assert.equal(keeps.write.set.sequence, 1)
+  assert.deepEqual(B.variationTrackerOrder(keeps.after), ['d', 'c', 'a', 'b'])
+  // d keeps VO-001 and the plan proposes nothing involving it; the older pending renumber among c, a, b remains.
+  assert.deepEqual(keeps.plan.rows.map((row) => [row.id, row.to]), [['d', 'VO-001'], ['c', 'VO-003'], ['a', 'VO-004'], ['b', 'VO-005']])
+  assert.equal(keeps.plan.rows.find((row) => row.id === 'd')?.changed, false)
+  // The next drag (here: nothing moved, saved as is) does not take VO-001 from d.
+  assert.equal(B.variationRenumberPlan({ rows: keeps.after, order: ['d', 'c', 'a', 'b'] }).rows.find((row) => row.id === 'd')?.to, 'VO-001')
+
+  // Review of #517 (3): among places with no change at all, number order wins over its own place — a pinned row's
+  // number is not in the open pool, so staying after it would also plan nothing, but would show 002, 005, 003.
+  const pastPinned = [
+    { id: 'a', voNumber: 'VO-002', status: 'open', sequence: 1 },
+    { id: 'p', voNumber: 'VO-005', status: 'submitted', sequence: 2 },
+    { id: 'b', voNumber: 'VO-006', status: 'open', sequence: 3 },
+  ]
+  const ordered = change(pastPinned, 'b', 'VO-003')
+  assert.equal(ordered.write.set.sequence, 1)
+  assert.deepEqual(numbersInOrder(ordered.after), ['VO-002', 'VO-003', 'VO-005'])
+  assert.deepEqual(ordered.plan.rows.filter((row) => row.changed), [])
+  assert.equal(ordered.plan.refused, null)
+  assert.deepEqual(ordered.after.find((row) => row.id === 'p'), pastPinned[1])
+
+  // The packed script answers the same.
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: Record<string, unknown> = {}
+  createContext(sandbox)
+  runInContext(source, sandbox)
+  const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
+  assert.equal(packed.variationNumberChangeSequence({ variations: open, variationId: 'A', number: 'VO-011', tracker }), 3)
 })
