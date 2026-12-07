@@ -10,7 +10,7 @@ import { auth, db } from '@/lib/firebase/config'
 import { formerPersonNeededFor, isPermissionDenied } from '@/lib/people/formerPeople'
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from '@/lib/people/personRosterRows'
-import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
+import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload, linkedOperativeSyncPayload } from '@/lib/firebase/userPayload'
 import {
   ORG_MEMBERSHIP_PERMISSION_KEYS,
   JOB_MANAGER_REMOVED_NOTICE_TYPE,
@@ -972,17 +972,8 @@ export const useUserStore = create<UserStoreState>(() => ({
     const linked = operativeRecordForUser(user, operatives)
     if (!linked) return
 
-    const payload: Record<string, unknown> = {
-      firstName: user.firstName.trim(),
-      lastName: user.surname.trim(),
-      name: `${user.firstName} ${user.surname}`.trim(),
-      email: user.email.trim(),
-      isActive: user.isActive,
-      ...(user.tradeTypePreset ? { tradeTypePreset: user.tradeTypePreset } : {}),
-      ...(user.tradeTypeCustom ? { tradeTypeCustom: user.tradeTypeCustom } : {}),
-      updatedAt: Timestamp.now(),
-    }
-    applyExclusiveRateFields(payload, user)
+    await securitySwitchesReady()
+    const payload = linkedOperativeSyncPayload(user, { privatePay: privatePayFor(organizationId) })
     // Partial update of the changed fields only (rulebook §1, `operativeRowWriteFields`).
     await savePartialDocument(
       doc(db, 'organizations', organizationId, 'operatives', linked.id),

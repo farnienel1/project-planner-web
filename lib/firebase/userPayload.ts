@@ -4,6 +4,7 @@ import { UserRole } from '@/types'
 import { readStoredRates } from '@/lib/timesheets/payBasis'
 import { invitePlaceholderUserWriteFields } from '@/lib/canonical/inviteEmailClaim'
 import { userProfileWriteFields } from '@/lib/canonical/peopleDocuments'
+import { sharedDocumentPayWrite } from '@/lib/canonical/payProfile'
 
 export function permissionsToFirestoreMap(permissions: UserPermissions): Record<string, boolean> {
   return {
@@ -54,6 +55,29 @@ export function applyExclusiveRateFields(
   payload.payBasis = 'day'
   payload.dayRate = stored.dayRate ?? 0
   payload.hourlyRate = deleteField()
+}
+
+/**
+ * The fields Edit User copies onto the person's linked `operatives` row after a profile save. Rulebook 1.26.0
+ * (`sharedDocumentPayWrite`): with `privatePay` on for the organisation, the row takes no pay value — pay lives in the
+ * pay profile only, and the security rules refuse a pay value on the row (`payStaysPrivate`).
+ */
+export function linkedOperativeSyncPayload(
+  user: Pick<User, 'firstName' | 'surname' | 'email' | 'isActive' | 'tradeTypePreset' | 'tradeTypeCustom' | 'payBasis' | 'dayRate' | 'hourlyRate'>,
+  options: { privatePay: boolean; now?: Timestamp }
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    firstName: user.firstName.trim(),
+    lastName: user.surname.trim(),
+    name: `${user.firstName} ${user.surname}`.trim(),
+    email: user.email.trim(),
+    isActive: user.isActive,
+    ...(user.tradeTypePreset ? { tradeTypePreset: user.tradeTypePreset } : {}),
+    ...(user.tradeTypeCustom ? { tradeTypeCustom: user.tradeTypeCustom } : {}),
+    updatedAt: options.now ?? Timestamp.now(),
+  }
+  applyExclusiveRateFields(payload, user)
+  return sharedDocumentPayWrite(payload, { privatePay: options.privatePay })
 }
 
 /** Choosing “No line manager” clears both id fields. Choosing a person writes both. */
