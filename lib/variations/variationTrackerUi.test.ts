@@ -337,7 +337,9 @@ test('Change number: open rows only, where a drag is offered, labelled by the ru
     '{VARIATION_NUMBER_CHANGE_BUTTON_LABEL}',
     '{VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL}',
     // The instant answer and the save both go through the rulebook; the banner is the drag save's.
-    'variationNumberChangeAnswer(ask, rows, tracker)',
+    'const choice = variationNumberChangeChoice({',
+    'variations: rows,',
+    'if (choice.needsConfirm && !confirmedReuse) {',
     'await changeVariationNumber({',
     'variationRenumberSavedMessage([{ from: result.from, to: result.to }], result.copiesFailed)',
     // Nothing behind the dialog can be used while it is open; focus returns to the button.

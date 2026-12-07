@@ -62,12 +62,12 @@ import {
   variationRenumberFailedMessage,
   variationRenumberSavedMessage,
   variationReopenedMessage,
+  variationNumberChangeChoice,
   variationRemoveConfirmText,
   variationRenumberPlan,
   variationTrackerOrder,
   variationTotals,
 } from '@/lib/canonical'
-import { variationNumberChangeAnswer } from '@/lib/variations/variationNumberChange'
 import type { Project } from '@/types'
 import {
   trackerEdgeScrollDelta,
@@ -268,12 +268,21 @@ export function VariationTrackerScreen({
     const current = numberChange
     if (!current || current.saving || !organization?.id || !actor) return
     const authority = variationTrackerAuthority(user, project, managers)
-    const ask = { typed: current.typed, variationId: current.id, confirmedReuse, role: authority?.role ?? null, managesJob: authority?.managesJob === true }
-    try {
-      variationNumberChangeAnswer(ask, rows, tracker)
-    } catch (error) {
-      if (error instanceof VariationNumberChangeConfirmError) setNumberChange({ ...current, error: null, confirm: error.question })
-      else setNumberChange({ ...current, error: error instanceof Error ? error.message : variationRenumberFailedMessage(null), confirm: null })
+    const ask = { role: authority?.role ?? null, managesJob: authority?.managesJob === true }
+    const choice = variationNumberChangeChoice({
+      typed: current.typed,
+      variationId: current.id,
+      variations: rows,
+      tracker: tracker ? { prefix: tracker.prefix, padding: tracker.padding, orderLocked: tracker.orderLocked } : null,
+      role: ask.role,
+      managesJob: ask.managesJob,
+    })
+    if (!choice.ok) {
+      setNumberChange({ ...current, error: choice.message, confirm: null })
+      return
+    }
+    if (choice.needsConfirm && !confirmedReuse) {
+      setNumberChange({ ...current, error: null, confirm: choice.needsConfirm })
       return
     }
     setNumberChange({ ...current, error: null, confirm: null, saving: true })
