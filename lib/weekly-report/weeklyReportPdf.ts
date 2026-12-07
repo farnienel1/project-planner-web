@@ -106,11 +106,14 @@ function table(draw: Draw, headers: string[], rows: string[][], options: { weigh
   }
 
   paintHeader()
+  // Stripes count drawn rows only, so a blank gap row (the Pay Summary between people) never flips the pattern.
+  let stripe = 0
   rows.forEach((row, rowIndex) => {
     if (row.every((cell) => cell === '')) {
       draw.y -= 10
       return
     }
+    stripe += 1
     if (draw.y - rowHeight < MARGIN) {
       addPage(draw)
       paintHeader()
@@ -118,7 +121,7 @@ function table(draw: Draw, headers: string[], rows: string[][], options: { weigh
     const tone = options.tones?.[rowIndex] ?? null
     const total = tone === 'total' || (!options.tones && row.some((cell) => /total/i.test(cell)))
     const warn = tone === 'warn'
-    if (rowIndex % 2 === 1 || total || warn) {
+    if (stripe % 2 === 0 || total || warn) {
       draw.page.drawRectangle({
         x: MARGIN,
         y: draw.y - rowHeight + 4,
