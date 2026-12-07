@@ -5,9 +5,11 @@ import Link from 'next/link'
 import '@/app/pages-ui.css'
 import '@/app/vo-tracker-ui.css'
 import { VariationStatusButtons } from './VariationStatusButtons'
+import { UploadBanner, VariationEditor, useVariationEditorSave } from './VariationEditor'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { useOrganizationCurrency, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
   VARIATION_LIST_FILTERS,
@@ -19,13 +21,14 @@ import {
   type VariationStatus,
   type VariationTracker,
 } from '@/lib/variations/variationModel'
-import { assignedManagerIds, canSeeVariationCostsFor, canUseVariationTracker } from '@/lib/variations/variationAccess'
+import { assignedManagerIds, canEditVariationContent, canSeeVariationCostsFor, canUseVariationTracker } from '@/lib/variations/variationAccess'
 import {
   VariationsChangedError,
   applyVariationOrder,
   createVariation,
   disableTracker,
   enableTracker,
+  loadCustomTrades,
   setTrackerOrderLock,
   setVariationStatus,
   softDeleteVariation,
@@ -61,6 +64,7 @@ import {
   trackerOrderAfterMove,
   type TrackerTouchDrag,
 } from '@/lib/variations/variationTrackerDrag'
+import { TRACKER_NO_MATERIALS, trackerMaterialLines, trackerMaterialsMoreText } from '@/lib/variations/variationTrackerMaterials'
 
 /** The items in words: only the kinds there are ("2 materials", "1 subcontractor", "3 files"), else "No items yet". */
 function trackerItemsLines(t: { materialsCount: number; customCount: number; subcontractorCount: number; evidenceCount: number }): string[] {
@@ -95,7 +99,8 @@ function personName(user: { firstName?: string; surname?: string; email?: string
  * managers (`canRenumberVariations`) drag open variations into a new order; the numbers follow live
  * (`variationRenumberPlan`, the same plan the save uses) and are written on drop in one transaction that refuses when
  * the variations changed meanwhile (`variationRenumberConflict`). Submitted and Closed are pinned. Heading, status and
- * description are edited in place; line items open the variation editor.
+ * description are edited in place; "Edit items" opens the Variations page's own editor over the tracker (owner 7 Dec,
+ * `VariationEditor` / `useVariationEditorSave`), and the live listener refreshes the row after a save.
  */
 export function VariationTrackerScreen({
   project,
@@ -107,6 +112,7 @@ export function VariationTrackerScreen({
   const { user, organization } = useAuthStore()
   const { users, loadUsers } = useOrgUserStore()
   const { managers, loadManagers } = useOperativeStore()
+  const { subcontractors, loadSubcontractors } = useSubcontractorStore()
   const timeZone = useOrganizationTimeZone()
   const currency = useOrganizationCurrency()
   const [rows, setRows] = useState<Variation[]>([])
@@ -117,6 +123,11 @@ export function VariationTrackerScreen({
   const [heading, setHeading] = useState('')
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean; reopenId?: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  // Owner 7 Dec: the variation whose editor is open over the tracker (the copy it opened with), and the Edit items
+  // button that opened it, so closing returns focus there. The overlay's scroll is never touched.
+  const [editing, setEditing] = useState<Variation | null>(null)
+  const editTrigger = useRef<HTMLButtonElement | null>(null)
+  const editorDataLoaded = useRef(false)
   const baseRows = useRef<Variation[] | null>(null)
   const dragging = useRef<string | null>(null)
   // Touch and pen drag (the browser's own drag and drop is mouse only). The state lives in a ref and the listeners on
@@ -129,6 +140,7 @@ export function VariationTrackerScreen({
   useEffect(() => () => stopPointerDrag.current?.(), [])
   const allowed = canUseVariationTracker(user, project, managers)
   const showCost = canSeeVariationCostsFor(user)
+  const canEdit = canEditVariationContent(user, project, managers)
   const base = parentType === 'smallWork' ? `/dashboard/small-works/${project.id}/variations` : `/dashboard/projects/${project.id}/variations`
   const actor = user ? { uid: user.id, name: personName(user) } : null
 
@@ -166,7 +178,50 @@ export function VariationTrackerScreen({
   const visible = ordered.filter((row) => variationMatchesListFilter(row.status, filter))
   const totals = variationListTotals(visible)
   const orderLocked = Boolean(tracker?.orderLocked)
-  const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy
+  // UI state only: nothing moves while the editor is open over the tracker.
+  const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing
+
+  // The editor's save path is the Variations page's (`useVariationEditorSave`); its messages use the tracker banner.
+  const { trades, setTrades, uploads, dismissUpload, saveEdit } = useVariationEditorSave({
+    organizationId: organization?.id,
+    user,
+    project,
+    parentType,
+    rows,
+    tracker,
+    users,
+    notify: (text, tone) => setMessage({ text, tone }),
+  })
+
+  const openEditor = (row: Variation, trigger: HTMLButtonElement) => {
+    if (!organization?.id || !user || !canEdit) return
+    editTrigger.current = trigger
+    // The trade suggestions and subcontractors the editor offers, read the first time it opens (as the Variations
+    // page reads them on load). A failed trade read leaves the picker without them, as there.
+    if (!editorDataLoaded.current) {
+      editorDataLoaded.current = true
+      void loadSubcontractors(organization.id)
+      loadCustomTrades(organization.id)
+        .then(setTrades)
+        .catch((err) => {
+          // Read again the next time the editor opens.
+          editorDataLoaded.current = false
+          console.warn('[variations] trades did not load', err)
+        })
+    }
+    setEditing(row)
+  }
+
+  const closeEditor = () => setEditing(null)
+  // The tracker is inert only while the editor is actually on screen (the same condition the editor renders under).
+  const editorOpen = Boolean(editing && organization?.id && user)
+  // Once the editor has gone (and the overlay is no longer inert), focus goes back to the Edit items button that opened
+  // it, without scrolling the overlay.
+  useEffect(() => {
+    if (editing || !editTrigger.current) return
+    editTrigger.current.focus({ preventScroll: true })
+    editTrigger.current = null
+  }, [editing])
 
   // Moves an open variation to the place of another open one; a pinned row is never a target and never moves.
   const move = (fromId: string, toId: string) => {
@@ -366,421 +421,487 @@ export function VariationTrackerScreen({
   }
 
   return (
-    <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker">
-      <div className="vt-wrap">
-        {/* VO tracker restyle (docs/design/vo-tracker-ui/, UI only): the navy band, as the other restyled pages. */}
-        <section className="pu-band vt-band">
-          <div className="vt-band-in">
-            <div className="vt-band-top">
-              <Link href={base} className="vt-back">← Back to variations</Link>
-              <span className="vt-grow" />
-              {/* The two checkboxes, drawn as switches (`appearance: none`); same checked, disabled and onChange. */}
-              <label className="vt-switch">
-                <input
-                  type="checkbox"
-                  checked={Boolean(tracker?.enabled)}
-                  disabled={busy}
-                  onChange={async (event) => {
-                    if (!organization?.id || !user) return
-                    if (event.target.checked) {
-                      if (!window.confirm('Every existing variation will be pulled in, in its current order. Nothing will be renumbered.')) return
+    <>
+      {/* While the editor is open the tracker underneath is inert (no focus, clicks or drags); its scroll is kept. */}
+      <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker" inert={editorOpen ? true : undefined}>
+        <div className="vt-wrap">
+          {/* VO tracker restyle (docs/design/vo-tracker-ui/, UI only): the navy band, as the other restyled pages. */}
+          <section className="pu-band vt-band">
+            <div className="vt-band-in">
+              <div className="vt-band-top">
+                <Link href={base} className="vt-back">← Back to variations</Link>
+                <span className="vt-grow" />
+                {/* The two checkboxes, drawn as switches (`appearance: none`); same checked, disabled and onChange. */}
+                <label className="vt-switch">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(tracker?.enabled)}
+                    disabled={busy}
+                    onChange={async (event) => {
+                      if (!organization?.id || !user) return
+                      if (event.target.checked) {
+                        if (!window.confirm('Every existing variation will be pulled in, in its current order. Nothing will be renumbered.')) return
+                        setBusy(true)
+                        try {
+                          await enableTracker({ organizationId: organization.id, parentId: project.id, parentType, actorUid: user.id })
+                        } catch (error) {
+                          setMessage({ text: error instanceof Error ? error.message : 'The tracker could not be turned on.', tone: 'warn' })
+                        } finally {
+                          setBusy(false)
+                        }
+                        return
+                      }
+                      await disableTracker(organization.id, project.id, parentType).catch((error: Error) => setMessage({ text: error.message, tone: 'warn' }))
+                    }}
+                  />
+                  Tracker on
+                </label>
+                <label className="vt-switch vt-switch-lock" title="Stops every move and renumber on this job, for everyone, until unlocked">
+                  <input
+                    type="checkbox"
+                    checked={orderLocked}
+                    disabled={busy || (!tracker?.enabled && !orderLocked)}
+                    onChange={async (event) => {
+                      if (!organization?.id || !actor) return
                       setBusy(true)
                       try {
-                        await enableTracker({ organizationId: organization.id, parentId: project.id, parentType, actorUid: user.id })
+                        await setTrackerOrderLock({ organizationId: organization.id, parentId: project.id, parentType, locked: event.target.checked, actor })
                       } catch (error) {
-                        setMessage({ text: error instanceof Error ? error.message : 'The tracker could not be turned on.', tone: 'warn' })
+                        setMessage({ text: error instanceof Error ? error.message : 'The lock could not be changed.', tone: 'warn' })
                       } finally {
                         setBusy(false)
                       }
-                      return
-                    }
-                    await disableTracker(organization.id, project.id, parentType).catch((error: Error) => setMessage({ text: error.message, tone: 'warn' }))
-                  }}
-                />
-                Tracker on
-              </label>
-              <label className="vt-switch vt-switch-lock" title="Stops every move and renumber on this job, for everyone, until unlocked">
-                <input
-                  type="checkbox"
-                  checked={orderLocked}
-                  disabled={busy || (!tracker?.enabled && !orderLocked)}
-                  onChange={async (event) => {
-                    if (!organization?.id || !actor) return
-                    setBusy(true)
-                    try {
-                      await setTrackerOrderLock({ organizationId: organization.id, parentId: project.id, parentType, locked: event.target.checked, actor })
-                    } catch (error) {
-                      setMessage({ text: error instanceof Error ? error.message : 'The lock could not be changed.', tone: 'warn' })
-                    } finally {
-                      setBusy(false)
-                    }
-                  }}
-                />
-                <Icon name="lock" />
-                Lock order
-              </label>
-            </div>
-            <h1 className="vt-title">VO tracker</h1>
-            <p className="pu-band-sub vt-band-sub">{parentDisplayName(project.jobNumber, project.siteName)}</p>
-            <div className="vt-stats" aria-label="Totals">
-              <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
-              <div className="vt-stat"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
-              {showCost ? <div className="vt-stat"><b>{formatMoney(totals.costTotal, currency)}</b><span>Total cost</span></div> : null}
-            </div>
-          </div>
-        </section>
-
-        {!tracker?.enabled ? (
-          <div className="vt-empty">
-            <span className="vt-empty-icon">
-              <Icon name="list" />
-            </span>
-            <div className="vt-empty-body">
-              <h3>Tracker is off</h3>
-              <p>Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.</p>
-            </div>
-          </div>
-        ) : null}
-
-        {orderLocked ? (
-          <div className="vt-banner vt-banner-amber" role="status">
-            <Icon name="lock" />
-            <div className="vt-banner-text">
-              Order locked by {tracker?.orderLockedByName || 'someone'}
-              {tracker?.orderLockedAt ? ` on ${variationDateText(tracker.orderLockedAt.getTime(), timeZone)}` : ''}. Nobody can move or renumber a
-              variation until it is unlocked. Editing, status changes and removal still work.
-            </div>
-          </div>
-        ) : null}
-
-        <div className="vt-toolbar">
-          <div className="seg vt-filter" role="tablist" aria-label="Filter by status">
-            {VARIATION_LIST_FILTERS.map((item) => (
-              <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'on' : ''} onClick={() => setFilter(item.id)}>
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {/* The info icon is drawn by CSS only while the hint has text (`.vt-hint:empty` has none). */}
-          <span className="vt-hint">
-            {!tracker?.enabled
-              ? ''
-              : filter !== 'all'
-                ? 'Show All to drag.'
-                : orderLocked
-                  ? 'Order locked.'
-                  : busy
-                    ? 'Saving…'
-                    : 'Drag open variations, or use ↑ ↓. Saved on drop.'}
-          </span>
-        </div>
-
-        {message?.tone === 'locked' ? (
-          // The same amber banner as the order lock, with a pin icon (was the 📌 emoji). Buttons on the right.
-          <div className="vt-banner vt-banner-amber" role="status">
-            <Icon name="pin" />
-            <div className="vt-banner-text">{message.text}</div>
-            <div className="vt-banner-actions">
-              {message.reload ? (
-                <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
-              ) : null}
-              {message.reopenId ? (
-                <button type="button" className="btn sm" disabled={busy || !canDrag} onClick={() => void reopen(message.reopenId as string)}>
-                  {VARIATION_REOPEN_BUTTON_LABEL}
-                </button>
-              ) : null}
-              <button type="button" className="btn sm ghost" onClick={() => setMessage(null)}>OK</button>
-            </div>
-          </div>
-        ) : message ? (
-          // ok: green banner; warn: red banner with Reload. Same text, same condition for the button.
-          <div role="status" className={message.tone === 'warn' ? 'vt-banner vt-banner-red' : 'vt-banner vt-banner-green'}>
-            <Icon name={message.tone === 'warn' ? 'alert' : 'check'} />
-            <div className="vt-banner-text">{message.text}</div>
-            {message.tone === 'warn' ? (
-              <div className="vt-banner-actions">
-                <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+                    }}
+                  />
+                  <Icon name="lock" />
+                  Lock order
+                </label>
               </div>
-            ) : null}
-          </div>
-        ) : null}
+              <h1 className="vt-title">VO tracker</h1>
+              <p className="pu-band-sub vt-band-sub">{parentDisplayName(project.jobNumber, project.siteName)}</p>
+              <div className="vt-stats" aria-label="Totals">
+                <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
+                <div className="vt-stat"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
+                {/* Owner 7 Dec: "Extra costs" (custom + subcontractor lines, `variationListTotals().costTotal`; same figure). */}
+                {showCost ? <div className="vt-stat"><b>{formatMoney(totals.costTotal, currency)}</b><span>Extra costs</span></div> : null}
+              </div>
+            </div>
+          </section>
 
-        {/* The table card scrolls sideways above 1100px only; below it each row is a card (CSS only, same table, rows
-            keep `data-vo-id`). It never scrolls vertically: the touch drag's edge scroll uses the overlay. */}
-        <div className="vt-tcard">
-          {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
-              full text instead of scroll boxes, the widest column for the words, related columns side by side,
-              one dates column, consistent padding and top alignment. */}
-          <table ref={tableRef} className="vt-table" style={{ minWidth: showCost ? 1150 : 1040 }}>
-            <colgroup>
-              <col style={{ width: 80 }} />
-              <col style={{ width: 104 }} />
-              <col />
-              <col style={{ width: 252 }} />
-              <col style={{ width: 64 }} />
-              {showCost ? <col style={{ width: 104 }} /> : null}
-              <col style={{ width: 186 }} />
-              <col style={{ width: 124 }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th aria-label="Move" />
-                <th>VO</th>
-                <th className="vt-th-text">Heading and description</th>
-                <th>Status</th>
-                <th className="vt-num">Hours</th>
-                {showCost ? <th className="vt-num">Cost</th> : null}
-                <th>Dates</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row, index) => {
-                const step = planById.get(row.id)
-                const pinned = variationIsPinned(row)
-                const t = variationTotals(row)
-                const previous = variationPreviousNumbers(row)
-                const draggable = trackerRowMovable(row, canDrag)
-                return (
-                  <tr
-                    key={row.id}
-                    data-vo-id={row.id}
-                    draggable={draggable}
-                    onDragStart={(event) => {
-                      // A touch drag by the handle is already moving this row; never start a second, native drag.
-                      if (pointerDrag.current) {
+          {!tracker?.enabled ? (
+            <div className="vt-empty">
+              <span className="vt-empty-icon">
+                <Icon name="list" />
+              </span>
+              <div className="vt-empty-body">
+                <h3>Tracker is off</h3>
+                <p>Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.</p>
+              </div>
+            </div>
+          ) : null}
+
+          {orderLocked ? (
+            <div className="vt-banner vt-banner-amber" role="status">
+              <Icon name="lock" />
+              <div className="vt-banner-text">
+                Order locked by {tracker?.orderLockedByName || 'someone'}
+                {tracker?.orderLockedAt ? ` on ${variationDateText(tracker.orderLockedAt.getTime(), timeZone)}` : ''}. Nobody can move or renumber a
+                variation until it is unlocked. Editing, status changes and removal still work.
+              </div>
+            </div>
+          ) : null}
+
+          <div className="vt-toolbar">
+            <div className="seg vt-filter" role="tablist" aria-label="Filter by status">
+              {VARIATION_LIST_FILTERS.map((item) => (
+                <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'on' : ''} onClick={() => setFilter(item.id)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {/* The info icon is drawn by CSS only while the hint has text (`.vt-hint:empty` has none). */}
+            <span className="vt-hint">
+              {!tracker?.enabled
+                ? ''
+                : filter !== 'all'
+                  ? 'Show All to drag.'
+                  : orderLocked
+                    ? 'Order locked.'
+                    : busy
+                      ? 'Saving…'
+                      : 'Drag open variations, or use ↑ ↓. Saved on drop.'}
+            </span>
+          </div>
+
+          {message?.tone === 'locked' ? (
+            // The same amber banner as the order lock, with a pin icon (was the 📌 emoji). Buttons on the right.
+            <div className="vt-banner vt-banner-amber" role="status">
+              <Icon name="pin" />
+              <div className="vt-banner-text">{message.text}</div>
+              <div className="vt-banner-actions">
+                {message.reload ? (
+                  <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+                ) : null}
+                {message.reopenId ? (
+                  <button type="button" className="btn sm" disabled={busy || !canDrag} onClick={() => void reopen(message.reopenId as string)}>
+                    {VARIATION_REOPEN_BUTTON_LABEL}
+                  </button>
+                ) : null}
+                <button type="button" className="btn sm ghost" onClick={() => setMessage(null)}>OK</button>
+              </div>
+            </div>
+          ) : message ? (
+            // ok: green banner; warn: red banner with Reload. Same text, same condition for the button.
+            <div role="status" className={message.tone === 'warn' ? 'vt-banner vt-banner-red' : 'vt-banner vt-banner-green'}>
+              <Icon name={message.tone === 'warn' ? 'alert' : 'check'} />
+              <div className="vt-banner-text">{message.text}</div>
+              {message.tone === 'warn' ? (
+                <div className="vt-banner-actions">
+                  <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {uploads.length > 0 ? (
+            // Evidence added in the editor uploads after the save, with its progress, as on the Variations page.
+            <div className="stack" style={{ gap: 8 }} aria-live="polite">
+              {uploads.map((job) => (
+                <UploadBanner key={job.key} job={job} onDismiss={() => dismissUpload(job.key)} />
+              ))}
+            </div>
+          ) : null}
+
+          {/* The table card scrolls sideways above 1100px only; below it each row is a card (CSS only, same table, rows
+              keep `data-vo-id`). It never scrolls vertically: the touch drag's edge scroll uses the overlay. */}
+          <div className="vt-tcard">
+            {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
+                full text instead of scroll boxes, the widest column for the words, related columns side by side,
+                one dates column, consistent padding and top alignment. */}
+            {/* Owner 7 Dec: a Materials column beside the words it belongs to, and "Extra costs" (one line, 112px). */}
+            <table ref={tableRef} className="vt-table" style={{ minWidth: showCost ? 1320 : 1208 }}>
+              <colgroup>
+                <col style={{ width: 80 }} />
+                <col style={{ width: 104 }} />
+                <col />
+                <col style={{ width: 184 }} />
+                <col style={{ width: 252 }} />
+                <col style={{ width: 64 }} />
+                {showCost ? <col style={{ width: 112 }} /> : null}
+                <col style={{ width: 172 }} />
+                <col style={{ width: 124 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th aria-label="Move" />
+                  <th>VO</th>
+                  <th className="vt-th-text">Heading and description</th>
+                  <th>Materials</th>
+                  <th>Status</th>
+                  <th className="vt-num">Hours</th>
+                  {showCost ? <th className="vt-num">Extra costs</th> : null}
+                  <th>Dates</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((row, index) => {
+                  const step = planById.get(row.id)
+                  const pinned = variationIsPinned(row)
+                  const t = variationTotals(row)
+                  const previous = variationPreviousNumbers(row)
+                  const draggable = trackerRowMovable(row, canDrag)
+                    return (
+                    <tr
+                      key={row.id}
+                      data-vo-id={row.id}
+                      draggable={draggable}
+                      onDragStart={(event) => {
+                        // A touch drag by the handle is already moving this row; never start a second, native drag.
+                        if (pointerDrag.current) {
+                          event.preventDefault()
+                          return
+                        }
+                        if (!draggable) return
+                        baseRows.current = rows
+                        dragging.current = row.id
+                        setDragId(row.id)
+                        event.dataTransfer.effectAllowed = 'move'
+                      }}
+                      onDragOver={(event) => {
+                        if (!dragId || !canDrag) return
                         event.preventDefault()
-                        return
-                      }
-                      if (!draggable) return
-                      baseRows.current = rows
-                      dragging.current = row.id
-                      setDragId(row.id)
-                      event.dataTransfer.effectAllowed = 'move'
-                    }}
-                    onDragOver={(event) => {
-                      if (!dragId || !canDrag) return
-                      event.preventDefault()
-                      if (!pinned) move(dragId, row.id)
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault()
-                      if (!dragging.current) return
-                      dragging.current = null
-                      setDragId(null)
-                      void save(openIds)
-                    }}
-                    onDragEnd={() => {
-                      // Dropped outside a row: the order on screen is still saved (the numbers already showed it).
-                      if (!dragging.current) return
-                      dragging.current = null
-                      setDragId(null)
-                      if (order) void save(order)
-                    }}
-                    // Pinned rows: a slight tint; the row being dragged: blue tint and a lift; the others as today (0.92).
-                    className={dragId === row.id ? 'vt-row vt-dragging' : pinned ? 'vt-row vt-pinned' : 'vt-row'}
-                    style={{ opacity: dragId && dragId !== row.id ? 0.92 : 1 }}
-                  >
-                    <td
-                      className="vt-c-mv"
-                      // Owner 23 Nov: pressing on a pinned row's handle cell (mouse or finger) says it is locked.
-                      onPointerDown={pinned && canDrag ? () => showLocked(row) : undefined}
+                        if (!pinned) move(dragId, row.id)
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault()
+                        if (!dragging.current) return
+                        dragging.current = null
+                        setDragId(null)
+                        void save(openIds)
+                      }}
+                      onDragEnd={() => {
+                        // Dropped outside a row: the order on screen is still saved (the numbers already showed it).
+                        if (!dragging.current) return
+                        dragging.current = null
+                        setDragId(null)
+                        if (order) void save(order)
+                      }}
+                      // Pinned rows: a slight tint; the row being dragged: blue tint and a lift; the others as today (0.92).
+                      className={dragId === row.id ? 'vt-row vt-dragging' : pinned ? 'vt-row vt-pinned' : 'vt-row'}
+                      style={{ opacity: dragId && dragId !== row.id ? 0.92 : 1 }}
                     >
-                      {pinned ? (
-                        <button
-                          type="button"
-                          className="vt-pin"
-                          title={VARIATION_PINNED_MESSAGE}
-                          aria-label={`${row.voNumber} is locked`}
-                          onClick={() => showLocked(row)}
-                        >
-                          <Icon name="pin" />
-                        </button>
-                      ) : (
-                        <span className="vt-mv">
-                          <span
-                            aria-hidden
-                            className={draggable ? 'vt-grip' : 'vt-grip vt-grip-off'}
-                            style={{
-                              cursor: draggable ? 'grab' : 'default',
-                              touchAction: draggable ? 'none' : undefined,
-                              // A 44 × 44 touch target; the negative margin keeps the row height as before.
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              minWidth: 44,
-                              minHeight: 44,
-                              margin: '-10px -4px -10px -8px',
-                            }}
-                            onPointerDown={(event) => {
-                              // Mouse uses the browser's drag and drop on the row; touch and pen drag by this handle.
-                              if (event.pointerType === 'mouse' || !draggable) return
-                              event.preventDefault()
-                              startPointerDrag(row.id, event.pointerId, event.clientX, event.clientY)
-                            }}
+                      <td
+                        className="vt-c-mv"
+                        // Owner 23 Nov: pressing on a pinned row's handle cell (mouse or finger) says it is locked.
+                        onPointerDown={pinned && canDrag ? () => showLocked(row) : undefined}
+                      >
+                        {pinned ? (
+                          <button
+                            type="button"
+                            className="vt-pin"
+                            title={VARIATION_PINNED_MESSAGE}
+                            aria-label={`${row.voNumber} is locked`}
+                            onClick={() => showLocked(row)}
                           >
-                            <Icon name="grip" />
+                            <Icon name="pin" />
+                          </button>
+                        ) : (
+                          <span className="vt-mv">
+                            <span
+                              aria-hidden
+                              className={draggable ? 'vt-grip' : 'vt-grip vt-grip-off'}
+                              style={{
+                                cursor: draggable ? 'grab' : 'default',
+                                touchAction: draggable ? 'none' : undefined,
+                                // A 44 × 44 touch target; the negative margin keeps the row height as before.
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                minWidth: 44,
+                                minHeight: 44,
+                                margin: '-10px -4px -10px -8px',
+                              }}
+                              onPointerDown={(event) => {
+                                // Mouse uses the browser's drag and drop on the row; touch and pen drag by this handle.
+                                if (event.pointerType === 'mouse' || !draggable) return
+                                event.preventDefault()
+                                startPointerDrag(row.id, event.pointerId, event.clientX, event.clientY)
+                              }}
+                            >
+                              <Icon name="grip" />
+                            </span>
+                            <span className="vt-ud">
+                              <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) <= 0} aria-label={`Move ${row.voNumber} up`} onClick={() => moveBy(row.id, -1)}>
+                                <Icon name="up" />
+                              </button>
+                              <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) === openIds.length - 1} aria-label={`Move ${row.voNumber} down`} onClick={() => moveBy(row.id, 1)}>
+                                <Icon name="down" />
+                              </button>
+                            </span>
                           </span>
-                          <span className="vt-ud">
-                            <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) <= 0} aria-label={`Move ${row.voNumber} up`} onClick={() => moveBy(row.id, -1)}>
-                              <Icon name="up" />
-                            </button>
-                            <button type="button" className="vt-ib" disabled={!canDrag || openIds.indexOf(row.id) === openIds.length - 1} aria-label={`Move ${row.voNumber} down`} onClick={() => moveBy(row.id, 1)}>
-                              <Icon name="down" />
-                            </button>
-                          </span>
+                        )}
+                      </td>
+                      <td className="vt-c-vo">
+                        <b className="vt-vonum">{step?.changed ? <s>{row.voNumber}</s> : row.voNumber}</b>
+                        {step?.changed ? <b className="vt-vonew">→ {step.to}</b> : null}
+                        {previous.length ? <span className="vt-was">was {previous.join(', ')}</span> : null}
+                      </td>
+                      <td className="vt-c-txt">
+                        <InlineText
+                          label={`Heading of ${row.voNumber}`}
+                          value={row.heading}
+                          onSave={(value) => (value.trim() ? patch(row, { heading: value.trim() }) : Promise.resolve())}
+                          bold
+                        />
+                        <InlineText label={`Description of ${row.voNumber}`} value={row.description} multiline onSave={(value) => patch(row, { description: value.trim() })} />
+                        {/* Items are a detail of the variation, read with its words (fewer columns; review of #499). */}
+                        <span className="vt-items">
+                          {trackerItemsLines(t).map((line) => (
+                            <span key={line} className="vt-chip">{line}</span>
+                          ))}
                         </span>
-                      )}
-                    </td>
-                    <td className="vt-c-vo">
-                      <b className="vt-vonum">{step?.changed ? <s>{row.voNumber}</s> : row.voNumber}</b>
-                      {step?.changed ? <b className="vt-vonew">→ {step.to}</b> : null}
-                      {previous.length ? <span className="vt-was">was {previous.join(', ')}</span> : null}
-                    </td>
-                    <td className="vt-c-txt">
-                      <InlineText
-                        label={`Heading of ${row.voNumber}`}
-                        value={row.heading}
-                        onSave={(value) => (value.trim() ? patch(row, { heading: value.trim() }) : Promise.resolve())}
-                        bold
-                      />
-                      <InlineText label={`Description of ${row.voNumber}`} value={row.description} multiline onSave={(value) => patch(row, { description: value.trim() })} />
-                      {/* Items are a detail of the variation, read with its words (fewer columns; review of #499). */}
-                      <span className="vt-items">
-                        {trackerItemsLines(t).map((line) => (
-                          <span key={line} className="vt-chip">{line}</span>
-                        ))}
-                      </span>
-                    </td>
-                    <td className="vt-c-st">
-                      <VariationStatusButtons
-                        variant="tracker"
-                        label={`Status of ${row.voNumber}`}
-                        value={row.status}
-                        onChange={async (status) => {
-                          if (!organization?.id || !actor) return
-                          if (status === 'submitted' && !window.confirm('This variation has gone to the client. Its number will be pinned.')) return
-                          try {
-                            await setVariationStatus({ organizationId: organization.id, variation: row, status, actor })
-                          } catch (error) {
-                            setMessage({ text: error instanceof Error ? error.message : 'Could not change the status.', tone: 'warn' })
-                          }
-                        }}
-                      />
-                    </td>
-                    <td className="vt-c-h vt-num" data-label="Hours">{Math.round(t.labourHours * 100) / 100}</td>
-                    {showCost ? (
-                      <td className="vt-c-c vt-num" data-label="Cost">{formatMoney(t.costTotal, currency)}</td>
-                    ) : null}
-                    <td className="vt-c-d">
-                      <dl className="vt-dates">
-                        <dt>Raised</dt>
-                        <dd>{variationDateText(row.createdAt.getTime(), timeZone)}</dd>
-                        {row.createdByName ? <dd className="vt-by">by {row.createdByName}</dd> : null}
-                        {/* Owner 16 Nov: the date the variation went to the client, in the organisation zone. Shown only while it is
-                            Submitted or Closed — a variation reopened to Open keeps its old `submittedAt`, which is not shown. */}
-                        {(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (
-                          <>
-                            <dt>Submitted</dt>
-                            <dd>{variationDateText(row.submittedAt.getTime(), timeZone)}</dd>
-                          </>
-                        ) : null}
-                      </dl>
-                    </td>
-                    <td className="vt-c-a">
-                      <span className="vt-acts">
-                        <Link href={`${base}?edit=${encodeURIComponent(row.id)}`} className="btn sm ghost vt-act">
-                          <Icon name="edit" />
-                          Edit items
-                        </Link>
-                        <button
-                          type="button"
-                          className="btn sm ghost vt-act vt-danger"
-                          onClick={async () => {
-                            if (!organization?.id || !user) return
-                            if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return
+                      </td>
+                      <td className="vt-c-m" data-label="Materials">
+                        <TrackerMaterials voNumber={row.voNumber} materials={row.materials} />
+                      </td>
+                      <td className="vt-c-st">
+                        <VariationStatusButtons
+                          variant="tracker"
+                          label={`Status of ${row.voNumber}`}
+                          value={row.status}
+                          onChange={async (status) => {
+                            if (!organization?.id || !actor) return
+                            if (status === 'submitted' && !window.confirm('This variation has gone to the client. Its number will be pinned.')) return
                             try {
-                              const warning = variationCopyWarning(await softDeleteVariation(organization.id, row, user.id))
-                              setMessage({ text: warning || `${row.voNumber} removed.`, tone: warning ? 'warn' : 'ok' })
+                              await setVariationStatus({ organizationId: organization.id, variation: row, status, actor })
                             } catch (error) {
-                              setMessage({ text: error instanceof Error ? error.message : 'Could not remove it.', tone: 'warn' })
+                              setMessage({ text: error instanceof Error ? error.message : 'Could not change the status.', tone: 'warn' })
                             }
                           }}
-                        >
-                          <Icon name="trash" />
-                          Remove
-                        </button>
-                      </span>
-                    </td>
+                        />
+                      </td>
+                      <td className="vt-c-h vt-num" data-label="Hours">{Math.round(t.labourHours * 100) / 100}</td>
+                      {showCost ? (
+                        <td className="vt-c-c vt-num" data-label="Extra costs">{formatMoney(t.costTotal, currency)}</td>
+                      ) : null}
+                      <td className="vt-c-d">
+                        <dl className="vt-dates">
+                          <dt>Raised</dt>
+                          <dd>{variationDateText(row.createdAt.getTime(), timeZone)}</dd>
+                          {row.createdByName ? <dd className="vt-by">by {row.createdByName}</dd> : null}
+                          {/* Owner 16 Nov: the date the variation went to the client, in the organisation zone. Shown only while it is
+                              Submitted or Closed — a variation reopened to Open keeps its old `submittedAt`, which is not shown. */}
+                          {(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (
+                            <>
+                              <dt>Submitted</dt>
+                              <dd>{variationDateText(row.submittedAt.getTime(), timeZone)}</dd>
+                            </>
+                          ) : null}
+                        </dl>
+                      </td>
+                      <td className="vt-c-a">
+                        <span className="vt-acts">
+                          {/* Owner 7 Dec: opens the Variations page's editor over the tracker (was a link that left it). */}
+                          <button
+                            type="button"
+                            className="btn sm ghost vt-act"
+                            aria-haspopup="dialog"
+                            disabled={!canEdit}
+                            onClick={(event) => openEditor(row, event.currentTarget)}
+                          >
+                            <Icon name="edit" />
+                            Edit items
+                          </button>
+                          <button
+                            type="button"
+                            className="btn sm ghost vt-act vt-danger"
+                            onClick={async () => {
+                              if (!organization?.id || !user) return
+                              if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return
+                              try {
+                                const warning = variationCopyWarning(await softDeleteVariation(organization.id, row, user.id))
+                                setMessage({ text: warning || `${row.voNumber} removed.`, tone: warning ? 'warn' : 'ok' })
+                              } catch (error) {
+                                setMessage({ text: error instanceof Error ? error.message : 'Could not remove it.', tone: 'warn' })
+                              }
+                            }}
+                          >
+                            <Icon name="trash" />
+                            Remove
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  )
+                })}
+                {visible.length === 0 ? (
+                  <tr className="vt-empty-row">
+                    <td colSpan={showCost ? 9 : 8}>No variations.</td>
                   </tr>
-                )
-              })}
-              {visible.length === 0 ? (
-                <tr className="vt-empty-row">
-                  <td colSpan={showCost ? 8 : 7}>No variations.</td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
 
-        <div className="vt-bottom">
-          <form
-            className="vt-card"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              if (!organization?.id || !actor || !heading.trim()) return
-              setBusy(true)
-              try {
-                const created = await createVariation({
-                  organizationId: organization.id,
-                  parentType,
-                  parentId: project.id,
-                  parentName: parentDisplayName(project.jobNumber, project.siteName),
-                  origin: 'tracker',
-                  heading: heading.trim(),
-                  description: TRACKER_ADDED_DESCRIPTION,
-                  status: 'open' as VariationStatus,
-                  labour: [],
-                  materials: [],
-                  evidence: [],
-                  actor,
-                  users,
-                  managerIds: assignedManagerIds(project),
-                  existingRows: rows,
-                  tracker: tracker ?? undefined,
-                })
-                setHeading('')
-                const warning = variationCopyWarning(created.saveOutcome)
-                setMessage({ text: warning || `${created.voNumber} added.`, tone: warning ? 'warn' : 'ok' })
-              } catch (error) {
-                setMessage({ text: error instanceof Error ? error.message : 'Could not add it.', tone: 'warn' })
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            {/* Styled as the card's title; still the same <b> (no new heading). */}
-            <b className="vt-card-title">Add to tracker</b>
-            <div className="vt-addrow">
-              <input className="vt-input" placeholder="Heading" aria-label="Heading of the new variation" value={heading} onChange={(event) => setHeading(event.target.value)} />
-              <button type="submit" className="btn sm primary vt-add" disabled={busy || !heading.trim()}>
-                <Icon name="plus" />
-                Add
-              </button>
-            </div>
-          </form>
-          <aside className="vt-card">
-            <h2 className="vt-card-title">How the tracker works</h2>
-            <ol className="vt-notes">
-              {NOTES.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ol>
-          </aside>
+          <div className="vt-bottom">
+            <form
+              className="vt-card"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                if (!organization?.id || !actor || !heading.trim()) return
+                setBusy(true)
+                try {
+                  const created = await createVariation({
+                    organizationId: organization.id,
+                    parentType,
+                    parentId: project.id,
+                    parentName: parentDisplayName(project.jobNumber, project.siteName),
+                    origin: 'tracker',
+                    heading: heading.trim(),
+                    description: TRACKER_ADDED_DESCRIPTION,
+                    status: 'open' as VariationStatus,
+                    labour: [],
+                    materials: [],
+                    evidence: [],
+                    actor,
+                    users,
+                    managerIds: assignedManagerIds(project),
+                    existingRows: rows,
+                    tracker: tracker ?? undefined,
+                  })
+                  setHeading('')
+                  const warning = variationCopyWarning(created.saveOutcome)
+                  setMessage({ text: warning || `${created.voNumber} added.`, tone: warning ? 'warn' : 'ok' })
+                } catch (error) {
+                  setMessage({ text: error instanceof Error ? error.message : 'Could not add it.', tone: 'warn' })
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              {/* Styled as the card's title; still the same <b> (no new heading). */}
+              <b className="vt-card-title">Add to tracker</b>
+              <div className="vt-addrow">
+                <input className="vt-input" placeholder="Heading" aria-label="Heading of the new variation" value={heading} onChange={(event) => setHeading(event.target.value)} />
+                <button type="submit" className="btn sm primary vt-add" disabled={busy || !heading.trim()}>
+                  <Icon name="plus" />
+                  Add
+                </button>
+              </div>
+            </form>
+            <aside className="vt-card">
+              <h2 className="vt-card-title">How the tracker works</h2>
+              <ol className="vt-notes">
+                {NOTES.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ol>
+            </aside>
+          </div>
         </div>
       </div>
-    </div>
+      {editorOpen && editing && organization?.id && user ? (
+        // The same sheet as the Variations page: a sibling of the overlay (z-50 over its z-30), never inside it, so it
+        // is never the scroll parent of the table. Esc closes it as Cancel does; focus returns to Edit items.
+        <VariationEditor
+          existing={editing}
+          siblings={rows}
+          trackerEnabled={Boolean(tracker?.enabled)}
+          prefix={tracker?.prefix || 'VO-'}
+          padding={tracker?.padding || 3}
+          trades={trades}
+          subcontractors={subcontractors.map((item) => ({ id: item.id, name: item.name }))}
+          currency={currency}
+          onClose={closeEditor}
+          onSave={(draft, files) => saveEdit({ editing, editStatus: null, draft, files, close: closeEditor })}
+          focusOnOpen
+          closeOnEscape
+        />
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * The Materials cell (owner 7 Dec): each material on its own line, name and stored quantity
+ * (`trackerMaterialLines` → `variationMaterialQuantity`), at most four lines then "+N more"; "No materials" when none.
+ */
+export function TrackerMaterials({ voNumber, materials }: { voNumber: string; materials: Variation['materials'] }) {
+  const list = trackerMaterialLines(materials)
+  if (!list.lines.length) return <span className="vt-mat-none">{TRACKER_NO_MATERIALS}</span>
+  return (
+    <>
+      <ul className="vt-mats" aria-label={`Materials of ${voNumber}`}>
+        {list.lines.map((line) => (
+          <li key={line.id}>
+            <span className="vt-mat-name">{line.name || '—'}</span>
+            {line.quantity ? <span className="vt-mat-q">{line.quantity}</span> : null}
+          </li>
+        ))}
+      </ul>
+      {list.more ? <span className="vt-mat-more">{trackerMaterialsMoreText(list.more)}</span> : null}
+    </>
   )
 }
 

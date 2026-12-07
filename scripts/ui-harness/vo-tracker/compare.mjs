@@ -1,14 +1,17 @@
-// node compare.mjs <before.json> <after.json>
+// node compare.mjs <before.json> <after.json> [--writes-only]
 // Writes, confirms, banners, controls and visible words must be identical for every action at every width.
-// Exits 1 on any difference and prints it.
+// `--writes-only` compares the writes, confirms, edge scroll and page errors only: for a change that adds words or
+// columns on purpose (owner 7 Dec: Materials column, "Extra costs", Edit items as a button), where the same actions
+// must still write the same things. Exits 1 on any difference and prints it.
 import fs from 'node:fs'
-const [a, b] = process.argv.slice(2).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))
+const writesOnly = process.argv.includes('--writes-only')
+const [a, b] = process.argv.slice(2).filter((arg) => !arg.startsWith('--')).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))
 let failed = 0
 const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()
 for (const key of keys) {
   // Edge scroll: the row under the finger after the page has scrolled depends on the row heights (the layout), so only
   // "it scrolled" and "a reorder was saved" are compared there, not which order.
-  const fields = key.endsWith(':edgeScroll') ? ['calls', 'dialogs', 'edgeScrolled', 'errors'] : ['calls', 'dialogs', 'edgeScrolled', 'errors', 'after', 'during']
+  const fields = key.endsWith(':edgeScroll') || writesOnly ? ['calls', 'dialogs', 'edgeScrolled', 'errors'] : ['calls', 'dialogs', 'edgeScrolled', 'errors', 'after', 'during']
   for (const field of fields) {
     const strip = (v) => (v && typeof v === 'object' && 'visible' in v ? { ...v, visible: undefined } : v)
     const x = JSON.stringify(strip(a[key]?.[field]) ?? null)

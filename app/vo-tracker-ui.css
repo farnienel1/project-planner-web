@@ -86,7 +86,7 @@
 .vt-table th { text-align: left; padding: 10px 12px; background: var(--pu-th-bg); border-bottom: 1px solid var(--pu-line); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); white-space: nowrap; }
 .vt-table th:first-child { border-top-left-radius: 13px; }
 .vt-table th:last-child { border-top-right-radius: 13px; }
-.vt-table .vt-th-text { min-width: 290px; }
+.vt-table .vt-th-text { min-width: 240px; }
 .vt-table td { padding: 14px 12px; vertical-align: top; border-bottom: 1px solid var(--pu-line-2); }
 .vt-table tbody tr:last-child td { border-bottom: 0; }
 .vt-table .vt-num { text-align: right; white-space: nowrap; }
@@ -129,6 +129,16 @@
 .vt-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .vt-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; background: var(--pu-th-bg); border: 1px solid var(--pu-line); font-size: 11.5px; font-weight: 600; color: var(--pu-ink-2); white-space: nowrap; }
 
+/* Materials (owner 7 Dec): one line per material, name left and the stored quantity right, at most four lines then
+   "+N more" (plain text); "No materials" muted. Nothing scrolls: the list is short by design. */
+.vt-mats { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.4; color: var(--pu-ink-2); }
+.vt-mats li { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.vt-mat-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.vt-mat-q { flex: none; max-width: 50%; text-align: right; font-weight: 600; color: var(--pu-ink); overflow-wrap: anywhere; }
+.vt-mat-more { display: block; margin-top: 4px; font-size: 12px; color: var(--pu-muted); }
+.vt-mat-none { font-size: 12.5px; color: var(--pu-muted); }
+.vt-row.vt-dragging .vt-mat-more, .vt-row.vt-dragging .vt-mat-none { color: var(--pu-ink-2); }
+
 /* Dates: two-column list, same words */
 .vt-dates { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; font-size: 12px; color: var(--pu-ink-2); }
 .vt-dates dt { grid-column: 1; color: var(--pu-muted); }
@@ -142,7 +152,8 @@
 .vt-empty-row td { padding: 28px 16px; text-align: center; color: var(--pu-muted); }
 
 /* Below 1100px each row is a card: CSS only, the same <table>/<tr>/<td> (rows keep `data-vo-id`, so `rowIdAt` and the
-   touch drag work unchanged). Grid: move · VO · actions / heading and description / status / Hours · Cost / dates.
+   touch drag work unchanged). Grid: move · VO · actions / heading and description / materials / status /
+   Hours · Extra costs / dates.
    The card stops scrolling sideways (it is not a scroll container at all here). */
 @media (max-width: 1100px) {
   .vt-tcard { overflow: visible; }
@@ -153,7 +164,7 @@
      scroll by a whole card and land the finger on the next row up. Rows are never scroll anchors here, so the same
      gesture moves the row as it does in the table layout (scripts/ui-harness/vo-tracker, touchDrag at 390px). */
   .vt-table tbody { overflow-anchor: none; }
-  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
+  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'mat mat mat' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
   .vt-table tbody tr:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
   .vt-table tbody tr:last-child { border-bottom: 0; border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
   .vt-table tr.vt-row td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
@@ -163,12 +174,14 @@
   .vt-table td.vt-c-mv { grid-area: mv; }
   .vt-table td.vt-c-vo { grid-area: vo; align-self: center; }
   .vt-table td.vt-c-txt { grid-area: txt; }
+  .vt-table td.vt-c-m { grid-area: mat; }
+  .vt-mats { max-width: 440px; }
   .vt-table td.vt-c-st { grid-area: st; }
   .vt-table td.vt-c-h { grid-area: hrs; text-align: left; }
   .vt-table td.vt-c-c { grid-area: cost; text-align: left; }
   .vt-table td.vt-c-d { grid-area: dt; }
   .vt-table td.vt-c-a { grid-area: acts; }
-  .vt-table td.vt-c-h::before, .vt-table td.vt-c-c::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); }
+  .vt-table td.vt-c-h::before, .vt-table td.vt-c-c::before, .vt-table td.vt-c-m::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); }
   .vt-acts { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
   .vt-status { display: flex; width: 100%; }
   .vt-status button { flex: 1; }

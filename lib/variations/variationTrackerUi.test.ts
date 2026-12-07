@@ -100,10 +100,12 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
     textOf(html),
     [
       '← Back to variations Tracker on Lock order VO tracker C984 · 71 Broadwick Street',
-      '0 Variations 0h Labour hours £0.00 Total cost',
+      // Owner 7 Dec: the band tile reads "Extra costs" (was "Total cost"); the figure is the same costTotal.
+      '0 Variations 0h Labour hours £0.00 Extra costs',
       'Tracker is off Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.',
       'All Open Submitted Closed',
-      'VO Heading and description Status Hours Cost Dates',
+      // Owner 7 Dec: a Materials column after the words, and "Extra costs" (was "Cost").
+      'VO Heading and description Materials Status Hours Extra costs Dates',
       'No variations.',
       'Add to tracker Add',
       'How the tracker works',
@@ -127,7 +129,10 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
   assert.equal((html.match(/role="tab" aria-selected="false"/g) || []).length, 3)
   assert.match(html, /<th aria-label="Move"><\/th>/)
   assert.match(html, /<th aria-label="Actions"><\/th>/)
-  assert.match(html, /<td colSpan="8">No variations\.<\/td>/)
+  assert.match(html, /<td colSpan="9">No variations\.<\/td>/)
+  // The editor is closed: no dialog, and the overlay is not inert.
+  assert.doesNotMatch(html, /role="dialog"/)
+  assert.doesNotMatch(html, /inert/)
   assert.match(html, /<b class="vt-card-title">Add to tracker<\/b>/)
   assert.match(html, /<input class="vt-input" placeholder="Heading" aria-label="Heading of the new variation" value=""\/>/)
   assert.match(html, /<button type="submit" class="btn sm primary vt-add" disabled="">/, 'Add: disabled while the heading is empty')
@@ -172,12 +177,17 @@ test('the row markup keeps its handlers, attributes, wording and the 44 × 44 ha
     '{row.createdByName ? <dd className="vt-by">by {row.createdByName}</dd> : null}',
     "{(row.status === 'submitted' || row.status === 'closed') && row.submittedAt ? (",
     '<dt>Submitted</dt>',
-    'href={`${base}?edit=${encodeURIComponent(row.id)}`}',
+    // Owner 7 Dec: Edit items no longer links to `${base}?edit=` (which left the tracker); it is a button that opens the
+    // Variations page's editor over the tracker. Same words; the button says it opens a dialog.
+    'aria-haspopup="dialog"',
+    'onClick={(event) => openEditor(row, event.currentTarget)}',
     'Edit items',
+    'data-label="Extra costs"',
+    'data-label="Materials"',
     "if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return",
     'Remove',
     '{visible.length === 0 ? (',
-    'colSpan={showCost ? 8 : 7}',
+    'colSpan={showCost ? 9 : 8}',
     "if (!window.confirm('Every existing variation will be pulled in, in its current order. Nothing will be renumbered.')) return",
     'await disableTracker(organization.id, project.id, parentType).catch(',
     'disabled={busy || (!tracker?.enabled && !orderLocked)}',
@@ -201,6 +211,8 @@ test('the row markup keeps its handlers, attributes, wording and the 44 × 44 ha
     'const scroller = scrollParentOf(tableRef.current)',
   ]
   for (const needle of kept) assert.ok(source.includes(needle), `kept: ${needle}`)
+  assert.ok(!source.includes('?edit='), 'Edit items stays in the tracker')
+  assert.ok(!source.includes('data-label="Cost"'))
   // The 📌 / ⋮⋮ / ↑ / ↓ glyphs became aria-hidden icons; the items line is chips, not one string joined with " · ".
   assert.ok(!source.includes("join(' · ')"))
 })
@@ -214,4 +226,95 @@ test('the restyle adds no vertical scroll container: only the table card scrolls
   // No hard-coded colour in the component: tokens only.
   const component = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationTrackerScreen.tsx'), 'utf8')
   assert.doesNotMatch(component, /['"`]#[0-9a-fA-F]{3,8}['"`]/)
+})
+
+
+// ---- Owner 7 Dec: Materials column and Edit items over the tracker ---------------------------------------------------
+
+test('materials: one line per material, name and the stored quantity, four lines then "+N more"', async () => {
+  const { trackerMaterialLines, trackerMaterialsMoreText, TRACKER_MATERIALS_SHOWN } = await import('@/lib/variations/variationTrackerMaterials')
+  const line = (n: number, quantity: string, extra: Record<string, unknown> = {}) => ({ id: `m${n}`, name: `Material ${n}`, quantity, ...extra })
+  assert.equal(TRACKER_MATERIALS_SHOWN, 4)
+  assert.deepEqual(trackerMaterialLines([]), { lines: [], more: 0 })
+  assert.deepEqual(trackerMaterialLines(undefined), { lines: [], more: 0 })
+  // As stored: the text quantity ("100m", "4", a legacy "1-" that is not a quantity), never converted or totalled.
+  assert.deepEqual(trackerMaterialLines([line(1, '100m', { quantityValue: 100, unit: 'm' }), line(2, '4'), line(3, '1-')]).lines, [
+    { id: 'm1', name: 'Material 1', quantity: '100m' },
+    { id: 'm2', name: 'Material 2', quantity: '4' },
+    { id: 'm3', name: 'Material 3', quantity: '1-' },
+  ])
+  // A number stored without its text reads through the rulebook reader (`variationMaterialQuantity`).
+  assert.equal(trackerMaterialLines([{ id: 'x', name: 'Cable', quantity: '', quantityValue: 2.5, unit: 'kg' }]).lines[0].quantity, '2.5kg')
+  // Five lines are shown whole (never "+1 more" in place of one line); six show four and "+2 more".
+  const many = (n: number) => Array.from({ length: n }, (_, i) => line(i + 1, '1'))
+  assert.deepEqual([trackerMaterialLines(many(5)).lines.length, trackerMaterialLines(many(5)).more], [5, 0])
+  assert.deepEqual([trackerMaterialLines(many(6)).lines.length, trackerMaterialLines(many(6)).more], [4, 2])
+  assert.deepEqual([trackerMaterialLines(many(12)).lines.length, trackerMaterialLines(many(12)).more], [4, 8])
+  assert.equal(trackerMaterialsMoreText(8), '+8 more')
+})
+
+test('materials cell markup: a labelled list, "+N more" as plain text, "No materials" when empty', async () => {
+  const { TrackerMaterials } = await import('@/components/variations/VariationTrackerScreen')
+  const render = (materials: unknown[]) => renderToStaticMarkup(createElement(TrackerMaterials, { voNumber: 'VO-003', materials: materials as never }))
+  assert.equal(render([]), '<span class="vt-mat-none">No materials</span>')
+  assert.equal(
+    render([{ id: 'a', name: 'Copper cable 2.5mm', quantity: '100m' }, { id: 'b', name: 'Back box', quantity: '4' }]),
+    '<ul class="vt-mats" aria-label="Materials of VO-003"><li><span class="vt-mat-name">Copper cable 2.5mm</span><span class="vt-mat-q">100m</span></li><li><span class="vt-mat-name">Back box</span><span class="vt-mat-q">4</span></li></ul>'
+  )
+  const seven = render(Array.from({ length: 7 }, (_, i) => ({ id: `m${i}`, name: `M${i}`, quantity: '1' })))
+  assert.equal((seven.match(/<li>/g) || []).length, 4)
+  assert.match(seven, /<span class="vt-mat-more">\+3 more<\/span>$/)
+  assert.doesNotMatch(seven, /<button|<a /, '"+N more" is not a click target')
+})
+
+test('Edit items opens the shared editor over the tracker; nothing moves while it is open (source lock)', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationTrackerScreen.tsx'), 'utf8')
+  for (const needle of [
+    "import { UploadBanner, VariationEditor, useVariationEditorSave } from './VariationEditor'",
+    // UI state only: drag, ↑ ↓ and the pinned row's Reopen all read canDrag.
+    "const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing",
+    // The overlay is inert while the editor is open; the editor is its sibling (z-50 over z-30), never inside it.
+    'inert={editorOpen ? true : undefined}',
+    "onSave={(draft, files) => saveEdit({ editing, editStatus: null, draft, files, close: closeEditor })}",
+    'onClose={closeEditor}',
+    'focusOnOpen',
+    'closeOnEscape',
+    'editTrigger.current.focus({ preventScroll: true })',
+  ]) {
+    assert.ok(source.includes(needle), `tracker: ${needle}`)
+  }
+  // The editor is rendered after the overlay's closing </div>, in a fragment, so it never wraps the table.
+  const overlayEnd = source.lastIndexOf('</div>\n      {editorOpen && editing && organization?.id && user ? (')
+  assert.ok(overlayEnd > 0, 'the editor is rendered after the overlay, not inside it')
+  // The Variations page uses the same editor and save path (no second copy of either).
+  const workspace = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationsWorkspace.tsx'), 'utf8')
+  assert.ok(workspace.includes("import { UploadBanner, VariationEditor, readableVariationError, useVariationEditorSave } from './VariationEditor'"))
+  for (const file of [source, workspace]) {
+    assert.ok(!/function VariationEditor\(/.test(file))
+    assert.ok(!file.includes('createVariation({\n          organizationId,'), 'the editor save lives in VariationEditor.tsx only')
+    assert.ok(!file.includes('addVariationEvidence'))
+  }
+})
+
+test('the shared editor: the Variations page markup is unchanged; the tracker adds focus and Esc only', async () => {
+  const { VariationEditor } = await import('@/components/variations/VariationEditor')
+  const props = {
+    existing: null,
+    siblings: [],
+    trackerEnabled: true,
+    prefix: 'VO-',
+    padding: 3,
+    trades: [],
+    subcontractors: [],
+    currency: 'GBP',
+    onClose: () => {},
+    onSave: async () => {},
+  }
+  const page = renderToStaticMarkup(createElement(VariationEditor, props))
+  assert.match(page, /^<div class="fixed inset-0 z-50 grid place-items-end bg-black\/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label="New variation"><div class="h-\[min\(100dvh,920px\)\]/)
+  assert.doesNotMatch(page.slice(0, 300), /tabindex/i)
+  const tracker = renderToStaticMarkup(createElement(VariationEditor, { ...props, focusOnOpen: true, closeOnEscape: true }))
+  assert.match(tracker, /^<div class="fixed inset-0 z-50 grid place-items-end bg-black\/40 sm:place-items-center outline-none" role="dialog" aria-modal="true" aria-label="New variation" tabindex="-1">/)
+  // Past the outer element the sheet is the same.
+  assert.equal(tracker.slice(tracker.indexOf('><div') ), page.slice(page.indexOf('><div')))
 })
