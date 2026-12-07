@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.113.2
+# iOS follow-on — rulebook 1.113.3
 
 Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.113.1 → 1.113.2
-Packed hash: 2505897ae348920d00bc3dd11b62ffb0aa08aeb8090f7035595272cfc9bf7345
-Rulebook sha256: c9f98ce922de2033dd2fd8bed9af1ea3ff348b974cd7cbcf60a13a33ad852d0d
+Rulebook version: 1.113.2 → 1.113.3
+Packed hash: bea400f3ee65ee261701f39bc6edd8224489e16ef65756c83c609b005dcbb83f
+Rulebook sha256: b9e750114d0b2315c06e65e0b601759e0de1192bf9a68adc8dce677bcc9ec358
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,23 +22,25 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
-Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/linkedRosterRow.test.ts, lib/canonical/linkedRosterRow.ts
+Exports added: DOCUMENT_BRAND_HEADER, documentBrandInitials, documentBrandLogoSize, documentBrandRow, toolboxTalkAddedRecipients
+Exports removed: SITE_AUDIT_REPORT_LOGO_BOX, siteAuditReportLogoPlacement
+Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/documentBrandHeader.ts, lib/canonical/index.ts, lib/canonical/notificationRecipients.ts, lib/canonical/siteAuditReport.ts, lib/canonical/siteAuditReportFixture.ts
 Done when:
-- [ ] Packed hash in iOS equals 2505897ae348920d00bc3dd11b62ffb0aa08aeb8090f7035595272cfc9bf7345
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 c9f98ce922de2033dd2fd8bed9af1ea3ff348b974cd7cbcf60a13a33ad852d0d)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.113.2)
+- [ ] Packed hash in iOS equals bea400f3ee65ee261701f39bc6edd8224489e16ef65756c83c609b005dcbb83f
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b9e750114d0b2315c06e65e0b601759e0de1192bf9a68adc8dce677bcc9ec358)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.113.3)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.113.2
+## What changed in 1.113.3
 
-- **A row claimed by someone else is never taken over** (§11; re-check of #530). The `staff` fallback of `linkedRosterRowFor` refuses a row whenever the organisation's raw email claim for its email (`emailClaims`) names another account — even when that account is not among the users documents passed, is homed in another company, or was deleted — as it already did for a stored link. Before, only a claim that resolved to a usable account of this company refused it, so a row claimed by someone who had left could be written by another person's save. No rules deploy; `minimumIosBuild` not needed.
+- **Merge only**: brings in 1.110.x (§26 personal site audit save), 1.111.x (§13 toolbox talk added recipients) and 1.112.x (§29.1 document brand header) from the integration branch under 1.113; no rule change of its own.
 
-## iOS work for 1.113.2
+## iOS work for 1.113.3
+
+1.113.3 is a merge only (brings in 1.110.x, 1.111.x and 1.112.x from batch-dec7); it adds no iOS work of its own. The iOS work for this rulebook is below (1.113.0 to 1.113.2).
 
 1.113.1 and 1.113.2 are patches on 1.113.0 (reviews of web #530). This hand-off is the whole iOS work for 1.113.0, 1.113.1 and 1.113.2 together; do them in one sync.
 
@@ -72,7 +74,16 @@ Firebase: no new fields, no rules deploy (the current rules already accept both 
 
 ## New rulebook sections
 
-- 1.113.2 — 2026-12-07
+- 29.1 The brand row on every document with a company logo (1.112.0)
+- 1.113.3 — 2026-12-07
+- 1.112.1 — 2026-12-07
+- 1.112.0 — 2026-12-07
+- 1.111.2 — 2026-12-07
+- 1.111.1 — 2026-12-07
+- 1.111.0 — 2026-12-07
+- 1.110.2 — 2026-12-07
+- 1.110.1 — 2026-12-07
+- 1.110.0 — 2026-12-07
 
 ## Workflow for the iOS agent
 
