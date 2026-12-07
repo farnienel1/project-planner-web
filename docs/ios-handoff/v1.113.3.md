@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.113.2 → 1.113.3
+Rulebook version: 1.112.1 → 1.113.3
 Packed hash: bea400f3ee65ee261701f39bc6edd8224489e16ef65756c83c609b005dcbb83f
 Rulebook sha256: b9e750114d0b2315c06e65e0b601759e0de1192bf9a68adc8dce677bcc9ec358
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: DOCUMENT_BRAND_HEADER, documentBrandInitials, documentBrandLogoSize, documentBrandRow, toolboxTalkAddedRecipients
-Exports removed: SITE_AUDIT_REPORT_LOGO_BOX, siteAuditReportLogoPlacement
-Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/documentBrandHeader.ts, lib/canonical/index.ts, lib/canonical/notificationRecipients.ts, lib/canonical/siteAuditReport.ts, lib/canonical/siteAuditReportFixture.ts
+Exports added: LINKED_ROW_SELF_FIELDS, linkedRosterRowFor, linkedRosterRowProfileFields, personPhone
+Exports removed: none
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/index.ts, lib/canonical/linkedRosterRow.test.ts, lib/canonical/linkedRosterRow.ts
 Done when:
 - [ ] Packed hash in iOS equals bea400f3ee65ee261701f39bc6edd8224489e16ef65756c83c609b005dcbb83f
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b9e750114d0b2315c06e65e0b601759e0de1192bf9a68adc8dce677bcc9ec358)
@@ -74,16 +74,10 @@ Firebase: no new fields, no rules deploy (the current rules already accept both 
 
 ## New rulebook sections
 
-- 29.1 The brand row on every document with a company logo (1.112.0)
 - 1.113.3 — 2026-12-07
-- 1.112.1 — 2026-12-07
-- 1.112.0 — 2026-12-07
-- 1.111.2 — 2026-12-07
-- 1.111.1 — 2026-12-07
-- 1.111.0 — 2026-12-07
-- 1.110.2 — 2026-12-07
-- 1.110.1 — 2026-12-07
-- 1.110.0 — 2026-12-07
+- 1.113.2 — 2026-12-07
+- 1.113.1 — 2026-12-07
+- 1.113.0 — 2026-12-07
 
 ## Workflow for the iOS agent
 
