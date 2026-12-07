@@ -1,6 +1,7 @@
 /** Escape text for insertion into HTML (emails, map popups). */
-export function escapeHtml(value: string): string {
-  return value
+export function escapeHtml(value: string | null | undefined): string {
+  // A missing cell (an old row with no job number or title) prints blank, never stops the whole document.
+  return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
