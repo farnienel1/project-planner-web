@@ -16,6 +16,7 @@ import {
 } from '@/lib/canonical'
 import { applyMemberNames } from '@/lib/canonical'
 import { currentMemberNames } from '@/lib/staff/memberNamesLive'
+import { rosterWithFreshPerson } from './rosterWithFreshPerson'
 
 /** A users document as the link rules read it (every document of the organisation, never the email fold). */
 export function linkProfile(id: string, data: Record<string, unknown>): LinkCandidateProfile {
@@ -112,7 +113,7 @@ export async function linkPersonIdToPerson(input: {
     if (!snap.exists()) return { refused: 'That person no longer exists. Check again to refresh the list.' }
     // The chosen person as stored right now, laid over the fresh roster.
     const target = linkProfile(snap.id, snap.data())
-    const rosterNow = [...freshRoster.filter((r) => r.id !== snap.id), target]
+    const rosterNow = rosterWithFreshPerson(freshRoster, target)
     const refusal = linkBookingPersonRefusal({
       personId: input.personId,
       targetId: input.targetId,
