@@ -93,7 +93,8 @@ function personalPayload(uid: string, auditId: string): Record<string, unknown> 
     draft: { jobNumber: '', jobName: 'Site Temps', type: 'General', customTitle: '', date: '2026-12-07', authorName: 'Farnie Nel', items },
   })
   assert.ok(fields, 'the rulebook accepts the draft')
-  return { ...fields, createdAt: serverTimestamp(), ...writeMetadataFields(uid, 'web'), updatedAt: serverTimestamp() }
+  // createdAt as the web outbox writes it since 1.110.1: the audit's own created time.
+  return { ...fields, createdAt: Timestamp.fromMillis(CREATED_MS), ...writeMetadataFields(uid, 'web'), updatedAt: serverTimestamp() }
 }
 
 /** An expense the person files for themself (as `tests/payeClaims.rules.test.ts`), evidence in their claim folder. */
@@ -202,7 +203,7 @@ for (const uid of WRITERS) {
     assert.equal(await savedByOwnerQuery(d, uid, auditId), true)
     // A Retry whose check could not answer: the same full payload, with the audit's own created time (as the outbox
     // now writes it), saves again as an update.
-    await assertSucceeds(setDoc(ref, { ...personalPayload(uid, auditId), createdAt: Timestamp.fromMillis(CREATED_MS) }))
+    await assertSucceeds(setDoc(ref, personalPayload(uid, auditId)))
     // Still private: nobody else reads it, or writes it under this owner.
     for (const other of WRITERS.filter((x) => x !== uid).slice(0, 2)) {
       await assertFails(getDocFromServer(doc(await db(other), 'organizations', ORG, 'personalSiteAudits', auditId)))
