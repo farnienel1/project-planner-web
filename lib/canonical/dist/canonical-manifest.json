@@ -1,7 +1,7 @@
 {
-  "rulebookVersion": "1.107.0",
-  "rulebookSha256": "e9e1ff4ea35bac491e70f63d1294876ff6ee44673f6c5ec1bbcaf6bf763aa127",
-  "bundleSha256": "1f00f7fd7c43d3da165eb642493f0a9b58728f1e08d4b797c33c83b03fb81e4e",
+  "rulebookVersion": "1.108.0",
+  "rulebookSha256": "ba644c43b71eca0aee96585dbae4db8993b6517603d4aa34057f8196664ca50e",
+  "bundleSha256": "061ad3ef7d2aa7047aa6cae52f0eda753554e3622f7f62ee77ba945dd0f1a5a7",
   "crossPlatformContractSha256": "713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92",
   "dataParityFixtureSha256": "c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f",
   "exports": [
@@ -2415,6 +2415,7 @@
     "variationMaterialQuantityError",
     "variationMaterialQuantityText",
     "variationNumberChangeChoice",
+    "variationNumberChangeSequence",
     "variationNumberChangeTrackerWriteFields",
     "variationNumberChangeWriteFields",
     "variationNumberFormatMessage",

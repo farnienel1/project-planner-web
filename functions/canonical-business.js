@@ -2431,6 +2431,7 @@ var ProjectPlannerCanonical = (() => {
     variationMaterialQuantityError: () => variationMaterialQuantityError,
     variationMaterialQuantityText: () => variationMaterialQuantityText,
     variationNumberChangeChoice: () => variationNumberChangeChoice,
+    variationNumberChangeSequence: () => variationNumberChangeSequence,
     variationNumberChangeTrackerWriteFields: () => variationNumberChangeTrackerWriteFields,
     variationNumberChangeWriteFields: () => variationNumberChangeWriteFields,
     variationNumberFormatMessage: () => variationNumberFormatMessage,
@@ -18566,8 +18567,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.107.0" : "",
-      sha256: true ? "e9e1ff4ea35bac491e70f63d1294876ff6ee44673f6c5ec1bbcaf6bf763aa127" : ""
+      version: true ? "1.108.0" : "",
+      sha256: true ? "ba644c43b71eca0aee96585dbae4db8993b6517603d4aa34057f8196664ca50e" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -20776,6 +20777,41 @@ var ProjectPlannerCanonical = (() => {
     if (documentBool(input?.orderLocked) === true) refused = VARIATION_ORDER_LOCKED_MESSAGE;
     return { rows: out, changes: out.filter((row3) => row3.changed || row3.sequenceChanged), refused };
   }
+  function variationNumberChangeSequence(input) {
+    const rows3 = (input?.variations || []).filter((row3) => !!row3 && !!text30(row3.id));
+    const key8 = normalizeDocumentId(input?.variationId);
+    const at = key8 ? rows3.findIndex((row3) => normalizeDocumentId(row3.id) === key8) : -1;
+    const to = text30(input?.number);
+    if (at < 0 || !to) return null;
+    const target = rows3[at];
+    if (documentBool(target.isDeleted) === true || variationIsPinned(target)) return null;
+    const prefix = text30(input?.tracker?.prefix) || null;
+    const padding = Number.isFinite(Number(input?.tracker?.padding)) ? Number(input?.tracker?.padding) : null;
+    const from = text30(target.voNumber);
+    const renamed = {
+      ...target,
+      voNumber: to,
+      numberHistory: [...target.numberHistory || [], { from, to }]
+    };
+    const own = documentNumber(target.sequence) ?? 0;
+    const before = variationTrackerOrder(rows3).indexOf(text30(target.id));
+    const candidates = /* @__PURE__ */ new Set([own]);
+    rows3.forEach((row3, index) => {
+      if (index !== at && documentBool(row3.isDeleted) !== true) candidates.add(documentNumber(row3.sequence) ?? 0);
+    });
+    let best = null;
+    for (const sequence of candidates) {
+      const trial = rows3.map((row3, index) => index === at ? { ...renamed, sequence } : row3);
+      const plan = variationRenumberPlan({ rows: trial, prefix, padding });
+      const changes = plan.rows.filter((row3) => row3.changed).length;
+      const place = plan.rows.findIndex((row3) => normalizeDocumentId(row3.id) === key8);
+      const distance = sequence === own ? -1 : Math.abs(place - before);
+      if (!best || changes < best.changes || changes === best.changes && (distance < best.distance || distance === best.distance && sequence < best.sequence)) {
+        best = { sequence, changes, distance };
+      }
+    }
+    return best && best.sequence !== own ? best.sequence : null;
+  }
   var VARIATION_ORDER_LOCKED_MESSAGE = "The order is locked. Unlock it in the tracker to move or renumber variations.";
   function variationRenumberMissingRefusal(changes, storedIds) {
     const have = new Set((storedIds || []).map((id2) => normalizeDocumentId(id2)));
@@ -21391,10 +21427,12 @@ var ProjectPlannerCanonical = (() => {
     const row3 = record10(input?.stored);
     const to = text31(input?.number);
     if (!to || to === text31(row3.voNumber) || variationIsPinned(row3)) return null;
-    const renumber = variationRenumberWriteFields({ stored: row3, to, sequence: row3.sequence, at: input?.at, byUid: input?.byUid });
+    const place = variationNumberChangeSequence({ variations: input?.variations, variationId: input?.variationId ?? row3.id, number: to, tracker: input?.tracker });
+    const renumber = variationRenumberWriteFields({ stored: row3, to, sequence: place ?? row3.sequence, at: input?.at, byUid: input?.byUid });
     if (!renumber || renumber.set.voNumber == null) return null;
     const set = {
       voNumber: renumber.set.voNumber,
+      ...renumber.set.sequence != null ? { sequence: renumber.set.sequence } : {},
       numberHistory: renumber.set.numberHistory,
       updatedAt: input?.at,
       updatedByUid: text31(input?.byUid),
