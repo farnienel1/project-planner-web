@@ -435,8 +435,9 @@ export function VariationTrackerScreen({
         ) : null}
 
         {orderLocked ? (
-          <div className="banner" data-hue="warn" role="status">
-            <div className="grow small">
+          <div className="vt-banner vt-banner-amber" role="status">
+            <Icon name="lock" />
+            <div className="vt-banner-text">
               Order locked by {tracker?.orderLockedByName || 'someone'}
               {tracker?.orderLockedAt ? ` on ${variationDateText(tracker.orderLockedAt.getTime(), timeZone)}` : ''}. Nobody can move or renumber a
               variation until it is unlocked. Editing, status changes and removal still work.
@@ -444,15 +445,16 @@ export function VariationTrackerScreen({
           </div>
         ) : null}
 
-        <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div className="seg" role="tablist" aria-label="Filter by status">
+        <div className="vt-toolbar">
+          <div className="seg vt-filter" role="tablist" aria-label="Filter by status">
             {VARIATION_LIST_FILTERS.map((item) => (
               <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'on' : ''} onClick={() => setFilter(item.id)}>
                 {item.label}
               </button>
             ))}
           </div>
-          <span className="muted small">
+          {/* The info icon is drawn by CSS only while the hint has text (`.vt-hint:empty` has none). */}
+          <span className="vt-hint">
             {!tracker?.enabled
               ? ''
               : filter !== 'all'
@@ -466,26 +468,33 @@ export function VariationTrackerScreen({
         </div>
 
         {message?.tone === 'locked' ? (
-          // The same banner as the order lock: readable in light and dark (amber text on white fails AA).
-          <div className="banner" data-hue="warn" role="status">
-            <div className="grow small">📌 {message.text}</div>
-            {message.reload ? (
-              <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
-            ) : null}
-            {message.reopenId ? (
-              <button type="button" className="btn sm" disabled={busy || !canDrag} onClick={() => void reopen(message.reopenId as string)}>
-                {VARIATION_REOPEN_BUTTON_LABEL}
-              </button>
-            ) : null}
-            <button type="button" className="btn sm ghost" onClick={() => setMessage(null)}>OK</button>
+          // The same amber banner as the order lock, with a pin icon (was the 📌 emoji). Buttons on the right.
+          <div className="vt-banner vt-banner-amber" role="status">
+            <Icon name="pin" />
+            <div className="vt-banner-text">{message.text}</div>
+            <div className="vt-banner-actions">
+              {message.reload ? (
+                <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+              ) : null}
+              {message.reopenId ? (
+                <button type="button" className="btn sm" disabled={busy || !canDrag} onClick={() => void reopen(message.reopenId as string)}>
+                  {VARIATION_REOPEN_BUTTON_LABEL}
+                </button>
+              ) : null}
+              <button type="button" className="btn sm ghost" onClick={() => setMessage(null)}>OK</button>
+            </div>
           </div>
         ) : message ? (
-          <p role="status" className="small" style={{ margin: 0, color: message.tone === 'warn' ? 'var(--red)' : 'var(--green)', fontWeight: 600 }}>
-            {message.text}
+          // ok: green banner; warn: red banner with Reload. Same text, same condition for the button.
+          <div role="status" className={message.tone === 'warn' ? 'vt-banner vt-banner-red' : 'vt-banner vt-banner-green'}>
+            <Icon name={message.tone === 'warn' ? 'alert' : 'check'} />
+            <div className="vt-banner-text">{message.text}</div>
             {message.tone === 'warn' ? (
-              <button type="button" className="btn sm ghost" style={{ marginLeft: 8 }} onClick={() => window.location.reload()}>Reload</button>
+              <div className="vt-banner-actions">
+                <button type="button" className="btn sm ghost" onClick={() => window.location.reload()}>Reload</button>
+              </div>
             ) : null}
-          </p>
+          </div>
         ) : null}
 
         <div className="card" style={{ overflowX: 'auto' }}>
