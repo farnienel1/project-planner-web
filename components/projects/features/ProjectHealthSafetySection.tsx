@@ -173,6 +173,7 @@ export function ProjectHealthSafetySection({
   const [extraRecipients, setExtraRecipients] = useState<string[]>([])
   const [showAddRecipients, setShowAddRecipients] = useState(false)
   const [reminding, setReminding] = useState(false)
+  const [addingRecipients, setAddingRecipients] = useState(false)
 
   const [scheduleTalkId, setScheduleTalkId] = useState('')
   const [scheduleRecipients, setScheduleRecipients] = useState<string[]>([])
@@ -1404,24 +1405,26 @@ export function ProjectHealthSafetySection({
           onClose={() => setShowAddRecipients(false)}
           footer={
             <HsPrimaryButton
-              disabled={extraRecipients.length === 0}
+              disabled={extraRecipients.length === 0 || addingRecipients}
               onClick={() => {
-                if (!organization?.id) return
+                if (!organization?.id || addingRecipients) return
+                // Disabled until the save resolves, so a double click never sends the added people two notices.
+                setAddingRecipients(true)
                 // Rulebook 1.111.0: the added people get `toolbox_talk_issued` (`toolboxTalkAddedRecipients`).
                 void addRecipients(organization.id, project.id, isSmallWorks, trackIssue.id, extraRecipients, {
                   users,
                   actor: user,
                   talkTitle: resolveTalk(trackIssue)?.title || talkTitleFor(trackIssue.talkId),
                   siteName: project.siteName,
-                }).then(
-                  () => {
+                })
+                  .then(() => {
                     setShowAddRecipients(false)
                     setExtraRecipients([])
-                  }
-                )
+                  })
+                  .finally(() => setAddingRecipients(false))
               }}
             >
-              Add recipients
+              {addingRecipients ? 'Adding…' : 'Add recipients'}
             </HsPrimaryButton>
           }
         >

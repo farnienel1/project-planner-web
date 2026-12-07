@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.111.0
+# iOS follow-on — rulebook 1.111.1
 
 Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.109.0 → 1.111.0
-Packed hash: ce6905c4d168e6454737b6dab673c35d9d856fc2940b61de8421727355d8b43a
-Rulebook sha256: 76aaaa9781faba3a164dbe80f33d77352080852b950c78ad61868ffb0bf43f0b
+Rulebook version: 1.111.0 → 1.111.1
+Packed hash: 26cd82f789b171355194aef96536969d0434b2677335243362495d0a5061d425
+Rulebook sha256: bbe9c4ac2453a7859e6f2bb07824e9c0f195da8b45f82db94aabe94e7e42aefd
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,25 +22,25 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: toolboxTalkAddedRecipients
+Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/notificationRecipients.ts
+Web files that changed the rules: docs/RULEBOOK.md
 Done when:
-- [ ] Packed hash in iOS equals ce6905c4d168e6454737b6dab673c35d9d856fc2940b61de8421727355d8b43a
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 76aaaa9781faba3a164dbe80f33d77352080852b950c78ad61868ffb0bf43f0b)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.111.0)
+- [ ] Packed hash in iOS equals 26cd82f789b171355194aef96536969d0434b2677335243362495d0a5061d425
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 bbe9c4ac2453a7859e6f2bb07824e9c0f195da8b45f82db94aabe94e7e42aefd)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.111.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.111.0
+## What changed in 1.111.1
 
-- **People added to an issued toolbox talk are told** (§13; owner report 7 Dec: the person a talk was sent to heard nothing until "Remind pending"). "Send to further operatives" wrote the new signature rows but no notice on web or iOS. New `toolboxTalkAddedRecipients(currentIds, addedIds, issuer, roster)` → the newly added accounts without the issuer and without anyone already on the issue; each gets one `toolbox_talk_issued` (same title, message, `relatedId` and `catalogue` as the first issue). The first issue (`toolboxTalkRecipients`) and "Remind pending" (`hs_toolbox_reminder`, unsigned people only) are unchanged. Version 1.110.0 is taken by an open change. iOS: call `toolboxTalkAddedRecipients` after `addRecipients` (tracking and scheduled talks) and write the notice through `NotificationService`.
+- **Wording only** (§13, review of 1.111.0): "already on the issue" for `toolboxTalkAddedRecipients` means the issue's recipients when the people are added, so someone removed from a talk and added again gets a fresh `toolbox_talk_issued`. No function changes.
 
 ## New rulebook sections
 
-- 1.111.0 — 2026-12-07
+- 1.111.1 — 2026-12-07
 
 ## Workflow for the iOS agent
 

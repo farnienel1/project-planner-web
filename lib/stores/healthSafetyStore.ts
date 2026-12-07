@@ -43,6 +43,7 @@ import {
   type ToolboxTalkIssuedNotice,
   type ToolboxTalkNoticeAudience,
 } from '@/lib/healthSafety/toolboxTalkNotices'
+import { keyedSingleFlight } from '@/lib/healthSafety/singleFlight'
 
 const emptyData = (): HSProjectSafetyData => ({
   talks: [],
@@ -113,6 +114,8 @@ async function writeSignatures(ref: DocumentReference, writes: HealthSafetySigna
     ...pairs
   )
 }
+
+const addRecipientsOnce = keyedSingleFlight()
 
 /**
  * `toolbox_talk_issued` rows (rulebook §13). 1.79.0: relatedId is the job id and `catalogue` its collection, so the
@@ -436,40 +439,44 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   },
 
   addRecipients: async (organizationId, projectId, isSmallWorks, issueId, userIds, audience) => {
-    const current = get().data ?? emptyData()
-    const issue = current.issues.find((row) => row.id === issueId)
-    if (!issue) return
-    const existing = new Set(issue.recipientUserIds)
-    const extra = userIds.filter((id) => id && !existing.has(id))
-    if (extra.length === 0) return
-    const signatures = [
-      ...extra.map((userId) => ({
-        id: newUuid(),
-        issueId,
-        userId,
-        status: 'pending' as const,
-        readConfirmed: false,
-      })),
-      ...current.signatures,
-    ]
-    const issues = current.issues.map((row) =>
-      row.id === issueId
-        ? {
-            ...row,
-            recipientUserIds: [...row.recipientUserIds, ...extra],
-            status: row.status === 'complete' ? 'awaiting' : row.status,
-          }
-        : row
-    )
-    await get().save(organizationId, projectId, isSmallWorks, { ...current, issues, signatures })
-    // Rulebook 1.111.0 §13 (owner report 7 Dec): the people added here are told, as at first issue — once each.
-    if (audience) {
-      await saveToolboxTalkNotices(
-        organizationId,
-        projectId,
-        isSmallWorks,
-        toolboxTalkAddedNotices(issue.recipientUserIds, extra, audience, inboxActorUserId() || null)
+    // A second call for the same issue while the first is saving joins it (double click), so the added people
+    // get one notice each.
+    return addRecipientsOnce(`${organizationId}:${issueId}`, async () => {
+      const current = get().data ?? emptyData()
+      const issue = current.issues.find((row) => row.id === issueId)
+      if (!issue) return
+      const existing = new Set(issue.recipientUserIds)
+      const extra = userIds.filter((id) => id && !existing.has(id))
+      if (extra.length === 0) return
+      const signatures = [
+        ...extra.map((userId) => ({
+          id: newUuid(),
+          issueId,
+          userId,
+          status: 'pending' as const,
+          readConfirmed: false,
+        })),
+        ...current.signatures,
+      ]
+      const issues = current.issues.map((row) =>
+        row.id === issueId
+          ? {
+              ...row,
+              recipientUserIds: [...row.recipientUserIds, ...extra],
+              status: row.status === 'complete' ? 'awaiting' : row.status,
+            }
+          : row
       )
-    }
+      await get().save(organizationId, projectId, isSmallWorks, { ...current, issues, signatures })
+      // Rulebook 1.111.0 §13 (owner report 7 Dec): the people added here are told, as at first issue — once each.
+      if (audience) {
+        await saveToolboxTalkNotices(
+          organizationId,
+          projectId,
+          isSmallWorks,
+          toolboxTalkAddedNotices(issue.recipientUserIds, extra, audience, inboxActorUserId() || null)
+        )
+      }
+    })
   },
 }))
