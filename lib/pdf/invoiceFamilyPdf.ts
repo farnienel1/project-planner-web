@@ -123,7 +123,7 @@ export class InvoiceFamilyPdf {
   titleBlock(input: { title: string; eyebrow?: string; titleSize?: number; brand?: boolean; logo?: PDFImage | null; companyName?: string; meta: Array<[string, string]>; columns?: number }) {
     const left = S.margin
     const logo = input.logo
-    // Rulebook 1.110.0 (owner 7 Dec, "logo and company name don't align"): the shared brand row (`documentBrandRow`)
+    // Rulebook 1.112.0 (owner 7 Dec, "logo and company name don't align"): the shared brand row (`documentBrandRow`)
     // at the top right — the logo fitted whole within 150 × 44 and the company name beside it, vertically centred.
     const companyName = input.companyName ?? input.meta.find(([label]) => label.toLowerCase() === 'company')?.[1] ?? ''
     const top = this.y

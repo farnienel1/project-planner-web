@@ -463,7 +463,7 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
 
   // Header band. A band at most HEADER_MAX tall; anything that does not fit in it (an enormous type or title)
   // continues below the band in the body, flowing over pages — nothing is cut.
-  // First line (rulebook 1.110.0, owner report 7 Dec "logo and company name don't align"): the shared brand row
+  // First line (rulebook 1.112.0, owner report 7 Dec "logo and company name don't align"): the shared brand row
   // (`documentBrandRow`) at the top right — the logo on its white tile (or the initials badge) and the company name
   // beside it, vertically centred — with the "SITE AUDIT REPORT" label centred on it at the left.
   const brand = documentBrandRow({

@@ -1,5 +1,5 @@
 /**
- * The brand row at the top of every document that can carry the company logo (rulebook 1.110.0 §29.1; owner report
+ * The brand row at the top of every document that can carry the company logo (rulebook 1.112.0 §29.1; owner report
  * 7 Dec: "logo and company name don't align well on site audits. check all other docs"). One layout for the site audit
  * report, the overtime / price work / expenses / personal site audit reports and the weekly report, on web and iOS:
  *

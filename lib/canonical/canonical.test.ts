@@ -18130,7 +18130,7 @@ test('1.68.0 site audit photo object path: unique per item, the same on every re
   assert.equal(R112.siteAuditPhotoObjectPath({ ...base, kind: 'project', auditId: 'a/b', index: 0 }), null)
 })
 
-test('1.110.0 documentBrandRow: logo and company name on one row, vertically centred, at the top right (owner 7 Dec)', () => {
+test('1.112.0 documentBrandRow: logo and company name on one row, vertically centred, at the top right (owner 7 Dec)', () => {
   const H = R112.DOCUMENT_BRAND_HEADER
   const close = (a: number, b: number, tol = 0.02) => Math.abs(a - b) < tol
   const right = 563.28
@@ -18177,7 +18177,7 @@ test('1.110.0 documentBrandRow: logo and company name on one row, vertically cen
   }
 })
 
-test('1.68.0 / 1.110.0 site audit report: the logo at the top right with the company name beside it; the initials badge otherwise', () => {
+test('1.68.0 / 1.112.0 site audit report: the logo at the top right with the company name beside it; the initials badge otherwise', () => {
   const fixture = R112.siteAuditReportFixtureForApps()
   const ops = (name: string) => {
     const entry = fixture.inputs.find((row) => row.name === name)!
@@ -18187,7 +18187,7 @@ test('1.68.0 / 1.110.0 site audit report: the logo at the top right with the com
     const logoOps = ops(name).filter((op) => op.kind === 'image' && op.ref === 'logo')
     assert.equal(logoOps.length, 1, `${name}: one logo drawn`)
     assert.ok(!ops(name).some((op) => op.kind === 'text' && op.text === 'RM'), `${name}: no initials badge`)
-    // 1.110.0 (owner 7 Dec): the company name sits beside the logo, its capitals centred on the logo's middle.
+    // 1.112.0 (owner 7 Dec): the company name sits beside the logo, its capitals centred on the logo's middle.
     const logo = logoOps[0] as { x: number; y: number; w: number; h: number }
     const nameOp = ops(name).find((op) => op.kind === 'text' && op.text === 'Raccord MEP') as { x: number; baseline: number; size: number } | undefined
     assert.ok(nameOp, `${name}: company name drawn`)
