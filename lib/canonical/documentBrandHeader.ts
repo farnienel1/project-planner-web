@@ -1,15 +1,19 @@
 /**
  * The brand row at the top of every document that can carry the company logo (rulebook 1.112.0 §29.1; owner report
- * 7 Dec: "logo and company name don't align well on site audits. check all other docs"). One layout for the site audit
- * report, the overtime / price work / expenses / personal site audit reports and the weekly report, on web and iOS:
+ * 7 Dec: "logo and company name don't align well on site audits. check all other docs"). One layout for the documents
+ * that draw the company logo: the site audit report (web and iOS), the overtime / price work / expenses / PAYE claim
+ * reports and their evidence pages (web `lib/pdf/invoiceFamilyPdf.ts`; iOS `OvertimeReportPDFLayout`,
+ * `PayeClaimReportPDF`) and the iOS weekly report (`WeeklyReportExportBuilder`, on a white tile in the navy band).
+ * The personal site audit and the web weekly report draw no logo and do not use it:
  *
  * - the logo and the company name sit on one row, the name to the right of the logo;
  * - the logo is fitted whole inside `logoMaxWidth` × `logoMaxHeight` (aspect ratio kept, never cropped or stretched);
  * - the name is vertically centred on the logo (its capital letters centred on the logo's middle), at most
  *   `nameMaxLines` lines in its own column beside the logo — it never wraps under the logo; a longer name ends "…";
  * - with no logo, the name stands alone (or after the initials badge where a document has one);
- * - the row sits at the top right of the document's first header line (owner decision 17 Nov: the logo top right),
- *   hugging the right margin: logo, gap, name. The document's own title takes the space to its left.
+ * - the row hugs the right margin at the top of the header (owner decision 17 Nov: the logo top right): logo, gap,
+ *   name. The site audit report centres its "SITE AUDIT REPORT" line on the row; the other reports centre the row on
+ *   their title's capitals, and the title wraps in the space to its left.
  *
  * Pure geometry in points from the top-left, with the Helvetica widths the site audit report already uses
  * (`siteAuditReportTextWidth`), so pdf-lib and UIKit place the row in the same spot.

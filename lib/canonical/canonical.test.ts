@@ -5718,6 +5718,23 @@ test('1.3.0 B: notification recipients never include the actor', () => {
   assert.deepEqual(rulebook.excludeActor(['A', 'a', ''], null), ['A'])
 })
 
+test('1.111.0: people added to an issued toolbox talk get one toolbox_talk_issued; existing recipients and the issuer none', () => {
+  // Owner report 7 Dec: "Send to further operatives" wrote the new signatures but no notice, so the added person heard
+  // nothing until "Remind pending". The first issue already notifies every chosen person but the issuer.
+  assert.deepEqual(rulebook.toolboxTalkRecipients(['ADMIN', 'OP'], { id: 'ADMIN' }, roster130), ['OP'])
+  // Added later: only the new person, once.
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(['ADMIN', 'OP'], ['LM2'], { id: 'ADMIN' }, roster130), ['LM2'])
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(['ADMIN', 'OP'], ['LM2', 'lm2', 'LM2'], { id: 'ADMIN' }, roster130), ['LM2'])
+  // Someone already on the issue under another id (any case, same email, former id) is not notified again.
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(['ADMIN', 'OP'], ['op', 'OP-STUB'], { id: 'ADMIN' }, roster130), [])
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(['ADMIN', 'LM-OLD'], ['LM'], { id: 'ADMIN' }, roster130), [])
+  // Never the person adding them, never an inactive member.
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(['OP'], ['ADMIN', 'GONE', 'LM'], { id: 'ADMIN' }, roster130), ['LM'])
+  assert.deepEqual(rulebook.toolboxTalkAddedRecipients(null, null, { id: 'ADMIN' }, roster130), [])
+  // The packed script carries it for iOS.
+  assert.equal(typeof (bundleSurface as unknown as Record<string, unknown>).toolboxTalkAddedRecipients, 'function')
+})
+
 test('1.3.0 B: the notification catalog covers each written type once and matches the push allow-list', () => {
   const types = rulebook.NOTIFICATION_CATALOG.map((row) => row.type)
   assert.equal(new Set(types).size, types.length)

@@ -9,10 +9,9 @@ import { deleteObject, getDownloadURL, ref } from 'firebase/storage'
 import { doc, getDocFromServer } from 'firebase/firestore'
 import { auth, db, storage } from '@/lib/firebase/config'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
-import { PERSONAL_SITE_AUDITS_COLLECTION } from '@/lib/canonical/personalSiteAudits'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { watchedUpload } from '@/lib/firebase/watchedUpload'
-import { savePersonalSiteAudit } from '@/lib/payeClaims/payeClaimsData'
+import { personalSiteAuditSavedOnServer, savePersonalSiteAudit } from '@/lib/payeClaims/payeClaimsData'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import {
   indexedDbOutboxStore,
@@ -20,6 +19,7 @@ import {
   resilientOutboxStore,
   outboxRecordsToPrune,
   sendSiteAuditOutbox,
+  SITE_AUDIT_WRONG_PERSON_MESSAGE,
   uploadSiteAuditPhoto,
   type SendOutboxResult,
   type SiteAuditOutboxRecord,
@@ -38,7 +38,7 @@ const notify = () => listeners.forEach((listener) => listener())
 async function uploadPhoto(record: SiteAuditOutboxRecord, item: SiteAuditOutboxRecord['items'][number], onProgress: (f: number) => void) {
   const signedIn = auth?.currentUser?.uid
   if (!signedIn || signedIn !== record.userId) {
-    throw Object.assign(new Error('Sign in as the person who made this audit, then retry.'), { code: 'storage/unauthenticated' })
+    throw Object.assign(new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE), { code: 'storage/unauthenticated' })
   }
   const signal = controllers.get(record.id)?.signal
   return uploadSiteAuditPhoto(record, item.id, onProgress, {
@@ -60,20 +60,20 @@ async function uploadPhoto(record: SiteAuditOutboxRecord, item: SiteAuditOutboxR
 /** Whether the audit document is already saved (an earlier attempt, or edited since). Throws when it cannot tell. */
 async function savedAlready(record: SiteAuditOutboxRecord): Promise<boolean> {
   if (!db) throw new Error('The database is not configured.')
-  const path =
-    record.kind === 'personal'
-      ? doc(db, 'organizations', record.organizationId, PERSONAL_SITE_AUDITS_COLLECTION, record.id)
-      : doc(db, 'organizations', record.organizationId, 'siteAudits', record.id)
-  return (await getDocFromServer(path)).exists()
+  // A personal audit is owner only: ask with the owner's query. A plain get of one not saved yet is refused by the
+  // rules ("Missing or insufficient permissions"), which failed every personal save and Retry (owner report 7 Dec).
+  if (record.kind === 'personal') return personalSiteAuditSavedOnServer(record.organizationId, record.id, record.userId)
+  return (await getDocFromServer(doc(db, 'organizations', record.organizationId, 'siteAudits', record.id))).exists()
 }
 
 async function save(record: SiteAuditOutboxRecord): Promise<void> {
   if (controllers.get(record.id)?.signal.aborted) throw new Error('Stopped.')
   // Signed out or switched to another person while the photos uploaded: never save under someone else.
   if (auth?.currentUser?.uid !== record.userId) {
-    throw Object.assign(new Error('Sign in as the person who made this audit, then retry.'), { code: 'unauthenticated' })
+    throw Object.assign(new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE), { code: 'unauthenticated' })
   }
   if (record.kind === 'personal') {
+    // The record's own created time (not server time), so a save written again after an unanswered check is identical.
     await savePersonalSiteAudit(record.organizationId, record.id, {
       jobNumber: record.meta.jobNumber ?? '',
       jobName: record.meta.jobName ?? '',
@@ -89,7 +89,7 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
         imagePath: item.upload.storagePath ?? '',
         takenAtMs: item.takenAtMs,
       })),
-    })
+    }, { createdAtMs: record.createdAtMs })
     return
   }
   const project = record.project
@@ -133,6 +133,7 @@ export function sendSiteAudit(record: SiteAuditOutboxRecord): Promise<SendOutbox
     uploadPhoto,
     save,
     savedAlready,
+    signedInUserId: () => auth?.currentUser?.uid ?? null,
     onChange: (next) => {
       live.set(next.id, next)
       notify()

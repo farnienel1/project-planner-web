@@ -980,6 +980,7 @@ export {
   lineManagerPeerNoticeKey,
   timesheetSignedRecipients,
   timesheetSubmittedRecipients,
+  toolboxTalkAddedRecipients,
   toolboxTalkRecipients,
 } from './notificationRecipients'
 export type {
