@@ -71,10 +71,24 @@ export function canUseVariationTracker(
   parent: VariationParentAccess & { managerUserIds?: string[] | null },
   managers: VariationManagerProfile[] = []
 ): boolean {
-  if (!user) return false
+  const authority = variationTrackerAuthority(user, parent, managers)
+  return authority ? canRenumberVariations(authority.role, { managesJob: authority.managesJob }) : false
+}
+
+/**
+ * The role and job-manager flag the tracker's rulebook calls take (`canRenumberVariations`, 1.107.0
+ * `variationNumberChangeChoice`): `staffAccountRole(user)` and `isJobManager` over the job's stored manager ids or a
+ * `managers` row on the viewer's email. Null when signed out.
+ */
+export function variationTrackerAuthority(
+  user: User | null | undefined,
+  parent: VariationParentAccess & { managerUserIds?: string[] | null },
+  managers: VariationManagerProfile[] = []
+): { role: ReturnType<typeof staffAccountRole>; managesJob: boolean } | null {
+  if (!user) return null
   const viewer = jobAccessViewer(user)
   const managesJob = isJobManager(viewer, parent, managers.map((row) => ({ id: row.id, email: row.email ?? null })))
-  return canRenumberVariations(staffAccountRole(user), { managesJob })
+  return { role: staffAccountRole(user), managesJob }
 }
 
 /** Rulebook 1.52.0 `canSeeVariationCosts`: admins and managers (everyone who sees variations). */

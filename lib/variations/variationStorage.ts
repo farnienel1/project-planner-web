@@ -45,6 +45,7 @@ import {
   variationRenumberMissingRefusal,
   variationRenumberPlan,
   variationStaleNumberLocks,
+  variationNumberChangeWriteFields,
   variationStatusWriteFields,
   variationSubcontractorLineFields,
   VARIATION_RENUMBER_STALE_MESSAGE,
@@ -68,6 +69,12 @@ import {
   type VariationStatus,
   type VariationTracker,
 } from '@/lib/variations/variationModel'
+import {
+  variationNumberChangeAnswer,
+  variationNumberChangeRow,
+  variationNumberChangeWrites,
+  type VariationNumberChangeAsk,
+} from '@/lib/variations/variationNumberChange'
 import { formatVoNumber, newVariationNumberChoice, nextFreeVoNumber, orderForTrackerEnable } from '@/lib/variations/variationNumbering'
 import {
   fallbackItemMaps,
@@ -77,6 +84,7 @@ import {
 } from '@/lib/variations/variationFallback'
 
 export { variationFromFirestore, variationToFirestore } from '@/lib/variations/variationCodec'
+export { VariationNumberChangeConfirmError, VariationNumberChangeRefusedError } from '@/lib/variations/variationNumberChange'
 
 function variationsCollection(organizationId: string) {
   if (!db) throw new Error('Firestore is not configured.')
@@ -877,21 +885,24 @@ export class VariationsChangedError extends Error {
   }
 }
 
-function renumberRow(row: Variation) {
-  return {
-    id: row.id,
-    voNumber: row.voNumber,
-    status: row.status,
-    isDeleted: row.isDeleted,
-    voNumberLocked: row.voNumberLocked,
-    sequence: row.sequence,
-    numberHistory: row.numberHistory,
-    // Rulebook 1.107.0: whether it was ever sent to the client (`variationWasEverSent`), so the plan never hands a
-    // number that was on a sent variation to another one. Not part of `variationRenumberConflict`'s fingerprint.
-    statusHistory: row.statusHistory,
-    submittedAt: row.submittedAt ?? null,
-    closedAt: row.closedAt ?? null,
-  }
+// Rulebook 1.107.0: the fields `variationRenumberPlan` / `variationRenumberConflict` read (`statusHistory`,
+// `submittedAt`, `closedAt` say whether a variation was ever sent to the client; not part of the conflict fingerprint).
+const renumberRow = variationNumberChangeRow
+
+/**
+ * Rulebook 1.63.0 (`variationStaleNumberLocks`): clears a stale `voNumberLocked: true` on an Open variation (reopened
+ * before 1.63.0) in its own small transaction, before a number change — the rules read the STORED lock. It re-reads the
+ * variation and clears the lock only while it is still Open with the lock set (review of #388).
+ */
+async function clearStaleNumberLock(organizationId: string, id: string, stamp: Record<string, unknown>): Promise<void> {
+  const docRef = variationRef(organizationId, id)
+  await runTransaction(db!, async (transaction) => {
+    const snap = await transaction.get(docRef)
+    if (!snap.exists()) return
+    const fresh = renumberRow(variationFromFirestore(id, snap.data() as Record<string, unknown>))
+    if (variationStaleNumberLocks([fresh]).length === 0) return
+    transaction.update(docRef, { voNumberLocked: false, ...stamp })
+  })
 }
 
 /**
@@ -925,16 +936,7 @@ export async function applyVariationOrder(input: {
   // same transaction would be refused ("Missing or insufficient permissions", bug of 17 Nov). Review of #388: each
   // clear is a small transaction that re-reads the variation and clears the lock only while it is still Open with the
   // lock set, so a variation submitted on another device meanwhile keeps its lock.
-  for (const id of variationStaleNumberLocks(current.map(renumberRow))) {
-    const docRef = variationRef(input.organizationId, id)
-    await runTransaction(db!, async (transaction) => {
-      const snap = await transaction.get(docRef)
-      if (!snap.exists()) return
-      const fresh = renumberRow(variationFromFirestore(id, snap.data() as Record<string, unknown>))
-      if (variationStaleNumberLocks([fresh]).length === 0) return
-      transaction.update(docRef, { voNumberLocked: false, ...stamp })
-    })
-  }
+  for (const id of variationStaleNumberLocks(current.map(renumberRow))) await clearStaleNumberLock(input.organizationId, id, stamp)
   // Only ids with a `variations/{id}` document are read in the transaction: the read rule refuses a missing document
   // (its rule reads `resource.data`), which made the whole save fail with "Missing or insufficient permissions" on a
   // job with a variation stored only in its settings copies (older iPhone). Such a row is then handled by
@@ -1027,6 +1029,133 @@ export async function applyVariationOrder(input: {
     ).catch(() => {})
   }
   return { changed, copiesFailed }
+}
+
+/**
+ * Rulebook 1.107.0 (§22, owner decision 7 Dec): "Change number" on the tracker — types a new number for one Open
+ * variation. Reads every `variations/{id}` of the job (removed included) and asks `variationNumberChangeChoice` first
+ * (a refusal or an unanswered reuse question throws before anything is written). When the stored copy still has
+ * `voNumberLocked: true` (`variationNumberChangeWriteFields` `clearStaleLockFirst`) the lock is cleared on its own
+ * first. Then ONE transaction re-reads the tracker and every variation of the job, re-runs the choice on the stored
+ * copies (`variationNumberChangeWrites`; a reuse the user confirmed stays allowed), writes
+ * `variationNumberChangeWriteFields(...).set` on the variation and ALWAYS writes the tracker
+ * (`variationNumberChangeTrackerWriteFields`: the `renumbered` update, or the `enable` create on a job with none), so
+ * two changes — or a change and a drag — on one job serialise. Then the `settings/variationItem_{id}` copy and the
+ * settings log entry take the same fields, as `applyVariationOrder` does (a failed copy is returned, never
+ * swallowed), and the job's managers are told (`variation_renumbered`, never the actor).
+ */
+export async function changeVariationNumber(input: {
+  organizationId: string
+  parentId: string
+  parentType: VariationParentType
+  variationId: string
+  typed: string
+  confirmedReuse: boolean
+  /** The variations on screen: one with no `variations/{id}` document (settings copies only) still counts. */
+  screenRows: Variation[]
+  role: VariationNumberChangeAsk['role']
+  managesJob: boolean
+  actor: { uid: string; name: string }
+  notifyUserIds?: string[]
+}): Promise<{ id: string; from: string; to: string; copiesFailed: boolean }> {
+  if (!db) throw new Error('Firestore not configured')
+  const ask: VariationNumberChangeAsk = {
+    typed: input.typed,
+    variationId: input.variationId,
+    confirmedReuse: input.confirmedReuse,
+    role: input.role,
+    managesJob: input.managesJob,
+  }
+  // Every variation of the job as stored, removed included (a failed read throws: nothing is decided from a partial
+  // list).
+  const currentSnap = await getDocs(query(variationsCollection(input.organizationId), where('parentId', '==', input.parentId)))
+  const current = new Map<string, Record<string, unknown>>()
+  for (const entry of currentSnap.docs) current.set(entry.id, entry.data() as Record<string, unknown>)
+  const ids = new Set([...current.keys()].map((id) => id.toLowerCase()))
+  const screenOnly = input.screenRows.filter((row) => row.id && !ids.has(row.id.toLowerCase()))
+  const targetId = [...current.keys()].find((id) => id.toLowerCase() === input.variationId.toLowerCase())
+  const trackerDoc = trackerRef(input.organizationId, input.parentId)
+  const trackerNow = await getDoc(trackerDoc)
+  const trackerStoredNow = trackerFromFirestore(input.parentId, trackerNow.exists() ? (trackerNow.data() as Record<string, unknown>) : undefined)
+  const now = Timestamp.now()
+  const stamp = { updatedAt: now, updatedByUid: input.actor.uid, ...(writeMetadataFields(input.actor.uid, 'web') ?? {}) }
+  // The instant answer on the stored copies (throws on a refusal or an unanswered question).
+  const number = variationNumberChangeAnswer(
+    { ...ask, variationId: targetId ?? input.variationId },
+    [...[...current.entries()].map(([id, data]) => variationFromFirestore(id, data)), ...screenOnly],
+    trackerStoredNow
+  )
+  const preview = targetId
+    ? variationNumberChangeWriteFields({ stored: current.get(targetId), number, at: now, byUid: input.actor.uid, platform: 'web' })
+    : null
+  if (targetId && preview?.clearStaleLockFirst) await clearStaleNumberLock(input.organizationId, targetId, stamp)
+
+  const storedIds = [...current.keys()]
+  const outcome = await runTransaction(db!, async (transaction) => {
+    const trackerSnap = await transaction.get(trackerDoc)
+    const snaps = await Promise.all(storedIds.map((id) => transaction.get(variationRef(input.organizationId, id))))
+    const stored = new Map<string, Record<string, unknown>>()
+    snaps.forEach((snap, index) => {
+      if (snap.exists()) stored.set(storedIds[index], snap.data() as Record<string, unknown>)
+    })
+    const trackerData = trackerSnap.exists() ? (trackerSnap.data() as Record<string, unknown>) : null
+    const writes = variationNumberChangeWrites({
+      ask,
+      stored,
+      parse: variationFromFirestore,
+      screenOnly,
+      trackerData,
+      tracker: trackerFromFirestore(input.parentId, trackerData ?? undefined),
+      parentId: input.parentId,
+      parentType: input.parentType,
+      actorUid: input.actor.uid,
+      at: now,
+    })
+    const id = storedIds.find((key) => key.toLowerCase() === input.variationId.toLowerCase()) as string
+    transaction.update(variationRef(input.organizationId, id), writes.variationSet)
+    if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)
+    else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))
+    return { id, writes, stored: stored.get(id) as Record<string, unknown> }
+  })
+
+  let copiesFailed = false
+  const itemRef = settingsDoc(input.organizationId, variationItemDocId(outcome.id))
+  try {
+    const item = await getDoc(itemRef)
+    if (item.exists()) {
+      const itemWrite = variationNumberChangeWriteFields({ stored: item.data() as Record<string, unknown>, number: outcome.writes.to, at: now, byUid: input.actor.uid, platform: 'web' })
+      if (itemWrite) await updateDoc(itemRef, itemWrite.set)
+    }
+  } catch (error) {
+    copiesFailed = true
+    console.error('[variations] a changed number\'s settings copy did not save', error)
+  }
+  try {
+    const next = variationFromFirestore(outcome.id, { ...outcome.stored, ...outcome.writes.variationSet })
+    const parent = input.screenRows.find((row) => row.id.toLowerCase() === outcome.id.toLowerCase())
+    await saveVariationSettingsLog(
+      input.organizationId,
+      { ...next, parentId: parent?.parentId || next.parentId || input.parentId, parentType: parent?.parentType || next.parentType || input.parentType },
+      variationToFirestore(next)
+    )
+  } catch (error) {
+    copiesFailed = true
+    console.error('[variations] a changed number\'s settings log entry did not save', error)
+  }
+  const parentName = input.screenRows.find((row) => row.parentName)?.parentName || 'this job'
+  await Promise.all(
+    excludeActor(input.notifyUserIds || [], input.actor.uid).map((userId) =>
+      saveInboxNotification({
+        organizationId: input.organizationId,
+        type: 'variation_renumbered',
+        title: 'Variation numbers updated',
+        message: `Variation numbers updated on ${parentName} by ${input.actor.name}`,
+        userId,
+        relatedId: input.parentId,
+      })
+    )
+  ).catch(() => {})
+  return { id: outcome.id, from: outcome.writes.from, to: outcome.writes.to, copiesFailed }
 }
 
 export async function removeEvidenceObject(storagePath: string): Promise<void> {
