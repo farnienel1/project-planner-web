@@ -1,0 +1,18 @@
+/*
+ * VO tracker restyle (docs/design/vo-tracker-ui/vo-tracker-ui-spec.md). Visual only: every control keeps its element,
+ * text, aria-label, handler and disabled rule. Colours are tokens from app/pages-ui.css (`--pu-*`, light and dark) and
+ * app/brand-shell.css (`--dash-*`). Classes are prefixed `vt-`. Nothing here adds a vertical scroll container: the
+ * touch drag's edge scroll uses the full-screen overlay's own scroll (`scrollParentOf`).
+ */
+
+/* Status buttons, tracker variant only (`VariationStatusButtons variant="tracker"`): the chosen option is tinted by
+   status (Open amber, Submitted green, Closed slate), the others are muted. Every other screen keeps `.seg`. */
+.vt-status { gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--pu-line); background: var(--pu-th-bg); max-width: 100%; }
+.vt-status button { height: auto; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--pu-muted); font-size: 12.5px; font-weight: 600; justify-content: center; }
+.vt-status button:hover:not(:disabled) { color: var(--pu-ink); }
+.vt-status button.on { box-shadow: none; }
+.vt-status[data-status='open'] button.on { background: var(--pu-vt-open-bg); color: var(--pu-vt-open-ink); border-color: var(--pu-vt-open-line); }
+.vt-status[data-status='submitted'] button.on { background: var(--pu-vt-sub-bg); color: var(--pu-vt-sub-ink); border-color: var(--pu-vt-sub-line); }
+.vt-status[data-status='closed'] button.on { background: var(--pu-vt-clo-bg); color: var(--pu-vt-clo-ink); border-color: var(--pu-vt-clo-line); }
+.vt-status button:disabled { opacity: 0.5; cursor: not-allowed; }
+.vt-status button:focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 1px; }

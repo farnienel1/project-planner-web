@@ -10,17 +10,23 @@ import { VARIATION_STATUS_OPTIONS, variationStatusChoice, variationStatusKeyTarg
  * save — Closed → Open would reopen and unpin), Space / Enter (the button's own press) or a click chooses. Screen
  * readers hear "Status of VO-003, radio group, Open, selected". `onChange` gets exactly what the dropdown handed it
  * (`variationStatusChoice`).
+ *
+ * `variant="tracker"` (VO tracker restyle, docs/design/vo-tracker-ui/, UI only) adds the `vt-status` class and a
+ * `data-status` attribute so app/vo-tracker-ui.css can tint the chosen option by status. Nothing else changes; with
+ * no variant the markup is exactly as before (locked by lib/variations/variationTrackerUi.test.ts).
  */
 export function VariationStatusButtons({
   value,
   onChange,
   label,
   disabled = false,
+  variant,
 }: {
   value: VariationStatus
   onChange: (status: VariationStatus) => void
   label: string
   disabled?: boolean
+  variant?: 'tracker'
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([])
   const choose = (pressed: VariationStatus) => {
@@ -36,7 +42,14 @@ export function VariationStatusButtons({
     refs.current[index]?.focus()
   }
   return (
-    <div className="seg" role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} style={{ flexWrap: 'nowrap' }}>
+    <div
+      className={variant === 'tracker' ? 'seg vt-status' : 'seg'}
+      data-status={variant === 'tracker' ? value : undefined}
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      style={{ flexWrap: 'nowrap' }}
+    >
       {VARIATION_STATUS_OPTIONS.map((option, index) => {
         const on = option.value === value
         return (
