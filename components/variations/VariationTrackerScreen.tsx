@@ -351,10 +351,16 @@ export function VariationTrackerScreen({
 
   if (!allowed) {
     return (
-      <div className="empty card pad">
-        <h3>VO tracker</h3>
-        <p>The tracker is for admins and the managers of this job.</p>
-        <Link href={base} className="btn sm">Back to variations</Link>
+      // Restyled in place (it renders outside the overlay, as before).
+      <div className="vt-empty">
+        <span className="vt-empty-icon">
+          <Icon name="lock" />
+        </span>
+        <div className="vt-empty-body">
+          <h3>VO tracker</h3>
+          <p>The tracker is for admins and the managers of this job.</p>
+          <Link href={base} className="btn sm">Back to variations</Link>
+        </div>
       </div>
     )
   }
@@ -425,9 +431,14 @@ export function VariationTrackerScreen({
         </section>
 
         {!tracker?.enabled ? (
-          <div className="empty card pad">
-            <h3>Tracker is off</h3>
-            <p>Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.</p>
+          <div className="vt-empty">
+            <span className="vt-empty-icon">
+              <Icon name="list" />
+            </span>
+            <div className="vt-empty-body">
+              <h3>Tracker is off</h3>
+              <p>Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.</p>
+            </div>
           </div>
         ) : null}
 
@@ -713,10 +724,9 @@ export function VariationTrackerScreen({
           </table>
         </div>
 
-        <div className="grid g2" style={{ alignItems: 'start' }}>
+        <div className="vt-bottom">
           <form
-            className="card pad row"
-            style={{ gap: 8, flexWrap: 'wrap' }}
+            className="vt-card"
             onSubmit={async (event) => {
               event.preventDefault()
               if (!organization?.id || !actor || !heading.trim()) return
@@ -750,13 +760,19 @@ export function VariationTrackerScreen({
               }
             }}
           >
-            <b>Add to tracker</b>
-            <input className="input grow" placeholder="Heading" aria-label="Heading of the new variation" value={heading} onChange={(event) => setHeading(event.target.value)} />
-            <button type="submit" className="btn sm primary" disabled={busy || !heading.trim()}>Add</button>
+            {/* Styled as the card's title; still the same <b> (no new heading). */}
+            <b className="vt-card-title">Add to tracker</b>
+            <div className="vt-addrow">
+              <input className="vt-input" placeholder="Heading" aria-label="Heading of the new variation" value={heading} onChange={(event) => setHeading(event.target.value)} />
+              <button type="submit" className="btn sm primary vt-add" disabled={busy || !heading.trim()}>
+                <Icon name="plus" />
+                Add
+              </button>
+            </div>
           </form>
-          <aside className="card pad">
-            <h2 className="h2">How the tracker works</h2>
-            <ol className="mt-2 space-y-2 small">
+          <aside className="vt-card">
+            <h2 className="vt-card-title">How the tracker works</h2>
+            <ol className="vt-notes">
               {NOTES.map((note) => (
                 <li key={note}>{note}</li>
               ))}
