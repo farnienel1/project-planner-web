@@ -996,7 +996,7 @@ Evidence is required for an expense (EXPENSE_EVIDENCE_REQUIRED_MESSAGE).
 
 ### `payeClaimOwnerWriter`
 
-The person themself, active in this organisation (an inactive or lapsed member writes nothing). callerOrgRole is '' for anyone not a member here, deactivated here or in a lapsed / deleted organisation, so it stands in for canAccessOrganization (kept off this path: the expression budget).
+The person themself, active in this organisation (an inactive or lapsed member writes nothing): the `'c'` claim (canAccessOrganization's membership) and orgBillingOpen, without the platform-owner pass. Before 1.110.0 it was `callerOrgRole(orgId) != ''`, taken to stand in for canAccessOrganization; it does not for a company's creator who is not in its `members` map (role '' but 'c'), who could read but not save a personal audit, price work or expense.
 
 ### match `/payeClaimReports/{reportId}`
 
@@ -1004,7 +1004,7 @@ Saved price work / expenses report copies: created once by the person, never cha
 
 ### match `/personalSiteAudits/{auditId}`
 
-Personal site audits: the owner only — no admin, manager or line manager reads them (§26). A copy attached to a claim is a separate file in the claim folder (storage.rules).
+Personal site audits: the owner only — no admin, manager or line manager reads them (§26). A copy attached to a claim is a separate file in the claim folder (storage.rules). 1.110.0: `get` and `list` are split. A get of an audit that does not exist (`resource == null`) is allowed to a member, so the apps' "saved already?" check before a save or Retry is answered "not there" instead of a Null value refusal (owner report 7 Dec: every personal save refused). The list still needs `ownerUserId ==` the caller.
 
 ## `/databases/{database}/documents/organizations/{organizationId}/bookings/{bookingId}`
 

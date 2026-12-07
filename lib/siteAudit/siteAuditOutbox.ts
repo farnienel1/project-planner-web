@@ -310,6 +310,18 @@ export function resilientOutboxStore(
   }
 }
 
+/** Shown on a "Not sent" audit when someone other than its maker is signed in (Retry, or uploads that finished after a switch). */
+export const SITE_AUDIT_WRONG_PERSON_MESSAGE = 'Sign in as the person who made this audit, then retry.'
+
+/**
+ * True when a "saved already?" check was refused by the security rules (`permission-denied`, as the Firebase SDKs
+ * report it), not when the server could not be reached (unavailable, deadline-exceeded, offline) or anything else.
+ */
+export function siteAuditCheckRefused(error: unknown): boolean {
+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined
+  return code === 'permission-denied' || code === 'firestore/permission-denied'
+}
+
 export type SendOutboxDeps = {
   store: SiteAuditOutboxStore
   /** Uploads one item's photo; returns its URL and Storage path. */
@@ -319,9 +331,17 @@ export type SendOutboxDeps = {
   /**
    * Whether the audit document already exists (an earlier attempt saved it, or it was edited since). Such a record
    * is finished: it is removed and never written again, so a stale copy never overwrites newer data. Throws when it
-   * cannot tell (offline): the save then waits for Retry.
+   * cannot tell. For a **personal** audit whose check is refused (`permission-denied`), the save goes ahead
+   * (rulebook §26: a refused check is never a failed save; the save is the full document with the record's own
+   * created time, so writing it again is harmless). Any other failure (offline, unavailable, a timeout), and any
+   * failure for a project audit (its stored copy may have been edited since), keeps the record for Retry.
    */
   savedAlready?: (record: SiteAuditOutboxRecord) => Promise<boolean>
+  /**
+   * The signed-in person's uid. When given and not the audit's maker, nothing is checked or saved and the record keeps
+   * `SITE_AUDIT_WRONG_PERSON_MESSAGE` for Retry (never a raw permission error).
+   */
+  signedInUserId?: () => string | null | undefined
   onChange?: (record: SiteAuditOutboxRecord) => void
   now?: () => number
   online?: () => boolean
@@ -396,14 +416,30 @@ export async function sendSiteAuditOutbox(input: SiteAuditOutboxRecord, deps: Se
     return { saved: false, record, summary, error: record.lastError }
   }
   try {
-    if (deps.savedAlready && (await deps.savedAlready(record))) {
+    if (deps.signedInUserId && deps.signedInUserId() !== record.userId) throw new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE)
+    let savedBefore = false
+    if (deps.savedAlready) {
+      try {
+        savedBefore = await deps.savedAlready(record)
+      } catch (error) {
+        // A personal audit's refused check is never a failed save (§26): save anyway. Offline / unavailable / timeout,
+        // and every project audit, wait for Retry (a project audit may have been edited since).
+        if (!(record.kind === 'personal' && siteAuditCheckRefused(error))) throw error
+        savedBefore = false
+      }
+    }
+    if (savedBefore) {
       await deps.store.remove(record.id)
       return { saved: true, record, summary }
     }
     await deps.save(record)
   } catch (error) {
     const message = error instanceof Error && error.message ? error.message : 'The audit could not be saved.'
-    record = { ...record, lastError: `Photos uploaded, but the audit was not saved: ${message} Retry to save it.`, updatedAtMs: now() }
+    const lastError =
+      message === SITE_AUDIT_WRONG_PERSON_MESSAGE
+        ? `Photos uploaded, but the audit was not saved. ${SITE_AUDIT_WRONG_PERSON_MESSAGE}`
+        : `Photos uploaded, but the audit was not saved: ${message} Retry to save it.`
+    record = { ...record, lastError, updatedAtMs: now() }
     await deps.store.put(record)
     deps.onChange?.(record)
     return { saved: false, record, summary, error: record.lastError }
