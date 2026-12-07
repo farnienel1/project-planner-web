@@ -2852,3 +2852,10 @@ export { signedTimesheetChangesWithPayMarker } from './timesheetBookingChanges'
 export { timesheetWorkingHoursChangeNotice } from './timesheetBookingNotice'
 export { payrollTimePolicyChangedFrom } from './payrollPolicySchedule'
 export type { TimesheetPayChangeMarker, TimesheetPayChangeMarkerSource } from './timesheetPayChangeMarker'
+export {
+  LINKED_ROW_SELF_FIELDS,
+  linkedRosterRowFor,
+  linkedRosterRowProfileFields,
+  personPhone,
+} from './linkedRosterRow'
+export type { LinkedRosterRowActor, LinkedRosterRowKind } from './linkedRosterRow'
