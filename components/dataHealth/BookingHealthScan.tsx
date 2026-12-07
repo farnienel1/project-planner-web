@@ -232,7 +232,7 @@ export function BookingHealthScan({ organizationId }: { organizationId: string }
       {rows.length > 0 ? (
         <div className="card overflow-hidden">
           <table className="w-full text-left text-sm">
-            <thead className="bg-black/3 text-[12px] uppercase tracking-wide text-(--ink3)">
+            <thead className="bg-(--soft) text-[12px] uppercase tracking-wide text-(--ink2)">
               <tr>
                 <th className="px-4 py-2">Booking</th>
                 <th className="px-4 py-2">Problem</th>

@@ -173,7 +173,7 @@ export default function DataHealthPage() {
       {running ? <p className="text-sm text-(--ink3)">Sampling collections…</p> : null}
       <div className="card overflow-hidden">
         <table className="w-full text-left text-sm">
-          <thead className="bg-black/3 text-[12px] uppercase tracking-wide text-(--ink3)">
+          <thead className="bg-(--soft) text-[12px] uppercase tracking-wide text-(--ink2)">
             <tr>
               <th className="px-4 py-2">Collection</th>
               <th className="px-4 py-2">Sampled</th>

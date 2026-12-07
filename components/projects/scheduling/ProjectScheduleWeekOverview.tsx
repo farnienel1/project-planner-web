@@ -237,7 +237,11 @@ function toneClass(tone: DayRow['roleTone']) {
 /** Rulebook 1.37.0: the iOS Scheduling colours (`PPBookingColor`): standard blue, overtime amber stripes, leave brown. */
 const STD_BLUE = '#2457D6'
 const HALF_LIGHT = 'rgba(36, 87, 214, 0.35)'
-const OT_STRIPES = 'repeating-linear-gradient(135deg, #F4A640 0 4px, rgba(210, 118, 11, 0.55) 4px 6px)'
+// The second stripe is opaque (the colour the old 55% stripe showed on a white cell), so dark cells and legend swatches
+// no longer turn it muddy brown.
+const OT_STRIPES = 'repeating-linear-gradient(135deg, #F4A640 0 4px, #E6B479 4px 6px)'
+// Overtime words sit on a solid amber tag (light and dark tokens) so they stay readable on the stripes.
+const OT_LABEL = '-mx-0.5 w-fit rounded-[3px] bg-(--dash-tag-amber-bg) px-0.5'
 const LEAVE_BROWN = '#9A5B27'
 const LEAVE_PENDING = 'rgba(154, 91, 39, 0.45)'
 
@@ -1024,7 +1028,7 @@ function PersonRow({
           {person.unresolved ? (
             // Rulebook 1.44.0 §21: never hidden; linked to a person from Settings → Data health.
             <span
-              className="rounded-full bg-amber-100 px-1.5 py-px text-[9px] font-semibold text-amber-800"
+              className="rounded-full bg-(--dash-tag-amber-bg) px-1.5 py-px text-[9px] font-semibold text-(--dash-tag-amber-ink)"
               title={
                 person.former
                   ? 'This person was deleted; their past bookings keep their name. An admin can link them to a current person in Settings → Data health.'
@@ -1163,7 +1167,7 @@ function DayTile({
   const nameOnTile = first.peopleLabel || (first.roleTone === 'subcontractor' ? first.name : '')
   const tall = expanded || Boolean(nameOnTile) || !single
   const { tone } = day
-  const otInk = 'text-[#5C3800]'
+  const otInk = 'text-(--dash-tag-amber-ink)'
   const band = leave ? (
     <div
       className="flex h-4 items-center justify-center text-[9px] font-extrabold leading-none text-white"
@@ -1201,8 +1205,12 @@ function DayTile({
           {day.standardText ? <p className="text-[9px] font-bold uppercase opacity-85">{day.standardText}</p> : null}
         </div>
         <div className={`flex-1 px-1.5 py-1 ${otInk}`} style={{ background: OT_STRIPES }}>
-          {day.overtimeText ? <p className="text-[9px] font-extrabold uppercase">{day.overtimeText}</p> : null}
-          {overtimeLines(otInk)}
+          {day.overtimeText || (expanded && day.overtimeLines.length > 0) ? (
+            <div className={OT_LABEL}>
+              {day.overtimeText ? <p className="text-[9px] font-extrabold uppercase">{day.overtimeText}</p> : null}
+              {overtimeLines(otInk)}
+            </div>
+          ) : null}
         </div>
       </div>
     )
@@ -1218,9 +1226,9 @@ function DayTile({
           : STD_BLUE
     body = (
       <div className={`flex-1 px-1.5 ${tall ? 'py-1.5' : 'py-1'} ${ink}`} style={{ background }}>
-        <div className={tone === 'halfDay' ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]' : ''}>
+        <div className={tone === 'halfDay' ? 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]' : tone === 'otOnly' ? OT_LABEL : ''}>
           {headline(ink)}
-          {day.caption ? <p className="text-[9px] font-bold uppercase opacity-85">{day.caption}</p> : null}
+          {day.caption ? <p className={`text-[9px] font-bold uppercase ${tone === 'otOnly' ? '' : 'opacity-85'}`}>{day.caption}</p> : null}
           {overtimeLines(ink)}
         </div>
       </div>
