@@ -3,45 +3,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { VariationStatusButtons } from './VariationStatusButtons'
-import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
+import { UploadBanner, VariationEditor, readableVariationError, useVariationEditorSave } from './VariationEditor'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { useOrganizationCurrency, useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { useToast } from '@/components/ui/ToastProvider'
-import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
-import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
-import { newUuid } from '@/lib/firebase/firestoreUtils'
 import {
-  EVIDENCE_MAX_FILES,
   VARIATION_HEADER_COPY,
   VARIATION_STATUS_COPY,
-  mergedVariationTradeOptions,
-  evidenceFileAllowed,
   parentDisplayName,
   VARIATION_LIST_FILTERS,
   variationMatchesListFilter,
   type Variation,
-  type VariationCustomLine,
-  type VariationEvidence,
-  type VariationLabourLine,
   type VariationListFilter,
-  type VariationMaterialLine,
   type VariationStatus,
-  type VariationSubcontractorLine,
   type VariationTracker,
 } from '@/lib/variations/variationModel'
-import { newVariationNumberChoice, nextFreeVoNumber } from '@/lib/variations/variationNumbering'
-import {
-  lineHours,
-  NewVariationSheet,
-  type CustomLineDraft,
-  type LabourLine,
-  type MaterialLine,
-  type SubcontractorLineDraft,
-  type Unit,
-} from '@/components/variations/NewVariationSheet'
 import {
   canChangeVariationStatus,
   canEditVariationContent,
@@ -51,18 +30,14 @@ import {
 } from '@/lib/variations/variationAccess'
 import { downloadVariationsWorkbook } from '@/lib/variations/variationExport'
 import {
-  addVariationEvidence,
-  createVariation,
   loadCustomTrades,
   loadVariationTracker,
   removeEvidenceObject,
   removeVariationEvidence,
-  saveCustomTrade,
   setVariationStatus,
   softDeleteVariation,
   subscribeParentVariations,
   subscribeVariationTracker,
-  updateVariation,
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import type { Project } from '@/types'
@@ -70,7 +45,6 @@ import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import {
   FILE_KEPT_ON_REMOVE_COPY,
   canViewRemovedEvidence,
-  currencySymbol,
   fileDeletePermission,
   formatMoney,
   removedEvidenceHeading,
@@ -79,8 +53,6 @@ import {
   variationLineTotal,
   variationListTotals,
   compareVariationTrackerOrder,
-  variationMaterialLineFields,
-  variationMaterialQuantity,
   variationPreviousNumbers,
   variationTotals,
 } from '@/lib/canonical'
@@ -100,10 +72,6 @@ function displayUser(user: { firstName?: string; surname?: string; email?: strin
 function hoursText(hours: number): string {
   return `${Math.round(hours * 100) / 100}h`
 }
-
-/** One evidence upload in progress (rulebook 1.52.0: progress and the real error are shown, never swallowed). */
-type UploadItem = { id: string; name: string; progress: number; status: 'uploading' | 'done' | 'failed'; error?: string }
-type UploadJob = { key: string; voNumber: string; items: UploadItem[]; status: 'uploading' | 'linking' | 'done' | 'failed'; message?: string }
 
 export function VariationsWorkspace({
   project,
@@ -131,9 +99,18 @@ export function VariationsWorkspace({
   const [openId, setOpenId] = useState<string | null>(null)
   // Owner 25 Nov: a status picked on the summary and not saved there is saved with the next Edit's Save.
   const [editStatus, setEditStatus] = useState<VariationStatus | null>(null)
-  const [trades, setTrades] = useState<string[]>([])
-  const [uploads, setUploads] = useState<UploadJob[]>([])
   const [exporting, setExporting] = useState(false)
+  // The editor's save path, shared with the VO tracker (components/variations/VariationEditor.tsx; owner 7 Dec).
+  const { trades, setTrades, uploads, dismissUpload, saveEdit } = useVariationEditorSave({
+    organizationId: organization?.id,
+    user,
+    project,
+    parentType,
+    rows,
+    tracker,
+    users,
+    notify: (text) => toast(text),
+  })
 
   const parentName = parentDisplayName(project.jobNumber, project.siteName)
   const canEdit = canEditVariationContent(user, project, managers)
@@ -177,19 +154,7 @@ export function VariationsWorkspace({
       unsubRows()
       unsubTracker()
     }
-  }, [allowed, organization?.id, project.id, loadUsers, loadManagers, loadSubcontractors])
-
-  // Leaving the page while evidence is still uploading would lose it: ask first.
-  const uploading = uploads.some((job) => job.status === 'uploading' || job.status === 'linking')
-  useEffect(() => {
-    if (!uploading) return
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [uploading])
+  }, [allowed, organization?.id, project.id, loadUsers, loadManagers, loadSubcontractors, setTrades])
 
   // Rulebook 1.79.0 §13: a variation notice opens this page with ?open={id}: open that variation once it has loaded.
   useEffect(() => {
@@ -205,7 +170,8 @@ export function VariationsWorkspace({
     window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`)
   }, [loading, rows])
 
-  // The tracker's "Edit items" opens this page with ?edit={id}: open that variation's editor once it has loaded.
+  // A link with ?edit={id} opens that variation's editor once it has loaded (the tracker's "Edit items" used this
+  // until 7 Dec; it now opens the same editor over the tracker. Kept for links already shared or bookmarked.)
   useEffect(() => {
     if (loading || typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
@@ -279,76 +245,6 @@ export function VariationsWorkspace({
     }
   }
 
-  const patchJob = (key: string, update: (job: UploadJob) => UploadJob) =>
-    setUploads((prev) => prev.map((job) => (job.key === key ? update(job) : job)))
-
-  /**
-   * Rulebook 1.52.0: evidence uploads after the variation is saved (the sheet closes straight away). Every file is a
-   * resumable upload with progress that is cancelled on a stall; the uploaded files are then linked in one transaction
-   * (`addVariationEvidence`, tried twice). A file that could not be linked is deleted again (its uploader, inside the
-   * §24 undo window), so nothing is left unlinked in Storage.
-   */
-  const runUploads = async (variation: Variation, files: File[]) => {
-    if (!organization?.id || !user || files.length === 0) return
-    const key = newUuid()
-    const items: UploadItem[] = files.map((file) => ({ id: newUuid(), name: file.name, progress: 0, status: 'uploading' }))
-    setUploads((prev) => [...prev, { key, voNumber: variation.voNumber, items, status: 'uploading' }])
-    const results = await Promise.all(
-      files.map(async (file, index): Promise<VariationEvidence | null> => {
-        const itemId = items[index].id
-        const setItem = (patch: Partial<UploadItem>) =>
-          patchJob(key, (job) => ({ ...job, items: job.items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)) }))
-        try {
-          const prepared = await prepareClientUpload(file, 'variation')
-          if (prepared.error) throw new Error(prepared.error)
-          const storagePath = variationEvidencePath(organization.id, project.id, prepared.file.name)
-          const uploaded = await uploadVariationEvidenceFile(storagePath, prepared.file, prepared.file.type, {
-            onProgress: (fraction) => setItem({ progress: fraction }),
-          })
-          setItem({ progress: 1, status: 'done' })
-          return {
-            id: newUuid(),
-            fileName: prepared.file.name,
-            contentType: uploaded.contentType,
-            sizeBytes: uploaded.sizeBytes,
-            storagePath: uploaded.storagePath,
-            downloadURL: uploaded.downloadURL,
-            uploadedByUid: user.id,
-            uploadedAt: new Date(),
-          }
-        } catch (err) {
-          console.error(`[variations] evidence upload failed for ${file.name}`, err)
-          setItem({ status: 'failed', error: readableUploadError(err) })
-          return null
-        }
-      })
-    )
-    const uploaded = results.filter((item): item is VariationEvidence => Boolean(item))
-    if (uploaded.length === 0) {
-      patchJob(key, (job) => ({ ...job, status: 'failed', message: 'No evidence was added. Open the variation and add the files again.' }))
-      return
-    }
-    patchJob(key, (job) => ({ ...job, status: 'linking' }))
-    // Review of #330, HIGH 1: only files proven NOT on the variation (refused for the 10-file limit, or absent from a
-    // fresh read after a failed link) are deleted again; a file already on the stored list is linked and kept.
-    const linked = await addVariationEvidence({ organizationId: organization.id, variation, entries: uploaded, actorUid: user.id })
-    await Promise.all(linked.notLinked.map((path) => removeEvidenceObject(path)))
-    const missing = files.length - linked.linked.length
-    const kept = uploaded.length - linked.linked.length - linked.notLinked.length
-    if (linked.error) console.error('[variations] evidence could not be linked to the variation', linked.error)
-    patchJob(key, (job) => ({
-      ...job,
-      status: missing > 0 ? 'failed' : 'done',
-      message:
-        missing === 0
-          ? `${linked.linked.length} evidence file${linked.linked.length === 1 ? '' : 's'} added.`
-          : linked.error
-            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : ' Add the others again.'}`
-            : `${linked.linked.length} of ${files.length} files added.${linked.notLinked.length ? ' A variation holds 10 files.' : ''}`,
-    }))
-    if (linked.copiesFailed.length) toast(variationCopyWarning({ copiesFailed: linked.copiesFailed }) || '')
-  }
-
   return (
     <div className="stack" style={{ gap: 16 }}>
       <section className="hero" data-hue={parentType === 'smallWork' ? 'sw' : 'proj'} style={{ padding: '22px 24px' }}>
@@ -419,7 +315,7 @@ export function VariationsWorkspace({
       {uploads.length > 0 ? (
         <div className="stack" style={{ gap: 8 }} aria-live="polite">
           {uploads.map((job) => (
-            <UploadBanner key={job.key} job={job} onDismiss={() => setUploads((prev) => prev.filter((item) => item.key !== job.key))} />
+            <UploadBanner key={job.key} job={job} onDismiss={() => dismissUpload(job.key)} />
           ))}
         </div>
       ) : null}
@@ -455,78 +351,18 @@ export function VariationsWorkspace({
             setEditing(null)
             setEditStatus(null)
           }}
-          onSave={async (draft, files) => {
-            if (!organization.id) return
-            let saved: Variation
-            let warning: string | null = null
-            try {
-              if (editing === 'new') {
-                const created = await createVariation({
-                  organizationId: organization.id,
-                  parentType,
-                  parentId: project.id,
-                  parentName,
-                  origin: 'app',
-                  voNumber: draft.voNumber,
-                  heading: draft.heading,
-                  description: draft.description,
-                  labour: draft.labour,
-                  materials: draft.materials,
-                  customLines: draft.customLines,
-                  subcontractorLines: draft.subcontractorLines,
-                  evidence: [],
-                  actor: { uid: user.id, name: displayUser(user) },
-                  users,
-                  managerIds: [project.managerId || '', ...(project.managerIds || [])],
-                  existingRows: rows,
-                  tracker: tracker ?? undefined,
-                })
-                saved = created
-                warning = variationCopyWarning(created.saveOutcome)
-              } else {
-                // Review of #330, HIGH 2: `editing` is the copy the sheet opened with; only the fields the user changed
-                // from it are written, so a renumber, a status change or evidence linked meanwhile is never undone.
-                saved = { ...editing, ...draft }
-                warning = variationCopyWarning(
-                  await updateVariation({ organizationId: organization.id, actorUid: user.id, variation: saved, base: editing })
-                )
-              }
-            } catch (err) {
-              console.error('[variations] save failed', err)
-              throw new Error(readableVariationError(err))
-            }
-            // A status picked on the summary before Edit is saved now, after the edits (owner 25 Nov), from the copy
-            // just saved, so only the status fields are written.
-            if (editing !== 'new' && editStatus && editStatus !== saved.status) {
-              try {
-                saved = await setVariationStatus({
-                  organizationId: organization.id,
-                  variation: saved,
-                  status: editStatus,
-                  actor: { uid: user.id, name: displayUser(user) },
-                })
-              } catch (err) {
-                console.error('[variations] status save failed', err)
-                warning = `${saved.voNumber} updated, but its status was not changed: ${readableVariationError(err)}`
-              }
-            }
-            // The sheet closes now; evidence carries on uploading with its progress on the list.
-            setEditing(null)
-            setEditStatus(null)
-            toast(warning || (editing === 'new' ? `${saved.voNumber} saved as open` : `${saved.voNumber} updated`))
-            if (files.length) void runUploads(saved, files)
-            try {
-              if (draft.customTrades?.length) {
-                let next = trades
-                for (const trade of draft.customTrades) {
-                  next = await saveCustomTrade(organization.id, trade)
-                }
-                setTrades(next)
-              }
-            } catch {
-              toast('Variation saved. The new trade was not added to the company list.')
-            }
-          }}
+          onSave={(draft, files) =>
+            saveEdit({
+              editing,
+              editStatus,
+              draft,
+              files,
+              close: () => {
+                setEditing(null)
+                setEditStatus(null)
+              },
+            })
+          }
         />
       ) : null}
       {selected && user ? (
@@ -600,51 +436,6 @@ export function VariationsWorkspace({
             else toast(FILE_KEPT_ON_REMOVE_COPY)
           }}
         />
-      ) : null}
-    </div>
-  )
-}
-
-function UploadBanner({ job, onDismiss }: { job: UploadJob; onDismiss: () => void }) {
-  const done = job.items.filter((item) => item.status === 'done').length
-  const progress = job.items.reduce((sum, item) => sum + item.progress, 0) / Math.max(1, job.items.length)
-  const hue = job.status === 'failed' ? 'red' : job.status === 'done' ? 'green' : 'blue'
-  const title =
-    job.status === 'uploading'
-      ? `Uploading evidence for ${job.voNumber} — ${done} of ${job.items.length}`
-      : job.status === 'linking'
-        ? `Adding evidence to ${job.voNumber}…`
-        : job.message || ''
-  return (
-    <div className="card pad" data-hue={hue} style={{ padding: '12px 16px', boxShadow: 'inset 4px 0 0 var(--h), var(--sh)' }}>
-      <div className="row" style={{ gap: 10, alignItems: 'center' }}>
-        <b className="grow small">{title}</b>
-        {job.status === 'done' || job.status === 'failed' ? (
-          <button type="button" className="btn sm ghost" onClick={onDismiss}>Dismiss</button>
-        ) : null}
-      </div>
-      {job.status === 'uploading' || job.status === 'linking' ? (
-        <div
-          role="progressbar"
-          aria-label={`Evidence upload for ${job.voNumber}`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          style={{ height: 6, borderRadius: 999, background: 'var(--soft2)', marginTop: 8, overflow: 'hidden' }}
-        >
-          <div style={{ width: `${Math.round(progress * 100)}%`, height: '100%', background: 'var(--h)', transition: 'width 0.2s' }} />
-        </div>
-      ) : null}
-      {job.items.some((item) => item.status === 'failed') ? (
-        <ul className="xs" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-          {job.items
-            .filter((item) => item.status === 'failed')
-            .map((item) => (
-              <li key={item.id}>
-                <b>{item.name}</b>: {item.error}
-              </li>
-            ))}
-        </ul>
       ) : null}
     </div>
   )
@@ -724,201 +515,6 @@ function VariationRow({
   )
 }
 
-function readableVariationError(error: unknown): string {
-  const code = typeof error === 'object' && error && 'code' in error ? String((error as { code?: string }).code) : ''
-  const message = error instanceof Error ? error.message : 'Could not save the variation.'
-  if (code === 'permission-denied' || /insufficient permissions/i.test(message)) {
-    return 'Missing or insufficient permissions. An organisation admin or manager needs to save variations.'
-  }
-  return message
-}
-
-function readableUploadError(error: unknown): string {
-  return variationUploadErrorText(error)
-}
-
-type EditorDraft = {
-  voNumber: string
-  heading: string
-  description: string
-  labour: VariationLabourLine[]
-  materials: VariationMaterialLine[]
-  customLines: VariationCustomLine[]
-  subcontractorLines: VariationSubcontractorLine[]
-  customTrades?: string[]
-}
-
-function VariationEditor({
-  existing,
-  siblings,
-  trackerEnabled,
-  prefix,
-  padding,
-  trades,
-  subcontractors,
-  currency,
-  onClose,
-  onSave,
-}: {
-  existing: Variation | null
-  siblings: Variation[]
-  trackerEnabled: boolean
-  prefix: string
-  padding: number
-  trades: string[]
-  subcontractors: { id: string; name: string }[]
-  currency: string
-  onClose: () => void
-  onSave: (draft: EditorDraft, files: File[]) => Promise<void>
-}) {
-  const suggested = nextFreeVoNumber(siblings, prefix, padding)
-  const tradeOptions = mergedVariationTradeOptions(trades)
-  // Rulebook 1.52.0: a labour line keeps its crew (2 × 4h), read back from the stored row.
-  const initialLabour: LabourLine[] = (existing?.labour || []).map((line) => ({
-    id: line.id,
-    trade: line.trade,
-    operatives: line.operatives ?? 1,
-    hoursEach: line.hoursEach ?? line.hours,
-  }))
-  const initialMaterials: MaterialLine[] = (existing?.materials || []).map((line) => materialDraft(line))
-  const initialCustomLines: CustomLineDraft[] = (existing?.customLines || []).map((line) => ({
-    id: line.id,
-    name: line.name,
-    description: line.description,
-    quantity: String(line.quantity),
-    cost: String(line.cost),
-  }))
-  const initialSubcontractorLines: SubcontractorLineDraft[] = (existing?.subcontractorLines || []).map((line) => ({
-    id: line.id,
-    subcontractorId: line.subcontractorId,
-    name: line.name,
-    quoteNumber: line.quoteNumber,
-    quantity: String(line.quantity),
-    cost: String(line.cost),
-  }))
-  const storedMaterials = new Map((existing?.materials || []).map((line) => [line.id, line]))
-  const storedLabour = new Map((existing?.labour || []).map((line) => [line.id, line]))
-
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-black/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={existing ? 'Edit variation' : 'New variation'}>
-      <div className="h-[min(100dvh,920px)] w-full max-w-lg overflow-hidden bg-(--bg) shadow-2xl sm:rounded-3xl">
-        <NewVariationSheet
-          parentName="this job"
-          defaultVoNumber={existing?.voNumber || suggested}
-          suggestedVoNumber={existing ? undefined : suggested}
-          // Owner 26 Nov: a new variation's number is pre-filled with the next number and can be changed, tracker on
-          // or off; an existing variation keeps its number (renumbering is the tracker's).
-          voNumberLocked={Boolean(existing)}
-          voNumberNote={existing ? 'fixed' : trackerEnabled ? 'next in tracker' : 'next number'}
-          trades={tradeOptions}
-          recentTrades={tradeOptions.slice(0, 5)}
-          initialHeading={existing?.heading || ''}
-          initialDescription={existing?.description || ''}
-          initialLabour={initialLabour}
-          initialMaterials={initialMaterials}
-          initialCustomLines={initialCustomLines}
-          initialSubcontractorLines={initialSubcontractorLines}
-          subcontractors={subcontractors}
-          currencySymbol={currencySymbol(currency)}
-          formatCost={(amount) => formatMoney(amount, currency)}
-          savedEvidenceCount={existing?.evidence.length || 0}
-          title={existing ? `Edit ${existing.voNumber}` : 'New variation'}
-          onCancel={onClose}
-          onCustomTrade={() => {
-            /* persisted from the saved labour line if it is new */
-          }}
-          onSave={async (draft) => {
-            // What is saved is exactly what the field shows (owner 26 Nov), checked against every variation of the
-            // job, deleted included (`variationNumberTaken`); an existing variation keeps its stored number.
-            let voNumber = existing?.voNumber || ''
-            if (!existing) {
-              const choice = newVariationNumberChoice(draft.voNumber, siblings)
-              if (choice.error) throw new Error(choice.error)
-              voNumber = choice.voNumber
-            }
-            const files = draft.evidence.map((item) => item.file)
-            const problem = files.map((file) => evidenceFileAllowed(file)).find(Boolean)
-            if (problem) throw new Error(problem)
-            if ((existing?.evidence.length || 0) + files.length > EVIDENCE_MAX_FILES) {
-              throw new Error('A variation can hold 10 files.')
-            }
-            const known = new Set(tradeOptions.map((trade) => trade.toLowerCase()))
-            const customTrades = Array.from(
-              new Set(
-                draft.labour
-                  .map((line) => line.trade.trim())
-                  .filter((trade) => trade && !known.has(trade.toLowerCase()))
-              )
-            )
-            await onSave(
-              {
-                voNumber,
-                heading: draft.heading.trim(),
-                description: draft.description.trim(),
-                labour: draft.labour
-                  .filter((line) => lineHours(line) > 0)
-                  .map((line): VariationLabourLine => {
-                    const stored = storedLabour.get(line.id)
-                    // An untouched line from an older build stays exactly as stored.
-                    if (stored && stored.operatives == null && line.operatives === 1 && line.hoursEach === stored.hours && line.trade === stored.trade) return stored
-                    return {
-                      id: line.id || newUuid(),
-                      trade: line.trade,
-                      hours: Math.round(lineHours(line) * 100) / 100,
-                      operatives: line.operatives || 1,
-                      hoursEach: line.hoursEach,
-                    }
-                  }),
-                materials: draft.materials
-                  .filter((line) => line.name.trim())
-                  .map((line): VariationMaterialLine => {
-                    const stored = storedMaterials.get(line.id)
-                    if (stored && line.legacyText != null && line.name.trim() === stored.name) return stored
-                    if (stored && stored.quantityValue == null && line.name.trim() === stored.name && sameQuantity(stored, line)) return stored
-                    // Rulebook 1.52.0 `variationMaterialLineFields`: the number and its unit, with the text older builds read.
-                    const fields = variationMaterialLineFields({ id: line.id || newUuid(), name: line.name, quantity: line.quantity, unit: line.unit })
-                    return fields
-                  }),
-                customLines: draft.customLines.map((line) => ({
-                  id: line.id || newUuid(),
-                  name: line.name.trim(),
-                  description: line.description.trim(),
-                  quantity: Number(line.quantity.replace(',', '.')) || 1,
-                  cost: Number(line.cost.replace(',', '.')) || 0,
-                })),
-                subcontractorLines: draft.subcontractorLines.map((line) => ({
-                  id: line.id || newUuid(),
-                  subcontractorId: line.subcontractorId,
-                  name: line.name.trim(),
-                  quoteNumber: line.quoteNumber.trim(),
-                  quantity: Number(line.quantity.replace(',', '.')) || 1,
-                  cost: Number(line.cost.replace(',', '.')) || 0,
-                })),
-                customTrades,
-              },
-              files
-            )
-          }}
-        />
-      </div>
-    </div>
-  )
-}
-
-const MATERIAL_UNITS: Unit[] = ['no', 'm', 'box', 'kg']
-
-/** A stored material line in the editor: the number and unit, or the stored text when it is not a quantity. */
-function materialDraft(line: VariationMaterialLine): MaterialLine {
-  const q = variationMaterialQuantity(line as unknown as Record<string, unknown>)
-  if (q.quantityValue == null) return { id: line.id, name: line.name, quantity: '', unit: 'no', legacyText: line.quantity }
-  const unit = (MATERIAL_UNITS as string[]).includes(q.unit) ? (q.unit as Unit) : 'no'
-  return { id: line.id, name: line.name, quantity: String(q.quantityValue), unit }
-}
-
-function sameQuantity(stored: VariationMaterialLine, line: MaterialLine): boolean {
-  const q = variationMaterialQuantity(stored as unknown as Record<string, unknown>)
-  return q.quantityValue != null && String(q.quantityValue) === line.quantity && q.unit === line.unit
-}
 
 function VariationDrawer({
   row,
