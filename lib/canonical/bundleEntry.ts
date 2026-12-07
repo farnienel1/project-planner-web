@@ -1428,6 +1428,7 @@ export * from './reportIntegrity'
 export * from './priceWorkJobNumber'
 export * from './personalSiteAudits'
 export * from './siteAuditReport'
+export * from './documentBrandHeader'
 export * from './siteAuditReportFixtureInputs'
 export * from './siteAuditReportFixture'
 

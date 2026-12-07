@@ -14,6 +14,7 @@
  * Coordinates are PDF points with the origin at the TOP-left of the page and y growing down. A text op's `baseline`
  * is the y of its baseline; web draws at `pageHeight - baseline`, iOS at `baseline - font.ascender`.
  */
+import { DOCUMENT_BRAND_HEADER, documentBrandRow } from './documentBrandHeader'
 import { HELVETICA_BOLD_WIDTHS, HELVETICA_WIDTHS } from './siteAuditReportFont'
 import { partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
@@ -430,41 +431,8 @@ function flowLine(b: Builder, text: string, x: number, size: number, lineHeight:
   b.y += lineHeight
 }
 
-/**
- * The company logo's box at the top right of the report header (owner request 17 Nov): the header's right-hand column,
- * 110 × 64 points, its right edge on the page margin. The logo is drawn on a white tile (so a dark or transparent logo
- * still shows on the navy header) with `SITE_AUDIT_REPORT_LOGO_PADDING` around it.
- */
-export const SITE_AUDIT_REPORT_LOGO_BOX = Object.freeze({
-  x: round(SITE_AUDIT_REPORT_PAGE.width - MARGIN - 110),
-  y: 24,
-  w: 110,
-  h: 64,
-})
+/** Space around the logo on its white tile (so a dark or transparent logo still shows on the navy header). */
 export const SITE_AUDIT_REPORT_LOGO_PADDING = 6
-
-/**
- * Where the logo goes: fitted whole inside the box less its padding (aspect ratio kept, never stretched or cropped,
- * scaled up or down to fit), placed at the top right of the box, on a white tile just big enough for it. Null when
- * there is no usable logo (none set, or the app could not load it): the report then shows the initials badge.
- */
-export function siteAuditReportLogoPlacement(
-  logo: { width: number; height: number } | null | undefined
-): { tile: { x: number; y: number; w: number; h: number }; image: { x: number; y: number; w: number; h: number } } | null {
-  if (!logo || !(logo.width > 0) || !(logo.height > 0) || !Number.isFinite(logo.width) || !Number.isFinite(logo.height)) return null
-  const box = SITE_AUDIT_REPORT_LOGO_BOX
-  const pad = SITE_AUDIT_REPORT_LOGO_PADDING
-  const scale = Math.min((box.w - pad * 2) / logo.width, (box.h - pad * 2) / logo.height)
-  const w = round(logo.width * scale)
-  const h = round(logo.height * scale)
-  const tileW = round(w + pad * 2)
-  const tileH = round(h + pad * 2)
-  const tileX = round(box.x + box.w - tileW)
-  return {
-    tile: { x: tileX, y: box.y, w: tileW, h: tileH },
-    image: { x: round(tileX + pad), y: round(box.y + pad), w, h },
-  }
-}
 
 /**
  * The whole report, page by page. Pure: the same input gives the same pages on every platform. Photos and the logo
@@ -493,53 +461,63 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   }
   b.newPage()
 
-  // Header band. A band at most HEADER_MAX tall; anything that does not fit in it (an enormous type, title or
-  // company name) continues below the band in the body, flowing over pages — nothing is cut.
-  const headerTextW = W - MARGIN - 150
+  // Header band. A band at most HEADER_MAX tall; anything that does not fit in it (an enormous type or title)
+  // continues below the band in the body, flowing over pages — nothing is cut.
+  // First line (rulebook 1.112.0, owner report 7 Dec "logo and company name don't align"): the shared brand row
+  // (`documentBrandRow`) at the top right — the logo on its white tile (or the initials badge) and the company name
+  // beside it, vertically centred — with the "SITE AUDIT REPORT" label centred on it at the left.
+  const brand = documentBrandRow({
+    y: 24,
+    right: W - MARGIN,
+    maxWidth: round(contentW / 2),
+    name: orgName,
+    logo: input.logo,
+    logoPadding: SITE_AUDIT_REPORT_LOGO_PADDING,
+    initialsBadge: true,
+    nameOverflow: 'continue',
+  })
+  const headerTextW = contentW
   const subtitle = `${jobNumber} · ${str(input.siteAddress) || str(audit.projectName)}`
   type HeadLine = { text: string; size: number; lh: number; bold: boolean; color: string; gap: number }
-  const leftLines: HeadLine[] = [{ text: 'SITE AUDIT REPORT', size: 9, lh: 14, bold: true, color: C.whiteSoft, gap: 0 }]
+  const leftLines: HeadLine[] = []
   wrapSiteAuditReportText(type, 22, headerTextW, true).forEach((text, i) => leftLines.push({ text, size: 22, lh: 26, bold: true, color: C.white, gap: i === 0 ? 2 : 0 }))
   wrapSiteAuditReportText(subtitle, 12, headerTextW).forEach((text, i) => leftLines.push({ text, size: 12, lh: 15, bold: false, color: C.whiteSoft, gap: i === 0 ? 4 : 0 }))
   if (str(audit.customTitle)) {
     wrapSiteAuditReportText(str(audit.customTitle), 10.5, headerTextW).forEach((text) => leftLines.push({ text, size: 10.5, lh: 13, bold: false, color: C.whiteSoft, gap: 0 }))
   }
-  const orgLines = wrapSiteAuditReportText(orgName, 10, 110, true)
-  const leftHeight = 24 + leftLines.reduce((sum, line) => sum + line.gap + line.lh, 0) + 20
-  const rightHeight = 24 + 64 + 6 + orgLines.length * 12 + 16
-  const headerH = round(Math.min(HEADER_MAX, Math.max(118, leftHeight, rightHeight)))
+  const linesTop = 24 + brand.height + 10
+  const leftHeight = linesTop + leftLines.reduce((sum, line) => sum + line.gap + line.lh, 0) + 20
+  const headerH = round(Math.min(HEADER_MAX, Math.max(118, leftHeight)))
   const bandBottom = headerH - 16
   b.ops.push({ kind: 'rect', x: 0, y: 0, w: W, h: headerH, fill: C.navy })
-  const overflow: { text: string; size: number; lh: number; bold: boolean; x: number }[] = []
-  let hy = 24
+  if (brand.tile) {
+    b.ops.push({ kind: 'rect', ...brand.tile, fill: C.white, radius: 6 })
+    b.ops.push({ kind: 'image', ref: 'logo', ...(brand.logo ?? brand.tile) })
+  } else if (brand.badge) {
+    const { initials, textX, baseline, size, ...box } = brand.badge
+    b.ops.push({ kind: 'rect', ...box, fill: C.accent, radius: 10 })
+    if (initials) b.ops.push({ kind: 'text', x: textX, baseline, size, bold: true, color: C.white, text: initials })
+  }
+  for (const line of brand.name.lines) {
+    b.ops.push({ kind: 'text', x: brand.name.x, baseline: line.baseline, size: brand.name.size, bold: true, color: C.white, text: line.text })
+  }
+  b.ops.push({
+    kind: 'text',
+    x: MARGIN,
+    baseline: round(24 + brand.height / 2 + (9 * DOCUMENT_BRAND_HEADER.capHeight) / 2),
+    size: 9,
+    bold: true,
+    color: C.whiteSoft,
+    text: 'SITE AUDIT REPORT',
+  })
+  // A company name longer than the row's two lines continues in the body (nothing is cut).
+  const overflow: { text: string; size: number; lh: number; bold: boolean; x: number }[] = brand.nameRest.map((text) => ({ text, size: 10, lh: 12, bold: true, x: MARGIN }))
+  let hy = linesTop
   for (const line of leftLines) {
     hy += line.gap
     if (hy + line.lh <= bandBottom) textOps(b.ops, [line.text], MARGIN, hy, line.size, line.lh, line.bold, line.color)
     else overflow.push({ text: line.text, size: line.size, lh: line.lh, bold: line.bold, x: MARGIN })
     hy += line.lh
-  }
-  const logoBox = { x: W - 104, y: 24, w: 72, h: 64 }
-  const placement = siteAuditReportLogoPlacement(input.logo)
-  if (placement) {
-    b.ops.push({ kind: 'rect', ...placement.tile, fill: C.white, radius: 6 })
-    b.ops.push({ kind: 'image', ref: 'logo', ...placement.image })
-  } else {
-    b.ops.push({ kind: 'rect', ...logoBox, fill: C.accent, radius: 10 })
-    const initials = siteAuditReportText(
-      orgName
-        .split(/\s+/)
-        .slice(0, 2)
-        .map((part) => part.charAt(0).toUpperCase())
-        .join('')
-    )
-    const iw = siteAuditReportTextWidth(initials, 20, true)
-    textOps(b.ops, [initials], logoBox.x + (logoBox.w - iw) / 2, logoBox.y + 20, 20, 24, true, C.white)
-  }
-  let oy = logoBox.y + logoBox.h + 6
-  for (const line of orgLines) {
-    if (oy + 12 <= bandBottom) textOps(b.ops, [line], W - MARGIN - 110, oy, 10, 12, true, C.white)
-    else overflow.push({ text: line, size: 10, lh: 12, bold: true, x: MARGIN })
-    oy += 12
   }
   b.y = headerH
   if (overflow.length > 0) {
