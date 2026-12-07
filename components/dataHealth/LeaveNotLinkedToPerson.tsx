@@ -203,7 +203,7 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
                   <label className="sr-only" htmlFor={`link-leave-${row.id}`}>Who is this?</label>
                   <select
                     id={`link-leave-${row.id}`}
-                    className="input max-w-xs"
+                    className="input max-w-xs border border-(--ink3)"
                     value={choice}
                     onChange={(event) => setChoice(event.target.value)}
                   >
@@ -218,7 +218,7 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
                   {!impact ? (
                     <span className="w-full text-[12px] text-(--ink3)">Checking what else is filed under this ID…</span>
                   ) : impact.alsoText ? (
-                    <span className="w-full text-[12px] font-medium text-amber-800">{impact.alsoText}</span>
+                    <span className="w-full text-[12px] font-medium text-(--dash-tag-amber-ink)">{impact.alsoText}</span>
                   ) : null}
                   {impact?.requiresPayAck ? (
                     <label className="flex w-full items-center gap-2 text-[12px]">

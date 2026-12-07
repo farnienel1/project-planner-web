@@ -251,7 +251,7 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-[15px] font-bold">
           {UNRESOLVED_BOOKINGS_HEADING}
-          {rows.length > 0 ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-px text-[12px] text-amber-800">{rows.length}</span> : null}
+          {rows.length > 0 ? <span className="ml-2 rounded-full bg-(--dash-tag-amber-bg) px-2 py-px text-[12px] text-(--dash-tag-amber-ink)">{rows.length}</span> : null}
         </h2>
         <button type="button" className="btn sm" onClick={() => void run()} disabled={running}>
           {running ? 'Checking…' : 'Check again'}
@@ -270,29 +270,29 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
         {section.title ? <h3 className="mt-4 text-[13px] font-bold">{section.title}</h3> : null}
         <ul className="mt-3 space-y-3">
           {section.rows.map((row) => (
-            <li key={row.personId} className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-sm">
+            <li key={row.personId} className="rounded-lg border border-(--line2) bg-(--dash-tag-amber-bg) p-3 text-sm text-(--ink)">
               <p className="font-semibold">
                 {row.former || row.unlinkedManagerRow ? row.label : `Unknown person · ID ${row.idHint}`}
-                <span className="ml-2 font-normal text-(--ink3)">
+                <span className="ml-2 font-normal text-(--ink2)">
                   {row.count} booking{row.count === 1 ? '' : 's'} ·{' '}
                   {row.firstDayKey === row.lastDayKey
                     ? formatLongDayKey(row.firstDayKey, organizationZoneOr())
                     : `${formatLongDayKey(row.firstDayKey, organizationZoneOr())} – ${formatLongDayKey(row.lastDayKey, organizationZoneOr())}`}
                 </span>
               </p>
-              <p className="mt-0.5 break-all text-[11px] text-(--ink3)">Full ID: {row.personId}</p>
+              <p className="mt-0.5 break-all text-[11px] text-(--ink2)">Full ID: {row.personId}</p>
               {row.jobs.length > 0 ? (
                 <p className="mt-1">
                   Jobs: {row.jobs.map((job) => `${job.jobName || job.jobId} (${job.count})`).join(', ')}
                 </p>
               ) : null}
-              {row.bookedBy.length > 0 ? <p className="mt-0.5 text-(--ink3)">Booked by: {row.bookedBy.join(', ')}</p> : null}
+              {row.bookedBy.length > 0 ? <p className="mt-0.5 text-(--ink2)">Booked by: {row.bookedBy.join(', ')}</p> : null}
               {picking === row.personId ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <label className="sr-only" htmlFor={`link-${row.personId}`}>Who is this?</label>
                   <select
                     id={`link-${row.personId}`}
-                    className="input max-w-xs"
+                    className="input max-w-xs border border-(--ink2)"
                     value={choice}
                     onChange={(event) => setChoice(event.target.value)}
                   >
@@ -303,11 +303,11 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
                       </option>
                     ))}
                   </select>
-                  <span className="w-full text-[12px] text-(--ink3)">{LINK_BOOKING_PERSON_SELF_NOTE}</span>
+                  <span className="w-full text-[12px] text-(--ink2)">{LINK_BOOKING_PERSON_SELF_NOTE}</span>
                   {!impact ? (
-                    <span className="w-full text-[12px] text-(--ink3)">Checking what else is filed under this ID…</span>
+                    <span className="w-full text-[12px] text-(--ink2)">Checking what else is filed under this ID…</span>
                   ) : impact.alsoText ? (
-                    <span className="w-full text-[12px] font-medium text-amber-800">{impact.alsoText}</span>
+                    <span className="w-full text-[12px] font-medium text-(--dash-tag-amber-ink)">{impact.alsoText}</span>
                   ) : null}
                   {impact?.requiresPayAck ? (
                     <label className="flex w-full items-center gap-2 text-[12px]">
