@@ -176,7 +176,7 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
       {error ? <p className="banner mt-2" data-hue="red">{error}</p> : null}
       {notice ? <p className="banner mt-2" data-hue="green">{notice}</p> : null}
       {rows.length === 0 ? (
-        <p className="mt-1 text-sm text-(--ink3)">Every annual leave record matches a person.</p>
+        <p className="mt-1 text-sm text-(--ink2)">Every annual leave record matches a person.</p>
       ) : (
         <ul className="mt-2 space-y-2">
           {[...formerRows, ...notFoundRows].map((row) => (
@@ -186,24 +186,24 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
                   ? formerPersonDataHealthLabel(row.former.displayName)
                   : `Person not found (id ${row.userId || row.operativeId || '—'})`}
               </span>
-              <span className="text-(--ink3)">
+              <span className="text-(--ink2)">
                 {' '}
                 — {row.startDayKey}
                 {row.endDayKey && row.endDayKey !== row.startDayKey ? ` to ${row.endDayKey}` : ''} · {row.status} · leave record {row.id}
               </span>
               {row.link.reason === 'email' ? (
-                <p className="mt-0.5 text-[12px] text-(--ink3)">
+                <p className="mt-0.5 text-[12px] text-(--ink2)">
                   This record is stored under the email {row.link.value}, not an ID, so it can&apos;t be linked here. Give the person
                   that email on their account, or correct the record.
                 </p>
               ) : row.link.reason === 'blank' ? (
-                <p className="mt-0.5 text-[12px] text-(--ink3)">This record has no person ID to link.</p>
+                <p className="mt-0.5 text-[12px] text-(--ink2)">This record has no person ID to link.</p>
               ) : picking === row.id ? (
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   <label className="sr-only" htmlFor={`link-leave-${row.id}`}>Who is this?</label>
                   <select
                     id={`link-leave-${row.id}`}
-                    className="input max-w-xs border border-(--ink3)"
+                    className="input max-w-xs border border-(--ink2)"
                     value={choice}
                     onChange={(event) => setChoice(event.target.value)}
                   >
@@ -214,9 +214,9 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
                       </option>
                     ))}
                   </select>
-                  <span className="w-full text-[12px] text-(--ink3)">To link leave to yourself, ask another admin.</span>
+                  <span className="w-full text-[12px] text-(--ink2)">To link leave to yourself, ask another admin.</span>
                   {!impact ? (
-                    <span className="w-full text-[12px] text-(--ink3)">Checking what else is filed under this ID…</span>
+                    <span className="w-full text-[12px] text-(--ink2)">Checking what else is filed under this ID…</span>
                   ) : impact.alsoText ? (
                     <span className="w-full text-[12px] font-medium text-(--dash-tag-amber-ink)">{impact.alsoText}</span>
                   ) : null}
