@@ -156,7 +156,14 @@ export class InvoiceFamilyPdf {
       this.text(input.eyebrow, left, this.y, { size: 10, bold: true, color: S.slate, maxWidth: titleWidth })
       this.y += 16
     }
-    this.text(input.title, left, this.y, { size: titleSize, bold: true, color: S.navy, maxWidth: titleWidth })
+    // Review of #527: the title wraps to two lines beside the brand row (an evidence page's item name, e.g. "Install
+    // containment level 3 east", was cut short); a longer one ends "…" on the second line.
+    const titleLines = this.wrap(input.title.replace(/\n/g, ' '), titleWidth, { size: titleSize, bold: true })
+    const shownTitle = titleLines.length > 2 ? [titleLines[0], titleLines.slice(1).join(' ')] : titleLines
+    shownTitle.forEach((line, index) => {
+      this.text(line, left, this.y, { size: titleSize, bold: true, color: S.navy, maxWidth: titleWidth })
+      if (index < shownTitle.length - 1) this.y += titleSize + 2
+    })
     this.y += titleSize + 5
     if (input.brand !== false) {
       this.text('Project Planner', left, this.y, { size: S.brandSize, bold: true, color: S.cyan })

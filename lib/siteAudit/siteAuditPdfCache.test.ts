@@ -38,3 +38,20 @@ test('promise cache: two clicks share one PDF; a kept result is reused; a refuse
   await cache.get('k3', make(0))
   assert.equal(cache.peek('k'), undefined, 'only the last few are kept')
 })
+
+test('promise cache: a byte cap drops the oldest; clear() forgets kept and running results (sign-out, company switch)', async () => {
+  const cache = createPromiseCache<{ size: number }>({ max: 10, weigh: (value) => value.size, maxWeight: 100 })
+  await cache.get('a', async () => ({ size: 60 }))
+  await cache.get('b', async () => ({ size: 60 }))
+  assert.equal(cache.peek('a'), undefined, 'over 100 bytes: the oldest goes')
+  assert.ok(cache.peek('b'))
+  await cache.get('huge', async () => ({ size: 500 }))
+  assert.equal(cache.peek('huge'), undefined, 'one result over the cap is not kept')
+  let release: (value: { size: number }) => void = () => undefined
+  const running = cache.get('late', () => new Promise((resolve) => (release = resolve)))
+  cache.clear()
+  release({ size: 1 })
+  await running
+  assert.equal(cache.peek('late'), undefined, 'a build that finishes after clear() is not kept')
+  assert.equal(cache.peek('b'), undefined)
+})

@@ -92,3 +92,8 @@ export function loadCompanyLogoCached(url: string | null | undefined, deps: Comp
   if (logoCache.size > 8) logoCache.delete(logoCache.keys().next().value as string)
   return loading
 }
+
+/** Forgets every kept logo (sign-out, company switch). */
+export function clearCompanyLogoCache(): void {
+  logoCache.clear()
+}

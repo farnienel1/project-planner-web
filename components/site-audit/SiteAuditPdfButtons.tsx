@@ -5,11 +5,14 @@
  * Owner report 7 Dec ("doesn't work instantly? very slow?"): both buttons used to make the whole PDF on every click,
  * with nothing on screen until the file arrived, and Preview only downloaded it.
  *
- * - The PDF starts being made when the audit is opened (`prepareSiteAuditPdf`), and is reused while the audit is
- *   unchanged (`makeSiteAuditPdf`), so a click is usually instant.
+ * - The PDF starts being made when the audit is opened (`prepareSiteAuditPdf`, up to
+ *   `SITE_AUDIT_PDF_PRELOAD_MAX_PHOTOS` photos), and is reused while the audit is unchanged (`makeSiteAuditPdf`), so a
+ *   click is usually instant. The kept PDFs and photos are emptied on sign-out and company switch.
  * - A click that has to wait shows "Making PDF…" at once and both buttons wait for the same PDF (never two).
- * - Share / Download opens the share sheet where the browser can share a PDF, else downloads it (`sharePdf`).
- * - Preview PDF opens it in a new tab (opened inside the click, so it is not blocked); a blocked tab downloads it.
+ * - Share / Download opens the share sheet where the browser can share a PDF, else downloads it (`sharePdf`). After a
+ *   wait the browser may refuse the share sheet (it must open within the click); it then downloads.
+ * - Preview PDF opens it in a new tab (opened inside the click, so it is not blocked); a blocked or closed tab
+ *   downloads it.
  *
  * Display only: the PDF itself is the rulebook's (`siteAuditReportInput` / `siteAuditReportLayout`, §29).
  */
@@ -24,6 +27,7 @@ import {
 } from '@/lib/siteAudit/siteAuditPdf'
 import { siteAuditPdfKey } from '@/lib/siteAudit/siteAuditPdfCache'
 import { siteAuditPdfPhotosNotice } from '@/lib/siteAudit/siteAuditPdfNotice'
+import { watchSiteAuditPdfSession } from '@/lib/siteAudit/siteAuditPdfSession'
 import type { SiteAudit } from '@/types'
 
 type Busy = 'share' | 'preview' | null
@@ -56,6 +60,7 @@ export function SiteAuditPdfButtons({
   useEffect(() => {
     latest.current = { audit, context }
   })
+  useEffect(() => watchSiteAuditPdfSession(), [])
 
   // Start making the PDF when the audit is opened (or changes), after the sheet has drawn.
   useEffect(() => {
@@ -74,7 +79,7 @@ export function SiteAuditPdfButtons({
     const ready = readySiteAuditPdf(audit, context)
     if (ready) {
       // Ready: the share sheet opens inside the click (browsers refuse it after a long wait).
-      void sharePdf(ready.bytes, ready.fileName)
+      void sharePdf(ready.bytes, ready.fileName).then(() => finish(ready))
       return
     }
     working.current = true
@@ -97,6 +102,7 @@ export function SiteAuditPdfButtons({
     const ready = readySiteAuditPdf(audit, context)
     if (ready) {
       showPdfInTab(tab, ready.bytes, ready.fileName)
+      finish(ready)
       return
     }
     working.current = true

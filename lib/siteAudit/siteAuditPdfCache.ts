@@ -4,7 +4,7 @@
  *
  * - `siteAuditPdfKey` is everything the PDF is made from (the audit's fields and items, the company name and logo, the
  *   job, the time zone). Any edit gives a new key, so a changed audit is always made again.
- * - `createPromiseCache` keeps the last few results by key. Callers that ask while one is being made share it (two
+ * - `createPromiseCache` keeps the last few results by key (and, with `maxWeight`, at most that many bytes). Callers that ask while one is being made share it (two
  *   clicks, or a click during the pre-load, make one PDF). A failure, or a result `keep` refuses (a PDF with grey boxes
  *   for photos that did not load), is not kept, so the next click tries again.
  *
@@ -58,13 +58,30 @@ export type PromiseCache<T> = {
   clear(): void
 }
 
-export function createPromiseCache<T>(options: { max: number; keep?: (value: T) => boolean }): PromiseCache<T> {
+export function createPromiseCache<T>(options: {
+  max: number
+  keep?: (value: T) => boolean
+  /** Size of one kept result (bytes); with `maxWeight`, the oldest are dropped until the total fits. */
+  weigh?: (value: T) => number
+  maxWeight?: number
+}): PromiseCache<T> {
   const done = new Map<string, T>()
+  let generation = 0
+  const weightOf = (value: T) => (options.weigh ? Math.max(0, options.weigh(value) || 0) : 0)
+  const total = () => {
+    let sum = 0
+    for (const value of done.values()) sum += weightOf(value)
+    return sum
+  }
   const pending = new Map<string, Promise<T>>()
   const remember = (key: string, value: T) => {
     done.delete(key)
     done.set(key, value)
     while (done.size > Math.max(1, options.max)) done.delete(done.keys().next().value as string)
+    if (options.maxWeight != null) {
+      // One result larger than the cap is not kept at all.
+      while (done.size > 0 && total() > options.maxWeight) done.delete(done.keys().next().value as string)
+    }
   }
   return {
     get(key, make) {
@@ -75,14 +92,16 @@ export function createPromiseCache<T>(options: { max: number; keep?: (value: T) 
       }
       const inFlight = pending.get(key)
       if (inFlight) return inFlight
+      const started = generation
       const promise = make().then(
         (value) => {
+          if (started !== generation) return value
           pending.delete(key)
           if (!options.keep || options.keep(value)) remember(key, value)
           return value
         },
         (error: unknown) => {
-          pending.delete(key)
+          if (started === generation) pending.delete(key)
           throw error
         }
       )
@@ -93,6 +112,8 @@ export function createPromiseCache<T>(options: { max: number; keep?: (value: T) 
       return done.get(key)
     },
     clear() {
+      // A build still running finishes for its own caller but is not kept (its key is forgotten here).
+      generation += 1
       done.clear()
       pending.clear()
     },

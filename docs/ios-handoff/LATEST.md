@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.110.0 → 1.112.0
+Rulebook version: 1.109.0 → 1.112.0
 Packed hash: 84fb7d8ebe4930bb8f1cb691ae3fe7360bf7c895dbb0a25e610ec8534a3ff8ff
 Rulebook sha256: a50e32826d63ceec33f859784fce3291e54000bad3f9bdcb6e00025be8784431
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
-Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/documentBrandHeader.ts, lib/canonical/siteAuditReport.ts
+Exports added: DOCUMENT_BRAND_HEADER, documentBrandInitials, documentBrandLogoSize, documentBrandRow
+Exports removed: SITE_AUDIT_REPORT_LOGO_BOX, siteAuditReportLogoPlacement
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/documentBrandHeader.ts, lib/canonical/index.ts, lib/canonical/siteAuditReport.ts, lib/canonical/siteAuditReportFixture.ts
 Done when:
 - [ ] Packed hash in iOS equals 84fb7d8ebe4930bb8f1cb691ae3fe7360bf7c895dbb0a25e610ec8534a3ff8ff
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 a50e32826d63ceec33f859784fce3291e54000bad3f9bdcb6e00025be8784431)

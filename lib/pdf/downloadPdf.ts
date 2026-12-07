@@ -113,7 +113,7 @@ export async function sharePdf(bytes: Uint8Array, fileName: string, env?: PdfFil
 /** How long a previewed PDF's object URL is kept (the browser's PDF viewer reads it again for its own Download button). */
 export const PDF_PREVIEW_URL_RELEASE_MS = 10 * 60_000
 
-type PreviewWindow = Pick<Window, 'location' | 'document' | 'close'>
+type PreviewWindow = Pick<Window, 'location' | 'document' | 'close' | 'closed'>
 
 /**
  * Opens the preview tab at once, inside the click (a tab opened after an await is blocked as a pop-up), showing
@@ -139,12 +139,19 @@ export function openPdfTab(open: (url: string, target: string) => PreviewWindow 
 }
 
 /**
- * Shows the PDF in the tab `openPdfTab` opened. Without a tab (blocked pop-up) the PDF is downloaded instead, so the
- * click always gives the person the file.
+ * Shows the PDF in the tab `openPdfTab` opened. Without a tab (blocked pop-up), or when the person closed the
+ * "Making the PDF…" tab before it was ready (review of #527), the PDF is downloaded instead, so the click always
+ * gives the person the file.
  */
 export function showPdfInTab(tab: PreviewWindow | null, bytes: Uint8Array, fileName: string, env?: PdfFileEnv): 'previewed' | 'downloaded' {
   const e = browserEnv(env)
-  if (!tab || !e) {
+  let closed = !tab
+  try {
+    closed = closed || Boolean(tab?.closed)
+  } catch {
+    closed = true
+  }
+  if (!tab || closed || !e) {
     downloadPdf(bytes, fileName, env)
     return 'downloaded'
   }

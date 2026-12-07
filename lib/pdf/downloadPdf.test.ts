@@ -157,7 +157,7 @@ test('sharePdf falls back to a download when sharing is unavailable or refused',
 test('preview: the tab opens inside the click with "Making the PDF…", then shows the PDF; a blocked tab downloads it', async () => {
   const { openPdfTab, showPdfInTab } = await import('./downloadPdf')
   const body = { style: {} as Record<string, string>, textContent: '' }
-  const tab = { location: { href: '' }, document: { title: '', body }, close: () => undefined }
+  const tab = { location: { href: '' }, document: { title: '', body }, close: () => undefined, closed: false }
   const opened = openPdfTab(() => tab as never)
   assert.equal(opened, tab)
   assert.equal(body.textContent, 'Making the PDF…')
@@ -171,5 +171,11 @@ test('preview: the tab opens inside the click with "Making the PDF…", then sho
   assert.equal(tab.location.href, 'blob:1')
   assert.equal(openPdfTab(() => null), null)
   assert.equal(showPdfInTab(null, new Uint8Array([1]), 'a.pdf', env), 'downloaded')
+  assert.ok(urls.includes('download'))
+  // The person closed the "Making the PDF…" tab before it was ready: the PDF is downloaded instead.
+  urls.length = 0
+  const closedTab = { ...tab, location: { href: '' }, closed: true }
+  assert.equal(showPdfInTab(closedTab as never, new Uint8Array([1]), 'a.pdf', env), 'downloaded')
+  assert.equal(closedTab.location.href, '')
   assert.ok(urls.includes('download'))
 })

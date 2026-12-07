@@ -7,7 +7,7 @@
  */
 import { imageDimensionsFromHeader, siteAuditReportInput, siteAuditReportLayout } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
+import { clearCompanyLogoCache, loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { fetchStoredFile } from '@/lib/firebase/storageFileFetch'
 import { renderSiteAuditReportPdf, type SiteAuditReportImage } from '@/lib/siteAudit/siteAuditReportPdf'
@@ -29,21 +29,30 @@ export const SITE_AUDIT_PDF_PHOTO_MAX_PIXELS = 1600
 type LoadedPicture = { image: SiteAuditReportImage | null; width: number; height: number }
 
 /**
+ * One photo's load: the picture (null when nothing could be read) and whether a failure is permanent for this page
+ * load — the file is missing or refused (400 / 401 / 403 / 404 / 410) or the browser cannot decode it — rather than a
+ * network error, a timeout or a server error, which the next click tries again.
+ */
+export type PictureLoad = { picture: LoadedPicture | null; permanent: boolean }
+
+const PERMANENT_HTTP = new Set([400, 401, 403, 404, 410])
+
+/**
  * A photo's bytes for the PDF and its size AS SHOWN (EXIF rotation applied, as the iPhone's `UIImage`): decoded and
  * redrawn as a JPEG when it is rotated, too large, or not JPEG / PNG. When the browser cannot decode it (HEIC in
  * Chrome), its size comes from the file header (rotated when the EXIF says so) and the box stays empty — the same box
  * the iPhone draws the photo in, so both apps break pages in the same places (review of #389).
  */
-export async function loadPicture(url: string): Promise<LoadedPicture | null> {
+export async function loadPicture(url: string): Promise<PictureLoad> {
   let bytes: Uint8Array
   let blob: Blob
   try {
     const response = await withTimeout(fetchStoredFile(url), 20_000, 'The photo took too long to load.')
-    if (!response.ok) return null
+    if (!response.ok) return { picture: null, permanent: PERMANENT_HTTP.has(response.status) }
     blob = await response.blob()
     bytes = new Uint8Array(await blob.arrayBuffer())
   } catch {
-    return null
+    return { picture: null, permanent: false }
   }
   const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50
@@ -56,12 +65,13 @@ export async function loadPicture(url: string): Promise<LoadedPicture | null> {
   } catch {
     bitmap = null
   }
-  if (!bitmap) return headerShown ? { image: null, ...headerShown } : null
+  // Not decodable here (HEIC in Chrome, a damaged file): permanent for this page load.
+  if (!bitmap) return { picture: headerShown ? { image: null, ...headerShown } : null, permanent: true }
   const { width, height } = bitmap
   const longSide = Math.max(width, height)
   if ((isJpeg || isPng) && orientation === 1 && longSide <= SITE_AUDIT_PDF_PHOTO_MAX_PIXELS) {
     bitmap.close()
-    return { image: { bytes, format: isPng ? 'png' : 'jpg' }, width, height }
+    return { picture: { image: { bytes, format: isPng ? 'png' : 'jpg' }, width, height }, permanent: false }
   }
   const scale = Math.min(1, SITE_AUDIT_PDF_PHOTO_MAX_PIXELS / longSide)
   const canvas = document.createElement('canvas')
@@ -70,26 +80,58 @@ export async function loadPicture(url: string): Promise<LoadedPicture | null> {
   const context = canvas.getContext('2d')
   if (!context) {
     bitmap.close()
-    return { image: null, width, height }
+    return { picture: { image: null, width, height }, permanent: false }
   }
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
   const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
-  if (!jpeg) return { image: null, width, height }
-  return { image: { bytes: new Uint8Array(await jpeg.arrayBuffer()), format: 'jpg' }, width, height }
+  if (!jpeg) return { picture: { image: null, width, height }, permanent: false }
+  return { picture: { image: { bytes: new Uint8Array(await jpeg.arrayBuffer()), format: 'jpg' }, width, height }, permanent: false }
 }
 
-export type SiteAuditPdfResult = { bytes: Uint8Array; fileName: string; photos: number; photosNotDrawn: number }
+export type SiteAuditPdfResult = {
+  bytes: Uint8Array
+  fileName: string
+  photos: number
+  photosNotDrawn: number
+  /** Of `photosNotDrawn`, those that failed for good (missing, refused, not decodable): trying again will not help. */
+  photosUnreadable: number
+}
 
-// Owner report 7 Dec ("share/download and preview … very slow"): each picture is fetched once per page load (only a
-// picture that loaded is kept), and a made PDF is reused while the audit, company name, logo and job are unchanged.
-// A PDF with grey boxes is not kept, so the next click tries the photos again.
-const pictureCache = createPromiseCache<LoadedPicture | null>({ max: 48, keep: (picture) => Boolean(picture?.image) })
-const pdfCache = createPromiseCache<SiteAuditPdfResult>({ max: 6, keep: (result) => result.photosNotDrawn === 0 })
+// Owner report 7 Dec ("share/download and preview … very slow"): each picture is fetched once per page load and a
+// made PDF is reused while the audit, company name, logo and job are unchanged. Review of #527: at most the last 2
+// PDFs and 40 MB of pictures are kept; a photo that failed for good (missing, refused, not decodable) is remembered
+// too, so its PDF can be kept; a PDF with a photo that failed for a passing reason (network, timeout) is not kept, so
+// the next click tries again. Both are emptied on sign-out and on a company switch (`clearSiteAuditPdfCaches`).
+export const SITE_AUDIT_PDF_KEPT = 2
+export const SITE_AUDIT_PDF_PICTURE_BYTES = 40 * 1024 * 1024
+const pictureCache = createPromiseCache<PictureLoad>({
+  max: 64,
+  keep: (load) => Boolean(load.picture?.image) || load.permanent,
+  weigh: (load) => load.picture?.image?.bytes.byteLength ?? 0,
+  maxWeight: SITE_AUDIT_PDF_PICTURE_BYTES,
+})
+const pdfCache = createPromiseCache<SiteAuditPdfResult>({
+  max: SITE_AUDIT_PDF_KEPT,
+  keep: (result) => result.photosNotDrawn === result.photosUnreadable,
+})
 
-function cachedPicture(url: string): Promise<LoadedPicture | null> {
+/** Forgets every kept PDF, photo and logo (sign-out, company switch). */
+export function clearSiteAuditPdfCaches(): void {
+  pdfCache.clear()
+  pictureCache.clear()
+  clearCompanyLogoCache()
+}
+
+/**
+ * The PDF is pre-made when an audit opens only up to this many photos (review of #527): a bigger audit would fetch
+ * that many photos just because it was opened, so it is made on the click instead (with the progress state).
+ */
+export const SITE_AUDIT_PDF_PRELOAD_MAX_PHOTOS = 12
+
+function cachedPicture(url: string): Promise<PictureLoad> {
   return pictureCache.get(url, () => loadPicture(url))
 }
 
@@ -104,6 +146,7 @@ function pdfKey(audit: SiteAudit, context: SiteAuditPdfContext): string {
  */
 async function buildSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext): Promise<SiteAuditPdfResult> {
   const pictures = new Map<string, LoadedPicture | null>()
+  const unreadable = new Set<string>()
   const loads: Promise<void>[] = []
   // The company logo (owner request 17 Nov): the shared loader; any failure, a timeout or a PDF logo gives null and
   // the rulebook draws the initials badge instead (the PDF is never blocked).
@@ -115,7 +158,14 @@ async function buildSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext)
     )
   }
   for (const item of audit.items) {
-    if (item.imageURL) loads.push(cachedPicture(item.imageURL).then((picture) => void pictures.set(item.id, picture)))
+    if (item.imageURL) {
+      loads.push(
+        cachedPicture(item.imageURL).then((load) => {
+          pictures.set(item.id, load.picture)
+          if (!load.picture?.image && load.permanent) unreadable.add(item.id)
+        })
+      )
+    }
   }
   await Promise.all(loads)
   const size = (picture: LoadedPicture | null | undefined) => (picture ? { width: picture.width, height: picture.height } : null)
@@ -159,6 +209,7 @@ async function buildSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext)
     fileName: layout.fileName,
     photos: withPhoto.length,
     photosNotDrawn: withPhoto.filter((item) => !pictures.get(item.id)?.image).length,
+    photosUnreadable: withPhoto.filter((item) => unreadable.has(item.id)).length,
   }
 }
 
@@ -172,8 +223,12 @@ export function readySiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext
   return pdfCache.peek(pdfKey(audit, context))
 }
 
-/** Starts making the PDF when the audit is opened, so Share / Preview are ready by the time they are clicked. */
+/**
+ * Starts making the PDF when the audit is opened, so Share / Preview are ready by the time they are clicked. Not for
+ * an audit with more than `SITE_AUDIT_PDF_PRELOAD_MAX_PHOTOS` photos (made on the click instead).
+ */
 export function prepareSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext = {}): void {
+  if (audit.items.filter((item) => item.imageURL).length > SITE_AUDIT_PDF_PRELOAD_MAX_PHOTOS) return
   makeSiteAuditPdf(audit, context).catch(() => undefined)
 }
 
