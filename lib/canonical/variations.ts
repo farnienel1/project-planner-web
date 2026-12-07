@@ -22,7 +22,8 @@
  *   locked) are pinned — they keep their numbers and do not move; the open variations share their own current numbers
  *   in the new order; a drag never hands out a number held by a deleted or pinned variation, or ever issued and moved
  *   away from, nor (1.107.0) a number that was on a variation sent to the client. 1.107.0: an Open variation's number
- *   may be changed by hand (`variationNumberChangeChoice`), which may reuse a removed, never-sent variation's number. `variationRenumberConflict` refuses a save when the variations changed since the screen loaded.
+ *   may be changed by hand (`variationNumberChangeChoice`) to any number no live variation holds; 1.109.0: a number
+ *   that was on a variation sent to the client too, after a question. `variationRenumberConflict` refuses a save when the variations changed since the screen loaded.
  *   Admins and the job's managers renumber (`canRenumberVariations`).
  *
  * Plain inputs only, so iOS calls it through JavaScriptCore.
@@ -872,7 +873,9 @@ export function variationRenumberPlan(input: {
 
   // 1.107.0: a number an open variation was given by a number change (`variationNumberChangeChoice`: its LAST
   // `numberHistory` entry's `to` is its current number) keeps it, even when a removed variation that was never sent to
-  // the client also holds it — that reuse was allowed and confirmed. A plan never hands such a number out itself; a
+  // the client also holds it — that reuse was allowed and confirmed. 1.109.0 (owner decision 7 Dec): also when the
+  // removed variation was sent to the client (the change asked first, `variationNumberReuseSentConfirm`); the plan keeps
+  // it on that open variation (`keepsOwnNumber`, the number is in `sentKeys`) and never gives it to another one. A plan never hands such a number out itself; a
   // duplicate from older data with no such entry is still repaired (moved to a free number), as before 1.107.0.
   const lastTo = (row: VariationRenumberInputRow) => {
     const history = row.numberHistory || []
@@ -886,12 +889,14 @@ export function variationRenumberPlan(input: {
   }
   const reserved = new Set<string>()
   for (const row of all) {
-    if (variationIsPinned(row)) {
+    // 1.109.0: a removed variation is read as removed first, whatever its status, so a removed Submitted / Closed
+    // variation's number that a change gave to an open variation is not reserved against it.
+    if (documentBool(row.isDeleted) === true) {
+      const n = text(row.voNumber).toLowerCase()
+      if (n && !reusedByChange.has(n)) reserved.add(n)
+    } else if (variationIsPinned(row)) {
       const n = text(row.voNumber).toLowerCase()
       if (n) reserved.add(n)
-    } else if (documentBool(row.isDeleted) === true) {
-      const n = text(row.voNumber).toLowerCase()
-      if (n && !(reusedByChange.has(n) && !variationWasEverSent(row))) reserved.add(n)
     }
   }
   // 1.107.0 (owner 7 Dec): a number that was on a variation sent to the client (`variationWasEverSent`: current number
@@ -961,7 +966,8 @@ export function variationRenumberPlan(input: {
  * as a pending renumber (VO-011 → VO-004, …) that the next drag saved, undoing the change.
  *
  * Only the changed variation moves: it takes the stored `sequence` of another live variation (`variations`: the
- * STORED variations of the job, removed included, as `variationRenumberPlan` takes them), and the tie is broken by
+ * STORED variations of the job, removed included, plus any variation shown that is stored only in its settings
+ * copies — the same list `variationNumberChangeChoice` gets), and the tie is broken by
  * the number (`compareVariationTrackerOrder`), so it sits right before or after that variation. Integer places only,
  * nothing else is written; a later drag writes 1…n again as always. Of the places tried (its own, then every other
  * live variation's), in order: one where `variationRenumberPlan` leaves the changed variation its new number; then
@@ -1170,7 +1176,11 @@ export function variationNumberFormatMessage(prefix?: unknown, padding?: unknown
   return `Enter the number like ${formatVariationNumber(4, p, width)} (or just 4).`
 }
 
-/** "VO-003 was on a variation sent to the client, so it can never be used again. Pick another number." */
+/**
+ * "VO-003 was on a variation sent to the client, so it can never be used again. Pick another number." 1.109.0 (owner
+ * decision 7 Dec): no longer returned by `variationNumberChangeChoice` — a number sent to the client may be used again
+ * after `variationNumberReuseSentConfirm`. Kept for older script callers (iOS 1.107.0 / 1.108.0 tests); do not show it.
+ */
 export function variationNumberRetiredMessage(voNumber: unknown): string {
   return `${text(voNumber)} was on a variation sent to the client, so it can never be used again. Pick another number.`
 }
@@ -1186,6 +1196,18 @@ export function variationNumberReuseRemovedConfirm(voNumber: unknown): string {
   return `${n} belonged to a removed variation that was never sent to the client. Use ${n} again for this variation?`
 }
 
+/**
+ * 1.109.0 (owner decision 7 Dec): the question before reusing a number that was on a variation sent to the client —
+ * one since removed ("VO-002 was on a variation sent to the client that has since been removed. …") or one since
+ * renumbered, named by its number now ("… that is now VO-006. …"). Both say the client may already have that number.
+ */
+export function variationNumberReuseSentConfirm(voNumber: unknown, nowNumber?: unknown): string {
+  const n = text(voNumber)
+  const now = text(nowNumber)
+  const which = now ? `that is now ${now}` : 'that has since been removed'
+  return `${n} was on a variation sent to the client ${which}. The client may already have a ${n}. Use ${n} again for this variation?`
+}
+
 /** The question before reusing a number another open variation had before a renumber (never sent to the client). */
 export function variationNumberReuseRenumberedConfirm(voNumber: unknown, nowNumber: unknown): string {
   const n = text(voNumber)
@@ -1199,20 +1221,26 @@ export type VariationNumberChangeChoice =
 /**
  * 1.107.0 (§22, owner decision 7 Dec, supersedes 15 Nov for open variations): whether `typed` may become the number
  * of the variation `variationId`, from the tracker. `variations` are the STORED variations of the job, removed
- * included (with `numberHistory`, `status`, `statusHistory`, `submittedAt`, `closedAt`, `voNumberLocked`); `tracker`
- * gives `prefix`, `padding` and `orderLocked`. In order:
+ * included, plus any variation shown that is stored only in its settings copies (no `variations/{id}` document; its
+ * numbers still count) — each with `numberHistory`, `status`, `statusHistory`, `submittedAt`, `closedAt`,
+ * `voNumberLocked`; `tracker` gives `prefix`, `padding` and `orderLocked`. In order:
  * - only `canRenumberVariations(role, { managesJob })` — `VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE`;
  * - the variation must be live — `VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE`; and Open (`variationIsPinned`) —
  *   `VARIATION_NUMBER_CHANGE_PINNED_MESSAGE`; and the order not locked — `VARIATION_ORDER_LOCKED_MESSAGE`;
  * - the typed text is read with `normalizeVariationNumberInput` ("4" / "vo4" → "VO-004") — blank
  *   `VARIATION_NUMBER_CHANGE_BLANK_MESSAGE`, otherwise `variationNumberFormatMessage`; its own number →
  *   `VARIATION_NUMBER_CHANGE_UNCHANGED_MESSAGE`;
- * - numbers compare by `variationNumberKey` ("VO-4" = "VO-004"). A number any other variation that was ever sent
- *   (`variationWasEverSent`, live or removed) holds or ever held is retired — `variationNumberRetiredMessage`; a
- *   number another live variation holds now — `variationNumberTakenMessage`;
- * - a number a removed, never-sent variation holds or held is allowed after a question
- *   (`needsConfirm` = `variationNumberReuseRemovedConfirm`), and so is one another open, never-sent variation had
- *   before a renumber (`variationNumberReuseRenumberedConfirm`). The variation's own earlier numbers need no question.
+ * - numbers compare by `variationNumberKey` ("VO-4" = "VO-004"). A number another live (not removed) variation holds
+ *   now, whatever its status — `variationNumberTakenMessage`;
+ * - 1.109.0 (owner decision 7 Dec): any other number may be used, after a question when it was on another variation
+ *   that was ever sent to the client (`variationWasEverSent`; its current number or any `numberHistory` entry, live or
+ *   removed) — `needsConfirm` = `variationNumberReuseSentConfirm(number, nowNumber)`, naming the live variation's number
+ *   now, or none when every such variation was removed. Before 1.109.0 that number was retired and refused
+ *   (`variationNumberRetiredMessage`, no longer returned);
+ * - otherwise a number a removed, never-sent variation holds or held is allowed after a question
+ *   (`variationNumberReuseRemovedConfirm`), and so is one another open, never-sent variation had before a renumber
+ *   (`variationNumberReuseRenumberedConfirm`). The sent question wins over these. The variation's own earlier numbers
+ *   need no question.
  * `number` is what is written (`variationNumberChangeWriteFields`). The write re-runs this on the stored copies.
  */
 export function variationNumberChangeChoice(input: {
@@ -1250,11 +1278,15 @@ export function variationNumberChangeChoice(input: {
     return out.filter(Boolean).map(variationNumberKey)
   }
   const others = rows.filter((row) => row !== target && normalizeDocumentId(row.id) !== key)
-  if (others.some((row) => variationWasEverSent(row) && issued(row).includes(wanted))) {
-    return { ok: false, message: variationNumberRetiredMessage(number) }
-  }
   if (others.some((row) => documentBool(row.isDeleted) !== true && variationNumberKey(row.voNumber) === wanted)) {
     return { ok: false, message: variationNumberTakenMessage(number) }
+  }
+  // 1.109.0 (owner decision 7 Dec): a number that was on a variation sent to the client may be used again, after a
+  // question. A live (renumbered) one is named by its number now; otherwise it was removed.
+  const sent = others.filter((row) => variationWasEverSent(row) && issued(row).includes(wanted))
+  if (sent.length > 0) {
+    const live = sent.find((row) => documentBool(row.isDeleted) !== true)
+    return { ok: true, number, needsConfirm: variationNumberReuseSentConfirm(number, live ? live.voNumber : null) }
   }
   if (others.some((row) => documentBool(row.isDeleted) === true && issued(row).includes(wanted))) {
     return { ok: true, number, needsConfirm: variationNumberReuseRemovedConfirm(number) }
@@ -1266,19 +1298,21 @@ export function variationNumberChangeChoice(input: {
 
 /**
  * 1.107.0: what the screens say about a removed variation's number, one text for both apps (replaces the hard-coded
- * "Its number is retired and never reused", now true only for a variation sent to the client).
+ * "Its number is retired and never reused"). 1.109.0 (owner decision 7 Dec): a number sent to the client is no longer
+ * retired — new variations never get it, but it may be given to an open variation after a question.
  */
-export const VARIATION_REMOVE_NUMBER_TEXT = 'If it was never sent to the client, its number can be used again; otherwise it is retired.'
+export const VARIATION_REMOVE_NUMBER_TEXT =
+  "New variations will not get its number. An admin or the job's manager can still give it to an open variation, and is asked first if it was sent to the client."
 
 /** The Remove question: "Remove VO-003? If it was never sent … The other numbers stay as they are." */
 export function variationRemoveConfirmText(voNumber: unknown): string {
   return `Remove ${text(voNumber) || 'this variation'}? ${VARIATION_REMOVE_NUMBER_TEXT} The other numbers stay as they are.`
 }
 
-/** The tracker's "How the tracker works" note on numbers (1.107.0). */
+/** The tracker's "How the tracker works" note on numbers (1.107.0; 1.109.0 wording). */
 export const VARIATION_TRACKER_NUMBER_NOTE =
-  "New variations and drags never reuse a number, and the others do not close a gap. An admin or the job's manager can change an open variation's number; a removed variation's number can be used again only if it was never sent to the client."
+  "New variations and drags never reuse a number, and the others do not close a gap. An admin or the job's manager can give an open variation any number no live variation has, and is asked first if that number was sent to the client before."
 
-/** The help page's sentence on VO numbers (1.107.0). */
+/** The help page's sentence on VO numbers (1.107.0; 1.109.0 wording). */
 export const VARIATION_NUMBER_HELP_TEXT =
-  "New variations always get a new number. An admin or the job's manager can change an open variation's number in the tracker; a number that was sent to the client is never used again."
+  "New variations always get a new number, and dragging never reuses one. In the tracker, an admin or the job's manager can give an open variation any number no live variation has, and is asked first if that number was sent to the client before."

@@ -115,7 +115,8 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
       'Every renumber is recorded on the variation ("was VO-003") and shows in the Excel export.',
       // Rulebook 1.107.0 (owner 7 Dec): the number note is the rulebook's VARIATION_TRACKER_NUMBER_NOTE (deliberate change
       // from "A number is never reused: a removed variation retires its number, and the others do not close the gap.").
-      "New variations and drags never reuse a number, and the others do not close a gap. An admin or the job's manager can change an open variation's number; a removed variation's number can be used again only if it was never sent to the client.",
+      // 1.109.0 (owner 7 Dec): a number sent to the client may be given to an open variation after a question.
+      "New variations and drags never reuse a number, and the others do not close a gap. An admin or the job's manager can give an open variation any number no live variation has, and is asked first if that number was sent to the client before.",
       "Add what site doesn't know about. It shows up in their app as open, with no hours, ready to be filled in.",
     ].join(' ')
   )
@@ -380,6 +381,6 @@ test('wording that 1.107.0 made false now comes from the rulebook (Remove on bot
   assert.doesNotMatch(help, /Numbers are never reused/)
   assert.equal(
     canonical.variationRemoveConfirmText('VO-003'),
-    'Remove VO-003? If it was never sent to the client, its number can be used again; otherwise it is retired. The other numbers stay as they are.'
+    "Remove VO-003? New variations will not get its number. An admin or the job's manager can still give it to an open variation, and is asked first if it was sent to the client. The other numbers stay as they are."
   )
 })

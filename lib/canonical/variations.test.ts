@@ -289,3 +289,122 @@ test('the stored order lock is set and cleared on the tracker document', () => {
   assert.deepEqual(unlock.remove.sort(), ['orderLockedAt', 'orderLockedByName', 'orderLockedByUid'])
   assert.equal(parseVariationTrackerDocument('J', {}).orderLocked, false)
 })
+
+// Rulebook 1.109.0 §22 (owner decision 7 Dec, job "C646 1 Carnaby Street", which has no VO-001): changing an open
+// variation's number may reuse a number that was on a variation sent to the client, after a question; a number a
+// live variation holds now is still taken. New variations and drags still never reuse a number.
+test('1.109.0 number change: a number sent to the client may be used again after a question; live numbers stay taken', async () => {
+  const canonical = await import('./index')
+  const {
+    variationNumberChangeChoice,
+    variationNumberChangeWriteFields,
+    variationNumberReuseSentConfirm,
+    variationNumberReuseRemovedConfirm,
+    variationNumberReuseRenumberedConfirm,
+    nextVariationNumber,
+    variationNumberTaken,
+  } = canonical
+  const admin = { isAdmin: true }
+  const tracker = { prefix: 'VO-', padding: 3, orderLocked: false }
+  const sentHistory = [{ status: 'open' }, { status: 'submitted' }]
+  const choose = (rows: Record<string, unknown>[], typed: unknown, variationId = 'x') =>
+    variationNumberChangeChoice({ typed, variationId, variations: rows, tracker, role: admin })
+
+  // The owner's case: VO-002 was sent to the client and then removed; VO-003 → VO-002 is allowed, after the sent question.
+  const carnaby = [
+    { id: 'gone', voNumber: 'VO-002', status: 'submitted', isDeleted: true, voNumberLocked: true, statusHistory: sentHistory, submittedAt: 1_700_000_000_000, sequence: 1 },
+    { id: 'x', voNumber: 'VO-003', status: 'open', sequence: 2 },
+    { id: 'y', voNumber: 'VO-004', status: 'open', sequence: 3 },
+  ]
+  const question = 'VO-002 was on a variation sent to the client that has since been removed. The client may already have a VO-002. Use VO-002 again for this variation?'
+  assert.equal(variationNumberReuseSentConfirm('VO-002'), question)
+  assert.deepEqual(choose(carnaby, '2'), { ok: true, number: 'VO-002', needsConfirm: question })
+  assert.deepEqual(choose(carnaby, 'vo-002'), { ok: true, number: 'VO-002', needsConfirm: question })
+  // Removed while Open after it had been submitted (reopened, then removed) reads as sent too.
+  const reopenedThenRemoved = carnaby.map((row) => (row.id === 'gone' ? { ...row, status: 'open', voNumberLocked: false, submittedAt: null } : row))
+  assert.deepEqual(choose(reopenedThenRemoved, '2'), { ok: true, number: 'VO-002', needsConfirm: question })
+
+  // After the change is written, the tracker shows no pending renumber and a drag keeps VO-002 on it (never hands it on).
+  const write = variationNumberChangeWriteFields({ stored: carnaby[1], variations: carnaby, tracker, number: 'VO-002', at: 9, byUid: 'u1', platform: 'web' })
+  assert.ok(write)
+  assert.equal(write!.set.voNumber, 'VO-002')
+  const after = carnaby.map((row) => (row.id === 'x' ? { ...row, ...write!.set } : row))
+  assert.deepEqual(variationRenumberPlan({ rows: after }).changes.filter((row) => row.changed), [])
+  const swapped = variationRenumberPlan({ rows: after, order: ['y', 'x'] })
+  assert.deepEqual(swapped.rows.map((row) => [row.id, row.to]), [['y', 'VO-004'], ['x', 'VO-002']])
+  // New variations still never get it: the next number is above every number ever issued, and VO-002 is taken for them.
+  assert.equal(nextVariationNumber(after, 'VO-', 3), 'VO-005')
+  assert.equal(nextVariationNumber(carnaby, 'VO-', 3), 'VO-005')
+  assert.equal(variationNumberTaken(carnaby, 'VO-002', null), true)
+  assert.equal(variationNumberTaken(after, 'VO-003', null), true, 'a number moved away from is still never issued to a new variation')
+
+  // A sent variation reopened and renumbered VO-002 → VO-006: VO-002 is allowed after the question naming VO-006.
+  const renumbered = [
+    { id: 'sent', voNumber: 'VO-006', status: 'open', statusHistory: [...sentHistory, { status: 'open' }], numberHistory: [{ from: 'VO-002', to: 'VO-006' }], sequence: 1 },
+    { id: 'x', voNumber: 'VO-003', status: 'open', sequence: 2 },
+  ]
+  assert.deepEqual(choose(renumbered, '2'), {
+    ok: true,
+    number: 'VO-002',
+    needsConfirm: 'VO-002 was on a variation sent to the client that is now VO-006. The client may already have a VO-002. Use VO-002 again for this variation?',
+  })
+  // The same when the variation that is now VO-006 is Submitted again.
+  assert.deepEqual(choose(renumbered.map((row) => (row.id === 'sent' ? { ...row, status: 'submitted' } : row)), '2'), {
+    ok: true,
+    number: 'VO-002',
+    needsConfirm: variationNumberReuseSentConfirm('VO-002', 'VO-006'),
+  })
+  // Its own number now (VO-006) is held by a live variation: taken.
+  assert.deepEqual(choose(renumbered, '6'), { ok: false, message: 'VO-006 is already used on this job. Pick another number.' })
+
+  // A number a LIVE variation holds now stays taken, whatever its status.
+  for (const status of ['submitted', 'closed', 'open']) {
+    const live = [
+      { id: 'held', voNumber: 'VO-002', status, sequence: 1 },
+      { id: 'x', voNumber: 'VO-003', status: 'open', sequence: 2 },
+    ]
+    assert.deepEqual(choose(live, '2'), { ok: false, message: 'VO-002 is already used on this job. Pick another number.' }, status)
+  }
+
+  // Never-sent cases are unchanged.
+  const neverSent = [
+    { id: 'gone', voNumber: 'VO-002', status: 'open', isDeleted: true },
+    { id: 'moved', voNumber: 'VO-007', status: 'open', numberHistory: [{ from: 'VO-005', to: 'VO-007' }], sequence: 1 },
+    { id: 'x', voNumber: 'VO-003', status: 'open', sequence: 2 },
+  ]
+  assert.deepEqual(choose(neverSent, '2'), { ok: true, number: 'VO-002', needsConfirm: variationNumberReuseRemovedConfirm('VO-002') })
+  assert.deepEqual(choose(neverSent, '5'), { ok: true, number: 'VO-005', needsConfirm: variationNumberReuseRenumberedConfirm('VO-005', 'VO-007') })
+  assert.deepEqual(choose(neverSent, '9'), { ok: true, number: 'VO-009', needsConfirm: null })
+
+  // Precedence: when a never-sent removed variation and a sent one both had the number, the sent question wins.
+  const both = [
+    ...neverSent,
+    { id: 'sentGone', voNumber: 'VO-008', status: 'closed', isDeleted: true, numberHistory: [{ from: 'VO-002', to: 'VO-008' }] },
+  ]
+  assert.deepEqual(choose(both, '2'), { ok: true, number: 'VO-002', needsConfirm: question })
+  // A live renumbered sent variation is named ahead of a removed one.
+  assert.deepEqual(choose([...both, ...renumbered.filter((row) => row.id === 'sent')], '2').ok, true)
+  assert.equal(
+    (choose([...both, ...renumbered.filter((row) => row.id === 'sent')], '2') as { needsConfirm: string }).needsConfirm,
+    variationNumberReuseSentConfirm('VO-002', 'VO-006')
+  )
+})
+
+test('1.109.0 drags still never reuse a number: removed, sent and moved-away numbers stay out of the pool', () => {
+  const rows = [
+    // Removed after it was sent: VO-002 is never handed out by a drag.
+    { id: 'gone', voNumber: 'VO-002', status: 'open', isDeleted: true, submittedAt: 1_700_000_000_000 },
+    // Closed; once VO-005.
+    { id: 'c', voNumber: 'VO-004', status: 'closed', sequence: 3, numberHistory: [{ from: 'VO-005', to: 'VO-004' }] },
+    { id: 'a', voNumber: 'VO-001', status: 'open', sequence: 1 },
+    { id: 'b', voNumber: 'VO-003', status: 'open', sequence: 2 },
+    // A duplicate of the removed sent VO-002 that no number change gave (older data): moved to a new number, never kept.
+    { id: 'd', voNumber: 'VO-002', status: 'open', sequence: 4 },
+  ]
+  const plan = variationRenumberPlan({ rows, order: ['b', 'a', 'c', 'd'] })
+  assert.equal(plan.refused, null)
+  assert.deepEqual(plan.rows.map((row) => [row.id, row.to]), [['b', 'VO-001'], ['a', 'VO-003'], ['c', 'VO-004'], ['d', 'VO-006']])
+  for (const row of plan.rows.filter((r) => r.changed)) {
+    assert.ok(!['VO-002', 'VO-005'].includes(row.to), `${row.id} → ${row.to}`)
+  }
+})
