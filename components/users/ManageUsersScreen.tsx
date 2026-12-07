@@ -1,6 +1,6 @@
 'use client'
 
-import { PAY_RATE_REQUIRED_MESSAGE, ghostBadgeLabel, isGhostUser } from '@/lib/canonical'
+import { PAY_RATE_REQUIRED_MESSAGE, ghostBadgeLabel, isGhostUser, personPhone } from '@/lib/canonical'
 import { usersWithoutPayRate } from '@/lib/staff/payRateRequired'
 import { useEffect, useMemo, useState } from 'react'
 import { usePendingNavigation } from '@/lib/navigation/usePendingNavigation'
@@ -227,7 +227,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     if (organization?.id) loadUsers(organization.id)
   }, [organization?.id, loadUsers])
 
-  // The Operatives page searches phone numbers too (the `operatives` row's phone, else the account's mobile).
+  // The Operatives page searches phone numbers too (`personPhone`: the account's mobile, else the `operatives` row's phone).
   useEffect(() => {
     if (operativesScope && organization?.id) loadOperatives(organization.id)
   }, [operativesScope, organization?.id, loadOperatives])
@@ -270,7 +270,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
           : filterUsersForManageTab(users, effectiveTab, claimedEmails),
     [operativesScope, managersScope, users, effectiveTab, claimedEmails]
   )
-  // The person's `operatives` row (display and search only): its phone, and its trade when the account has none.
+  // The person's `operatives` row (display and search only): its phone when the account has none, and its trade.
   const { phones, catalogueTrades } = useMemo(() => {
     const phoneMap: Record<string, string> = {}
     const tradeMap: Record<string, string> = {}
@@ -287,7 +287,8 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     if (!operativesScope) return { phones: phoneMap, catalogueTrades: tradeMap }
     for (const row of tabUsers) {
       const op = findOperativeForUser(row, operatives)
-      phoneMap[row.id] = op?.phone || row.mobileNumber || ''
+      // Rulebook 1.110.0 `personPhone`: the profile's mobile number first, else the row's phone.
+      phoneMap[row.id] = personPhone({ user: row, row: op })
       if (op?.tradeTypePreset) tradeMap[row.id] = op.tradeTypePreset
     }
     return { phones: phoneMap, catalogueTrades: tradeMap }

@@ -7,6 +7,8 @@ import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useUserStore } from '@/lib/stores/userStore'
 import { confirmChosenSignOut } from '@/lib/siteAudit/siteAuditSignOut'
 import { uploadFile, profilePhotoPath } from '@/lib/firebase/storageUtils'
 import { PROFILE_PHOTO_ACCEPT, validateProfilePhotoFile } from '@/lib/settings/profilePhotoUpload'
@@ -221,6 +223,25 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           updatedAt: serverTimestamp(),
         })
       }
+      // Rulebook 1.110.0 §11, §16 (owner 7 Dec: "its on their card as well as in their profile"): the name, phone and
+      // trade just saved go onto the person's own Operatives row too (`linkedRosterRowProfileFields`, actor `self`).
+      // The profile is saved either way; a failed copy is reported, never blocks the save.
+      let rowCopyError = ''
+      if (profileChanged && organization?.id) {
+        const sessionUser = useAuthStore.getState().user ?? user
+        try {
+          const operativeStore = useOperativeStore.getState()
+          await operativeStore.loadOperatives(organization.id)
+          await useUserStore.getState().syncLinkedOperative(
+            organization.id,
+            { ...sessionUser, firstName: firstName.trim(), surname: surname.trim(), mobileNumber: mobile.trim() },
+            useOperativeStore.getState().operatives,
+            { actor: 'self' }
+          )
+        } catch (e: unknown) {
+          rowCopyError = `Saved. Updating your Operatives record failed: ${e instanceof Error ? e.message : 'unknown error'}`
+        }
+      }
       if (taxIdsChanged) {
         await saveTaxIds(user.id, { vatNumber: vatNumber.trim(), utrNumber: utrNumber.trim() }, user.id)
         setVatNumber(vatNumber.trim())
@@ -251,6 +272,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
         })
       )
       setSaved(true); setTimeout(() => setSaved(false), 3000)
+      if (rowCopyError) setError(rowCopyError)
     } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Save failed') }
     finally { setSaving(false) }
   }
