@@ -37,6 +37,13 @@ import {
 } from '@/lib/canonical'
 import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+import {
+  toolboxTalkAddedNotices,
+  toolboxTalkIssuedNotices,
+  type ToolboxTalkIssuedNotice,
+  type ToolboxTalkNoticeAudience,
+} from '@/lib/healthSafety/toolboxTalkNotices'
+import { keyedSingleFlight } from '@/lib/healthSafety/singleFlight'
 
 const emptyData = (): HSProjectSafetyData => ({
   talks: [],
@@ -108,6 +115,32 @@ async function writeSignatures(ref: DocumentReference, writes: HealthSafetySigna
   )
 }
 
+const addRecipientsOnce = keyedSingleFlight()
+
+/**
+ * `toolbox_talk_issued` rows (rulebook §13). 1.79.0: relatedId is the job id and `catalogue` its collection, so the
+ * notice opens that job's Health & safety (`notificationRelatedIdFor`). One failed row does not stop the others.
+ */
+async function saveToolboxTalkNotices(
+  organizationId: string,
+  projectId: string,
+  isSmallWorks: boolean,
+  notices: ToolboxTalkIssuedNotice[]
+): Promise<void> {
+  await Promise.all(
+    notices.map((notice) =>
+      saveInboxNotification({
+        organizationId,
+        ...notice,
+        relatedId: projectId,
+        catalogue: isSmallWorks ? 'smallWorks' : 'projects',
+      }).catch((error) => {
+        console.warn('toolbox talk notice not saved', notice.userId, error)
+      })
+    )
+  )
+}
+
 interface HealthSafetyState {
   data: HSProjectSafetyData | null
   projectKey: string | null
@@ -166,7 +199,12 @@ interface HealthSafetyState {
     projectId: string,
     isSmallWorks: boolean,
     issueId: string,
-    userIds: string[]
+    userIds: string[],
+    /**
+     * Rulebook 1.111.0 §13: writes `toolbox_talk_issued` to the newly added people (`toolboxTalkAddedRecipients`:
+     * never the person adding them or anyone already on the issue).
+     */
+    audience?: ToolboxTalkNoticeAudience
   ) => Promise<void>
 }
 
@@ -288,23 +326,11 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     // that job's Health & safety (`notificationRelatedIdFor`).
     const audience = options?.audience
     if (audience) {
-      const actor = audience.actor ? rulebookPerson(audience.actor, audience.users) : inboxActorUserId() || null
-      const recipients = toolboxTalkRecipients(recipientUserIds, actor, rulebookRoster(audience.users))
-      const detail = audience.talkTitle?.trim() || 'a toolbox talk'
-      const place = audience.siteName?.trim() || 'a job'
-      const by = audience.actor ? `${audience.actor.firstName} ${audience.actor.surname}`.trim() : 'Your manager'
-      await Promise.all(
-        recipients.map((userId) =>
-          saveInboxNotification({
-            organizationId,
-            type: 'toolbox_talk_issued',
-            title: 'Toolbox talk issued',
-            message: `${by} issued ${detail} on ${place}.`,
-            userId,
-            relatedId: projectId,
-            catalogue: isSmallWorks ? 'smallWorks' : 'projects',
-          }).catch(() => undefined)
-        )
+      await saveToolboxTalkNotices(
+        organizationId,
+        projectId,
+        isSmallWorks,
+        toolboxTalkIssuedNotices(recipientUserIds, audience, inboxActorUserId() || null)
       )
     }
   },
@@ -412,32 +438,45 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     )
   },
 
-  addRecipients: async (organizationId, projectId, isSmallWorks, issueId, userIds) => {
-    const current = get().data ?? emptyData()
-    const issue = current.issues.find((row) => row.id === issueId)
-    if (!issue) return
-    const existing = new Set(issue.recipientUserIds)
-    const extra = userIds.filter((id) => id && !existing.has(id))
-    if (extra.length === 0) return
-    const signatures = [
-      ...extra.map((userId) => ({
-        id: newUuid(),
-        issueId,
-        userId,
-        status: 'pending' as const,
-        readConfirmed: false,
-      })),
-      ...current.signatures,
-    ]
-    const issues = current.issues.map((row) =>
-      row.id === issueId
-        ? {
-            ...row,
-            recipientUserIds: [...row.recipientUserIds, ...extra],
-            status: row.status === 'complete' ? 'awaiting' : row.status,
-          }
-        : row
-    )
-    await get().save(organizationId, projectId, isSmallWorks, { ...current, issues, signatures })
+  addRecipients: async (organizationId, projectId, isSmallWorks, issueId, userIds, audience) => {
+    // A second call for the same issue while the first is saving joins it (double click), so the added people
+    // get one notice each.
+    return addRecipientsOnce(`${organizationId}:${issueId}`, async () => {
+      const current = get().data ?? emptyData()
+      const issue = current.issues.find((row) => row.id === issueId)
+      if (!issue) return
+      const existing = new Set(issue.recipientUserIds)
+      const extra = userIds.filter((id) => id && !existing.has(id))
+      if (extra.length === 0) return
+      const signatures = [
+        ...extra.map((userId) => ({
+          id: newUuid(),
+          issueId,
+          userId,
+          status: 'pending' as const,
+          readConfirmed: false,
+        })),
+        ...current.signatures,
+      ]
+      const issues = current.issues.map((row) =>
+        row.id === issueId
+          ? {
+              ...row,
+              recipientUserIds: [...row.recipientUserIds, ...extra],
+              status: row.status === 'complete' ? 'awaiting' : row.status,
+            }
+          : row
+      )
+      await get().save(organizationId, projectId, isSmallWorks, { ...current, issues, signatures })
+      // Rulebook 1.111.0 §13 (owner report 7 Dec): the people added here are told, as at first issue — once each.
+      if (audience) {
+        await saveToolboxTalkNotices(
+          organizationId,
+          projectId,
+          isSmallWorks,
+          toolboxTalkAddedNotices(issue.recipientUserIds, extra, audience, inboxActorUserId() || null)
+        )
+      }
+    })
   },
 }))

@@ -31,10 +31,8 @@ import {
 } from '@/lib/siteAudit/siteAuditCreateDraft'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
 import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
-import {
-  buildSiteAuditPdfContextFromProject,
-  openSiteAuditPdf,
-} from '@/lib/siteAudit/siteAuditPdf'
+import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
+import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import type { Project, SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { PersonalSiteAuditsView, usePersonalSiteAudits } from '@/components/site-audit/PersonalSiteAudits'
@@ -128,8 +126,6 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
 
   const pdfContext = buildSiteAuditPdfContextFromProject(audit, project, organization)
 
-  const handlePdf = () => openSiteAuditPdf(audit, pdfContext)
-
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-3xl bg-slate-50 sm:rounded-3xl sm:shadow-2xl">
@@ -165,22 +161,12 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-blue-700 active:scale-95"
-            >
-              Share / Download
-            </button>
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="flex items-center justify-center gap-2 card py-3 text-sm font-bold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-95"
-            >
-              Preview PDF
-            </button>
-          </div>
+          <SiteAuditPdfButtons
+            audit={audit}
+            context={pdfContext}
+            shareClassName="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-blue-700 active:scale-95 disabled:cursor-wait disabled:opacity-80"
+            previewClassName="flex items-center justify-center gap-2 card py-3 text-sm font-bold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-95 disabled:cursor-wait disabled:opacity-80"
+          />
 
           <div>
             <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Summary</p>

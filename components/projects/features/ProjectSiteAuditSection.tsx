@@ -14,7 +14,8 @@ import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
-import { buildSiteAuditPdfContextFromProject, openSiteAuditPdf } from '@/lib/siteAudit/siteAuditPdf'
+import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
+import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import type { Project, SiteAudit } from '@/types'
 import {
   FeatureCard,
@@ -228,26 +229,13 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                 ✕
               </button>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  openSiteAuditPdf(selectedAudit, buildSiteAuditPdfContextFromProject(selectedAudit, project, organization))
-                }
-                className="rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-blue-700"
-              >
-                Share / Download
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openSiteAuditPdf(selectedAudit, buildSiteAuditPdfContextFromProject(selectedAudit, project, organization))
-                }
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                Preview PDF
-              </button>
-            </div>
+            <SiteAuditPdfButtons
+              audit={selectedAudit}
+              context={buildSiteAuditPdfContextFromProject(selectedAudit, project, organization)}
+              className="mt-4 grid grid-cols-2 gap-2"
+              shareClassName="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-80"
+              previewClassName="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-80"
+            />
             <div className="mt-4 space-y-3">
               {selectedAudit.items.map((item) => (
                 <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
