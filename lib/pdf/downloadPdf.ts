@@ -109,3 +109,47 @@ export async function sharePdf(bytes: Uint8Array, fileName: string, env?: PdfFil
   downloadPdf(bytes, fileName, env)
   return 'downloaded'
 }
+
+/** How long a previewed PDF's object URL is kept (the browser's PDF viewer reads it again for its own Download button). */
+export const PDF_PREVIEW_URL_RELEASE_MS = 10 * 60_000
+
+type PreviewWindow = Pick<Window, 'location' | 'document' | 'close'>
+
+/**
+ * Opens the preview tab at once, inside the click (a tab opened after an await is blocked as a pop-up), showing
+ * "Making the PDF…" until `showPdfInTab` fills it. Null when the browser blocked it.
+ */
+export function openPdfTab(open: (url: string, target: string) => PreviewWindow | null = (url, target) => window.open(url, target)): PreviewWindow | null {
+  let tab: PreviewWindow | null = null
+  try {
+    tab = open('', '_blank')
+  } catch {
+    tab = null
+  }
+  if (!tab) return null
+  try {
+    tab.document.title = 'Making the PDF…'
+    tab.document.body.style.font = '15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+    tab.document.body.style.padding = '32px'
+    tab.document.body.textContent = 'Making the PDF…'
+  } catch {
+    // A tab we cannot write into still shows the PDF once it is ready.
+  }
+  return tab
+}
+
+/**
+ * Shows the PDF in the tab `openPdfTab` opened. Without a tab (blocked pop-up) the PDF is downloaded instead, so the
+ * click always gives the person the file.
+ */
+export function showPdfInTab(tab: PreviewWindow | null, bytes: Uint8Array, fileName: string, env?: PdfFileEnv): 'previewed' | 'downloaded' {
+  const e = browserEnv(env)
+  if (!tab || !e) {
+    downloadPdf(bytes, fileName, env)
+    return 'downloaded'
+  }
+  const url = e.URL.createObjectURL(pdfBlob(bytes))
+  tab.location.href = url
+  e.setTimeout(() => e.URL.revokeObjectURL(url), PDF_PREVIEW_URL_RELEASE_MS)
+  return 'previewed'
+}

@@ -153,3 +153,23 @@ test('sharePdf falls back to a download when sharing is unavailable or refused',
   assert.equal(await sharePdf(BYTES, 'x.pdf', refused.env), 'downloaded')
   assert.equal(refused.links[0].clicked, true)
 })
+
+test('preview: the tab opens inside the click with "Making the PDF…", then shows the PDF; a blocked tab downloads it', async () => {
+  const { openPdfTab, showPdfInTab } = await import('./downloadPdf')
+  const body = { style: {} as Record<string, string>, textContent: '' }
+  const tab = { location: { href: '' }, document: { title: '', body }, close: () => undefined }
+  const opened = openPdfTab(() => tab as never)
+  assert.equal(opened, tab)
+  assert.equal(body.textContent, 'Making the PDF…')
+  const urls: string[] = []
+  const env = {
+    URL: { createObjectURL: () => (urls.push('blob:1'), 'blob:1'), revokeObjectURL: () => undefined },
+    document: { createElement: () => ({ click: () => urls.push('download'), remove: () => undefined }), body: { appendChild: () => undefined } } as never,
+    setTimeout: () => undefined,
+  }
+  assert.equal(showPdfInTab(tab as never, new Uint8Array([1]), 'a.pdf', env), 'previewed')
+  assert.equal(tab.location.href, 'blob:1')
+  assert.equal(openPdfTab(() => null), null)
+  assert.equal(showPdfInTab(null, new Uint8Array([1]), 'a.pdf', env), 'downloaded')
+  assert.ok(urls.includes('download'))
+})

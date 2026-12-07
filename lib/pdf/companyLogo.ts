@@ -73,3 +73,22 @@ export async function loadCompanyLogo(url: string | null | undefined, deps: Comp
     clearTimeout(timer)
   }
 }
+
+// Owner report 7 Dec (site audit Share / Preview slow): the logo is fetched once per page load and reused by every
+// PDF made afterwards. Only a logo that loaded is kept; a failure is tried again next time.
+const logoCache = new Map<string, Promise<CompanyLogo | null>>()
+
+/** `loadCompanyLogo`, fetched once per URL while the page is open (a failed or missing logo is not kept). */
+export function loadCompanyLogoCached(url: string | null | undefined, deps: CompanyLogoDeps = {}): Promise<CompanyLogo | null> {
+  const key = String(url ?? '')
+  if (!key) return Promise.resolve(null)
+  const kept = logoCache.get(key)
+  if (kept) return kept
+  const loading = loadCompanyLogo(url, deps).then((logo) => {
+    if (!logo) logoCache.delete(key)
+    return logo
+  })
+  logoCache.set(key, loading)
+  if (logoCache.size > 8) logoCache.delete(logoCache.keys().next().value as string)
+  return loading
+}

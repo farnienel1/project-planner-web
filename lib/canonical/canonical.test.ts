@@ -18130,31 +18130,54 @@ test('1.68.0 site audit photo object path: unique per item, the same on every re
   assert.equal(R112.siteAuditPhotoObjectPath({ ...base, kind: 'project', auditId: 'a/b', index: 0 }), null)
 })
 
-test('1.68.0 site audit report: the company logo at the top right, fitted whole; the initials badge otherwise', () => {
-  const box = R112.SITE_AUDIT_REPORT_LOGO_BOX
-  const pad = R112.SITE_AUDIT_REPORT_LOGO_PADDING
-  const right = box.x + box.w
-  const close = (a: number, b: number) => Math.abs(a - b) < 0.02
-  const cases: [string, { width: number; height: number }][] = [
+test('1.110.0 documentBrandRow: logo and company name on one row, vertically centred, at the top right (owner 7 Dec)', () => {
+  const H = R112.DOCUMENT_BRAND_HEADER
+  const close = (a: number, b: number, tol = 0.02) => Math.abs(a - b) < tol
+  const right = 563.28
+  const cases: [string, { width: number; height: number } | null][] = [
     ['landscape', { width: 400, height: 300 }],
     ['very wide', { width: 2400, height: 200 }],
     ['very tall', { width: 200, height: 2400 }],
     ['tiny', { width: 10, height: 10 }],
+    ['none', null],
   ]
   for (const [name, logo] of cases) {
-    const placed = R112.siteAuditReportLogoPlacement(logo)
-    assert.ok(placed, name)
-    // Aspect ratio kept (never stretched), fits inside the box less its padding (never cropped).
-    assert.ok(Math.abs(placed.image.w / placed.image.h - logo.width / logo.height) / (logo.width / logo.height) < 0.02, `${name}: aspect`)
-    assert.ok(placed.image.w <= box.w - pad * 2 + 0.01 && placed.image.h <= box.h - pad * 2 + 0.01, `${name}: fits`)
-    assert.ok(close(placed.image.w, box.w - pad * 2) || close(placed.image.h, box.h - pad * 2), `${name}: fills one side`)
-    // Top right: the tile's right edge on the box's right edge (the page margin), its top on the box's top.
-    assert.ok(close(placed.tile.x + placed.tile.w, right) && placed.tile.y === box.y, `${name}: top right`)
-    assert.ok(close(right, R112.SITE_AUDIT_REPORT_PAGE.width - 32), `${name}: right margin`)
+    for (const company of ['Raccord MEP', 'A Very Long Construction Company Name Limited Trading As Something Else Entirely Group']) {
+      const row = R112.documentBrandRow({ y: 24, right, maxWidth: 265, name: company, logo, logoPadding: 6 })
+      // The row hugs the right margin and stays within its width.
+      assert.ok(close(row.x + row.width, right), `${name}: right edge`)
+      assert.ok(row.width <= 265 + 0.02, `${name}: max width`)
+      if (logo) {
+        assert.ok(row.logo && row.tile, name)
+        // Aspect ratio kept, inside the maximum box, one side filled.
+        assert.ok(Math.abs(row.logo.w / row.logo.h - logo.width / logo.height) / (logo.width / logo.height) < 0.02, `${name}: aspect`)
+        assert.ok(row.logo.w <= H.logoMaxWidth + 0.01 && row.logo.h <= H.logoMaxHeight + 0.01, `${name}: fits`)
+        assert.ok(close(row.logo.w, H.logoMaxWidth) || close(row.logo.h, H.logoMaxHeight), `${name}: fills one side`)
+        // The logo is first, the name to its right — never under it.
+        assert.ok(close(row.tile.x, row.x), `${name}: logo first`)
+        assert.ok(row.name.x >= row.tile.x + row.tile.w + H.gap - 0.02, `${name}: name beside the logo`)
+        // Vertically centred: the logo's middle and the name's capital middle are the row's middle.
+        const middle = 24 + row.height / 2
+        assert.ok(close(row.tile.y + row.tile.h / 2, middle), `${name}: logo centred`)
+        const lines = row.name.lines
+        const capMiddle = (lines[0].baseline + lines[lines.length - 1].baseline) / 2 - (row.name.size * H.capHeight) / 2
+        assert.ok(close(capMiddle, middle), `${name}: name centred`)
+      } else {
+        assert.equal(row.logo, null)
+        assert.ok(close(row.name.x, row.x), 'no logo: the name alone')
+      }
+      assert.ok(row.name.lines.length >= 1 && row.name.lines.length <= H.nameMaxLines, `${name}: at most ${H.nameMaxLines} lines`)
+    }
   }
+  const badge = R112.documentBrandRow({ y: 0, right, maxWidth: 265, name: 'Raccord MEP', logo: null, initialsBadge: true })
+  assert.equal(badge.badge?.initials, 'RM')
+  assert.ok(badge.name.x >= badge.badge!.x + badge.badge!.w + H.gap - 0.02)
   for (const bad of [null, undefined, { width: 0, height: 10 }, { width: Number.NaN, height: 10 }]) {
-    assert.equal(R112.siteAuditReportLogoPlacement(bad), null)
+    assert.equal(R112.documentBrandLogoSize(bad), null)
   }
+})
+
+test('1.68.0 / 1.110.0 site audit report: the logo at the top right with the company name beside it; the initials badge otherwise', () => {
   const fixture = R112.siteAuditReportFixtureForApps()
   const ops = (name: string) => {
     const entry = fixture.inputs.find((row) => row.name === name)!
@@ -18164,6 +18187,13 @@ test('1.68.0 site audit report: the company logo at the top right, fitted whole;
     const logoOps = ops(name).filter((op) => op.kind === 'image' && op.ref === 'logo')
     assert.equal(logoOps.length, 1, `${name}: one logo drawn`)
     assert.ok(!ops(name).some((op) => op.kind === 'text' && op.text === 'RM'), `${name}: no initials badge`)
+    // 1.110.0 (owner 7 Dec): the company name sits beside the logo, its capitals centred on the logo's middle.
+    const logo = logoOps[0] as { x: number; y: number; w: number; h: number }
+    const nameOp = ops(name).find((op) => op.kind === 'text' && op.text === 'Raccord MEP') as { x: number; baseline: number; size: number } | undefined
+    assert.ok(nameOp, `${name}: company name drawn`)
+    assert.ok(nameOp.x > logo.x + logo.w, `${name}: name right of the logo`)
+    assert.ok(Math.abs(nameOp.baseline - (nameOp.size * 0.718) / 2 - (logo.y + logo.h / 2)) < 0.05, `${name}: name centred on the logo`)
+    assert.ok(Math.abs(nameOp.x + R112.siteAuditReportTextWidth('Raccord MEP', nameOp.size, true) - (R112.SITE_AUDIT_REPORT_PAGE.width - 32)) < 0.05, `${name}: row ends on the right margin`)
   }
   // No logo, or one the app could not load (null): the initials badge, never an empty box.
   const missing = ops('logo-missing-or-failed')

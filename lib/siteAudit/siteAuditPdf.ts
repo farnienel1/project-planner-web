@@ -1,18 +1,18 @@
 /**
  * The site audit PDF on web (rulebook 1.68.0 §29, owner decision 17 Nov: the same PDF as the iPhone). The rulebook
  * composes the report's input (`siteAuditReportInput`) and lays it out (`siteAuditReportLayout`); this file only loads
- * the pictures, measures them and hands the pages to the pdf-lib renderer, then downloads the file. Before 1.68.0 web
- * printed an HTML page, so the browser chose the page breaks and the result differed from the iPhone's.
+ * the pictures, measures them and hands the pages to the pdf-lib renderer; `SiteAuditPdfButtons` shares, previews or
+ * downloads the file. Before 1.68.0 web printed an HTML page, so the browser chose the page breaks and the result
+ * differed from the iPhone's.
  */
 import { imageDimensionsFromHeader, siteAuditReportInput, siteAuditReportLayout } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { downloadPdf } from '@/lib/pdf/downloadPdf'
-import { loadCompanyLogo } from '@/lib/pdf/companyLogo'
+import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { fetchStoredFile } from '@/lib/firebase/storageFileFetch'
 import { renderSiteAuditReportPdf, type SiteAuditReportImage } from '@/lib/siteAudit/siteAuditReportPdf'
 import { jpegExifOrientation } from '@/lib/siteAudit/jpegOrientation'
-import { siteAuditPdfPhotosNotice } from '@/lib/siteAudit/siteAuditPdfNotice'
+import { createPromiseCache, siteAuditPdfKey } from '@/lib/siteAudit/siteAuditPdfCache'
 import type { Project, SiteAudit } from '@/types'
 
 export interface SiteAuditPdfContext {
@@ -81,27 +81,41 @@ export async function loadPicture(url: string): Promise<LoadedPicture | null> {
   return { image: { bytes: new Uint8Array(await jpeg.arrayBuffer()), format: 'jpg' }, width, height }
 }
 
+export type SiteAuditPdfResult = { bytes: Uint8Array; fileName: string; photos: number; photosNotDrawn: number }
+
+// Owner report 7 Dec ("share/download and preview … very slow"): each picture is fetched once per page load (only a
+// picture that loaded is kept), and a made PDF is reused while the audit, company name, logo and job are unchanged.
+// A PDF with grey boxes is not kept, so the next click tries the photos again.
+const pictureCache = createPromiseCache<LoadedPicture | null>({ max: 48, keep: (picture) => Boolean(picture?.image) })
+const pdfCache = createPromiseCache<SiteAuditPdfResult>({ max: 6, keep: (result) => result.photosNotDrawn === 0 })
+
+function cachedPicture(url: string): Promise<LoadedPicture | null> {
+  return pictureCache.get(url, () => loadPicture(url))
+}
+
+function pdfKey(audit: SiteAudit, context: SiteAuditPdfContext): string {
+  return siteAuditPdfKey(audit, { ...context, timeZone: context.timeZone || organizationZoneOr() })
+}
+
 /**
- * Builds the report with the shared input and layout and downloads it. A photo that cannot be loaded keeps its box;
- * the result says how many photos are not drawn, so the screen can say so (owner report 26 Nov: never silent).
+ * Builds the report with the shared input and layout. The logo and every photo are fetched at the same time; a photo
+ * that cannot be loaded keeps its box and the result says how many are not drawn, so the screen can say so (owner
+ * report 26 Nov: never silent).
  */
-export async function downloadSiteAuditPdf(
-  audit: SiteAudit,
-  context: SiteAuditPdfContext = {}
-): Promise<{ photos: number; photosNotDrawn: number }> {
+async function buildSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext): Promise<SiteAuditPdfResult> {
   const pictures = new Map<string, LoadedPicture | null>()
   const loads: Promise<void>[] = []
   // The company logo (owner request 17 Nov): the shared loader; any failure, a timeout or a PDF logo gives null and
   // the rulebook draws the initials badge instead (the PDF is never blocked).
   if (context.logoUrl) {
     loads.push(
-      loadCompanyLogo(context.logoUrl, { fetch: fetchStoredFile as typeof fetch }).then((logo) =>
+      loadCompanyLogoCached(context.logoUrl, { fetch: fetchStoredFile as typeof fetch }).then((logo) =>
         void pictures.set('logo', logo ? { image: { bytes: logo.bytes, format: logo.format }, width: logo.width, height: logo.height } : null)
       )
     )
   }
   for (const item of audit.items) {
-    if (item.imageURL) loads.push(loadPicture(item.imageURL).then((picture) => void pictures.set(item.id, picture)))
+    if (item.imageURL) loads.push(cachedPicture(item.imageURL).then((picture) => void pictures.set(item.id, picture)))
   }
   await Promise.all(loads)
   const size = (picture: LoadedPicture | null | undefined) => (picture ? { width: picture.width, height: picture.height } : null)
@@ -139,21 +153,28 @@ export async function downloadSiteAuditPdf(
   const images: Record<string, SiteAuditReportImage> = {}
   for (const [ref, picture] of pictures) if (picture?.image) images[ref] = picture.image
   const bytes = await renderSiteAuditReportPdf(layout, images)
-  downloadPdf(bytes, layout.fileName)
   const withPhoto = audit.items.filter((item) => item.imageURL)
-  return { photos: withPhoto.length, photosNotDrawn: withPhoto.filter((item) => !pictures.get(item.id)?.image).length }
+  return {
+    bytes,
+    fileName: layout.fileName,
+    photos: withPhoto.length,
+    photosNotDrawn: withPhoto.filter((item) => !pictures.get(item.id)?.image).length,
+  }
 }
 
-/** The PDF button: builds and downloads the report, and says so when it cannot. */
-export function openSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext = {}): void {
-  downloadSiteAuditPdf(audit, context)
-    .then((result) => {
-      const notice = siteAuditPdfPhotosNotice(result)
-      if (notice) window.alert(notice)
-    })
-    .catch((error: unknown) => {
-    window.alert(error instanceof Error && error.message ? `The PDF could not be made: ${error.message}` : 'The PDF could not be made.')
-  })
+/** The PDF for this audit: the one already made when nothing changed, else a new one (shared with a click in flight). */
+export function makeSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext = {}): Promise<SiteAuditPdfResult> {
+  return pdfCache.get(pdfKey(audit, context), () => buildSiteAuditPdf(audit, context))
+}
+
+/** The finished PDF when it is already made for this exact audit (no waiting), else undefined. */
+export function readySiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext = {}): SiteAuditPdfResult | undefined {
+  return pdfCache.peek(pdfKey(audit, context))
+}
+
+/** Starts making the PDF when the audit is opened, so Share / Preview are ready by the time they are clicked. */
+export function prepareSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext = {}): void {
+  makeSiteAuditPdf(audit, context).catch(() => undefined)
 }
 
 export function buildSiteAuditPdfContextFromProject(

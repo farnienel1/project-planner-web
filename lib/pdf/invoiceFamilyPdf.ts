@@ -7,7 +7,8 @@
  */
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
 import { INVOICE_PDF_STYLE, pdfMoneyText, winAnsiCanDraw } from '@/lib/timesheets/invoicePdf'
-import { loadCompanyLogo } from '@/lib/pdf/companyLogo'
+import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
+import { documentBrandRow } from '@/lib/canonical'
 
 const S = INVOICE_PDF_STYLE
 const PAGE: [number, number] = [S.pageWidth, S.pageHeight]
@@ -28,7 +29,7 @@ export type FamilyCell = { text: string; bold?: boolean; size?: number; color?: 
 /** Embeds the company logo (`loadCompanyLogo`: https only, a timeout, type from the bytes); null when it cannot be
  * read (the PDF is made without it). */
 export async function familyLogo(pdf: PDFDocument, url: string | null | undefined): Promise<PDFImage | null> {
-  const logo = await loadCompanyLogo(url)
+  const logo = await loadCompanyLogoCached(url)
   if (!logo) return null
   try {
     return logo.format === 'png' ? await pdf.embedPng(logo.bytes) : await pdf.embedJpg(logo.bytes)
@@ -119,28 +120,49 @@ export class InvoiceFamilyPdf {
    * The invoice title block: the big navy title (with an eyebrow above it when given), "Project Planner", the navy
    * rule and the meta labels in `columns` columns (two for the summary page: COMPANY, NAME / GENERATED, PERIOD).
    */
-  titleBlock(input: { title: string; eyebrow?: string; titleSize?: number; brand?: boolean; logo?: PDFImage | null; meta: Array<[string, string]>; columns?: number }) {
+  titleBlock(input: { title: string; eyebrow?: string; titleSize?: number; brand?: boolean; logo?: PDFImage | null; companyName?: string; meta: Array<[string, string]>; columns?: number }) {
     const left = S.margin
     const logo = input.logo
-    let logoWidth = 0
-    if (logo) {
-      const scale = Math.min(150 / logo.width, 44 / logo.height, 1)
-      logoWidth = logo.width * scale
-      const h = logo.height * scale
-      this.page.drawImage(logo, { x: left + this.width - logoWidth, y: S.pageHeight - this.y - (48 + h) / 2, width: logoWidth, height: h })
+    // Rulebook 1.110.0 (owner 7 Dec, "logo and company name don't align"): the shared brand row (`documentBrandRow`)
+    // at the top right — the logo fitted whole within 150 × 44 and the company name beside it, vertically centred.
+    const companyName = input.companyName ?? input.meta.find(([label]) => label.toLowerCase() === 'company')?.[1] ?? ''
+    const top = this.y
+    const titleSize = input.titleSize ?? S.titleSize
+    const titleTop = top + (input.eyebrow ? 16 : 0)
+    const brandInput = {
+      right: left + this.width,
+      maxWidth: Math.round(this.width / 2),
+      name: companyName,
+      logo: logo ? { width: logo.width, height: logo.height } : null,
     }
-    const titleWidth = this.width - (logo ? logoWidth + 10 : 0)
+    // The row is centred on the title's capital letters (clamped to the top margin).
+    const measured = documentBrandRow({ ...brandInput, y: 0 })
+    const brandTop = Math.max(top, titleTop + titleSize * (1 - 0.718 / 2) - measured.height / 2)
+    const brand = documentBrandRow({ ...brandInput, y: brandTop })
+    if (logo && brand.logo) {
+      this.page.drawImage(logo, { x: brand.logo.x, y: S.pageHeight - brand.logo.y - brand.logo.h, width: brand.logo.w, height: brand.logo.h })
+    }
+    for (const line of brand.name.lines) {
+      this.page.drawText(this.safe(line.text), {
+        x: brand.name.x,
+        y: S.pageHeight - line.baseline,
+        size: brand.name.size,
+        font: this.bold,
+        color: rgb(S.navy[0], S.navy[1], S.navy[2]),
+      })
+    }
+    const titleWidth = brand.width > 0 ? brand.x - left - 16 : this.width
     if (input.eyebrow) {
       this.text(input.eyebrow, left, this.y, { size: 10, bold: true, color: S.slate, maxWidth: titleWidth })
       this.y += 16
     }
-    const titleSize = input.titleSize ?? S.titleSize
     this.text(input.title, left, this.y, { size: titleSize, bold: true, color: S.navy, maxWidth: titleWidth })
     this.y += titleSize + 5
     if (input.brand !== false) {
       this.text('Project Planner', left, this.y, { size: S.brandSize, bold: true, color: S.cyan })
       this.y += 14
     }
+    this.y = Math.max(this.y, brandTop + brand.height)
     this.y += 6
     this.rect(left, this.y, this.width, S.ruleHeight, S.navy)
     this.y += 14
