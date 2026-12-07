@@ -137,3 +137,36 @@
 .vt .vt-act { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .vt .vt-act.vt-danger { color: var(--pu-c-red-ink); }
 .vt-empty-row td { padding: 28px 16px; text-align: center; color: var(--pu-muted); }
+
+/* Below 1100px each row is a card: CSS only, the same <table>/<tr>/<td> (rows keep `data-vo-id`, so `rowIdAt` and the
+   touch drag work unchanged). Grid: move · VO · actions / heading and description / status / Hours · Cost / dates.
+   The card stops scrolling sideways (it is not a scroll container at all here). */
+@media (max-width: 1100px) {
+  .vt-tcard { overflow: visible; }
+  .vt-table { min-width: 0 !important; }
+  .vt-table colgroup, .vt-table thead { display: none; }
+  .vt-table, .vt-table tbody { display: block; }
+  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
+  .vt-table tbody tr:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+  .vt-table tbody tr:last-child { border-bottom: 0; border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+  .vt-table tr.vt-row td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .vt-row:hover { background: var(--pu-row-hover); }
+  .vt-row.vt-pinned { background: var(--pu-vt-pin-row); }
+  .vt-row.vt-dragging { background: var(--pu-vt-drag-row); }
+  .vt-table td.vt-c-mv { grid-area: mv; }
+  .vt-table td.vt-c-vo { grid-area: vo; align-self: center; }
+  .vt-table td.vt-c-txt { grid-area: txt; }
+  .vt-table td.vt-c-st { grid-area: st; }
+  .vt-table td.vt-c-h { grid-area: hrs; text-align: left; }
+  .vt-table td.vt-c-c { grid-area: cost; text-align: left; }
+  .vt-table td.vt-c-d { grid-area: dt; }
+  .vt-table td.vt-c-a { grid-area: acts; }
+  .vt-table td.vt-c-h::before, .vt-table td.vt-c-c::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); }
+  .vt-acts { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
+  .vt-status { display: flex; width: 100%; }
+  .vt-status button { flex: 1; }
+  .vt-table tr.vt-empty-row, .vt-table tr.vt-empty-row td { display: block; }
+}
+@media (max-width: 600px) {
+  .vt-acts { flex-direction: column; align-items: flex-end; }
+}
