@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canViewWeeklyReports } from '@/lib/permissions'
 import { openAnalyticsConsentSettings } from '@/lib/analytics/analyticsConsent'
+import { VARIATION_NUMBER_HELP_TEXT } from '@/lib/canonical'
 import {
   CalendarDaysIcon,
   ClockIcon,
@@ -217,7 +218,8 @@ const TOPICS: Topic[] = [
           'Admins see variations on every project and small work. A manager sees a job only when they are listed under Managers on that job. Operatives do not see variations.',
           'Open: Any variations that have not been submitted, and are still required or have been carried out.',
           'Submitted: Any variations that have been submitted by the QS to the client. Closed: Any variations that are no longer required.',
-          'Numbers are never reused. The variation tracker, which reorders numbers on one job, is for admins.',
+          // Rulebook 1.107.0: the rulebook's sentence on VO numbers (the old one said no number is ever used again).
+          VARIATION_NUMBER_HELP_TEXT,
         ],
       },
       {

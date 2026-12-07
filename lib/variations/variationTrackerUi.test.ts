@@ -113,7 +113,9 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
       'Drag an open variation to change the order. The numbers update as you drag and are saved when you drop.',
       'Submitted and closed variations are pinned. The client has seen those numbers, so they keep them and cannot be moved. They can still be removed.',
       'Every renumber is recorded on the variation ("was VO-003") and shows in the Excel export.',
-      'A number is never reused: a removed variation retires its number, and the others do not close the gap.',
+      // Rulebook 1.107.0 (owner 7 Dec): the number note is the rulebook's VARIATION_TRACKER_NUMBER_NOTE (deliberate change
+      // from "A number is never reused: a removed variation retires its number, and the others do not close the gap.").
+      "New variations and drags never reuse a number, and the others do not close a gap. An admin or the job's manager can change an open variation's number; a removed variation's number can be used again only if it was never sent to the client.",
       "Add what site doesn't know about. It shows up in their app as open, with no hours, ready to be filled in.",
     ].join(' ')
   )
@@ -184,7 +186,8 @@ test('the row markup keeps its handlers, attributes, wording and the 44 × 44 ha
     'Edit items',
     'data-label="Extra costs"',
     'data-label="Materials"',
-    "if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return",
+    // Rulebook 1.107.0: the rulebook's Remove question (was "Its number is retired and never reused; …").
+    'if (!window.confirm(variationRemoveConfirmText(row.voNumber))) return',
     'Remove',
     '{visible.length === 0 ? (',
     'colSpan={showCost ? 9 : 8}',
@@ -272,9 +275,10 @@ test('Edit items opens the shared editor over the tracker; nothing moves while i
   for (const needle of [
     "import { UploadBanner, VariationEditor, useVariationEditorSave } from './VariationEditor'",
     // UI state only: drag, ↑ ↓ and the pinned row's Reopen all read canDrag.
-    "const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing",
-    // The overlay is inert while the editor is open; the editor is its sibling (z-50 over z-30), never inside it.
-    'inert={editorOpen ? true : undefined}',
+    // 1.107.0: nor while the Change number dialog is open.
+    "const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing && !numberChange",
+    // The overlay is inert while the editor (or, 1.107.0, the number dialog) is open; both are its siblings.
+    'inert={editorOpen || numberChange ? true : undefined}',
     "onSave={(draft, files) => saveEdit({ editing, editStatus: null, draft, files, close: closeEditor })}",
     'onClose={closeEditor}',
     'focusOnOpen',
@@ -317,4 +321,65 @@ test('the shared editor: the Variations page markup is unchanged; the tracker ad
   assert.match(tracker, /^<div class="fixed inset-0 z-50 grid place-items-end bg-black\/40 sm:place-items-center outline-none" role="dialog" aria-modal="true" aria-label="New variation" tabindex="-1">/)
   // Past the outer element the sheet is the same.
   assert.equal(tracker.slice(tracker.indexOf('><div') ), page.slice(page.indexOf('><div')))
+})
+
+
+// ---- Rulebook 1.107.0: Change number ---------------------------------------------------------------------------------
+
+test('Change number: open rows only, where a drag is offered, labelled by the rulebook (source lock)', () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationTrackerScreen.tsx'), 'utf8')
+  for (const needle of [
+    "const offersNumberChange = Boolean(tracker?.enabled) && !orderLocked && filter === 'all'",
+    'const numberChangeDisabled = busy || Boolean(editing) || order !== null || dragId !== null',
+    '{offersNumberChange && !pinned ? (',
+    'disabled={numberChangeDisabled}',
+    'aria-label={`${VARIATION_NUMBER_CHANGE_BUTTON_LABEL} of ${row.voNumber}`}',
+    '{VARIATION_NUMBER_CHANGE_BUTTON_LABEL}',
+    '{VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL}',
+    // The instant answer and the save both go through the rulebook; the banner is the drag save's.
+    'const choice = variationNumberChangeChoice({',
+    'variations: rows,',
+    'if (choice.needsConfirm && !confirmedReuse) {',
+    'await changeVariationNumber({',
+    'variationRenumberSavedMessage([{ from: result.from, to: result.to }], result.copiesFailed)',
+    // Nothing behind the dialog can be used while it is open; focus returns to the button.
+    'inert={editorOpen || numberChange ? true : undefined}',
+    'numberTrigger.current.focus({ preventScroll: true })',
+    "if (event.key !== 'Escape' || event.nativeEvent.isComposing || state.saving) return",
+    'role="dialog" aria-modal="true" aria-labelledby={titleId}',
+  ]) {
+    assert.ok(source.includes(needle), `has: ${needle}`)
+  }
+  // No hand-written number rule or wording in the screen.
+  assert.doesNotMatch(source, /['"`][^'"`\n]*never reused/)
+  // (Code only: comments may name the action.)
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  assert.doesNotMatch(code, /'Use it again'|"Use it again"|'Change number'|"Change number"|>Change number<|>Use it again</)
+  assert.doesNotMatch(source, /normalizeVariationNumberInput|variationNumberKey|padStart/)
+})
+
+test('the Change number dialog: field pre-filled, the refusal inline, the reuse question with the rulebook buttons', async () => {
+  const source = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationTrackerScreen.tsx'), 'utf8')
+  assert.ok(source.includes("setNumberChange({ id: row.id, voNumber: row.voNumber, heading: row.heading, typed: row.voNumber, error: null, confirm: null, saving: false })"))
+  assert.ok(source.includes('<p id={`${titleId}-error`} className="vt-dlg-error" role="alert">'))
+  assert.ok(source.includes('<div className="vt-dlg-confirm" role="alert">'))
+  const css = fs.readFileSync(path.join(process.cwd(), 'app/vo-tracker-ui.css'), 'utf8')
+  // Tokens only (light and dark follow the page).
+  const dialogCss = css.slice(css.indexOf('/* Change number'))
+  assert.ok(dialogCss.length > 0)
+  assert.doesNotMatch(dialogCss, /#[0-9a-fA-F]{3,8}\b/)
+})
+
+test('wording that 1.107.0 made false now comes from the rulebook (Remove on both screens, Help)', async () => {
+  const canonical = await import('@/lib/canonical')
+  const workspace = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationsWorkspace.tsx'), 'utf8')
+  assert.ok(workspace.includes('window.confirm(variationRemoveConfirmText(selected.voNumber))'))
+  assert.doesNotMatch(workspace, /never reused/)
+  const help = fs.readFileSync(path.join(process.cwd(), 'components/help/HelpSupportScreen.tsx'), 'utf8')
+  assert.ok(help.includes('VARIATION_NUMBER_HELP_TEXT,'))
+  assert.doesNotMatch(help, /Numbers are never reused/)
+  assert.equal(
+    canonical.variationRemoveConfirmText('VO-003'),
+    'Remove VO-003? If it was never sent to the client, its number can be used again; otherwise it is retired. The other numbers stay as they are.'
+  )
 })
