@@ -4,10 +4,12 @@
  * - **The number of a label is its trailing digits only** (owner decision): "VO-003" → 3, "V2-003" → 3, "VO-12a" → 0.
  *   Before 1.22.0 iOS joined every digit ("V2-003" → 2003) and wrote "V2-2004" where web wrote "V2-004".
  * - **The next number** is one higher than any number already issued on the job — open, submitted, closed and
- *   deleted variations all count, so a number is never reused — formatted with the tracker prefix and padding
+ *   deleted variations all count, so a NEW number is never one already issued (1.107.0: a number change of an open
+ *   variation may reuse a removed, never-sent number — `variationNumberChangeChoice`) — formatted with the tracker prefix and padding
  *   (`variationTrackers/{parentId}` `prefix`, `padding`; default "VO-", 3). Gaps stay empty.
  * - **A number is taken** when another variation of the job — deleted ones included — already has it, compared
- *   trimmed and without case (owner decision: never reuse a number that was ever issued; iOS skipped deleted ones).
+ *   trimmed and without case (owner decision: a NEW variation never reuses a number that was ever issued; iOS skipped
+ *   deleted ones). A number change of an open variation follows `variationNumberChangeChoice` instead (1.107.0).
  *
  * Plain inputs only, so iOS calls it through JavaScriptCore.
  */
@@ -81,8 +83,8 @@ export type VariationNumberRow = VariationIssuedNumberRow & { id?: string | null
 /**
  * Whether `voNumber` is already used on the job by a variation other than `exceptId` (ids compared without case).
  * Deleted variations count. A blank number is never taken. 1.96.0: a number another variation once had (its
- * `numberHistory`) is taken too — a number ever issued is never reused; the variation being edited (`exceptId`) may
- * keep its own.
+ * `numberHistory`) is taken too — a NEW variation's number is never one ever issued; the variation being edited
+ * (`exceptId`) may keep its own. 1.107.0: changing an open variation's number uses `variationNumberChangeChoice`.
  */
 export function variationNumberTaken(
   existing: ReadonlyArray<VariationNumberRow> | null | undefined,
@@ -97,4 +99,48 @@ export function variationNumberTaken(
     if (skip && row.id != null && normalizeDocumentId(row.id) === skip) return false
     return variationIssuedNumbers([row]).some((value) => value.trim().toLowerCase() === needle)
   })
+}
+
+// MARK: - Typed numbers (1.107.0, owner decision 7 Dec: change the number of an open variation)
+
+function separatorFree(value: string): string {
+  return value.replace(/[^A-Za-z0-9]+/g, '').toLowerCase()
+}
+
+/**
+ * 1.107.0: one key per VO label, so "VO-004", "vo4" and "VO 0004" are the same number: the letters before the
+ * trailing digits without separators or case, and the trailing digits' value ("vo:4"). A label that does not end in
+ * digits is its own trimmed, lower-case text. Blank is ''.
+ */
+export function variationNumberKey(voNumber: unknown): string {
+  const raw = String(voNumber ?? '').trim()
+  if (!raw) return ''
+  const match = /^(.*?)(\d+)$/.exec(raw)
+  if (!match) return `text:${raw.toLowerCase()}`
+  return `${separatorFree(match[1])}:${Number(match[2])}`
+}
+
+/** The highest number a typed VO number may have (six digits, the tracker's widest padding). */
+export const VARIATION_NUMBER_MAX = 999999
+
+/**
+ * 1.107.0: a typed VO number in the tracker's format. Trimmed; "4", "04", "vo4", "VO 4" and "VO-0004" all become
+ * `formatVariationNumber(4, prefix, padding)` ("VO-004"). The letters before the digits must be the tracker's prefix
+ * (without separators or case) or nothing; the number must be 1 to `VARIATION_NUMBER_MAX`. `error` is 'blank' for an
+ * empty field and 'format' for anything else that does not read.
+ */
+export function normalizeVariationNumberInput(
+  typed: unknown,
+  prefix: string = DEFAULT_VARIATION_PREFIX,
+  padding: number = DEFAULT_VARIATION_PADDING
+): { number: string; error: null } | { number: ''; error: 'blank' | 'format' } {
+  const raw = String(typed ?? '').trim()
+  if (!raw) return { number: '', error: 'blank' }
+  const match = /^(.*?)(\d+)$/.exec(raw)
+  if (!match) return { number: '', error: 'format' }
+  const head = separatorFree(match[1])
+  if (head && head !== separatorFree(prefix || DEFAULT_VARIATION_PREFIX)) return { number: '', error: 'format' }
+  const value = Number(match[2])
+  if (!Number.isFinite(value) || value < 1 || value > VARIATION_NUMBER_MAX) return { number: '', error: 'format' }
+  return { number: formatVariationNumber(value, prefix || DEFAULT_VARIATION_PREFIX, padding), error: null }
 }

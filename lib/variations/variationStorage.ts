@@ -886,6 +886,11 @@ function renumberRow(row: Variation) {
     voNumberLocked: row.voNumberLocked,
     sequence: row.sequence,
     numberHistory: row.numberHistory,
+    // Rulebook 1.107.0: whether it was ever sent to the client (`variationWasEverSent`), so the plan never hands a
+    // number that was on a sent variation to another one. Not part of `variationRenumberConflict`'s fingerprint.
+    statusHistory: row.statusHistory,
+    submittedAt: row.submittedAt ?? null,
+    closedAt: row.closedAt ?? null,
   }
 }
 
