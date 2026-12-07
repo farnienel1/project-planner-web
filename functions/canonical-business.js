@@ -18572,8 +18572,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.113.0" : "",
-      sha256: true ? "16473867f34c378b18362ce3b68b54915d5ae91b82eb3086046a097241064af0" : ""
+      version: true ? "1.113.1" : "",
+      sha256: true ? "a379b793d9b49ef9e18b395bdf1b2b20bea61c352b114f382ea82da4b48290e2" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -36687,11 +36687,18 @@ var ProjectPlannerCanonical = (() => {
   function linkedRosterRowFor(input) {
     const userId = normalizeDocumentId(text70(input.user?.id));
     if (!userId) return null;
-    const userData = record25(input.user.data);
+    const profileData = record25(input.user.data);
+    if (isAnonymisedDeletedProfile(profileData)) return null;
+    const selfEmail = typeof input.signedInEmail === "string" ? text70(input.signedInEmail).toLowerCase() : "";
+    const userData = input.actor === "self" && selfEmail ? { ...profileData, email: selfEmail } : profileData;
     const userEmail = text70(userData.email).toLowerCase();
-    const selfEmail = typeof input.signedInEmail === "string" ? text70(input.signedInEmail).toLowerCase() : userEmail;
-    const users = input.users && input.users.length > 0 ? [...input.users] : [input.user];
-    if (!users.some((row3) => normalizeDocumentId(row3.id) === userId)) users.push(input.user);
+    const ownEmail = input.actor === "self" ? selfEmail || userEmail : userEmail;
+    const previousEmail = text70(input.previousEmail).toLowerCase();
+    const self = { id: input.user.id, data: userData };
+    const users = (input.users && input.users.length > 0 ? input.users : [self]).map(
+      (row3) => normalizeDocumentId(row3.id) === userId ? self : row3
+    );
+    if (!users.some((row3) => normalizeDocumentId(row3.id) === userId)) users.push(self);
     const context = {
       organizationId: input.organizationId,
       operatives: input.rows,
@@ -36703,7 +36710,7 @@ var ProjectPlannerCanonical = (() => {
     const pick = (rows3) => rows3.find((row3) => record25(row3.data).isActive !== false) ?? rows3[0] ?? null;
     const matches = input.rows.filter((row3) => {
       const data = record25(row3.data);
-      if (input.actor === "self" && (!selfEmail || text70(data.email).toLowerCase() !== selfEmail)) return false;
+      if (input.actor === "self" && (!ownEmail || text70(data.email).toLowerCase() !== ownEmail)) return false;
       if (isGhostUser(userData)) {
         const link = linkOf(data);
         return normalizeDocumentId(row3.id) === userId || link !== "" && normalizeDocumentId(link) === userId;
@@ -36712,13 +36719,22 @@ var ProjectPlannerCanonical = (() => {
       return account.ok && normalizeDocumentId(account.userId) === userId;
     });
     if (matches.length > 0 || input.actor !== "staff" || isGhostUser(userData)) return pick(matches);
+    const emailShared = userEmail !== "" && users.some((row3) => {
+      if (normalizeDocumentId(row3.id) === userId) return false;
+      const data = record25(row3.data);
+      return text70(data.email).toLowerCase() === userEmail && documentOrganizationId(data.organizationId) === input.organizationId && data.isActive !== false && !isGhostUser(data) && !isAnonymisedDeletedProfile(data);
+    });
     const fallback = input.rows.filter((row3) => {
       const data = record25(row3.data);
       const link = linkOf(data);
       if (link && normalizeDocumentId(link) !== userId) return false;
       const account = operativeRowAccount(row3, context);
       if (account.ok && normalizeDocumentId(account.userId) !== userId) return false;
-      return normalizeDocumentId(row3.id) === userId || userEmail !== "" && text70(data.email).toLowerCase() === userEmail;
+      const rowEmail = text70(data.email).toLowerCase();
+      if (normalizeDocumentId(row3.id) === userId) {
+        return rowEmail === "" || rowEmail === userEmail || previousEmail !== "" && rowEmail === previousEmail;
+      }
+      return !emailShared && userEmail !== "" && rowEmail === userEmail;
     });
     return pick(fallback);
   }

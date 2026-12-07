@@ -8,7 +8,9 @@
  *   (the security rules let a person write only that row, §16; the signed-in email when given). A staff save whose
  *   `operativeRowAccount` gives no row (review of #522: the person's home is another company, two accounts share the
  *   email, or the row's id is the person's id with another email) falls back to this organisation's row whose id is the
- *   person's id, or whose email is the person's current email — never a row linked to, or claimed by, another account.
+ *   person's id (the row's email empty, or the person's current or previous email), or whose email is the person's
+ *   current email when no other live account has it — never a row linked to, or claimed by, another account. A self
+ *   save reads the person's own account under the signed-in email. A deleted (anonymised) profile has no row.
  *   Prefers an active row.
  * - `linkedRosterRowProfileFields` — the partial write (`operativeRowWriteFields` / `managerRowWriteFields`) of that row
  *   from the profile: names, phone (`phone` on an `operatives` row, `mobileNumber` on a `managers` row; an empty profile
@@ -20,6 +22,7 @@
  */
 import { operativeRowAccount, type BookingPersonDocument } from './bookingPersonId'
 import {
+  documentOrganizationId,
   documentWriteFields,
   managerRowWriteFields,
   operativeRowWriteFields,
@@ -30,7 +33,7 @@ import {
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
-import { isGhostUser } from './userRosterSegment'
+import { isAnonymisedDeletedProfile, isGhostUser } from './userRosterSegment'
 
 export type LinkedRosterRowActor = 'self' | 'staff'
 export type LinkedRosterRowKind = 'operatives' | 'managers'
@@ -78,14 +81,26 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
   actor?: LinkedRosterRowActor
   /** `self`: the signed-in (Auth) email, as the security rules compare it. Without it, the profile email. */
   signedInEmail?: string | null
+  /** `staff`: the person's email before this save (an id-matched row may still hold it). */
+  previousEmail?: string | null
 }): T | null {
   const userId = normalizeDocumentId(text(input.user?.id))
   if (!userId) return null
-  const userData = record(input.user.data)
+  const profileData = record(input.user.data)
+  // A deleted (anonymised) profile has no row to copy onto (as the finder before 1.113.0).
+  if (isAnonymisedDeletedProfile(profileData as never)) return null
+  const selfEmail = typeof input.signedInEmail === 'string' ? text(input.signedInEmail).toLowerCase() : ''
+  // Review of #530: a self save reads the person's own account under the signed-in email, the one the rules compare,
+  // so a profile email that differs (a change not confirmed yet) still finds their row by the email claim / join.
+  const userData = input.actor === 'self' && selfEmail ? { ...profileData, email: selfEmail } : profileData
   const userEmail = text(userData.email).toLowerCase()
-  const selfEmail = typeof input.signedInEmail === 'string' ? text(input.signedInEmail).toLowerCase() : userEmail
-  const users = input.users && input.users.length > 0 ? [...input.users] : [input.user]
-  if (!users.some((row) => normalizeDocumentId(row.id) === userId)) users.push(input.user)
+  const ownEmail = input.actor === 'self' ? selfEmail || userEmail : userEmail
+  const previousEmail = text(input.previousEmail).toLowerCase()
+  const self: BookingPersonDocument = { id: input.user.id, data: userData }
+  const users = (input.users && input.users.length > 0 ? input.users : [self]).map((row) =>
+    normalizeDocumentId(row.id) === userId ? self : row
+  )
+  if (!users.some((row) => normalizeDocumentId(row.id) === userId)) users.push(self)
   const context = {
     organizationId: input.organizationId,
     operatives: input.rows,
@@ -97,7 +112,7 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
   const pick = (rows: T[]) => rows.find((row) => record(row.data).isActive !== false) ?? rows[0] ?? null
   const matches = input.rows.filter((row) => {
     const data = record(row.data)
-    if (input.actor === 'self' && (!selfEmail || text(data.email).toLowerCase() !== selfEmail)) return false
+    if (input.actor === 'self' && (!ownEmail || text(data.email).toLowerCase() !== ownEmail)) return false
     if (isGhostUser(userData)) {
       const link = linkOf(data)
       return normalizeDocumentId(row.id) === userId || (link !== '' && normalizeDocumentId(link) === userId)
@@ -107,13 +122,34 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
   })
   if (matches.length > 0 || input.actor !== 'staff' || isGhostUser(userData)) return pick(matches)
   // Staff fallback (review of #522): the row as found before 1.113.0. `rows` are this organisation's rows only.
+  // Review of #530: an email another live account of this organisation also has is ambiguous — the row belongs to
+  // either of them as much as to this person — so it is matched by the row id only (never by that email), and so no
+  // active flag or pay is ever written onto a row just because it carries a shared email.
+  const emailShared =
+    userEmail !== '' &&
+    users.some((row) => {
+      if (normalizeDocumentId(row.id) === userId) return false
+      const data = record(row.data)
+      return (
+        text(data.email).toLowerCase() === userEmail &&
+        documentOrganizationId(data.organizationId) === input.organizationId &&
+        data.isActive !== false &&
+        !isGhostUser(data) &&
+        !isAnonymisedDeletedProfile(data as never)
+      )
+    })
   const fallback = input.rows.filter((row) => {
     const data = record(row.data)
     const link = linkOf(data)
     if (link && normalizeDocumentId(link) !== userId) return false
     const account = operativeRowAccount(row, context)
     if (account.ok && normalizeDocumentId(account.userId) !== userId) return false
-    return normalizeDocumentId(row.id) === userId || (userEmail !== '' && text(data.email).toLowerCase() === userEmail)
+    const rowEmail = text(data.email).toLowerCase()
+    if (normalizeDocumentId(row.id) === userId) {
+      // An id match holds only a row with no email, or the person's current or previous email.
+      return rowEmail === '' || rowEmail === userEmail || (previousEmail !== '' && rowEmail === previousEmail)
+    }
+    return !emailShared && userEmail !== '' && rowEmail === userEmail
   })
   return pick(fallback)
 }

@@ -1227,7 +1227,7 @@ export function EditUserProfile({
         )
       }
       afterProfile('syncLinkedOperative', 'updating their Operatives record', () =>
-        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs })
+        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
@@ -1363,7 +1363,7 @@ export function EditUserProfile({
             )
           )
         }
-        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextUser, operatives, { actor: 'staff', roster: rosterDocs }), () => undefined))
+        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextUser, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email }), () => undefined))
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {

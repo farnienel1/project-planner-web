@@ -196,22 +196,53 @@ test('review of #522: a staff save falls back to the row on the current email wh
   assert.equal(write.set.isActive, false)
 })
 
-test('review of #522: a staff save finds the unlinked row when two accounts share the email', () => {
+test('review of #530: two live accounts on one email — the email fallback is refused, the claim decides', () => {
   const user = { id: 'U1', data: luke() }
   const twin = { id: 'U2', data: luke({ passwordSet: true }) }
-  const rows = [{ id: 'R-email', data: { email: 'luke@example.com' } }]
-  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, twin], actor: 'staff' })?.id, 'R-email')
+  const rows = [{ id: 'R-email', data: { email: 'luke@example.com', isActive: true } }]
+  // No claim read: the row is as much the other account's, so nothing is written (no active flag, no pay).
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, twin], actor: 'staff' }), null)
+  // The organisation's claim names this person: their row.
+  const mine = new Map([['luke@example.com', 'U1']])
+  assert.equal(
+    linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, twin], emailClaims: mine, actor: 'staff' })?.id,
+    'R-email'
+  )
+  // The claim names the other account: never this person's.
+  const theirs = new Map([['luke@example.com', 'U2']])
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, twin], emailClaims: theirs, actor: 'staff' }), null)
+  // An inactive twin does not make the email ambiguous.
+  const inactiveTwin = { id: 'U2', data: luke({ isActive: false }) }
+  assert.equal(
+    linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user, inactiveTwin], emailClaims: new Map(), actor: 'staff' })?.id,
+    'R-email'
+  )
+  // The row whose id is the person's id is still theirs.
+  const byId = [{ id: 'U1', data: { email: 'luke@example.com' } }]
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows: byId, users: [user, twin], emailClaims: new Map(), actor: 'staff' })?.id, 'U1')
 })
 
-test('review of #522: a staff save finds the row whose id is the person id, with no link and another email', () => {
+test('review of #522 / #530: a staff save finds the row whose id is the person id, with their current, previous or no email', () => {
   const user = { id: 'U1', data: luke() }
   const rows = [
     { id: 'R-x', data: { email: 'stranger@example.com' } },
     { id: 'u1', data: { email: 'old-address@example.com' } },
   ]
-  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'staff' })?.id, 'u1')
+  assert.equal(
+    linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'staff', previousEmail: 'Old-Address@example.com' })?.id,
+    'u1'
+  )
+  // An id match on someone else's email (not the person's current or previous one) is not theirs.
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'staff' }), null)
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows: [{ id: 'U1', data: { email: '' } }], actor: 'staff' })?.id, 'U1')
   // Not for a self save: the rules let a person write only the row on their own email.
-  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'self' }), null)
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'self', previousEmail: 'old-address@example.com' }), null)
+})
+
+test('review of #530: a deleted (anonymised) profile has no row', () => {
+  const user = { id: 'U1', data: { firstName: 'Deleted', surname: 'User', email: '' } }
+  const rows = [{ id: 'U1', data: { email: '' } }]
+  assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, actor: 'staff' }), null)
 })
 
 test('review of #522: the staff fallback never takes a row linked to, or claimed by, another account', () => {
@@ -233,10 +264,11 @@ test('review of #522: a self save matches the row on the signed-in email, not th
     { id: 'R-auth', data: { email: 'luke@example.com' } },
     { id: 'R-profile', data: { email: 'luke.new@example.com', linkedUserId: 'U1' } },
   ]
+  // Review of #530: the person's account is read under the signed-in email, so the unlinked row on it is theirs
+  // (the email join), and the row on the unconfirmed profile email is never written (the rules would refuse it).
   assert.equal(
-    linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user], actor: 'self', signedInEmail: 'LUKE@example.com' }),
-    null,
-    'R-auth is not the account by link or claim'
+    linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user], actor: 'self', signedInEmail: 'LUKE@example.com' })?.id,
+    'R-auth'
   )
   const own = [{ id: 'R-auth', data: { email: 'luke@example.com', linkedUserId: 'U1' } }, ...rows.slice(1)]
   assert.equal(

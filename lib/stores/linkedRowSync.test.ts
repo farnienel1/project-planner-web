@@ -26,7 +26,7 @@ test('1.113.0: the local field list is gone', () => {
 test('1.113.0: Edit User copies as staff with the organisation roster', () => {
   const calls = editUser.match(/syncLinkedOperative\([^)]*\)/g) || []
   assert.equal(calls.length, 2)
-  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs \}/)
+  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs, previousEmail: previous\.email \}/)
 })
 
 test('1.113.0: My Profile copies the saved name and phone onto the person own row as self', () => {
@@ -43,5 +43,13 @@ test('1.113.0: the Operatives search reads the phone with personPhone (profile f
 })
 
 test('review of #522: a self copy matches the row on the signed-in Auth email, lower-cased', () => {
-  assert.match(store, /signedInEmail: actor === 'self' \? \(auth\?\.currentUser\?\.email \?\? ''\)\.toLowerCase\(\) : null/)
+  assert.match(store, /const signedInEmail = actor === 'self' \? \(auth\?\.currentUser\?\.email \?\? ''\)\.trim\(\)\.toLowerCase\(\) : null/)
+  assert.match(store, /\s+signedInEmail,\n/)
+})
+
+test('review of #530: a staff or self copy passes the organisation email claims', () => {
+  const fn = store.slice(store.indexOf('syncLinkedOperative: async'))
+  assert.match(fn, /const emailClaims = await linkedRowEmailClaims\(organizationId, \[signedInEmail, user\.email, options\?\.previousEmail\]\)/)
+  assert.match(fn, /\n\s+emailClaims,\n/)
+  assert.match(store, /doc\(db, 'organizations', organizationId, 'userEmails', email\)/)
 })

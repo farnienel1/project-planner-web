@@ -149,7 +149,7 @@ interface UserStoreState {
     organizationId: string,
     user: User,
     operatives: Operative[],
-    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User> }
+    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string }
   ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
   createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
@@ -214,6 +214,33 @@ async function sameEmailUserRefs(user: User, organizationId: string, previousEma
 }
 
 /** The `operatives` / `managers` rows on the person's email (old or new), for the name sync. */
+/**
+ * Rulebook 1.113.0 (review of #530): the organisation's `userEmails/{email}` claims for the emails a profile save can
+ * match a row on, for `linkedRosterRowFor`. A claim that cannot be read is left out; when none can be read, null (the
+ * rulebook then reads the claim from the users documents, `matchUsersByEmail`).
+ */
+async function linkedRowEmailClaims(
+  organizationId: string,
+  emails: ReadonlyArray<string | null | undefined>
+): Promise<Map<string, string> | null> {
+  const keys = [...new Set(emails.map((email) => (email ?? '').trim().toLowerCase()).filter(Boolean))]
+  const claims = new Map<string, string>()
+  let readAny = false
+  await Promise.all(
+    keys.map(async (email) => {
+      try {
+        const snap = await getDoc(doc(db, 'organizations', organizationId, 'userEmails', email))
+        readAny = true
+        const userId = snap.exists() ? String(snap.data()?.userId ?? '').trim() : ''
+        if (userId) claims.set(email, userId)
+      } catch (error) {
+        console.warn('[userStore] email claim read skipped', error)
+      }
+    })
+  )
+  return readAny ? claims : null
+}
+
 async function linkedStaffRefs(organizationId: string, user: User, previousEmail?: string) {
   const emails = new Set(
     [user.email, previousEmail || ''].map((value) => value.trim().toLowerCase()).filter(Boolean)
@@ -982,6 +1009,8 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!user.permissions.operativeMode) return
     const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
     const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
+    const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
+    const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail])
     const linked = linkedRosterRowFor({
       organizationId,
       user: { id: user.id, data: user as unknown as Record<string, unknown> },
@@ -990,9 +1019,12 @@ export const useUserStore = create<UserStoreState>(() => ({
         data: { email: row.email, linkedUserId: row.linkedUserId, isActive: row.isActive },
       })),
       users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
+      // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.
+      emailClaims,
       actor,
       // A person's own write is allowed only on the row on their signed-in email (firestore.rules), so that is the match.
-      signedInEmail: actor === 'self' ? (auth?.currentUser?.email ?? '').toLowerCase() : null,
+      signedInEmail,
+      previousEmail: options?.previousEmail ?? null,
     })
     if (!linked) return
 
