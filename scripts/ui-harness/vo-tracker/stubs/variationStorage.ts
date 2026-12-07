@@ -48,7 +48,9 @@ export async function setVariationStatus(input: any) {
 }
 export async function updateVariation(input: any) {
   await record('updateVariation', [input])
-  patchRow(input.variation.id, { heading: input.variation.heading, description: input.variation.description, isDeleted: input.variation.isDeleted })
+  // The heading and description (inline edits) and the line items (the editor over the tracker, owner 7 Dec).
+  const v = input.variation
+  patchRow(v.id, { heading: v.heading, description: v.description, isDeleted: v.isDeleted, labour: v.labour, materials: v.materials, customLines: v.customLines, subcontractorLines: v.subcontractorLines })
   emit()
   return { copiesFailed: [] }
 }
@@ -76,4 +78,21 @@ export async function setTrackerOrderLock(input: any) {
   await record('setTrackerOrderLock', [input])
   w.__FIX__.tracker = { ...w.__FIX__.tracker, orderLocked: input.locked, orderLockedByName: 'Test Admin', orderLockedAt: new Date('2026-12-06T09:00:00Z') }
   emit()
+}
+
+// The editor's reads and evidence writes (VariationEditor.tsx). Evidence is not uploaded in the harness.
+export async function loadCustomTrades(...args: unknown[]) {
+  await record('loadCustomTrades', args)
+  return ['Dryliner']
+}
+export async function saveCustomTrade(...args: unknown[]) {
+  await record('saveCustomTrade', args)
+  return ['Dryliner', String(args[1])]
+}
+export async function addVariationEvidence(input: any) {
+  await record('addVariationEvidence', [input])
+  return { linked: input.entries, notLinked: [], copiesFailed: [], error: null }
+}
+export async function removeEvidenceObject(...args: unknown[]) {
+  await record('removeEvidenceObject', args)
 }
