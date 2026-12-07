@@ -47,6 +47,8 @@ import { writeMetadataFields } from './writeMetadata'
 import {
   normalizeVariationStatus,
   variationIsPinned,
+  variationNumberChangeSequence,
+  type VariationRenumberInputRow,
   type VariationStatusToken,
   variationExtraLineId,
   parseVariationCustomLines,
@@ -935,8 +937,11 @@ export function variationRenumberWriteFields(input: {
  * `number` of an ok `variationNumberChangeChoice`). `set` is `voNumber`, `numberHistory` (the stored history plus one
  * `{ from, to, at, byUid }` entry, so "was VO-004" and the Excel's previous numbers keep working) and the stamps every
  * variation write carries (`updatedAt` = `at`, `updatedByUid`, and `writeMetadataFields(byUid, platform)`'s
- * `updatedBy` / `updatedFrom`). `sequence` is not written: the variation keeps its place. Null when the stored
- * variation is Submitted or Closed (`variationIsPinned`) or `number` is blank or already its number.
+ * `updatedBy` / `updatedFrom`). 1.108.0: and `sequence` when the variation must move to the place its new number
+ * belongs (`variationNumberChangeSequence` over `variations`, the STORED variations of the job, removed included, and
+ * `tracker` `{ prefix, padding }`), so the tracker shows no pending renumber after the change; only this variation's
+ * place is written. Without `variations` no `sequence` is written (the 1.107.0 behaviour, which left the bug). Null
+ * when the stored variation is Submitted or Closed (`variationIsPinned`) or `number` is blank or already its number.
  * `clearStaleLockFirst` is true when the stored copy still has `voNumberLocked: true` (an Open variation reopened
  * before 1.63.0): the security rules read the STORED lock, so the app first writes `{ voNumberLocked: false }` on its
  * own (as `applyVariationOrder` does for `variationStaleNumberLocks`) and only then this update.
@@ -947,14 +952,22 @@ export function variationNumberChangeWriteFields(input: {
   at: unknown
   byUid: unknown
   platform: unknown
+  /** 1.108.0: the variation's id (default `stored.id`), to find it in `variations`, without case. */
+  variationId?: unknown
+  /** 1.108.0: every stored variation of the job, removed included (as `variationRenumberPlan` takes them). */
+  variations: ReadonlyArray<VariationRenumberInputRow | null | undefined> | null | undefined
+  /** 1.108.0: the tracker's `prefix` and `padding`. */
+  tracker?: { prefix?: unknown; padding?: unknown } | null
 }): { set: Record<string, unknown>; clearStaleLockFirst: boolean } | null {
   const row = record(input?.stored)
   const to = text(input?.number)
   if (!to || to === text(row.voNumber) || variationIsPinned(row)) return null
-  const renumber = variationRenumberWriteFields({ stored: row, to, sequence: row.sequence, at: input?.at, byUid: input?.byUid })
+  const place = variationNumberChangeSequence({ variations: input?.variations, variationId: input?.variationId ?? row.id, number: to, tracker: input?.tracker })
+  const renumber = variationRenumberWriteFields({ stored: row, to, sequence: place ?? row.sequence, at: input?.at, byUid: input?.byUid })
   if (!renumber || renumber.set.voNumber == null) return null
   const set: Record<string, unknown> = {
     voNumber: renumber.set.voNumber,
+    ...(renumber.set.sequence != null ? { sequence: renumber.set.sequence } : {}),
     numberHistory: renumber.set.numberHistory,
     updatedAt: input?.at,
     updatedByUid: text(input?.byUid),
