@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const store = read('./userStore.ts')
+const settings = read('../../components/settings/SettingsScreen.tsx')
+const editUser = read('../../components/users/EditUserProfile.tsx')
+const manageUsers = read('../../components/users/ManageUsersScreen.tsx')
+const payload = read('../firebase/userPayload.ts')
+
+test('1.113.0: syncLinkedOperative finds the row and its fields through the rulebook only', () => {
+  const fn = store.slice(store.indexOf('syncLinkedOperative: async'))
+  assert.match(fn, /linkedRosterRowFor\(\{/)
+  assert.match(fn, /linkedRosterRowProfileFields\(\{\s*user,\s*row: stored\.data\(\),\s*actor,\s*privatePay: privatePayFor\(organizationId\),/)
+  // An edit of the row: a missing row is never created.
+  assert.match(fn, /if \(!stored\.exists\(\)\) return/)
+  assert.doesNotMatch(fn, /savePartialDocument|operativeRecordForUser/)
+})
+
+test('1.113.0: the local field list is gone', () => {
+  assert.doesNotMatch(payload, /linkedOperativeSyncPayload/)
+  assert.doesNotMatch(store, /linkedOperativeSyncPayload/)
+})
+
+test('1.113.0: Edit User copies as staff with the organisation roster', () => {
+  const calls = editUser.match(/syncLinkedOperative\([^)]*\)/g) || []
+  assert.equal(calls.length, 2)
+  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs \}/)
+})
+
+test('1.113.0: My Profile copies the saved name and phone onto the person own row as self', () => {
+  assert.match(settings, /syncLinkedOperative\(\s*organization\.id,\s*\{ \.\.\.sessionUser, firstName: firstName\.trim\(\), surname: surname\.trim\(\), mobileNumber: mobile\.trim\(\) \},/)
+  assert.match(settings, /\{ actor: 'self' \}/)
+  // The copy runs only when the profile changed, and a failure never undoes the saved profile.
+  assert.match(settings, /if \(profileChanged && organization\?\.id\) \{/)
+  assert.match(settings, /if \(rowCopyError\) setError\(rowCopyError\)/)
+})
+
+test('1.113.0: the Operatives search reads the phone with personPhone (profile first)', () => {
+  assert.match(manageUsers, /phoneMap\[row\.id\] = personPhone\(\{ user: row, row: op \}\)/)
+  assert.doesNotMatch(manageUsers, /op\?\.phone \|\| row\.mobileNumber/)
+})
+
+test('review of #522: a self copy matches the row on the signed-in Auth email, lower-cased', () => {
+  assert.match(store, /signedInEmail: actor === 'self' \? \(auth\?\.currentUser\?\.email \?\? ''\)\.toLowerCase\(\) : null/)
+})
