@@ -203,12 +203,18 @@ export function VariationTrackerScreen({
       void loadSubcontractors(organization.id)
       loadCustomTrades(organization.id)
         .then(setTrades)
-        .catch((err) => console.warn('[variations] trades did not load', err))
+        .catch((err) => {
+          // Read again the next time the editor opens.
+          editorDataLoaded.current = false
+          console.warn('[variations] trades did not load', err)
+        })
     }
     setEditing(row)
   }
 
   const closeEditor = () => setEditing(null)
+  // The tracker is inert only while the editor is actually on screen (the same condition the editor renders under).
+  const editorOpen = Boolean(editing && organization?.id && user)
   // Once the editor has gone (and the overlay is no longer inert), focus goes back to the Edit items button that opened
   // it, without scrolling the overlay.
   useEffect(() => {
@@ -417,7 +423,7 @@ export function VariationTrackerScreen({
   return (
     <>
       {/* While the editor is open the tracker underneath is inert (no focus, clicks or drags); its scroll is kept. */}
-      <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker" inert={editing ? true : undefined}>
+      <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker" inert={editorOpen ? true : undefined}>
         <div className="vt-wrap">
           {/* VO tracker restyle (docs/design/vo-tracker-ui/, UI only): the navy band, as the other restyled pages. */}
           <section className="pu-band vt-band">
@@ -855,7 +861,7 @@ export function VariationTrackerScreen({
           </div>
         </div>
       </div>
-      {editing && organization?.id && user ? (
+      {editorOpen && editing && organization?.id && user ? (
         // The same sheet as the Variations page: a sibling of the overlay (z-50 over its z-30), never inside it, so it
         // is never the scroll parent of the table. Esc closes it as Cancel does; focus returns to Edit items.
         <VariationEditor

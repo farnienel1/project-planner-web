@@ -274,7 +274,7 @@ test('Edit items opens the shared editor over the tracker; nothing moves while i
     // UI state only: drag, ↑ ↓ and the pinned row's Reopen all read canDrag.
     "const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing",
     // The overlay is inert while the editor is open; the editor is its sibling (z-50 over z-30), never inside it.
-    'inert={editing ? true : undefined}',
+    'inert={editorOpen ? true : undefined}',
     "onSave={(draft, files) => saveEdit({ editing, editStatus: null, draft, files, close: closeEditor })}",
     'onClose={closeEditor}',
     'focusOnOpen',
@@ -284,7 +284,7 @@ test('Edit items opens the shared editor over the tracker; nothing moves while i
     assert.ok(source.includes(needle), `tracker: ${needle}`)
   }
   // The editor is rendered after the overlay's closing </div>, in a fragment, so it never wraps the table.
-  const overlayEnd = source.lastIndexOf('</div>\n      {editing && organization?.id && user ? (')
+  const overlayEnd = source.lastIndexOf('</div>\n      {editorOpen && editing && organization?.id && user ? (')
   assert.ok(overlayEnd > 0, 'the editor is rendered after the overlay, not inside it')
   // The Variations page uses the same editor and save path (no second copy of either).
   const workspace = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationsWorkspace.tsx'), 'utf8')
