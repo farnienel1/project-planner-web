@@ -119,3 +119,12 @@ export function createPromiseCache<T>(options: {
     },
   }
 }
+
+/**
+ * Whether a photo's HTTP failure is permanent for this page load (its grey box is kept, with the PDF): 400, 404, 410
+ * and 413 only. A 401 or 403 is tried again on the next click (review of #527): through the `/api/storage/file`
+ * fallback it can be temporary (App Check's 3-second timeout, an ID token not ready yet).
+ */
+export function siteAuditPhotoStatusIsPermanent(status: number): boolean {
+  return status === 400 || status === 404 || status === 410 || status === 413
+}

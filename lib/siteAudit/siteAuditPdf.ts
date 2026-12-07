@@ -12,7 +12,7 @@ import { withTimeout } from '@/lib/client/withTimeout'
 import { fetchStoredFile } from '@/lib/firebase/storageFileFetch'
 import { renderSiteAuditReportPdf, type SiteAuditReportImage } from '@/lib/siteAudit/siteAuditReportPdf'
 import { jpegExifOrientation } from '@/lib/siteAudit/jpegOrientation'
-import { createPromiseCache, siteAuditPdfKey } from '@/lib/siteAudit/siteAuditPdfCache'
+import { createPromiseCache, siteAuditPdfKey, siteAuditPhotoStatusIsPermanent } from '@/lib/siteAudit/siteAuditPdfCache'
 import type { Project, SiteAudit } from '@/types'
 
 export interface SiteAuditPdfContext {
@@ -30,12 +30,10 @@ type LoadedPicture = { image: SiteAuditReportImage | null; width: number; height
 
 /**
  * One photo's load: the picture (null when nothing could be read) and whether a failure is permanent for this page
- * load — the file is missing or refused (400 / 401 / 403 / 404 / 410) or the browser cannot decode it — rather than a
- * network error, a timeout or a server error, which the next click tries again.
+ * load — the file is missing, malformed or too large (`siteAuditPhotoStatusIsPermanent`) or the browser cannot decode
+ * it — rather than a network error, a timeout, a refusal (401 / 403) or a server error, which the next click tries again.
  */
 export type PictureLoad = { picture: LoadedPicture | null; permanent: boolean }
-
-const PERMANENT_HTTP = new Set([400, 401, 403, 404, 410])
 
 /**
  * A photo's bytes for the PDF and its size AS SHOWN (EXIF rotation applied, as the iPhone's `UIImage`): decoded and
@@ -48,7 +46,7 @@ export async function loadPicture(url: string): Promise<PictureLoad> {
   let blob: Blob
   try {
     const response = await withTimeout(fetchStoredFile(url), 20_000, 'The photo took too long to load.')
-    if (!response.ok) return { picture: null, permanent: PERMANENT_HTTP.has(response.status) }
+    if (!response.ok) return { picture: null, permanent: siteAuditPhotoStatusIsPermanent(response.status) }
     blob = await response.blob()
     bytes = new Uint8Array(await blob.arrayBuffer())
   } catch {
