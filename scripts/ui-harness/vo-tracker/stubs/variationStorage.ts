@@ -1,0 +1,79 @@
+/* Harness stand-in for lib/variations/variationStorage: listeners read window fixtures, every write the screen asks for
+   is recorded on window.__CALLS__ with its arguments (Dates as ISO strings), then applied to the fixtures so the
+   screen moves on as it would. `window.__FAIL__ = 'name'` makes that call reject once (for the warn banner). */
+import { variationRenumberPlan } from '@/lib/canonical'
+export { VariationsChangedError, variationCopyWarning, variationRecipientIds } from '@/lib/variations/variationStorage'
+
+const w = window as any
+w.__CALLS__ = w.__CALLS__ || []
+const rowsListeners: Array<(rows: any[]) => void> = []
+const trackerListeners: Array<(t: any) => void> = []
+const emit = () => {
+  for (const fn of rowsListeners) fn(w.__FIX__.rows.map((r: any) => ({ ...r })))
+  for (const fn of trackerListeners) fn(w.__FIX__.tracker ? { ...w.__FIX__.tracker } : null)
+}
+const plain = (value: unknown) =>
+  JSON.parse(JSON.stringify(value, (_k, v) => (typeof v === 'function' ? undefined : v)))
+async function record(name: string, args: unknown[]) {
+  w.__CALLS__.push({ name, args: plain(args) })
+  await new Promise((r) => setTimeout(r, 30))
+  if (w.__FAIL__ === name) {
+    w.__FAIL__ = null
+    throw new Error(`Harness: ${name} refused.`)
+  }
+}
+const patchRow = (id: string, changes: Record<string, unknown>) => {
+  w.__FIX__.rows = w.__FIX__.rows.map((r: any) => (r.id === id ? { ...r, ...changes } : r))
+}
+
+export function subscribeParentVariations(_org: string, _parent: string, cb: (rows: any[]) => void) {
+  rowsListeners.push(cb)
+  setTimeout(emit, 0)
+  return () => rowsListeners.splice(rowsListeners.indexOf(cb), 1)
+}
+export function subscribeVariationTracker(_org: string, _parent: string, cb: (t: any) => void) {
+  trackerListeners.push(cb)
+  setTimeout(emit, 0)
+  return () => trackerListeners.splice(trackerListeners.indexOf(cb), 1)
+}
+export async function applyVariationOrder(input: any) {
+  await record('applyVariationOrder', [input])
+  const plan = variationRenumberPlan({ rows: input.baseRows, order: input.order, prefix: input.tracker?.prefix, padding: input.tracker?.padding })
+  return { changed: plan.rows.filter((r: any) => r.changed).map((r: any) => ({ id: r.id, from: r.from, to: r.to })), copiesFailed: [] }
+}
+export async function setVariationStatus(input: any) {
+  await record('setVariationStatus', [input])
+  patchRow(input.variation.id, { status: input.status, submittedAt: input.status === 'submitted' ? new Date('2026-12-07T10:00:00Z') : input.variation.submittedAt })
+  emit()
+}
+export async function updateVariation(input: any) {
+  await record('updateVariation', [input])
+  patchRow(input.variation.id, { heading: input.variation.heading, description: input.variation.description, isDeleted: input.variation.isDeleted })
+  emit()
+  return { copiesFailed: [] }
+}
+export async function softDeleteVariation(organizationId: string, variation: any, actorUid: string) {
+  await record('softDeleteVariation', [organizationId, variation, actorUid])
+  patchRow(variation.id, { isDeleted: true })
+  emit()
+  return { copiesFailed: [] }
+}
+export async function createVariation(input: any) {
+  await record('createVariation', [input])
+  return { voNumber: 'VO-011', saveOutcome: { copiesFailed: [] } }
+}
+export async function enableTracker(input: any) {
+  await record('enableTracker', [input])
+  w.__FIX__.tracker = { ...w.__FIX__.tracker, enabled: true }
+  emit()
+}
+export async function disableTracker(...args: unknown[]) {
+  await record('disableTracker', args)
+  w.__FIX__.tracker = { ...w.__FIX__.tracker, enabled: false }
+  emit()
+}
+export async function setTrackerOrderLock(input: any) {
+  await record('setTrackerOrderLock', [input])
+  w.__FIX__.tracker = { ...w.__FIX__.tracker, orderLocked: input.locked, orderLockedByName: 'Test Admin', orderLockedAt: new Date('2026-12-06T09:00:00Z') }
+  emit()
+}
