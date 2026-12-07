@@ -152,8 +152,9 @@
 .vt-empty-row td { padding: 28px 16px; text-align: center; color: var(--pu-muted); }
 
 /* Below 1100px each row is a card: CSS only, the same <table>/<tr>/<td> (rows keep `data-vo-id`, so `rowIdAt` and the
-   touch drag work unchanged). Grid: move · VO · actions / heading and description / materials / status /
-   Hours · Extra costs / dates.
+   touch drag work unchanged). Grid: move · VO · actions / heading and description / status /
+   Hours · Materials · Extra costs (owner 7 Dec: Materials between Hours and Extra costs, as in the table) / dates.
+   At 600px and below the three stack in the same order (Materials is too wide to share a 390px row).
    The card stops scrolling sideways (it is not a scroll container at all here). */
 @media (max-width: 1100px) {
   .vt-tcard { overflow: visible; }
@@ -164,7 +165,7 @@
      scroll by a whole card and land the finger on the next row up. Rows are never scroll anchors here, so the same
      gesture moves the row as it does in the table layout (scripts/ui-harness/vo-tracker, touchDrag at 390px). */
   .vt-table tbody { overflow-anchor: none; }
-  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'mat mat mat' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
+  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs mat cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
   .vt-table tbody tr:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
   .vt-table tbody tr:last-child { border-bottom: 0; border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
   .vt-table tr.vt-row td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
@@ -178,7 +179,9 @@
   .vt-mats { max-width: 440px; }
   .vt-table td.vt-c-st { grid-area: st; }
   .vt-table td.vt-c-h { grid-area: hrs; text-align: left; }
-  .vt-table td.vt-c-c { grid-area: cost; text-align: left; }
+  /* Extra costs sits at the card's right edge (a number, right-aligned), so it lines up on every card whatever the
+     width of the actions above it. */
+  .vt-table td.vt-c-c { grid-area: cost; justify-self: end; text-align: right; }
   .vt-table td.vt-c-d { grid-area: dt; }
   .vt-table td.vt-c-a { grid-area: acts; }
   .vt-table td.vt-c-h::before, .vt-table td.vt-c-c::before, .vt-table td.vt-c-m::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); }
@@ -189,6 +192,8 @@
 }
 @media (max-width: 600px) {
   .vt-acts { flex-direction: column; align-items: flex-end; }
+  .vt-table tr.vt-row { grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs hrs hrs' 'mat mat mat' 'cost cost cost' 'dt dt dt'; }
+  .vt-table td.vt-c-c { justify-self: stretch; text-align: left; }
 }
 
 /* Add to tracker and How the tracker works */

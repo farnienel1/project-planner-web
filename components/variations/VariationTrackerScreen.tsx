@@ -675,15 +675,16 @@ export function VariationTrackerScreen({
             {/* Owner 6 Dec (UI only): table principles — text left / numbers right with headers aligned the same way,
                 full text instead of scroll boxes, the widest column for the words, related columns side by side,
                 one dates column, consistent padding and top alignment. */}
-            {/* Owner 7 Dec: a Materials column beside the words it belongs to, and "Extra costs" (one line, 112px). */}
+            {/* Owner 7 Dec: a Materials column and "Extra costs" (one line, 112px); later the same day: "Move the materials
+                column inbetween hours and extra costs" (Hours · Materials · Extra costs; Materials follows Hours when cost is hidden). */}
             <table ref={tableRef} className="vt-table" style={{ minWidth: showCost ? 1320 : 1208 }}>
               <colgroup>
                 <col style={{ width: 80 }} />
                 <col style={{ width: 104 }} />
                 <col />
-                <col style={{ width: 184 }} />
                 <col style={{ width: 252 }} />
                 <col style={{ width: 64 }} />
+                <col style={{ width: 184 }} />
                 {showCost ? <col style={{ width: 112 }} /> : null}
                 <col style={{ width: 172 }} />
                 <col style={{ width: 124 }} />
@@ -693,9 +694,9 @@ export function VariationTrackerScreen({
                   <th aria-label="Move" />
                   <th>VO</th>
                   <th className="vt-th-text">Heading and description</th>
-                  <th>Materials</th>
                   <th>Status</th>
                   <th className="vt-num">Hours</th>
+                  <th>Materials</th>
                   {showCost ? <th className="vt-num">Extra costs</th> : null}
                   <th>Dates</th>
                   <th aria-label="Actions" />
@@ -819,9 +820,6 @@ export function VariationTrackerScreen({
                           ))}
                         </span>
                       </td>
-                      <td className="vt-c-m" data-label="Materials">
-                        <TrackerMaterials voNumber={row.voNumber} materials={row.materials} />
-                      </td>
                       <td className="vt-c-st">
                         <VariationStatusButtons
                           variant="tracker"
@@ -839,6 +837,9 @@ export function VariationTrackerScreen({
                         />
                       </td>
                       <td className="vt-c-h vt-num" data-label="Hours">{Math.round(t.labourHours * 100) / 100}</td>
+                      <td className="vt-c-m" data-label="Materials">
+                        <TrackerMaterials voNumber={row.voNumber} materials={row.materials} />
+                      </td>
                       {showCost ? (
                         <td className="vt-c-c vt-num" data-label="Extra costs">{formatMoney(t.costTotal, currency)}</td>
                       ) : null}
