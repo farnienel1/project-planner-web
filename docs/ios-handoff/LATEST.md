@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.106.0
+# iOS follow-on — rulebook 1.107.0
 
-Generated 2026-12-06 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.105.0 → 1.106.0
-Packed hash: e27f1fde13bbdf50d2689ae6a954b4cf3adc7d0d0e5f5c473b41010c9ca288d1
-Rulebook sha256: 6f70c60bc8217da650a135ca06e5964e786ab89babc8a8bb8dc6d4105e882048
+Rulebook version: 1.106.0 → 1.107.0
+Packed hash: d39bfc0763b713b3d1b188a91cfe926b25472d4b8dd373ae4cbfe2dee7b08be4
+Rulebook sha256: ea894465d458c7b6b0fafff58f0d1122d09a838aa0d589629e544f22e5aa3806
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,34 +22,59 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: weeklyReportPricedPeople
+Exports added: VARIATION_NUMBER_CHANGE_BLANK_MESSAGE, VARIATION_NUMBER_CHANGE_BUTTON_LABEL, VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE, VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE, VARIATION_NUMBER_CHANGE_PINNED_MESSAGE, VARIATION_NUMBER_CHANGE_UNCHANGED_MESSAGE, VARIATION_NUMBER_MAX, VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL, normalizeVariationNumberInput, variationNumberChangeChoice, variationNumberChangeWriteFields, variationNumberFormatMessage, variationNumberKey, variationNumberRetiredMessage, variationNumberReuseRemovedConfirm, variationNumberReuseRenumberedConfirm, variationNumberTakenMessage, variationWasEverSent
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/weeklyReportPay.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/index.ts, lib/canonical/recordsDocuments.ts, lib/canonical/variationNumbers.ts, lib/canonical/variations.ts
 Done when:
-- [ ] Packed hash in iOS equals e27f1fde13bbdf50d2689ae6a954b4cf3adc7d0d0e5f5c473b41010c9ca288d1
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 6f70c60bc8217da650a135ca06e5964e786ab89babc8a8bb8dc6d4105e882048)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.106.0)
+- [ ] Packed hash in iOS equals d39bfc0763b713b3d1b188a91cfe926b25472d4b8dd373ae4cbfe2dee7b08be4
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 ea894465d458c7b6b0fafff58f0d1122d09a838aa0d589629e544f22e5aa3806)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.107.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.106.0
+## What changed in 1.107.0
 
-- **The Weekly Report's pay wait in the rulebook** (§7; launch checklist 1.83). New `weeklyReportPricedPeople(input)` → `{ userIds, catalogueOperativeIds }`: the people whose pay the report waits for, matched as `weeklyReportPayRows` matches, catalogue operatives only as `catalogueOperativePaySubjects` reads them. Replaces web `weeklyReportData.ts`'s own matching and iOS `WeeklyReportPayInputs.pricedUserIds` / `pricedCatalogueOperativeIds`. The iPhone no longer waits for an `operatives` row linked to a missing account, No figure changes. (Each app still builds `people` in its own order — the iPhone by id — and `weeklyReportPayRows` gives a shared id to the first; that order is a separate follow-up.)
+- **Change the number of an open variation** (§22; owner decision 7 Dec "Build it now", supersedes the 15 Nov "a removed number is retired, never reused" rule for open variations). New `variationNumberChangeChoice({ typed, variationId, variations, tracker, role, managesJob })` → `{ ok, number, needsConfirm }` / `{ ok: false, message }` and `variationNumberChangeWriteFields({ stored, number, at, byUid, platform })` → `{ set, clearStaleLockFirst }`; helpers `normalizeVariationNumberInput`, `variationNumberKey`, `VARIATION_NUMBER_MAX`, `variationWasEverSent`, the messages `VARIATION_NUMBER_CHANGE_*_MESSAGE`, `variationNumberFormatMessage`, `variationNumberRetiredMessage`, `variationNumberTakenMessage`, the questions `variationNumberReuseRemovedConfirm`, `variationNumberReuseRenumberedConfirm`, and the labels `VARIATION_NUMBER_CHANGE_BUTTON_LABEL`, `VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL`. Refused: another live variation's number, any number a variation sent to the client holds or held, a Submitted / Closed variation, a locked order, blank or a wrong format. A removed (or renumbered-away) number of a variation never sent may be reused after a question. `variationRenumberPlan` keeps such a reused number on its open variation. `nextVariationNumber` and the new-variation check (`variationNumberTaken`) are unchanged. Rules only; no screen yet.
 
-## iOS work for 1.106.0
+## iOS work for 1.107.0
 
-Mirror sync, then let the rulebook say whose pay the Weekly Report waits for (launch checklist 1.83):
+Mirror sync (`scripts/sync-rulebook-from-web.sh`), then add **Change number** for an Open variation in the VO tracker (owner decision 7 Dec "Build it now"; rulebook §22, 1.107.0). Web's tracker gets the same action in its own PR; nothing in this release changes a screen.
 
-- `Core/WeeklyReportPayInputs.swift`: replace `pricedUserIds(_:)` and `pricedCatalogueOperativeIds(_:)` with one call to the packed `weeklyReportPricedPeople({ people, bookings, timesheetWeeks, sheets, operatives, users })` through `CanonicalBusinessEngine`, passing the same `people`, `bookings`, `timesheetWeeks` and `sheets` the report gives `weeklyReportPayRows` (same order), plus the company's `operatives` rows (`id`, `email`, `linkedUserId`) and users documents. Delete the two Swift helpers.
-- `Views/WeeklyReportView.swift` (the pay gate): read `userIds` and `catalogueOperativeIds` from that result. The PAYE overtime people are still added as now.
-- One behaviour change iOS picks up: an `operatives` row linked to an account that no longer exists is no longer waited for (web never did). Pass `people` in the same order as the `weeklyReportPayRows` input (today sorted by id), so a shared id still goes to the person the pricing gives it to. No figure changes.
-- Test: the rulebook case in web `lib/canonical/canonical.test.ts` ("1.106.0 weeklyReportPricedPeople") run through the engine.
+Rulebook functions (call through `CanonicalBusinessEngine`; add thin Swift wrappers in `CanonicalBusinessEngine.swift` / `Core/Rulebook+Variations.swift`, no Swift rule):
+
+- `variationNumberChangeChoice({ typed, variationId, variations, tracker, role, managesJob })` → `{ ok: true, number, needsConfirm: string | null }` or `{ ok: false, message }`.
+  - `variations`: every STORED variation of the job, removed included, with `id`, `voNumber`, `status`, `isDeleted`, `voNumberLocked`, `sequence`, `numberHistory` (`[{ from, to }]`), `statusHistory` (`[{ status }]`), `submittedAt`, `closedAt` (ms or nil). `statusHistory` / `submittedAt` / `closedAt` decide whether a removed variation was ever sent to the client (`variationWasEverSent`) — pass them, or a removed-after-submit number could be offered for reuse.
+  - `tracker`: `{ prefix, padding, orderLocked }` from `store.tracker`.
+  - `role`: the same role object `canRenumberVariations` gets today; `managesJob`: the job-manager flag `userStore.canRenumberVariations(on:)` already uses.
+  - Show `message` as the error. When `needsConfirm` is set, ask with that text, buttons `VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL` ("Use it again") and Cancel; write only after Use it again.
+- `variationNumberChangeWriteFields({ stored, number, at, byUid, platform: "ios" })` → `{ set, clearStaleLockFirst }` or null. `set` = `voNumber`, `numberHistory` (stored + one `{ from, to, at, byUid }`), `updatedAt`, `updatedByUid`, `updatedBy`, `updatedFrom`. Replace `at` with the server/Firestore timestamp the way `applyVariationOrder` does for `variationRenumberWriteFields`. No `sequence` is written.
+- Labels: `VARIATION_NUMBER_CHANGE_BUTTON_LABEL` ("Change number").
+
+Where (`Project Planner/Views/Variations/VariationTrackerView.swift`):
+
+- In `trackerRow(_:row:)`, on the `movable` branch only (Open, `canDrag`: `canReorder`, tracker on, `!store.tracker.orderLocked`, not busy, online): add a "Change number" action — a `.contextMenu` item plus `.accessibilityAction(named: "Change number")` next to Move up / Move down. Pinned rows (`isPinned`) keep `showPinned`; no Change number there.
+- It opens a small sheet / alert with a text field pre-filled with the current number. On Save call `variationNumberChangeChoice` with `store.variations` (all, removed included) for an instant answer, then the store write below. Disable while `order != nil` (an unsaved drag) or `busy`.
+- On success show `variationRenumberSavedMessage([{ from, to }], copiesFailed)` (the 1.105.0 save wording), same banner as a drag save.
+
+Write (`Project Planner/Core/FirebaseBackend+Variations.swift`, next to `applyVariationOrder`): a new `changeVariationNumber(variationId:typed:confirmedReuse:parentId:organizationId:)`:
+
+1. Read the job's variations; if the stored copy has `voNumberLocked == true` (`clearStaleLockFirst`), run `runVariationStaleLockClear` first (the rules read the stored lock).
+2. One transaction: read the tracker and every `variations/{id}` of the job, re-run `variationNumberChangeChoice` on the stored copies (refuse on `ok: false`; an `ok` with `needsConfirm` is allowed only when the user already confirmed), then `transaction.updateData(variationNumberChangeWriteFields(...).set)` and the tracker `variationTrackerWriteFields(stored, { kind: "renumbered" })` when the tracker document exists.
+3. After the transaction, update the `settings/variationItem_{id}` copy and the settings-log entry with the same fields (as `applyVariationOrder` does); report a failed copy with `VARIATION_RENUMBER_COPIES_FAILED_TEXT`.
+4. Notify like a tracker save (`variation_renumbered`), excluding the actor.
+
+Also pick up: `variationRenumberPlan` now keeps a number an open variation got from a number change (its last `numberHistory` `to`) even when a removed, never-sent variation also holds it — nothing to change in Swift once the mirror is synced.
+
+Tests (`ProjectPlannerTests`): the wrapper returns the packed results for a refusal (pinned, taken, retired, format), a reuse with `needsConfirm`, and the write set; the tracker offers Change number only on movable rows.
+
+Firebase: no new fields; `voNumber`, `numberHistory`, `updatedAt`, `updatedByUid`, `updatedBy`, `updatedFrom` as today. No rules deploy (the current rules accept it). `minimumIosBuild` unchanged — older builds don't offer the change and already read a changed number and its history; until this build ships, an older iPhone's drag may move a reused number to a new one (history kept).
 
 ## New rulebook sections
 
-- 1.106.0 — 2026-12-06
+- 22. Variations: numbers, line items, totals, export and the tracker (1.22.0, 1.52.0, 1.107.0)
+- 1.107.0 — 2026-12-07
 
 ## Workflow for the iOS agent
 

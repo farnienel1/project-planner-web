@@ -35,6 +35,8 @@ import {
   DEFAULT_VARIATION_PADDING,
   DEFAULT_VARIATION_PREFIX,
   formatVariationNumber,
+  normalizeVariationNumberInput,
+  variationNumberKey,
   variationNumberValue,
 } from './variationNumbers'
 
@@ -859,11 +861,23 @@ export function variationRenumberPlan(input: {
   let next = 0
   const ordered = stored.map((row) => (variationIsPinned(row) ? row : openOrder[next++]))
 
+  // 1.107.0: a number an open variation was given by a number change (`variationNumberChangeChoice`, the last
+  // `numberHistory` entry's `to`) keeps it, even when a removed variation that was never sent to the client also holds
+  // it — that reuse was allowed and confirmed. A plan never hands such a number out itself.
+  const reusedByChange = new Set<string>()
+  for (const row of live) {
+    if (variationIsPinned(row)) continue
+    const n = text(row.voNumber).toLowerCase()
+    if (n && (row.numberHistory || []).some((entry) => text(entry?.to).toLowerCase() === n)) reusedByChange.add(n)
+  }
   const reserved = new Set<string>()
   for (const row of all) {
-    if (documentBool(row.isDeleted) === true || variationIsPinned(row)) {
+    if (variationIsPinned(row)) {
       const n = text(row.voNumber).toLowerCase()
       if (n) reserved.add(n)
+    } else if (documentBool(row.isDeleted) === true) {
+      const n = text(row.voNumber).toLowerCase()
+      if (n && !(reusedByChange.has(n) && !variationWasEverSent(row))) reserved.add(n)
     }
   }
   let highest = 0
@@ -1014,4 +1028,135 @@ export function canRenumberVariations(role: Partial<StaffAccountRole> | null | u
   if (!role || role.isOperativeMode === true) return false
   if (role.isSuperAdmin === true || role.isAdmin === true) return true
   return role.isManager === true && options.managesJob === true
+}
+
+// MARK: - Changing the number of an open variation (1.107.0, owner decision 7 Dec "Build it now")
+
+/** A stored variation as the number change reads it: the renumber row plus what shows it was ever sent. */
+export type VariationNumberChangeRow = VariationRenumberInputRow & {
+  statusHistory?: ReadonlyArray<{ status?: unknown } | null | undefined> | null
+  submittedAt?: unknown
+  closedAt?: unknown
+}
+
+/**
+ * 1.107.0: whether a variation was ever sent to the client — Submitted or Closed now (`variationIsPinned`), a stored
+ * `voNumberLocked` (left by a reopen before 1.63.0), a `submittedAt` / `closedAt` stamp, or any `statusHistory` entry
+ * that is not Open. A removed variation's numbers may be reused only when this is false.
+ */
+export function variationWasEverSent(row: VariationNumberChangeRow | null | undefined): boolean {
+  if (!row) return false
+  if (variationIsPinned(row)) return true
+  if (documentBool(row.voNumberLocked) === true) return true
+  if (documentInstantMs(row.submittedAt) != null || documentInstantMs(row.closedAt) != null) return true
+  return (row.statusHistory || []).some((entry) => entry != null && normalizeVariationStatus(entry.status) !== 'open')
+}
+
+export const VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE = "Only an admin or one of the job's managers can change a VO number."
+export const VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE = 'This variation was removed or has not loaded yet. Reload and try again.'
+export const VARIATION_NUMBER_CHANGE_PINNED_MESSAGE = 'Submitted and closed variations keep their numbers. To change it, reopen it first.'
+export const VARIATION_NUMBER_CHANGE_BLANK_MESSAGE = 'Enter a VO number.'
+export const VARIATION_NUMBER_CHANGE_UNCHANGED_MESSAGE = 'That is already its number.'
+export const VARIATION_NUMBER_CHANGE_BUTTON_LABEL = 'Change number'
+export const VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL = 'Use it again'
+
+/** "Enter the number like VO-004 (or just 4)." in the tracker's format. */
+export function variationNumberFormatMessage(prefix?: unknown, padding?: unknown): string {
+  const p = text(prefix) || DEFAULT_VARIATION_PREFIX
+  const width = Number.isFinite(Number(padding)) && Number(padding) >= 1 ? Number(padding) : DEFAULT_VARIATION_PADDING
+  return `Enter the number like ${formatVariationNumber(4, p, width)} (or just 4).`
+}
+
+/** "VO-003 was on a variation sent to the client, so it can never be used again. Pick another number." */
+export function variationNumberRetiredMessage(voNumber: unknown): string {
+  return `${text(voNumber)} was on a variation sent to the client, so it can never be used again. Pick another number.`
+}
+
+/** "VO-003 is already used on this job. Pick another number." (the new-variation wording). */
+export function variationNumberTakenMessage(voNumber: unknown): string {
+  return `${text(voNumber)} is already used on this job. Pick another number.`
+}
+
+/** The question before reusing a removed variation's number (never sent to the client). */
+export function variationNumberReuseRemovedConfirm(voNumber: unknown): string {
+  const n = text(voNumber)
+  return `${n} belonged to a removed variation that was never sent to the client. Use ${n} again for this variation?`
+}
+
+/** The question before reusing a number another open variation had before a renumber (never sent to the client). */
+export function variationNumberReuseRenumberedConfirm(voNumber: unknown, nowNumber: unknown): string {
+  const n = text(voNumber)
+  return `${n} was used before by ${text(nowNumber) || 'another variation'}, which was never sent to the client. Use ${n} again for this variation?`
+}
+
+export type VariationNumberChangeChoice =
+  | { ok: true; number: string; needsConfirm: string | null }
+  | { ok: false; message: string }
+
+/**
+ * 1.107.0 (§22, owner decision 7 Dec, supersedes 15 Nov for open variations): whether `typed` may become the number
+ * of the variation `variationId`, from the tracker. `variations` are the STORED variations of the job, removed
+ * included (with `numberHistory`, `status`, `statusHistory`, `submittedAt`, `closedAt`, `voNumberLocked`); `tracker`
+ * gives `prefix`, `padding` and `orderLocked`. In order:
+ * - only `canRenumberVariations(role, { managesJob })` — `VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE`;
+ * - the variation must be live — `VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE`; and Open (`variationIsPinned`) —
+ *   `VARIATION_NUMBER_CHANGE_PINNED_MESSAGE`; and the order not locked — `VARIATION_ORDER_LOCKED_MESSAGE`;
+ * - the typed text is read with `normalizeVariationNumberInput` ("4" / "vo4" → "VO-004") — blank
+ *   `VARIATION_NUMBER_CHANGE_BLANK_MESSAGE`, otherwise `variationNumberFormatMessage`; its own number →
+ *   `VARIATION_NUMBER_CHANGE_UNCHANGED_MESSAGE`;
+ * - numbers compare by `variationNumberKey` ("VO-4" = "VO-004"). A number any other variation that was ever sent
+ *   (`variationWasEverSent`, live or removed) holds or ever held is retired — `variationNumberRetiredMessage`; a
+ *   number another live variation holds now — `variationNumberTakenMessage`;
+ * - a number a removed, never-sent variation holds or held is allowed after a question
+ *   (`needsConfirm` = `variationNumberReuseRemovedConfirm`), and so is one another open, never-sent variation had
+ *   before a renumber (`variationNumberReuseRenumberedConfirm`). The variation's own earlier numbers need no question.
+ * `number` is what is written (`variationNumberChangeWriteFields`). The write re-runs this on the stored copies.
+ */
+export function variationNumberChangeChoice(input: {
+  typed: unknown
+  variationId: unknown
+  variations: ReadonlyArray<VariationNumberChangeRow | null | undefined> | null | undefined
+  tracker?: { prefix?: unknown; padding?: unknown; orderLocked?: unknown } | null
+  role: Partial<StaffAccountRole> | null | undefined
+  managesJob?: boolean | null
+}): VariationNumberChangeChoice {
+  if (!canRenumberVariations(input?.role, { managesJob: input?.managesJob === true })) {
+    return { ok: false, message: VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE }
+  }
+  const rows = (input?.variations || []).filter((row): row is VariationNumberChangeRow => !!row && !!text(row.id))
+  const key = normalizeDocumentId(input?.variationId)
+  const target = key ? rows.find((row) => normalizeDocumentId(row.id) === key) : undefined
+  if (!target || documentBool(target.isDeleted) === true) return { ok: false, message: VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE }
+  if (variationIsPinned(target)) return { ok: false, message: VARIATION_NUMBER_CHANGE_PINNED_MESSAGE }
+  if (documentBool(input?.tracker?.orderLocked) === true) return { ok: false, message: VARIATION_ORDER_LOCKED_MESSAGE }
+  const prefix = text(input?.tracker?.prefix) || DEFAULT_VARIATION_PREFIX
+  const rawPadding = Number(input?.tracker?.padding)
+  const padding = Number.isFinite(rawPadding) && rawPadding >= 1 ? rawPadding : DEFAULT_VARIATION_PADDING
+  const read = normalizeVariationNumberInput(input?.typed, prefix, padding)
+  if (read.error === 'blank') return { ok: false, message: VARIATION_NUMBER_CHANGE_BLANK_MESSAGE }
+  if (read.error) return { ok: false, message: variationNumberFormatMessage(prefix, padding) }
+  const number = read.number
+  const wanted = variationNumberKey(number)
+  if (wanted === variationNumberKey(target.voNumber)) return { ok: false, message: VARIATION_NUMBER_CHANGE_UNCHANGED_MESSAGE }
+  const issued = (row: VariationNumberChangeRow) => {
+    const out = [text(row.voNumber)]
+    for (const entry of row.numberHistory || []) {
+      if (!entry) continue
+      out.push(text(entry.from), text(entry.to))
+    }
+    return out.filter(Boolean).map(variationNumberKey)
+  }
+  const others = rows.filter((row) => row !== target && normalizeDocumentId(row.id) !== key)
+  if (others.some((row) => variationWasEverSent(row) && issued(row).includes(wanted))) {
+    return { ok: false, message: variationNumberRetiredMessage(number) }
+  }
+  if (others.some((row) => documentBool(row.isDeleted) !== true && variationNumberKey(row.voNumber) === wanted)) {
+    return { ok: false, message: variationNumberTakenMessage(number) }
+  }
+  if (others.some((row) => documentBool(row.isDeleted) === true && issued(row).includes(wanted))) {
+    return { ok: true, number, needsConfirm: variationNumberReuseRemovedConfirm(number) }
+  }
+  const renumbered = others.find((row) => issued(row).includes(wanted))
+  if (renumbered) return { ok: true, number, needsConfirm: variationNumberReuseRenumberedConfirm(number, renumbered.voNumber) }
+  return { ok: true, number, needsConfirm: null }
 }

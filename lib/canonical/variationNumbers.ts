@@ -98,3 +98,47 @@ export function variationNumberTaken(
     return variationIssuedNumbers([row]).some((value) => value.trim().toLowerCase() === needle)
   })
 }
+
+// MARK: - Typed numbers (1.107.0, owner decision 7 Dec: change the number of an open variation)
+
+function separatorFree(value: string): string {
+  return value.replace(/[^A-Za-z0-9]+/g, '').toLowerCase()
+}
+
+/**
+ * 1.107.0: one key per VO label, so "VO-004", "vo4" and "VO 0004" are the same number: the letters before the
+ * trailing digits without separators or case, and the trailing digits' value ("vo:4"). A label that does not end in
+ * digits is its own trimmed, lower-case text. Blank is ''.
+ */
+export function variationNumberKey(voNumber: unknown): string {
+  const raw = String(voNumber ?? '').trim()
+  if (!raw) return ''
+  const match = /^(.*?)(\d+)$/.exec(raw)
+  if (!match) return `text:${raw.toLowerCase()}`
+  return `${separatorFree(match[1])}:${Number(match[2])}`
+}
+
+/** The highest number a typed VO number may have (six digits, the tracker's widest padding). */
+export const VARIATION_NUMBER_MAX = 999999
+
+/**
+ * 1.107.0: a typed VO number in the tracker's format. Trimmed; "4", "04", "vo4", "VO 4" and "VO-0004" all become
+ * `formatVariationNumber(4, prefix, padding)` ("VO-004"). The letters before the digits must be the tracker's prefix
+ * (without separators or case) or nothing; the number must be 1 to `VARIATION_NUMBER_MAX`. `error` is 'blank' for an
+ * empty field and 'format' for anything else that does not read.
+ */
+export function normalizeVariationNumberInput(
+  typed: unknown,
+  prefix: string = DEFAULT_VARIATION_PREFIX,
+  padding: number = DEFAULT_VARIATION_PADDING
+): { number: string; error: null } | { number: ''; error: 'blank' | 'format' } {
+  const raw = String(typed ?? '').trim()
+  if (!raw) return { number: '', error: 'blank' }
+  const match = /^(.*?)(\d+)$/.exec(raw)
+  if (!match) return { number: '', error: 'format' }
+  const head = separatorFree(match[1])
+  if (head && head !== separatorFree(prefix || DEFAULT_VARIATION_PREFIX)) return { number: '', error: 'format' }
+  const value = Number(match[2])
+  if (!Number.isFinite(value) || value < 1 || value > VARIATION_NUMBER_MAX) return { number: '', error: 'format' }
+  return { number: formatVariationNumber(value, prefix || DEFAULT_VARIATION_PREFIX, padding), error: null }
+}

@@ -866,6 +866,7 @@ export {
   parseWarningResolutionDocument,
   sharedWarningResolutionKey,
   variationLineId,
+  variationNumberChangeWriteFields,
   variationRenumberWriteFields,
   variationWriteFields,
   variationEvidenceRemovalWriteFields,
@@ -1304,7 +1305,10 @@ export {
   DEFAULT_VARIATION_PREFIX,
   formatVariationNumber,
   nextVariationNumber,
+  normalizeVariationNumberInput,
+  VARIATION_NUMBER_MAX,
   variationIssuedNumbers,
+  variationNumberKey,
   variationNumberTaken,
   variationNumberValue,
 } from './variationNumbers'

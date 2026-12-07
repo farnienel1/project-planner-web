@@ -21945,3 +21945,123 @@ test('1.106.0 weeklyReportPricedPeople: users and catalogue operatives, matched 
   assert.deepEqual(result, { userIds: ['U1'], catalogueOperativeIds: ['op-free'] })
   assert.deepEqual(R112.weeklyReportPricedPeople({ people: [], bookings: [] }), { userIds: [], catalogueOperativeIds: [] })
 })
+
+// Rulebook 1.107.0 §22 (owner decision 7 Dec "Build it now"): change the number of an open variation from the tracker.
+test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: refusals, reuse with a question, history', () => {
+  // Through the packed surface (bundleEntry.ts), so the iPhone's script has it too.
+  const B = bundleSurface as unknown as typeof R112
+  for (const name of ['variationNumberChangeChoice', 'variationNumberChangeWriteFields', 'normalizeVariationNumberInput', 'variationNumberKey', 'variationWasEverSent', 'variationNumberFormatMessage']) {
+    assert.equal(typeof (B as unknown as Record<string, unknown>)[name], 'function', `${name} is in bundleEntry.ts`)
+  }
+  const admin = { isAdmin: true }
+  const manager = { isManager: true }
+  const tracker = { prefix: 'VO-', padding: 3, orderLocked: false }
+  const rows = [
+    { id: 'a', voNumber: 'VO-001', status: 'open', sequence: 1 },
+    { id: 'b', voNumber: 'VO-002', status: 'submitted', voNumberLocked: true, sequence: 2 },
+    { id: 'c', voNumber: 'VO-005', status: 'open', sequence: 3, numberHistory: [{ from: 'VO-003', to: 'VO-005' }] },
+    // Removed, never sent: its numbers may be reused after a question.
+    { id: 'd', voNumber: 'VO-004', status: 'open', isDeleted: true, numberHistory: [{ from: 'VO-007', to: 'VO-004' }] },
+    // Removed after it was submitted and reopened: retired.
+    { id: 'e', voNumber: 'VO-006', status: 'open', isDeleted: true, statusHistory: [{ status: 'open' }, { status: 'submitted' }, { status: 'open' }] },
+    // Live closed variation that once held VO-008: retired.
+    { id: 'f', voNumber: 'VO-009', status: 'closed', sequence: 4, numberHistory: [{ from: 'VO-008', to: 'VO-009' }] },
+    // Removed with a submittedAt stamp only: retired.
+    { id: 'g', voNumber: 'VO-010', status: 'open', isDeleted: true, submittedAt: 1_700_000_000_000 },
+  ]
+  const choose = (typed: unknown, extra: Record<string, unknown> = {}) =>
+    B.variationNumberChangeChoice({ typed, variationId: 'A', variations: rows, tracker, role: admin, ...extra } as never)
+
+  // Who: admins, and the job's managers only.
+  assert.deepEqual(choose('VO-011', { role: manager }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE })
+  assert.deepEqual(choose('VO-011', { role: { isAdmin: true, isOperativeMode: true } }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE })
+  assert.deepEqual(choose('VO-011', { role: { isOperative: true } }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_NOT_ALLOWED_MESSAGE })
+  assert.deepEqual(choose('VO-011', { role: manager, managesJob: true }), { ok: true, number: 'VO-011', needsConfirm: null })
+  // The variation itself: live, open, order not locked.
+  assert.deepEqual(choose('VO-011', { variationId: 'b' }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_PINNED_MESSAGE })
+  assert.deepEqual(choose('VO-011', { variationId: 'f' }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_PINNED_MESSAGE })
+  assert.deepEqual(choose('VO-011', { variationId: 'd' }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE })
+  assert.deepEqual(choose('VO-011', { variationId: 'zzz' }), { ok: false, message: B.VARIATION_NUMBER_CHANGE_NOT_FOUND_MESSAGE })
+  assert.deepEqual(choose('VO-011', { tracker: { ...tracker, orderLocked: true } }), { ok: false, message: B.VARIATION_ORDER_LOCKED_MESSAGE })
+  // Blank and format.
+  assert.deepEqual(choose('   '), { ok: false, message: 'Enter a VO number.' })
+  assert.deepEqual(choose(null), { ok: false, message: 'Enter a VO number.' })
+  for (const bad of ['abc', 'VO-', 'XY-4', 'VO-0', '0', 'VO-4a', '1234567', 'VO-4.5']) {
+    assert.deepEqual(choose(bad), { ok: false, message: 'Enter the number like VO-004 (or just 4).' }, bad)
+  }
+  // Format normalisation: digits alone or the tracker's prefix in any case and spacing → the tracker format.
+  for (const typed of ['11', '011', 'vo11', 'VO 11', ' VO-0011 ', 'VO–11', 'vo_011']) {
+    assert.deepEqual(choose(typed), { ok: true, number: 'VO-011', needsConfirm: null }, typed)
+  }
+  assert.deepEqual(choose('7', { tracker: { prefix: 'V2-', padding: 4 }, variations: [{ id: 'a', voNumber: 'V2-0001' }] }), { ok: true, number: 'V2-0007', needsConfirm: null })
+  assert.deepEqual(B.normalizeVariationNumberInput('12', 'VO-', 3), { number: 'VO-012', error: null })
+  assert.deepEqual(B.normalizeVariationNumberInput('', 'VO-', 3), { number: '', error: 'blank' })
+  assert.equal(B.variationNumberKey('VO-004'), B.variationNumberKey('vo 4'))
+  assert.notEqual(B.variationNumberKey('VO-004'), B.variationNumberKey('V2-004'))
+  // Its own number.
+  assert.deepEqual(choose('1'), { ok: false, message: 'That is already its number.' })
+  // Held by another live variation now (open or submitted).
+  assert.deepEqual(choose('VO-005'), { ok: false, message: 'VO-005 is already used on this job. Pick another number.' })
+  assert.deepEqual(choose('5'), { ok: false, message: 'VO-005 is already used on this job. Pick another number.' })
+  // Held now or ever by a Submitted / Closed variation, or by a removed one that was ever sent: retired.
+  assert.deepEqual(choose('2'), { ok: false, message: 'VO-002 was on a variation sent to the client, so it can never be used again. Pick another number.' })
+  assert.deepEqual(choose('8'), { ok: false, message: 'VO-008 was on a variation sent to the client, so it can never be used again. Pick another number.' })
+  assert.deepEqual(choose('6'), { ok: false, message: 'VO-006 was on a variation sent to the client, so it can never be used again. Pick another number.' })
+  assert.deepEqual(choose('10'), { ok: false, message: 'VO-010 was on a variation sent to the client, so it can never be used again. Pick another number.' })
+  // A removed variation never sent to the client: its current or earlier number, after a question.
+  assert.deepEqual(choose('4'), { ok: true, number: 'VO-004', needsConfirm: 'VO-004 belonged to a removed variation that was never sent to the client. Use VO-004 again for this variation?' })
+  assert.deepEqual(choose('7'), { ok: true, number: 'VO-007', needsConfirm: 'VO-007 belonged to a removed variation that was never sent to the client. Use VO-007 again for this variation?' })
+  // A number another open, never-sent variation had before a renumber: after a question.
+  assert.deepEqual(choose('3'), { ok: true, number: 'VO-003', needsConfirm: 'VO-003 was used before by VO-005, which was never sent to the client. Use VO-003 again for this variation?' })
+  // Its own earlier number: no question.
+  assert.deepEqual(choose('3', { variationId: 'c' }), { ok: true, number: 'VO-003', needsConfirm: null })
+  assert.equal(B.VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL, 'Use it again')
+  assert.equal(B.VARIATION_NUMBER_CHANGE_BUTTON_LABEL, 'Change number')
+  assert.equal(B.variationWasEverSent({ status: 'open', voNumberLocked: true }), true)
+  assert.equal(B.variationWasEverSent({ status: 'sent' }), true)
+  assert.equal(B.variationWasEverSent({ status: 'open', statusHistory: [{ status: 'open' }], submittedAt: null }), false)
+
+  // The write: number + one history entry + stamps; sequence untouched; null for pinned / unchanged.
+  const stored = { id: 'a', voNumber: 'VO-001', status: 'open', sequence: 1, numberHistory: [{ from: 'VO-009', to: 'VO-001', at: 1, byUid: 'x' }] }
+  assert.deepEqual(B.variationNumberChangeWriteFields({ stored, number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' }), {
+    set: {
+      voNumber: 'VO-004',
+      numberHistory: [{ from: 'VO-009', to: 'VO-001', at: 1, byUid: 'x' }, { from: 'VO-001', to: 'VO-004', at: 99, byUid: 'u1' }],
+      updatedAt: 99,
+      updatedByUid: 'u1',
+      updatedBy: 'u1',
+      updatedFrom: 'web',
+    },
+    clearStaleLockFirst: false,
+  })
+  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, voNumberLocked: true }, number: 'VO-004', at: 1, byUid: 'u1', platform: 'ios' })?.clearStaleLockFirst, true)
+  assert.equal(B.variationNumberChangeWriteFields({ stored: { ...stored, status: 'submitted' }, number: 'VO-004', at: 1, byUid: 'u1', platform: 'web' }), null)
+  assert.equal(B.variationNumberChangeWriteFields({ stored, number: 'VO-001', at: 1, byUid: 'u1', platform: 'web' }), null)
+  assert.equal(B.variationNumberChangeWriteFields({ stored, number: '  ', at: 1, byUid: 'u1', platform: 'web' }), null)
+  // "was VO-001" and the Excel's previous numbers read the appended history.
+  const written = { ...stored, ...B.variationNumberChangeWriteFields({ stored, number: 'VO-004', at: 99, byUid: 'u1', platform: 'web' })!.set }
+  assert.deepEqual(B.variationPreviousNumbers(written), ['VO-009', 'VO-001'])
+
+  // nextVariationNumber is unchanged: after VO-004 (removed, never sent) is reused by a change, next is still max + 1.
+  const afterReuse = rows.map((row) => (row.id === 'a' ? { ...row, voNumber: 'VO-004', numberHistory: [{ from: 'VO-001', to: 'VO-004' }] } : row))
+  assert.equal(B.nextVariationNumber(afterReuse, 'VO-', 3), 'VO-011')
+  assert.equal(B.nextVariationNumber(rows, 'VO-', 3), 'VO-011')
+  assert.equal(B.nextVariationNumber(['VO-001', 'VO-002'], 'VO-', 3), 'VO-003')
+  assert.equal(B.nextVariationNumber([{ voNumber: 'VO-002', numberHistory: [{ from: 'VO-005', to: 'VO-002' }] }], 'VO-', 3), 'VO-006')
+  // The tracker's plan keeps a reused number on its open variation (it does not move it to a new number on a drag)…
+  const plan = B.variationRenumberPlan({ rows: afterReuse, order: ['a', 'b', 'c', 'f'] })
+  assert.equal(plan.rows.find((row) => row.id === 'a')?.to, 'VO-004')
+  assert.equal(plan.refused, null)
+  // …but a duplicate of a removed number that no change gave (older data) still moves, as before 1.107.0.
+  const legacy = rows.map((row) => (row.id === 'a' ? { ...row, voNumber: 'VO-004' } : row))
+  const legacyPlan = B.variationRenumberPlan({ rows: legacy, order: ['a', 'b', 'c', 'f'] })
+  assert.deepEqual(legacyPlan.rows.filter((row) => !row.pinned).map((row) => [row.id, row.to]), [['a', 'VO-005'], ['c', 'VO-011']])
+
+  // The packed script carries the same functions.
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: Record<string, unknown> = {}
+  createContext(sandbox)
+  runInContext(source, sandbox)
+  const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
+  assert.deepEqual(JSON.parse(JSON.stringify(packed.variationNumberChangeChoice({ typed: '4', variationId: 'a', variations: rows, tracker, role: admin }))), choose('4'))
+})
