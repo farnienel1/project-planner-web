@@ -89,22 +89,31 @@ function ReportTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
-                <tr
-                  key={index}
-                  style={
-                    tones[index] === 'warn'
-                      ? { background: 'var(--amber-bg, #fef3c7)', color: 'var(--amber-ink, #92400e)', fontWeight: 600 }
-                      : tones[index] === 'total'
-                        ? { fontWeight: 700 }
-                        : undefined
-                  }
-                >
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{cell}</td>
-                  ))}
-                </tr>
-              ))}
+              {rows.map((row, index) =>
+                // An all-blank row (the Pay Summary gap between people) is a 10px space, hidden from screen readers.
+                row.every((cell) => cell === '') ? (
+                  <tr key={index} className="gap" aria-hidden="true">
+                    {row.map((_, cellIndex) => (
+                      <td key={cellIndex} />
+                    ))}
+                  </tr>
+                ) : (
+                  <tr
+                    key={index}
+                    style={
+                      tones[index] === 'warn'
+                        ? { background: 'var(--amber-bg, #fef3c7)', color: 'var(--amber-ink, #92400e)', fontWeight: 600 }
+                        : tones[index] === 'total'
+                          ? { fontWeight: 700 }
+                          : undefined
+                    }
+                  >
+                    {row.map((cell, cellIndex) => (
+                      <td key={cellIndex}>{cell}</td>
+                    ))}
+                  </tr>
+                )
+              )}
             </tbody>
           </table>
         </div>
