@@ -1098,7 +1098,21 @@ function formatQueueHours(hours: number): string {
 }
 
 /** Table shell for User Timesheets rows: the Line manager column only when the rows show it (admins). */
-function MemberTable({ viewer, exported, payRun, children }: { viewer: User | null; exported?: boolean; payRun?: boolean; children: ReactNode }) {
+function MemberTable({
+  viewer,
+  exported,
+  payRun,
+  revisionsInView = true,
+  children,
+}: {
+  viewer: User | null
+  exported?: boolean
+  payRun?: boolean
+  /** Exported: whether any row in view has a REV chip. When none does, the empty Rev column's header is for screen
+   *  readers only, so the column takes no width and the list still fits at 1280px (owner, 24 Nov). */
+  revisionsInView?: boolean
+  children: ReactNode
+}) {
   const columns: DataColumn[] = [
     { key: 'person', label: 'Person' },
     // 17 Nov follow-up: Awaiting / Signed off list several pay runs; each row shows its own.
@@ -1120,7 +1134,7 @@ function MemberTable({ viewer, exported, payRun, children }: { viewer: User | nu
     ...(exported
       ? [
           { key: 'status', label: 'Status', className: 'pu-x-col-status' },
-          { key: 'rev', label: 'Rev', className: 'pu-x-col-rev' },
+          { key: 'rev', label: 'Rev', className: 'pu-x-col-rev', srOnly: !revisionsInView },
           { key: 'pdf', label: 'PDF', className: 'pu-x-col-pdf' },
         ]
       : [{ key: 'status', label: 'Status' }]),
@@ -1432,7 +1446,11 @@ function ExportedTimesheetsList({
         />
       ) : (
         <div className="pu-x-list">
-        <MemberTable viewer={viewer} exported>
+        <MemberTable
+          viewer={viewer}
+          exported
+          revisionsInView={filtered.some(({ row }) => timesheetRevisionLabel(row.draft.revision ?? 0) !== '')}
+        >
           {filtered.map(({ row, period }) => {
             const summary = summaryFor(row.user, row.draft, period.start, period.end)
             const earlier = row.earlierVersions ?? []
