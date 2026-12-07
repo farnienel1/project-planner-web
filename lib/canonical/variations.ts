@@ -953,6 +953,79 @@ export function variationRenumberPlan(input: {
   return { rows: out, changes: out.filter((row) => row.changed || row.sequenceChanged), refused }
 }
 
+/**
+ * 1.108.0 (§22, bug of 7 Dec in 1.107.0; session-lead choice, owner to confirm): the tracker place (`sequence`) a
+ * variation takes when its number is changed to `number` — the place its new number belongs, so the next
+ * `variationRenumberPlan` sees the open variations already in number order and proposes nothing. Before 1.108.0 the
+ * change kept the old place, so a number that broke the order (VO-003 → VO-011 above VO-004 and VO-005) showed at once
+ * as a pending renumber (VO-011 → VO-004, …) that the next drag saved, undoing the change.
+ *
+ * Only the changed variation moves: it takes the stored `sequence` of another live variation (`variations`: the
+ * STORED variations of the job, removed included, as `variationRenumberPlan` takes them), and the tie is broken by
+ * the number (`compareVariationTrackerOrder`), so it sits right before or after that variation. Integer places only,
+ * nothing else is written; a later drag writes 1…n again as always. Of the places tried (its own, then every other
+ * live variation's), in order: one where `variationRenumberPlan` leaves the changed variation its new number; then
+ * the fewest numbers the plan would change; then the fewest live variations (Submitted / Closed included) on the
+ * wrong side of it by number, so it sits in number order where it can; then its own place (null: nothing to write —
+ * e.g. a job never given places, which sorts by number); then the place nearest where it stood; then the lowest.
+ * A pending renumber among OTHER open variations that was there before the change (out-of-order older data) may
+ * remain; the changed variation is never part of it when any place avoids that. Submitted and Closed variations are
+ * never written and keep their order among the others. Null as well when the variation is not live and Open, or
+ * `number` is blank.
+ */
+export function variationNumberChangeSequence(input: {
+  variations: ReadonlyArray<VariationRenumberInputRow | null | undefined> | null | undefined
+  variationId: unknown
+  number: unknown
+  tracker?: { prefix?: unknown; padding?: unknown } | null
+}): number | null {
+  const rows = (input?.variations || []).filter((row): row is VariationRenumberInputRow => !!row && !!text(row.id))
+  const key = normalizeDocumentId(input?.variationId)
+  const at = key ? rows.findIndex((row) => normalizeDocumentId(row.id) === key) : -1
+  const to = text(input?.number)
+  if (at < 0 || !to) return null
+  const target = rows[at]
+  if (documentBool(target.isDeleted) === true || variationIsPinned(target)) return null
+  const prefix = text(input?.tracker?.prefix) || null
+  const padding = Number.isFinite(Number(input?.tracker?.padding)) ? Number(input?.tracker?.padding) : null
+  const from = text(target.voNumber)
+  const renamed: VariationRenumberInputRow = {
+    ...target,
+    voNumber: to,
+    numberHistory: [...(target.numberHistory || []), { from, to }],
+  }
+  const own = documentNumber(target.sequence) ?? 0
+  const before = variationTrackerOrder(rows).indexOf(text(target.id))
+  const candidates = new Set<number>([own])
+  rows.forEach((row, index) => {
+    if (index !== at && documentBool(row.isDeleted) !== true) candidates.add(documentNumber(row.sequence) ?? 0)
+  })
+  const wanted = variationNumberValue(to)
+  type Score = { sequence: number; keeps: number; changes: number; outOfOrder: number; distance: number }
+  let best: Score | null = null
+  const better = (a: Score, b: Score) =>
+    a.keeps - b.keeps || a.changes - b.changes || a.outOfOrder - b.outOfOrder || a.distance - b.distance || a.sequence - b.sequence
+  for (const sequence of candidates) {
+    const trial = rows.map((row, index) => (index === at ? { ...renamed, sequence } : row))
+    const plan = variationRenumberPlan({ rows: trial, prefix, padding })
+    const place = plan.rows.findIndex((row) => normalizeDocumentId(row.id) === key)
+    const score: Score = {
+      sequence,
+      // 0 when the plan leaves the changed variation its new number, 1 when a drag would hand it another.
+      keeps: plan.rows[place]?.to === to ? 0 : 1,
+      changes: plan.rows.filter((row) => row.changed).length,
+      // Live variations (pinned included) on the wrong side of it by number.
+      outOfOrder: plan.rows.filter((row, index) => {
+        const value = variationNumberValue(row.from)
+        return index < place ? value > wanted : index > place ? value < wanted : false
+      }).length,
+      distance: sequence === own ? -1 : Math.abs(place - before),
+    }
+    if (!best || better(score, best) < 0) best = score
+  }
+  return best && best.sequence !== own ? best.sequence : null
+}
+
 export const VARIATION_ORDER_LOCKED_MESSAGE = 'The order is locked. Unlock it in the tracker to move or renumber variations.'
 
 /**
