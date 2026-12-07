@@ -1,7 +1,7 @@
 /* Harness stand-in for lib/variations/variationStorage: listeners read window fixtures, every write the screen asks for
    is recorded on window.__CALLS__ with its arguments (Dates as ISO strings), then applied to the fixtures so the
    screen moves on as it would. `window.__FAIL__ = 'name'` makes that call reject once (for the warn banner). */
-import { variationRenumberPlan } from '@/lib/canonical'
+import { variationNumberChangeChoice, variationNumberChangeWriteFields, variationRenumberPlan } from '@/lib/canonical'
 export { VariationsChangedError, variationCopyWarning, variationRecipientIds } from '@/lib/variations/variationStorage'
 
 const w = window as any
@@ -95,4 +95,35 @@ export async function addVariationEvidence(input: any) {
 }
 export async function removeEvidenceObject(...args: unknown[]) {
   await record('removeEvidenceObject', args)
+}
+
+// Rulebook 1.107.0 "Change number". Self-contained (only lib/canonical), so the stand-in still builds on a tree without
+// lib/variations/variationNumberChange. The rule is asked on the fixture rows (removed included) exactly as the real
+// transaction asks it on the stored copies; a refusal or an unanswered question throws (nothing recorded as written).
+export class VariationNumberChangeRefusedError extends Error {}
+export class VariationNumberChangeConfirmError extends Error {
+  constructor(public readonly question: string) {
+    super(question)
+  }
+}
+export async function changeVariationNumber(input: any) {
+  await record('changeVariationNumber', [{ ...input, screenRows: input.screenRows.map((r: any) => r.id) }])
+  const choice = variationNumberChangeChoice({
+    typed: input.typed,
+    variationId: input.variationId,
+    variations: w.__FIX__.rows,
+    tracker: w.__FIX__.tracker,
+    role: input.role,
+    managesJob: input.managesJob,
+  })
+  if (!choice.ok) throw new VariationNumberChangeRefusedError(choice.message)
+  if (choice.needsConfirm && !input.confirmedReuse) throw new VariationNumberChangeConfirmError(choice.needsConfirm)
+  const row = w.__FIX__.rows.find((r: any) => r.id === input.variationId)
+  const at = new Date('2026-12-07T10:00:00Z')
+  const write = variationNumberChangeWriteFields({ stored: row, number: choice.number, at, byUid: input.actor.uid, platform: 'web' })
+  w.__WRITES__ = [...(w.__WRITES__ || []), { variation: plain(write?.set), trackerVersion: (w.__FIX__.tracker?.version ?? 0) + 1 }]
+  patchRow(row.id, { ...(write?.set || {}) })
+  w.__FIX__.tracker = { ...w.__FIX__.tracker, version: (w.__FIX__.tracker?.version ?? 0) + 1 }
+  emit()
+  return { id: row.id, from: row.voNumber, to: choice.number, copiesFailed: false }
 }

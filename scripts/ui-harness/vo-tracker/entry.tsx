@@ -1,5 +1,5 @@
 /* Harness: renders the real VariationTrackerScreen with fixture stores and recorded writes (no Firebase).
-   ?state=tracker|off|locked|filtered|empty|noaccess  ?theme=light|dark  ?cost=0 (layout only) */
+   ?state=tracker|off|locked|filtered|empty|noaccess  ?theme=light|dark  ?cost=0 (layout only)  ?removed=1 (1.107.0) */
 import { createRoot } from 'react-dom/client'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -79,6 +79,15 @@ const rows =
         row(8, { heading: 'Eight', materials: [], evidence: [], customLines: [] }),
         row(9, { heading: 'Nine' }),
         row(10, { heading: 'Ten' }),
+        // ?removed=1 (1.107.0 Change number checks only): a removed variation that was never sent (VO-011, its number
+        // may be reused after a question) and one that was sent (VO-012, retired). Off by default, so the same-writes
+        // comparison with origin/main reads the same fixtures.
+        ...(params.get('removed') === '1'
+          ? [
+              row(11, { heading: 'Removed, never sent', isDeleted: true }),
+              row(12, { heading: 'Removed after submit', isDeleted: true, statusHistory: [{ status: 'submitted' }], submittedAt: day('2026-10-20') }),
+            ]
+          : []),
       ]
 w.__FIX__ = {
   rows,
