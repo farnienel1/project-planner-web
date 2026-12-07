@@ -70,6 +70,27 @@
   --pu-team-onsite: #3B7BF0;
   --pu-team-office: #8B7CF6;
   --pu-team-wfh: #34C38F;
+  /* VO tracker (docs/design/vo-tracker-ui/, UI only): the chosen status option, the renumber pill, banner edges,
+     pinned / dragged row tints and the band switches. Ratios (text on its fill) are in the PR; all AA. */
+  --pu-vt-open-bg: #FDF3DF;
+  --pu-vt-open-ink: #6B4100; /* 8.0:1 */
+  --pu-vt-open-line: #F1C981;
+  --pu-vt-sub-bg: #E7F6EE;
+  --pu-vt-sub-ink: #0B6B47; /* 5.9:1 */
+  --pu-vt-sub-line: #9FD9BD;
+  --pu-vt-clo-bg: #EEF1F6;
+  --pu-vt-clo-ink: #334155; /* 9.2:1 */
+  --pu-vt-clo-line: #C9D2DF;
+  --pu-vt-amber-line: #F1C981;
+  --pu-vt-red-line: #F3B7B9;
+  --pu-vt-pin-row: #F6F8FB;
+  --pu-vt-drag-row: #EAF0FD;
+  --pu-vt-drag-shadow: rgba(15, 27, 51, 0.18);
+  --pu-vt-focus-ring: #DCE3FB;
+  /* The switches sit on the navy band in both themes, so one set of values. */
+  --pu-vt-switch-on: #34C38F;
+  --pu-vt-switch-lock: #F5A524;
+  --pu-vt-knob: #FFFFFF;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -96,6 +117,21 @@
     --pu-card-red-line: #6B2A2D;
     /* --dash-danger has no dark value; the page pack's red stays light enough on dark cards. */
     --pu-red: #FF7A7E;
+    --pu-vt-open-bg: #3A2A0C;
+    --pu-vt-open-ink: #F7C97A;
+    --pu-vt-open-line: #6B4A12;
+    --pu-vt-sub-bg: #0E3326;
+    --pu-vt-sub-ink: #8FE0BC;
+    --pu-vt-sub-line: #1D5C44;
+    --pu-vt-clo-bg: #1E2A44;
+    --pu-vt-clo-ink: #C9D3E3;
+    --pu-vt-clo-line: #2E3D5E;
+    --pu-vt-amber-line: #6B4A12;
+    --pu-vt-red-line: #6B2A2D;
+    --pu-vt-pin-row: #172036;
+    --pu-vt-drag-row: #1A2A4D;
+    --pu-vt-drag-shadow: rgba(0, 0, 0, 0.45);
+    --pu-vt-focus-ring: #1E2752;
   }
 }
 
@@ -121,6 +157,21 @@
   --pu-std: #6F93F0;
   --pu-card-red-line: #6B2A2D;
   --pu-red: #FF7A7E;
+  --pu-vt-open-bg: #3A2A0C;
+  --pu-vt-open-ink: #F7C97A;
+  --pu-vt-open-line: #6B4A12;
+  --pu-vt-sub-bg: #0E3326;
+  --pu-vt-sub-ink: #8FE0BC;
+  --pu-vt-sub-line: #1D5C44;
+  --pu-vt-clo-bg: #1E2A44;
+  --pu-vt-clo-ink: #C9D3E3;
+  --pu-vt-clo-line: #2E3D5E;
+  --pu-vt-amber-line: #6B4A12;
+  --pu-vt-red-line: #6B2A2D;
+  --pu-vt-pin-row: #172036;
+  --pu-vt-drag-row: #1A2A4D;
+  --pu-vt-drag-shadow: rgba(0, 0, 0, 0.45);
+  --pu-vt-focus-ring: #1E2752;
 }
 
 .pu-page { display: flex; flex-direction: column; gap: 16px; color: var(--pu-ink); font-variant-numeric: tabular-nums; min-width: 0; }

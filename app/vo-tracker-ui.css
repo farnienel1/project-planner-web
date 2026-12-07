@@ -1,0 +1,202 @@
+/*
+ * VO tracker restyle (docs/design/vo-tracker-ui/vo-tracker-ui-spec.md). Visual only: every control keeps its element,
+ * text, aria-label, handler and disabled rule. Colours are tokens from app/pages-ui.css (`--pu-*`, light and dark) and
+ * app/brand-shell.css (`--dash-*`). Classes are prefixed `vt-`. Nothing here adds a vertical scroll container: the
+ * touch drag's edge scroll uses the full-screen overlay's own scroll (`scrollParentOf`).
+ */
+
+/* Status buttons, tracker variant only (`VariationStatusButtons variant="tracker"`): the chosen option is tinted by
+   status (Open amber, Submitted green, Closed slate), the others are muted. Every other screen keeps `.seg`. */
+.vt-status { gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--pu-line); background: var(--pu-th-bg); max-width: 100%; }
+.vt-status button { height: auto; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--pu-muted); font-size: 12.5px; font-weight: 600; justify-content: center; }
+.vt-status button:hover:not(:disabled) { color: var(--pu-ink); }
+.vt-status button.on { box-shadow: none; }
+.vt-status[data-status='open'] button.on { background: var(--pu-vt-open-bg); color: var(--pu-vt-open-ink); border-color: var(--pu-vt-open-line); }
+.vt-status[data-status='submitted'] button.on { background: var(--pu-vt-sub-bg); color: var(--pu-vt-sub-ink); border-color: var(--pu-vt-sub-line); }
+.vt-status[data-status='closed'] button.on { background: var(--pu-vt-clo-bg); color: var(--pu-vt-clo-ink); border-color: var(--pu-vt-clo-line); }
+.vt-status button:disabled { opacity: 0.5; cursor: not-allowed; }
+.vt-status button:focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 1px; }
+
+/* Page */
+.vt { color: var(--pu-ink); font-variant-numeric: tabular-nums; }
+.vt-wrap { display: flex; flex-direction: column; gap: 16px; padding: 16px clamp(12px, 3vw, 32px) 40px; max-width: 1600px; margin: 0 auto; min-width: 0; }
+.vt :focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 2px; }
+.vt-i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.vt-i.vt-i-fill { fill: currentColor; stroke: none; }
+.vt-grow { flex: 1; }
+
+/* Band: navy grid (.pu-band), back link, two switches, title and figure tiles */
+.vt-band { gap: 0; padding: 18px 24px 22px; }
+.vt-band-in { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.vt-band-top { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+.vt-back { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--pu-band-ghost); border: 1px solid var(--pu-band-ghost-line); color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.vt-back:hover { background: var(--pu-band-chip); }
+.vt-switch { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 4px; font-size: 13px; font-weight: 600; color: #fff; cursor: pointer; }
+.vt-switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0; border-radius: 999px; background: var(--pu-band-ghost-line); cursor: pointer; transition: background-color 0.15s; }
+.vt-switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--pu-vt-knob); transition: transform 0.15s; }
+.vt-switch input:checked { background: var(--pu-vt-switch-on); }
+.vt-switch input:checked::after { transform: translateX(16px); }
+.vt-switch.vt-switch-lock input:checked { background: var(--pu-vt-switch-lock); }
+.vt-switch input:disabled { opacity: 0.45; cursor: not-allowed; }
+.vt-switch:has(input:disabled) { cursor: not-allowed; }
+.vt-switch input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.vt-switch .vt-i { margin-right: -4px; color: var(--pu-band-soft); }
+@media (prefers-reduced-motion: reduce) { .vt-switch input, .vt-switch input::after { transition: none; } }
+.vt-band :focus-visible { outline-color: #fff; }
+.vt-band h1.vt-title { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; color: #fff; }
+.vt-band-sub { margin: -8px 0 0; font-size: 14px; }
+.vt-stats { display: flex; gap: 10px; flex-wrap: wrap; }
+.vt-stat { min-width: 140px; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; background: var(--pu-band-fill); border: 1px solid var(--pu-band-line); }
+.vt-stat b { font-size: 24px; font-weight: 700; line-height: 1.15; color: #fff; }
+.vt-stat span { font-size: 12px; color: var(--pu-band-muted); }
+@media (max-width: 600px) {
+  .vt-band { padding: 16px; }
+  .vt-band h1.vt-title { font-size: 24px; }
+  .vt-band-top .vt-grow { flex-basis: 100%; height: 0; }
+  .vt-stat { min-width: 0; flex: 1 1 120px; }
+}
+
+/* Toolbar: the status filter (active = solid ink) and the hint, with an info icon only while it has text */
+.vt-toolbar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-width: 0; }
+.vt .vt-filter { gap: 2px; padding: 3px; border-radius: 11px; background: var(--pu-card); border: 1px solid var(--pu-line); }
+.vt .vt-filter button { height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13px; color: var(--pu-ink-2); white-space: nowrap; }
+.vt .vt-filter button.on { background: var(--pu-ink); color: var(--pu-card); box-shadow: none; }
+.vt-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--pu-muted); min-width: 0; }
+.vt-hint:not(:empty)::before {
+  content: ''; flex: none; width: 16px; height: 16px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 8h.01'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Banners: ok green, warn red, locked / order locked amber; icon left, text, buttons on the right */
+.vt-banner { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin: 0; padding: 10px 12px 10px 14px; border-radius: 12px; border: 1px solid transparent; font-size: 13px; line-height: 1.45; font-weight: 500; }
+.vt-banner > .vt-i { margin-top: 8px; }
+.vt-banner-text { flex: 1 1 280px; min-width: 0; padding-top: 6px; overflow-wrap: anywhere; }
+.vt-banner-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.vt-banner .btn { color: inherit; }
+.vt-banner .btn:not(.ghost) { background: var(--pu-card); color: var(--pu-ink); border: 1px solid var(--pu-line); }
+.vt-banner .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.vt-banner-green { background: var(--pu-c-green-bg); color: var(--pu-c-green-ink); }
+.vt-banner-red { background: var(--pu-note-red-bg); color: var(--pu-note-red-ink); border-color: var(--pu-vt-red-line); }
+.vt-banner-amber { background: var(--pu-note-amber-bg); color: var(--pu-note-amber-ink); border-color: var(--pu-vt-amber-line); }
+
+/* Table card: white card, 14px radius; sideways scroll inside the card above 1100px only */
+.vt-tcard { background: var(--pu-card); border: 1px solid var(--pu-line); border-radius: 14px; overflow-x: auto; min-width: 0; }
+.vt-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; color: var(--pu-ink); }
+.vt-table th { text-align: left; padding: 10px 12px; background: var(--pu-th-bg); border-bottom: 1px solid var(--pu-line); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); white-space: nowrap; }
+.vt-table th:first-child { border-top-left-radius: 13px; }
+.vt-table th:last-child { border-top-right-radius: 13px; }
+.vt-table .vt-th-text { min-width: 290px; }
+.vt-table td { padding: 14px 12px; vertical-align: top; border-bottom: 1px solid var(--pu-line-2); }
+.vt-table tbody tr:last-child td { border-bottom: 0; }
+.vt-table .vt-num { text-align: right; white-space: nowrap; }
+.vt-table td.vt-num { font-size: 14px; font-weight: 700; color: var(--pu-ink); }
+.vt-row:hover td { background: var(--pu-row-hover); }
+.vt-row.vt-pinned td { background: var(--pu-vt-pin-row); }
+.vt-row.vt-dragging td { background: var(--pu-vt-drag-row); }
+.vt-row.vt-dragging { position: relative; z-index: 2; box-shadow: 0 10px 24px var(--pu-vt-drag-shadow); }
+/* Muted text fails AA on the blue drag tint (light 4.1:1), so the dragged row's secondary text uses ink-2 (9.2:1). */
+.vt-row.vt-dragging .vt-was, .vt-row.vt-dragging .vt-vonum s, .vt-row.vt-dragging .vt-dates dt,
+.vt-row.vt-dragging .vt-dates dd.vt-by, .vt-row.vt-dragging .vt-grip { color: var(--pu-ink-2); }
+
+/* Move cell: grip (the same 44 × 44 handle), stacked ↑ ↓ icon buttons, or the pin button on a pinned row */
+.vt-mv { display: flex; align-items: center; gap: 2px; }
+.vt-grip { color: var(--pu-muted); border-radius: 8px; }
+.vt-grip:hover { color: var(--pu-ink); }
+.vt-grip.vt-grip-off { opacity: 0.35; }
+.vt-grip .vt-i { width: 18px; height: 18px; }
+.vt-ud { display: flex; flex-direction: column; gap: 2px; }
+.vt-ib { width: 28px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--pu-line); border-radius: 6px; background: var(--pu-card); color: var(--pu-ink-2); cursor: pointer; }
+.vt-ib .vt-i { width: 14px; height: 14px; }
+.vt-ib:hover:not(:disabled) { border-color: var(--dash-hover-line); color: var(--pu-ink); }
+.vt-ib:disabled { opacity: 0.35; cursor: not-allowed; }
+.vt-pin { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--pu-line); border-radius: 9px; background: var(--pu-card); color: var(--pu-muted); cursor: pointer; }
+.vt-pin:hover { color: var(--pu-ink); border-color: var(--dash-hover-line); }
+
+/* VO cell: bold tabular number; renumber preview = old number struck and muted, new number in an amber pill */
+.vt-vonum { display: inline-block; font-weight: 700; font-size: 13.5px; letter-spacing: 0.01em; white-space: nowrap; }
+.vt-vonum s { color: var(--pu-muted); font-weight: 600; }
+.vt-vonew { display: table; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--pu-vt-open-bg); color: var(--pu-vt-open-ink); border: 1px solid var(--pu-vt-open-line); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.vt-was { display: block; margin-top: 4px; font-size: 11.5px; color: var(--pu-muted); }
+
+/* Heading and description: the same InlineText; hover hairline, focus blue border and a soft ring */
+.vt-it { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 3px 6px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: inherit; font: inherit; line-height: 1.45; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.vt-it:hover { border-color: var(--pu-line); }
+.vt .vt-it:focus, .vt .vt-it:focus-visible { border-color: var(--pu-blue); outline: none; background: var(--pu-card); box-shadow: 0 0 0 3px var(--pu-vt-focus-ring); }
+.vt-it-h { font-size: 14px; font-weight: 600; color: var(--pu-ink); }
+.vt-it-d { font-size: 13px; font-weight: 400; color: var(--pu-ink-2); white-space: pre-wrap; }
+.vt-it::placeholder { color: var(--pu-muted); }
+.vt-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vt-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; background: var(--pu-th-bg); border: 1px solid var(--pu-line); font-size: 11.5px; font-weight: 600; color: var(--pu-ink-2); white-space: nowrap; }
+
+/* Dates: two-column list, same words */
+.vt-dates { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; font-size: 12px; color: var(--pu-ink-2); }
+.vt-dates dt { grid-column: 1; color: var(--pu-muted); }
+.vt-dates dd { grid-column: 2; margin: 0; }
+.vt-dates dd.vt-by { color: var(--pu-muted); }
+
+/* Actions: Edit items (pencil) and Remove (bin, red), same link and button */
+.vt-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.vt .vt-act { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.vt .vt-act.vt-danger { color: var(--pu-c-red-ink); }
+.vt-empty-row td { padding: 28px 16px; text-align: center; color: var(--pu-muted); }
+
+/* Below 1100px each row is a card: CSS only, the same <table>/<tr>/<td> (rows keep `data-vo-id`, so `rowIdAt` and the
+   touch drag work unchanged). Grid: move · VO · actions / heading and description / status / Hours · Cost / dates.
+   The card stops scrolling sideways (it is not a scroll container at all here). */
+@media (max-width: 1100px) {
+  .vt-tcard { overflow: visible; }
+  .vt-table { min-width: 0 !important; }
+  .vt-table colgroup, .vt-table thead { display: none; }
+  .vt-table, .vt-table tbody { display: block; }
+  /* Rows are taller as cards: when a touch drag moves a row, the browser's scroll anchoring would shift the overlay's
+     scroll by a whole card and land the finger on the next row up. Rows are never scroll anchors here, so the same
+     gesture moves the row as it does in the table layout (scripts/ui-harness/vo-tracker, touchDrag at 390px). */
+  .vt-table tbody { overflow-anchor: none; }
+  .vt-table tr.vt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'mv vo acts' 'txt txt txt' 'st st st' 'hrs cost cost' 'dt dt dt'; gap: 10px 12px; padding: 14px; border-bottom: 1px solid var(--pu-line-2); }
+  .vt-table tbody tr:first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+  .vt-table tbody tr:last-child { border-bottom: 0; border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+  .vt-table tr.vt-row td { display: block; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .vt-row:hover { background: var(--pu-row-hover); }
+  .vt-row.vt-pinned { background: var(--pu-vt-pin-row); }
+  .vt-row.vt-dragging { background: var(--pu-vt-drag-row); }
+  .vt-table td.vt-c-mv { grid-area: mv; }
+  .vt-table td.vt-c-vo { grid-area: vo; align-self: center; }
+  .vt-table td.vt-c-txt { grid-area: txt; }
+  .vt-table td.vt-c-st { grid-area: st; }
+  .vt-table td.vt-c-h { grid-area: hrs; text-align: left; }
+  .vt-table td.vt-c-c { grid-area: cost; text-align: left; }
+  .vt-table td.vt-c-d { grid-area: dt; }
+  .vt-table td.vt-c-a { grid-area: acts; }
+  .vt-table td.vt-c-h::before, .vt-table td.vt-c-c::before { content: attr(data-label); display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pu-muted); }
+  .vt-acts { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
+  .vt-status { display: flex; width: 100%; }
+  .vt-status button { flex: 1; }
+  .vt-table tr.vt-empty-row, .vt-table tr.vt-empty-row td { display: block; }
+}
+@media (max-width: 600px) {
+  .vt-acts { flex-direction: column; align-items: flex-end; }
+}
+
+/* Add to tracker and How the tracker works */
+.vt-bottom { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.vt-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px; background: var(--pu-card); border: 1px solid var(--pu-line); border-radius: 14px; }
+.vt-card-title { display: block; margin: 0; font-size: 16px; font-weight: 600; color: var(--pu-ink); }
+.vt-addrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.vt-input { flex: 1 1 220px; min-width: 0; min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--pu-line); background: var(--pu-field); color: var(--pu-ink); font: inherit; font-size: 14px; }
+.vt-input::placeholder { color: var(--pu-muted); }
+.vt .vt-input:focus { border-color: var(--pu-blue); outline: none; box-shadow: 0 0 0 3px var(--pu-vt-focus-ring); }
+.vt .vt-add { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+.vt-notes { margin: 0; padding: 0; list-style: none; counter-reset: vt-n; display: flex; flex-direction: column; gap: 10px; }
+.vt-notes li { counter-increment: vt-n; display: flex; gap: 10px; font-size: 13px; line-height: 1.5; color: var(--pu-ink-2); }
+.vt-notes li::before { content: counter(vt-n); flex: none; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--pu-c-blue-bg); color: var(--pu-c-blue-ink); font-size: 11.5px; font-weight: 700; }
+
+/* Tracker off / no access: empty-state cards with an icon (neutral tile, blue icon) */
+.vt-empty { display: flex; align-items: flex-start; gap: 14px; padding: 22px; background: var(--pu-card); border: 1px dashed var(--pu-line); border-radius: 14px; color: var(--pu-ink); min-width: 0; }
+.vt-empty-icon { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--pu-th-bg); border: 1px solid var(--pu-line); color: var(--pu-blue); }
+.vt-empty-icon .vt-i { width: 20px; height: 20px; }
+.vt-empty-body { min-width: 0; }
+.vt-empty h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; color: var(--pu-ink); }
+.vt-empty p { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--pu-muted); }
+.vt-empty p:last-child { margin-bottom: 0; }
+.vt-empty :focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 2px; }
