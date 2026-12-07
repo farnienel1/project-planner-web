@@ -5,7 +5,8 @@
  *   Before 1.22.0 iOS joined every digit ("V2-003" → 2003) and wrote "V2-2004" where web wrote "V2-004".
  * - **The next number** is one higher than any number already issued on the job — open, submitted, closed and
  *   deleted variations all count, so a NEW number is never one already issued (1.107.0: a number change of an open
- *   variation may reuse a removed, never-sent number — `variationNumberChangeChoice`) — formatted with the tracker prefix and padding
+ *   variation may reuse any number no live variation holds, after a question when it was removed or sent to the
+ *   client (1.109.0) — `variationNumberChangeChoice`) — formatted with the tracker prefix and padding
  *   (`variationTrackers/{parentId}` `prefix`, `padding`; default "VO-", 3). Gaps stay empty.
  * - **A number is taken** when another variation of the job — deleted ones included — already has it, compared
  *   trimmed and without case (owner decision: a NEW variation never reuses a number that was ever issued; iOS skipped

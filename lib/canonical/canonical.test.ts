@@ -21962,11 +21962,11 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
     { id: 'c', voNumber: 'VO-005', status: 'open', sequence: 3, numberHistory: [{ from: 'VO-003', to: 'VO-005' }] },
     // Removed, never sent: its numbers may be reused after a question.
     { id: 'd', voNumber: 'VO-004', status: 'open', isDeleted: true, numberHistory: [{ from: 'VO-007', to: 'VO-004' }] },
-    // Removed after it was submitted and reopened: retired.
+    // Removed after it was submitted and reopened: sent to the client (1.109.0: reusable after the sent question).
     { id: 'e', voNumber: 'VO-006', status: 'open', isDeleted: true, statusHistory: [{ status: 'open' }, { status: 'submitted' }, { status: 'open' }] },
-    // Live closed variation that once held VO-008: retired.
+    // Live closed variation that once held VO-008: sent (1.109.0: VO-008 reusable after the sent question).
     { id: 'f', voNumber: 'VO-009', status: 'closed', sequence: 4, numberHistory: [{ from: 'VO-008', to: 'VO-009' }] },
-    // Removed with a submittedAt stamp only: retired.
+    // Removed with a submittedAt stamp only: sent (1.109.0: reusable after the sent question).
     { id: 'g', voNumber: 'VO-010', status: 'open', isDeleted: true, submittedAt: 1_700_000_000_000 },
   ]
   const choose = (typed: unknown, extra: Record<string, unknown> = {}) =>
@@ -22003,11 +22003,14 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
   // Held by another live variation now (open or submitted).
   assert.deepEqual(choose('VO-005'), { ok: false, message: 'VO-005 is already used on this job. Pick another number.' })
   assert.deepEqual(choose('5'), { ok: false, message: 'VO-005 is already used on this job. Pick another number.' })
-  // Held now or ever by a Submitted / Closed variation, or by a removed one that was ever sent: retired.
-  assert.deepEqual(choose('2'), { ok: false, message: 'VO-002 was on a variation sent to the client, so it can never be used again. Pick another number.' })
-  assert.deepEqual(choose('8'), { ok: false, message: 'VO-008 was on a variation sent to the client, so it can never be used again. Pick another number.' })
-  assert.deepEqual(choose('6'), { ok: false, message: 'VO-006 was on a variation sent to the client, so it can never be used again. Pick another number.' })
-  assert.deepEqual(choose('10'), { ok: false, message: 'VO-010 was on a variation sent to the client, so it can never be used again. Pick another number.' })
+  // 1.109.0 (owner decision 7 Dec): a number a live Submitted variation holds now is taken (not "retired")…
+  assert.deepEqual(choose('2'), { ok: false, message: 'VO-002 is already used on this job. Pick another number.' })
+  // …and a number once on a variation sent to the client (live and renumbered, or removed) is allowed after the sent question.
+  assert.deepEqual(choose('8'), { ok: true, number: 'VO-008', needsConfirm: 'VO-008 was on a variation sent to the client that is now VO-009. The client may already have a VO-008. Use VO-008 again for this variation?' })
+  assert.deepEqual(choose('6'), { ok: true, number: 'VO-006', needsConfirm: 'VO-006 was on a variation sent to the client that has since been removed. The client may already have a VO-006. Use VO-006 again for this variation?' })
+  assert.deepEqual(choose('10'), { ok: true, number: 'VO-010', needsConfirm: 'VO-010 was on a variation sent to the client that has since been removed. The client may already have a VO-010. Use VO-010 again for this variation?' })
+  // Kept for older script callers, never returned by the choice.
+  assert.equal(B.variationNumberRetiredMessage('VO-003'), 'VO-003 was on a variation sent to the client, so it can never be used again. Pick another number.')
   // A removed variation never sent to the client: its current or earlier number, after a question.
   assert.deepEqual(choose('4'), { ok: true, number: 'VO-004', needsConfirm: 'VO-004 belonged to a removed variation that was never sent to the client. Use VO-004 again for this variation?' })
   assert.deepEqual(choose('7'), { ok: true, number: 'VO-007', needsConfirm: 'VO-007 belonged to a removed variation that was never sent to the client. Use VO-007 again for this variation?' })
@@ -22109,14 +22112,20 @@ test('1.107.0 variationNumberChangeChoice / variationNumberChangeWriteFields: re
   assert.equal(created.set.version, 1)
   assert.equal(B.parseVariationTrackerDocument('J', created.set).enabled, true)
 
-  // One wording for both apps where screens said "never reused".
-  assert.equal(B.VARIATION_REMOVE_NUMBER_TEXT, 'If it was never sent to the client, its number can be used again; otherwise it is retired.')
+  // One wording for both apps where screens said "never reused" (1.109.0 wording: a sent number is no longer retired).
+  assert.equal(
+    B.VARIATION_REMOVE_NUMBER_TEXT,
+    "New variations will not get its number. An admin or the job's manager can still give it to an open variation, but is asked first."
+  )
   assert.equal(
     B.variationRemoveConfirmText('VO-003'),
-    'Remove VO-003? If it was never sent to the client, its number can be used again; otherwise it is retired. The other numbers stay as they are.'
+    "Remove VO-003? New variations will not get its number. An admin or the job's manager can still give it to an open variation, but is asked first. The other numbers stay as they are."
   )
-  assert.ok(B.VARIATION_TRACKER_NUMBER_NOTE.includes('never sent to the client'))
-  assert.ok(B.VARIATION_NUMBER_HELP_TEXT.includes('sent to the client is never used again'))
+  assert.ok(B.VARIATION_TRACKER_NUMBER_NOTE.includes('any number no live variation has'))
+  assert.ok(B.VARIATION_NUMBER_HELP_TEXT.includes('asked first if another variation had that number before'))
+  for (const words of [B.VARIATION_REMOVE_NUMBER_TEXT, B.VARIATION_TRACKER_NUMBER_NOTE, B.VARIATION_NUMBER_HELP_TEXT]) {
+    assert.doesNotMatch(words, /retired|never be used again|never used again/)
+  }
 
   // The packed script carries the same functions.
   const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')

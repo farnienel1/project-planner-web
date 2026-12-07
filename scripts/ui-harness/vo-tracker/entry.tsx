@@ -80,7 +80,7 @@ const rows =
         row(9, { heading: 'Nine' }),
         row(10, { heading: 'Ten' }),
         // ?removed=1 (1.107.0 Change number checks only): a removed variation that was never sent (VO-011, its number
-        // may be reused after a question) and one that was sent (VO-012, retired). Off by default, so the same-writes
+        // may be reused after a question) and one that was sent (VO-012; 1.109.0: reused after the sent question). Off by default, so the same-writes
         // comparison with origin/main reads the same fixtures.
         ...(params.get('removed') === '1'
           ? [
