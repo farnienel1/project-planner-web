@@ -112,7 +112,8 @@ export async function linkPersonIdToPerson(input: {
     const snap = await tx.get(ref)
     if (!snap.exists()) return { refused: 'That person no longer exists. Check again to refresh the list.' }
     // The chosen person as stored right now, laid over the fresh roster.
-    const target = linkProfile(snap.id, snap.data())
+    // Same names as the picker's roster (`loadOrgRoster` → `applyMemberNames`), so the re-check reads what it offered.
+    const target = applyMemberNames([linkProfile(snap.id, snap.data())], currentMemberNames(input.organizationId))[0]
     const rosterNow = rosterWithFreshPerson(freshRoster, target)
     const refusal = linkBookingPersonRefusal({
       personId: input.personId,
