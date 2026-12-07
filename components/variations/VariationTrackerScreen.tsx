@@ -2,6 +2,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import '@/app/pages-ui.css'
+import '@/app/vo-tracker-ui.css'
 import { VariationStatusButtons } from './VariationStatusButtons'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -361,14 +363,16 @@ export function VariationTrackerScreen({
   }
 
   return (
-    <div className="fixed inset-0 z-30 overflow-auto bg-(--bg)" role="region" aria-label="VO tracker">
-      <div className="stack" style={{ gap: 16, padding: '16px clamp(12px, 3vw, 32px) 40px', maxWidth: 1600, margin: '0 auto' }}>
-        <section className="hero" data-hue="lib" style={{ padding: '20px 24px' }}>
-          <div className="relative z-1">
-            <div className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Link href={base} className="btn sm hbtn">← Back to variations</Link>
-              <span className="grow" />
-              <label className="row small" style={{ gap: 8, alignItems: 'center' }}>
+    <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker">
+      <div className="vt-wrap">
+        {/* VO tracker restyle (docs/design/vo-tracker-ui/, UI only): the navy band, as the other restyled pages. */}
+        <section className="pu-band vt-band">
+          <div className="vt-band-in">
+            <div className="vt-band-top">
+              <Link href={base} className="vt-back">← Back to variations</Link>
+              <span className="vt-grow" />
+              {/* The two checkboxes, drawn as switches (`appearance: none`); same checked, disabled and onChange. */}
+              <label className="vt-switch">
                 <input
                   type="checkbox"
                   checked={Boolean(tracker?.enabled)}
@@ -392,7 +396,7 @@ export function VariationTrackerScreen({
                 />
                 Tracker on
               </label>
-              <label className="row small" style={{ gap: 8, alignItems: 'center' }} title="Stops every move and renumber on this job, for everyone, until unlocked">
+              <label className="vt-switch vt-switch-lock" title="Stops every move and renumber on this job, for everyone, until unlocked">
                 <input
                   type="checkbox"
                   checked={orderLocked}
@@ -409,15 +413,16 @@ export function VariationTrackerScreen({
                     }
                   }}
                 />
+                <Icon name="lock" />
                 Lock order
               </label>
             </div>
-            <h1 className="big" style={{ fontSize: 30, marginTop: 10 }}>VO tracker</h1>
-            <p style={{ opacity: 0.9 }}>{parentDisplayName(project.jobNumber, project.siteName)}</p>
-            <div className="stats" aria-label="Totals">
-              <div className="st"><b>{totals.count}</b><span>Variations</span></div>
-              <div className="st"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
-              {showCost ? <div className="st"><b>{formatMoney(totals.costTotal, currency)}</b><span>Total cost</span></div> : null}
+            <h1 className="vt-title">VO tracker</h1>
+            <p className="pu-band-sub vt-band-sub">{parentDisplayName(project.jobNumber, project.siteName)}</p>
+            <div className="vt-stats" aria-label="Totals">
+              <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
+              <div className="vt-stat"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
+              {showCost ? <div className="vt-stat"><b>{formatMoney(totals.costTotal, currency)}</b><span>Total cost</span></div> : null}
             </div>
           </div>
         </section>
@@ -840,4 +845,46 @@ function scrollParentOf(element: Element | null): Element {
     node = node.parentElement
   }
   return document.scrollingElement ?? document.documentElement
+}
+
+/** Decorative icons for the restyle. Always `aria-hidden`: every control keeps its own text or aria-label. */
+const ICONS = {
+  grip: (
+    <>
+      <circle cx="9" cy="6" r="1.5" />
+      <circle cx="15" cy="6" r="1.5" />
+      <circle cx="9" cy="12" r="1.5" />
+      <circle cx="15" cy="12" r="1.5" />
+      <circle cx="9" cy="18" r="1.5" />
+      <circle cx="15" cy="18" r="1.5" />
+    </>
+  ),
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
+  pin: <path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" />,
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  edit: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  alert: <path d="M12 3l10 18H2zM12 10v4M12 17h.01" />,
+  check: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M8 12l3 3 5-6" />
+    </>
+  ),
+  list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
+} as const
+
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return (
+    <svg className={name === 'grip' ? 'vt-i vt-i-fill' : 'vt-i'} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {ICONS[name]}
+    </svg>
+  )
 }
