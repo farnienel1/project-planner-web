@@ -213,3 +213,22 @@
 .vt-empty p { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: var(--pu-muted); }
 .vt-empty p:last-child { margin-bottom: 0; }
 .vt-empty :focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 2px; }
+
+/* Change number (rulebook 1.107.0): a small dialog over the tracker, a sibling of the overlay (z-50 over its z-30) like
+   the editor. Card, field and buttons use the tracker's tokens, so light and dark follow the page. */
+.vt-dlg-scrim { padding: 16px; }
+.vt-dlg { width: min(100%, 420px); display: flex; flex-direction: column; gap: 6px; padding: 20px; background: var(--pu-card); color: var(--pu-ink); border: 1px solid var(--pu-line); border-radius: 16px; box-shadow: 0 20px 48px var(--pu-vt-drag-shadow); }
+.vt-dlg-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--pu-ink); }
+.vt-dlg-sub { margin: 0; font-size: 13px; color: var(--pu-muted); overflow-wrap: anywhere; }
+.vt-dlg-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.vt-dlg-label { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--pu-muted); }
+.vt-dlg .vt-input { flex: none; width: 100%; font-weight: 600; letter-spacing: 0.01em; }
+.vt-dlg .vt-input[aria-invalid='true'] { border-color: var(--pu-vt-red-line); }
+.vt-dlg-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--pu-vt-red-line); background: var(--pu-note-red-bg); color: var(--pu-note-red-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.vt-dlg-error .vt-i { margin-top: 2px; }
+.vt-dlg-confirm { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--pu-vt-amber-line); background: var(--pu-note-amber-bg); color: var(--pu-note-amber-ink); font-size: 13px; line-height: 1.45; }
+.vt-dlg-confirm p { margin: 0; overflow-wrap: anywhere; }
+.vt-dlg-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.vt-dlg-actions .btn { min-height: 36px; }
+.vt-dlg-confirm .btn.ghost { color: inherit; }
+.vt-dlg .btn:disabled { opacity: 0.5; cursor: not-allowed; }

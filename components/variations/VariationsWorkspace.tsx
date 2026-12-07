@@ -55,6 +55,7 @@ import {
   compareVariationTrackerOrder,
   variationPreviousNumbers,
   variationTotals,
+  variationRemoveConfirmText,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -401,7 +402,7 @@ export function VariationsWorkspace({
             setOpenId(null)
           }}
           onDelete={async () => {
-            if (!organization?.id || !window.confirm(`Remove ${selected.voNumber} from the list? Its number is retired and never reused.`)) return
+            if (!organization?.id || !window.confirm(variationRemoveConfirmText(selected.voNumber))) return
             const outcome = await softDeleteVariation(organization.id, selected, user.id)
             const warning = variationCopyWarning(outcome)
             if (warning) toast(warning)

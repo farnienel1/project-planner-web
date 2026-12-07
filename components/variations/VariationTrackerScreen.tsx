@@ -21,10 +21,19 @@ import {
   type VariationStatus,
   type VariationTracker,
 } from '@/lib/variations/variationModel'
-import { assignedManagerIds, canEditVariationContent, canSeeVariationCostsFor, canUseVariationTracker } from '@/lib/variations/variationAccess'
 import {
+  assignedManagerIds,
+  canEditVariationContent,
+  canSeeVariationCostsFor,
+  canUseVariationTracker,
+  variationTrackerAuthority,
+} from '@/lib/variations/variationAccess'
+import {
+  VariationNumberChangeConfirmError,
+  VariationNumberChangeRefusedError,
   VariationsChangedError,
   applyVariationOrder,
+  changeVariationNumber,
   createVariation,
   disableTracker,
   enableTracker,
@@ -39,8 +48,11 @@ import {
   variationRecipientIds,
 } from '@/lib/variations/variationStorage'
 import {
+  VARIATION_NUMBER_CHANGE_BUTTON_LABEL,
+  VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL,
   VARIATION_PINNED_MESSAGE,
   VARIATION_REOPEN_BUTTON_LABEL,
+  VARIATION_TRACKER_NUMBER_NOTE,
   formatMoney,
   variationDateText,
   variationIsPinned,
@@ -50,10 +62,12 @@ import {
   variationRenumberFailedMessage,
   variationRenumberSavedMessage,
   variationReopenedMessage,
+  variationRemoveConfirmText,
   variationRenumberPlan,
   variationTrackerOrder,
   variationTotals,
 } from '@/lib/canonical'
+import { variationNumberChangeAnswer } from '@/lib/variations/variationNumberChange'
 import type { Project } from '@/types'
 import {
   trackerEdgeScrollDelta,
@@ -83,7 +97,8 @@ const NOTES = [
   'Drag an open variation to change the order. The numbers update as you drag and are saved when you drop.',
   'Submitted and closed variations are pinned. The client has seen those numbers, so they keep them and cannot be moved. They can still be removed.',
   'Every renumber is recorded on the variation ("was VO-003") and shows in the Excel export.',
-  'A number is never reused: a removed variation retires its number, and the others do not close the gap.',
+  // Rulebook 1.107.0: the number note is the rulebook's (the old note said a removed number is always retired).
+  VARIATION_TRACKER_NUMBER_NOTE,
   "Add what site doesn't know about. It shows up in their app as open, with no hours, ready to be filled in.",
 ]
 
@@ -128,6 +143,10 @@ export function VariationTrackerScreen({
   const [editing, setEditing] = useState<Variation | null>(null)
   const editTrigger = useRef<HTMLButtonElement | null>(null)
   const editorDataLoaded = useRef(false)
+  // Rulebook 1.107.0 "Change number": the open variation whose number dialog is open, and the button that opened it
+  // (focus returns there when the dialog closes).
+  const [numberChange, setNumberChange] = useState<NumberChangeState | null>(null)
+  const numberTrigger = useRef<HTMLButtonElement | null>(null)
   const baseRows = useRef<Variation[] | null>(null)
   const dragging = useRef<string | null>(null)
   // Touch and pen drag (the browser's own drag and drop is mouse only). The state lives in a ref and the listeners on
@@ -179,7 +198,12 @@ export function VariationTrackerScreen({
   const totals = variationListTotals(visible)
   const orderLocked = Boolean(tracker?.orderLocked)
   // UI state only: nothing moves while the editor is open over the tracker.
-  const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing
+  const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing && !numberChange
+  // Rulebook 1.107.0: "Change number" is offered on open rows where a drag is (tracker on, order not locked, All shown)
+  // — the same conditions `variationNumberChangeChoice` checks, which still answers on Save. It is disabled while
+  // something else is saving, the editor is open or a dragged order is not saved yet.
+  const offersNumberChange = Boolean(tracker?.enabled) && !orderLocked && filter === 'all'
+  const numberChangeDisabled = busy || Boolean(editing) || order !== null || dragId !== null
 
   // The editor's save path is the Variations page's (`useVariationEditorSave`); its messages use the tracker banner.
   const { trades, setTrades, uploads, dismissUpload, saveEdit } = useVariationEditorSave({
@@ -222,6 +246,70 @@ export function VariationTrackerScreen({
     editTrigger.current.focus({ preventScroll: true })
     editTrigger.current = null
   }, [editing])
+
+  const openNumberChange = (row: Variation, trigger: HTMLButtonElement) => {
+    if (numberChangeDisabled || variationIsPinned(row)) return
+    numberTrigger.current = trigger
+    setMessage(null)
+    setNumberChange({ id: row.id, voNumber: row.voNumber, heading: row.heading, typed: row.voNumber, error: null, confirm: null, saving: false })
+  }
+  const closeNumberChange = () => setNumberChange(null)
+  // As for the editor: once the dialog has gone and the overlay is no longer inert, focus returns to the button.
+  useEffect(() => {
+    if (numberChange || !numberTrigger.current) return
+    numberTrigger.current.focus({ preventScroll: true })
+    numberTrigger.current = null
+  }, [numberChange])
+
+  // Save in the number dialog: `variationNumberChangeChoice` on every variation on screen (removed included) for an
+  // instant answer, then `changeVariationNumber`, which asks the rule again on the stored copies in its transaction.
+  // On success the drag save's banner and wording (`variationRenumberSavedMessage`, 1.105.0).
+  const saveNumberChange = async (confirmedReuse: boolean) => {
+    const current = numberChange
+    if (!current || current.saving || !organization?.id || !actor) return
+    const authority = variationTrackerAuthority(user, project, managers)
+    const ask = { typed: current.typed, variationId: current.id, confirmedReuse, role: authority?.role ?? null, managesJob: authority?.managesJob === true }
+    try {
+      variationNumberChangeAnswer(ask, rows, tracker)
+    } catch (error) {
+      if (error instanceof VariationNumberChangeConfirmError) setNumberChange({ ...current, error: null, confirm: error.question })
+      else setNumberChange({ ...current, error: error instanceof Error ? error.message : variationRenumberFailedMessage(null), confirm: null })
+      return
+    }
+    setNumberChange({ ...current, error: null, confirm: null, saving: true })
+    setBusy(true)
+    try {
+      const result = await changeVariationNumber({
+        organizationId: organization.id,
+        parentId: project.id,
+        parentType,
+        variationId: current.id,
+        typed: current.typed,
+        confirmedReuse,
+        screenRows: rows,
+        role: ask.role,
+        managesJob: ask.managesJob,
+        actor,
+        notifyUserIds: variationRecipientIds(users, actor.uid, assignedManagerIds(project)),
+      })
+      setNumberChange(null)
+      setMessage({
+        text: variationRenumberSavedMessage([{ from: result.from, to: result.to }], result.copiesFailed),
+        tone: result.copiesFailed ? 'warn' : 'ok',
+      })
+    } catch (error) {
+      if (error instanceof VariationNumberChangeConfirmError) {
+        setNumberChange({ ...current, saving: false, error: null, confirm: error.question })
+      } else if (error instanceof VariationNumberChangeRefusedError) {
+        setNumberChange({ ...current, saving: false, error: error.message, confirm: null })
+      } else {
+        console.error('[variations] number change failed', error)
+        setNumberChange({ ...current, saving: false, error: variationRenumberFailedMessage(error instanceof Error ? error.message : null), confirm: null })
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   // Moves an open variation to the place of another open one; a pinned row is never a target and never moves.
   const move = (fromId: string, toId: string) => {
@@ -423,7 +511,7 @@ export function VariationTrackerScreen({
   return (
     <>
       {/* While the editor is open the tracker underneath is inert (no focus, clicks or drags); its scroll is kept. */}
-      <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker" inert={editorOpen ? true : undefined}>
+      <div className="vt fixed inset-0 z-30 overflow-auto bg-(--pu-bg)" role="region" aria-label="VO tracker" inert={editorOpen || numberChange ? true : undefined}>
         <div className="vt-wrap">
           {/* VO tracker restyle (docs/design/vo-tracker-ui/, UI only): the navy band, as the other restyled pages. */}
           <section className="pu-band vt-band">
@@ -773,12 +861,27 @@ export function VariationTrackerScreen({
                             <Icon name="edit" />
                             Edit items
                           </button>
+                          {/* Rulebook 1.107.0: open rows only, where a drag is offered. */}
+                          {offersNumberChange && !pinned ? (
+                            <button
+                              type="button"
+                              className="btn sm ghost vt-act"
+                              aria-haspopup="dialog"
+                              aria-label={`${VARIATION_NUMBER_CHANGE_BUTTON_LABEL} of ${row.voNumber}`}
+                              disabled={numberChangeDisabled}
+                              onClick={(event) => openNumberChange(row, event.currentTarget)}
+                            >
+                              <Icon name="hash" />
+                              {VARIATION_NUMBER_CHANGE_BUTTON_LABEL}
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="btn sm ghost vt-act vt-danger"
                             onClick={async () => {
                               if (!organization?.id || !user) return
-                              if (!window.confirm(`Remove ${row.voNumber}? Its number is retired and never reused; the other numbers stay as they are.`)) return
+                              // Rulebook 1.107.0: the rulebook's Remove question (a never-sent number may be used again).
+                              if (!window.confirm(variationRemoveConfirmText(row.voNumber))) return
                               try {
                                 const warning = variationCopyWarning(await softDeleteVariation(organization.id, row, user.id))
                                 setMessage({ text: warning || `${row.voNumber} removed.`, tone: warning ? 'warn' : 'ok' })
@@ -879,7 +982,135 @@ export function VariationTrackerScreen({
           closeOnEscape
         />
       ) : null}
+      {numberChange ? (
+        <NumberChangeDialog
+          state={numberChange}
+          onType={(typed) => setNumberChange({ ...numberChange, typed, error: null, confirm: null })}
+          onSave={() => void saveNumberChange(false)}
+          onConfirm={() => void saveNumberChange(true)}
+          onBackFromConfirm={() => setNumberChange({ ...numberChange, confirm: null })}
+          onClose={closeNumberChange}
+        />
+      ) : null}
     </>
+  )
+}
+
+type NumberChangeState = {
+  id: string
+  voNumber: string
+  heading: string
+  typed: string
+  /** The rulebook's refusal (`variationNumberChangeChoice` `message`) or the failed save's wording. */
+  error: string | null
+  /** The rulebook's reuse question (`needsConfirm`), answered with "Use it again" or Cancel. */
+  confirm: string | null
+  saving: boolean
+}
+
+/**
+ * Rulebook 1.107.0 "Change number": a small dialog over the tracker (a sibling of the overlay, as the editor), the
+ * field pre-filled with the current number. Every word it shows about the number is the rulebook's. Esc closes it
+ * (as Cancel); a reuse question shows in place with "Use it again" and Cancel (back to the field).
+ */
+function NumberChangeDialog({
+  state,
+  onType,
+  onSave,
+  onConfirm,
+  onBackFromConfirm,
+  onClose,
+}: {
+  state: NumberChangeState
+  onType: (typed: string) => void
+  onSave: () => void
+  onConfirm: () => void
+  onBackFromConfirm: () => void
+  onClose: () => void
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const confirmRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [])
+  // The question takes the focus when it appears; going back from it returns to the field.
+  const asking = Boolean(state.confirm)
+  useEffect(() => {
+    if (asking) confirmRef.current?.focus()
+    else inputRef.current?.focus()
+  }, [asking])
+  const titleId = `vt-num-title-${state.id}`
+  return (
+    <div
+      className="vt vt-dlg-scrim fixed inset-0 z-50 grid place-items-center bg-black/40"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing || state.saving) return
+        event.stopPropagation()
+        onClose()
+      }}
+    >
+      <div className="vt-dlg" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId} className="vt-dlg-title">
+          {VARIATION_NUMBER_CHANGE_BUTTON_LABEL}
+        </h2>
+        <p className="vt-dlg-sub">
+          {state.voNumber}
+          {state.heading ? ` · ${state.heading}` : ''}
+        </p>
+        <form
+          className="vt-dlg-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!asking) onSave()
+          }}
+        >
+          <label className="vt-dlg-label" htmlFor={`${titleId}-field`}>
+            New number
+          </label>
+          <input
+            ref={inputRef}
+            id={`${titleId}-field`}
+            className="vt-input"
+            value={state.typed}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={state.saving}
+            aria-invalid={state.error ? true : undefined}
+            aria-describedby={state.error ? `${titleId}-error` : undefined}
+            onChange={(event) => onType(event.target.value)}
+          />
+          {state.error ? (
+            <p id={`${titleId}-error`} className="vt-dlg-error" role="alert">
+              <Icon name="alert" />
+              <span>{state.error}</span>
+            </p>
+          ) : null}
+          {asking ? (
+            <div className="vt-dlg-confirm" role="alert">
+              <p>{state.confirm}</p>
+              <div className="vt-dlg-actions">
+                <button type="button" className="btn sm ghost" disabled={state.saving} onClick={onBackFromConfirm}>
+                  Cancel
+                </button>
+                <button ref={confirmRef} type="button" className="btn sm primary" disabled={state.saving} onClick={onConfirm}>
+                  {VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="vt-dlg-actions">
+              <button type="button" className="btn sm ghost" disabled={state.saving} onClick={onClose}>
+                Cancel
+              </button>
+              <button type="submit" className="btn sm primary" disabled={state.saving}>
+                {state.saving ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          )}
+        </form>
+      </div>
+    </div>
   )
 }
 
@@ -1016,6 +1247,7 @@ const ICONS = {
     </>
   ),
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
+  hash: <path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   plus: <path d="M12 5v14M5 12h14" />,
   alert: <path d="M12 3l10 18H2zM12 10v4M12 17h.01" />,
