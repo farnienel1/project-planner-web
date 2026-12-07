@@ -43,6 +43,7 @@ import {
 } from './scheduleSources'
 import type { AccountKind } from './userProfile'
 import { deadlineProjectKey } from './workDocumentReaders'
+import { writeMetadataFields } from './writeMetadata'
 import {
   normalizeVariationStatus,
   variationIsPinned,
@@ -927,6 +928,58 @@ export function variationRenumberWriteFields(input: {
     ]
   }
   return Object.keys(set).length > 0 ? { set } : null
+}
+
+/**
+ * 1.107.0 (§22, owner decision 7 Dec): the update that changes the number of an open variation to `number` (the
+ * `number` of an ok `variationNumberChangeChoice`). `set` is `voNumber`, `numberHistory` (the stored history plus one
+ * `{ from, to, at, byUid }` entry, so "was VO-004" and the Excel's previous numbers keep working) and the stamps every
+ * variation write carries (`updatedAt` = `at`, `updatedByUid`, and `writeMetadataFields(byUid, platform)`'s
+ * `updatedBy` / `updatedFrom`). `sequence` is not written: the variation keeps its place. Null when the stored
+ * variation is Submitted or Closed (`variationIsPinned`) or `number` is blank or already its number.
+ * `clearStaleLockFirst` is true when the stored copy still has `voNumberLocked: true` (an Open variation reopened
+ * before 1.63.0): the security rules read the STORED lock, so the app first writes `{ voNumberLocked: false }` on its
+ * own (as `applyVariationOrder` does for `variationStaleNumberLocks`) and only then this update.
+ */
+export function variationNumberChangeWriteFields(input: {
+  stored: Record<string, unknown> | null | undefined
+  number: unknown
+  at: unknown
+  byUid: unknown
+  platform: unknown
+}): { set: Record<string, unknown>; clearStaleLockFirst: boolean } | null {
+  const row = record(input?.stored)
+  const to = text(input?.number)
+  if (!to || to === text(row.voNumber) || variationIsPinned(row)) return null
+  const renumber = variationRenumberWriteFields({ stored: row, to, sequence: row.sequence, at: input?.at, byUid: input?.byUid })
+  if (!renumber || renumber.set.voNumber == null) return null
+  const set: Record<string, unknown> = {
+    voNumber: renumber.set.voNumber,
+    numberHistory: renumber.set.numberHistory,
+    updatedAt: input?.at,
+    updatedByUid: text(input?.byUid),
+    ...(writeMetadataFields(input?.byUid, input?.platform) ?? {}),
+  }
+  return { set, clearStaleLockFirst: documentBool(row.voNumberLocked) === true }
+}
+
+/**
+ * 1.107.0 (§22): the tracker write that goes in the SAME transaction as a number change, ALWAYS, so two changes (or a
+ * change and a drag) on one job serialise on `variationTrackers/{parentId}`: on a stored tracker the `renumbered`
+ * write (`version` + 1, the old editing lock removed); on a job with no tracker document the `enable` create (it reads
+ * as on already, 1.63.0; `VO-`, padding 3, version 1, `parentId` / `parentType`). `create` says which: write `set`
+ * with a create (transaction `set`) when true, else a partial update with `set` and `remove`.
+ */
+export function variationNumberChangeTrackerWriteFields(
+  stored: Record<string, unknown> | null | undefined,
+  input: { parentId: unknown; parentType: unknown; actorUid: unknown; at: unknown }
+): DocumentWriteFields & { create: boolean } {
+  if (stored) {
+    const write = variationTrackerWriteFields(stored, { kind: 'renumbered' })
+    return { set: write?.set ?? {}, remove: write?.remove ?? [], create: false }
+  }
+  const write = variationTrackerWriteFields(null, { kind: 'enable', parentId: input?.parentId, parentType: input?.parentType, actorUid: input?.actorUid, at: input?.at })
+  return { set: write?.set ?? {}, remove: [], create: true }
 }
 
 export type VariationTrackerDocument = {
