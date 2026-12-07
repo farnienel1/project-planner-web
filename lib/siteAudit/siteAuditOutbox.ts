@@ -310,6 +310,9 @@ export function resilientOutboxStore(
   }
 }
 
+/** Shown on a "Not sent" audit when someone other than its maker is signed in (Retry, or uploads that finished after a switch). */
+export const SITE_AUDIT_WRONG_PERSON_MESSAGE = 'Sign in as the person who made this audit, then retry.'
+
 export type SendOutboxDeps = {
   store: SiteAuditOutboxStore
   /** Uploads one item's photo; returns its URL and Storage path. */
@@ -319,9 +322,16 @@ export type SendOutboxDeps = {
   /**
    * Whether the audit document already exists (an earlier attempt saved it, or it was edited since). Such a record
    * is finished: it is removed and never written again, so a stale copy never overwrites newer data. Throws when it
-   * cannot tell (offline): the save then waits for Retry.
+   * cannot tell (offline, or refused): the save goes ahead anyway (rulebook 1.110.0 §26: a refused check is never a
+   * failed save). The save is the full document with the record's own created time, so writing it again is harmless;
+   * if the server cannot be reached the save fails and the record waits for Retry.
    */
   savedAlready?: (record: SiteAuditOutboxRecord) => Promise<boolean>
+  /**
+   * The signed-in person's uid. When given and not the audit's maker, nothing is checked or saved and the record keeps
+   * `SITE_AUDIT_WRONG_PERSON_MESSAGE` for Retry (never a raw permission error).
+   */
+  signedInUserId?: () => string | null | undefined
   onChange?: (record: SiteAuditOutboxRecord) => void
   now?: () => number
   online?: () => boolean
@@ -396,7 +406,17 @@ export async function sendSiteAuditOutbox(input: SiteAuditOutboxRecord, deps: Se
     return { saved: false, record, summary, error: record.lastError }
   }
   try {
-    if (deps.savedAlready && (await deps.savedAlready(record))) {
+    if (deps.signedInUserId && deps.signedInUserId() !== record.userId) throw new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE)
+    let savedBefore = false
+    if (deps.savedAlready) {
+      try {
+        savedBefore = await deps.savedAlready(record)
+      } catch {
+        // Could not tell (offline or refused): save anyway. A refused check is never a failed save (§26).
+        savedBefore = false
+      }
+    }
+    if (savedBefore) {
       await deps.store.remove(record.id)
       return { saved: true, record, summary }
     }

@@ -19,6 +19,7 @@ import {
   serverTimestamp,
   setDoc,
   startAt,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -456,7 +457,12 @@ export async function uploadPersonalAuditPhoto(organizationId: string, auditId: 
 }
 
 /** Create Personal Site Audit (`personalSiteAuditWriteFields`); the document id is the one its photos were filed under. */
-export async function savePersonalSiteAudit(organizationId: string, auditId: string, draft: PersonalSiteAuditDraft): Promise<void> {
+export async function savePersonalSiteAudit(
+  organizationId: string,
+  auditId: string,
+  draft: PersonalSiteAuditDraft,
+  options?: { createdAtMs?: number | null }
+): Promise<void> {
   const me = uid()
   const error = personalSiteAuditValidationError(draft, { organizationId, ownerUserId: me })
   if (error) throw new Error(error)
@@ -464,7 +470,11 @@ export async function savePersonalSiteAudit(organizationId: string, auditId: str
   if (!fields) throw new Error('This audit cannot be saved.')
   await setDoc(doc(db, 'organizations', organizationId, PERSONAL_SITE_AUDITS_COLLECTION, auditId), {
     ...fields,
-    createdAt: serverTimestamp(),
+    // The outbox passes the audit's own created time, so a save written again (a check that could not answer) keeps it.
+    createdAt:
+      options?.createdAtMs != null && Number.isFinite(options.createdAtMs) && options.createdAtMs > 0
+        ? Timestamp.fromMillis(options.createdAtMs)
+        : serverTimestamp(),
     ...metadata(),
   })
 }

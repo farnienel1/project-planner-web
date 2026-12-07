@@ -19,6 +19,7 @@ import {
   resilientOutboxStore,
   outboxRecordsToPrune,
   sendSiteAuditOutbox,
+  SITE_AUDIT_WRONG_PERSON_MESSAGE,
   uploadSiteAuditPhoto,
   type SendOutboxResult,
   type SiteAuditOutboxRecord,
@@ -37,7 +38,7 @@ const notify = () => listeners.forEach((listener) => listener())
 async function uploadPhoto(record: SiteAuditOutboxRecord, item: SiteAuditOutboxRecord['items'][number], onProgress: (f: number) => void) {
   const signedIn = auth?.currentUser?.uid
   if (!signedIn || signedIn !== record.userId) {
-    throw Object.assign(new Error('Sign in as the person who made this audit, then retry.'), { code: 'storage/unauthenticated' })
+    throw Object.assign(new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE), { code: 'storage/unauthenticated' })
   }
   const signal = controllers.get(record.id)?.signal
   return uploadSiteAuditPhoto(record, item.id, onProgress, {
@@ -69,9 +70,10 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
   if (controllers.get(record.id)?.signal.aborted) throw new Error('Stopped.')
   // Signed out or switched to another person while the photos uploaded: never save under someone else.
   if (auth?.currentUser?.uid !== record.userId) {
-    throw Object.assign(new Error('Sign in as the person who made this audit, then retry.'), { code: 'unauthenticated' })
+    throw Object.assign(new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE), { code: 'unauthenticated' })
   }
   if (record.kind === 'personal') {
+    // The record's own created time (not server time), so a save written again after an unanswered check is identical.
     await savePersonalSiteAudit(record.organizationId, record.id, {
       jobNumber: record.meta.jobNumber ?? '',
       jobName: record.meta.jobName ?? '',
@@ -87,7 +89,7 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
         imagePath: item.upload.storagePath ?? '',
         takenAtMs: item.takenAtMs,
       })),
-    })
+    }, { createdAtMs: record.createdAtMs })
     return
   }
   const project = record.project
@@ -131,6 +133,7 @@ export function sendSiteAudit(record: SiteAuditOutboxRecord): Promise<SendOutbox
     uploadPhoto,
     save,
     savedAlready,
+    signedInUserId: () => auth?.currentUser?.uid ?? null,
     onChange: (next) => {
       live.set(next.id, next)
       notify()

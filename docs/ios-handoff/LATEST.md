@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.110.0
+# iOS follow-on — rulebook 1.110.1
 
 Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.109.0 → 1.110.0
-Packed hash: 4238c859636d6033a0e43363d01cfd659d3ad74d171c751503b7f778bd06aef9
-Rulebook sha256: 63aff7d6fe578d5a3d117de4d53e7890139b2e5f1f4fac7cf996c46b61dec4b7
+Rulebook version: 1.110.0 → 1.110.1
+Packed hash: 1573775d5668a305d4ad6538ee4fc724ca89e3129f96a631ce73580df65b1e32
+Rulebook sha256: 19b80e25d2d3ce143bde89831f1b9a7748689274576e8fe0906f751456b61c1d
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,23 +24,23 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, firestore.rules
+Web files that changed the rules: docs/RULEBOOK.md
 Done when:
-- [ ] Packed hash in iOS equals 4238c859636d6033a0e43363d01cfd659d3ad74d171c751503b7f778bd06aef9
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 63aff7d6fe578d5a3d117de4d53e7890139b2e5f1f4fac7cf996c46b61dec4b7)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.110.0)
+- [ ] Packed hash in iOS equals 1573775d5668a305d4ad6538ee4fc724ca89e3129f96a631ce73580df65b1e32
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 19b80e25d2d3ce143bde89831f1b9a7748689274576e8fe0906f751456b61c1d)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.110.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.110.0
+## What changed in 1.110.1
 
-- **A personal site audit saves, and Retry saves it** (§26, §16; owner report 7 Dec: "Site Temps · 2026-12-07", 4 of 4 photos uploaded, refused with "Missing or insufficient permissions" on every Retry, while a project audit saved). Cause: before writing, the web outbox asked the server whether the audit was saved already with a plain get of `personalSiteAudits/{id}`, and the read rule (owner only, through `resource.data.ownerUserId`) refuses a get of an audit that does not exist yet (`resource` is null), for every person, so the save never ran (web since 1.68.0, #389; iOS has no such check). Rules: `personalSiteAudits` `get` now answers a member "not there" for an audit not saved yet (`resource == null`; an existing audit is still the owner's only; `list` unchanged), and `payeClaimOwnerWriter` (personal audits, price work, expenses, their reports) is the `canAccessOrganization` membership (`'c'` claim, billing open) instead of a non-empty organisation role, so a company's creator who is not in its `members` map is no longer refused while they can read. Web: the "saved already?" check asks the owner's query, which the current rules allow, so a stuck "Not sent" audit saves on Retry as soon as the web release is live, before the rules deploy. No shared function changed. **Firestore rules deploy needed.** `minimumIosBuild` not needed.
+- **Review of 1.110.0 (personal site audits save, §26).** A "saved already?" check that is refused or cannot answer never stops the save: the app saves anyway, and the web outbox writes the audit's own created time (not server time), so a second write is identical. Before that check, a Retry by someone other than the audit's maker saves nothing and says "Sign in as the person who made this audit, then retry." The creator change of 1.110.0 is Firestore only: Storage uploads (audit photos, claim evidence) still need a listed, active membership (`storage.rules` `orgMember`), pending an owner decision. Accepted: a member's get can tell a missing audit id from another person's (no content revealed). No `lib/canonical` function changed; no new rules change beyond 1.110.0 (the same Firestore rules deploy). `minimumIosBuild` not needed.
 
 ## New rulebook sections
 
-- 1.110.0 — 2026-12-07
+- 1.110.1 — 2026-12-07
 
 ## Workflow for the iOS agent
 

@@ -34,6 +34,7 @@ import {
   serverTimestamp,
   setDoc,
   startAt,
+  Timestamp,
   where,
   type Firestore,
 } from 'firebase/firestore'
@@ -54,6 +55,9 @@ const GUEST = 'psa-guest'
 const CREATOR = 'psa-creator'
 const GHOST = 'psa-ghost'
 const OUTSIDER = 'psa-outsider'
+const DEACTIVATED = 'psa-deactivated-visitor'
+const LAPSED_ORG = 'PSA-Lapsed'
+const LAPSED_ADMIN = 'psa-lapsed-admin'
 /** Everyone who belongs to the company and signs in: each must save a personal and a project audit. */
 const WRITERS = [SUPER, ADMIN, MGR_SW, MGR, OP, GUEST, CREATOR]
 const CREATED_MS = Date.UTC(2026, 11, 7, 9, 0, 0)
@@ -90,6 +94,14 @@ function personalPayload(uid: string, auditId: string): Record<string, unknown> 
   })
   assert.ok(fields, 'the rulebook accepts the draft')
   return { ...fields, createdAt: serverTimestamp(), ...writeMetadataFields(uid, 'web'), updatedAt: serverTimestamp() }
+}
+
+/** An expense the person files for themself (as `tests/payeClaims.rules.test.ts`), evidence in their claim folder. */
+function expensePayload(uid: string, org = ORG): Record<string, unknown> {
+  return {
+    userId: uid, title: 'Fuel', details: '', jobNumber: 'J-1', date: '2026-12-07', amount: 12.5, currency: 'GBP', createdBy: uid,
+    evidence: [{ path: `organizations/${org}/payeClaims/${uid}/${uid}_1.jpg`, name: 'r', kind: 'photo' }],
+  }
 }
 
 /** The project audit document's shape (`siteAuditStore.saveAudit`): the rule checks membership only. */
@@ -155,6 +167,13 @@ test.before(async () => {
     await setDoc(doc(d, 'users', CREATOR), { ...base(CREATOR, OTHER), role: 'admin', adminAccess: true, isSuperAdmin: true })
     await setDoc(doc(d, 'users', GHOST), { organizationId: ORG, ghost: true, passwordSet: false, isActive: true, role: 'operative', operativeMode: true, firstName: 'Ghost', surname: 'Op' })
     await setDoc(doc(d, 'users', OUTSIDER), { ...base(OUTSIDER, OTHER), role: 'admin', adminAccess: true })
+    // Home company is another one; listed here, but this membership is deactivated.
+    await setDoc(doc(d, 'organizations', ORG), { members: { [DEACTIVATED]: 'manager' } }, { merge: true })
+    await setDoc(doc(d, 'users', DEACTIVATED), { ...base(DEACTIVATED, OTHER), role: 'manager', manager: true })
+    await setDoc(doc(d, 'users', DEACTIVATED, 'orgMemberships', ORG), { role: 'manager', accountActive: false, permissions: { manager: true } })
+    // A company whose billing has lapsed: its own admin, home there.
+    await setDoc(doc(d, 'organizations', LAPSED_ORG), { name: 'Lapsed Co', creatorUserId: LAPSED_ADMIN, members: { [LAPSED_ADMIN]: 'admin' }, billing: { status: 'canceled', accessOpen: false } })
+    await setDoc(doc(d, 'users', LAPSED_ADMIN), { ...base(LAPSED_ADMIN, LAPSED_ORG), role: 'admin', adminAccess: true, isSuperAdmin: true })
   })
 })
 
@@ -181,8 +200,9 @@ for (const uid of WRITERS) {
     await assertSucceeds(setDoc(ref, personalPayload(uid, auditId)))
     // Retry after a save that did finish: the check now says saved, so nothing is written again.
     assert.equal(await savedByOwnerQuery(d, uid, auditId), true)
-    // A Retry from a second tab that missed the check: the same full payload as an update still saves.
-    await assertSucceeds(setDoc(ref, personalPayload(uid, auditId)))
+    // A Retry whose check could not answer: the same full payload, with the audit's own created time (as the outbox
+    // now writes it), saves again as an update.
+    await assertSucceeds(setDoc(ref, { ...personalPayload(uid, auditId), createdAt: Timestamp.fromMillis(CREATED_MS) }))
     // Still private: nobody else reads it, or writes it under this owner.
     for (const other of WRITERS.filter((x) => x !== uid).slice(0, 2)) {
       await assertFails(getDocFromServer(doc(await db(other), 'organizations', ORG, 'personalSiteAudits', auditId)))
@@ -216,4 +236,29 @@ test('an outsider (another company only) saves neither kind of audit here', asyn
 test('the owner list query still only returns the owner\'s audits; a list without the owner filter is refused', async () => {
   await assertSucceeds(getDocsFromServer(query(collection(await db(OP), 'organizations', ORG, 'personalSiteAudits'), where('ownerUserId', '==', OP))))
   await assertFails(getDocsFromServer(collection(await db(SUPER), 'organizations', ORG, 'personalSiteAudits')))
+})
+
+test('a deactivated membership here (home company elsewhere) saves no personal audit and no expense', async () => {
+  const d = await db(DEACTIVATED)
+  await assertFails(setDoc(doc(d, 'organizations', ORG, 'personalSiteAudits', 'deact-1'), personalPayload(DEACTIVATED, 'deact-1')))
+  await assertFails(setDoc(doc(d, 'organizations', ORG, 'expenseItems', 'deact-x'), expensePayload(DEACTIVATED)))
+  await assertFails(getDocFromServer(doc(d, 'organizations', ORG, 'personalSiteAudits', 'deact-missing')))
+})
+
+test('a company whose billing has lapsed: even its Super Admin saves no personal audit and no expense there', async () => {
+  const d = await db(LAPSED_ADMIN)
+  const personal = { ...personalPayload(LAPSED_ADMIN, 'lapsed-1'), items: [] as unknown[] }
+  // Photos filed under the lapsed company, so the payload is otherwise valid there.
+  personal.items = (personalPayload(LAPSED_ADMIN, 'lapsed-1').items as Array<Record<string, unknown>>).map((item) => ({
+    ...item,
+    imagePath: String(item.imagePath).replace(`organizations/${ORG}/`, `organizations/${LAPSED_ORG}/`),
+  }))
+  await assertFails(setDoc(doc(d, 'organizations', LAPSED_ORG, 'personalSiteAudits', 'lapsed-1'), personal))
+  await assertFails(setDoc(doc(d, 'organizations', LAPSED_ORG, 'expenseItems', 'lapsed-x'), expensePayload(LAPSED_ADMIN, LAPSED_ORG)))
+  await assertFails(getDocFromServer(doc(d, 'organizations', LAPSED_ORG, 'personalSiteAudits', 'lapsed-missing')))
+})
+
+test('controls: an active member and the company creator not listed in members save their own expense here', async () => {
+  await assertSucceeds(setDoc(doc(await db(OP), 'organizations', ORG, 'expenseItems', 'op-x'), expensePayload(OP)))
+  await assertSucceeds(setDoc(doc(await db(CREATOR), 'organizations', ORG, 'expenseItems', 'creator-x'), expensePayload(CREATOR)))
 })
