@@ -9,11 +9,16 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDocs,
+  getDocsFromServer,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAt,
   updateDoc,
   where,
   writeBatch,
@@ -462,6 +467,31 @@ export async function savePersonalSiteAudit(organizationId: string, auditId: str
     createdAt: serverTimestamp(),
     ...metadata(),
   })
+}
+
+/**
+ * Whether `personalSiteAudits/{auditId}` is already saved, read from the server (the outbox's "saved already?" check
+ * before a save or Retry, and before Discard deletes photos). Asked as the owner's query (`ownerUserId ==` the signed-in
+ * person), never as a plain get: the read rule is owner only (`resource.data.ownerUserId`), and the rules
+ * deployed before rulebook 1.110.0 refuse a get of an audit that does not exist yet — the refusal that kept every
+ * personal audit "Not sent" (owner report 7 Dec). Throws when the server cannot be reached.
+ */
+export async function personalSiteAuditSavedOnServer(organizationId: string, auditId: string, ownerUserId: string): Promise<boolean> {
+  const owner = String(ownerUserId || '').trim()
+  const id = String(auditId || '').trim()
+  if (!owner || !id) throw new Error('Sign in as the person who made this audit, then retry.')
+  // Ordered by id from this id, one row: a document-id equality filter would be read as a get of this one document
+  // and refused the same way. Equality plus the id order is served by the single-field index; no composite index.
+  const snap = await getDocsFromServer(
+    query(
+      collection(db, 'organizations', organizationId, PERSONAL_SITE_AUDITS_COLLECTION),
+      where('ownerUserId', '==', owner),
+      orderBy(documentId()),
+      startAt(id),
+      limit(1)
+    )
+  )
+  return snap.docs.some((row) => row.id === id)
 }
 
 /** Attach a personal site audit: upload its frozen PDF copy into the claim folder and return the evidence entry. */

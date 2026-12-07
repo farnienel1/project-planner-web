@@ -9,10 +9,9 @@ import { deleteObject, getDownloadURL, ref } from 'firebase/storage'
 import { doc, getDocFromServer } from 'firebase/firestore'
 import { auth, db, storage } from '@/lib/firebase/config'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
-import { PERSONAL_SITE_AUDITS_COLLECTION } from '@/lib/canonical/personalSiteAudits'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { watchedUpload } from '@/lib/firebase/watchedUpload'
-import { savePersonalSiteAudit } from '@/lib/payeClaims/payeClaimsData'
+import { personalSiteAuditSavedOnServer, savePersonalSiteAudit } from '@/lib/payeClaims/payeClaimsData'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import {
   indexedDbOutboxStore,
@@ -60,11 +59,10 @@ async function uploadPhoto(record: SiteAuditOutboxRecord, item: SiteAuditOutboxR
 /** Whether the audit document is already saved (an earlier attempt, or edited since). Throws when it cannot tell. */
 async function savedAlready(record: SiteAuditOutboxRecord): Promise<boolean> {
   if (!db) throw new Error('The database is not configured.')
-  const path =
-    record.kind === 'personal'
-      ? doc(db, 'organizations', record.organizationId, PERSONAL_SITE_AUDITS_COLLECTION, record.id)
-      : doc(db, 'organizations', record.organizationId, 'siteAudits', record.id)
-  return (await getDocFromServer(path)).exists()
+  // A personal audit is owner only: ask with the owner's query. A plain get of one not saved yet is refused by the
+  // rules ("Missing or insufficient permissions"), which failed every personal save and Retry (owner report 7 Dec).
+  if (record.kind === 'personal') return personalSiteAuditSavedOnServer(record.organizationId, record.id, record.userId)
+  return (await getDocFromServer(doc(db, 'organizations', record.organizationId, 'siteAudits', record.id))).exists()
 }
 
 async function save(record: SiteAuditOutboxRecord): Promise<void> {
