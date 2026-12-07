@@ -20,18 +20,28 @@ import {
   payrunSnapshotCustomPeriod,
   payrunSnapshotPeriods,
   type PayrunSnapshotCell,
+  type PayrunSnapshotRow,
   type PayrunSnapshotPeriodKind,
   type PayrunSnapshotTone,
 } from '@/lib/canonical'
-import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
-import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgInvoicingSettings, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
 import { overtimeBookingInputs } from '@/lib/overtime/overtimeData'
 import { loadPayrunSnapshotInputs, payrunSnapshotHref, payrunSnapshotRowsFor } from '@/lib/weekly-report/payrunSnapshotData'
+import {
+  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
+  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
+  payrunSnapshotChangeReader,
+  payrunSnapshotRowHasUnreadSheet,
+} from '@/lib/weekly-report/payrunSnapshotChanges'
+import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking, Operative, Project, User } from '@/types'
+
+type LoadedSheet = Awaited<ReturnType<typeof loadPayrunSnapshotInputs>>['sheets'][number]
 
 const TONE_HUE: Record<PayrunSnapshotTone, string | undefined> = {
   neutral: undefined,
@@ -80,6 +90,8 @@ export function PayrunSnapshot({
     scheduleOptions?: MyScheduleOptions | null
     history?: OperativeDayRateHistoryCollection | null
     coversFrom: (startDayKey: string) => boolean
+    /** The organisation's payment runs: a sheet with no stored end is read over the run starting on its start day. */
+    invoicing?: OrgInvoicingSettings | null
   }
   organizationId: string
   /** The organisation document (PAYE payday history and invoicing settings). */
@@ -156,31 +168,49 @@ export function PayrunSnapshot({
   // `payrunSnapshotRows`), so they are worked out once the organisation's pay status is ready, and only the people who
   // have a row are waited for. Someone with no row (offline, added since the last read) never blocks the Snapshot.
   const orgPayReady = payStatusOrg === 'ready'
-  const candidateRows = useMemo(
-    () =>
-      orgPayReady && loaded && period
-        ? payrunSnapshotRowsFor({
-            loaded,
-            users,
-            organization,
-            period,
-            timeZone,
-            bookings: overtimeBookings,
-            operatives: operativeRows,
-            bookingsChange: changeCatalogue
-              ? (sheet) => {
-                  const person = users.find((user) => user.id === sheet.userId)
-                  if (!person || !sheet.draft) return null
-                  return periodBookingChanges(changeCatalogue, person, sheet.draft, {
-                    start: dateFromDayKeyInZone(sheet.startDayKey, timeZone),
-                    end: dateFromDayKeyInZone(sheet.endDayKey, timeZone),
-                  })
-                }
-              : undefined,
-          })
-        : [],
-    [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs] // eslint-disable-line react-hooks/exhaustive-deps
-  )
+  // Owner 7 Dec: one sheet whose booking changes cannot be read (no stored end, or the rule throws) keeps its stored
+  // state and marks its person's row; if the rows themselves cannot be worked out, the Snapshot says so here instead of
+  // replacing the whole Weekly report with the error screen.
+  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadOwnerIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
+    if (!(orgPayReady && loaded && period)) return { rows: [], unreadOwnerIds: new Set<string>(), error: null, sheetErrors: [] }
+    // Collected here and reported in an effect (never a side effect inside the memo).
+    const sheetErrors: unknown[] = []
+    const reader = changeCatalogue
+      ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<LoadedSheet['draft']>, ReturnType<typeof periodBookingChanges>>({
+          users,
+          invoicing: changeInputs?.invoicing ?? null,
+          timeZone,
+          todayKey,
+          read: (person, draft, run) => periodBookingChanges(changeCatalogue, person, draft, run),
+          onError: (error) => sheetErrors.push(error),
+        })
+      : null
+    try {
+      const rows = payrunSnapshotRowsFor({
+        loaded,
+        users,
+        organization,
+        period,
+        timeZone,
+        bookings: overtimeBookings,
+        operatives: operativeRows,
+        bookingsChange: reader ? reader.change : undefined,
+      })
+      return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null, sheetErrors }
+    } catch (error) {
+      // As `guardedReportBuild`: a thrown null / undefined is still a failure.
+      return { rows: [], unreadOwnerIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
+    }
+  }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs]) // eslint-disable-line react-hooks/exhaustive-deps
+  const candidateRows = computed.rows
+  const rowsError = computed.error
+  useEffect(() => {
+    if (rowsError) void reportClientError('caught', rowsError)
+  }, [rowsError])
+  const sheetErrors = computed.sheetErrors
+  useEffect(() => {
+    for (const sheetError of sheetErrors) void reportClientError('caught', sheetError)
+  }, [sheetErrors])
   const rowPeople = useMemo(() => reportGatePeople(users, candidateRows.map((row) => row.personId)), [candidateRows, users])
   const payGate = reportPayGate({
     organizationStatus: payStatusOrg,
@@ -191,6 +221,7 @@ export function PayrunSnapshot({
   const payStatus = payGate.status
   const payReady = payStatus === 'ready'
   const rows = payReady ? candidateRows : []
+  const unreadOwnerIds = computed.unreadOwnerIds
 
   const choice = (value: PayrunSnapshotPeriodKind, disabled: boolean, sub: string | null) => (
     <button key={value} type="button" className={kind === value ? 'on' : ''} disabled={disabled} title={sub ?? undefined} onClick={() => setKind(value)}>
@@ -226,6 +257,11 @@ export function PayrunSnapshot({
           {period ? ` · ${PAYRUN_SNAPSHOT_EMPLOYMENT_NOTE}` : ''}
         </p>
         {error ? <p className="banner" data-hue="red">{error}</p> : null}
+        {rowsError && !error ? (
+          <p className="banner" data-hue="red" role="alert">
+            {PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE}
+          </p>
+        ) : null}
         {(!loaded || payStatus === 'loading') && !error ? (
           <p className="muted small">
             {loaded && payGate.message ? payGate.message : 'Loading…'}{' '}
@@ -244,7 +280,7 @@ export function PayrunSnapshot({
             </button>
           </p>
         ) : null}
-        {payReady && loaded && period && rows.length === 0 ? <p className="muted small">{PAYRUN_SNAPSHOT_EMPTY_MESSAGE}</p> : null}
+        {payReady && loaded && period && !rowsError && rows.length === 0 ? <p className="muted small">{PAYRUN_SNAPSHOT_EMPTY_MESSAGE}</p> : null}
         {payReady && loaded && period && rows.length > 0 ? (
           <div className="tablewrap">
             <table className="t">
@@ -261,6 +297,11 @@ export function PayrunSnapshot({
                     <td>
                       {row.name}
                       {!row.active ? <span className="muted small"> · not active</span> : null}
+                      {payrunSnapshotRowHasUnreadSheet(row.personId, users, unreadOwnerIds) ? (
+                        <div className="small" role="note" style={{ color: 'var(--red, #b91c1c)' }}>
+                          {PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE}
+                        </div>
+                      ) : null}
                     </td>
                     <td>{row.levelLabel}</td>
                     <td>

@@ -7,6 +7,8 @@ import {
   outboxRecordsToPrune,
   resilientOutboxStore,
   sendSiteAuditOutbox,
+  SITE_AUDIT_WRONG_PERSON_MESSAGE,
+  siteAuditCheckRefused,
   siteAuditPhotoPath,
   uploadSiteAuditPhoto,
   type SiteAuditOutboxRecord,
@@ -301,24 +303,124 @@ test('a record whose audit is already saved is removed, never written again (no 
   assert.equal(store.records.size, 0)
 })
 
-test('when it cannot tell whether the audit is saved (offline), it does not save: the record waits for Retry', async () => {
+test('§26: a personal audit whose "saved already?" check is refused (permission-denied) is saved anyway', async () => {
+  // Owner report 7 Dec: the check before the save was refused ("Missing or insufficient permissions") and every
+  // Retry failed. The save now goes ahead; it is the full document, so writing it again is harmless.
   const store = memoryOutboxStore()
-  let checks = 0
-  const result = await sendSiteAuditOutbox(record(1), {
+  const saved: SiteAuditOutboxRecord[] = []
+  const result = await sendSiteAuditOutbox(record(1, { kind: 'personal', project: undefined }), {
     store,
     sleep: noSleep,
     online: () => true,
     uploadPhoto: async () => ({ imageURL: 'u', storagePath: 'p' }),
-    save: async () => assert.fail('must not save'),
+    save: async (r) => {
+      saved.push(r)
+    },
     savedAlready: async () => {
-      checks += 1
-      if (checks === 1) return false
-      throw new Error('offline')
+      throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
+    },
+    signedInUserId: () => 'u1',
+  })
+  assert.equal(result.saved, true)
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].createdAtMs, 1, 'the record keeps its own created time for the save')
+  assert.equal(store.records.size, 0)
+})
+
+test('a personal audit whose check cannot reach the server is not saved: the record waits for Retry', async () => {
+  for (const failure of [
+    Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' }),
+    Object.assign(new Error('Deadline exceeded.'), { code: 'deadline-exceeded' }),
+    new Error('timeout'),
+  ]) {
+    const store = memoryOutboxStore()
+    const result = await sendSiteAuditOutbox(record(1, { kind: 'personal', project: undefined }), {
+      store,
+      sleep: noSleep,
+      online: () => true,
+      uploadPhoto: async () => ({ imageURL: 'u', storagePath: 'p' }),
+      save: async () => assert.fail(`must not save after "${failure.message}"`),
+      savedAlready: async () => {
+        throw failure
+      },
+      signedInUserId: () => 'u1',
+    })
+    assert.equal(result.saved, false, failure.message)
+    assert.equal(store.records.size, 1)
+    assert.equal(store.records.get('audit-1')?.items[0].upload.status, 'done', 'the uploaded photo is kept done for Retry')
+    assert.equal(store.records.get('audit-1')?.lastError, `Photos uploaded, but the audit was not saved: ${failure.message} Retry to save it.`)
+  }
+})
+
+test('a project audit is never saved after a failed check, refused or not: a stored copy may have been edited since', async () => {
+  for (const failure of [Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }), Object.assign(new Error('offline'), { code: 'unavailable' })]) {
+    const store = memoryOutboxStore()
+    const result = await sendSiteAuditOutbox(record(1), {
+      store,
+      sleep: noSleep,
+      online: () => true,
+      uploadPhoto: async () => ({ imageURL: 'u', storagePath: 'p' }),
+      save: async () => assert.fail('a project audit must not be saved after a failed check'),
+      savedAlready: async () => {
+        throw failure
+      },
+      signedInUserId: () => 'u1',
+    })
+    assert.equal(result.saved, false, failure.message)
+    assert.equal(store.records.size, 1)
+  }
+})
+
+test('siteAuditCheckRefused: only a rules refusal counts', () => {
+  assert.equal(siteAuditCheckRefused({ code: 'permission-denied' }), true)
+  assert.equal(siteAuditCheckRefused({ code: 'firestore/permission-denied' }), true)
+  for (const code of ['unavailable', 'deadline-exceeded', 'unauthenticated', undefined]) assert.equal(siteAuditCheckRefused({ code }), false)
+  assert.equal(siteAuditCheckRefused(new Error('offline')), false)
+  assert.equal(siteAuditCheckRefused(null), false)
+})
+
+test('a personal audit whose check is refused and whose save then fails (offline): the record waits for Retry, photos kept done', async () => {
+  const store = memoryOutboxStore()
+  const result = await sendSiteAuditOutbox(record(1, { kind: 'personal', project: undefined }), {
+    store,
+    sleep: noSleep,
+    online: () => true,
+    uploadPhoto: async () => ({ imageURL: 'u', storagePath: 'p' }),
+    save: async () => {
+      throw new Error('Failed to get document because the client is offline.')
+    },
+    savedAlready: async () => {
+      throw Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
     },
   })
   assert.equal(result.saved, false)
   assert.equal(store.records.size, 1)
   assert.equal(store.records.get('audit-1')?.items[0].upload.status, 'done', 'the uploaded photo is kept done for Retry')
+  assert.match(store.records.get('audit-1')?.lastError ?? '', /not saved: Failed to get document/)
+})
+
+test('Retry by someone other than the maker: the friendly message, no check and no save', async () => {
+  const store = memoryOutboxStore()
+  const audit = record(1)
+  audit.items[0].upload = { itemId: 'i1', status: 'done', progress: 1, attempts: 1, imageURL: 'u', storagePath: 'p' }
+  const result = await sendSiteAuditOutbox(audit, {
+    store,
+    sleep: noSleep,
+    online: () => true,
+    uploadPhoto: async () => assert.fail('nothing to upload'),
+    save: async () => assert.fail('must not save under someone else'),
+    savedAlready: async (r) => {
+      // The first, quiet check may run; the one before the save must not.
+      assert.equal(r.id, 'audit-1')
+      return false
+    },
+    signedInUserId: () => 'someone-else',
+  })
+  assert.equal(result.saved, false)
+  assert.equal(
+    store.records.get('audit-1')?.lastError,
+    `Photos uploaded, but the audit was not saved. ${SITE_AUDIT_WRONG_PERSON_MESSAGE}`
+  )
 })
 
 test('pruning: older than 30 days, and this person\'s records in companies they left (complete list only)', () => {
