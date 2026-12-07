@@ -38,7 +38,12 @@ for (const width of [1440, 1024, 390]) {
     const text = await p.locator(region).evaluate((el) => el.textContent)
     check(`${tag}: band tile and header read "Extra costs", no "Total cost"`, text.includes('Extra costs') && !text.includes('Total cost'))
     const labels = await p.locator(`${row('v3')} td[data-label]`).evaluateAll((els) => els.map((el) => el.getAttribute('data-label')))
-    check(`${tag}: card labels`, JSON.stringify(labels) === JSON.stringify(['Materials', 'Hours', 'Extra costs']), JSON.stringify(labels))
+    // Owner 7 Dec: "Move the materials column inbetween hours and extra costs" — in the DOM and on screen (table, the
+    // one-row card grid and the stacked cards at 600px and below): each cell is right of or below the one before.
+    check(`${tag}: card labels`, JSON.stringify(labels) === JSON.stringify(['Hours', 'Materials', 'Extra costs']), JSON.stringify(labels))
+    const boxes = await p.locator(`${row('v3')} td[data-label]`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()))
+    const onScreen = boxes.every((r, i) => i === 0 || r.left >= boxes[i - 1].right - 1 || r.top >= boxes[i - 1].bottom - 1)
+    check(`${tag}: Hours · Materials · Extra costs in that order on screen`, onScreen, JSON.stringify(boxes.map((r) => [Math.round(r.left), Math.round(r.top)])))
     const v1 = await p.locator(`${row('v1')} .vt-c-m`).evaluate((el) => ({ items: [...el.querySelectorAll('li')].map((li) => li.innerText.replace(/\s+/g, ' ').trim()), more: el.querySelector('.vt-mat-more')?.textContent }))
     check(`${tag}: VO-001 shows 4 materials then "+3 more"`, v1.items.length === 4 && v1.more === '+3 more', JSON.stringify(v1))
     check(`${tag}: name and stored quantity`, v1.items[0] === 'Copper cable 2.5mm twin and earth 100m' && v1.items[3] === 'Fire sealant 2box', JSON.stringify(v1.items))

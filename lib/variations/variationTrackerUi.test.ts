@@ -104,8 +104,9 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
       '0 Variations 0h Labour hours £0.00 Extra costs',
       'Tracker is off Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.',
       'All Open Submitted Closed',
-      // Owner 7 Dec: a Materials column after the words, and "Extra costs" (was "Cost").
-      'VO Heading and description Materials Status Hours Extra costs Dates',
+      // Owner 7 Dec: a Materials column between Hours and Extra costs ("Move the materials column inbetween hours and
+      // extra costs"), and "Extra costs" (was "Cost").
+      'VO Heading and description Status Hours Materials Extra costs Dates',
       'No variations.',
       'Add to tracker Add',
       'How the tracker works',
