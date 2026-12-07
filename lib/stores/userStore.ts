@@ -10,7 +10,7 @@ import { auth, db } from '@/lib/firebase/config'
 import { formerPersonNeededFor, isPermissionDenied } from '@/lib/people/formerPeople'
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from '@/lib/people/personRosterRows'
-import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload, linkedOperativeSyncPayload } from '@/lib/firebase/userPayload'
+import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
 import {
   ORG_MEMBERSHIP_PERMISSION_KEYS,
   JOB_MANAGER_REMOVED_NOTICE_TYPE,
@@ -30,19 +30,20 @@ import {
   userDeleteRefusal,
   userDeleteWrites,
   writeMetadataFields,
+  linkedRosterRowFor,
+  linkedRosterRowProfileFields,
+  type LinkedRosterRowActor,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
-import { operativeRecordForUser } from '@/lib/operatives/operativeRosterUtils'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
 import { invitationListConstraints, invitationReadErrorIsSkippable, parseFormerUserIds, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
-import { addPartialDocumentToBatch, firestoreUpdateFields, savePartialDocument } from '@/lib/firebase/partialWrite'
+import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
-import { operativeRowWriteFields } from '@/lib/canonical/peopleDocuments'
 import type { GhostDraft } from '@/lib/canonical'
 import { createGhostOperative } from '@/lib/staff/ghostWrites'
 import {
@@ -139,7 +140,17 @@ interface UserStoreState {
     roster: ReadonlyArray<User>,
     permissions?: object | null
   ) => Promise<{ commit: () => Promise<void>; note: string | null }>
-  syncLinkedOperative: (organizationId: string, user: User, operatives: Operative[]) => Promise<void>
+  /**
+   * Rulebook 1.113.0 §11, §16: copy the saved profile (names, phone, trade; staff also email, active flag and pay) onto
+   * the person's own `operatives` row (`linkedRosterRowFor`, `linkedRosterRowProfileFields`). `actor` is who saved:
+   * the person (`self`, My Profile) or staff (Edit User, the default). `roster` is the organisation's users documents.
+   */
+  syncLinkedOperative: (
+    organizationId: string,
+    user: User,
+    operatives: Operative[],
+    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string }
+  ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
   createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
   /**
@@ -203,6 +214,33 @@ async function sameEmailUserRefs(user: User, organizationId: string, previousEma
 }
 
 /** The `operatives` / `managers` rows on the person's email (old or new), for the name sync. */
+/**
+ * Rulebook 1.113.0 (review of #530): the organisation's `userEmails/{email}` claims for the emails a profile save can
+ * match a row on, for `linkedRosterRowFor`. A claim that cannot be read is left out; when none can be read, null (the
+ * rulebook then reads the claim from the users documents, `matchUsersByEmail`).
+ */
+async function linkedRowEmailClaims(
+  organizationId: string,
+  emails: ReadonlyArray<string | null | undefined>
+): Promise<Map<string, string> | null> {
+  const keys = [...new Set(emails.map((email) => (email ?? '').trim().toLowerCase()).filter(Boolean))]
+  const claims = new Map<string, string>()
+  let readAny = false
+  await Promise.all(
+    keys.map(async (email) => {
+      try {
+        const snap = await getDoc(doc(db, 'organizations', organizationId, 'userEmails', email))
+        readAny = true
+        const userId = snap.exists() ? String(snap.data()?.userId ?? '').trim() : ''
+        if (userId) claims.set(email, userId)
+      } catch (error) {
+        console.warn('[userStore] email claim read skipped', error)
+      }
+    })
+  )
+  return readAny ? claims : null
+}
+
 async function linkedStaffRefs(organizationId: string, user: User, previousEmail?: string) {
   const emails = new Set(
     [user.email, previousEmail || ''].map((value) => value.trim().toLowerCase()).filter(Boolean)
@@ -967,19 +1005,45 @@ export const useUserStore = create<UserStoreState>(() => ({
   prepareChangeAccountType: (...args) => prepareChangeAccountTypeImpl(...args),
   createGhost: async (input) => createGhostOperative(input),
 
-  syncLinkedOperative: async (organizationId, user, operatives) => {
+  syncLinkedOperative: async (organizationId, user, operatives, options) => {
     if (!user.permissions.operativeMode) return
-    const linked = operativeRecordForUser(user, operatives)
+    const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
+    const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
+    const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
+    const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail])
+    const linked = linkedRosterRowFor({
+      organizationId,
+      user: { id: user.id, data: user as unknown as Record<string, unknown> },
+      rows: operatives.map((row) => ({
+        id: row.id,
+        data: { email: row.email, linkedUserId: row.linkedUserId, isActive: row.isActive },
+      })),
+      users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
+      // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.
+      emailClaims,
+      actor,
+      // A person's own write is allowed only on the row on their signed-in email (firestore.rules), so that is the match.
+      signedInEmail,
+      previousEmail: options?.previousEmail ?? null,
+    })
     if (!linked) return
 
     await securitySwitchesReady()
-    const payload = linkedOperativeSyncPayload(user, { privatePay: privatePayFor(organizationId) })
-    // Partial update of the changed fields only (rulebook §1, `operativeRowWriteFields`).
-    await savePartialDocument(
-      doc(db, 'organizations', organizationId, 'operatives', linked.id),
-      payload,
-      operativeRowWriteFields,
-      { userId: auth?.currentUser?.uid }
-    )
+    const ref = doc(db, 'organizations', organizationId, 'operatives', linked.id)
+    const stored = await getDoc(ref)
+    // A profile save edits the person's row; a row that is gone is never created again (rulebook §1).
+    if (!stored.exists()) return
+    const write = linkedRosterRowProfileFields({
+      user,
+      row: stored.data(),
+      actor,
+      privatePay: privatePayFor(organizationId),
+    })
+    if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
+    await updateDoc(ref, {
+      ...firestoreUpdateFields(write),
+      updatedAt: serverTimestamp(),
+      ...(writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}),
+    })
   },
 }))
