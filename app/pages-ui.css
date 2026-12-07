@@ -542,6 +542,12 @@ button.pu-item:disabled { cursor: not-allowed; opacity: 0.55; }
 .pu-x-nowrap { white-space: nowrap; }
 .pu-x-status { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .pu-x-status .pu-chip { padding: 3px 7px; }
+/* 7 Dec (owner): Status, Rev and PDF are fixed-width columns so the chips and the link line up on every row (a blank
+   Rev cell keeps its width). Sizes fit the content: "Exported" (the rare "Pay details not loaded" chip widens only its
+   column), "REV 12", the PDF link; the gaps between the three match the old 5px chip gap, so the table is no wider than before. */
+.pu-x-list .pu-table .pu-x-col-status { width: 66px; padding-right: 2px; white-space: nowrap; }
+.pu-x-list .pu-table .pu-x-col-rev { width: 52px; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
+.pu-x-list .pu-table .pu-x-col-pdf { width: 41px; padding-left: 2px; white-space: nowrap; }
 .pu-x-pdf { all: unset; display: inline-flex; align-items: center; gap: 3px; cursor: pointer; font-weight: 600; font-size: 12px; color: var(--pu-blue); text-decoration: underline; text-underline-offset: 2px; border-radius: 4px; }
 .pu-x-pdf:focus-visible, .pu-x-versions:focus-visible { outline: 2px solid var(--dash-focus); outline-offset: 2px; }
 .pu-x-versions { all: unset; display: inline-flex; align-items: center; gap: 3px; margin-top: 2px; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--pu-muted); border-radius: 4px; white-space: nowrap; }

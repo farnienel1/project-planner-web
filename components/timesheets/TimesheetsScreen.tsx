@@ -1115,7 +1115,15 @@ function MemberTable({ viewer, exported, payRun, children }: { viewer: User | nu
     { key: 'exp', label: 'Exp', align: 'right' as const },
     { key: 'role', label: 'Role' },
     ...(hasAdminAccess(viewer) ? [{ key: 'lm', label: 'Line manager' }] : []),
-    { key: 'status', label: 'Status' },
+    // 7 Dec (owner): on Exported the status chip, the REV chip and the PDF link are three fixed-width columns, so every
+    // row lines up (a sheet with no revision leaves its REV cell blank).
+    ...(exported
+      ? [
+          { key: 'status', label: 'Status', className: 'pu-x-col-status' },
+          { key: 'rev', label: 'Rev', className: 'pu-x-col-rev' },
+          { key: 'pdf', label: 'PDF', className: 'pu-x-col-pdf' },
+        ]
+      : [{ key: 'status', label: 'Status' }]),
   ]
   return <DataTable columns={columns}>{children}</DataTable>
 }
@@ -1175,6 +1183,21 @@ function MemberRow({
   })()
   const name = displayName(member)
   const exportedColumns = periodLine !== undefined
+  const downloadButton = onDownload ? (
+    <button
+      type="button"
+      className="pu-x-pdf"
+      aria-label={`Download PDF of ${[displayName(member), periodLine, revisionLabel].filter(Boolean).join(', ')}`}
+      title="Download PDF"
+      onClick={(event) => {
+        event.stopPropagation()
+        onDownload()
+      }}
+    >
+      <ArrowDownTrayIcon width={14} height={14} aria-hidden="true" />
+      PDF
+    </button>
+  ) : null
   return (
     <tr className={unresolved ? undefined : 'click'} onClick={unresolved ? undefined : onClick}>
       <td>
@@ -1218,36 +1241,35 @@ function MemberRow({
       <td className="num">{payUnknown ? '—' : formatMoney(summary.expenses, currency)}</td>
       <td>{role}</td>
       {lineManager != null ? <td>{lineManager}</td> : null}
-      <td>
-        <span className={exportedColumns ? 'pu-x-status' : undefined}>
-          <Chip tone={pillHue === 'warn' ? 'amber' : pillHue === 'green' ? 'green' : 'slate'}>{pill}</Chip>
-          {revisionLabel ? (
-            <span style={exportedColumns ? undefined : { marginLeft: 8 }}>
-              <Chip tone="slate">{revisionLabel}</Chip>
+      {exportedColumns ? (
+        <>
+          <td className="pu-x-col-status">
+            <span className="pu-x-status">
+              <Chip tone={pillHue === 'warn' ? 'amber' : pillHue === 'green' ? 'green' : 'slate'}>{pill}</Chip>
+              {payStatus === 'failed' ? <Chip tone="red">{PAY_DETAILS_NOT_LOADED_LABEL}</Chip> : null}
             </span>
-          ) : null}
-          {payStatus === 'failed' ? (
-            <span style={exportedColumns ? undefined : { marginLeft: 8 }}>
-              <Chip tone="red">{PAY_DETAILS_NOT_LOADED_LABEL}</Chip>
-            </span>
-          ) : null}
-          {onDownload ? (
-            <button
-              type="button"
-              className="pu-x-pdf"
-              aria-label={`Download PDF of ${[displayName(member), periodLine, revisionLabel].filter(Boolean).join(', ')}`}
-              title="Download PDF"
-              onClick={(event) => {
-                event.stopPropagation()
-                onDownload()
-              }}
-            >
-              <ArrowDownTrayIcon width={14} height={14} aria-hidden="true" />
-              PDF
-            </button>
-          ) : null}
-        </span>
-      </td>
+          </td>
+          <td className="pu-x-col-rev">{revisionLabel ? <span className="pu-x-status"><Chip tone="slate">{revisionLabel}</Chip></span> : null}</td>
+          <td className="pu-x-col-pdf">{downloadButton}</td>
+        </>
+      ) : (
+        <td>
+          <span>
+            <Chip tone={pillHue === 'warn' ? 'amber' : pillHue === 'green' ? 'green' : 'slate'}>{pill}</Chip>
+            {revisionLabel ? (
+              <span style={{ marginLeft: 8 }}>
+                <Chip tone="slate">{revisionLabel}</Chip>
+              </span>
+            ) : null}
+            {payStatus === 'failed' ? (
+              <span style={{ marginLeft: 8 }}>
+                <Chip tone="red">{PAY_DETAILS_NOT_LOADED_LABEL}</Chip>
+              </span>
+            ) : null}
+            {downloadButton}
+          </span>
+        </td>
+      )}
     </tr>
   )
 }
