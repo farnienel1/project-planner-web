@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.111.1
+# iOS follow-on — rulebook 1.111.2
 
 Generated 2026-12-07 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.111.0 → 1.111.1
-Packed hash: 26cd82f789b171355194aef96536969d0434b2677335243362495d0a5061d425
-Rulebook sha256: bbe9c4ac2453a7859e6f2bb07824e9c0f195da8b45f82db94aabe94e7e42aefd
+Rulebook version: 1.111.1 → 1.111.2
+Packed hash: 4622a7560127379fc1e968d200c3758d151f2608cd8976dffc1f5df4f84a134f
+Rulebook sha256: b59f6a1623249e39e4b25c7b89b4134e9fcfd155722f0b78354f1455684efa58
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,23 +24,26 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md
+Web files that changed the rules: docs/RULEBOOK.md, firestore.rules
 Done when:
-- [ ] Packed hash in iOS equals 26cd82f789b171355194aef96536969d0434b2677335243362495d0a5061d425
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 bbe9c4ac2453a7859e6f2bb07824e9c0f195da8b45f82db94aabe94e7e42aefd)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.111.1)
+- [ ] Packed hash in iOS equals 4622a7560127379fc1e968d200c3758d151f2608cd8976dffc1f5df4f84a134f
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b59f6a1623249e39e4b25c7b89b4134e9fcfd155722f0b78354f1455684efa58)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.111.2)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.111.1
+## What changed in 1.111.2
 
-- **Wording only** (§13, review of 1.111.0): "already on the issue" for `toolboxTalkAddedRecipients` means the issue's recipients when the people are added, so someone removed from a talk and added again gets a fresh `toolbox_talk_issued`. No function changes.
+- **Merge only**: brings in the 1.110.x rules (§26 personal site audit save) from the integration branch under 1.111; no rule changes.
 
 ## New rulebook sections
 
-- 1.111.1 — 2026-12-07
+- 1.111.2 — 2026-12-07
+- 1.110.2 — 2026-12-07
+- 1.110.1 — 2026-12-07
+- 1.110.0 — 2026-12-07
 
 ## Workflow for the iOS agent
 
