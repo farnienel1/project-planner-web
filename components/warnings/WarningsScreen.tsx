@@ -14,7 +14,7 @@ import { orderWarningListItems } from '@/lib/warnings/warningListOrder'
 import { projectMaterialsPath } from '@/lib/navigation/projectSchedulePaths'
 import { ClashWarningCard } from '@/components/warnings/ClashWarningCard'
 import { displayTitle, type ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
-import { canOpenWarningSettings, canViewWarnings, hasAdminAccess } from '@/lib/permissions'
+import { canOpenJobScheduling, canOpenWarningSettings, canViewWarnings } from '@/lib/permissions'
 import type { Operative, User } from '@/types'
 import { editUserHrefForOperative, findUserForOperative } from '@/lib/operatives/operativeRosterUtils'
 import { canOpenOperativeFromWarning } from '@/lib/staff/userEditPermissions'
@@ -433,7 +433,10 @@ export function WarningsScreen({
 }) {
   const [filter, setFilter] = useState<FilterChip>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
-  const canBook = Boolean(user && (hasAdminAccess(user) || user.permissions?.manager))
+  // Owner decision 8 Dec 2026 ("Any admin or manager"), applied to Warnings too (owner confirmed 8 Dec): Book labour is
+  // rulebook §2 `canScheduleOperatives` (`canOpenJobScheduling`: no user yet reads false), the rule the Book labour
+  // flow itself checks and iOS `WarningsDetailView` uses — not admin access or the stored manager flag.
+  const canBook = canOpenJobScheduling(user)
   const isAdmin = Boolean(user && canOpenWarningSettings(user))
   const organization = useAuthStore((state) => state.organization)
   const timeZone = useOrganizationTimeZone()

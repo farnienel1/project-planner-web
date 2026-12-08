@@ -1958,6 +1958,13 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 |---|---|---|
 | 8 Dec | **The fix is in `orgMember`, so it covers every member-level Storage path**, not only audit photos and evidence: such a creator may also upload task files, H&S files and qualification certificates and read the logo and profile photos — the same as Firestore `canAccessOrganization` already gives them. It does not make them staff or admin in Storage (variation evidence, subcontractor documents, compliance, timesheet exports, logo upload stay refused unless they are listed as admin). | to confirm |
 
+## 8 Dec decisions (Daily Overview Book labour gate)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Who may book labour from Daily Overview: any admin or manager level** (owner answer: "Any admin or manager"), the iOS behaviour — rulebook §2 `canScheduleOperatives` (the viewer rule: may this person schedule at all; which jobs stays `canWriteBooking`). Web read admin access or the stored `permissions.manager` flag, so a manager-level person without that flag (role manager, or a legacy user with no level flag) saw no Book labour button, while an operative-mode person carrying the flag would have. Web now uses `canOpenJobScheduling` (→ `canScheduleOperatives`; no user yet → no button) on the three Daily Overview Book labour buttons (and Warnings', row below, owner confirmed 8 Dec); no rulebook change (§2 already names `canScheduleOperatives` as the viewer rule). | done web (#549); iOS already (`DailyOverviewView` → `UserStore.canOpenJobScheduling`) |
+| 8 Dec | **Warnings Book labour uses the same rule** (owner confirmed 8 Dec: "Yes"; it was a judgement call because the Daily Overview decision named that screen only). The decision named Daily Overview; web Warnings' Book labour buttons used the same old check (admin access or `permissions.manager`). Both buttons open the same Book labour flow, which already checks `canBookWork` → `canScheduleOperatives`, and iOS Warnings already uses `canScheduleOperatives` (owner issue 14, `WarningsDetailView`), so web Warnings now uses `canOpenJobScheduling` as well. | done web (#549) |
+
 ## 8 Dec decisions (for 1.119, P17: which main pages a person gets)
 
 | Date | Decision | Status |
