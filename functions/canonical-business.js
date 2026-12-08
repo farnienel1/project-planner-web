@@ -348,6 +348,7 @@ var ProjectPlannerCanonical = (() => {
     MY_SCHEDULE_CLASH_TITLE: () => MY_SCHEDULE_CLASH_TITLE,
     MY_WORKS_PICKS_COLLECTION: () => MY_WORKS_PICKS_COLLECTION,
     MY_WORKS_PICKS_MAX: () => MY_WORKS_PICKS_MAX,
+    NAVIGATION_PAGE_KEYS: () => NAVIGATION_PAGE_KEYS,
     NOTIFICATION_CATALOG: () => NOTIFICATION_CATALOG,
     NOTIFICATION_ICON_BADGE_CLEARS_ON_FOREGROUND: () => NOTIFICATION_ICON_BADGE_CLEARS_ON_FOREGROUND,
     NOTIFICATION_PREFERENCE_KEYS: () => NOTIFICATION_PREFERENCE_KEYS,
@@ -1071,6 +1072,7 @@ var ProjectPlannerCanonical = (() => {
     canManageOrganizationCompliance: () => canManageOrganizationCompliance,
     canManageSubcontractors: () => canManageSubcontractors,
     canManageVariationTracker: () => canManageVariationTracker,
+    canOpenNavigationPage: () => canOpenNavigationPage,
     canOpenUserTimesheets: () => canOpenUserTimesheets,
     canOpenWeeklyReport: () => canOpenWeeklyReport,
     canRenumberVariations: () => canRenumberVariations,
@@ -1555,6 +1557,7 @@ var ProjectPlannerCanonical = (() => {
     myWorksPicksWriteFields: () => myWorksPicksWriteFields,
     myWorksTabLabel: () => myWorksTabLabel,
     namedSlotKind: () => namedSlotKind,
+    navigationPages: () => navigationPages,
     newOrganizationPayrollPolicy: () => newOrganizationPayrollPolicy,
     nextCalendarDayKey: () => nextCalendarDayKey,
     nextVariationNumber: () => nextVariationNumber,
@@ -18702,8 +18705,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.120.1" : "",
-      sha256: true ? "634074e46e27288063ace11ed57c623d58d75a07373c1dc9bdb4541d81a666a9" : ""
+      version: true ? "1.120.2" : "",
+      sha256: true ? "34700438bbe68c157c155d34638c134a35c9bf66f24dab4f03bb701f296926cd" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -38095,6 +38098,54 @@ var ProjectPlannerCanonical = (() => {
       // Parsed day keys (rulebook §9); `holidays` is already the approved leave of the day.
       holidays: input.holidays.map((holiday) => ({ ...holidayRecordLabourInput(holiday, zone3), approved: true }))
     });
+  }
+
+  // lib/canonical/navigationPages.ts
+  var NAVIGATION_PAGE_KEYS = [
+    "home",
+    "projects",
+    "smallWorks",
+    "operatives",
+    "annualLeave",
+    "managers",
+    "wholesalers",
+    "subContractors",
+    "settings",
+    "help"
+  ];
+  var EVERYONE = ["home", "projects", "smallWorks", "annualLeave", "settings"];
+  function roleToken2(user) {
+    const role = user.role;
+    return typeof role === "string" ? role.trim().toLowerCase().replace(/[\s-]/g, "_") : "";
+  }
+  function inOrder(keys) {
+    const set = new Set(keys);
+    return NAVIGATION_PAGE_KEYS.filter((key8) => set.has(key8));
+  }
+  function navigationPages(user, options) {
+    if (!user || typeof user !== "object" || Array.isArray(user) || options?.profileLoading === true) {
+      return inOrder([...EVERYONE, "help"]);
+    }
+    const level = permissionLevelOf(user);
+    if (level === "operative") return inOrder(EVERYONE);
+    const flags2 = effectivePermissions(user, level);
+    const superAdmin = isSuperAdminAccount(user);
+    const role = {
+      isSuperAdmin: superAdmin,
+      isAdmin: level === "admin",
+      isManager: flags2.manager === true || roleToken2(user) === "manager",
+      isOperativeMode: false
+    };
+    const staff = isStaffAccount(role);
+    const pages = [...EVERYONE, "help"];
+    if (superAdmin || canManageOperatives(user)) pages.push("operatives");
+    if (level === "admin") pages.push("managers");
+    if (superAdmin || staff && flags2.wholesalersOrderHistory === true) pages.push("wholesalers");
+    if (canManageSubcontractors(user)) pages.push("subContractors");
+    return inOrder(pages);
+  }
+  function canOpenNavigationPage(user, page, options) {
+    return navigationPages(user, options).includes(page);
   }
   return __toCommonJS(bundleEntry_exports);
 })();

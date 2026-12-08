@@ -17,11 +17,12 @@ import {
   canManageMaterialCatalogue as canonicalCanManageMaterialCatalogue,
   canScheduleOperatives,
   canManageOperatives as canonicalCanManageOperatives,
+  navigationPages,
+  type NavigationPageKey,
 } from '@/lib/canonical'
 import { parseAppUserDocument } from '@/lib/ios-parity/converters'
 import { effectivePermissions, permissionLevelOf } from '@/lib/canonical/permissionLevels'
 import type { UserPermissionField } from '@/lib/canonical/userProfile'
-import { canManageSubcontractors as rulebookCanManageSubcontractors } from '@/lib/canonical/subcontractorDocuments'
 import { normalizeEmploymentType } from '@/lib/ios-parity/enums'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
 
@@ -69,14 +70,14 @@ function flag(user: PermissionUser, key: keyof UserPermissions): boolean {
   return effectivePermissions(user)[key as UserPermissionField] === true
 }
 
-/** iOS staff check: manager flag, admin flag, or a manager/admin role. Super admin is handled by callers. */
-function isStaffAccount(user: NonNullable<PermissionUser>): boolean {
-  return (
-    flag(user, 'manager') ||
-    flag(user, 'adminAccess') ||
-    user.role === 'admin' ||
-    user.role === 'manager'
-  )
+/**
+ * Rulebook 1.119.0 §35 `navigationPages` (P17): which main pages this person gets — Home, Projects, Small Works,
+ * Operatives, Annual Leave, Managers, Wholesalers, Sub Contractors, Settings, Help. The menu
+ * (`getDashboardNavItems`), the Home tiles and every page guard below ask this, so web, iOS and Android give the same
+ * answer. `profileLoading`: the profile is still being read (only the pages everyone gets, plus Help).
+ */
+export function canOpenPage(user: PermissionUser, page: NavigationPageKey, profileLoading = false): boolean {
+  return navigationPages(user ?? null, { profileLoading }).includes(page)
 }
 
 /**
@@ -128,9 +129,9 @@ export function isOperativeMode(user: PermissionUser): boolean {
   return permissionLevelOf(user) === 'operative'
 }
 
-/** Holiday stays available for every account. The user toggle is allowance, not access. */
-export function isAnnualLeaveFeatureEnabled(_user: PermissionUser): boolean {
-  return true
+/** Holiday stays available for every account (§35 `navigationPages`). The user toggle is allowance, not access. */
+export function isAnnualLeaveFeatureEnabled(user: PermissionUser): boolean {
+  return canOpenPage(user, 'annualLeave')
 }
 
 export function canManageUsers(user: PermissionUser): boolean {
@@ -138,11 +139,9 @@ export function canManageUsers(user: PermissionUser): boolean {
   return hasAdminAccess(user) || flag(user, 'adminAccess')
 }
 
+/** The Operatives page (§35 `navigationPages`): super admin, else `canManageOperatives`. Never an operative. */
 export function canViewOperatives(user: PermissionUser): boolean {
-  if (!user || isOperativeMode(user)) return false
-  // Super admin keeps Operatives. Everyone else, including admins, follows the Operatives toggle.
-  if (user.isSuperAdmin) return true
-  return isStaffAccount(user) && flag(user, 'operatives')
+  return canOpenPage(user, 'operatives')
 }
 
 /** Rulebook 1.33.0 `canManageMaterialCatalogue`: the Materials catalogue (add, edit, delete items and prices) is admins only. */
@@ -151,11 +150,9 @@ export function canManageMaterialCatalogue(user: PermissionUser): boolean {
   return canonicalCanManageMaterialCatalogue(staffAccountRole(user))
 }
 
+/** The Wholesalers page (§35 `navigationPages`): super admin, else staff with the Wholesalers toggle in effect. */
 export function canAccessWholesalers(user: PermissionUser): boolean {
-  if (!user) return false
-  if (user.isSuperAdmin) return true
-  if (isOperativeMode(user)) return false
-  return isStaffAccount(user) && flag(user, 'wholesalersOrderHistory')
+  return canOpenPage(user, 'wholesalers')
 }
 
 export function canViewWholesalerOrderHistory(user: PermissionUser): boolean {
@@ -182,9 +179,9 @@ export function canManageQualifications(user: PermissionUser): boolean {
   return canManageOrganisationQualifications(user)
 }
 
-/** Always true. Job lists are filtered by WorkAccess.visibleWorks. */
-export function canViewProjects(_user?: PermissionUser): boolean {
-  return true
+/** Everyone (§35 `navigationPages`). Which jobs the list holds is WorkAccess.visibleWorks. */
+export function canViewProjects(user?: PermissionUser): boolean {
+  return canOpenPage(user, 'projects')
 }
 
 export function canViewMaterials(user: PermissionUser): boolean {
@@ -208,9 +205,9 @@ export function canEditOperatives(user: PermissionUser): boolean {
   return canViewOperatives(user)
 }
 
+/** The Managers page (§35 `navigationPages`): admins and super admins. */
 export function canViewManagers(user: PermissionUser): boolean {
-  if (!user || isOperativeMode(user)) return false
-  return hasAdminAccess(user)
+  return canOpenPage(user, 'managers')
 }
 
 export function canEditManagers(user: PermissionUser): boolean {
@@ -257,11 +254,12 @@ export function canOpenJobScheduling(user: PermissionUser): boolean {
   return canScheduleOperatives(user)
 }
 
+/**
+ * The Sub Contractors page and its add / edit (§35 `navigationPages`, which asks rulebook 1.80.0
+ * `canManageSubcontractors`). 1.119.0 (owner Q6, 8 Dec): no longer "yes" while the profile loads or with no user.
+ */
 export function canManageSubcontractors(user: PermissionUser, profileLoading = false): boolean {
-  if (isOperativeMode(user)) return false
-  if (profileLoading || !user) return true
-  // Rulebook 1.80.0: one rule for both apps (also who uploads subcontractor insurance and RAMS documents).
-  return rulebookCanManageSubcontractors(user)
+  return canOpenPage(user, 'subContractors', profileLoading)
 }
 
 /** Create project: super admin, or admin/manager who also have the Projects toggle. */
@@ -393,8 +391,9 @@ export function canAccessTeamSection(user: PermissionUser): boolean {
   return canManageUsers(user) || canManageOperativesOnly(user)
 }
 
+/** Help (§35 `navigationPages`): everyone except operatives. */
 export function canViewHelp(user: PermissionUser): boolean {
-  return !isOperativeMode(user)
+  return canOpenPage(user, 'help')
 }
 
 /** Owner console only — info@projectplanner.us. Organisation admins never get this. */

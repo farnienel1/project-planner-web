@@ -27547,6 +27547,527 @@
       }
     }
   ],
+  "navigationPages": [
+    {
+      "name": "admin",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "admin",
+        "adminAccess": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "managers",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "super admin",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "admin",
+        "adminAccess": true,
+        "isSuperAdmin": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "managers",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "organisation creator passed as organizationSuperAdmin, no admin flag stored",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": false,
+        "wholesalersOrderHistory": false,
+        "organizationSuperAdmin": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "wholesalers",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with Operatives, Wholesalers and Sub Contractors on",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": true,
+        "wholesalersOrderHistory": true,
+        "subContractors": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with Operatives off",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": false,
+        "wholesalersOrderHistory": true,
+        "subContractors": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with Wholesalers off (Sub Contractors stays, owner Q4)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": true,
+        "wholesalersOrderHistory": false,
+        "subContractors": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with Sub Contractors off",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": true,
+        "wholesalersOrderHistory": true,
+        "subContractors": false
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "wholesalers",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with every toggle off",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": false,
+        "wholesalersOrderHistory": false,
+        "subContractors": false
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager with nothing stored but the flag (Wholesalers reads on by default)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "wholesalers",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "operative",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "operative",
+        "operativeMode": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings"
+      ]
+    },
+    {
+      "name": "operative with stray staff toggles stored",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "operative",
+        "operativeMode": true,
+        "manager": true,
+        "operatives": true,
+        "subContractors": true,
+        "wholesalersOrderHistory": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings"
+      ]
+    },
+    {
+      "name": "operative by role only (no operativeMode flag)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "operative"
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings"
+      ]
+    },
+    {
+      "name": "legacy user with no permission level and no toggles",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "basic"
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "legacy user with no permission level, toggles on (Operatives follows canManageOperatives, owner Q1)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "basic",
+        "operatives": true,
+        "subContractors": true,
+        "wholesalersOrderHistory": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "admin whose stored toggles are off and operativeMode stray on",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "admin",
+        "adminAccess": true,
+        "operatives": false,
+        "wholesalersOrderHistory": false,
+        "subContractors": false,
+        "operativeMode": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "managers",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "admin by the adminAccess flag only (role basic)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "basic",
+        "adminAccess": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "managers",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager role with the manager flag stored off, toggles on",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": false,
+        "operatives": true,
+        "wholesalersOrderHistory": true,
+        "subContractors": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "wholesalers",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager flag with role basic, toggles on",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "basic",
+        "manager": true,
+        "operatives": true,
+        "wholesalersOrderHistory": true,
+        "subContractors": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "wholesalers",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager whose toggles live only in the permissions map",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "permissions": {
+          "manager": true,
+          "operatives": true,
+          "wholesalersOrderHistory": false,
+          "subContractors": true
+        }
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "manager whose top-level toggle disagrees with the permissions map (top level wins)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": false,
+        "permissions": {
+          "operatives": true,
+          "subContractors": true
+        },
+        "subContractors": false
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "wholesalers",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "flags stored as 1 / \"yes\"",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": 1,
+        "operatives": "yes",
+        "wholesalersOrderHistory": 0,
+        "subContractors": "true"
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "operatives",
+        "annualLeave",
+        "subContractors",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "profile still loading (owner Q6)",
+      "user": {
+        "email": "person@example.com",
+        "organizationId": "ORG",
+        "firstName": "A",
+        "surname": "B",
+        "role": "manager",
+        "manager": true,
+        "operatives": true,
+        "wholesalersOrderHistory": true,
+        "subContractors": true
+      },
+      "options": {
+        "profileLoading": true
+      },
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings",
+        "help"
+      ]
+    },
+    {
+      "name": "no user (not read yet, or signed out)",
+      "user": null,
+      "expected": [
+        "home",
+        "projects",
+        "smallWorks",
+        "annualLeave",
+        "settings",
+        "help"
+      ]
+    }
+  ],
   "ruleCalls": [
     {
       "function": "unbookedLabourRows",
