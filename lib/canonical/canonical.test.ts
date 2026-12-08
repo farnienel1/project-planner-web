@@ -22341,3 +22341,86 @@ test('1.108.0 variationNumberChangeSequence / variationNumberChangeWriteFields: 
   const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
   assert.equal(packed.variationNumberChangeSequence({ variations: open, variationId: 'A', number: 'VO-011', tracker }), 3)
 })
+
+test('1.116.0: a Payrun Snapshot cell links only where its destination shows that person (owner report 8 Dec)', () => {
+  const P = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, email: `${id}@x.com`, firstName: id, surname: 'Test', passwordSet: true, isActive: true,
+    role: 'operative', operativeMode: true, employmentType: 'paye', ...extra,
+  })
+  const roster = [
+    P('ann', { role: 'admin', operativeMode: false, adminAccess: true }), // PAYE admin (the viewer)
+    P('eve', { role: 'admin', operativeMode: false, adminAccess: true, employmentType: 'self_employed' }),
+    P('lee', { role: 'manager', operativeMode: false, manager: true, employmentType: 'self_employed' }),
+    P('sam', { assignedManagerUserIds: ['lee'] }), // PAYE, managed by lee
+    P('kim'), // PAYE, no line manager: "Report generated: No"
+    P('pat', { employmentType: 'self_employed', assignedManagerUserIds: ['lee'] }),
+    P('sol', { employmentType: 'self_employed' }),
+    P('gone', { isActive: false }), // inactive, listed because of a request
+    P('gho', { ghost: true, passwordSet: false }), // PAYE ghost
+  ]
+  const period = { start: '2026-11-26', end: '2026-12-25' }
+  const base = {
+    roster, organization: {}, period, timeZone: 'Europe/London', sheets: [], overtimeReports: [], payeClaimReports: [], priceWork: [], expenses: [],
+    overtimeRequests: [{ userId: 'gone', rangeStart: '2026-12-01', rangeEnd: '2026-12-07', status: 'pending' }],
+  }
+  type Row = { personId: string; cells: Record<'timesheet' | 'overtime' | 'expenses' | 'priceWork', { label: string; link: { scope: string; personId: string; kind: string } | null }> }
+  const rowsFor = (extra: Record<string, unknown>) =>
+    new Map((R112.payrunSnapshotRows({ ...base, ...extra } as never) as Row[]).map((row) => [row.personId, row]))
+
+  // Before 1.116.0 (no viewer given): every non-red cell links to the users page, as before.
+  const legacy = rowsFor({})
+  assert.deepEqual(legacy.get('gone')!.cells.overtime.link, { kind: 'overtime', scope: 'users', personId: 'gone', start: period.start, end: period.end })
+
+  // An admin, with User Timesheets' own list (`userTimesheetSubjects`: active, not themself, not ghosts).
+  const admin = rowsFor({ viewer: roster[0], timesheetSubjectIds: ['eve', 'lee', 'sam', 'kim', 'pat', 'sol'] })
+  // The owner's case: "Report generated: No" for an active person opens Users' Overtime for them.
+  assert.equal(admin.get('kim')!.cells.overtime.label, 'Report generated: No')
+  assert.deepEqual(admin.get('kim')!.cells.overtime.link, { kind: 'overtime', scope: 'users', personId: 'kim', start: period.start, end: period.end })
+  assert.equal(admin.get('kim')!.cells.expenses.link?.scope, 'users')
+  assert.equal(admin.get('pat')!.cells.timesheet.link?.scope, 'users')
+  // Their own row opens their own page (a PAYE admin has My Overtime, Expenses & Price Work).
+  for (const key of ['overtime', 'expenses', 'priceWork'] as const) {
+    assert.deepEqual(admin.get('ann')!.cells[key].link && { scope: admin.get('ann')!.cells[key].link!.scope, personId: admin.get('ann')!.cells[key].link!.personId }, { scope: 'mine', personId: 'ann' })
+  }
+  // Inactive: listed, but Users' Overtime does not show them — plain text.
+  assert.equal(admin.get('gone')!.cells.overtime.label, 'Report generated: No')
+  assert.equal(admin.get('gone')!.cells.overtime.link, null)
+  assert.equal(admin.get('gone')!.cells.expenses.link, null)
+  // A PAYE ghost has no overtime, expenses or price work pages (`overtimeUserSubjects` leaves ghosts out).
+  for (const key of ['overtime', 'expenses', 'priceWork'] as const) assert.equal(admin.get('gho')!.cells[key].link, null)
+  // Red cells still have none.
+  assert.equal(admin.get('kim')!.cells.timesheet.link, null)
+
+  // A self-employed admin: their own Timesheet cell opens My Timesheets; the PAYE cells of others open Users' pages.
+  const eve = rowsFor({ viewer: roster[1], timesheetSubjectIds: ['ann', 'lee', 'sam', 'kim', 'pat', 'sol'] })
+  assert.deepEqual(eve.get('eve')!.cells.timesheet.link, { kind: 'timesheet', scope: 'mine', personId: 'eve', start: period.start, end: period.end })
+  assert.equal(eve.get('ann')!.cells.overtime.link?.scope, 'users')
+  // A PAYE row of a viewer whose own employment type is not PAYE has no My Overtime page to open.
+  const notPaye = rowsFor({ viewer: { ...roster[0], employmentType: 'self_employed' }, timesheetSubjectIds: [] })
+  assert.equal(notPaye.get('ann')!.cells.overtime.link, null)
+
+  // A line manager: the people they manage open; everyone else is plain text.
+  const lee = rowsFor({ viewer: roster[2], timesheetSubjectIds: ['sam', 'pat'] })
+  assert.equal(lee.get('sam')!.cells.overtime.link?.scope, 'users')
+  assert.equal(lee.get('pat')!.cells.timesheet.link?.scope, 'users')
+  assert.equal(lee.get('kim')!.cells.overtime.link, null)
+  assert.equal(lee.get('sol')!.cells.timesheet.link, null)
+  assert.equal(lee.get('lee')!.cells.timesheet.link?.scope, 'mine')
+
+  // A Timesheet cell needs the User Timesheets list: without it, nobody else's Timesheet cell links.
+  const noList = rowsFor({ viewer: roster[0] })
+  assert.equal(noList.get('pat')!.cells.timesheet.link, null)
+  // Viewer given but unknown (null): no links at all.
+  const nobody = rowsFor({ viewer: null })
+  assert.ok([...nobody.values()].every((row) => Object.values(row.cells).every((value) => value.link === null)))
+
+  // The packed script answers the same.
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: Record<string, unknown> = {}
+  createContext(sandbox)
+  runInContext(source, sandbox)
+  const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
+  const packedRows = packed.payrunSnapshotRows({ ...base, viewer: roster[0], timesheetSubjectIds: [] }) as Row[]
+  assert.equal(packedRows.find((row) => row.personId === 'gone')!.cells.overtime.link, null)
+  assert.equal(packedRows.find((row) => row.personId === 'ann')!.cells.overtime.link?.scope, 'mine')
+})

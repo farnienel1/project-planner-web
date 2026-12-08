@@ -24,7 +24,11 @@
  *   - Expenses and Price work (PAYE): "Report generated: Yes" when a saved report of that kind overlaps the period,
  *     else the item count ("2 items, no report" / "No items", `payeClaimsInRange`). Self-employed: red "Self Employed".
  * A cell's `link` names the page it opens — the person's timesheet for that pay run, or Users' Overtime / Expenses /
- * Price work for that person and range; the red cells have none. Both apps only render these rows.
+ * Price work for that person and range; the red cells have none. 1.116.0 (owner report 8 Dec): given the `viewer`, a
+ * cell links only to a page that will show that person — the viewer's own row opens their own page (`scope: 'mine'`:
+ * My Timesheets; My Overtime, Expenses & Price Work when `overtimeHubAccess` gives them `mine`), anyone else opens only
+ * when the destination lists them (`userTimesheetSubjects` for a Timesheet cell, `overtimeUserSubjects` for the
+ * others); otherwise `link` is null and the label is plain text. Both apps only render these rows.
  */
 
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
@@ -33,9 +37,11 @@ import { zoneOrLondon } from './dayKeys'
 import { hasActiveLineManager, isSuperAdminAccount, timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parseInvoicing } from './organizationSettings'
 import {
+  overtimeHubAccess,
   overtimePersonIds,
   overtimeReportIsOutOfDate,
   overtimeReportOutOfDate,
+  overtimeUserSubjects,
   payeOvertimeLines,
   weeklyReportPayeDay,
   type OvertimeBookingInput,
@@ -115,8 +121,16 @@ export type PayrunSnapshotPeriod = { kind: PayrunSnapshotPeriodKind; start: stri
 
 export type PayrunSnapshotTone = 'neutral' | 'good' | 'warn' | 'blocked'
 export type PayrunSnapshotLinkKind = 'timesheet' | 'overtime' | 'expenses' | 'priceWork'
+/**
+ * 1.116.0: which page a link opens — `users` (User Timesheets / Users' Overtime, Expenses & Price Work, with `personId`)
+ * or `mine` (the viewer's own My Timesheets / My Overtime, Expenses & Price Work).
+ */
+export type PayrunSnapshotLinkScope = 'users' | 'mine'
 export type PayrunSnapshotLink = {
   kind: PayrunSnapshotLinkKind
+  /** 1.116.0: `users` before a viewer is known (and for every link before 1.116.0). */
+  scope: PayrunSnapshotLinkScope
+  /** The id the destination opens: a `users` page's subject id as its list has it; the viewer's id for `mine`. */
   personId: string
   start: string
   end: string
@@ -241,6 +255,20 @@ export type PayrunSnapshotInput = {
   bookings?: ReadonlyArray<OvertimeBookingInput> | null
   overtimeReviews?: ReadonlyArray<OvertimeReviewRecord> | null
   operatives?: ReadonlyArray<{ id?: string | null; email?: string | null }> | null
+  /**
+   * 1.116.0 (owner report 8 Dec): who is looking, as a roster person (the signed-in person's row with their own
+   * employment type). Given (even null), a cell links only when its destination will show that person: the viewer's
+   * own row opens their own page, anyone else only a person the destination lists (`overtimeUserSubjects`, and
+   * `timesheetSubjectIds` for the Timesheet cell); otherwise the link is null. Missing = every non-red cell links to
+   * the `users` page, as before 1.116.0.
+   */
+  viewer?: PayrunSnapshotPerson | null
+  /**
+   * 1.116.0: the people the viewer's User Timesheets opens — `userTimesheetSubjects` for this viewer, as each app
+   * already builds its input for that screen. Missing or empty with a `viewer` = no Timesheet cell of another person
+   * links.
+   */
+  timesheetSubjectIds?: ReadonlyArray<string> | null
 }
 
 export type PayrunSnapshotRow = {
@@ -287,6 +315,59 @@ function invoicingOf(organization: unknown): Record<string, unknown> | null {
 
 function cell(state: PayrunSnapshotCellState, label: string, tone: PayrunSnapshotTone, link: PayrunSnapshotLink | null): PayrunSnapshotCell {
   return { state, label, tone, link }
+}
+
+/**
+ * 1.116.0 (owner report 8 Dec: "Report generated: No" opened a page saying "This person is not one you can see here").
+ * Where a cell may link for this viewer, worked out once per Snapshot from the destinations' own rules: nothing new is
+ * decided here. Null = no viewer given (links as before 1.116.0).
+ */
+type PayrunSnapshotLinkAccess = {
+  /** Every id the viewer goes by (`personIdSet`). */
+  self: ReadonlySet<string>
+  /** `overtimeHubAccess(...).mine`: the viewer's own My Overtime, Expenses & Price Work opens. */
+  ownOvertime: boolean
+  viewerId: string
+  /** `overtimeUserSubjects(viewer, roster)` by id key → the id as the Users' list has it. */
+  overtimeSubjects: ReadonlyMap<string, string>
+  /** `userTimesheetSubjects` ids (the caller's `timesheetSubjectIds`) by id key. */
+  timesheetSubjects: ReadonlyMap<string, string>
+}
+
+function linkAccess(input: PayrunSnapshotInput, roster: ReadonlyArray<PayrunSnapshotPerson>): PayrunSnapshotLinkAccess | null | 'none' {
+  if (input.viewer === undefined) return null
+  const viewer = input.viewer
+  if (!viewer || !text(viewer.id)) return 'none'
+  const byKey = (ids: ReadonlyArray<string>) => new Map(ids.filter((id) => text(id)).map((id) => [idKey(id), text(id)] as const))
+  return {
+    self: new Set(personIdSet(viewer, roster as never).map(idKey)),
+    ownOvertime: overtimeHubAccess({ viewer, roster: roster as never }).mine,
+    viewerId: text(viewer.id),
+    overtimeSubjects: byKey(overtimeUserSubjects(viewer, roster as never)),
+    timesheetSubjects: byKey([...(input.timesheetSubjectIds ?? [])]),
+  }
+}
+
+/**
+ * A cell's link for this viewer: the viewer's own row → their own page (`mine`; overtime, expenses and price work only
+ * with `ownOvertime`); another person → the `users` page under the id its list has them by (the row's own id first,
+ * then any id the person goes by); a person the destination does not list → null (plain text).
+ */
+function linkForViewer(
+  link: PayrunSnapshotLink | null,
+  ids: ReadonlyArray<string>,
+  access: PayrunSnapshotLinkAccess | null | 'none'
+): PayrunSnapshotLink | null {
+  if (!link || access === null) return link
+  if (access === 'none') return null
+  const keys = [link.personId, ...ids].map(idKey)
+  if (keys.some((key) => access.self.has(key))) {
+    if (link.kind !== 'timesheet' && !access.ownOvertime) return null
+    return { ...link, scope: 'mine', personId: access.viewerId }
+  }
+  const subjects = link.kind === 'timesheet' ? access.timesheetSubjects : access.overtimeSubjects
+  const key = keys.find((candidate) => subjects.has(candidate))
+  return key ? { ...link, scope: 'users', personId: subjects.get(key) as string } : null
 }
 
 // MARK: - Periods
@@ -441,6 +522,7 @@ function timesheetCell(
   })
   const link = (run?: { startDayKey: string; endDayKey: string }, documentId?: string): PayrunSnapshotLink => ({
     kind: 'timesheet',
+    scope: 'users',
     personId: person.id,
     start: run?.startDayKey ?? period.start,
     end: run?.endDayKey ?? period.end,
@@ -486,7 +568,7 @@ function overtimeCell(
   period: { start: string; end: string },
   reportOutOfDate: (report: PayrunSnapshotOvertimeReport) => boolean
 ): PayrunSnapshotCell {
-  const link: PayrunSnapshotLink = { kind: 'overtime', personId: person.id, start: period.start, end: period.end }
+  const link: PayrunSnapshotLink = { kind: 'overtime', scope: 'users', personId: person.id, start: period.start, end: period.end }
   if (hasActiveLineManager(person, roster as never)) {
     const theirs = requests.filter((request) => ids.has(idKey(request.userId)) && overlaps(period, request.rangeStart, request.rangeEnd))
     if (theirs.some((request) => requestWaiting(request.status))) return cell('submitted', PAYRUN_SNAPSHOT_STATE_LABELS.submitted, 'warn', link)
@@ -535,7 +617,7 @@ function claimCell(
   items: ReadonlyArray<PriceWorkItem | ExpenseItem>,
   period: { start: string; end: string }
 ): PayrunSnapshotCell {
-  const link: PayrunSnapshotLink = { kind: kind === 'expense' ? 'expenses' : 'priceWork', personId: person.id, start: period.start, end: period.end }
+  const link: PayrunSnapshotLink = { kind: kind === 'expense' ? 'expenses' : 'priceWork', scope: 'users', personId: person.id, start: period.start, end: period.end }
   if (reports.some((report) => report.kind === kind && ids.has(idKey(report.userId)) && overlaps(period, report.rangeStart, report.rangeEnd))) {
     return cell('reportYes', PAYRUN_SNAPSHOT_STATE_LABELS.reportYes, 'good', link)
   }
@@ -576,6 +658,8 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
   const ordered = [...roster].sort((a, b) => Number(rosterActive(b)) - Number(rosterActive(a)))
   const used = new Set<string>()
   const sheets = input.sheets ?? []
+  // 1.116.0: a cell links only where its destination shows that person (worked out once, from the viewer).
+  const access = linkAccess(input, roster)
   const out: PayrunSnapshotRow[] = []
   for (const person of ordered) {
     if (used.has(idKey(person.id))) continue
@@ -591,7 +675,7 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
     const levelLabel = userLevelLabel(person)
     const theirSheets = sheets.filter((sheet) => ids.has(idKey(sheet.userId)))
     const blocked = (label: string): PayrunSnapshotCell => cell('notApplicable', label, 'blocked', null)
-    const cells = paye
+    const built = paye
       ? {
           timesheet: blocked(PAYRUN_SNAPSHOT_PAYE_CELL),
           overtime: overtimeCell(person, ids, roster, input.overtimeRequests ?? [], input.overtimeReports ?? [], period, (report) =>
@@ -608,6 +692,8 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
           expenses: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
           priceWork: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
         }
+    const viewed = (value: PayrunSnapshotCell): PayrunSnapshotCell => ({ ...value, link: linkForViewer(value.link, idList, access) })
+    const cells = { timesheet: viewed(built.timesheet), overtime: viewed(built.overtime), expenses: viewed(built.expenses), priceWork: viewed(built.priceWork) }
     out.push({
       personId: text(person.id),
       name: rosterPersonName(person) || text(person.email) || 'Unknown person',
