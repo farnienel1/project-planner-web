@@ -2862,3 +2862,74 @@ export {
   personPhone,
 } from './linkedRosterRow'
 export type { LinkedRosterRowActor, LinkedRosterRowKind } from './linkedRosterRow'
+// Rulebook 1.118.0 §6 (P16): the one Daily Overview builder (`dailyOverviewDay`) and the helpers it moved from the web
+// app (people and leave lookups, subcontractor booking people, booking times and hours).
+export {
+  DEFAULT_DAILY_OVERVIEW_SETTINGS,
+  UNKNOWN_BOOKED_PERSON,
+  dailyOverviewDay,
+  dailyOverviewSettings,
+  findWorkById,
+  initialsFrom,
+  normalizeWorkId,
+} from './dailyOverview'
+export type {
+  DailyOverviewDay,
+  DailyOverviewDayInput,
+  DailyOverviewHoliday,
+  DailyOverviewJob,
+  DailyOverviewJobCard,
+  DailyOverviewLabourBooking,
+  DailyOverviewPersonRow,
+  DailyOverviewPlaceBooking,
+  DailyOverviewSettings,
+  DailyOverviewSubcontractorBooking,
+} from './dailyOverview'
+export {
+  bookingRowPeople,
+  bookingRowUserId,
+  bookingRowUserResolver,
+  findSubcontractorFirm,
+  findUserByAnyId,
+  formatSubcontractorBookingLabel,
+  holidayRecordDayKeys,
+  holidayRecordLabourInput,
+  idsMatch,
+  isRoleOnlyPersonName,
+  labourPersonFromUser,
+  labourRosterOperative,
+  leaveCoverageRowsForDays,
+  leavePeopleFrom,
+  managerSiteBookingDisplayTitle,
+  normalizeRecordId,
+  orgDailyOverviewScope,
+  overviewHolidayName,
+  overviewPersonName,
+  parseBookedPeopleFields,
+  resolveSubcontractorBookingPeople,
+  rosterDisplayName,
+  warningScopeRoster,
+} from './dailyOverviewPeople'
+export type {
+  BookingRowUserInput,
+  LeaveCoverageLabourBooking,
+  LeaveCoveragePlaceBooking,
+  LeaveCoverageRowsForDaysInput,
+  OverviewHolidayDates,
+  OverviewOperative,
+  OverviewUser,
+  SubcontractorFirmContacts,
+} from './dailyOverviewPeople'
+export {
+  bookingClockMinutes,
+  bookingPayrollHours,
+  bookingPayrollPolicy,
+  bookingShiftKind,
+  bookingShiftLabel,
+  bookingTimesParts,
+  bookingTimesText,
+  formatClockFromMinutes,
+  formatClockRange,
+  formatOverviewHours,
+} from './bookingTimes'
+export type { BookingPayrollHoursInput, BookingShiftKind } from './bookingTimes'

@@ -13,6 +13,10 @@ import {
   type RosterSegmentProfile,
 } from '@/lib/canonical'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
+import { findUserByAnyId, isRoleOnlyPersonName, rosterDisplayName } from '@/lib/canonical/dailyOverviewPeople'
+
+// Rulebook 1.118.0 (P16): moved into the rulebook (`lib/canonical/dailyOverviewPeople.ts`) for `dailyOverviewDay`.
+export { findUserByAnyId, isRoleOnlyPersonName, rosterDisplayName }
 
 export type { RosterSegment }
 
@@ -112,28 +116,6 @@ export function aliasIdsForRoster(users: readonly User[]): Record<string, string
   return aliases
 }
 
-export function findUserByAnyId(
-  users: readonly User[],
-  userId: string,
-  aliases?: Record<string, string>
-): User | undefined {
-  const needle = userId.trim()
-  if (!needle) return undefined
-  const direct = users.find((user) => user.id === needle || user.id.toLowerCase() === needle.toLowerCase())
-  if (direct) return direct
-  const keptId =
-    aliases?.[needle] ||
-    aliases?.[needle.toLowerCase()] ||
-    Object.entries(aliases || {}).find(([alias]) => alias.toLowerCase() === needle.toLowerCase())?.[1]
-  if (!keptId || keptId === needle) return undefined
-  return users.find((user) => user.id === keptId || user.id.toLowerCase() === keptId.toLowerCase())
-}
-
-/** A label that is only a role is not a person's name. */
-export function isRoleOnlyPersonName(value: string): boolean {
-  return /^(manager|admin|operative|user)$/i.test(value.trim())
-}
-
 /** Every profile id that is the same person as `userId`, including the other document that shares the email. */
 export function samePersonIds(
   userId: string,
@@ -156,18 +138,6 @@ export function samePersonIds(
     }
   }
   return ids
-}
-
-/** Name for a roster row. A bare role word is not used in place of a missing name. */
-export function rosterDisplayName(
-  user: Pick<User, 'firstName' | 'surname' | 'email'> | null | undefined
-): string {
-  if (!user) return ''
-  const name = `${user.firstName || ''} ${user.surname || ''}`.trim()
-  if (name && !isRoleOnlyPersonName(name)) return name
-  const email = (user.email || '').trim()
-  if (email && !isRoleOnlyPersonName(email)) return email
-  return ''
 }
 
 /**

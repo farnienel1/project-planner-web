@@ -322,5 +322,11 @@
     "pattern": "london-zone-constant",
     "count": 2,
     "reason": "Platform-owner console (all organisations): deploy, rules and error times are shown in the platform's reporting zone (PLAN §2), not an organisation business day."
+  },
+  {
+    "path": "lib/daily-overview/dailyOverviewGolden.fixtures.ts",
+    "pattern": "europe-london-literal",
+    "count": 1,
+    "reason": "P16 golden test fixture (never shipped): the golden days are recorded for an organisation in Europe/London, named as data; the builder under test reads the zone it is given."
   }
 ]

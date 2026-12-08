@@ -33,7 +33,8 @@ test('My Schedule self-booking passes the viewer\'s labour bookings to bookingRe
 })
 
 test('Daily Overview resolves the booked account through the rulebook and refuses Other without one', () => {
-  const build = read('lib/daily-overview/buildDailyOverview.ts')
+  // Rulebook 1.118.0 (P16): the builder moved into the rulebook (`dailyOverviewDay`).
+  const build = read('lib/canonical/dailyOverview.ts')
   assert.match(build, /bookingRowUser\(b\.operativeId\)/)
   assert.match(build, /const bookingRowUser = bookingRowUserResolver\(/)
   assert.doesNotMatch(build, /row\.email\.trim\(\)\.toLowerCase\(\) === op\.email/)

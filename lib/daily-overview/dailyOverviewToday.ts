@@ -8,38 +8,29 @@
  * `dailyOverviewToday.test.ts` compares the output with the wiring Daily Overview had before.
  */
 
-import { effectivePayrollTimePolicy, type JobAccessViewer, type PayrollTimePolicyState, type WeekendCoverage } from '@/lib/canonical'
+import {
+  DEFAULT_DAILY_OVERVIEW_SETTINGS,
+  dailyOverviewSettings as rulebookDailyOverviewSettings,
+  overviewHolidayName,
+  overviewPersonName,
+  type DailyOverviewSettings,
+  type JobAccessViewer,
+} from '@/lib/canonical'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { policyForBookingDate } from '@/lib/scheduling/bookingSlotRules'
-import { DEFAULT_PAYROLL_POLICY, organizationDetailsFromData, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { findUserByAnyId, rosterDisplayName } from '@/lib/staff/userRosterUtils'
 import type { Booking, HolidayBooking, Operative, Project, User } from '@/types'
-import { normalizeDocumentId } from '@/lib/canonical'
 import type { OverviewSubcontractorBooking, buildDailyOverview } from './buildDailyOverview'
 
-/** The organisation settings Daily Overview reads for the day shown. */
-export type DailyOverviewSettings = {
-  payrollPolicy: OrgPayrollTimePolicy
-  includeWeekendsForUnbookedLabour: boolean
-  excludedUserIdsFromUnbookedWarnings: string[]
-  /** Rulebook 1.19.0 §5: the weekend "Hours to cover" toggles and windows (`warningDetection.weekendCoverage`). */
-  weekendCoverage: WeekendCoverage | null
-  /** Rulebook 1.23.0: the whole working-hours state (leave cover reads the day under it); null before it loads. */
-  payrollPolicyState?: PayrollTimePolicyState | null
-}
-
-/** What Daily Overview showed before the organisation document arrived. */
-export const DEFAULT_DAILY_OVERVIEW_SETTINGS: DailyOverviewSettings = {
-  payrollPolicy: DEFAULT_PAYROLL_POLICY,
-  includeWeekendsForUnbookedLabour: false,
-  excludedUserIdsFromUnbookedWarnings: [],
-  weekendCoverage: null,
-}
+// Rulebook 1.118.0 (P16): the settings reader and the two name lookups are the rulebook's (`lib/canonical/
+// dailyOverview.ts`, `dailyOverviewPeople.ts`), so iOS and Android read the same settings and names.
+export { DEFAULT_DAILY_OVERVIEW_SETTINGS, overviewHolidayName, overviewPersonName }
+export type { DailyOverviewSettings }
 
 /**
  * The settings for `day` from the live organisation document, or null while the listener does not hold this
- * organisation's document yet (the caller keeps what it had).
+ * organisation's document yet (the caller keeps what it had). The rulebook's `dailyOverviewSettings` with the day as
+ * its organisation-zone day key and now as the working-hours state's today.
  */
 export function dailyOverviewSettings(input: {
   organizationId: string | null | undefined
@@ -49,19 +40,22 @@ export function dailyOverviewSettings(input: {
   timeZone: string
 }): DailyOverviewSettings | null {
   if (!input.organizationId || input.liveOrganizationId !== input.organizationId || !input.data) return null
-  const details = organizationDetailsFromData(input.organizationId, input.data)
-  return {
-    // Rulebook 1.17.0 §4.3 / §6: the working hours in effect on the day shown (`effectivePayrollTimePolicy`), so a
-    // past day keeps its old rules and a day after a scheduled change uses the new ones.
-    payrollPolicy: effectivePayrollTimePolicy(input.data, dayKey(input.day, input.timeZone), input.timeZone),
-    includeWeekendsForUnbookedLabour: details.warningDetection.includeWeekendsForUnbookedLabour,
-    excludedUserIdsFromUnbookedWarnings: details.warningDetection.excludedUserIdsFromUnbookedWarnings ?? [],
-    weekendCoverage: details.warningDetection.weekendCoverage ?? null,
-    payrollPolicyState: details.payrollTimePolicyState ?? null,
-  }
+  return rulebookDailyOverviewSettings({
+    organizationId: input.organizationId,
+    liveOrganizationId: input.liveOrganizationId,
+    data: input.data,
+    dayKey: dayKey(input.day, input.timeZone),
+    timeZone: input.timeZone,
+    now: new Date().toISOString(),
+  })
 }
 
-/** The `buildDailyOverview` input, exactly as Daily Overview passed it. */
+/**
+ * The `buildDailyOverview` input, exactly as Daily Overview passed it. Store glue only (P16): it reads the open
+ * organisation's live working-hours state (`policyForBookingDate`), which the rulebook cannot reach; the rule itself —
+ * the working hours in effect on the day — is the rulebook's `effectivePayrollTimePolicy`, and `dailyOverviewDay` applies
+ * the same rule to `payrollPolicyState` when an app passes no day policy.
+ */
 export function dailyOverviewInput(input: {
   viewer: JobAccessViewer | null
   enforcedReads: boolean
@@ -107,31 +101,4 @@ export function dailyOverviewInput(input: {
     timeZone: input.timeZone,
     bankHolidayDayKeys: input.bankHolidayDayKeys ?? [],
   }
-}
-
-/** A roster person's name for a manager site booking row (Office, WFH, site survey, custom). */
-export function overviewPersonName(userId: string, users: User[], aliases?: Record<string, string>): string {
-  const user = findUserByAnyId(users, userId, aliases)
-  return rosterDisplayName(user)
-}
-
-/** The name on an annual leave row: the account, else the operatives row, else "Team member". */
-export function overviewHolidayName(
-  booking: { userId?: string; operativeId?: string },
-  users: User[],
-  operatives: { id: string; firstName: string; lastName: string }[],
-  aliases?: Record<string, string>
-): string {
-  if (booking.userId) {
-    const named = overviewPersonName(booking.userId, users, aliases)
-    if (named) return named
-  }
-  if (booking.operativeId) {
-    const op = operatives.find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(booking.operativeId))
-    if (op) {
-      const named = rosterDisplayName({ firstName: op.firstName, surname: op.lastName, email: '' })
-      if (named) return named
-    }
-  }
-  return 'Team member'
 }

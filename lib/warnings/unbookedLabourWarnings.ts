@@ -1,13 +1,11 @@
 import type { OrgPayrollTimePolicy, OrgWarningDetectionSettings } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import type { LabourPerson, RosterOperative, UnbookedLabourInput, WarningScope } from '@/lib/canonical'
-import { bookingOccupiesDay, unbookedLabourRows, weekdayPaidHours } from '@/lib/canonical'
+import type { UnbookedLabourInput, WarningScope } from '@/lib/canonical'
+import { bookingOccupiesDay, labourPersonFromUser, labourRosterOperative, unbookedLabourRows, weekdayPaidHours } from '@/lib/canonical'
 import type { Booking, HolidayBooking, Operative, User } from '@/types'
-import { UserRole } from '@/types'
 import { dateFromDayKey, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
 import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { isPlaceholderOperative } from '@/lib/operatives/operativeRosterUtils'
 import { computeUnbookedScanWindow, isDateWithinWarningWindow } from '@/lib/warnings/warningLookahead'
 import { holidayBookingLabourInput } from '@/lib/annualLeave/holidayDayKeys'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
@@ -23,44 +21,10 @@ export interface UnbookedLabourWarning {
 }
 
 
-/** Web `User` → the rulebook's `LabourPerson`. Warnings, Daily Overview, and the scheduling picker all map through here. */
-export function labourPersonFromUser(user: User, userIdAliases?: Readonly<Record<string, string>> | null): LabourPerson {
-  // Rulebook 1.31.0 §5 (audit finding 4): the roster fold's same-email ids (`userIdAliases`: duplicate id → the kept
-  // id) are this person's too, so a booking or leave stored under their other users document still counts.
-  const sameEmail = Object.entries(userIdAliases || {})
-    .filter(([alias, kept]) => kept === user.id && alias !== user.id)
-    .map(([alias]) => alias)
-  return {
-    id: user.id,
-    email: user.email,
-    name: `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || user.id,
-    isActive: Boolean(user.isActive),
-    passwordSet: user.passwordSet === true,
-    status: user.status,
-    isOperativeMode: Boolean(user.permissions?.operativeMode),
-    isManager: Boolean(user.permissions?.manager),
-    isAdmin: Boolean(user.permissions?.adminAccess) || user.role === UserRole.ADMIN,
-    isSuperAdmin: Boolean(user.isSuperAdmin),
-    formerIds: [...(user.formerUserIds ?? []), ...sameEmail],
-    // Rulebook 1.34.0: a ghost operative counts as signed up for unbooked labour (no login by design).
-    ghost: user.ghost === true,
-  }
-}
-
-/** Web `Operative` → the rulebook's `RosterOperative`. */
-export function labourRosterOperative(operative: Operative): RosterOperative {
-  return {
-    id: operative.id,
-    email: operative.email,
-    name: `${operative.firstName} ${operative.lastName}`.trim() || operative.email || 'Operative',
-    isActive: operative.isActive !== false,
-    isPlaceholder: isPlaceholderOperative(operative),
-    profileWeight:
-      (operative.qualifications?.length ?? 0) +
-      Object.keys(operative.qualificationCertificateURLs || {}).length +
-      Object.keys(operative.qualificationExpiryDates || {}).length,
-  }
-}
+// Rulebook 1.118.0 (P16): `labourPersonFromUser` and `labourRosterOperative` moved into the rulebook
+// (`lib/canonical/dailyOverviewPeople.ts`) for `dailyOverviewDay`; Warnings, Book labour and the weekly report keep
+// calling them from here.
+export { labourPersonFromUser, labourRosterOperative }
 
 /**
  * The `unbookedLabourRows` input (everything but the window's day keys) from the loaded stores. Warnings, the weekly

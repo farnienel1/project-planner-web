@@ -1,4 +1,5 @@
 import type { Booking } from '@/types'
+import { managerSiteBookingDisplayTitle } from '@/lib/canonical/dailyOverviewPeople'
 
 export type ManagerLocationType =
   | 'project'
@@ -31,29 +32,8 @@ export interface ManagerSiteBooking {
   organizationId?: string
 }
 
-export function managerSiteBookingDisplayTitle(
-  booking: ManagerSiteBooking,
-  projectsById: Map<string, string>
-): string {
-  switch (booking.locationType) {
-    case 'office':
-      return 'Office'
-    case 'working_from_home':
-      return 'Working from home'
-    case 'site_survey':
-      return 'Site survey'
-    case 'custom':
-      return booking.customLocationName?.trim() || 'Custom location'
-    case 'project':
-    case 'small_work':
-      if (booking.locationId) {
-        return projectsById.get(booking.locationId) || (booking.locationType === 'small_work' ? 'Small work' : 'Project')
-      }
-      return booking.locationType === 'small_work' ? 'Small work' : 'Project'
-    default:
-      return 'Booking'
-  }
-}
+// Rulebook 1.118.0 (P16): moved into the rulebook (`lib/canonical/dailyOverviewPeople.ts`) for `dailyOverviewDay`.
+export { managerSiteBookingDisplayTitle }
 
 export function managerSiteBookingToScheduleBooking(
   booking: ManagerSiteBooking,

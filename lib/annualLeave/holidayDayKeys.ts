@@ -7,32 +7,18 @@
  * in memory without keys, or read in a different zone, falls back to the same rulebook conversion
  * (`holidayDocumentDayKey`), so there is still one rule.
  */
-import { holidayDocumentDayKey, labourHolidayInput, normalizeHolidayTimeSlot } from '@/lib/canonical'
+import { holidayRecordDayKeys, holidayRecordLabourInput } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { HolidayBooking } from '@/types'
 
 type DayKeyed = Pick<HolidayBooking, 'startDate' | 'endDate' | 'startDayKey' | 'endDayKey' | 'dayKeyTimeZone'>
 
+/** Rulebook 1.118.0 (P16): the rulebook's `holidayRecordDayKeys` in the open organisation's zone when none is given. */
 export function holidayBookingDayKeys(booking: DayKeyed, timeZone?: string | null): { startDayKey: string; endDayKey: string } {
-  const zone = organizationZoneOr(timeZone)
-  if (booking.startDayKey && booking.endDayKey && (!booking.dayKeyTimeZone || booking.dayKeyTimeZone === zone)) {
-    return { startDayKey: booking.startDayKey, endDayKey: booking.endDayKey }
-  }
-  const start = holidayDocumentDayKey(booking.startDate, zone)
-  const end = holidayDocumentDayKey(booking.endDate, zone) || start
-  return end < start ? { startDayKey: end, endDayKey: start } : { startDayKey: start, endDayKey: end }
+  return holidayRecordDayKeys(booking, organizationZoneOr(timeZone))
 }
 
 /** The `unbookedLabourRows` / leave coverage holiday input (`labourHolidayInput`) for a loaded booking. */
 export function holidayBookingLabourInput(booking: HolidayBooking, timeZone?: string | null) {
-  const { startDayKey, endDayKey } = holidayBookingDayKeys(booking, timeZone)
-  return labourHolidayInput({
-    id: booking.id,
-    userId: booking.userId ?? null,
-    operativeId: booking.operativeId ?? null,
-    startDayKey,
-    endDayKey,
-    timeSlot: normalizeHolidayTimeSlot(booking.timeSlot),
-    approved: String(booking.status).toLowerCase() === 'approved',
-  })
+  return holidayRecordLabourInput(booking, organizationZoneOr(timeZone))
 }
