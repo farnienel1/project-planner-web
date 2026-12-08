@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.122.1 → 1.122.2
+Rulebook version: 1.121.5 → 1.122.2
 Packed hash: 1e463bd6c8717e2054666d62cd7546103c89b50704b8d2119e789ef3e5ef0791
 Rulebook sha256: d2f739770203b89894956d04ebd587345d57b5fb79297c951057540b96bbc954
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: d2f14f5136c267ef9b435c26a45578a4b5a508415779d1c8358b9c94b09ece17
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidaysForRegion, dailyOverviewRowSubtitle, englishDayKeyText, formatOverviewHours, homeHeaderDayLabel, nagerHolidayMatchesRegion
+Exports added: WORKS_CARD_SOON_DAYS, jobManagerAssignmentsOnRoster, jobManagerDisplayName, jobManagerDisplayNames, jobTypeDisplay, jobTypeSwatch, managerIdsMatch, worksCardDeadline, worksCardProgress, worksListSearch
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bankHolidayRegionDays.test.ts, lib/canonical/bankHolidayRegions.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/dayKeys.ts, lib/canonical/engine.ts, lib/canonical/englishText.test.ts, lib/canonical/englishText.ts, lib/canonical/index.ts, lib/canonical/leaveCoverage.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialDelivery.ts, lib/canonical/organizationDeletion.ts, lib/canonical/reportHeader.ts, lib/canonical/subcontractorDocuments.ts, lib/canonical/variations.ts, lib/canonical/warningRows.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/worksCards.samples.ts, lib/canonical/worksCards.test.ts, lib/canonical/worksCards.ts, lib/canonical/worksLists.ts
 Done when:
 - [ ] Packed hash in iOS equals 1e463bd6c8717e2054666d62cd7546103c89b50704b8d2119e789ef3e5ef0791
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 d2f739770203b89894956d04ebd587345d57b5fb79297c951057540b96bbc954)
@@ -72,15 +72,8 @@ No Firestore field, rule or write changes; no `minimumIosBuild`.
 ## New rulebook sections
 
 - 1.122.2 — 2026-12-08
-- 1.121.5 — 2026-12-08
-- 1.121.4 — 2026-12-08
-- 1.121.3 — 2026-12-08
-- 1.121.2 — 2026-12-08
-- 1.121.1 — 2026-12-08
-- 1.121.0 — 2026-12-08
-- 1.120.2 — 2026-12-08
-- 1.120.1 — 2026-12-08
-- 1.120.0 — 2026-12-08
+- 1.122.1 — 2026-12-08
+- 1.122.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
