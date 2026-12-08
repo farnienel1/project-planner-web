@@ -1,15 +1,13 @@
 /**
  * P19 Part A: what the web Projects / Small works cards show today (progress ring, days chip, type label, manager
- * line) and what the list search matches. Recorded before the rules moved into the rulebook (1.122.0); the same
- * table must pass after the move, so web shows exactly what it showed.
+ * line) and what the list search matches. Recorded (against the old web helpers) before the rules moved into the rulebook (1.122.0); the same
+ * table passes after the move against the rulebook functions web now calls, so web shows exactly what it showed.
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { LONDON_TIME_ZONE } from '../orgTime/zoneTime.ts'
 import { stableManagerId } from '../canonical/staffAccess.ts'
-import { visibleJobTypeLabel } from '../jobTypes/jobTypesStorage.ts'
-import { assignedManagerLabel } from './assignedManagers.ts'
-import { daysLeftCaption, deriveWorkStatus, searchWorks, timelineProgressPercent } from './workStatus.ts'
+import { jobManagerDisplayName, jobTypeDisplay, worksCardDeadline, worksCardProgress, worksListSearch } from '../canonical/worksCards.ts'
 import type { Project } from '../../types/index.ts'
 
 const NEW_YORK = 'America/New_York'
@@ -18,11 +16,7 @@ const NEW_YORK = 'America/New_York'
 function webCard(start: string, end: string, isLive: boolean, nowIso: string, timeZone: string) {
   const now = new Date(nowIso)
   const project = { id: 'p', isLive, startDate: new Date(start), endDate: new Date(end) }
-  const status = deriveWorkStatus(project, now, timeZone)
-  return {
-    percent: timelineProgressPercent(project.startDate, project.endDate, status, now, timeZone),
-    label: daysLeftCaption(project.endDate, status, now, timeZone),
-  }
+  return { percent: worksCardProgress(project, now, timeZone), label: worksCardDeadline(project, now, timeZone).label }
 }
 
 type CardCase = { name: string; start: string; end: string; isLive?: boolean; now: string; zone?: string; percent: number; label: string }
@@ -78,7 +72,7 @@ export const TYPE_CASES: Array<{ jobType: string; customJobType?: string; label:
 
 test('P19 lock: the card type label web shows today', () => {
   for (const row of TYPE_CASES) {
-    assert.equal(visibleJobTypeLabel(row.jobType, row.customJobType), row.label, `${row.jobType} / ${row.customJobType}`)
+    assert.equal(jobTypeDisplay(row).label, row.label, `${row.jobType} / ${row.customJobType}`)
   }
 })
 
@@ -119,7 +113,7 @@ test('P19 lock: the card manager line web shows today', () => {
     const job = { ...row.job, ...(row.job.managerIds ? { managerIds: ids } : {}) }
     const users = row.roster === 'full' ? accounts : []
     const managers = row.roster === 'none' ? [] : catalogue
-    assert.equal(assignedManagerLabel(job, managers, users, 'org-1'), row.label, row.name)
+    assert.equal(jobManagerDisplayName(job, { managers, users, organizationId: 'org-1' }) || '—', row.label, row.name)
   }
 })
 
@@ -147,29 +141,42 @@ const searchJobs = [
     latitude: 51.50722,
     longitude: -0.1275,
   },
+  {
+    // As the web store reads it (`parseJobDocument` builds `siteAddress` from the lines, joined by ", ").
+    id: 'c',
+    jobNumber: 'P-7',
+    siteName: 'Depot',
+    addressLine1: '1 High Street',
+    addressLine2: 'Unit 2',
+    townCity: 'London',
+    postcode: 'SW1X 9HR',
+    siteAddress: '1 High Street, Unit 2, London, SW1X 9HR',
+    client: { id: 'c3', name: 'Zed' },
+  },
 ] as unknown as Project[]
 
 export const SEARCH_CASES: Array<{ query: string; ids: string[] }> = [
-  { query: '', ids: ['a', 'b'] },
-  { query: '   ', ids: ['a', 'b'] },
+  { query: '', ids: ['a', 'b', 'c'] },
+  { query: '   ', ids: ['a', 'b', 'c'] },
   { query: 'c646', ids: ['a'] },
   { query: '  C646  ', ids: ['a'] },
   { query: 'CAFÉ', ids: ['a'] },
   { query: 'cafe', ids: [] },
-  { query: 'street unit', ids: ['a'] },
+  { query: 'street unit', ids: ['a', 'c'] },
   { query: 'high street london', ids: [] },
   { query: 'street, london', ids: [] },
-  { query: 'sw1x', ids: ['a'] },
+  { query: 'unit 2, london', ids: ['c'] },
+  { query: 'sw1x', ids: ['a', 'c'] },
   { query: 'acme', ids: ['a'] },
   { query: 'royal acme', ids: [] },
   { query: 'lane, leeds', ids: ['b'] },
-  { query: 'sw', ids: ['a', 'b'] },
+  { query: 'sw', ids: ['a', 'b', 'c'] },
   { query: '51.507', ids: [] },
   { query: 'bolt &', ids: ['b'] },
 ]
 
 test('P19 lock: what the list search matches on web today', () => {
   for (const row of SEARCH_CASES) {
-    assert.deepEqual(searchWorks(searchJobs, row.query).map((job) => job.id), row.ids, JSON.stringify(row.query))
+    assert.deepEqual(worksListSearch(searchJobs, row.query).map((job) => job.id), row.ids, JSON.stringify(row.query))
   }
 })

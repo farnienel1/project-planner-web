@@ -18,13 +18,14 @@ import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore
 import { canManageWorkCatalogue, isOperativeMode } from '@/lib/permissions'
 import { visibleWorks, worksListContext } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
-import { searchWorks } from '@/lib/projects/workStatus'
 import {
   defaultWorksListTab,
+  jobManagerDisplayName,
   myWorksEmptyActionLabel,
   myWorksEmptyTitle,
   myWorksTabLabel,
   worksInTab,
+  worksListSearch,
   worksTabCounts,
   type WorksListTab,
 } from '@/lib/canonical'
@@ -35,7 +36,6 @@ import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { EmptyState, PageHeader, SearchField, StatsRow } from '@/components/ios/primitives'
 import { WorkCard } from '@/components/projects/WorkCard'
-import { assignedManagerLabel } from '@/lib/projects/assignedManagers'
 
 type Filter = WorksListTab
 
@@ -108,7 +108,7 @@ export function SmallWorksListScreen() {
     [filter, mine.list, visible, todayKey, timeZone]
   )
   const counts = useMemo(() => worksTabCounts(visible, todayKey, timeZone), [visible, todayKey, timeZone])
-  const filtered = useMemo(() => searchWorks(byTab, search), [byTab, search])
+  const filtered = useMemo(() => worksListSearch(byTab, search), [byTab, search])
 
   const canCreate = canManageWorkCatalogue(user, 'smallWorks')
   const emptySubtitle = canCreate
@@ -120,7 +120,7 @@ export function SmallWorksListScreen() {
   const emptySearch = search.trim().length > 0 && filtered.length === 0 && byTab.length > 0
 
   const managerName = (project: (typeof smallWorks)[number]) =>
-    assignedManagerLabel(project, managers, managerRoster, organization?.id)
+    jobManagerDisplayName(project, { managers, users: managerRoster, organizationId: organization?.id }) || '—'
 
   if (loading && smallWorks.length === 0) {
     return (

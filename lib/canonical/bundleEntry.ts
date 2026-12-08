@@ -2281,3 +2281,28 @@ export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } f
 // Rulebook 1.119.0 §35 (P17): which main pages a person gets (plain JSON in and out), for web, iOS and Android.
 export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage } from './navigationPages'
 export type { NavigationPageKey, NavigationPagesOptions } from './navigationPages'
+// Rulebook 1.122.0 §21 (P19 Part A): the job list cards (progress ring, days chip, type chip, manager line) and search.
+export {
+  WORKS_CARD_SOON_DAYS,
+  jobManagerAssignmentsOnRoster,
+  jobManagerDisplayName,
+  jobManagerDisplayNames,
+  jobTypeDisplay,
+  jobTypeSwatch,
+  managerIdsMatch,
+  worksCardDeadline,
+  worksCardProgress,
+  worksListSearch,
+} from './worksCards'
+export type {
+  JobManagerCardAccount,
+  JobManagerCardCatalogueRow,
+  JobManagerCardJob,
+  JobManagerRoster,
+  JobTypeDisplay,
+  JobTypeSwatch,
+  WorksCardDeadline,
+  WorksCardDeadlineKind,
+  WorksCardDeadlineTone,
+  WorksListSearchJob,
+} from './worksCards'

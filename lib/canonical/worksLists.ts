@@ -122,7 +122,7 @@ export function jobDayKeys(
 }
 
 /** Today's day key in the organisation zone. `now`: epoch ms, ISO string, `Date` or a day key. */
-function todayKey(now: unknown, timeZone: string): string {
+export function worksTodayKey(now: unknown, timeZone: string): string {
   return instantDayKey(now ?? Date.now(), zoneOrLondon(timeZone)) ?? dayKeyInZone(new Date(), zoneOrLondon(timeZone))
 }
 
@@ -133,7 +133,7 @@ function todayKey(now: unknown, timeZone: string): string {
  */
 export function jobWorkStatus(job: WorksListJob | null | undefined, now: unknown, timeZone: string): WorkStatusOnDay {
   const days = jobDayKeys(job, timeZone)
-  return workStatusOn({ isLive: job?.isLive ?? null, ...days }, todayKey(now, timeZone))
+  return workStatusOn({ isLive: job?.isLive ?? null, ...days }, worksTodayKey(now, timeZone))
 }
 
 /** The list tab a status belongs to: an inactive job is under Completed (and All). */

@@ -9,8 +9,8 @@ import {
   mergeJobTypeCatalogues,
   scheduleWorkKindLabel,
   validateJobTypeName,
-  visibleJobTypeLabel,
 } from './jobTypesStorage.ts'
+import { jobTypeDisplay } from '../canonical/worksCards.ts'
 
 test('validateJobTypeName matches iOS empty and exact-duplicate rules', () => {
   assert.equal(validateJobTypeName('  ', []), 'Job type name cannot be empty')
@@ -27,9 +27,9 @@ test('schedule and card labels follow iOS custom type, not the stored CAT A enum
   assert.equal(scheduleWorkKindLabel({ jobType: 'CAT A' }), 'Project')
   assert.equal(scheduleWorkKindLabel({ jobType: 'smallWorks' }), 'Small works')
   assert.equal(scheduleWorkKindLabel({ jobType: 'Small Works', customJobType: 'Snagging' }), 'Small works')
-  assert.equal(visibleJobTypeLabel('smallWorks'), 'Small Works')
-  assert.equal(visibleJobTypeLabel('CAT A', 'De-Carbonisation'), 'De-Carbonisation')
-  assert.equal(visibleJobTypeLabel('CAT A', 'smallWorks'), 'Small Works')
+  assert.equal(jobTypeDisplay({ jobType: 'smallWorks' }).label, 'Small Works')
+  assert.equal(jobTypeDisplay({ jobType: 'CAT A', customJobType: 'De-Carbonisation' }).label, 'De-Carbonisation')
+  assert.equal(jobTypeDisplay({ jobType: 'CAT A', customJobType: 'smallWorks' }).label, 'Small Works')
 })
 
 test('canonicalJobTypeName maps iOS enum aliases', () => {

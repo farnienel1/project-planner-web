@@ -6,14 +6,9 @@
 
 import Link from 'next/link'
 import type { Project } from '@/types'
-import { visibleJobTypeLabel } from '@/lib/jobTypes/jobTypesStorage'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
-import {
-  daysLeftCaption,
-  deriveWorkStatus,
-  timelineProgressPercent,
-  workStatusLabel,
-} from '@/lib/projects/workStatus'
+import { jobTypeDisplay, worksCardDeadline, worksCardProgress } from '@/lib/canonical'
+import { deriveWorkStatus, workStatusLabel } from '@/lib/projects/workStatus'
 import type { SectionHue } from '@/lib/ui/sectionHue'
 import { ProgressRing } from '@/components/ui/media'
 import { StatusPill } from '@/components/ui/controls'
@@ -27,10 +22,6 @@ function formatRange(start: Date, end: Date, timeZone: string): string {
     year: 'numeric',
   })
   return `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`
-}
-
-function jobTypeLabel(project: Project): string {
-  return visibleJobTypeLabel(project.jobType, project.customJobType)
 }
 
 export function WorkCard({
@@ -48,12 +39,14 @@ export function WorkCard({
   const timeZone = useOrganizationTimeZone()
   const now = new Date()
   const status = deriveWorkStatus(project, now, timeZone)
-  const pct = timelineProgressPercent(project.startDate, project.endDate, status, now, timeZone)
+  // Rulebook 1.122.0 §21: the ring, the days chip and the type are `worksCardProgress`, `worksCardDeadline` and
+  // `jobTypeDisplay` (iOS calls the same functions).
+  const pct = worksCardProgress(project, now, timeZone)
   const address = formatSiteAddress(project) || '—'
   const manager = managerName || project.manager?.name || '—'
-  const type = jobTypeLabel(project)
+  const type = jobTypeDisplay(project).label
   const hue: SectionHue = href.includes('small-works') ? 'sw' : 'proj'
-  const days = daysLeftCaption(project.endDate, status, now, timeZone)
+  const days = worksCardDeadline(project, now, timeZone).label
 
   if (compact) {
     return (

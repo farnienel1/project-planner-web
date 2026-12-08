@@ -1,8 +1,7 @@
-import { idsMatch } from '@/lib/subcontractors/bookingPeople'
 import { stableManagerId } from '@/lib/canonical/staffAccess'
+import { jobManagerAssignmentsOnRoster, managerIdsMatch } from '@/lib/canonical/worksCards'
 import {
   JOB_MANAGER_LEVEL_LABELS,
-  jobManagerAssignments,
   jobManagerCandidates,
   type JobManagerAssignment,
   type JobManagerRosterPerson,
@@ -76,16 +75,8 @@ export function normalizeManagerEmail(email: string | null | undefined): string 
   return clean(email).toLowerCase()
 }
 
-function bareId(id: string): string {
-  return id.toLowerCase().startsWith('user:') ? id.slice('user:'.length) : id
-}
-
-export function managerIdsMatch(left: string | null | undefined, right: string | null | undefined): boolean {
-  const a = clean(left)
-  const b = clean(right)
-  if (!a || !b) return false
-  return idsMatch(a, b) || idsMatch(bareId(a), bareId(b))
-}
+/** Rulebook 1.122.0 `managerIdsMatch` (case, a UUID without dashes, a `user:` prefix). */
+export { managerIdsMatch }
 
 /** iOS `Manager.stableId(forFirestoreDocumentId:)` — the rulebook `stableManagerId` (1.10.0). */
 export function stableManagerDocumentId(documentId: string): string {
@@ -120,16 +111,6 @@ function rosterRows(users: readonly ProjectManagerAccount[], organizationId?: st
     }))
 }
 
-function catalogueRows(managers: readonly ProjectManagerRosterRow[]) {
-  return managers.map((row) => ({
-    id: row.id,
-    email: row.email ?? '',
-    firstName: row.firstName ?? '',
-    lastName: row.lastName ?? '',
-    isActive: row.isActive,
-  }))
-}
-
 /** The catalogue row a candidate's pick is stored as: an active row on their email, else none. */
 function catalogueRowForEmail(managers: readonly ProjectManagerRosterRow[], email: string): ProjectManagerRosterRow | undefined {
   const key = normalizeManagerEmail(email)
@@ -157,28 +138,14 @@ export function projectManagerChoices(
   })
 }
 
-/** Each stored manager as it reads now (`jobManagerAssignments`). */
+/** Each stored manager as it reads now: rulebook 1.122.0 `jobManagerAssignmentsOnRoster` (`jobManagerAssignments`). */
 export function projectManagerAssignments(
   project: { managerId?: string | null; managerIds?: readonly string[] | null },
   managers: readonly ProjectManagerRosterRow[],
   users: readonly ProjectManagerAccount[],
   organizationId?: string
 ): JobManagerAssignment[] {
-  // Web `managerIdsMatch` also matches a UUID stored without dashes; hand the rulebook the row id it names.
-  const original = new Map<string, string>()
-  const known = [...managers.map((row) => row.id), ...users.map((row) => row.id)]
-  const normalise = (id: string) => {
-    const bare = clean(id)
-    const match = known.find((rowId) => managerIdsMatch(rowId, bare) || managerIdsMatch(stableManagerDocumentId(rowId), bare))
-    const next = match || bare
-    if (!original.has(next)) original.set(next, id)
-    return next
-  }
-  const ids = [...(project.managerIds || [])].map(normalise)
-  const primary = project.managerId ? normalise(project.managerId) : null
-  return jobManagerAssignments({ managerIds: ids, managerId: primary }, rosterRows(users, organizationId), catalogueRows(managers)).map(
-    (row) => ({ ...row, storedId: original.get(row.storedId) ?? row.storedId })
-  )
+  return jobManagerAssignmentsOnRoster(project, { managers, users, organizationId })
 }
 
 function choiceFor(assignment: JobManagerAssignment, choices: readonly ProjectManagerChoice[]): ProjectManagerChoice | undefined {

@@ -142,3 +142,21 @@ test('1.119.0 §35 (P17): the packed navigationPages gives every navigationPages
     assert.deepEqual(JSON.parse(JSON.stringify(bundle.navigationPages(entry.user, entry.options))), entry.expected, entry.name)
   }
 })
+
+test('1.122.0 §21 (P19): the packed job card functions give every worksCards fixture exactly (what iOS and Android run)', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  const calls = new Set(onDisk.worksCards.map((entry) => entry.call))
+  for (const call of ['worksCardProgress', 'worksCardDeadline', 'jobTypeDisplay', 'jobManagerDisplayName', 'jobManagerDisplayNames', 'worksListSearch']) {
+    assert.equal(typeof bundle[call], 'function', `${call} is packed`)
+    assert.ok(calls.has(call as never), `${call} has fixtures`)
+  }
+  assert.ok(onDisk.worksCards.length >= 100, 'the card fixtures are in the contract')
+  for (const entry of onDisk.worksCards) {
+    let got = bundle[entry.call](...entry.args)
+    if (entry.call === 'worksListSearch') got = (got as Array<{ id: string }>).map((job) => job.id)
+    assert.deepEqual(JSON.parse(JSON.stringify(got)), entry.expected, `${entry.call}: ${entry.name}`)
+  }
+})

@@ -1983,3 +1983,27 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 |---|---|---|
 | 8 Dec | **While the profile loads the rule gives the pages everyone gets plus Help** (both apps already showed Help with no user). On web only the Sub Contractors check is told the profile is loading, so Operatives / Wholesalers / Managers answer from whatever user is present, as before. | to confirm |
 | 8 Dec | **A Super Admin passed only as `organizationSuperAdmin` (no admin flag) gets Operatives and Wholesalers but not Managers** (Managers is admin level). Web never builds such a user today; the fixture records it. | to confirm |
+
+## 8 Dec decisions (for 1.122, P19 Part A: job list cards into the rulebook)
+
+Owner brief 8 Dec: the card's percent, days chip, type chip and colour, manager line and the list search move into the rulebook with fixtures; "No behaviour change intended" for iOS Part B. Rule applied: where web and iOS differ, the rulebook keeps what **web shows today** (web shows exactly what it showed); each case where iPhone must change is a question below with a recommendation. Nothing ships to iPhone until Part B.
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **P19 — the five card rules are rulebook functions** (`worksCardProgress`, `worksCardDeadline`, `jobTypeDisplay`, `jobManagerDisplayName`, `worksListSearch`; §21). Web calls them; old web helpers deleted. | done web (1.122.0); iOS Part B (hand-off `notes/v1.122.0.md`) |
+| 8 Dec | **P19 option 6 — one batched `worksListView` call: not done**, follow-up. Web gets the visible jobs through `lib/access/workAccess.ts` and My list through an async hook (`useMyWorksList`, loading / save state); a batched call would either be iOS-only or need both list screens restructured in feature-freeze week. | follow-up |
+
+## 1.122.0 questions (web and iPhone differ; owner to answer)
+
+Inputs are the same job on the same organisation day. "Web" is what web shows today and what the rulebook now returns; "iPhone" is iOS `origin/main` dd4d5b74.
+
+| Date | Question (input → web / iPhone) | Recommendation | Status |
+|---|---|---|---|
+| 8 Dec | **Q1 Ring percent counts whole days, not hours.** Start 1 Dec, end 11 Dec, 15:00 on 6 Dec → web 50% / iPhone 56% (iPhone divides the time since the start instant by the hours to the end instant). One-day job on its day → web 100% / iPhone 0%. End before start → web 100% from the start day / iPhone 0%. Inactive (closed) job → web 100% / iPhone by time. | **Web's rule (whole organisation days)** — the brief says "organisation days"; iPhone percentages move by a few points. | question |
+| 8 Dec | **Q2 Overdue chip.** A live job past its end day: both show "Completed" (status rule §21). An **inactive** job past its end → web "Inactive" / iPhone "N days over" (red). An inactive job before its end → web "Inactive" / iPhone "N days left". End before start, today between → web "Completed" / iPhone "N days over". | **Web's rule**: "N days over" never shows (the `overdue` kind is kept in the type but not returned). If the owner wants live jobs past their end to read "N days over" instead of Completed, that is a §21 status change for both apps. | question |
+| 8 Dec | **Q3 End day today.** Web "Ends today" / iPhone "0 days left". | **"Ends today"** (web). | question |
+| 8 Dec | **Q4 Chip colour (tone).** iPhone colours the chip green (> 14 days), amber (≤ 14), red (over), grey (done); web shows the section colour only. The rulebook returns `tone` with iPhone's thresholds. | **Keep both as they are**: iPhone uses `tone`; web unchanged. Owner may ask web to colour by `tone` later (a web-visible change). | question |
+| 8 Dec | **Q5 Type label words.** Custom `cat_b` → web "CAT B" / iPhone "CAT_B". Stored type "New Build" or "regular" with no custom type → web "New Build" / "regular" / iPhone "CAT A" (iPhone's `JobType` decoding drops unknown words). A small works document stored as "CAT A" → web "CAT A" / iPhone "SMALL WORKS"; a project stored as "Small Works" → web "Small Works" / iPhone "CAT A". | **Web's words**, iPhone keeps its capitals as styling. Follow-up question: should the collection win for the two mismatched-document cases (a web change)? | question |
+| 8 Dec | **Q6 Type colour.** Same palette and names as iPhone (`jobTypeSwatch`). Web shows no colour today. | **iPhone keeps its colours** (now from the rulebook); web unchanged. | question |
+| 8 Dec | **Q7 Manager line.** Two current managers → web "Ada North, Ben South" / iPhone "Ada North" (first only). A manager who left (inactive, operative now, invite not accepted, deleted) → web hides them / iPhone still names them. A manager stored by account id, `user:` id, other letter case or dash-less id → web names them / iPhone falls back to the stored name. | **Web's rule** (every current manager, former ones hidden); the job detail on iPhone already joins several names. | question |
+| 8 Dec | **Q8 Search.** "high street london" (lines "1 High Street", "London") → web finds it (lines joined by spaces) / iPhone not. A map-pin job: "51.507" → web no / iPhone finds it (coordinates). A stored one-line address that differs from the lines → web searches both / iPhone only the lines. Missing client → iPhone searches the word "Unknown Client". Accents and case: the same on both ("cafe" does not find "Café"). | **Web's rule.** Accent-insensitive search would be a change on both apps (ask separately if wanted). | question |

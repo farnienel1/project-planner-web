@@ -23,13 +23,7 @@ import {
   Squares2X2Icon,
   UserGroupIcon,
 } from '@heroicons/react/24/solid'
-import {
-  daysLeftCaption,
-  deriveWorkStatus,
-  timelineProgressPercent,
-  workStatusLabel,
-} from '@/lib/projects/workStatus'
-import { visibleJobTypeLabel } from '@/lib/jobTypes/jobTypesStorage'
+import { deriveWorkStatus, workStatusLabel } from '@/lib/projects/workStatus'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canOpenJobScheduling, canViewMaterials, canViewSiteAudit } from '@/lib/permissions'
@@ -41,12 +35,18 @@ import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { jobHubTiles } from '@/lib/projects/jobHubTiles'
 import { canSeeJobVariations } from '@/lib/variations/variationAccess'
 import { subscribeParentVariations } from '@/lib/variations/variationStorage'
-import { assignedManagerLabel, assignedManagerNames } from '@/lib/projects/assignedManagers'
 import type { SectionHue } from '@/lib/ui/sectionHue'
 import type { Project, User } from '@/types'
 import { projectJobKind, projectStatusTone } from '@/lib/ui/projectWorkspaceUi'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { openVariationCount } from '@/lib/canonical'
+import {
+  jobManagerDisplayName,
+  jobManagerDisplayNames,
+  jobTypeDisplay,
+  openVariationCount,
+  worksCardDeadline,
+  worksCardProgress,
+} from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import '@/app/pages-ui.css'
 import '@/app/projects-ui.css'
@@ -123,8 +123,9 @@ export function ProjectWorkspaceChrome({
   const timeZone = useOrganizationTimeZone()
   const now = new Date()
   const status = deriveWorkStatus(project, now, timeZone)
-  const progress = timelineProgressPercent(project.startDate, project.endDate, status, now, timeZone)
-  const remaining = daysLeftCaption(project.endDate, status, now, timeZone)
+  // Rulebook 1.122.0 §21: the same ring and days chip as the list card.
+  const progress = worksCardProgress(project, now, timeZone)
+  const remaining = worksCardDeadline(project, now, timeZone).label
   // 1.10.0 round 2 (`canEditJob`): a manager edits the details of a job they manage even without the toggle.
   const canEdit = userCanEditJob(user, project, isSmallWork ? 'smallWorks' : 'projects', useOperativeStore.getState().managers)
   // Rulebook §2 `canScheduleOperatives`: Book labour and the Scheduling tab are never offered to an operative.
@@ -144,8 +145,8 @@ export function ProjectWorkspaceChrome({
   }, [organization?.id, loadManagers, loadUsers])
   const active = tabFromPath(pathname, basePath)
   const hideTabs = hideWorkspaceTabs(pathname)
-  const typeLabel = visibleJobTypeLabel(project.jobType, project.customJobType)
-  const managers = assignedManagerLabel(project, rosterManagers, managerRoster, organization?.id)
+  const typeLabel = jobTypeDisplay(project).label
+  const managers = jobManagerDisplayName(project, { managers: rosterManagers, users: managerRoster, organizationId: organization?.id }) || '—'
   const catalogue = isSmallWork ? '/dashboard/small-works' : '/dashboard/projects'
   const catalogueLabel = isSmallWork ? 'Small works' : 'Projects'
 
@@ -326,7 +327,7 @@ export function ProjectDetailsCard({
   const rosterManagers = useOperativeStore((state) => state.managers)
   const users = useRosterDocuments(organization?.id)
   const address = formatSiteAddress(project)
-  const managerNames = assignedManagerNames(project, rosterManagers, users, organization?.id)
+  const managerNames = jobManagerDisplayNames(project, { managers: rosterManagers, users, organizationId: organization?.id })
   const rows: {
     hue: SectionHue
     label: string

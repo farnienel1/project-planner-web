@@ -17,7 +17,8 @@ import {
   type NavigateConfig,
   type NavigateEntry,
 } from '@/lib/navigation/navigateCustomization'
-import { deriveWorkStatus, searchWorks } from '@/lib/projects/workStatus'
+import { deriveWorkStatus } from '@/lib/projects/workStatus'
+import { worksListSearch } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 
 function sortByDateAdded(works: Project[]): Project[] {
@@ -92,7 +93,7 @@ export function CustomiseNavigateSheet({
   }
 
   const pickerWorks = picker
-    ? searchWorks(picker === 'project' ? liveProjects : liveSmallWorks, workQuery)
+    ? worksListSearch(picker === 'project' ? liveProjects : liveSmallWorks, workQuery)
     : []
 
   return (
