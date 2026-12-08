@@ -1989,3 +1989,12 @@ The iOS switch to `dailyOverviewDay` found the iPhone and the rulebook differed 
 | 8 Dec | **"Full standard day" shows the day's paid window**, as the iPhone does, which for every such row is the booking's own start–end (a booking that ran past the window is never "Full standard day"). On an every-hour Sunday (no window) a Full day booking reads "Full standard day · {weekday 07:30–16:00}", as the iPhone. | to confirm |
 | 8 Dec | **A stored slot word neither app knows** (not Full day, AM, PM, custom, Evening or Overtime) reads as stored without underscores; the iPhone does not load such a booking, so there is no iPhone wording to follow. | to confirm |
 | 8 Dec | **Web Daily Overview rows show the one line** (`subtitle`), as the iPhone, instead of the shift in bold over the clock times (`bookingParts`, kept in the output for older callers). Several bookings of one person on one job stay one row on both apps (the rulebook merges them; the iPhone shows one row per booking today). | to confirm |
+
+## 1.121.0 questions (owner to confirm)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Bank-holiday days: the shared rule is web's rule, moved unchanged** (`bankHolidaysForRegion`, §4.1). The iPhone's own `matchesRegion` (`BankHolidayService.swift`) differs in three places, and iPhone users will see the web answer once iOS calls the rulebook: (a) a company whose stored region is the bare **GB** ("United Kingdom (all nations)" in the region list) gets England & Wales dates on web, every nation's dates on the iPhone; (b) a country-wide region outside GB (US, DE, AU, …) drops state or county holidays on web, keeps them on the iPhone; (c) a Nager row that is not global and has no counties is a holiday for every GB region on web, but not for Scotland, Northern Ireland or England & Wales on the iPhone. Recommendation: keep web's answer for (b) and (c); for (a), decide whether "all nations" should mean every nation's holidays (then the region list's title is right and the rule changes on web) or England & Wales (then the title should change). | to confirm |
+| 8 Dec | **Short month text keeps "Sept"** ("15 Sept 2026"), as web printed it with Node's `en-GB` before 1.121.0, now on every platform (§1). The iPhone's own date formatter prints "Sep". | to confirm |
+| 8 Dec | **Rulebook name order ignores accents and letter case, then the exact text** (`compareEnglishText`, §1), instead of each engine's collation. No golden day changes; two names differing only by case now put the capital first ("Ada" before "ada"). | to confirm |
+

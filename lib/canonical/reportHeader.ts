@@ -7,8 +7,8 @@
  * app formats a report date itself.
  */
 
-import { formatStampInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
+import { englishInstantStampText } from './englishText'
 
 export type ReportGeneratedInput = {
   /** The saved copy's `generatedAt` (server time), or null while it is not back yet. */
@@ -45,7 +45,7 @@ function text(value: unknown): string {
  */
 export function reportGeneratedText(input: ReportGeneratedInput): ReportGeneratedText {
   const ms = Number.isFinite(Number(input.generatedAtMs)) && input.generatedAtMs != null ? Number(input.generatedAtMs) : input.nowMs != null && Number.isFinite(Number(input.nowMs)) ? Number(input.nowMs) : null
-  const generatedAt = ms == null ? '' : formatStampInZone(new Date(ms), zoneOrLondon(input.timeZone))
+  const generatedAt = ms == null ? '' : englishInstantStampText(new Date(ms), zoneOrLondon(input.timeZone))
   const by = text(input.generatedBy)
   const generatedBy = text(input.generatedByName) || (!by || by.toLowerCase() === text(input.userId).toLowerCase() ? text(input.userName) : '')
   const generated = generatedAt && generatedBy ? `${generatedAt} by ${generatedBy}` : generatedAt || generatedBy

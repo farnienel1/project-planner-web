@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.120.0
+# iOS follow-on — rulebook 1.121.0
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.118.1 → 1.120.0
-Packed hash: 2d72cdb07983ebde2d7b275be4a5f6a7c4e8970854608fb9ff5d269ff73db5ed
-Rulebook sha256: 956dc4e812fbe073da3d4a35a74c98ed4ebf3dc377e5f8cece76d2e255510cb1
+Rulebook version: 1.120.0 → 1.121.0
+Packed hash: e05c6f864c46db660714336d3aef577eda3ee19972d7030a3fcdd2ec811bf3f4
+Rulebook sha256: b47d6f41b8635dbfafb753a3ee0c511bd402bed1d3b7c0632a74f6ca5532b7d7
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,63 +19,66 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 7c56aa98689122a7e4c8774a6b3fec24ec4a6192be141f15b6d43feb5d9ee871
+Contract sha256: 4c8f72e36c647f699dcaf3715ca83a3ff700a7909526aee80efb40f3d9d816c7
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: dailyOverviewRowSubtitle
+Exports added: bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidaysForRegion, compareEnglishText, englishDayKeyText, nagerHolidayMatchesRegion
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/engine.ts, lib/canonical/index.ts, lib/canonical/leaveCoverage.ts, lib/canonical/warningRows.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bankHolidayRegionDays.test.ts, lib/canonical/bankHolidayRegions.ts, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/dailyOverview.ts, lib/canonical/dayKeys.ts, lib/canonical/englishText.test.ts, lib/canonical/englishText.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialDelivery.ts, lib/canonical/organizationDeletion.ts, lib/canonical/reportHeader.ts, lib/canonical/subcontractorDocuments.ts, lib/canonical/variations.ts
 Done when:
-- [ ] Packed hash in iOS equals 2d72cdb07983ebde2d7b275be4a5f6a7c4e8970854608fb9ff5d269ff73db5ed
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 956dc4e812fbe073da3d4a35a74c98ed4ebf3dc377e5f8cece76d2e255510cb1)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.120.0)
+- [ ] Packed hash in iOS equals e05c6f864c46db660714336d3aef577eda3ee19972d7030a3fcdd2ec811bf3f4
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b47d6f41b8635dbfafb753a3ee0c511bd402bed1d3b7c0632a74f6ca5532b7d7)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.121.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.120.0
+## What changed in 1.121.0
 
-- **Daily Overview follow-ups (owner decisions 8 Dec, "go with your recommendations"; P16).** The iPhone and the rulebook differed on 15 of 19 golden days; the owner chose per item. Row lines are in the iPhone's words on both apps (`dailyOverviewRowSubtitle`, packed: "Full standard day · 07:30–16:00", AM "07:30–12:00", PM "12:30–16:00", custom "Custom 07:00–18:00", clocks with overtime "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h"; §6). The header overtime text is `overtimeTotalText` ("4.5h OT × 1.5 = 6.75h"). Every row carries `overtimeColour` (true exactly for an "OT only" row, as web shows it). A booking stored under a person's id in another letter case, or under an alias in another case, is the same person (one row, one count; before, "U-OP2" and "u-pat-old" were two people, "5 people" for 4). **Nobody counts as unbooked on a bank holiday** (§5): `unbookedLabourRows`, `unbookedScanDays` and `leaveCoverageRows` (its `leave_cover` rows) take `bankHolidayDayKeys`, and Warnings, the Home count and banner, Book labour, Daily Overview and the weekly report pass the region's bank holidays. Kept as they were (owner): the job card's row order, subcontractor rows, the "Unknown job" card. The golden days were re-recorded once for these changes only, and a twentieth day added (one person under ids in another letter case); the iOS work is `docs/ios-handoff/p16-daily-overview.md` and `docs/ios-handoff/notes/v1.120.0.md`.
+- **Daily Overview gaps (P18, the review of P16).** No web text, figure or order changed (golden days, every contract fixture and a sweep of 203,156 dates and clocks over 1999–2030 in six zones against Node 20 / ICU 78 `Intl` match). (1) §1: rulebook text is built from fixed English words (`englishText.ts`, `englishDayKeyText` and `compareEnglishText` packed), never `Intl` / `toLocale*` text: Daily Overview `dayLabel`, `formatLongDayKey`, `variationDateText`, `subcontractorDocumentExpiryDateText`, `organizationEraseDateLabel`, `formatMaterialDeliveryRequired`, `reportGeneratedText` and the catalogue row-limit message; Daily Overview's job, custom-place and name order use `compareEnglishText` instead of `localeCompare`. (2) §4.1: the bank-holiday region rule moves from web `lib/annualLeave/bankHolidays.ts` into the rulebook unchanged (`bankHolidaysForRegion`, `bankHolidayDayKeysForRegion`, `nagerHolidayMatchesRegion`, `bankHolidayNagerCountry`, packed); web calls it, the `/api/bank-holidays` proxy stays; contract `bankHolidayRegions` (raw Nager rows in, day keys out). Where the iPhone's own rule differs is listed for the owner. (3) §6: `dailyOverviewDay` takes reader rows (`dateMs`) as well as `date` (a non-blank `date` wins); contract `dailyOverviewReaderRowDays`.
 
-## iOS work for 1.120.0
+## iOS work for 1.121.0
 
-Owner decisions 8 Dec ("go with your recommendations") on the 15 golden days where the iPhone and `dailyOverviewDay`
-differed. Full detail and line ranges: `docs/ios-handoff/p16-daily-overview.md`, section "1.120.0". Line numbers are
-`project-planner-ios` **origin/main dd4d5b74**; re-check before editing.
+P18, the gaps found in the review of P16 (Daily Overview). Web PR: feat/p18-daily-overview-gaps, stacked on 1.120.0
+(fix/daily-overview-owner-choices). No web text, figure or order changed. Line numbers are `project-planner-ios`
+**origin/main dd4d5b74**; re-check them before editing.
 
-1. **Sync** with `scripts/sync-rulebook-from-web.sh`. The 20 `dailyOverviewDays` fixtures in `CrossPlatformContract.json`
-   now carry the owner-approved output (a twentieth day: one person under ids in another letter case).
-2. **No visible change on the iPhone for items 2 and 3** once the view shows the rulebook's fields: row `subtitle` is the
-   iPhone's own wording (`dailyOverviewRowSubtitle`, packed), and `overtimeText` is "4.5h OT × 1.5 = 6.75h". Delete
-   `ProjectBookingCard.timesOnlySubtitle` / the `scheduleCoverageSubtitle` call on Daily Overview rows and
-   `dayJobSiteOvertimeText` when the view switches (check `MyScheduleView` and other callers of
-   `scheduleCoverageSubtitle` first: they are not Daily Overview and keep it until their own switch).
-3. **iPhone users will see these changes** when Daily Overview switches to `dailyOverviewDay` (owner chose the rulebook):
-   - item 1, row order: labour AM, Full, PM, custom, each by name; then managers; then subcontractors (today: every
-     row by start time, then name), and one person's bookings on a job are one row (today one row per booking);
-   - item 4, subcontractor rows: "Steele Roofing · Sam Steele, Ann Steele" as one name, with the stored
-     `bookedOperativeNames` when there are no contact ids (today the firm name, and contact names from ids only);
-   - item 5, a booking whose job is not loaded shows on an "Unknown job" card (today it is hidden,
-     `DailyOverviewView.swift` 1076–1097 `if let project`);
-   - item 8, overtime colour: only rows with `overtimeColour` true ("OT only") are amber; a Std + OT row is no longer
-     amber (today `subtitleOvertime` / `pillOvertime` from `scheduleCoverageSubtitle.emphasizedOvertime`, lines
-     1196–1234 and 1945–2019);
-   - item 6, bank holidays: nobody is unbooked on one (below).
-4. **Item 6 on Warnings, Book labour and Home** (not only Daily Overview): add `bankHolidayDayKeys:
-   [String]?` (= `OrganizationBankHolidays.dayKeys`) to `CanonicalUnbookedLabourInput`,
-   `CanonicalUnbookedLabourDayInput` and `CanonicalLeaveCoverageInput` (`CanonicalBusinessEngine.swift` ~110–122,
-   ~217–250) and pass it from `WarningsComputation.swift` (~1107 `unbookedLabourRowsOnDay`, ~1240–1300 `unbookedRows`
-   dictionary payload, ~1480 leave coverage), `Rulebook+PeopleHome.swift` ~527–545 (`leaveCoverageRows` dictionary
-   payload) and `Rulebook+Warnings.swift` ~118–143 / ~193 (`unbookedScanDays` payload). Book labour and Home's banner use
-   `unbookedLabourRowsOnDay` through `WarningsComputation`, so they follow.
-5. **Item 7**: nothing to add on iOS: `dailyOverviewDay` reads ids without case; iOS's own
-   `overviewPersonKey` (`DailyOverviewView.swift` 405–417) is deleted with the rest of the Swift copy.
-6. **New row field** `overtimeColour: Bool` on `CanonicalDailyOverviewDay` person rows; `subtitle` is still a `String`.
+1. **Sync** with `scripts/sync-rulebook-from-web.sh` (after 1.120.0). `CrossPlatformContract.json` gains two sections:
+   `dailyOverviewReaderRowDays` and `bankHolidayRegions` (below). Add both to `CrossPlatformContractTests`.
+2. **Date words (A1, §1): nothing to write in Swift.** The packed functions now build their text from fixed English
+   names instead of JavaScriptCore's `Intl`, so the iPhone prints exactly what web prints: `dailyOverviewDay.dayLabel`
+   ("Tuesday, 17 November 2026"), `formatMaterialDeliveryRequired` (`CanonicalBusinessEngine.swift` 1277–1298;
+   "Monday 12 October at 07:00"), `reportGeneratedText` (PAYE report headers, "6 Nov 2026, 14:05 by Sam Smith"),
+   `variationDateText`, `subcontractorDocumentExpiryDateText`, `organizationEraseDateLabel`, `formatLongDayKey` and the
+   catalogue's "more than 10,000 rows" message. Short months are `en-GB` ones: September is **"Sept"** (owner to
+   confirm, `OWNER_DECISIONS.md` 1.121.0). Daily Overview's job, custom-place and name order use `compareEnglishText`
+   (packed) instead of the engine's collation. When the iPhone shows a date the rulebook returns, show that text; do not
+   re-format it with `DateFormatter`. `englishDayKeyText(dayKey, style)` is packed for any new place.
+3. **Bank-holiday days (A2, §4.1).** Replace `BankHolidayService.swift` `matchesRegion` (**275–281**) and the filter in
+   `fetchYear` (**245–263**: `decoded.compactMap { … matchesRegion … }`) with one call per year:
+   `CanonicalBusinessEngine` → `bankHolidaysForRegion(rawNagerRows, regionValue)` → `[{ dayKey, name }]` (or
+   `bankHolidayDayKeysForRegion` for day keys only). Pass the raw Nager JSON rows unchanged (decode as `[[String: Any]]`,
+   not `NagerHolidayDTO`, so a row without `counties` or `countryCode` reaches the rule as web passes it) and the stored
+   region value web uses: `bankHolidayRegionId`, else `countryCode` (not the normalised `BankHolidayRegion.id`). Keep
+   the cache, `loadMergedCache` (227–243) and `OrganizationBankHolidays.update`; only the per-row decision moves. Bump
+   `cacheSchemaVersion` (72–73) so a cache built with the old rule is refetched.
+   **iPhone users will see these changes** (web's answer, owner to confirm — `OWNER_DECISIONS.md` 1.121.0):
+   - a company whose stored region is the bare `GB` gets England & Wales dates (today every nation's);
+   - a country-wide region outside GB (US, DE, AU, …) no longer lists state or county holidays;
+   - a Nager row that is not global and has no counties counts for Scotland, Northern Ireland and England & Wales.
+   Contract `bankHolidayRegions`: `nagerRowsByCountry` (raw rows) and `cases` `{ region, country, expected }`;
+   `bankHolidayDayKeysForRegion(nagerRowsByCountry[country], region)` must equal `expected` for every case.
+4. **Reader rows (A3, §6).** `dailyOverviewDay` now takes labour, manager-site and subcontractor bookings straight from
+   `parseBookingDocument` / `parseManagerSiteBookingDocument` / `parseSubcontractorBookingDocument` (`dateMs`, no
+   `date`). A non-blank `date` wins; `dateMs` is read only when `date` is missing or blank. When Daily Overview
+   switches to `dailyOverviewDay` (P16 hand-off), pass the reader dictionaries as they are; no ISO-8601 conversion in
+   Swift. Contract `dailyOverviewReaderRowDays`: `{ name, sameAs, input }`; `dailyOverviewDay(input)` must equal the
+   `expected` of the `dailyOverviewDays` case named `sameAs`. Leave records are unchanged.
 
 ## New rulebook sections
 
-- 1.120.0 — 2026-12-08
+- 1.121.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 

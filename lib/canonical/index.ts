@@ -1029,14 +1029,18 @@ export {
   BANK_HOLIDAY_REGIONS,
   bankHolidayCountries,
   bankHolidayCountryTitle,
+  bankHolidayDayKeysForRegion,
+  bankHolidayNagerCountry,
+  bankHolidaysForRegion,
   bankHolidayRegion,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
   companyDetailsRegionPrompt,
   defaultBankHolidayRegionForCountry,
+  nagerHolidayMatchesRegion,
   normalizeBankHolidayRegionId,
 } from './bankHolidayRegions'
-export type { BankHolidayRegion, CompanyDetailsRegionPrompt } from './bankHolidayRegions'
+export type { BankHolidayRegion, CompanyDetailsRegionPrompt, NagerHolidayRow, RegionBankHoliday } from './bankHolidayRegions'
 export {
   COMPANY_ACTIVITY_NOTICE_TYPES,
   companyActivityRecipients,
@@ -2934,3 +2938,5 @@ export {
   formatOverviewHours,
 } from './bookingTimes'
 export type { BookingPayrollHoursInput, BookingShiftKind } from './bookingTimes'
+// Rulebook 1.121.0 §1: date words and name order built from fixed English names, never the engine's Intl text.
+export { compareEnglishText, englishDayKeyText } from './englishText'

@@ -23,6 +23,7 @@
  * is read too).
  */
 
+import { englishInstantDayText } from './englishText'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { rosterSegment, type RosterSegmentProfile } from './userRosterSegment'
 
@@ -141,16 +142,10 @@ export function organizationEraseDue(org: unknown, now: number = Date.now()): bo
 export function organizationEraseDateLabel(eraseAfterMs: number | null, timeZone?: string | null): string {
   if (eraseAfterMs == null || !Number.isFinite(eraseAfterMs)) return ''
   try {
-    return new Intl.DateTimeFormat('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      timeZone: text(timeZone) || 'Europe/London',
-    }).format(new Date(eraseAfterMs))
+    // Rulebook 1.121.0 §1: fixed English words, not `Intl`.
+    return englishInstantDayText(new Date(eraseAfterMs), text(timeZone) || 'Europe/London', 'dayMonthYear')
   } catch {
-    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' }).format(
-      new Date(eraseAfterMs)
-    )
+    return englishInstantDayText(new Date(eraseAfterMs), 'Europe/London', 'dayMonthYear')
   }
 }
 

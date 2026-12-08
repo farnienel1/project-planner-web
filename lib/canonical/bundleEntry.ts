@@ -698,11 +698,15 @@ export {
   BANK_HOLIDAY_REGIONS,
   bankHolidayCountries,
   bankHolidayCountryTitle,
+  bankHolidayDayKeysForRegion,
+  bankHolidayNagerCountry,
+  bankHolidaysForRegion,
   bankHolidayRegion,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
   companyDetailsRegionPrompt,
   defaultBankHolidayRegionForCountry,
+  nagerHolidayMatchesRegion,
   normalizeBankHolidayRegionId,
 } from './bankHolidayRegions'
 export {
@@ -2280,3 +2284,5 @@ export { dailyOverviewDay, dailyOverviewSettings } from './dailyOverview'
 // Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): one booking's line on a Daily Overview row, in the iPhone's words.
 export { dailyOverviewRowSubtitle } from './dailyOverview'
 export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } from './dailyOverview'
+// Rulebook 1.121.0 §1: date words and name order built from fixed English names, never the engine's Intl text.
+export { compareEnglishText, englishDayKeyText } from './englishText'

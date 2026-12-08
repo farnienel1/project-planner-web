@@ -10,7 +10,9 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
+import { BANK_HOLIDAY_DAY_KEYS_2026, NAGER_ROWS_2026 } from '../annualLeave/bankHolidayNagerRows.fixture'
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
+import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHolidayRegions'
 import { bookingWriteFields } from './bookings'
 import { readCrossPlatformSample } from './crossPlatformContract'
 import { dailyOverviewDay, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
@@ -556,14 +558,69 @@ export function dailyOverviewDayContractCases(): DailyOverviewDayContractCase[] 
   }))
 }
 
+/**
+ * Rulebook 1.121.0 §6: a golden day with every booking as the readers return it (`dateMs`, no `date`). Its output is
+ * the `dailyOverviewDays` case named in `sameAs`, unchanged.
+ */
+export type DailyOverviewReaderRowCase = { name: string; sameAs: string; input: DailyOverviewDayInput }
+
+function readerStyleRows<T extends { date?: string | null }>(rows: ReadonlyArray<T> | null | undefined): Array<Omit<T, 'date'> & { dateMs: number }> {
+  return (rows ?? []).map((row) => {
+    const { date, ...rest } = row
+    return { ...rest, dateMs: Date.parse(String(date)) }
+  })
+}
+
+export function dailyOverviewReaderRowCases(days: ReadonlyArray<DailyOverviewDayContractCase>): DailyOverviewReaderRowCase[] {
+  const picked = days.find((day) => day.name.startsWith('admin day')) ?? days[0]
+  if (!picked) return []
+  const input = picked.input
+  return [
+    {
+      name: `${picked.name}, bookings as reader rows (dateMs)`,
+      sameAs: picked.name,
+      input: {
+        ...input,
+        bookings: readerStyleRows(input.bookings),
+        managerSiteBookings: readerStyleRows(input.managerSiteBookings),
+        ...(input.subcontractorBookings ? { subcontractorBookings: readerStyleRows(input.subcontractorBookings) } : {}),
+      } as DailyOverviewDayInput,
+    },
+  ]
+}
+
+/**
+ * Rulebook 1.121.0 §4.1: raw Nager rows (by country, as `/api/bank-holidays` or Nager return them) in, each stored
+ * region value's bank-holiday day keys out (`bankHolidayDayKeysForRegion(nagerRowsByCountry[country], region)`).
+ */
+export type BankHolidayRegionContract = {
+  function: 'bankHolidayDayKeysForRegion'
+  nagerRowsByCountry: typeof NAGER_ROWS_2026
+  cases: Array<{ region: string; country: string; expected: string[] }>
+}
+
+export function bankHolidayRegionContract(): BankHolidayRegionContract {
+  return {
+    function: 'bankHolidayDayKeysForRegion',
+    nagerRowsByCountry: NAGER_ROWS_2026,
+    cases: Object.keys(BANK_HOLIDAY_DAY_KEYS_2026).map((region) => {
+      const country = bankHolidayNagerCountry(region)
+      return { region, country, expected: bankHolidayDayKeysForRegion(NAGER_ROWS_2026[country] ?? [], region) }
+    }),
+  }
+}
+
 export function buildCrossPlatformContract(): {
   contractVersion: number
   timeZone: string
   instantShape: string
   collections: ContractCollection[]
   dailyOverviewDays: DailyOverviewDayContractCase[]
+  dailyOverviewReaderRowDays: DailyOverviewReaderRowCase[]
+  bankHolidayRegions: BankHolidayRegionContract
 } {
   const web = webWrittenSamples()
+  const dailyOverviewDays = dailyOverviewDayContractCases()
   const collections: ContractCollection[] = []
   for (const row of LIVE_COLLECTIONS) {
     const reader = CONTRACT_READER_FOR[row.id]
@@ -591,7 +648,9 @@ export function buildCrossPlatformContract(): {
     timeZone: CONTRACT_TIME_ZONE,
     instantShape: '{ "seconds": number, "nanoseconds": number } — a Firestore Timestamp as both apps pass it to the rulebook',
     collections,
-    dailyOverviewDays: dailyOverviewDayContractCases(),
+    dailyOverviewDays,
+    dailyOverviewReaderRowDays: dailyOverviewReaderRowCases(dailyOverviewDays),
+    bankHolidayRegions: bankHolidayRegionContract(),
   }
 }
 

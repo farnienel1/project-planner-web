@@ -179,3 +179,10 @@ Line numbers are `project-planner-ios` **origin/main dd4d5b74**; re-check them b
 
 Fixtures: `dailyOverviewDays` now has 20 days (the twentieth: "one person under ids in another letter case (1.120.0)").
 The step-3 checks above apply unchanged.
+
+## 1.121.0 — P18, the review gaps
+
+Read `docs/ios-handoff/notes/v1.121.0.md`. For Daily Overview: pass reader rows (`dateMs`) to `dailyOverviewDay`
+as they are (no ISO conversion in Swift); `dayLabel` is now the same text on both apps; bank holidays for
+`settings.bankHolidayDayKeys` come from `bankHolidayDayKeysForRegion` once `BankHolidayService` calls it.
+

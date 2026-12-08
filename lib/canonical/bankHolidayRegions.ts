@@ -266,3 +266,66 @@ export function launchCountryOptions(storedCountryCode?: unknown): { code: strin
   if (stored && !LAUNCH_COUNTRY_CODES.includes(stored)) out.push({ code: stored, title: bankHolidayCountryTitle(stored) })
   return out
 }
+
+/** A Nager.Date `PublicHolidays/{year}/{country}` row, as the `/api/bank-holidays` proxy passes it on unchanged. */
+export type NagerHolidayRow = {
+  date?: unknown
+  localName?: unknown
+  name?: unknown
+  countryCode?: unknown
+  global?: unknown
+  counties?: unknown
+}
+
+export type RegionBankHoliday = { dayKey: string; name: string }
+
+/** England & Wales: what a bare GB / UK value, an alias or an unlisted GB value reads as (web's answer before 1.121.0). */
+const GB_DEFAULT_SUBDIVISIONS: readonly string[] = ['GB-ENG', 'GB-WLS']
+
+/** The Nager country to load for a stored region value: GB for '', UK or any GB… value; otherwise the value, upper case. */
+export function bankHolidayNagerCountry(region: unknown): string {
+  return countryKey(text(region) || 'GB')
+}
+
+/**
+ * Rulebook 1.121.0 §4.1: whether one Nager row is a bank holiday for the stored region value (`bankHolidayRegionId`,
+ * else `countryCode`). The row's country (the country asked for when the row has none) must be the region's country.
+ * A global row, or one without counties, applies to the whole country. Otherwise: in GB, a county of the region's
+ * `subdivisionCodes` (England & Wales for a bare GB / UK value, an alias or an unlisted GB value); elsewhere, a county
+ * equal to the stored value itself (so a country-wide region drops state or county holidays).
+ */
+export function nagerHolidayMatchesRegion(row: NagerHolidayRow | null | undefined, region: unknown): boolean {
+  if (!row) return false
+  const value = text(region).toUpperCase() || 'GB'
+  const country = bankHolidayNagerCountry(value)
+  const rowCountry = (text(row.countryCode) || country).toUpperCase()
+  if (rowCountry !== country) return false
+  const counties = Array.isArray(row.counties) ? row.counties.filter((county): county is string => typeof county === 'string' && county !== '') : []
+  if (row.global === true || counties.length === 0) return true
+  if (country !== 'GB') return counties.includes(value)
+  const subdivisions = bankHolidayRegion(value)?.subdivisionCodes ?? GB_DEFAULT_SUBDIVISIONS
+  return counties.some((county) => subdivisions.includes(county))
+}
+
+/**
+ * Rulebook 1.121.0 §4.1: the region's bank holidays from raw Nager rows (any years, any order): rows without a date or
+ * a name dropped, `nagerHolidayMatchesRegion` applied, one entry per day (the first row's name: `localName`, else
+ * `name`), sorted by day key.
+ */
+export function bankHolidaysForRegion(rows: ReadonlyArray<NagerHolidayRow | null | undefined> | null | undefined, region: unknown): RegionBankHoliday[] {
+  const byDay = new Map<string, RegionBankHoliday>()
+  for (const row of rows ?? []) {
+    if (!row) continue
+    const dayKey = text(row.date)
+    const name = text(row.localName) || text(row.name)
+    if (!dayKey || !name || byDay.has(dayKey)) continue
+    if (!nagerHolidayMatchesRegion(row, region)) continue
+    byDay.set(dayKey, { dayKey, name })
+  }
+  return [...byDay.values()].sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
+}
+
+/** Rulebook 1.121.0 §4.1: the region's bank-holiday day keys ("YYYY-MM-DD", sorted) from raw Nager rows. */
+export function bankHolidayDayKeysForRegion(rows: ReadonlyArray<NagerHolidayRow | null | undefined> | null | undefined, region: unknown): string[] {
+  return bankHolidaysForRegion(rows, region).map((holiday) => holiday.dayKey)
+}

@@ -130,3 +130,52 @@ test('1.118.0 §6 (P16): the packed dailyOverviewDay gives every Daily Overview 
     assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewSettings(entry.settingsInput))), entry.settingsExpected, `${entry.name}: settings`)
   }
 })
+
+test('1.121.0 §6: reader-style rows (dateMs, no date) give the same Daily Overview as web rows, packed and from source', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  assert.ok(onDisk.dailyOverviewReaderRowDays.length >= 1)
+  for (const entry of onDisk.dailyOverviewReaderRowDays) {
+    const same = onDisk.dailyOverviewDays.find((day) => day.name === entry.sameAs)!
+    assert.ok(entry.input.bookings.length > 0 && entry.input.bookings.every((row) => !('date' in row) && 'dateMs' in row))
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(entry.input))), same.expected, entry.name)
+  }
+  // Every golden day, not only the fixture: `dateMs` only, and `date` winning over a different `dateMs`.
+  for (const day of onDisk.dailyOverviewDays) {
+    const strip = <T extends { date?: string | null }>(rows: ReadonlyArray<T> | null | undefined) =>
+      (rows ?? []).map(({ date, ...rest }) => ({ ...rest, dateMs: Date.parse(String(date)) }))
+    const readerInput = {
+      ...day.input,
+      bookings: strip(day.input.bookings),
+      managerSiteBookings: strip(day.input.managerSiteBookings),
+      subcontractorBookings: strip(day.input.subcontractorBookings),
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(readerInput))), day.expected, `${day.name}: dateMs`)
+    const both = { ...day.input, bookings: day.input.bookings.map((row) => ({ ...row, dateMs: 0 })) }
+    const fromBoth = JSON.parse(JSON.stringify(bundle.dailyOverviewDay(both))) as { peopleCount: number; labourHours: number }
+    const expected = day.expected as { peopleCount: number; labourHours: number }
+    assert.equal(fromBoth.peopleCount, expected.peopleCount, `${day.name}: date wins over dateMs`)
+    assert.equal(fromBoth.labourHours, expected.labourHours, `${day.name}: date wins over dateMs`)
+  }
+})
+
+test('1.121.0 §4.1: bankHolidayDayKeysForRegion gives every region fixture (packed, and today\'s recorded web answer)', async () => {
+  const { BANK_HOLIDAY_DAY_KEYS_2026 } = await import('../annualLeave/bankHolidayNagerRows.fixture.ts')
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  const contract = onDisk.bankHolidayRegions
+  assert.equal(typeof bundle[contract.function], 'function')
+  assert.deepEqual(
+    contract.cases.map((entry) => entry.region),
+    Object.keys(BANK_HOLIDAY_DAY_KEYS_2026)
+  )
+  for (const entry of contract.cases) {
+    assert.deepEqual(entry.expected, BANK_HOLIDAY_DAY_KEYS_2026[entry.region], entry.region)
+    const rows = contract.nagerRowsByCountry[entry.country] ?? []
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle[contract.function](rows, entry.region))), entry.expected, `${entry.region} packed`)
+  }
+})

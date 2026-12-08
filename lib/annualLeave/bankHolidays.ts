@@ -1,5 +1,10 @@
 import { format, startOfDay } from 'date-fns'
-import { bankHolidayRegionLabel } from '@/lib/canonical'
+import {
+  bankHolidayNagerCountry,
+  bankHolidayRegionLabel,
+  bankHolidaysForRegion,
+  nagerHolidayMatchesRegion,
+} from '@/lib/canonical'
 
 export type BankHoliday = {
   date: string
@@ -24,23 +29,14 @@ async function browserAuthHeaders(): Promise<Record<string, string>> {
   return getClientAuthHeaders()
 }
 
+/** The Nager country for a stored region value (rulebook 1.121.0 `bankHolidayNagerCountry`). */
 export function nagerCountryCode(regionCode: string): string {
-  const code = regionCode.trim().toUpperCase()
-  if (!code || code === 'UK' || code.startsWith('GB')) return 'GB'
-  return code
+  return bankHolidayNagerCountry(regionCode)
 }
 
-/** England & Wales share dates. A bare GB setting follows that set, matching the company region picker. */
+/** Rulebook 1.121.0 `nagerHolidayMatchesRegion`: England & Wales share dates; a bare GB setting follows that set. */
 export function holidayMatchesRegion(holiday: NagerHoliday, regionCode: string): boolean {
-  const region = regionCode.trim().toUpperCase() || 'GB'
-  const country = nagerCountryCode(region)
-  if ((holiday.countryCode || '').toUpperCase() !== country) return false
-  const counties = holiday.counties?.filter(Boolean) ?? []
-  if (holiday.global || counties.length === 0) return true
-  if (country !== 'GB') return counties.includes(region)
-  if (region === 'GB-SCT') return counties.includes('GB-SCT')
-  if (region === 'GB-NIR') return counties.includes('GB-NIR')
-  return counties.some((county) => county === 'GB-ENG' || county === 'GB-WLS')
+  return nagerHolidayMatchesRegion(holiday, regionCode)
 }
 
 export function holidayNameOn(holidays: BankHoliday[], day: Date): string | null {
@@ -66,7 +62,7 @@ export async function loadBankHolidays(regionCode: string, years: number[]): Pro
   const region = regionCode.trim().toUpperCase() || 'GB'
   const uniqueYears = Array.from(new Set(years.filter((year) => year >= 2000 && year <= 2100))).sort()
   const country = nagerCountryCode(region)
-  const collected: BankHoliday[] = []
+  const rows: NagerHoliday[] = []
   await Promise.all(
     uniqueYears.map(async (year) => {
       const cacheKey = `${country}:${year}`
@@ -81,18 +77,9 @@ export async function loadBankHolidays(regionCode: string, years: number[]): Pro
         raw = payload.filter((row) => Boolean(row.date && (row.localName || row.name)))
         rawCache.set(cacheKey, raw)
       }
-      for (const row of raw) {
-        if (!holidayMatchesRegion({ ...row, countryCode: row.countryCode || country }, region) || !row.date) continue
-        collected.push({ date: row.date, name: row.localName || row.name || 'Bank holiday' })
-      }
+      rows.push(...raw)
     })
   )
-  const seen = new Set<string>()
-  return collected
-    .filter((holiday) => {
-      if (seen.has(holiday.date)) return false
-      seen.add(holiday.date)
-      return true
-    })
-    .sort((a, b) => a.date.localeCompare(b.date))
+  // Rulebook 1.121.0 `bankHolidaysForRegion`: the region's rule, one entry per day, sorted (iOS runs the same function).
+  return bankHolidaysForRegion(rows, region).map((holiday) => ({ date: holiday.dayKey, name: holiday.name }))
 }
