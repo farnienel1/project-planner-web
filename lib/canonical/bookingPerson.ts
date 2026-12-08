@@ -11,7 +11,7 @@
  */
 
 import { labourPersonIds } from './warningRows'
-import { formerPersonForId, type FormerPersonInput } from './formerPeople'
+import { formerPersonForId, formerPersonIndex, type FormerPersonInput } from './formerPeople'
 
 export type BookingPersonAccount = {
   id: string
@@ -110,38 +110,101 @@ export function bookingIdsForAccount(
   return ids
 }
 
-/** The account and catalogue row a stored booking `operativeId` names. Ids compare without case. */
-export function resolveBookingPerson(operativeId: unknown, input: BookingPersonInput): ResolvedBookingPerson {
+/**
+ * The lookups `resolveBookingPerson` makes. Each returns the FIRST row in the given order that matches (as
+ * `Array.find` does), so the scanning and the indexed versions below give the same answer.
+ */
+type BookingPersonLookups = {
+  operativeById: (key: string) => BookingPersonOperative | null
+  managerById: (key: string) => BookingPersonOperative | null
+  accountById: (key: string) => BookingPersonAccount | null
+  accountByFormerId: (key: string) => BookingPersonAccount | null
+  accountByAliasId: (key: string) => BookingPersonAccount | null
+  accountByEmail: (email: string) => BookingPersonAccount | null
+  operativeByEmail: (email: string) => BookingPersonOperative | null
+  managerByEmail: (email: string) => BookingPersonOperative | null
+  former: (operativeId: unknown) => FormerPersonInput | null
+}
+
+function scanningLookups(input: BookingPersonInput): BookingPersonLookups {
+  const managers = input.managers || []
+  return {
+    operativeById: (key) => input.operatives.find((row) => idKey(row.id) === key) || null,
+    managerById: (key) => managers.find((row) => idKey(row.id) === key) || null,
+    accountById: (key) => input.accounts.find((row) => idKey(row.id) === key) || null,
+    accountByFormerId: (key) => input.accounts.find((row) => (row.formerIds || []).some((id) => idKey(id) === key)) || null,
+    accountByAliasId: (key) => input.accounts.find((row) => (row.aliasIds || []).some((id) => idKey(id) === key)) || null,
+    accountByEmail: (email) => input.accounts.find((row) => emailKey(row.email) === email) || null,
+    operativeByEmail: (email) => input.operatives.find((row) => emailKey(row.email) === email) || null,
+    managerByEmail: (email) => managers.find((row) => emailKey(row.email) === email) || null,
+    former: (operativeId) => formerPersonForId(operativeId, input.formerPeople),
+  }
+}
+
+/** First row per key, in the given order (the row `Array.find` would return). Empty keys are never looked up. */
+function firstByKey<T>(rows: readonly T[] | null | undefined, keysOf: (row: T) => Iterable<string>): Map<string, T> {
+  const map = new Map<string, T>()
+  for (const row of Array.isArray(rows) ? rows : []) {
+    // A malformed (non-object) row is skipped: the index is built over every row, so it must not throw on one the
+    // scan would never have reached.
+    if (!row || typeof row !== 'object') continue
+    for (const key of keysOf(row)) {
+      if (key && !map.has(key)) map.set(key, row)
+    }
+  }
+  return map
+}
+
+function indexedLookups(input: BookingPersonInput): BookingPersonLookups {
+  const managers = input.managers || []
+  const operativeById = firstByKey(input.operatives, (row) => [idKey(row.id)])
+  const operativeByEmail = firstByKey(input.operatives, (row) => [emailKey(row.email)])
+  const managerById = firstByKey(managers, (row) => [idKey(row.id)])
+  const managerByEmail = firstByKey(managers, (row) => [emailKey(row.email)])
+  const accountById = firstByKey(input.accounts, (row) => [idKey(row.id)])
+  const idList = (ids: unknown): string[] => (Array.isArray(ids) ? ids.map(idKey) : [])
+  const accountByFormerId = firstByKey(input.accounts, (row) => idList(row.formerIds))
+  const accountByAliasId = firstByKey(input.accounts, (row) => idList(row.aliasIds))
+  const accountByEmail = firstByKey(input.accounts, (row) => [emailKey(row.email)])
+  // Former people are read only for an id no current person matches, as the scan does.
+  let formerIdx: ((personId: unknown) => FormerPersonInput | null) | null = null
+  const former = (id: unknown) => (formerIdx ??= formerPersonIndex(input.formerPeople))(id)
+  return {
+    operativeById: (key) => operativeById.get(key) || null,
+    managerById: (key) => managerById.get(key) || null,
+    accountById: (key) => accountById.get(key) || null,
+    accountByFormerId: (key) => accountByFormerId.get(key) || null,
+    accountByAliasId: (key) => accountByAliasId.get(key) || null,
+    accountByEmail: (email) => accountByEmail.get(email) || null,
+    operativeByEmail: (email) => operativeByEmail.get(email) || null,
+    managerByEmail: (email) => managerByEmail.get(email) || null,
+    former,
+  }
+}
+
+function resolveWith(operativeId: unknown, find: BookingPersonLookups): ResolvedBookingPerson {
   const needle = idKey(operativeId)
   if (!needle) return { accountId: null, operativeId: null, email: null }
 
-  const managers = input.managers || []
-  const operative = input.operatives.find((row) => idKey(row.id) === needle) || null
-  const managerRow = operative ? null : managers.find((row) => idKey(row.id) === needle) || null
-  let account =
-    input.accounts.find((row) => idKey(row.id) === needle) ||
-    input.accounts.find((row) => (row.formerIds || []).some((id) => idKey(id) === needle)) ||
-    input.accounts.find((row) => (row.aliasIds || []).some((id) => idKey(id) === needle)) ||
-    null
+  const operative = find.operativeById(needle)
+  const managerRow = operative ? null : find.managerById(needle)
+  let account = find.accountById(needle) || find.accountByFormerId(needle) || find.accountByAliasId(needle) || null
 
   const operativeEmail = emailKey(operative?.email)
   const managerEmail = emailKey(managerRow?.email)
   if (!account && operativeEmail) {
-    account = input.accounts.find((row) => emailKey(row.email) === operativeEmail) || null
+    account = find.accountByEmail(operativeEmail)
   }
   if (!account && managerEmail) {
-    account = input.accounts.find((row) => emailKey(row.email) === managerEmail) || null
+    account = find.accountByEmail(managerEmail)
   }
   const accountEmail = emailKey(account?.email)
-  const linkedOperative =
-    operative ||
-    (accountEmail ? input.operatives.find((row) => emailKey(row.email) === accountEmail) || null : null)
-  const linkedManager =
-    managerRow || (accountEmail ? managers.find((row) => emailKey(row.email) === accountEmail) || null : null)
+  const linkedOperative = operative || (accountEmail ? find.operativeByEmail(accountEmail) : null)
+  const linkedManager = managerRow || (accountEmail ? find.managerByEmail(accountEmail) : null)
 
   const email = operativeEmail || managerEmail || accountEmail || emailKey(linkedOperative?.email) || null
   const resolved = Boolean(account || linkedOperative || linkedManager)
-  const former = resolved ? null : formerPersonForId(operativeId, input.formerPeople)
+  const former = resolved ? null : find.former(operativeId)
   // The 1.59.0 fields are present only when set, so every result from before 1.59.0 keeps its exact shape.
   const result: ResolvedBookingPerson = {
     accountId: account ? account.id : null,
@@ -153,13 +216,38 @@ export function resolveBookingPerson(operativeId: unknown, input: BookingPersonI
   return result
 }
 
+/** The account and catalogue row a stored booking `operativeId` names. Ids compare without case. */
+export function resolveBookingPerson(operativeId: unknown, input: BookingPersonInput): ResolvedBookingPerson {
+  return resolveWith(operativeId, scanningLookups(input))
+}
+
+/**
+ * 1.117.0 (performance only, no behaviour change): `resolveBookingPerson` for many stored ids against ONE roster.
+ * The roster is indexed once (first matching row per id and per email, in the given order), so every answer is the
+ * same as `resolveBookingPerson(id, input)`. Build it inside one call and drop it with that call: it reads `input`
+ * as it was when built, so never keep it across a roster change or an organisation switch.
+ */
+export function bookingPersonResolver(input: BookingPersonInput): (operativeId: unknown) => ResolvedBookingPerson {
+  // Built on the first id that needs it, so a call with no bookings reads the roster exactly as before (not at all).
+  let lookups: BookingPersonLookups | null = null
+  return (operativeId) => {
+    if (!idKey(operativeId)) return { accountId: null, operativeId: null, email: null }
+    lookups ??= indexedLookups(input)
+    return resolveWith(operativeId, lookups)
+  }
+}
+
 /**
  * One key per person for grouping bookings: the account when one is found, else the catalogue row, else the
  * stored id. Two bookings on one day under a re-added person's old and new ids share a key, so clash checks
  * and day counts see them together.
  */
 export function bookingPersonKey(operativeId: unknown, input: BookingPersonInput): string {
-  const person = resolveBookingPerson(operativeId, input)
+  return bookingPersonKeyOf(operativeId, resolveBookingPerson(operativeId, input))
+}
+
+/** `bookingPersonKey` from an already resolved person (`resolveBookingPerson` / `bookingPersonResolver` of the same id). */
+export function bookingPersonKeyOf(operativeId: unknown, person: ResolvedBookingPerson): string {
   if (person.accountId) return `account:${idKey(person.accountId)}`
   if (person.operativeId) return `operative:${idKey(person.operativeId)}`
   if (person.managerId) return `manager:${idKey(person.managerId)}`

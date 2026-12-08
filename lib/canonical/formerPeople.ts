@@ -196,6 +196,29 @@ export function formerPersonForId<T extends FormerPersonInput>(personId: unknown
   return found
 }
 
+/**
+ * `formerPersonForId` for many ids against one list (performance only): the list is indexed once, with the same
+ * answer per id — the latest deleted record that names it, the first such record on a tie. Build it inside one call.
+ */
+export function formerPersonIndex<T extends FormerPersonInput>(
+  formerPeople: ReadonlyArray<T> | null | undefined
+): (personId: unknown) => T | null {
+  const best = new Map<string, T>()
+  for (const person of Array.isArray(formerPeople) ? formerPeople : []) {
+    if (!person || typeof person !== 'object') continue
+    const keys = new Set([idKey(person.id), ...(Array.isArray(person.personIds) ? person.personIds.map(idKey) : [])])
+    for (const key of keys) {
+      if (!key) continue
+      const found = best.get(key)
+      if (!found || (person.deletedAtMs ?? 0) > (found.deletedAtMs ?? 0)) best.set(key, person)
+    }
+  }
+  return (personId) => {
+    const needle = idKey(personId)
+    return needle ? best.get(needle) ?? null : null
+  }
+}
+
 /** "Former: Jane Smith" — the scheduling row and every booking label for a former person. */
 export function formerPersonLabel(name: unknown): string {
   return `Former: ${text(name) || FORMER_PERSON_ANONYMOUS_NAME}`

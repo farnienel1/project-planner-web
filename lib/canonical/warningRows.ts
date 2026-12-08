@@ -629,9 +629,18 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
   )
   const operativeUserEmails = new Set(operativeUsers.map((person) => emailKey(person.email)).filter(Boolean))
 
+  // Same-email people in roster order, read once per call (was a scan of every person per roster row per day).
+  const peopleByEmail = new Map<string, LabourPerson[]>()
+  for (const person of people) {
+    const email = emailKey(person.email)
+    if (!email) continue
+    const list = peopleByEmail.get(email) || []
+    list.push(person)
+    peopleByEmail.set(email, list)
+  }
   const verifiedUserForEmail = (email: string): LabourPerson | undefined => {
     if (!email) return undefined
-    return preferFinishedAccount(people.filter((person) => emailKey(person.email) === email))
+    return preferFinishedAccount(peopleByEmail.get(email) || [])
   }
 
   const roster = operatives.filter((operative) => operative.isActive !== false && !operative.isPlaceholder)
@@ -647,6 +656,8 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
     const { dayPolicy, weekendWindow, weekendBreak } = rulesOn(dayKey, iso)
     if (iso >= 6 && !weekendWindow) continue
     const seen = new Set<string>()
+    // The day's label is the same for every row of the day: formatted once (an `Intl` format per row was the slowest step).
+    let dayLabel: string | null = null
 
     const append = (args: {
       personKey: string
@@ -677,7 +688,7 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
         personKey: args.personKey,
         dayKey,
         missingHours,
-        message: `${args.name} is missing ${label}h on ${formatUnbookedDay(dayKey, timeZone)}.`,
+        message: `${args.name} is missing ${label}h on ${(dayLabel ??= formatUnbookedDay(dayKey, timeZone))}.`,
       })
     }
 
@@ -714,7 +725,7 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
       const email = emailKey(operative.email)
       if (email && operativeUserEmails.has(email)) continue
       const matched = email ? verifiedUserForEmail(email) : undefined
-      if (!matched && email && people.some((person) => emailKey(person.email) === email)) continue
+      if (!matched && email && peopleByEmail.has(email)) continue
       if (matched && managerAdminUserIds.has(nid(matched.id))) continue
       if (matched && isExcluded(matched)) continue
       if (holidayCovers(dayKey, email, matched?.id, operative.id)) continue
@@ -728,9 +739,12 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
     }
   }
 
+  // One collator for the whole sort: `localeCompare(b, undefined, options)` is defined as this collator's `compare`,
+  // so the order is the same; building a collator per comparison was the slowest step on a large roster.
+  const compareNames = new Intl.Collator(undefined, { sensitivity: 'base' }).compare
   return rows.sort((a, b) => {
     if (a.dayKey !== b.dayKey) return a.dayKey < b.dayKey ? -1 : 1
-    return a.operativeName.localeCompare(b.operativeName, undefined, { sensitivity: 'base' })
+    return compareNames(a.operativeName, b.operativeName)
   })
 }
 
