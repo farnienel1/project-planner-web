@@ -565,7 +565,7 @@ export {
   parseManagerSiteBookingDocument,
 } from './bookings'
 
-export { bookingIdsForAccount, bookingIdsForPerson, bookingPersonKey, resolveBookingPerson, rosterAliasIdsFor } from './bookingPerson'
+export { bookingIdsForAccount, bookingIdsForPerson, bookingPersonKey, bookingPersonKeyOf, bookingPersonResolver, resolveBookingPerson, rosterAliasIdsFor } from './bookingPerson'
 // 1.44.0 §21, §11: bookings whose person id names nobody — never hidden, linked from Data health.
 export {
   LINK_BOOKING_PERSON_ACTION,
@@ -2456,6 +2456,7 @@ export {
   formerPeopleForEmail,
   formerPersonDataHealthLabel,
   formerPersonForId,
+  formerPersonIndex,
   formerPersonLabel,
   formerPersonLinkOfferMessage,
   formerPersonLinkWriteFields,

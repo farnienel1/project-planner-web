@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createContext, runInContext } from 'node:vm'
@@ -22340,4 +22341,282 @@ test('1.108.0 variationNumberChangeSequence / variationNumberChangeWriteFields: 
   runInContext(source, sandbox)
   const packed = sandbox.ProjectPlannerCanonical as Record<string, (...args: unknown[]) => unknown>
   assert.equal(packed.variationNumberChangeSequence({ variations: open, variationId: 'A', number: 'VO-011', tracker }), 3)
+})
+
+// MARK: - 1.117.0: indexed booking-person lookup (performance only, no behaviour change)
+
+/** Deterministic large roster with tricky identity data (duplicate emails, former / alias ids, ghosts, deleted, case, whitespace). */
+function perfFixture117(seed = 20261208, peopleCount = 300, bookingCount = 2900) {
+  let s = seed >>> 0
+  const rand = () => {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = s
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]
+  const chance = (p: number) => rand() < p
+  const hex = (n: number) => Array.from({ length: n }, () => Math.floor(rand() * 16).toString(16)).join('')
+  const uid = () => (chance(0.3) ? hex(8).toUpperCase() + '-' + hex(4).toUpperCase() : hex(20))
+  const vary = (id: string) => (chance(0.15) ? id.toUpperCase() : chance(0.1) ? ` ${id} ` : chance(0.1) ? id.toLowerCase() : id)
+  const varyEmail = (email: string) => (chance(0.2) ? email.toUpperCase() : chance(0.15) ? `  ${email}` : email)
+
+  const days: string[] = []
+  for (let d = 1; d <= 21; d++) days.push(`2026-11-${String(d).padStart(2, '0')}`)
+
+  type P = { id: string; email: string; name: string; formerIds: string[]; aliasIds: string[]; role: 'operative' | 'manager' | 'admin' | 'none'; isActive: boolean; passwordSet: boolean; ghost: boolean; status?: string }
+  const persons: P[] = []
+  for (let i = 0; i < peopleCount; i++) {
+    const shareEmail = i > 10 && chance(0.06) ? persons[Math.floor(rand() * persons.length)].email : ''
+    const ghost = chance(0.05)
+    const deleted = chance(0.02)
+    const email = deleted || ghost ? '' : shareEmail || `person${i}@example.com`
+    persons.push({
+      id: uid(),
+      email,
+      name: deleted ? 'Deleted user' : `Person ${i} ${pick(['Smith', 'Jones', 'Brown', 'Ng', 'Ó Briain'])}`,
+      formerIds: chance(0.2) ? [uid(), ...(chance(0.3) ? [uid()] : [])] : [],
+      aliasIds: chance(0.08) ? [uid()] : [],
+      role: chance(0.15) ? 'manager' : chance(0.05) ? 'admin' : chance(0.03) ? 'none' : 'operative',
+      isActive: !chance(0.08),
+      passwordSet: !chance(0.07),
+      ghost,
+      status: chance(0.03) ? pick(['pending', 'PENDING', 'active']) : undefined,
+    })
+  }
+  // A few aliases that name another person's id or another person's former id (conflicting claims).
+  for (let i = 0; i < 6; i++) pick(persons).aliasIds.push(pick(persons).id)
+  for (let i = 0; i < 4; i++) {
+    const other = pick(persons)
+    if (other.formerIds[0]) pick(persons).formerIds.push(other.formerIds[0].toUpperCase())
+  }
+
+  const accounts = persons.map((p) => ({
+    id: p.id,
+    email: p.email ? varyEmail(p.email) : chance(0.5) ? null : '',
+    formerIds: p.formerIds.length ? p.formerIds.map(vary) : chance(0.5) ? null : [],
+    aliasIds: p.aliasIds.length ? p.aliasIds.map(vary) : undefined,
+  }))
+
+  const operatives: Array<{ id: string; email: string | null; name: string }> = []
+  for (const p of persons) {
+    if (!chance(0.6)) continue
+    operatives.push({ id: chance(0.1) ? vary(p.id) : uid(), email: p.email ? varyEmail(p.email) : chance(0.5) ? null : '', name: p.name })
+    if (chance(0.05)) operatives.push({ id: uid(), email: p.email ? varyEmail(p.email) : null, name: `${p.name} dup` })
+  }
+  for (let i = 0; i < 25; i++) operatives.push({ id: uid(), email: chance(0.5) ? `catalogue${i}@example.com` : '', name: `Catalogue ${i}` })
+  // An operatives row whose id is someone's former id.
+  for (let i = 0; i < 3; i++) {
+    const p = persons.find((x, idx) => idx > i * 20 && x.formerIds.length)
+    if (p) operatives.push({ id: p.formerIds[0], email: null, name: 'Converted ghost' })
+  }
+  const managers: Array<{ id: string; email: string | null; name: string }> = []
+  for (const p of persons) if (p.role !== 'operative' && chance(0.5)) managers.push({ id: uid(), email: p.email ? varyEmail(p.email) : null, name: p.name })
+  for (let i = 0; i < 5; i++) managers.push({ id: uid(), email: `mgrcat${i}@example.com`, name: `Manager row ${i}` })
+  const formerPeople: Array<{ id: string; displayName: string; email?: string | null; personIds?: string[]; deletedAtMs?: number | null }> = []
+  for (let i = 0; i < 30; i++) {
+    const id = uid()
+    formerPeople.push({ id, displayName: `Former ${i}`, email: chance(0.5) ? `former${i}@example.com` : null, personIds: chance(0.5) ? [uid(), id.toUpperCase()] : [], deletedAtMs: chance(0.2) ? null : Math.floor(rand() * 1e12) })
+  }
+  // Two former records sharing an id (latest deleted wins, ties keep the first).
+  formerPeople.push({ ...formerPeople[0], displayName: 'Former 0 again', deletedAtMs: formerPeople[0].deletedAtMs })
+  formerPeople.push({ id: uid(), displayName: 'Former shares', personIds: [formerPeople[1].id], deletedAtMs: 2e12 })
+  const unknownIds = Array.from({ length: 20 }, () => uid())
+
+  const storedIdPool = (): string => {
+    const r = rand()
+    const p = pick(persons)
+    if (r < 0.45) return vary(p.id)
+    if (r < 0.55 && p.formerIds.length) return vary(pick(p.formerIds))
+    if (r < 0.6 && p.aliasIds.length) return vary(pick(p.aliasIds))
+    if (r < 0.8 && operatives.length) return vary(pick(operatives).id)
+    if (r < 0.86) return vary(pick(managers).id)
+    if (r < 0.92) return vary(pick(formerPeople).id)
+    if (r < 0.95) return vary(pick(unknownIds))
+    if (r < 0.97) return pick(['', '   ', p.email])
+    return vary(p.id)
+  }
+  const slots = [
+    { timeSlot: 'FULL DAY' },
+    { timeSlot: 'AM' },
+    { timeSlot: 'PM' },
+    { timeSlot: 'CUSTOM', workStartTime: '06:00', workEndTime: '10:00' },
+    { timeSlot: 'CUSTOM', workStartTime: '09:30', workEndTime: '14:00' },
+    { timeSlot: 'CUSTOM', workStartTime: '22:00', workEndTime: '06:00' },
+    { timeSlot: null },
+  ]
+  const statuses = [null, '', 'Confirmed', 'confirmed', 'Cancelled', 'Pending', undefined]
+  const operativeBookings: Array<Record<string, unknown>> = []
+  const managerBookings: Array<Record<string, unknown>> = []
+  for (let i = 0; i < bookingCount; i++) {
+    const slot = pick(slots)
+    const row = { id: i % 97 === 0 && i > 0 ? `b${i - 1}`.toUpperCase() : `b${i}`, dayKey: pick(days), status: pick(statuses), ...slot }
+    if (chance(0.82)) operativeBookings.push({ ...row, operativeId: storedIdPool() })
+    else managerBookings.push({ ...row, id: `m${i}`, userId: storedIdPool() })
+  }
+  const managerIds = persons.filter((p) => (p.role === 'manager' || p.role === 'admin') && p.isActive).map((p) => (chance(0.1) ? p.id.toUpperCase() : p.id))
+
+  const people = { accounts, operatives, managers, formerPeople }
+
+  // Unbooked labour input.
+  const labourPeople = persons.map((p) => ({
+    id: p.id,
+    email: p.email ? varyEmail(p.email) : '',
+    name: p.name,
+    isActive: p.isActive,
+    passwordSet: p.passwordSet,
+    status: p.status ?? null,
+    isOperativeMode: p.role === 'operative' || chance(0.2),
+    isManager: p.role === 'manager',
+    isAdmin: p.role === 'admin',
+    isSuperAdmin: false,
+    formerIds: p.formerIds.length ? p.formerIds.map(vary) : null,
+    ghost: p.ghost ? true : chance(0.02) ? (pick(['true', 1, false]) as unknown as boolean) : null,
+  }))
+  const rosterOperatives = operatives.map((o, i) => ({
+    id: o.id,
+    email: o.email || '',
+    name: o.name,
+    isActive: !chance(0.05),
+    isPlaceholder: chance(0.03),
+    profileWeight: Math.floor(rand() * 5) + (i % 7 === 0 ? 0 : 1),
+  }))
+  const labourBookings = [
+    ...operativeBookings.map((b) => ({ personId: String(b.operativeId ?? ''), dayKey: String(b.dayKey), kind: 'operative' as const, timeSlot: (b.timeSlot as string) ?? null, workStartTime: (b.workStartTime as string) ?? null, workEndTime: (b.workEndTime as string) ?? null })),
+    ...managerBookings.map((b) => ({ personId: String(b.userId ?? ''), dayKey: String(b.dayKey), kind: 'manager' as const, timeSlot: (b.timeSlot as string) ?? null, workStart: (b.workStartTime as string) ?? null, workEnd: (b.workEndTime as string) ?? null })),
+  ]
+  const holidays: Array<{ userId?: string | null; operativeId?: string | null; startDayKey: string; endDayKey: string; approved: boolean }> = []
+  for (let i = 0; i < 60; i++) {
+    const a = pick(days)
+    const b = pick(days)
+    const p = pick(persons)
+    holidays.push({
+      userId: chance(0.6) ? vary(chance(0.2) && p.formerIds.length ? p.formerIds[0] : p.id) : chance(0.3) ? p.email : null,
+      operativeId: chance(0.4) ? vary(pick(operatives).id) : null,
+      startDayKey: a < b ? a : b,
+      endDayKey: a < b ? b : a,
+      approved: !chance(0.2),
+    })
+  }
+  const excludedUserIds = persons.filter(() => chance(0.04)).map((p) => vary(p.formerIds[0] || p.id))
+  const unbooked = {
+    timeZone: 'Europe/London',
+    startDayKey: days[0],
+    endDayKey: days[days.length - 1],
+    includeWeekends: true,
+    excludedUserIds,
+    people: labourPeople,
+    operatives: rosterOperatives,
+    bookings: labourBookings,
+    holidays,
+  }
+
+  const storedIds = [
+    ...operativeBookings.map((b) => b.operativeId),
+    ...managerBookings.map((b) => b.userId),
+    ...unknownIds,
+    '',
+    '  ',
+    null,
+    undefined,
+    42,
+  ]
+  return { people, operativeBookings, managerBookings, managerIds, unbooked, storedIds }
+}
+
+/** `resolveBookingPerson` as it was before 1.117.0 (a scan of every list per id), kept here only to compare against. */
+function resolveBookingPersonBefore117(operativeId: unknown, input: R112.BookingPersonInput) {
+  const idKey = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '')
+  const emailKey = idKey
+  const needle = idKey(operativeId)
+  if (!needle) return { accountId: null, operativeId: null, email: null }
+  const managers = input.managers || []
+  const operative = input.operatives.find((row) => idKey(row.id) === needle) || null
+  const managerRow = operative ? null : managers.find((row) => idKey(row.id) === needle) || null
+  let account =
+    input.accounts.find((row) => idKey(row.id) === needle) ||
+    input.accounts.find((row) => (row.formerIds || []).some((id) => idKey(id) === needle)) ||
+    input.accounts.find((row) => (row.aliasIds || []).some((id) => idKey(id) === needle)) ||
+    null
+  const operativeEmail = emailKey(operative?.email)
+  const managerEmail = emailKey(managerRow?.email)
+  if (!account && operativeEmail) account = input.accounts.find((row) => emailKey(row.email) === operativeEmail) || null
+  if (!account && managerEmail) account = input.accounts.find((row) => emailKey(row.email) === managerEmail) || null
+  const accountEmail = emailKey(account?.email)
+  const linkedOperative =
+    operative || (accountEmail ? input.operatives.find((row) => emailKey(row.email) === accountEmail) || null : null)
+  const linkedManager =
+    managerRow || (accountEmail ? managers.find((row) => emailKey(row.email) === accountEmail) || null : null)
+  const email = operativeEmail || managerEmail || accountEmail || emailKey(linkedOperative?.email) || null
+  const resolved = Boolean(account || linkedOperative || linkedManager)
+  const former = resolved ? null : R112.formerPersonForId(operativeId, input.formerPeople)
+  const result: Record<string, unknown> = {
+    accountId: account ? account.id : null,
+    operativeId: linkedOperative ? linkedOperative.id : null,
+    email: email || (former ? emailKey(former.email) || null : null),
+  }
+  if (linkedManager) result.managerId = linkedManager.id
+  if (former) result.former = { id: former.id, displayName: former.displayName }
+  return result
+}
+
+test('1.117.0: bookingPersonResolver and resolveBookingPerson answer exactly as the pre-1.117.0 scan, on generated rosters', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const f = perfFixture117(seed, 30 + seed * 7, 200 + seed * 15)
+    const people = f.people as unknown as R112.BookingPersonInput
+    const resolve = R112.bookingPersonResolver(people)
+    const ids = [...f.storedIds, ...f.people.accounts.flatMap((a) => [a.id, ` ${a.id.toUpperCase()} `, ...(a.formerIds || []), ...(a.aliasIds || [])])]
+    for (const id of ids) {
+      const before = resolveBookingPersonBefore117(id, people)
+      assert.deepStrictEqual(R112.resolveBookingPerson(id, people), before, `resolveBookingPerson ${String(id)} seed ${seed}`)
+      assert.deepStrictEqual(resolve(id), before, `bookingPersonResolver ${String(id)} seed ${seed}`)
+      assert.equal(R112.bookingPersonKeyOf(id, resolve(id)), R112.bookingPersonKey(id, people))
+    }
+    const formerIndex = R112.formerPersonIndex(f.people.formerPeople)
+    for (const record of f.people.formerPeople) {
+      for (const id of [record.id, record.id.toUpperCase(), ...(record.personIds || []), 'nobody', '']) {
+        assert.equal(formerIndex(id), R112.formerPersonForId(id, f.people.formerPeople))
+      }
+    }
+  }
+})
+
+test('1.117.0: a resolver reads no roster until an id needs it, and an empty id never matches', () => {
+  const resolve = R112.bookingPersonResolver({ accounts: undefined, operatives: undefined } as unknown as R112.BookingPersonInput)
+  assert.deepStrictEqual(resolve('  '), { accountId: null, operativeId: null, email: null })
+  assert.deepStrictEqual(R112.operativeClashGroups({ operativeBookings: [], people: { accounts: [], operatives: [] } }), [])
+})
+
+test('1.117.0: operative / manager clashes and unbooked labour are unchanged on a 300-person, ~2,900-booking roster (outputs of 1.115.1)', () => {
+  const f = perfFixture117()
+  const people = f.people as unknown as R112.BookingPersonInput
+  const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const timed = <T,>(label: string, run: () => T): T => {
+    const start = performance.now()
+    const value = run()
+    const ms = performance.now() - start
+    // Generous: the pre-1.117.0 code took about 70–400 ms here (machine dependent); this only catches a return to per-booking scans.
+    assert.ok(ms < 5000, `${label} took ${ms.toFixed(0)} ms`)
+    return value
+  }
+  const operative = timed('operativeClashGroups', () =>
+    R112.operativeClashGroups({ operativeBookings: f.operativeBookings as never, people, managerIds: f.managerIds })
+  )
+  const manager = timed('managerClashGroups', () =>
+    R112.managerClashGroups({ managerBookings: f.managerBookings as never, operativeBookings: f.operativeBookings as never, people, managerIds: f.managerIds })
+  )
+  const personDays = R112.personDayItems({ managerBookings: f.managerBookings as never, operativeBookings: f.operativeBookings as never, people, managerIds: f.managerIds })
+  const unbooked = timed('unbookedLabourRows', () => R112.unbookedLabourRows(f.unbooked as never))
+  assert.equal(operative.length, 114)
+  assert.equal(manager.length, 68)
+  assert.equal(personDays.length, 362)
+  assert.equal(unbooked.length, 4435)
+  // sha256 of JSON.stringify of each output as computed by the 1.115.1 code (before the indexed lookup) on this fixture.
+  assert.equal(sha(operative), '7821c21aa1257efc2e100c572de1f34e03f2df179522c2e5018abee405a3645a')
+  assert.equal(sha(manager), '0ce1a4f4f6ec150d6698aae31ea156367a32708b5d59a6d0501e310d467a0e99')
+  assert.equal(sha(personDays), 'd923f9882a01680478cfb59737f01ed264d7dd06ff61eee5cba3316346e81f4d')
+  assert.equal(sha(unbooked), 'b53b58e3ea793a59547f719778136c019100b71d0bc10709bdbf697cd6f11308')
+  assert.equal(sha(f.storedIds.map((id) => R112.resolveBookingPerson(id, people))), '2ca8d8fbd943cc55bb17fa63ff23f75e0e3c5b577fb43bd81e6826e18afdf8fb')
+  assert.equal(sha(f.storedIds.map((id) => R112.bookingPersonKey(id, people))), '3599f1b8c4319819a4bbc91f807c58d8c8b4e12e3764eb284d17f87d799edf65')
 })

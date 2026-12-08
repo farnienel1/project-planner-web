@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.115.1
+Version: 1.117.0
 Updated: 2026-12-08
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -1213,6 +1213,9 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.117.0 — 2026-12-08
+- **No behaviour change; faster lookup** (§5 warnings, owner instruction 8 Dec: iPhone Warnings load faster). `operativeClashGroups`, `managerClashGroups` / `personDayItems` and `unbookedLabourRows` gave the same rows as before but scanned the whole roster per booking. `bookingPersonResolver(people)` (`bookingPerson.ts`) indexes the accounts, catalogue, managers rows and former people once per call (first matching row per id and per email, in the given order, as `resolveBookingPerson` picks it; `formerPersonIndex` keeps the latest deleted, first on a tie) and answers exactly as `resolveBookingPerson`; `bookingPersonKeyOf` is `bookingPersonKey` from an already resolved person. `unbookedLabourRows` groups people by email once, formats each day's label once and sorts names with one collator (`localeCompare(…, undefined, { sensitivity: 'base' })` is defined as that collator's `compare`). Nothing is cached across calls or organisations. `canonical.test.ts` locks every output on a generated 300-person / ~2,900-booking roster with duplicate emails, former and alias ids, ghosts, deleted and inactive people, managers, case and whitespace differences against the outputs of 1.115.1. No stored field, rule or permission changes; no Firebase deploy; no `minimumIosBuild` (iOS takes the mirror sync only).
 
 ### 1.115.1 — 2026-12-08
 - **Text only** (§29, review of #533): the "Every field flows" paragraph, two code comments and the no-text-dropped test now say the site audit company name ends "…" after two lines (1.115.0); no layout change.
