@@ -40,6 +40,12 @@ export const OFFLINE_ACTIONS = {
   // 1.96.0 (owner 26 Nov): signing a toolbox talk or RAMS on iOS / Android is queued (`healthSafetySignatureWriteFields`
   // is a field-path update plus arrayUnion, safe to replay); shows `HEALTH_SAFETY_SIGNED_OFFLINE_LABEL` until confirmed.
   'health_safety.sign_toolbox_talk': 'allowedOffline',
+  // 1.120.0 (owner decision 8 Dec, Android): submitting a project site audit (`siteAudits/{id}` and its photos) is kept
+  // on the device and sent when the connection returns (§29 "Saving never loses an audit"; iOS `SiteAuditOfflineStore`
+  // already does this without reading this row; Android reads it). Shows "Not sent" with Retry / Discard until saved.
+  // Personal site audits (§26) are not listed (online only on the phones). Materials, material orders and deadlines
+  // stay online only (not listed, so `offlineAvailability` answers online only).
+  'site_audit.submit': 'allowedOffline',
   // Online only: bookings (1.33.0: subcontractor bookings are deleted online only)
   'booking.delete_subcontractor': 'onlineOnly',
   // Online only: organisation settings
