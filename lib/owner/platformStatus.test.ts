@@ -48,6 +48,7 @@ test('rules: matches, differs, more than one file, no release, no build hash', (
 test('platformConfig/app: minimum builds and switches read like securitySwitchOn (exactly true, or listed ids)', () => {
   const status = platformConfigStatus({
     minimumIosBuild: 10,
+    minimumAndroidBuild: 14,
     minimumWebVersion: '1.80.0',
     enforcedReads: true,
     privatePay: 'yes',
@@ -56,6 +57,8 @@ test('platformConfig/app: minimum builds and switches read like securitySwitchOn
     organizationErasureEnabled: false,
   })
   assert.equal(status.minimumIosBuild, 10)
+  assert.equal(status.minimumAndroidBuild, 14)
+  assert.equal(platformConfigStatus({ minimumAndroidBuild: '14' }).minimumAndroidBuild, null)
   assert.equal(status.minimumWebVersion, '1.80.0')
   const byField = Object.fromEntries(status.switches.map((row) => [row.field, row.state]))
   assert.equal(byField.enforcedReads, 'On everywhere')
@@ -65,6 +68,7 @@ test('platformConfig/app: minimum builds and switches read like securitySwitchOn
   assert.equal(byField.organizationErasureEnabled, 'Off')
   const empty = platformConfigStatus(null)
   assert.equal(empty.minimumIosBuild, null)
+  assert.equal(empty.minimumAndroidBuild, null)
   assert.ok(empty.switches.every((row) => row.on === 'off'))
 })
 

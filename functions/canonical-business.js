@@ -18680,8 +18680,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.117.1" : "",
-      sha256: true ? "dc37b2d568554529278e1b6ba28f283c1cdfc374415731cf188d023c87312a79" : ""
+      version: true ? "1.118.1" : "",
+      sha256: true ? "f3c4d95a2378443e06169d4f3d6965144dffb4de70250a8cac6262ff6b6836f0" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -23632,6 +23632,11 @@ var ProjectPlannerCanonical = (() => {
     const platform = String(running?.platform ?? "").trim().toLowerCase();
     if (platform === "ios") {
       const minimum = finiteNumber4(config.minimumIosBuild);
+      const build = finiteNumber4(running?.runningBuild);
+      return minimum != null && build != null && build < minimum;
+    }
+    if (platform === "android") {
+      const minimum = finiteNumber4(config.minimumAndroidBuild);
       const build = finiteNumber4(running?.runningBuild);
       return minimum != null && build != null && build < minimum;
     }

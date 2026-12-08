@@ -82,7 +82,8 @@ for your users and note its **build number** (App Store Connect → the app → 
 ### 5. Raise `minimumIosBuild`
 
 In the console, `platformConfig/app` → edit the `minimumIosBuild` field → set it to that build number → **Update**.
-Older iPhones then show "Update required" instead of breaking when a switch is on.
+Older iPhones then show "Update required" instead of breaking when a switch is on. Once an Android build exists, do the
+same with `minimumAndroidBuild` (the Android `versionCode` of the build that supports the change; rulebook 1.118.0).
 
 ### 6. Turn the switches on for **your company only**
 
