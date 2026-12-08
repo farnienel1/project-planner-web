@@ -1,22 +1,16 @@
 import type { Organization, User } from '@/types'
 import { getNavigationLabel } from '@/lib/navigation/sharedUiLabels'
-import { canOpenWeeklyReport } from '@/lib/canonical'
+import { canOpenWeeklyReport, navigationPages, type NavigationPageKey } from '@/lib/canonical'
 import {
   canAccessTeamSection,
   canAccessTimesheets,
-  canAccessWholesalers,
   canManageJobTypes,
   canManageMaterialCatalogue,
   canManageQualifications,
-  canManageSubcontractors,
   canManageUsers,
   canManageOperativesOnly,
   canViewClients,
-  canViewHelp,
-  canViewManagers,
   canViewMyQualifications,
-  canViewOperatives,
-  canViewProjects,
   canViewDailyOverview,
   canViewWarnings,
   canViewWeeklyReports,
@@ -27,7 +21,6 @@ import {
   getAddUserLabel,
   getManageUsersLabel,
   hasAdminAccess,
-  isAnnualLeaveFeatureEnabled,
   isOperativeMode,
   canAccessQualificationsHub,
 } from '@/lib/navigation/menuPermissions'
@@ -361,19 +354,36 @@ const ALL_NAV_ITEMS: DashboardNavItem[] = [
   },
 ]
 
-function canSeeNavItem(item: DashboardNavItem, user: User, orgUsers: User[] = []): boolean {
+/**
+ * Rulebook 1.119.0 §35 (P17): the menu entries for the main pages follow `navigationPages`, the same answer the iPhone
+ * tab bar, Android and the page guards (`canViewOperatives`, `canViewManagers`, …) get.
+ */
+const NAVIGATION_PAGE_BY_ITEM: Readonly<Record<string, NavigationPageKey>> = {
+  dashboard_home: 'home',
+  dashboard_projects: 'projects',
+  dashboard_small_works: 'smallWorks',
+  dashboard_operatives: 'operatives',
+  dashboard_annual_leave: 'annualLeave',
+  dashboard_managers: 'managers',
+  dashboard_wholesalers: 'wholesalers',
+  dashboard_sub_contractors: 'subContractors',
+  dashboard_settings: 'settings',
+  dashboard_help: 'help',
+}
+
+function canSeeNavItem(
+  item: DashboardNavItem,
+  user: User,
+  orgUsers: User[] = [],
+  pages: ReadonlySet<NavigationPageKey> = new Set(navigationPages(user))
+): boolean {
   if (user.isSuperAdmin && item.id === 'dashboard_my_qualifications') return false
+  const page = NAVIGATION_PAGE_BY_ITEM[item.id]
+  if (page) return pages.has(page)
 
   switch (item.id) {
     case 'dashboard_clients':
       return canViewClients(user)
-    case 'dashboard_projects':
-    case 'dashboard_small_works':
-      return canViewProjects(user)
-    case 'dashboard_operatives':
-      return canViewOperatives(user)
-    case 'dashboard_managers':
-      return canViewManagers(user)
     case 'dashboard_daily_overview':
       return canViewDailyOverview(user)
     case 'dashboard_weekly_report':
@@ -387,8 +397,6 @@ function canSeeNavItem(item: DashboardNavItem, user: User, orgUsers: User[] = []
       return canViewWarnings(user)
     case 'dashboard_tasks':
       return true
-    case 'dashboard_annual_leave':
-      return isAnnualLeaveFeatureEnabled(user)
     case 'dashboard_site_map':
       return canViewSiteMap(user)
     case 'dashboard_site_audit':
@@ -403,12 +411,8 @@ function canSeeNavItem(item: DashboardNavItem, user: User, orgUsers: User[] = []
       return canViewMyQualifications(user)
     case 'dashboard_job_types':
       return canManageJobTypes(user)
-    case 'dashboard_wholesalers':
-      return canAccessWholesalers(user)
     case 'dashboard_materials':
       return canManageMaterialCatalogue(user)
-    case 'dashboard_sub_contractors':
-      return canManageSubcontractors(user)
     case 'dashboard_ideas':
       return Boolean(user)
     case 'dashboard_add_user':
@@ -417,8 +421,6 @@ function canSeeNavItem(item: DashboardNavItem, user: User, orgUsers: User[] = []
       // Owner 17 Nov: one Operatives page. An Operatives manager manages people from `dashboard_operatives`;
       // Manage users (every level) is admins only (`peopleManagementHref`).
       return canManageUsers(user)
-    case 'dashboard_help':
-      return canViewHelp(user)
     default:
       return true
   }
@@ -450,8 +452,9 @@ export function getDashboardNavItems(
   organization: Organization | null,
   orgUsers: User[] = []
 ): DashboardNavItem[] {
+  const pages = new Set(navigationPages(user))
   return withLabels(
-    ALL_NAV_ITEMS.filter((item) => canSeeNavItem(item, user, orgUsers)),
+    ALL_NAV_ITEMS.filter((item) => canSeeNavItem(item, user, orgUsers, pages)),
     organization,
     user
   )

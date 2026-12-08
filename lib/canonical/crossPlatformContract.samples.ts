@@ -15,6 +15,7 @@ import { bookingWriteFields } from './bookings'
 import { readCrossPlatformSample } from './crossPlatformContract'
 import { dailyOverviewDay, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
 import { holidayRequestWriteFields } from './leaveRequests'
+import { navigationPages, type NavigationPageKey, type NavigationPagesOptions } from './navigationPages'
 import { LIVE_COLLECTIONS } from './liveSources'
 import { orgMembershipWriteFields } from './orgMembership'
 import { materialSendRecordCreateFields, jobTypesWriteFields, tradeTypeInventoryWriteFields } from './operationsDocuments'
@@ -556,12 +557,37 @@ export function dailyOverviewDayContractCases(): DailyOverviewDayContractCase[] 
   }))
 }
 
+/**
+ * Rulebook 1.119.0 §35 (P17): which main pages a person gets. `navigation-pages-samples.json` holds each person (a
+ * users document as stored, or null), the options and the owner-approved pages; the contract carries
+ * `navigationPages`' answer, and `canonical.test.ts` proves the two agree.
+ */
+export type NavigationPagesContractCase = {
+  name: string
+  user: Record<string, unknown> | null
+  options?: NavigationPagesOptions
+  expected: NavigationPageKey[]
+}
+
+export function navigationPagesContractCases(): NavigationPagesContractCase[] {
+  const samples = JSON.parse(
+    readFileSync(new URL('./navigation-pages-samples.json', import.meta.url), 'utf8')
+  ) as NavigationPagesContractCase[]
+  return samples.map((sample) => ({
+    name: sample.name,
+    user: sample.user,
+    ...(sample.options ? { options: sample.options } : {}),
+    expected: navigationPages(sample.user, sample.options),
+  }))
+}
+
 export function buildCrossPlatformContract(): {
   contractVersion: number
   timeZone: string
   instantShape: string
   collections: ContractCollection[]
   dailyOverviewDays: DailyOverviewDayContractCase[]
+  navigationPages: NavigationPagesContractCase[]
 } {
   const web = webWrittenSamples()
   const collections: ContractCollection[] = []
@@ -592,6 +618,7 @@ export function buildCrossPlatformContract(): {
     instantShape: '{ "seconds": number, "nanoseconds": number } — a Firestore Timestamp as both apps pass it to the rulebook',
     collections,
     dailyOverviewDays: dailyOverviewDayContractCases(),
+    navigationPages: navigationPagesContractCases(),
   }
 }
 

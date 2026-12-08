@@ -2278,3 +2278,6 @@ export {
 // Rulebook 1.118.0 §6 (P16): the one Daily Overview builder for web, iOS and Android (plain JSON in and out).
 export { dailyOverviewDay, dailyOverviewSettings } from './dailyOverview'
 export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } from './dailyOverview'
+// Rulebook 1.119.0 §35 (P17): which main pages a person gets (plain JSON in and out), for web, iOS and Android.
+export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage } from './navigationPages'
+export type { NavigationPageKey, NavigationPagesOptions } from './navigationPages'

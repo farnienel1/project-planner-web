@@ -157,8 +157,9 @@ test('canManageUsers is admin-only, not manager+operatives', () => {
   assert.equal(canManageUsers(admin), true)
 })
 
-test('canManageSubcontractors is true while profile is loading', () => {
-  assert.equal(canManageSubcontractors(null, true), true)
+test('canManageSubcontractors waits for the profile (rulebook 1.119.0 §35, owner Q6 8 Dec; it read true while loading before)', () => {
+  assert.equal(canManageSubcontractors(null, true), false)
+  assert.equal(canManageSubcontractors(user({ permissions: { manager: true, subContractors: true } }), true), false)
   const mgr = user({ permissions: { manager: true, subContractors: false } })
   assert.equal(canManageSubcontractors(mgr, false), false)
   const withFlag = user({ permissions: { manager: true, subContractors: true } })
@@ -186,7 +187,9 @@ test('project and wholesaler toggles do not apply to a non-staff account', () =>
   })
   assert.equal(canManageWorkCatalogue(basic, 'projects'), false)
   assert.equal(canAccessWholesalers(basic), false)
-  assert.equal(canViewOperatives(basic), false)
+  // Rulebook 1.119.0 §35 (owner Q1 8 Dec, "no feature drops off"): the Operatives page follows `canManageOperatives`,
+  // as the iPhone did — a person with no level and the Operatives toggle on gets it. It was false on web before.
+  assert.equal(canViewOperatives(basic), true)
   const founder = user({
     role: UserRole.ADMIN,
     isSuperAdmin: true,

@@ -126,7 +126,8 @@ export function isQuickActionEligible(
     case 'staff-operatives':
       return !op && canViewOperatives(user)
     case 'staff-subs':
-      return !op && (canManageSubcontractors(user, profileLoading) || profileLoading)
+      // Rulebook 1.119.0 §35 (owner Q6): Sub Contractors waits for the profile.
+      return !op && canManageSubcontractors(user, profileLoading)
     case 'staff-map':
       return !op && hasAdminAccess(user)
     case 'staff-settings':

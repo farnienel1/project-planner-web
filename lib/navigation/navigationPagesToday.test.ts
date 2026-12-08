@@ -1,8 +1,9 @@
 /**
- * P17 step 1: which of the iPhone's ten pages web shows today, per kind of person, BEFORE the rule moves into the
- * rulebook. Each case is a raw `users/{uid}` document read the way the app reads it (`parseAppUserDocument`), then
- * asked through the web checks the menu (`getDashboardNavItems`) and the page guards call. When the rule moves, any
- * expectation that changes here must be one the owner approved.
+ * P17: which of the iPhone's ten pages web shows, per kind of person. Step 1 (a5acd057) recorded web BEFORE the rule
+ * moved into the rulebook (1.119.0 §35 `navigationPages`). Each case is a raw `users/{uid}` document read the way the
+ * app reads it (`parseAppUserDocument`), then asked through the web menu (`getDashboardNavItems`), the page-guard
+ * checks, and the rulebook itself (on the raw document and on the parsed user). Only three expectations changed, each
+ * an owner decision of 8 Dec 2026, marked CHANGED below; every other line is exactly what step 1 recorded.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -18,6 +19,7 @@ import {
   canViewProjects,
   isAnnualLeaveFeatureEnabled,
 } from '../permissions.ts'
+import { navigationPages } from '../canonical/navigationPages.ts'
 
 type PageKey =
   | 'home'
@@ -143,7 +145,9 @@ const CASES: Array<{ name: string; doc: Record<string, unknown>; expected: PageK
   {
     name: 'legacy user with no permission level, Operatives / Sub Contractors / Wholesalers toggles on',
     doc: { role: 'basic', operatives: true, subContractors: true, wholesalersOrderHistory: true },
-    expected: pages('help'),
+    // CHANGED (owner Q1, 8 Dec, "no feature drops off"): Operatives follows `canManageOperatives`, as on iPhone.
+    // Step 1: pages('help').
+    expected: pages('operatives', 'help'),
   },
   {
     name: 'admin whose stored toggles are off and operativeMode stray on (effectivePermissions: all on)',
@@ -178,22 +182,29 @@ const CASES: Array<{ name: string; doc: Record<string, unknown>; expected: PageK
 ]
 
 for (const row of CASES) {
-  test(`P17 lock — web pages today: ${row.name}`, () => {
+  test(`P17 — web pages: ${row.name}`, () => {
     const user = read(row.doc)
     assert.deepEqual(menuPages(user), row.expected, 'menu')
     assert.deepEqual(guardPages(user), row.expected, 'page guards')
+    assert.deepEqual(navigationPages(row.doc), row.expected, 'rulebook, raw document')
+    assert.deepEqual(navigationPages(user), row.expected, 'rulebook, parsed user')
   })
 }
 
-test('P17 lock — profile still loading: Sub Contractors shows for anyone not an operative, toggles ignored', () => {
+test('P17 — profile still loading: Sub Contractors waits for the profile', () => {
   const manager = read({ ...MANAGER, subContractors: false, wholesalersOrderHistory: false })
-  assert.deepEqual(guardPages(manager, true), pages('operatives', 'subContractors', 'help'))
+  // CHANGED (owner Q6, 8 Dec): Sub Contractors no longer reads "yes" while loading. Step 1: pages('operatives',
+  // 'subContractors', 'help'). Only the Sub Contractors check takes `profileLoading` on web, so Operatives stays.
+  assert.deepEqual(guardPages(manager, true), pages('operatives', 'help'))
+  assert.deepEqual(navigationPages(manager, { profileLoading: true }), pages('help'))
   const operative = read({ role: 'operative', operativeMode: true })
   assert.deepEqual(guardPages(operative, true), pages())
 })
 
-test('P17 lock — no user (signed out or not read yet): the checks answer this, and the web menu is not drawn', () => {
+test('P17 — no user (signed out or not read yet): the checks answer this, and the web menu is not drawn', () => {
   // AppShell returns null without a user, so no menu is shown; these are the answers a page guard or Home tile gets.
-  assert.deepEqual(guardPages(null), pages('subContractors', 'help'))
-  assert.deepEqual(guardPages(null, true), pages('subContractors', 'help'))
+  // CHANGED (owner Q6, 8 Dec): Sub Contractors waits for the person. Step 1: pages('subContractors', 'help').
+  assert.deepEqual(guardPages(null), pages('help'))
+  assert.deepEqual(guardPages(null, true), pages('help'))
+  assert.deepEqual(navigationPages(null), pages('help'))
 })
