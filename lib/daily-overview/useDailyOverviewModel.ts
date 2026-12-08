@@ -47,6 +47,11 @@ export function useDailyOverviewModel(input: {
    * (`siteMapLeaveSummary`), never the viewer's Daily Overview scope. The site map's "On annual leave".
    */
   companyLeave: SiteMapLeaveSummary | null
+  /**
+   * Review of #551 (item 1): the region's bank holidays for `day` have loaded (or their fetch failed: loaded with none).
+   * Until then the model's unbooked people and half-day rows are not final, so screens do not show them.
+   */
+  bankHolidaysLoaded: boolean
 } {
   const organizationId = useAuthStore((state) => state.organization?.id)
   const { bookings } = useBookingStore()
@@ -154,5 +159,5 @@ export function useDailyOverviewModel(input: {
     })
   }, [enabled, day, timeZone, bankHolidayDayKeys, holidays, users, userIdAliases, operatives])
 
-  return { model, settings, settingsLoaded, companyLeave }
+  return { model, settings, settingsLoaded, companyLeave, bankHolidaysLoaded: bank.loaded }
 }

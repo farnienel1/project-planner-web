@@ -179,3 +179,21 @@ test('1.121.0 §4.1: bankHolidayDayKeysForRegion gives every region fixture (pac
     assert.deepEqual(JSON.parse(JSON.stringify(bundle[contract.function](rows, entry.region))), entry.expected, `${entry.region} packed`)
   }
 })
+
+test('1.120.1 (review of #551, item 4): the packed script reproduces every direct rule call (bank holidays, row lines)', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  const functions = new Set(onDisk.ruleCalls.map((entry) => entry.function))
+  for (const name of ['unbookedLabourRows', 'unbookedScanDays', 'leaveCoverageRows', 'dailyOverviewRowSubtitle']) assert.ok(functions.has(name), name)
+  for (const entry of onDisk.ruleCalls) {
+    assert.equal(typeof bundle[entry.function], 'function', `${entry.function} is packed`)
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle[entry.function](entry.input))), entry.expected, `${entry.function}: ${entry.name}`)
+  }
+  // The bank holidays change the answer in each pair (the fixtures are not vacuous).
+  const pair = (fn: string) => onDisk.ruleCalls.filter((entry) => entry.function === fn).map((entry) => JSON.stringify(entry.expected))
+  assert.notEqual(pair('unbookedLabourRows')[0], pair('unbookedLabourRows')[1])
+  assert.notEqual(pair('leaveCoverageRows')[0], pair('leaveCoverageRows')[1])
+})
+

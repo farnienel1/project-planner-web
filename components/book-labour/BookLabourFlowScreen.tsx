@@ -331,7 +331,8 @@ export function BookLabourFlowScreen({
           operatives: { ready: settledHere && loadsSettled.operatives, error: operativesError },
           bookings: { ready: settledHere && loadsSettled.bookings && !bookingsLoading, error: bookingsError },
           managerBookings: { ready: settledHere && loadsSettled.manager && !managerLoading, error: managerError },
-          holidays: { ready: holidaysLoadedOrgId === orgId && !holidaysLoading, error: holidaysError },
+          // Review of #551 (item 1): leave and the region's bank holidays together (a failed fetch is loaded with none).
+          holidays: { ready: holidaysLoadedOrgId === orgId && !holidaysLoading && bank.loaded, error: holidaysError },
           jobs: { ready: settledHere && loadsSettled.projects },
         },
         focusedUserIds,
@@ -366,6 +367,7 @@ export function BookLabourFlowScreen({
       managerError,
       holidaysLoadedOrgId,
       holidaysLoading,
+      bank.loaded,
       holidaysError,
       focusedUserIds,
     ]

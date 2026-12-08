@@ -14,8 +14,13 @@ import { BANK_HOLIDAY_DAY_KEYS_2026, NAGER_ROWS_2026 } from '../annualLeave/bank
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
 import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHolidayRegions'
 import { bookingWriteFields } from './bookings'
+import { bookingPayrollHours } from './bookingTimes'
+import { unbookedScanDays } from './engine'
+import { leaveCoverageRows } from './leaveCoverage'
+import { DEFAULT_PAYROLL_POLICY } from './organizationSettings'
+import { unbookedLabourRows } from './warningRows'
 import { readCrossPlatformSample } from './crossPlatformContract'
-import { dailyOverviewDay, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
+import { dailyOverviewDay, dailyOverviewRowSubtitle, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
 import { holidayRequestWriteFields } from './leaveRequests'
 import { LIVE_COLLECTIONS } from './liveSources'
 import { orgMembershipWriteFields } from './orgMembership'
@@ -610,6 +615,101 @@ export function bankHolidayRegionContract(): BankHolidayRegionContract {
   }
 }
 
+/**
+ * Rulebook 1.120.0 §5 / §6 (review of #551, item 4): the shared rules the 1.120.0 owner decisions changed, called
+ * directly, so iOS has parity fixtures for each: `unbookedLabourRows`, `unbookedScanDays` and `leaveCoverageRows`
+ * with and without `bankHolidayDayKeys`, and `dailyOverviewRowSubtitle` for every row-line case (its `priced` input is
+ * `bookingPayrollHours` of the same booking, carried in the fixture). Every platform must return `expected` exactly.
+ */
+export type RuleCallCase = { function: string; name: string; input: unknown; expected: unknown }
+
+const POLICY_1200 = {
+  ...DEFAULT_PAYROLL_POLICY,
+  standardDayStart: '07:30',
+  standardDayEnd: '16:00',
+  unpaidBreakMinutes: 30,
+  breakWindowStart: '12:00',
+  breakWindowEnd: '12:30',
+  weekdayOutsideStandardMultiplier: 1.5,
+  paidHoursDerived: true,
+}
+
+function jsonOf(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value))
+}
+
+export function ruleCallCases(): RuleCallCase[] {
+  const out: RuleCallCase[] = []
+  const zone = 'Europe/London'
+  const people = [
+    { id: 'u-pat', name: 'Pat', email: 'u-pat@site.test', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false },
+  ]
+  for (const bankHolidayDayKeys of [[], ['2026-12-25', '2026-12-28']]) {
+    const input = { startDayKey: '2026-12-24', endDayKey: '2026-12-29', includeWeekends: false, timeZone: zone, people, operatives: [], bookings: [], holidays: [], bankHolidayDayKeys }
+    out.push({
+      function: 'unbookedLabourRows',
+      name: bankHolidayDayKeys.length ? 'Christmas week, bank holidays on 25 and 28 Dec' : 'Christmas week, no bank holidays',
+      input,
+      expected: jsonOf(unbookedLabourRows(input as never)),
+    })
+  }
+  for (const [name, input] of [
+    ['Full week of 21 Dec, Christmas Day a bank holiday', { referenceIso: '2026-12-21T09:00:00.000Z', clashLookaheadMode: 'endOfWorkingWeek', timeZone: zone, bankHolidayDayKeys: ['2026-12-25'] }],
+    ['New Year Full week with weekends, 28 Dec and 1 Jan bank holidays', { referenceIso: '2027-01-01T12:00:00.000Z', clashLookaheadMode: 'endOfWorkingWeek', includeWeekends: true, timeZone: zone, bankHolidayDayKeys: ['2026-12-28', '2027-01-01'] }],
+    ['Seven days ahead, no bank holidays', { referenceIso: '2026-12-21T09:00:00.000Z', clashLookaheadMode: 'numberOfDays', clashLookaheadDays: 7, timeZone: zone, bankHolidayDayKeys: [] }],
+  ] as const) {
+    out.push({ function: 'unbookedScanDays', name, input, expected: jsonOf(unbookedScanDays(input as never)) })
+  }
+  for (const bankHolidayDayKeys of [[], ['2026-12-25']]) {
+    const input = {
+      startDayKey: '2026-12-25',
+      endDayKey: '2026-12-25',
+      day: POLICY_1200,
+      includeWeekends: false,
+      bankHolidayDayKeys,
+      people: [{ personKey: 'u-pat', name: 'Pat', userId: 'u-pat' }],
+      leave: [{ id: 'H1', userId: 'u-pat', startDayKey: '2026-12-25', endDayKey: '2026-12-25', timeSlot: 'AM', approved: true }],
+      bookings: [{ id: 'B1', personId: 'u-pat', kind: 'manager', dayKey: '2026-12-25', timeSlot: 'AM' }],
+    }
+    out.push({
+      function: 'leaveCoverageRows',
+      name: bankHolidayDayKeys.length ? 'half-day leave on a bank holiday (no leave_cover row)' : 'half-day leave on a working day',
+      input,
+      expected: jsonOf(leaveCoverageRows(input as never)),
+    })
+  }
+  const WED = '2026-11-18'
+  const SAT = '2026-11-21'
+  const SUN = '2026-11-22'
+  const lines: Array<[string, Record<string, unknown>]> = [
+    [WED, { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '18:00' }],
+    [WED, { timeSlot: 'FULL DAY' }],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '16:00' }],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '7:30', workEndTime: '16:00' }],
+    [SAT, { timeSlot: 'FULL_DAY' }],
+    [WED, { timeSlot: 'CUSTOM_HOURS' }],
+    [WED, { timeSlot: '' }],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '06:00', workEndTime: '18:00' }],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '17:00', workEndTime: '19:00' }],
+    [WED, { timeSlot: 'AM', workStartTime: '08:00', workEndTime: '11:00' }],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '08:00', workEndTime: '13:00', isBreakRemoved: true }],
+    [SAT, { timeSlot: 'FULL DAY', workStartTime: '08:00', workEndTime: '13:00' }],
+    [WED, { timeSlot: 'AM' }],
+    [WED, { timeSlot: 'PM' }],
+    [WED, { timeSlot: 'Evening' }],
+    [WED, { timeSlot: 'Overtime' }],
+    [WED, { timeSlot: 'NIGHT_SHIFT' }],
+    [SUN, { timeSlot: 'FULL DAY' }],
+    [SUN, { timeSlot: 'AM' }],
+  ]
+  for (const [dayKey, booking] of lines) {
+    const priced = jsonOf(bookingPayrollHours({ ...booking, policy: POLICY_1200, dayKey, timeZone: zone } as never))
+    const input = { booking, priced, policy: POLICY_1200, dayKey, timeZone: zone }
+    out.push({ function: 'dailyOverviewRowSubtitle', name: `${dayKey} ${JSON.stringify(booking)}`, input, expected: dailyOverviewRowSubtitle(input as never) })
+  }
+  return out
+}
+
 export function buildCrossPlatformContract(): {
   contractVersion: number
   timeZone: string
@@ -618,6 +718,7 @@ export function buildCrossPlatformContract(): {
   dailyOverviewDays: DailyOverviewDayContractCase[]
   dailyOverviewReaderRowDays: DailyOverviewReaderRowCase[]
   bankHolidayRegions: BankHolidayRegionContract
+  ruleCalls: RuleCallCase[]
 } {
   const web = webWrittenSamples()
   const dailyOverviewDays = dailyOverviewDayContractCases()
@@ -651,6 +752,7 @@ export function buildCrossPlatformContract(): {
     dailyOverviewDays,
     dailyOverviewReaderRowDays: dailyOverviewReaderRowCases(dailyOverviewDays),
     bankHolidayRegions: bankHolidayRegionContract(),
+    ruleCalls: ruleCallCases(),
   }
 }
 

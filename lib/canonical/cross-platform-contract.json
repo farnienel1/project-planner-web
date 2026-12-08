@@ -28795,5 +28795,1694 @@
         ]
       }
     ]
-  }
+  },
+  "ruleCalls": [
+    {
+      "function": "unbookedLabourRows",
+      "name": "Christmas week, no bank holidays",
+      "input": {
+        "startDayKey": "2026-12-24",
+        "endDayKey": "2026-12-29",
+        "includeWeekends": false,
+        "timeZone": "Europe/London",
+        "people": [
+          {
+            "id": "u-pat",
+            "name": "Pat",
+            "email": "u-pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "isOperativeMode": true,
+            "isManager": false,
+            "isAdmin": false,
+            "isSuperAdmin": false
+          }
+        ],
+        "operatives": [],
+        "bookings": [],
+        "holidays": [],
+        "bankHolidayDayKeys": []
+      },
+      "expected": [
+        {
+          "id": "unbooked-2026-12-24-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-24",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Thursday 24 December."
+        },
+        {
+          "id": "unbooked-2026-12-25-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-25",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Friday 25 December."
+        },
+        {
+          "id": "unbooked-2026-12-28-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-28",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Monday 28 December."
+        },
+        {
+          "id": "unbooked-2026-12-29-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-29",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Tuesday 29 December."
+        }
+      ]
+    },
+    {
+      "function": "unbookedLabourRows",
+      "name": "Christmas week, bank holidays on 25 and 28 Dec",
+      "input": {
+        "startDayKey": "2026-12-24",
+        "endDayKey": "2026-12-29",
+        "includeWeekends": false,
+        "timeZone": "Europe/London",
+        "people": [
+          {
+            "id": "u-pat",
+            "name": "Pat",
+            "email": "u-pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "isOperativeMode": true,
+            "isManager": false,
+            "isAdmin": false,
+            "isSuperAdmin": false
+          }
+        ],
+        "operatives": [],
+        "bookings": [],
+        "holidays": [],
+        "bankHolidayDayKeys": [
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      "expected": [
+        {
+          "id": "unbooked-2026-12-24-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-24",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Thursday 24 December."
+        },
+        {
+          "id": "unbooked-2026-12-29-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-29",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Tuesday 29 December."
+        }
+      ]
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "Full week of 21 Dec, Christmas Day a bank holiday",
+      "input": {
+        "referenceIso": "2026-12-21T09:00:00.000Z",
+        "clashLookaheadMode": "endOfWorkingWeek",
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": [
+          "2026-12-25"
+        ]
+      },
+      "expected": {
+        "startDayKey": "2026-12-21",
+        "endDayKey": "2026-12-25",
+        "dayKeys": [
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24"
+        ]
+      }
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "New Year Full week with weekends, 28 Dec and 1 Jan bank holidays",
+      "input": {
+        "referenceIso": "2027-01-01T12:00:00.000Z",
+        "clashLookaheadMode": "endOfWorkingWeek",
+        "includeWeekends": true,
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": [
+          "2026-12-28",
+          "2027-01-01"
+        ]
+      },
+      "expected": {
+        "startDayKey": "2026-12-28",
+        "endDayKey": "2027-01-03",
+        "dayKeys": [
+          "2026-12-29",
+          "2026-12-30",
+          "2026-12-31",
+          "2027-01-02",
+          "2027-01-03"
+        ]
+      }
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "Seven days ahead, no bank holidays",
+      "input": {
+        "referenceIso": "2026-12-21T09:00:00.000Z",
+        "clashLookaheadMode": "numberOfDays",
+        "clashLookaheadDays": 7,
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": []
+      },
+      "expected": {
+        "startDayKey": "2026-12-21",
+        "endDayKey": "2026-12-27",
+        "dayKeys": [
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-25"
+        ]
+      }
+    },
+    {
+      "function": "leaveCoverageRows",
+      "name": "half-day leave on a working day",
+      "input": {
+        "startDayKey": "2026-12-25",
+        "endDayKey": "2026-12-25",
+        "day": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "includeWeekends": false,
+        "bankHolidayDayKeys": [],
+        "people": [
+          {
+            "personKey": "u-pat",
+            "name": "Pat",
+            "userId": "u-pat"
+          }
+        ],
+        "leave": [
+          {
+            "id": "H1",
+            "userId": "u-pat",
+            "startDayKey": "2026-12-25",
+            "endDayKey": "2026-12-25",
+            "timeSlot": "AM",
+            "approved": true
+          }
+        ],
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "u-pat",
+            "kind": "manager",
+            "dayKey": "2026-12-25",
+            "timeSlot": "AM"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "leave-clash-2026-12-25-u-pat-H1",
+          "kind": "leave_clash",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [
+            {
+              "bookingId": "B1",
+              "kind": "manager",
+              "label": "Manager booking",
+              "start": 450,
+              "end": 705,
+              "overlapStart": 450,
+              "overlapEnd": 705
+            }
+          ],
+          "workingWindow": null,
+          "missing": [],
+          "missingHours": 0,
+          "bookedHours": 4.25,
+          "severity": "high",
+          "title": "Booked during annual leave",
+          "message": "Pat is booked Manager booking 07:30–11:45 on Friday 25 December while on AM annual leave (07:30–11:45)."
+        },
+        {
+          "id": "leave-cover-2026-12-25-u-pat-H1",
+          "kind": "leave_cover",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [],
+          "workingWindow": {
+            "start": 705,
+            "end": 960
+          },
+          "missing": [
+            {
+              "start": 705,
+              "end": 720
+            },
+            {
+              "start": 750,
+              "end": 960
+            }
+          ],
+          "missingHours": 3.75,
+          "bookedHours": 0,
+          "severity": "medium",
+          "title": "Half-day unbooked",
+          "message": "Pat has AM annual leave on Friday 25 December but is not booked for the PM (11:45–16:00, 3.75 hours)."
+        }
+      ]
+    },
+    {
+      "function": "leaveCoverageRows",
+      "name": "half-day leave on a bank holiday (no leave_cover row)",
+      "input": {
+        "startDayKey": "2026-12-25",
+        "endDayKey": "2026-12-25",
+        "day": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "includeWeekends": false,
+        "bankHolidayDayKeys": [
+          "2026-12-25"
+        ],
+        "people": [
+          {
+            "personKey": "u-pat",
+            "name": "Pat",
+            "userId": "u-pat"
+          }
+        ],
+        "leave": [
+          {
+            "id": "H1",
+            "userId": "u-pat",
+            "startDayKey": "2026-12-25",
+            "endDayKey": "2026-12-25",
+            "timeSlot": "AM",
+            "approved": true
+          }
+        ],
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "u-pat",
+            "kind": "manager",
+            "dayKey": "2026-12-25",
+            "timeSlot": "AM"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "leave-clash-2026-12-25-u-pat-H1",
+          "kind": "leave_clash",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [
+            {
+              "bookingId": "B1",
+              "kind": "manager",
+              "label": "Manager booking",
+              "start": 450,
+              "end": 705,
+              "overlapStart": 450,
+              "overlapEnd": 705
+            }
+          ],
+          "workingWindow": null,
+          "missing": [],
+          "missingHours": 0,
+          "bookedHours": 4.25,
+          "severity": "high",
+          "title": "Booked during annual leave",
+          "message": "Pat is booked Manager booking 07:30–11:45 on Friday 25 December while on AM annual leave (07:30–11:45)."
+        }
+      ]
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"CUSTOM_HOURS\",\"workStartTime\":\"07:00\",\"workEndTime\":\"18:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:00",
+          "workEndTime": "18:00"
+        },
+        "priced": {
+          "totalPaidHours": 11.75,
+          "standardHours": 8,
+          "outsideHours": 2.5,
+          "outsideMultiplier": 1.5,
+          "workedHours": 10.5,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "07:00",
+              "clockEnd": "07:30",
+              "baseHours": 0.5,
+              "multiplier": 1.5,
+              "paidHours": 0.75,
+              "workedHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "18:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Custom 07:00–18:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"07:30\",\"workEndTime\":\"16:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "07:30",
+          "workEndTime": "16:00"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"7:30\",\"workEndTime\":\"16:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "7:30",
+          "workEndTime": "16:00"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-21 {\"timeSlot\":\"FULL_DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL_DAY"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 5.5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "13:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 5.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-21",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–13:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"CUSTOM_HOURS\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "CUSTOM_HOURS"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"\"}",
+      "input": {
+        "booking": {
+          "timeSlot": ""
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"06:00\",\"workEndTime\":\"18:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "06:00",
+          "workEndTime": "18:00"
+        },
+        "priced": {
+          "totalPaidHours": 13.25,
+          "standardHours": 8,
+          "outsideHours": 3.5,
+          "outsideMultiplier": 1.5,
+          "workedHours": 11.5,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "06:00",
+              "clockEnd": "07:30",
+              "baseHours": 1.5,
+              "multiplier": 1.5,
+              "paidHours": 2.25,
+              "workedHours": 1.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "18:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"17:00\",\"workEndTime\":\"19:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "17:00",
+          "workEndTime": "19:00"
+        },
+        "priced": {
+          "totalPaidHours": 3,
+          "standardHours": 0,
+          "outsideHours": 2,
+          "outsideMultiplier": 1.5,
+          "workedHours": 2,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "17:00",
+              "clockEnd": "19:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "17:00–19:00 · 2h × 1.5 = 3h"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"AM\",\"workStartTime\":\"08:00\",\"workEndTime\":\"11:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM",
+          "workStartTime": "08:00",
+          "workEndTime": "11:00"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "11:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–11:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"08:00\",\"workEndTime\":\"13:00\",\"isBreakRemoved\":true}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "08:00",
+          "workEndTime": "13:00",
+          "isBreakRemoved": true
+        },
+        "priced": {
+          "totalPaidHours": 5,
+          "standardHours": 5,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "13:00",
+              "baseHours": 5,
+              "multiplier": 1,
+              "paidHours": 5,
+              "workedHours": 5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–13:00 · break removed"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-21 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"08:00\",\"workEndTime\":\"13:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "08:00",
+          "workEndTime": "13:00"
+        },
+        "priced": {
+          "totalPaidHours": 7.2727272727272725,
+          "standardHours": 7.2727272727272725,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "13:00",
+              "baseHours": 7.2727272727272725,
+              "multiplier": 1,
+              "paidHours": 7.2727272727272725,
+              "workedHours": 5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-21",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–13:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"AM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "12:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:30–12:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"PM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "PM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "12:30",
+              "clockEnd": "16:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "12:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"Evening\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "Evening"
+        },
+        "priced": {
+          "totalPaidHours": 6,
+          "standardHours": 0,
+          "outsideHours": 4,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "20:00",
+              "baseHours": 4,
+              "multiplier": 1.5,
+              "paidHours": 6,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Evening"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"Overtime\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "Overtime"
+        },
+        "priced": {
+          "totalPaidHours": 3,
+          "standardHours": 0,
+          "outsideHours": 2,
+          "outsideMultiplier": 1.5,
+          "workedHours": 2,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "20:00",
+              "clockEnd": "22:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Overtime"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"NIGHT_SHIFT\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "NIGHT_SHIFT"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "NIGHT SHIFT"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-22 {\"timeSlot\":\"FULL DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY"
+        },
+        "priced": {
+          "totalPaidHours": 17,
+          "standardHours": 0,
+          "outsideHours": 8.5,
+          "outsideMultiplier": 2,
+          "workedHours": 8.5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "allHoursMultiplier",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8.5,
+              "multiplier": 2,
+              "paidHours": 17,
+              "workedHours": 8.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-22",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-22 {\"timeSlot\":\"AM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "12:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-22",
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:30–12:00"
+    }
+  ]
 }
