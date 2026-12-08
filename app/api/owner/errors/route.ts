@@ -8,7 +8,7 @@ import { CLIENT_ERROR_PLATFORMS, clientErrorGroups } from '@/lib/canonical'
 export const runtime = 'nodejs'
 
 /**
- * GET /api/owner/errors?platform=web|ios&organizationId= — the newest 1,000 client error reports matching the filters
+ * GET /api/owner/errors?platform=web|ios|android&organizationId= — the newest 1,000 client error reports matching the filters
  * (rulebook §32, D7), grouped by platform, kind, where and message key / hash with counts, newest first. Owner only (the security rules let only
  * the platform owner read `clientErrors`; the read uses the owner's own token). `organizationId=-` means reports
  * sent with no organisation open.

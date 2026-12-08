@@ -18,7 +18,7 @@ function when(ms: number | null): string {
 }
 
 /**
- * Errors (owner console, D7, rulebook §32): the newest pseudonymous error reports from web and iPhone, grouped by
+ * Errors (owner console, D7, rulebook §32): the newest pseudonymous error reports from web, iPhone and Android, grouped by
  * kind, where and message key / hash with a count, newest first. Filters: platform and organisation. Read through the
  * owner-only route `/api/owner/errors`; nothing here is written.
  */
@@ -92,7 +92,7 @@ export function DeveloperErrorsScreen() {
       }
     >
       <p className="text-sm text-(--ink2)">
-        Pseudonymous error reports from web and iPhone: the error type, where in the code, the route pattern and the
+        Pseudonymous error reports from web, iPhone and Android: the error type, where in the code, the route pattern and the
         build. No message text is kept (only a known fixed message, else a hash), and no name or email; each report is
         filed under a daily hash of the account, so it could be traced to a person only by someone who already knows who
         to look for. At most 20 per person a day, each error once per session. Kept for 30 days.
@@ -104,6 +104,7 @@ export function DeveloperErrorsScreen() {
             <option value="">All</option>
             <option value="web">Web</option>
             <option value="ios">iPhone</option>
+            <option value="android">Android</option>
           </select>
         </label>
         <label className="flex items-center gap-1 text-sm">
@@ -159,7 +160,7 @@ export function DeveloperErrorsScreen() {
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{group.routes.join(', ')}</td>
                     <td className="px-4 py-3">{group.builds.filter(Boolean).join(', ') || '—'}</td>
-                    <td className="px-4 py-3">{group.platform === 'ios' ? 'iPhone' : 'Web'}</td>
+                    <td className="px-4 py-3">{group.platform === 'ios' ? 'iPhone' : group.platform === 'android' ? 'Android' : 'Web'}</td>
                     <td className="px-4 py-3 font-semibold">{group.count}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-(--ink2)">
                       {when(group.lastMs)}

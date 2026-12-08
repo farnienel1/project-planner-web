@@ -2491,11 +2491,11 @@ service cloud.firestore {
     function clientErrorValid(d) {
       let day = math.floor(request.time.toMillis() / 86400000);
       let o = d.get('organizationId', null);
-      return d.keys().hasOnly(['platform', 'source', 'kind', 'where', 'route', 'build', 'messageKey', 'messageHash',
-          'organizationId', 'dayIndex', 'createdAt', 'expireAt']) &&
+      return d.keys().hasOnly(['platform','source','kind','where','route','build','messageKey','messageHash',
+          'organizationId','dayIndex','createdAt','expireAt']) &&
         d.dayIndex is int && (d.dayIndex == day || d.dayIndex == day - 1) &&
         errorId.matches('^' + hashing.sha256(request.auth.uid + '|' + string(d.dayIndex)).toHexString().lower() + '_1?[0-9]$') &&
-        d.get('platform', '') in ['web', 'ios'] && d.get('source', '') in ['window', 'promise', 'boundary', 'caught', 'uncaught'] &&
+        d.platform in ['web', 'ios', 'android'] && d.source in ['window', 'promise', 'boundary', 'caught', 'uncaught'] &&
         d.kind is string && d.kind.matches('[A-Za-z0-9_./* -]{1,80}') &&
         d.where is string && d.where.matches('[A-Za-z0-9_.$<>* -]{0,120}') &&
         d.route is string && d.route.matches('/[a-z0-9:/_-]{0,119}') &&

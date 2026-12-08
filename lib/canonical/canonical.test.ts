@@ -20385,7 +20385,8 @@ test('1.84.0 client error reports are in the packed rulebook (full cases in clie
   assert.equal(R112.liveCollection('clientErrors')?.scope, 'platform')
   const firestoreRules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8')
   assert.match(firestoreRules, /match \/clientErrors\/\{errorId\} \{\n\s+allow read: if isPlatformOwner\(\);\n\s+allow create: if request\.auth != null && clientErrorValid\(request\.resource\.data\);/)
-  assert.match(firestoreRules, /d\.keys\(\)\.hasOnly\(\['platform', 'source', 'kind', 'where', 'route', 'build', 'messageKey', 'messageHash',/)
+  assert.match(firestoreRules, /d\.keys\(\)\.hasOnly\(\['platform','source','kind','where','route','build','messageKey','messageHash',/)
+  assert.match(firestoreRules, /d\.platform in \['web', 'ios', 'android'\] && d\.source in \[/)
   assert.match(firestoreRules, /hashing\.sha256\(request\.auth\.uid \+ '\|' \+ string\(d\.dayIndex\)\)\.toHexString\(\)\.lower\(\) \+ '_1\?\[0-9\]\$'/)
 })
 
@@ -22743,4 +22744,27 @@ test('1.117.1: malformed roster rows never make the indexed lookup throw', () =>
   assert.doesNotThrow(() =>
     R112.unbookedLabourRows({ startDayKey: '2026-11-02', endDayKey: '2026-11-02', includeWeekends: false, people: [nameless, named] as never, operatives: [], bookings: [], holidays: [] })
   )
+})
+
+test('1.119.0 client error reports: Android is a platform; builds like "1.0.0 (12)" and Kotlin frames survive', () => {
+  assert.deepEqual([...R112.CLIENT_ERROR_PLATFORMS], ['web', 'ios', 'android'])
+  const f = R112.clientErrorCreateFields({
+    platform: 'android', source: 'uncaught', name: 'java.lang.IllegalStateException', code: 7, message: 'Locked by Jane',
+    messageHash: 'b'.repeat(64), file: 'SiteAuditViewModel.kt', function: 'save(audit)', route: '/site-audit/new',
+    build: '1.0.0 (12)', organizationId: 'org-1', nowMs: 86_400_000 * 3,
+  })!
+  assert.equal(f.platform, 'android')
+  assert.equal(f.source, 'uncaught')
+  assert.equal(f.build, '1.0.0 (12)')
+  assert.equal(f.messageKey, 'other')
+  assert.equal(JSON.stringify(f).includes('Jane'), false)
+  assert.match(f.kind, /^[A-Za-z0-9_./* -]{1,80}$/)
+  assert.match(f.where, /^[A-Za-z0-9_.$<>* -]{0,120}$/)
+  assert.equal(R112.clientErrorCreateFields({ platform: 'windows' as 'web', source: 'caught', messageHash: 'b'.repeat(64), route: '/', build: '1', nowMs: 0 }), null)
+  const parsed = R112.parseClientErrorDocument('x_0', { ...f, createdAt: 1, expireAt: 2 })
+  assert.equal(parsed.platform, 'android')
+  const groups = R112.clientErrorGroups([parsed, { ...parsed, id: 'x_1' }, { ...parsed, id: 'x_2', platform: 'ios' }], { platform: 'android' })
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0].count, 2)
+  assert.equal(groups[0].platform, 'android')
 })
