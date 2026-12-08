@@ -5,6 +5,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import {
   BANK_HOLIDAY_DEFAULT_REGION,
+  NO_BANK_HOLIDAYS,
   bankHolidayRequestKey,
   orgBankHolidaysLoaded,
   bankHolidaySentence,
@@ -24,7 +25,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
   const organizationId = useAuthStore((state) => state.organization?.id)
   const [region, setRegion] = useState(BANK_HOLIDAY_DEFAULT_REGION)
   const [regionResolved, setRegionResolved] = useState(false)
-  const [holidays, setHolidays] = useState<BankHoliday[]>([])
+  const [holidays, setHolidays] = useState<BankHoliday[]>(NO_BANK_HOLIDAYS)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
 
@@ -50,7 +51,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     setPrevOrganizationId(organizationId)
     setRegionResolved(false)
     setRegion(BANK_HOLIDAY_DEFAULT_REGION)
-    setHolidays([])
+    setHolidays(NO_BANK_HOLIDAYS)
     setLoadedKey(null)
     setFailedKey(null)
   }
@@ -89,7 +90,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
       .catch(() => {
         // A failed fetch is known: loaded, with no holidays (`failed` says so), so screens do not wait forever.
         if (!cancelled) {
-          setHolidays([])
+          setHolidays(NO_BANK_HOLIDAYS)
           setFailedKey(key)
         }
       })
@@ -110,7 +111,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     loaded,
     /** True when this request's fetch failed: `loaded` with no holidays (screens then count every day as a working day). */
     failed,
-    holidays: loaded ? holidays : [],
+    holidays: loaded ? holidays : NO_BANK_HOLIDAYS,
     sentence: bankHolidaySentence(region, yearCount),
     nameOn: (day: Date) => holidayNameOn(holidays, day),
   }

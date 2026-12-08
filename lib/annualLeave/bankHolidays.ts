@@ -17,6 +17,19 @@ type NagerHoliday = {
 
 const rawCache = new Map<string, NagerHoliday[]>()
 
+/**
+ * The one empty list `useOrgBankHolidays` hands out while nothing is loaded (frozen, the same reference every render), so a
+ * `useMemo` keyed on the holidays does not recompute on each render (review of #551).
+ */
+export const NO_BANK_HOLIDAYS: BankHoliday[] = Object.freeze([]) as unknown as BankHoliday[]
+
+/**
+ * Safety fix (review of #551): a bank-holiday request that has not answered within this time fails, so screens that wait
+ * for the holidays show the day as a working day instead of waiting forever. The `/api/bank-holidays` proxy uses the
+ * same limit for its call to Nager.Date.
+ */
+export const BANK_HOLIDAY_FETCH_TIMEOUT_MS = 10_000
+
 /** The region a company with no `bankHolidayRegionId` and no `countryCode` reads (England & Wales dates). */
 export const BANK_HOLIDAY_DEFAULT_REGION = 'GB'
 
@@ -83,7 +96,12 @@ export function bankHolidaySentence(regionCode: string, count: number): string {
   return `Bank holidays: ${label}. ${count} ${count === 1 ? 'date' : 'dates'} loaded for this leave year. They never come out of your allowance and cannot be booked.`
 }
 
-export async function loadBankHolidays(regionCode: string, years: number[]): Promise<BankHoliday[]> {
+export async function loadBankHolidays(
+  regionCode: string,
+  years: number[],
+  options?: { timeoutMs?: number }
+): Promise<BankHoliday[]> {
+  const timeoutMs = options?.timeoutMs ?? BANK_HOLIDAY_FETCH_TIMEOUT_MS
   const region = regionCode.trim().toUpperCase() || 'GB'
   const uniqueYears = Array.from(new Set(years.filter((year) => year >= 2000 && year <= 2100))).sort()
   const country = nagerCountryCode(region)
@@ -96,6 +114,7 @@ export async function loadBankHolidays(regionCode: string, years: number[]): Pro
         const headers = await browserAuthHeaders()
         const response = await fetch(`/api/bank-holidays?year=${year}&country=${encodeURIComponent(country)}`, {
           headers,
+          signal: AbortSignal.timeout(timeoutMs),
         })
         if (!response.ok) throw new Error(`Bank holidays for ${year} did not load.`)
         const payload = (await response.json()) as NagerHoliday[]
