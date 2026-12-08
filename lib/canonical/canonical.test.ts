@@ -22722,3 +22722,159 @@ test('1.117.1: malformed roster rows never make the indexed lookup throw', () =>
     R112.unbookedLabourRows({ startDayKey: '2026-11-02', endDayKey: '2026-11-02', includeWeekends: false, people: [nameless, named] as never, operatives: [], bookings: [], holidays: [] })
   )
 })
+
+// MARK: - 1.120.0 (owner decisions 8 Dec): Daily Overview follow-ups
+
+const policy1200 = {
+  ...R112.DEFAULT_PAYROLL_POLICY,
+  standardDayStart: '07:30',
+  standardDayEnd: '16:00',
+  unpaidBreakMinutes: 30,
+  breakWindowStart: '12:00',
+  breakWindowEnd: '12:30',
+  weekdayOutsideStandardMultiplier: 1.5,
+  paidHoursDerived: true,
+}
+
+function line1200(dayKey: string, booking: { timeSlot?: string; workStartTime?: string; workEndTime?: string; isBreakRemoved?: boolean }): string {
+  const priced = R112.bookingPayrollHours({ ...booking, policy: policy1200, dayKey, timeZone: 'Europe/London' })
+  return R112.dailyOverviewRowSubtitle({ booking, priced, policy: policy1200, dayKey, timeZone: 'Europe/London' })
+}
+
+test('1.120.0 item 2: a Daily Overview row line is in the iPhone words for every slot kind', () => {
+  const WED = '2026-11-18'
+  const SAT = '2026-11-21'
+  const SUN = '2026-11-22'
+  const cases: Array<[string, Parameters<typeof line1200>[1], string]> = [
+    // 1. Custom hours with both clocks.
+    [WED, { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '18:00' }, 'Custom 07:00–18:00'],
+    [WED, { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '16:00' }, 'Custom 07:30–16:00'],
+    // 2. Covers the whole paid window with nothing past it.
+    [WED, { timeSlot: 'FULL DAY' }, 'Full standard day · 07:30–16:00'],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '16:00' }, 'Full standard day · 07:30–16:00'],
+    [SAT, { timeSlot: 'FULL_DAY' }, 'Full standard day · 07:30–13:00'],
+    // A custom slot with no clocks and a blank slot occupy the whole day.
+    [WED, { timeSlot: 'CUSTOM_HOURS' }, 'Full standard day · 07:30–16:00'],
+    [WED, { timeSlot: '' }, 'Full standard day · 07:30–16:00'],
+    // 3. Clocks with hours at the multiplier.
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '06:00', workEndTime: '18:00' }, '06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h'],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '17:00', workEndTime: '19:00' }, '17:00–19:00 · 2h × 1.5 = 3h'],
+    // 4. Clocks, no overtime; the break removed on a day that takes one.
+    [WED, { timeSlot: 'AM', workStartTime: '08:00', workEndTime: '11:00' }, '08:00–11:00'],
+    [WED, { timeSlot: 'FULL DAY', workStartTime: '08:00', workEndTime: '13:00', isBreakRemoved: true }, '08:00–13:00 · break removed'],
+    [SAT, { timeSlot: 'FULL DAY', workStartTime: '08:00', workEndTime: '13:00' }, '08:00–13:00'],
+    // 5. Named slots with no clocks.
+    [WED, { timeSlot: 'AM' }, '07:30–12:00'],
+    [WED, { timeSlot: 'PM' }, '12:30–16:00'],
+    [WED, { timeSlot: 'Evening' }, 'Evening'],
+    [WED, { timeSlot: 'Overtime' }, 'Overtime'],
+    [WED, { timeSlot: 'NIGHT_SHIFT' }, 'NIGHT SHIFT'],
+    // An every-hour Sunday has no window: the weekday standard day, as iOS.
+    [SUN, { timeSlot: 'FULL DAY' }, 'Full standard day · 07:30–16:00'],
+    [SUN, { timeSlot: 'AM' }, '07:30–12:00'],
+  ]
+  for (const [dayKey, booking, expected] of cases) assert.equal(line1200(dayKey, booking), expected, JSON.stringify(booking))
+})
+
+function day1200(extra: Partial<R112.DailyOverviewDayInput> = {}): R112.DailyOverviewDay {
+  const user = (id: string, firstName: string, flags: Record<string, boolean>) => ({
+    id,
+    email: `${id}@site.test`,
+    firstName,
+    surname: 'Test',
+    role: flags.manager ? 'manager' : 'operative',
+    isActive: true,
+    passwordSet: true,
+    permissions: { operativeMode: false, manager: false, adminAccess: false, ...flags },
+  })
+  return R112.dailyOverviewDay({
+    dayKey: '2026-12-25',
+    now: '2026-12-25T09:00:00.000Z',
+    timeZone: 'Europe/London',
+    jobs: [{ id: 'P1', jobNumber: 'J1', siteName: 'Site', collection: 'projects' }],
+    bookings: [],
+    managerSiteBookings: [],
+    holidays: [],
+    users: [user('u-pat', 'Pat', { operativeMode: true }), user('u-max', 'Max', { manager: true })] as never,
+    userIdAliases: { 'u-pat-old': 'u-pat' },
+    operatives: [],
+    settings: { payrollPolicy: policy1200 },
+    ...extra,
+  })
+}
+
+test('1.120.0 item 6: nobody counts as unbooked on a bank holiday (Daily Overview, Warnings, Book labour, leave cover)', () => {
+  // Christmas Day, a Friday: without the bank holiday both people are unbooked.
+  assert.equal(day1200().unbookedCount, 2)
+  assert.equal(day1200({ settings: { payrollPolicy: policy1200, bankHolidayDayKeys: ['2026-12-25'] } }).unbookedCount, 0)
+  // The shared rule itself.
+  const people = [{ id: 'u-pat', name: 'Pat', email: 'u-pat@site.test', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false }]
+  const base = { startDayKey: '2026-12-24', endDayKey: '2026-12-29', includeWeekends: false, timeZone: 'Europe/London', people, operatives: [], bookings: [], holidays: [] } as never
+  const without = R112.unbookedLabourRows(base).map((row) => row.dayKey)
+  assert.deepEqual(without, ['2026-12-24', '2026-12-25', '2026-12-28', '2026-12-29'])
+  const withHolidays = R112.unbookedLabourRows({ ...(base as object), bankHolidayDayKeys: ['2026-12-25', '2026-12-28'] } as never).map((row) => row.dayKey)
+  assert.deepEqual(withHolidays, ['2026-12-24', '2026-12-29'])
+  // The scan days leave the bank holidays out too.
+  const scan = R112.unbookedScanDays({
+    referenceIso: '2026-12-21T09:00:00.000Z',
+    clashLookaheadMode: 'endOfWorkingWeek',
+    timeZone: 'Europe/London',
+    bankHolidayDayKeys: ['2026-12-25'],
+  } as never)
+  assert.ok(!scan.dayKeys.includes('2026-12-25'))
+  assert.ok(scan.dayKeys.includes('2026-12-24'))
+  // A half-day leave record on a bank holiday gives no "Half-day unbooked" row; a clash with leave still shows.
+  const leave = { id: 'H1', userId: 'u-pat', startDayKey: '2026-12-25', endDayKey: '2026-12-25', timeSlot: 'AM', approved: true }
+  const cover = (bankHolidayDayKeys: string[]) =>
+    R112.leaveCoverageRows({
+      startDayKey: '2026-12-25',
+      endDayKey: '2026-12-25',
+      day: policy1200,
+      includeWeekends: false,
+      bankHolidayDayKeys,
+      people: [{ personKey: 'u-pat', name: 'Pat', userId: 'u-pat' }],
+      leave: [leave] as never,
+      bookings: [{ id: 'B1', personId: 'u-pat', kind: 'manager', dayKey: '2026-12-25', timeSlot: 'AM' }] as never,
+    }).map((row) => row.kind)
+  assert.deepEqual(cover([]), ['leave_clash', 'leave_cover'])
+  assert.deepEqual(cover(['2026-12-25']), ['leave_clash'])
+})
+
+test('1.120.0 item 7: one person under ids in another letter case is one Daily Overview row and one person', () => {
+  const day = day1200({
+    dayKey: '2026-11-17',
+    now: '2026-11-17T09:00:00.000Z',
+    bookings: [
+      { id: 'B3', operativeId: 'U-PAT', projectId: 'P1', date: '2026-11-17T00:00:00.000Z', status: 'Confirmed', timeSlot: 'FULL DAY' },
+      { id: 'B4', operativeId: 'u-pat-old', projectId: 'P1', date: '2026-11-17T00:00:00.000Z', status: 'Confirmed', timeSlot: 'CUSTOM_HOURS', workStartTime: '16:00', workEndTime: '18:00' },
+    ],
+    managerSiteBookings: [{ id: 'M1', userId: 'U-MAX', date: '2026-11-17T00:00:00.000Z', locationType: 'project', locationId: 'P1', timeSlot: 'FULL_DAY' }],
+  })
+  assert.equal(day.jobCards[0].peopleCount, 2)
+  assert.deepEqual(day.jobCards[0].people.map((row) => [row.name, row.personKey, row.subtitle]), [
+    ['Pat Test', 'email:u-pat@site.test', 'Full standard day · 07:30–16:00 · Custom 16:00–18:00'],
+    ['Max Test', 'email:u-max@site.test', 'Full standard day · 07:30–16:00'],
+  ])
+  assert.equal(day.peopleCount, 2)
+  assert.equal(day.bookedPeopleCount, 2)
+  assert.equal(day.unbookedCount, 0)
+})
+
+test('1.120.0 items 3 and 8: the header overtime text and the row overtime colour', () => {
+  const day = day1200({
+    dayKey: '2026-11-17',
+    now: '2026-11-17T09:00:00.000Z',
+    bookings: [
+      { id: 'B1', operativeId: 'u-pat', projectId: 'P1', date: '2026-11-17T00:00:00.000Z', status: 'Confirmed', timeSlot: 'CUSTOM_HOURS', workStartTime: '16:00', workEndTime: '18:00' },
+    ],
+    managerSiteBookings: [{ id: 'M1', userId: 'u-max', date: '2026-11-17T00:00:00.000Z', locationType: 'project', locationId: 'P1', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00' }],
+  })
+  assert.equal(day.overtimeText, '2.5h OT × 1.5 = 3.75h')
+  // Only an "OT only" row is in the overtime colour; a standard + overtime row is not.
+  assert.deepEqual(day.jobCards[0].people.map((row) => [row.name, row.cell.tone, row.overtimeColour]), [
+    ['Pat Test', 'otOnly', true],
+    ['Max Test', 'split', false],
+  ])
+  // No overtime: no text.
+  assert.equal(day1200().overtimeText, null)
+})

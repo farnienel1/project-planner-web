@@ -13,11 +13,18 @@
  */
 
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
-import { bookedWithOvertimeText } from './bookingHoursText'
+import { bookedWithOvertimeText, overtimeTotalText } from './bookingHoursText'
 import { bookingHoursLabel } from './bookingSlots'
-import { bookingPayrollHours, bookingTimesParts, bookingTimesText, formatOverviewHours } from './bookingTimes'
+import {
+  bookingClockMinutes,
+  bookingPayrollHours,
+  bookingTimesParts,
+  formatClockFromMinutes,
+  formatOverviewHours,
+} from './bookingTimes'
 import { parseCompanyDetails } from './companyDetails'
 import { isoWeekdayOfDayKey } from './dayKeys'
+import { namedSlotKind, slotInterval } from './engine'
 import {
   bookingRowUserResolver,
   findSubcontractorFirm,
@@ -48,8 +55,15 @@ import {
   type OrgPayrollTimePolicy,
   type WeekendCoverage,
 } from './organizationSettings'
-import { multipliedHoursText, payrollMultipliedHours, payrollOutsideMultiplier } from './payrollHours'
 import {
+  payrollDayWindows,
+  payrollMultipliedHours,
+  payrollOutsideMultiplier,
+  unpaidBreakAppliesOnDay,
+  type PayrollHoursResult,
+} from './payrollHours'
+import {
+  bookingStandardDayOn,
   effectivePayrollTimePolicy,
   isStandardWorkingWeekday,
   parsePayrollTimePolicyState,
@@ -245,6 +259,12 @@ export type DailyOverviewPersonRow = {
   personKey: string
   name: string
   initials: string
+  /**
+   * 1.120.0 (owner decision 8 Dec, item 2): the row's times in the iPhone's words (`dailyOverviewRowSubtitle`) —
+   * "Full standard day · 07:30–16:00", "07:30–12:00", "Custom 07:00–18:00", "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h".
+   * Several bookings of one person on one job are joined with " · " (a second line that reads the same as the first is
+   * not repeated).
+   */
   subtitle: string
   pillText: string
   hours: number
@@ -268,8 +288,17 @@ export type DailyOverviewPersonRow = {
   cell: ScheduleCellKind
   /** The stored slot every booking of this row shares, or null once two of them differ (for `scheduleCellKind`). */
   cellSlot: string | null
-  /** Display only: each booking's shift and clock range (`bookingTimesParts`), in `subtitle` order. */
+  /**
+   * Display only: each booking's shift and clock range (`bookingTimesParts`, the wording before 1.120.0), one entry
+   * per distinct booking line. Kept unchanged for older callers; screens show `subtitle`.
+   */
   bookingParts: { shift: string; times: string | null }[]
+  /**
+   * 1.120.0 (owner decision 8 Dec, item 8): the row is shown in the overtime colour — the Type chip (`cell`) is
+   * "OT only" (`cell.tone === 'otOnly'`), as web has shown it since 1.37.0. Every other row is in the normal colour;
+   * the hours bar's overtime part is `cell.overtimeHours` on every row.
+   */
+  overtimeColour: boolean
 }
 
 export type DailyOverviewJobCard = {
@@ -303,7 +332,11 @@ export type DailyOverviewDay = {
   standardWorkedHours: number
   overtimeWorkedHours: number
   overtimeBreakHours: number
-  /** `multipliedHoursText` for the day's hours at the multiplier ("6.5h × 2 − 0.5h break = 12.5h"); null when none. */
+  /**
+   * 1.120.0 (owner decision 8 Dec, item 3): `overtimeTotalText` for the day's hours at the multiplier
+   * ("4.5h OT × 1.5 = 6.75h", "6.5h OT × 2 − 0.5h break = 12.5h"); null when there are none or they are at several rates
+   * (the screen then shows the clock hours, "12h OT").
+   */
   overtimeText: string | null
   overtimeMultiplier: number
   peopleCount: number
@@ -399,14 +432,107 @@ function cellFields(
   priced: Parameters<typeof scheduleCellHours>[0],
   booking: Clocked,
   timeZone: string
-): Pick<DailyOverviewPersonRow, 'cellPaidHours' | 'cellOvertimeHours' | 'cell' | 'cellSlot' | 'bookingParts'> {
+): Pick<DailyOverviewPersonRow, 'cellPaidHours' | 'cellOvertimeHours' | 'cell' | 'cellSlot' | 'bookingParts' | 'overtimeColour'> {
   const hours = scheduleCellHours(priced)
+  const cell = scheduleCellKind({ ...hours, timeSlot: booking.timeSlot ?? null })
   return {
     cellPaidHours: hours.paidHours,
     cellOvertimeHours: hours.overtimeHours,
-    cell: scheduleCellKind({ ...hours, timeSlot: booking.timeSlot ?? null }),
+    cell,
     cellSlot: booking.timeSlot ?? '',
     bookingParts: [bookingTimesParts(booking, timeZone)],
+    overtimeColour: overtimeColourOf(cell),
+  }
+}
+
+/** The lines of `bookingParts` as one text, as `bookingTimesText` joined with " · " (the row subtitle before 1.120.0). */
+function bookingPartsText(parts: DailyOverviewPersonRow['bookingParts']): string {
+  return parts.map((part) => (part.times ? `${part.shift} ${part.times}` : part.shift)).join(' · ')
+}
+
+/** 1.120.0 §6 (item 8): a row is in the overtime colour exactly when its Type chip is "OT only". */
+function overtimeColourOf(cell: ScheduleCellKind): boolean {
+  return cell.tone === 'otOnly'
+}
+
+/**
+ * Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): one booking's line on a Daily Overview row, in the iPhone's words
+ * (iOS `ProjectBookingCard.timesOnlySubtitle` over `Booking.scheduleCoverageSubtitle`, read on the booking's own day
+ * under the working hours in effect on it). In order:
+ *  1. Custom hours with both clocks: "Custom 07:00–18:00".
+ *  2. A booking whose interval (`slotInterval`) covers the day's whole paid window (`payrollDayWindows`, not an
+ *     every-hour weekend day), with no clock time past it (hours at the multiplier ≤ 0.05h): "Full standard day ·
+ *     07:30–16:00" — the day's window, which then is the booking's own start–end.
+ *  3. Both clocks, with hours at the multiplier (> 0.05 clock hours): "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h" (the
+ *     standard part, then `multipliedHoursText`); only overtime: "17:00–19:00 · 2h × 1.5 = 3h".
+ *  4. Both clocks, no overtime: "08:00–12:00", plus " · break removed" when the break was removed on a day that takes
+ *     an unpaid break (`unpaidBreakAppliesOnDay`).
+ *  5. No clocks: Full day "Full standard day · {the day's window}" (the weekday standard day on an every-hour day);
+ *     AM / PM the half's clock range ("07:30–12:00", "12:30–16:00"); Evening "Evening"; Overtime "Overtime"; Custom
+ *     hours with no clocks occupy the whole day (`slotInterval`), so step 2 gives "Full standard day · …", else
+ *     "Custom"; a blank slot reads as Full day (as `parseBookingDocument`); any other word as stored without
+ *     underscores (iOS does not load such a booking, so there is no iPhone wording to follow).
+ */
+export function dailyOverviewRowSubtitle(input: {
+  booking: Clocked & { isBreakRemoved?: boolean | null }
+  priced: PayrollHoursResult
+  policy: OrgPayrollTimePolicy
+  dayKey: string
+  timeZone: string
+}): string {
+  const { booking, priced, policy, dayKey, timeZone } = input
+  const rawStart = String(booking.workStartTime ?? '').trim()
+  const rawEnd = String(booking.workEndTime ?? '').trim()
+  const hasClock = rawStart !== '' && rawEnd !== ''
+  const clockText = (raw: string): string => {
+    const minutes = bookingClockMinutes(raw, timeZone)
+    return minutes == null ? raw : formatClockFromMinutes(minutes)
+  }
+  const range = hasClock ? `${clockText(rawStart)}–${clockText(rawEnd)}` : ''
+  const rawSlot = String(booking.timeSlot ?? '').trim()
+  const kind = rawSlot ? namedSlotKind(rawSlot) : 'FULL_DAY'
+  if (kind === 'CUSTOM' && hasClock) return `Custom ${range}`
+  const windows = payrollDayWindows(policy, dayKey, timeZone)
+  const day = bookingStandardDayOn(policy, dayKey)
+  const windowText = windows.paidWindow
+    ? `${formatClockFromMinutes(windows.paidWindow.start)}–${formatClockFromMinutes(windows.paidWindow.end)}`
+    : `${policy.standardDayStart}–${policy.standardDayEnd}`
+  const overtimeClock = priced.segments
+    .filter((segment) => segment.kind === 'outsideWindow' || segment.kind === 'allHoursMultiplier')
+    .reduce((sum, segment) => sum + segment.baseHours, 0)
+  if (windows.paidWindow && windows.allHoursMultiplier == null && kind !== 'UNKNOWN') {
+    const interval = slotInterval(
+      { timeSlot: kind === 'FULL_DAY' ? 'FULL DAY' : rawSlot, workStartTime: hasClock ? rawStart : null, workEndTime: hasClock ? rawEnd : null },
+      day
+    )
+    const covers = interval != null && interval.start <= windows.paidWindow.start && interval.end >= windows.paidWindow.end
+    if (covers && !(hasClock && overtimeClock > 0.05)) return `Full standard day · ${windowText}`
+  }
+  if (hasClock) {
+    const multiplied = payrollMultipliedHours(priced)
+    if (multiplied && multiplied.clockHours > 0.05) {
+      const standard = Math.max(0, priced.totalPaidHours - multiplied.paidHours)
+      const text = standard > 0.005 ? `${formatOverviewHours(standard)}h + ${multiplied.text}` : multiplied.text
+      return `${range} · ${text}`
+    }
+    return booking.isBreakRemoved === true && unpaidBreakAppliesOnDay(policy, dayKey, timeZone) ? `${range} · break removed` : range
+  }
+  switch (kind) {
+    case 'FULL_DAY':
+      return `Full standard day · ${windowText}`
+    case 'AM':
+    case 'PM': {
+      const half = slotInterval({ timeSlot: kind }, day)
+      return half ? `${formatClockFromMinutes(half.start)}–${formatClockFromMinutes(half.end)}` : kind
+    }
+    case 'EVENING':
+      return 'Evening'
+    case 'OVERTIME':
+      return 'Overtime'
+    case 'CUSTOM':
+      return 'Custom'
+    default:
+      return rawSlot.replace(/_/g, ' ').trim()
   }
 }
 
@@ -510,13 +636,35 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     const kept = userById.get(keptId)
     if (kept && !userById.has(aliasId)) userById.set(aliasId, kept)
   }
+  // Rulebook §1 / 1.120.0 (item 7): who a booking's person is never depends on the letter case of the stored id — a
+  // booking under "U-OP2" and one under the alias "u-pat-old" are the same person. Keyed by `normalizeDocumentId`,
+  // the first document (and the kept person of an alias) wins, as `findUserByAnyId` reads them.
+  const userByKey = new Map<string, OverviewUser>()
+  for (const user of users) {
+    const key = normalizeDocumentId(user.id)
+    if (key && !userByKey.has(key)) userByKey.set(key, user)
+  }
+  for (const [aliasId, keptId] of Object.entries(userIdAliases)) {
+    const key = normalizeDocumentId(aliasId)
+    const kept = userByKey.get(normalizeDocumentId(keptId))
+    if (key && kept && !userByKey.has(key)) userByKey.set(key, kept)
+  }
+  const operativeByKey = new Map<string, OverviewOperative>()
+  for (const operative of operatives) {
+    const key = normalizeDocumentId(operative.id)
+    if (key && !operativeByKey.has(key)) operativeByKey.set(key, operative)
+  }
   const personIdentity = (email: string | null | undefined, fallback: string): string => {
     const key = (email || '').trim().toLowerCase()
     return key ? `email:${key}` : fallback
   }
   const operativeIdentity = (operativeId: string): string =>
-    personIdentity(operativeById.get(operativeId)?.email || userById.get(operativeId)?.email, `op:${normalizeWorkId(operativeId)}`)
-  const managerIdentity = (userId: string): string => personIdentity(userById.get(userId)?.email, `mgr:${normalizeWorkId(userId)}`)
+    personIdentity(
+      operativeByKey.get(normalizeDocumentId(operativeId))?.email || userByKey.get(normalizeDocumentId(operativeId))?.email,
+      `op:${normalizeWorkId(operativeId)}`
+    )
+  const managerIdentity = (userId: string): string =>
+    personIdentity(userByKey.get(normalizeDocumentId(userId))?.email, `mgr:${normalizeWorkId(userId)}`)
 
   // Rulebook 1.53.0 §6: the leave days of each record on this organisation day (`dailyOverviewLeaveRows`), never the
   // whole start–end range.
@@ -566,6 +714,10 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
       timeZone: zone,
     })
 
+  // 1.120.0 (item 2): the row's line in the iPhone's words (`dailyOverviewRowSubtitle`).
+  const subtitleOf = (b: Clocked & { isBreakRemoved?: boolean | null }, priced: PayrollHoursResult): string =>
+    dailyOverviewRowSubtitle({ booking: b, priced, policy: payroll, dayKey, timeZone: zone })
+
   const mergePersonRows = (rows: DailyOverviewPersonRow[]): DailyOverviewPersonRow[] => {
     const byPerson = new Map<string, DailyOverviewPersonRow>()
     for (const row of rows) {
@@ -587,8 +739,12 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         overtimeHours: existing.cellOvertimeHours,
         timeSlot: existing.cellSlot,
       })
-      // As the subtitle below: a booking line that reads the same as what is already shown is not repeated.
-      if (existing.subtitle !== row.subtitle) existing.bookingParts = [...existing.bookingParts, ...row.bookingParts]
+      existing.overtimeColour = overtimeColourOf(existing.cell)
+      // A booking line that reads the same as what is already shown is not repeated. `bookingParts` keeps comparing the
+      // wording before 1.120.0 (its own lines joined, which is what `subtitle` was), so it is exactly as it was.
+      if (bookingPartsText(existing.bookingParts) !== bookingPartsText(row.bookingParts)) {
+        existing.bookingParts = [...existing.bookingParts, ...row.bookingParts]
+      }
       existing.pillText = `${formatOverviewHours(existing.hours)}h`
       if (existing.subtitle !== row.subtitle) {
         existing.subtitle = `${existing.subtitle} · ${row.subtitle}`
@@ -640,7 +796,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         personKey: operativeIdentity(b.operativeId),
         name,
         initials: initialsFrom(name),
-        subtitle: bookingTimesText(b, zone),
+        subtitle: subtitleOf(b, priced),
         pillText: `${shown.hours}h`, // 1.39.0 (owner answer 11 Nov): the hours pill only; the sum is in Edit booking.
         hours,
         otClockHours: ot?.clockHours ?? 0,
@@ -675,7 +831,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         personKey: managerIdentity(b.userId),
         name,
         initials: initialsFrom(name),
-        subtitle: bookingTimesText(b, zone),
+        subtitle: subtitleOf(b, priced),
         pillText: `${shown.hours}h`,
         hours,
         otClockHours: ot?.clockHours ?? 0,
@@ -707,7 +863,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         personKey: `sub:${normalizeWorkId(b.subcontractorId)}`,
         name,
         initials: initialsFrom(firm?.name || name),
-        subtitle: bookingTimesText(b, zone),
+        subtitle: subtitleOf(b, priced),
         pillText: `${shown.hours}h`,
         hours,
         otClockHours: ot?.clockHours ?? 0,
@@ -778,6 +934,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     dayBookings,
     dayManager,
     holidays,
+    bankHolidayDayKeys,
   })
   const unbookedNames = unbookedRows.map((row) => `${row.operativeName} (missing ${formatOverviewHours(row.missingHours)}h)`)
   // Owner report (17 Nov 2026): Daily Overview also lists the day's "Half-day unbooked" rows — the Warnings rule
@@ -797,6 +954,8 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     endDayKey: dayKey,
     timeZone: zone,
     userIdAliases: input.userIdAliases ?? null,
+    // 1.120.0 (owner decision 8 Dec, item 6): nobody counts as unbooked on a bank holiday, half days included.
+    bankHolidayDayKeys,
   }).filter(
     (row) =>
       row.kind === 'leave_cover' &&
@@ -827,9 +986,10 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     labourResults.filter((r) => r.outsideHours > 0).reduce((max, r) => Math.max(max, r.outsideMultiplier), 0) ||
     payrollOutsideMultiplier({}, iso, payroll)
   const multipliers = new Set(labourResults.filter((r) => r.outsideHours > 0).map((r) => r.outsideMultiplier))
+  // 1.120.0 (owner decision 8 Dec, item 3): the iPhone's words, "4.5h OT × 1.5 = 6.75h" (`overtimeTotalText`).
   const overtimeText =
     overtimeWorkedHours > 0 && multipliers.size <= 1
-      ? multipliedHoursText({ clockHours: overtimeWorkedHours, multiplier: overtimeMultiplier, breakHours: overtimeBreakHours })
+      ? overtimeTotalText({ clockHours: overtimeWorkedHours, multiplier: overtimeMultiplier, breakHours: overtimeBreakHours }) || null
       : null
 
   // Owner report (17 Nov 2026): the Other and Site survey rows read like a job's rows — shift and times
@@ -848,7 +1008,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         personKey: managerIdentity(b.userId),
         name,
         initials: initialsFrom(name),
-        subtitle: bookingTimesText(b, zone),
+        subtitle: subtitleOf(b, priced),
         pillText: `${shown.hours}h`,
         hours: shown.hours,
         otClockHours: ot?.clockHours ?? 0,
@@ -930,6 +1090,7 @@ function unbookedLabourRowsOnDayFor(input: {
   dayBookings: ReadonlyArray<DailyOverviewLabourBooking>
   dayManager: ReadonlyArray<DailyOverviewPlaceBooking>
   holidays: ReadonlyArray<DailyOverviewHoliday>
+  bankHolidayDayKeys: ReadonlyArray<string>
 }) {
   const { payroll, dayKey, zone } = input
   return unbookedLabourRowsOnDay({
@@ -938,6 +1099,8 @@ function unbookedLabourRowsOnDayFor(input: {
     dayKey,
     includeWeekends: input.includeWeekends,
     excludedUserIds: input.excludedUserIds,
+    // 1.120.0 (owner decision 8 Dec, item 6): a bank holiday is not an unbooked day.
+    bankHolidayDayKeys: input.bankHolidayDayKeys,
     // 1.19.0: the weekend requirement is that day's "Hours to cover" window, read under the day's policy.
     weekendCoverage: input.weekendCoverage,
     payrollPolicy: payroll,

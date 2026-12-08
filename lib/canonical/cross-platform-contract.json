@@ -4800,11 +4800,11 @@
         "standardWorkedHours": 59.5,
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "4.5h × 1.5 = 6.75h",
+        "overtimeText": "4.5h OT × 1.5 = 6.75h",
         "overtimeMultiplier": 1.5,
-        "peopleCount": 12,
+        "peopleCount": 11,
         "jobsCount": 4,
-        "bookedPeopleCount": 12,
+        "bookedPeopleCount": 11,
         "unbookedCount": 2,
         "unbookedNames": [
           "Sam Operative (missing 3.5h)",
@@ -4845,7 +4845,7 @@
         ],
         "officeCount": 2,
         "wfhCount": 1,
-        "onSiteCount": 9,
+        "onSiteCount": 8,
         "officeBookingIds": [
           "M2",
           "M6"
@@ -4896,6 +4896,7 @@
                     "times": "06:00–17:30"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M2",
@@ -4910,7 +4911,7 @@
                 "personKey": "mgr:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -4930,6 +4931,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M6",
@@ -4948,7 +4950,7 @@
                 "personKey": "email:u-mgr3@site.test",
                 "name": "Wes Worker",
                 "initials": "WW",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -4968,6 +4970,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M3",
@@ -5008,6 +5011,7 @@
                     "times": "17:00–19:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M5",
@@ -5027,7 +5031,7 @@
             "personKey": "email:u-admin@site.test",
             "name": "Ada Admin",
             "initials": "AA",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5047,6 +5051,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M4",
@@ -5075,29 +5080,36 @@
             "people": [
               {
                 "id": "op-B3",
-                "personKey": "op:U-OP2",
+                "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Full day",
-                "pillText": "8h",
-                "hours": 8,
-                "otClockHours": 0,
-                "otMultipliers": [],
-                "cellPaidHours": 8,
-                "cellOvertimeHours": 0,
+                "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+                "pillText": "11h",
+                "hours": 11,
+                "otClockHours": 2,
+                "otMultipliers": [
+                  1.5
+                ],
+                "cellPaidHours": 11,
+                "cellOvertimeHours": 3,
                 "cell": {
-                  "tone": "standard",
+                  "tone": "split",
                   "standardHours": 8,
-                  "overtimeHours": 0,
+                  "overtimeHours": 3,
                   "halfLabel": null
                 },
-                "cellSlot": "FULL DAY",
+                "cellSlot": null,
                 "bookingParts": [
                   {
                     "shift": "Full day",
                     "times": null
+                  },
+                  {
+                    "shift": "Custom",
+                    "times": "16:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B3",
@@ -5133,6 +5145,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B1",
@@ -5144,48 +5157,11 @@
                 "workEndTime": "18:00"
               },
               {
-                "id": "op-B4",
-                "personKey": "email:u-op2@site.test",
-                "name": "Pat Operative",
-                "initials": "PO",
-                "subtitle": "Custom 16:00–18:00",
-                "pillText": "3h",
-                "hours": 3,
-                "otClockHours": 2,
-                "otMultipliers": [
-                  1.5
-                ],
-                "cellPaidHours": 3,
-                "cellOvertimeHours": 3,
-                "cell": {
-                  "tone": "otOnly",
-                  "standardHours": 0,
-                  "overtimeHours": 3,
-                  "halfLabel": null
-                },
-                "cellSlot": "CUSTOM_HOURS",
-                "bookingParts": [
-                  {
-                    "shift": "Custom",
-                    "times": "16:00–18:00"
-                  }
-                ],
-                "bookedOperativeNames": [],
-                "kind": "operative",
-                "bookingId": "B4",
-                "operativeId": "u-pat-old",
-                "userId": "u-op2",
-                "projectId": "P1",
-                "timeSlotRaw": "CUSTOM_HOURS",
-                "workStartTime": "16:00",
-                "workEndTime": "18:00"
-              },
-              {
                 "id": "mgr-M1",
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -5205,6 +5181,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M1",
@@ -5238,13 +5215,14 @@
                     "times": "08:00–16:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [
                   "Sam Steele"
                 ],
                 "kind": "subcontractor"
               }
             ],
-            "peopleCount": 5,
+            "peopleCount": 4,
             "bookedHours": 38.25,
             "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
             "overtimeClockHours": 4.5,
@@ -5266,7 +5244,7 @@
                 "personKey": "email:u-op4@site.test",
                 "name": "Sam Operative",
                 "initials": "SO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -5286,6 +5264,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B5",
@@ -5299,7 +5278,7 @@
                 "personKey": "op:U-DEL",
                 "name": "Deleted user",
                 "initials": "DU",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -5319,6 +5298,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B8",
@@ -5350,7 +5330,7 @@
                 "personKey": "op:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -5370,6 +5350,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B9",
@@ -5382,7 +5363,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -5402,6 +5383,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B2",
@@ -5415,7 +5397,7 @@
                 "personKey": "email:u-mgr2@site.test",
                 "name": "Mo Other",
                 "initials": "MO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -5435,6 +5417,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M7",
@@ -5465,7 +5448,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -5485,6 +5468,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B7",
@@ -6504,11 +6488,11 @@
         "standardWorkedHours": 32,
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "4.5h × 1.5 = 6.75h",
+        "overtimeText": "4.5h OT × 1.5 = 6.75h",
         "overtimeMultiplier": 1.5,
-        "peopleCount": 5,
+        "peopleCount": 4,
         "jobsCount": 3,
-        "bookedPeopleCount": 5,
+        "bookedPeopleCount": 4,
         "unbookedCount": 1,
         "unbookedNames": [
           "Tia Operative (missing 8h)"
@@ -6516,7 +6500,7 @@
         "leaveCoverRows": [],
         "officeCount": 0,
         "wfhCount": 1,
-        "onSiteCount": 4,
+        "onSiteCount": 3,
         "officeBookingIds": [],
         "wfhBookingIds": [
           "M3"
@@ -6540,7 +6524,7 @@
                 "personKey": "email:u-mgr3@site.test",
                 "name": "Wes Worker",
                 "initials": "WW",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -6560,6 +6544,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M3",
@@ -6600,6 +6585,7 @@
                     "times": "17:00–19:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M5",
@@ -6630,29 +6616,36 @@
             "people": [
               {
                 "id": "op-B3",
-                "personKey": "op:U-OP2",
+                "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Full day",
-                "pillText": "8h",
-                "hours": 8,
-                "otClockHours": 0,
-                "otMultipliers": [],
-                "cellPaidHours": 8,
-                "cellOvertimeHours": 0,
+                "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+                "pillText": "11h",
+                "hours": 11,
+                "otClockHours": 2,
+                "otMultipliers": [
+                  1.5
+                ],
+                "cellPaidHours": 11,
+                "cellOvertimeHours": 3,
                 "cell": {
-                  "tone": "standard",
+                  "tone": "split",
                   "standardHours": 8,
-                  "overtimeHours": 0,
+                  "overtimeHours": 3,
                   "halfLabel": null
                 },
-                "cellSlot": "FULL DAY",
+                "cellSlot": null,
                 "bookingParts": [
                   {
                     "shift": "Full day",
                     "times": null
+                  },
+                  {
+                    "shift": "Custom",
+                    "times": "16:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B3",
@@ -6688,6 +6681,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B1",
@@ -6699,48 +6693,11 @@
                 "workEndTime": "18:00"
               },
               {
-                "id": "op-B4",
-                "personKey": "email:u-op2@site.test",
-                "name": "Pat Operative",
-                "initials": "PO",
-                "subtitle": "Custom 16:00–18:00",
-                "pillText": "3h",
-                "hours": 3,
-                "otClockHours": 2,
-                "otMultipliers": [
-                  1.5
-                ],
-                "cellPaidHours": 3,
-                "cellOvertimeHours": 3,
-                "cell": {
-                  "tone": "otOnly",
-                  "standardHours": 0,
-                  "overtimeHours": 3,
-                  "halfLabel": null
-                },
-                "cellSlot": "CUSTOM_HOURS",
-                "bookingParts": [
-                  {
-                    "shift": "Custom",
-                    "times": "16:00–18:00"
-                  }
-                ],
-                "bookedOperativeNames": [],
-                "kind": "operative",
-                "bookingId": "B4",
-                "operativeId": "u-pat-old",
-                "userId": "u-op2",
-                "projectId": "P1",
-                "timeSlotRaw": "CUSTOM_HOURS",
-                "workStartTime": "16:00",
-                "workEndTime": "18:00"
-              },
-              {
                 "id": "mgr-M1",
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -6760,6 +6717,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M1",
@@ -6769,7 +6727,7 @@
                 "timeSlotRaw": "FULL_DAY"
               }
             ],
-            "peopleCount": 4,
+            "peopleCount": 3,
             "bookedHours": 30.75,
             "bookedText": "30.75h booked (incl. 4.5h OT × 1.5)",
             "overtimeClockHours": 4.5,
@@ -6790,7 +6748,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -6810,6 +6768,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B2",
@@ -6840,7 +6799,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -6860,6 +6819,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B7",
@@ -8886,11 +8846,11 @@
         "standardWorkedHours": 59.5,
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "4.5h × 1.5 = 6.75h",
+        "overtimeText": "4.5h OT × 1.5 = 6.75h",
         "overtimeMultiplier": 1.5,
-        "peopleCount": 12,
+        "peopleCount": 11,
         "jobsCount": 4,
-        "bookedPeopleCount": 12,
+        "bookedPeopleCount": 11,
         "unbookedCount": 2,
         "unbookedNames": [
           "Sam Operative (missing 3.5h)",
@@ -8931,7 +8891,7 @@
         ],
         "officeCount": 2,
         "wfhCount": 1,
-        "onSiteCount": 9,
+        "onSiteCount": 8,
         "officeBookingIds": [
           "M2",
           "M6"
@@ -8982,6 +8942,7 @@
                     "times": "06:00–17:30"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M2",
@@ -8996,7 +8957,7 @@
                 "personKey": "mgr:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -9016,6 +8977,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M6",
@@ -9034,7 +8996,7 @@
                 "personKey": "email:u-mgr3@site.test",
                 "name": "Wes Worker",
                 "initials": "WW",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -9054,6 +9016,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M3",
@@ -9094,6 +9057,7 @@
                     "times": "17:00–19:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M5",
@@ -9113,7 +9077,7 @@
             "personKey": "email:u-admin@site.test",
             "name": "Ada Admin",
             "initials": "AA",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -9133,6 +9097,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M4",
@@ -9161,29 +9126,36 @@
             "people": [
               {
                 "id": "op-B3",
-                "personKey": "op:U-OP2",
+                "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Full day",
-                "pillText": "8h",
-                "hours": 8,
-                "otClockHours": 0,
-                "otMultipliers": [],
-                "cellPaidHours": 8,
-                "cellOvertimeHours": 0,
+                "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+                "pillText": "11h",
+                "hours": 11,
+                "otClockHours": 2,
+                "otMultipliers": [
+                  1.5
+                ],
+                "cellPaidHours": 11,
+                "cellOvertimeHours": 3,
                 "cell": {
-                  "tone": "standard",
+                  "tone": "split",
                   "standardHours": 8,
-                  "overtimeHours": 0,
+                  "overtimeHours": 3,
                   "halfLabel": null
                 },
-                "cellSlot": "FULL DAY",
+                "cellSlot": null,
                 "bookingParts": [
                   {
                     "shift": "Full day",
                     "times": null
+                  },
+                  {
+                    "shift": "Custom",
+                    "times": "16:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B3",
@@ -9219,6 +9191,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B1",
@@ -9230,48 +9203,11 @@
                 "workEndTime": "18:00"
               },
               {
-                "id": "op-B4",
-                "personKey": "email:u-op2@site.test",
-                "name": "Pat Operative",
-                "initials": "PO",
-                "subtitle": "Custom 16:00–18:00",
-                "pillText": "3h",
-                "hours": 3,
-                "otClockHours": 2,
-                "otMultipliers": [
-                  1.5
-                ],
-                "cellPaidHours": 3,
-                "cellOvertimeHours": 3,
-                "cell": {
-                  "tone": "otOnly",
-                  "standardHours": 0,
-                  "overtimeHours": 3,
-                  "halfLabel": null
-                },
-                "cellSlot": "CUSTOM_HOURS",
-                "bookingParts": [
-                  {
-                    "shift": "Custom",
-                    "times": "16:00–18:00"
-                  }
-                ],
-                "bookedOperativeNames": [],
-                "kind": "operative",
-                "bookingId": "B4",
-                "operativeId": "u-pat-old",
-                "userId": "u-op2",
-                "projectId": "P1",
-                "timeSlotRaw": "CUSTOM_HOURS",
-                "workStartTime": "16:00",
-                "workEndTime": "18:00"
-              },
-              {
                 "id": "mgr-M1",
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -9291,6 +9227,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M1",
@@ -9324,13 +9261,14 @@
                     "times": "08:00–16:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [
                   "Sam Steele"
                 ],
                 "kind": "subcontractor"
               }
             ],
-            "peopleCount": 5,
+            "peopleCount": 4,
             "bookedHours": 38.25,
             "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
             "overtimeClockHours": 4.5,
@@ -9352,7 +9290,7 @@
                 "personKey": "email:u-op4@site.test",
                 "name": "Sam Operative",
                 "initials": "SO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -9372,6 +9310,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B5",
@@ -9385,7 +9324,7 @@
                 "personKey": "op:U-DEL",
                 "name": "Deleted user",
                 "initials": "DU",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -9405,6 +9344,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B8",
@@ -9436,7 +9376,7 @@
                 "personKey": "op:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -9456,6 +9396,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B9",
@@ -9468,7 +9409,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -9488,6 +9429,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B2",
@@ -9501,7 +9443,7 @@
                 "personKey": "email:u-mgr2@site.test",
                 "name": "Mo Other",
                 "initials": "MO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -9521,6 +9463,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M7",
@@ -9551,7 +9494,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -9571,6 +9514,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B7",
@@ -10654,6 +10598,7 @@
                     "times": "06:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "W1",
@@ -10691,6 +10636,7 @@
                     "times": "07:30–19:30"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "W2",
@@ -10728,6 +10674,7 @@
                     "times": "07:30–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "WM1",
@@ -10782,6 +10729,7 @@
                     "times": "07:30–17:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "W3",
@@ -11886,7 +11834,7 @@
                 "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -11906,6 +11854,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "T2",
@@ -11919,7 +11868,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -11939,6 +11888,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "T1",
@@ -13035,7 +12985,7 @@
                 "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -13055,6 +13005,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "T2",
@@ -13068,7 +13019,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -13088,6 +13039,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "T1",
@@ -14184,6 +14136,7 @@
                     "times": "08:00–13:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "S-1",
@@ -14219,6 +14172,7 @@
                     "times": "08:00–10:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "S-2",
@@ -15295,6 +15249,7 @@
                     "times": "08:00–13:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "S-1",
@@ -15330,6 +15285,7 @@
                     "times": "08:00–10:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "S-2",
@@ -16359,19 +16315,8 @@
         "peopleCount": 0,
         "jobsCount": 0,
         "bookedPeopleCount": 0,
-        "unbookedCount": 10,
-        "unbookedNames": [
-          "Ada Admin (missing 8h)",
-          "Lee Legacy (missing 8h)",
-          "Max Manager (missing 8h)",
-          "Mo Other (missing 8h)",
-          "Olly Operative (missing 8h)",
-          "Pat Operative (missing 8h)",
-          "Rae Operative (missing 8h)",
-          "Sam Operative (missing 8h)",
-          "Tia Operative (missing 8h)",
-          "Wes Worker (missing 8h)"
-        ],
+        "unbookedCount": 0,
+        "unbookedNames": [],
         "leaveCoverRows": [],
         "officeCount": 0,
         "wfhCount": 0,
@@ -17435,7 +17380,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -17455,6 +17400,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "X1",
@@ -18519,7 +18465,7 @@
                 "personKey": "op:U-DEL",
                 "name": "Deleted user",
                 "initials": "DU",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -18539,6 +18485,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "F1",
@@ -18552,7 +18499,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -18572,6 +18519,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "F2",
@@ -18585,7 +18533,7 @@
                 "personKey": "sub:SUB1",
                 "name": "Steele Roofing · Sam Steele, Ann Steele",
                 "initials": "SR",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -18605,6 +18553,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [
                   "Sam Steele",
                   "Ann Steele"
@@ -18631,7 +18580,7 @@
                 "personKey": "sub:SUB2",
                 "name": "Kay Scaffolding · Kim, Lou",
                 "initials": "KS",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -18651,6 +18600,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [
                   "Kim",
                   "Lou"
@@ -18662,7 +18612,7 @@
                 "personKey": "sub:SUB-UNKNOWN",
                 "name": "Subcontractor",
                 "initials": "SU",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -18682,6 +18632,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "subcontractor"
               }
@@ -19735,7 +19686,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -19755,6 +19706,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "F2",
@@ -20832,7 +20784,7 @@
                 "personKey": "email:u-admin@site.test",
                 "name": "Ada Admin",
                 "initials": "AA",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -20852,6 +20804,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL1",
@@ -20864,7 +20817,7 @@
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -20884,6 +20837,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL2",
@@ -20902,7 +20856,7 @@
                 "personKey": "email:u-mgr2@site.test",
                 "name": "Mo Other",
                 "initials": "MO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -20922,6 +20876,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL3",
@@ -20940,7 +20895,7 @@
                 "personKey": "email:u-admin@site.test",
                 "name": "Ada Admin",
                 "initials": "AA",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -20960,6 +20915,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL6",
@@ -20979,7 +20935,7 @@
                 "personKey": "email:u-mgr3@site.test",
                 "name": "Wes Worker",
                 "initials": "WW",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -20999,6 +20955,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL7",
@@ -21018,7 +20975,7 @@
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -21038,6 +20995,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PL5",
@@ -21075,6 +21033,7 @@
                 "times": "09:00–12:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL4",
@@ -22090,11 +22049,11 @@
         "standardWorkedHours": 59.5,
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "4.5h × 1.5 = 6.75h",
+        "overtimeText": "4.5h OT × 1.5 = 6.75h",
         "overtimeMultiplier": 1.5,
-        "peopleCount": 12,
+        "peopleCount": 11,
         "jobsCount": 4,
-        "bookedPeopleCount": 12,
+        "bookedPeopleCount": 11,
         "unbookedCount": 2,
         "unbookedNames": [
           "Sam Operative (missing 3.5h)",
@@ -22135,7 +22094,7 @@
         ],
         "officeCount": 2,
         "wfhCount": 1,
-        "onSiteCount": 9,
+        "onSiteCount": 8,
         "officeBookingIds": [
           "M2",
           "M6"
@@ -22186,6 +22145,7 @@
                     "times": "06:00–17:30"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M2",
@@ -22200,7 +22160,7 @@
                 "personKey": "mgr:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -22220,6 +22180,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M6",
@@ -22238,7 +22199,7 @@
                 "personKey": "email:u-mgr3@site.test",
                 "name": "Wes Worker",
                 "initials": "WW",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -22258,6 +22219,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M3",
@@ -22298,6 +22260,7 @@
                     "times": "17:00–19:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M5",
@@ -22317,7 +22280,7 @@
             "personKey": "email:u-admin@site.test",
             "name": "Ada Admin",
             "initials": "AA",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -22337,6 +22300,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M4",
@@ -22365,29 +22329,36 @@
             "people": [
               {
                 "id": "op-B3",
-                "personKey": "op:U-OP2",
+                "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Full day",
-                "pillText": "8h",
-                "hours": 8,
-                "otClockHours": 0,
-                "otMultipliers": [],
-                "cellPaidHours": 8,
-                "cellOvertimeHours": 0,
+                "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+                "pillText": "11h",
+                "hours": 11,
+                "otClockHours": 2,
+                "otMultipliers": [
+                  1.5
+                ],
+                "cellPaidHours": 11,
+                "cellOvertimeHours": 3,
                 "cell": {
-                  "tone": "standard",
+                  "tone": "split",
                   "standardHours": 8,
-                  "overtimeHours": 0,
+                  "overtimeHours": 3,
                   "halfLabel": null
                 },
-                "cellSlot": "FULL DAY",
+                "cellSlot": null,
                 "bookingParts": [
                   {
                     "shift": "Full day",
                     "times": null
+                  },
+                  {
+                    "shift": "Custom",
+                    "times": "16:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B3",
@@ -22423,6 +22394,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B1",
@@ -22434,48 +22406,11 @@
                 "workEndTime": "18:00"
               },
               {
-                "id": "op-B4",
-                "personKey": "email:u-op2@site.test",
-                "name": "Pat Operative",
-                "initials": "PO",
-                "subtitle": "Custom 16:00–18:00",
-                "pillText": "3h",
-                "hours": 3,
-                "otClockHours": 2,
-                "otMultipliers": [
-                  1.5
-                ],
-                "cellPaidHours": 3,
-                "cellOvertimeHours": 3,
-                "cell": {
-                  "tone": "otOnly",
-                  "standardHours": 0,
-                  "overtimeHours": 3,
-                  "halfLabel": null
-                },
-                "cellSlot": "CUSTOM_HOURS",
-                "bookingParts": [
-                  {
-                    "shift": "Custom",
-                    "times": "16:00–18:00"
-                  }
-                ],
-                "bookedOperativeNames": [],
-                "kind": "operative",
-                "bookingId": "B4",
-                "operativeId": "u-pat-old",
-                "userId": "u-op2",
-                "projectId": "P1",
-                "timeSlotRaw": "CUSTOM_HOURS",
-                "workStartTime": "16:00",
-                "workEndTime": "18:00"
-              },
-              {
                 "id": "mgr-M1",
                 "personKey": "email:u-mgr@site.test",
                 "name": "Max Manager",
                 "initials": "MM",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -22495,6 +22430,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M1",
@@ -22528,13 +22464,14 @@
                     "times": "08:00–16:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [
                   "Sam Steele"
                 ],
                 "kind": "subcontractor"
               }
             ],
-            "peopleCount": 5,
+            "peopleCount": 4,
             "bookedHours": 38.25,
             "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
             "overtimeClockHours": 4.5,
@@ -22556,7 +22493,7 @@
                 "personKey": "email:u-op4@site.test",
                 "name": "Sam Operative",
                 "initials": "SO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -22576,6 +22513,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B5",
@@ -22589,7 +22527,7 @@
                 "personKey": "op:U-DEL",
                 "name": "Deleted user",
                 "initials": "DU",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "8h",
                 "hours": 8,
                 "otClockHours": 0,
@@ -22609,6 +22547,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B8",
@@ -22640,7 +22579,7 @@
                 "personKey": "op:U-NOBODY",
                 "name": "Unknown person",
                 "initials": "UP",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -22660,6 +22599,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B9",
@@ -22672,7 +22612,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -22692,6 +22632,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B2",
@@ -22705,7 +22646,7 @@
                 "personKey": "email:u-mgr2@site.test",
                 "name": "Mo Other",
                 "initials": "MO",
-                "subtitle": "Afternoon (PM)",
+                "subtitle": "12:30–16:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -22725,6 +22666,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "M7",
@@ -22755,7 +22697,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -22775,6 +22717,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "B7",
@@ -23528,7 +23471,7 @@
         "standardWorkedHours": 0,
         "overtimeWorkedHours": 23,
         "overtimeBreakHours": 0,
-        "overtimeText": "23h × 2 = 46h",
+        "overtimeText": "23h OT × 2 = 46h",
         "overtimeMultiplier": 2,
         "peopleCount": 4,
         "jobsCount": 2,
@@ -23620,6 +23563,7 @@
                     "times": "08:00–13:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "LDM1",
@@ -23652,7 +23596,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "17h",
                 "hours": 17,
                 "otClockHours": 8.5,
@@ -23674,6 +23618,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "LD1",
@@ -23727,6 +23672,7 @@
                     "times": "08:00–12:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "LD4",
@@ -23764,6 +23710,7 @@
                     "times": "07:00–17:30"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "LD3",
@@ -24519,7 +24466,7 @@
         "standardWorkedHours": 4,
         "overtimeWorkedHours": 17.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "17.5h × 2 = 35h",
+        "overtimeText": "17.5h OT × 2 = 35h",
         "overtimeMultiplier": 2,
         "peopleCount": 3,
         "jobsCount": 2,
@@ -24596,7 +24543,7 @@
                 "personKey": "email:u-op5@site.test",
                 "name": "Tia Operative",
                 "initials": "TO",
-                "subtitle": "Morning (AM)",
+                "subtitle": "07:30–12:00",
                 "pillText": "4h",
                 "hours": 4,
                 "otClockHours": 0,
@@ -24616,6 +24563,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "NY3",
@@ -24629,7 +24577,7 @@
                 "personKey": "email:u-op1@site.test",
                 "name": "Olly Operative",
                 "initials": "OO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–16:00",
                 "pillText": "17h",
                 "hours": 17,
                 "otClockHours": 8.5,
@@ -24651,6 +24599,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "NY1",
@@ -24703,6 +24652,7 @@
                     "times": "08:00–17:00"
                   }
                 ],
+                "overtimeColour": true,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "NY4",
@@ -25611,7 +25561,7 @@
         "standardWorkedHours": 21,
         "overtimeWorkedHours": 5.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "5.5h × 2 = 11h",
+        "overtimeText": "5.5h OT × 2 = 11h",
         "overtimeMultiplier": 2,
         "peopleCount": 3,
         "jobsCount": 1,
@@ -25691,7 +25641,7 @@
                 "personKey": "email:u-op2@site.test",
                 "name": "Pat Operative",
                 "initials": "PO",
-                "subtitle": "Full day",
+                "subtitle": "Full standard day · 07:30–15:00",
                 "pillText": "7h",
                 "hours": 7,
                 "otClockHours": 0,
@@ -25711,6 +25661,7 @@
                     "times": null
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "PC3",
@@ -25746,6 +25697,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "PC2",
@@ -25783,6 +25735,7 @@
                     "times": "07:30–17:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "manager",
                 "bookingId": "PCM1",
@@ -26691,7 +26644,7 @@
         "standardWorkedHours": 8,
         "overtimeWorkedHours": 2.5,
         "overtimeBreakHours": 0,
-        "overtimeText": "2.5h × 1.5 = 3.75h",
+        "overtimeText": "2.5h OT × 1.5 = 3.75h",
         "overtimeMultiplier": 1.5,
         "peopleCount": 1,
         "jobsCount": 1,
@@ -26794,6 +26747,7 @@
                     "times": "07:00–18:00"
                   }
                 ],
+                "overtimeColour": false,
                 "bookedOperativeNames": [],
                 "kind": "operative",
                 "bookingId": "PC1",
@@ -26810,6 +26764,783 @@
             "bookedText": "11.75h booked (incl. 2.5h OT × 1.5)",
             "overtimeClockHours": 2.5,
             "overtimeMultiplier": 1.5
+          }
+        ],
+        "empty": false
+      }
+    },
+    {
+      "name": "one person under ids in another letter case (1.120.0)",
+      "settingsInput": {
+        "organizationId": "ORG-GOLDEN",
+        "liveOrganizationId": "ORG-GOLDEN",
+        "data": {
+          "name": "Golden Builders",
+          "countryCode": "GB",
+          "payrollTimePolicy": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "warningDetection": {
+            "detectClashes": true,
+            "clashLookaheadMode": "numberOfDays",
+            "clashLookaheadDays": 7,
+            "includeWeekendsForUnbookedLabour": false,
+            "excludedUserIdsFromUnbookedWarnings": [
+              "u-director"
+            ]
+          }
+        },
+        "dayKey": "2026-11-26",
+        "timeZone": "Europe/London",
+        "now": "2026-11-26T00:00:00.000Z"
+      },
+      "settingsExpected": {
+        "payrollPolicy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "breakPaid": false,
+          "paidHoursDerived": true
+        },
+        "includeWeekendsForUnbookedLabour": false,
+        "excludedUserIdsFromUnbookedWarnings": [
+          "u-director"
+        ],
+        "weekendCoverage": {
+          "saturday": {
+            "enabled": false,
+            "start": null,
+            "end": null
+          },
+          "sunday": {
+            "enabled": false,
+            "start": null,
+            "end": null
+          }
+        },
+        "payrollPolicyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "breakPaid": false,
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null,
+          "history": [],
+          "revision": 0
+        }
+      },
+      "input": {
+        "dayKey": "2026-11-26",
+        "now": "2026-11-26T00:00:00.000Z",
+        "timeZone": "Europe/London",
+        "jobs": [
+          {
+            "id": "P1",
+            "jobNumber": "C646",
+            "siteName": "1 Carnaby Street",
+            "jobType": "CAT A",
+            "collection": "projects"
+          },
+          {
+            "id": "P2",
+            "jobNumber": "C700",
+            "siteName": "Bank Station",
+            "jobType": "CAT A",
+            "collection": "projects"
+          },
+          {
+            "id": "S1",
+            "jobNumber": "SW12",
+            "siteName": "Kiosk",
+            "jobType": "Small Works",
+            "collection": "smallWorks"
+          }
+        ],
+        "bookings": [
+          {
+            "id": "LC1",
+            "operativeId": "U-OP1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "date": "2026-11-26T00:00:00.000Z"
+          },
+          {
+            "id": "LC2",
+            "operativeId": "INV-OLLY",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "16:00",
+            "workEndTime": "18:00",
+            "date": "2026-11-26T00:00:00.000Z"
+          },
+          {
+            "id": "LC3",
+            "operativeId": "U-PAT-OLD",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "date": "2026-11-26T00:00:00.000Z"
+          },
+          {
+            "id": "LC4",
+            "operativeId": "U-OP1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "date": "2026-12-03T00:00:00.000Z"
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "LCM1",
+            "userId": "U-MGR",
+            "timeSlot": "FULL_DAY",
+            "locationType": "project",
+            "locationId": "P1",
+            "date": "2026-11-26T00:00:00.000Z"
+          }
+        ],
+        "holidays": [],
+        "users": [
+          {
+            "id": "u-admin",
+            "email": "u-admin@site.test",
+            "firstName": "Ada",
+            "surname": "Admin",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "admin",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": false,
+              "adminAccess": true
+            }
+          },
+          {
+            "id": "u-director",
+            "email": "u-director@site.test",
+            "firstName": "Dee",
+            "surname": "Director",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "admin",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": false,
+              "adminAccess": true
+            }
+          },
+          {
+            "id": "u-mgr",
+            "email": "u-mgr@site.test",
+            "firstName": "Max",
+            "surname": "Manager",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-admin"
+            ],
+            "assignedManagerUserId": "u-admin"
+          },
+          {
+            "id": "u-mgr2",
+            "email": "u-mgr2@site.test",
+            "firstName": "Mo",
+            "surname": "Other",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-admin"
+            ],
+            "assignedManagerUserId": "u-admin"
+          },
+          {
+            "id": "u-mgr3",
+            "email": "u-mgr3@site.test",
+            "firstName": "Wes",
+            "surname": "Worker",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op1",
+            "email": "u-op1@site.test",
+            "firstName": "Olly",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "formerUserIds": [
+              "inv-olly"
+            ],
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op2",
+            "email": "u-op2@site.test",
+            "firstName": "Pat",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op3",
+            "email": "u-op3@site.test",
+            "firstName": "Rae",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr2"
+            ],
+            "assignedManagerUserId": "u-mgr2"
+          },
+          {
+            "id": "u-op4",
+            "email": "u-op4@site.test",
+            "firstName": "Sam",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr2"
+            ],
+            "assignedManagerUserId": "u-mgr2"
+          },
+          {
+            "id": "u-op5",
+            "email": "u-op5@site.test",
+            "firstName": "Tia",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-pending",
+            "email": "u-pending@site.test",
+            "firstName": "Penny",
+            "surname": "Pending",
+            "isActive": true,
+            "passwordSet": false,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            }
+          },
+          {
+            "id": "u-del",
+            "email": "",
+            "firstName": "Deleted",
+            "surname": "user",
+            "isActive": false,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          }
+        ],
+        "userIdAliases": {
+          "u-pat-old": "u-op2"
+        },
+        "operatives": [
+          {
+            "id": "OP-SAM",
+            "firstName": "Sam",
+            "lastName": "Operative",
+            "email": "u-op4@site.test",
+            "isActive": true,
+            "linkedUserId": "u-op4",
+            "qualifications": []
+          },
+          {
+            "id": "OP-LEE",
+            "firstName": "Lee",
+            "lastName": "Legacy",
+            "email": "lee@site.test",
+            "isActive": true,
+            "qualifications": []
+          },
+          {
+            "id": "OP-INIT",
+            "firstName": "Initial",
+            "lastName": "Operative",
+            "email": "placeholder@site.test",
+            "isActive": true,
+            "qualifications": []
+          }
+        ],
+        "subcontractorBookings": [],
+        "subcontractors": [
+          {
+            "id": "SUB1",
+            "name": "Steele Roofing",
+            "contacts": [
+              {
+                "id": "C1",
+                "name": "Sam Steele"
+              },
+              {
+                "id": "C2",
+                "name": "Ann Steele"
+              }
+            ]
+          },
+          {
+            "id": "SUB2",
+            "name": "Kay Scaffolding",
+            "contacts": []
+          }
+        ],
+        "settings": {
+          "payrollPolicy": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "breakPaid": false,
+            "paidHoursDerived": true
+          },
+          "payrollPolicyState": {
+            "current": {
+              "standardDayStart": "07:30",
+              "standardDayEnd": "16:00",
+              "unpaidBreakMinutes": 30,
+              "standardPaidHours": 8,
+              "breakWindowStart": "12:00",
+              "breakWindowEnd": "12:30",
+              "weekdayOutsideStandardMultiplier": 1.5,
+              "saturday": {
+                "allHoursAtMultiplierMode": false,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "13:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "sunday": {
+                "allHoursAtMultiplierMode": true,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "16:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "breakPaid": false,
+              "paidHoursDerived": true
+            },
+            "prior": null,
+            "effectiveFrom": null,
+            "scheduled": null,
+            "history": [],
+            "revision": 0
+          },
+          "includeWeekendsForUnbookedLabour": false,
+          "excludedUserIdsFromUnbookedWarnings": [
+            "u-director"
+          ],
+          "weekendCoverage": {
+            "saturday": {
+              "enabled": false,
+              "start": null,
+              "end": null
+            },
+            "sunday": {
+              "enabled": false,
+              "start": null,
+              "end": null
+            }
+          },
+          "bankHolidayDayKeys": []
+        },
+        "viewer": {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": true,
+            "isManager": true,
+            "isOperativeMode": false
+          },
+          "ids": [
+            "u-admin"
+          ],
+          "email": "u-admin@site.test",
+          "toggles": {
+            "projects": true,
+            "smallWorks": true
+          },
+          "uid": "u-admin"
+        },
+        "enforcedReads": false
+      },
+      "expected": {
+        "dayKey": "2026-11-26",
+        "dayLabel": "Thursday, 26 November 2026",
+        "isToday": true,
+        "isWeekday": true,
+        "labourHours": 23,
+        "standardWorkedHours": 20,
+        "overtimeWorkedHours": 2,
+        "overtimeBreakHours": 0,
+        "overtimeText": "2h OT × 1.5 = 3h",
+        "overtimeMultiplier": 1.5,
+        "peopleCount": 3,
+        "jobsCount": 2,
+        "bookedPeopleCount": 3,
+        "unbookedCount": 8,
+        "unbookedNames": [
+          "Ada Admin (missing 8h)",
+          "Lee Legacy (missing 8h)",
+          "Mo Other (missing 8h)",
+          "Pat Operative (missing 3.5h)",
+          "Rae Operative (missing 8h)",
+          "Sam Operative (missing 8h)",
+          "Tia Operative (missing 8h)",
+          "Wes Worker (missing 8h)"
+        ],
+        "leaveCoverRows": [],
+        "officeCount": 0,
+        "wfhCount": 0,
+        "onSiteCount": 3,
+        "officeBookingIds": [],
+        "wfhBookingIds": [],
+        "siteSurveyBookingIds": [],
+        "customGroups": [],
+        "otherGroups": [],
+        "siteSurveyRows": [],
+        "holidayIds": [],
+        "jobCards": [
+          {
+            "key": "P1",
+            "jobId": "P1",
+            "jobNumber": "C646",
+            "siteName": "1 Carnaby Street",
+            "isSmallWorks": false,
+            "bookingIds": [
+              "LC1",
+              "LC2"
+            ],
+            "people": [
+              {
+                "id": "op-LC1",
+                "personKey": "email:u-op1@site.test",
+                "name": "Olly Operative",
+                "initials": "OO",
+                "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+                "pillText": "11h",
+                "hours": 11,
+                "otClockHours": 2,
+                "otMultipliers": [
+                  1.5
+                ],
+                "cellPaidHours": 11,
+                "cellOvertimeHours": 3,
+                "cell": {
+                  "tone": "split",
+                  "standardHours": 8,
+                  "overtimeHours": 3,
+                  "halfLabel": null
+                },
+                "cellSlot": null,
+                "bookingParts": [
+                  {
+                    "shift": "Full day",
+                    "times": null
+                  },
+                  {
+                    "shift": "Custom",
+                    "times": "16:00–18:00"
+                  }
+                ],
+                "overtimeColour": false,
+                "bookedOperativeNames": [],
+                "kind": "operative",
+                "bookingId": "LC1",
+                "operativeId": "U-OP1",
+                "userId": "u-op1",
+                "projectId": "P1",
+                "timeSlotRaw": "FULL DAY"
+              },
+              {
+                "id": "mgr-LCM1",
+                "personKey": "email:u-mgr@site.test",
+                "name": "Max Manager",
+                "initials": "MM",
+                "subtitle": "Full standard day · 07:30–16:00",
+                "pillText": "8h",
+                "hours": 8,
+                "otClockHours": 0,
+                "otMultipliers": [],
+                "cellPaidHours": 8,
+                "cellOvertimeHours": 0,
+                "cell": {
+                  "tone": "standard",
+                  "standardHours": 8,
+                  "overtimeHours": 0,
+                  "halfLabel": null
+                },
+                "cellSlot": "FULL_DAY",
+                "bookingParts": [
+                  {
+                    "shift": "Full day",
+                    "times": null
+                  }
+                ],
+                "overtimeColour": false,
+                "bookedOperativeNames": [],
+                "kind": "manager",
+                "bookingId": "LCM1",
+                "userId": "U-MGR",
+                "projectId": "P1",
+                "locationType": "project",
+                "timeSlotRaw": "FULL_DAY"
+              }
+            ],
+            "peopleCount": 2,
+            "bookedHours": 19,
+            "bookedText": "19h booked (incl. 2h OT × 1.5)",
+            "overtimeClockHours": 2,
+            "overtimeMultiplier": 1.5
+          },
+          {
+            "key": "P2",
+            "jobId": "P2",
+            "jobNumber": "C700",
+            "siteName": "Bank Station",
+            "isSmallWorks": false,
+            "bookingIds": [
+              "LC3"
+            ],
+            "people": [
+              {
+                "id": "op-LC3",
+                "personKey": "email:u-op2@site.test",
+                "name": "Pat Operative",
+                "initials": "PO",
+                "subtitle": "07:30–12:00",
+                "pillText": "4h",
+                "hours": 4,
+                "otClockHours": 0,
+                "otMultipliers": [],
+                "cellPaidHours": 4,
+                "cellOvertimeHours": 0,
+                "cell": {
+                  "tone": "halfDay",
+                  "standardHours": 4,
+                  "overtimeHours": 0,
+                  "halfLabel": "AM"
+                },
+                "cellSlot": "AM",
+                "bookingParts": [
+                  {
+                    "shift": "Morning (AM)",
+                    "times": null
+                  }
+                ],
+                "overtimeColour": false,
+                "bookedOperativeNames": [],
+                "kind": "operative",
+                "bookingId": "LC3",
+                "operativeId": "U-PAT-OLD",
+                "userId": "u-op2",
+                "projectId": "P2",
+                "timeSlotRaw": "AM"
+              }
+            ],
+            "peopleCount": 1,
+            "bookedHours": 4,
+            "bookedText": "4h booked",
+            "overtimeClockHours": 0,
+            "overtimeMultiplier": null
           }
         ],
         "empty": false
@@ -27335,6 +28066,1695 @@
         "settings",
         "help"
       ]
+    }
+  ],
+  "ruleCalls": [
+    {
+      "function": "unbookedLabourRows",
+      "name": "Christmas week, no bank holidays",
+      "input": {
+        "startDayKey": "2026-12-24",
+        "endDayKey": "2026-12-29",
+        "includeWeekends": false,
+        "timeZone": "Europe/London",
+        "people": [
+          {
+            "id": "u-pat",
+            "name": "Pat",
+            "email": "u-pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "isOperativeMode": true,
+            "isManager": false,
+            "isAdmin": false,
+            "isSuperAdmin": false
+          }
+        ],
+        "operatives": [],
+        "bookings": [],
+        "holidays": [],
+        "bankHolidayDayKeys": []
+      },
+      "expected": [
+        {
+          "id": "unbooked-2026-12-24-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-24",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Thursday 24 December."
+        },
+        {
+          "id": "unbooked-2026-12-25-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-25",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Friday 25 December."
+        },
+        {
+          "id": "unbooked-2026-12-28-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-28",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Monday 28 December."
+        },
+        {
+          "id": "unbooked-2026-12-29-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-29",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Tuesday 29 December."
+        }
+      ]
+    },
+    {
+      "function": "unbookedLabourRows",
+      "name": "Christmas week, bank holidays on 25 and 28 Dec",
+      "input": {
+        "startDayKey": "2026-12-24",
+        "endDayKey": "2026-12-29",
+        "includeWeekends": false,
+        "timeZone": "Europe/London",
+        "people": [
+          {
+            "id": "u-pat",
+            "name": "Pat",
+            "email": "u-pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "isOperativeMode": true,
+            "isManager": false,
+            "isAdmin": false,
+            "isSuperAdmin": false
+          }
+        ],
+        "operatives": [],
+        "bookings": [],
+        "holidays": [],
+        "bankHolidayDayKeys": [
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      "expected": [
+        {
+          "id": "unbooked-2026-12-24-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-24",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Thursday 24 December."
+        },
+        {
+          "id": "unbooked-2026-12-29-u-pat",
+          "operativeId": "u-pat",
+          "operativeName": "Pat",
+          "userId": "u-pat",
+          "personKey": "u-pat",
+          "dayKey": "2026-12-29",
+          "missingHours": 8,
+          "message": "Pat is missing 8h on Tuesday 29 December."
+        }
+      ]
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "Full week of 21 Dec, Christmas Day a bank holiday",
+      "input": {
+        "referenceIso": "2026-12-21T09:00:00.000Z",
+        "clashLookaheadMode": "endOfWorkingWeek",
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": [
+          "2026-12-25"
+        ]
+      },
+      "expected": {
+        "startDayKey": "2026-12-21",
+        "endDayKey": "2026-12-25",
+        "dayKeys": [
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24"
+        ]
+      }
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "New Year Full week with weekends, 28 Dec and 1 Jan bank holidays",
+      "input": {
+        "referenceIso": "2027-01-01T12:00:00.000Z",
+        "clashLookaheadMode": "endOfWorkingWeek",
+        "includeWeekends": true,
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": [
+          "2026-12-28",
+          "2027-01-01"
+        ]
+      },
+      "expected": {
+        "startDayKey": "2026-12-28",
+        "endDayKey": "2027-01-03",
+        "dayKeys": [
+          "2026-12-29",
+          "2026-12-30",
+          "2026-12-31",
+          "2027-01-02",
+          "2027-01-03"
+        ]
+      }
+    },
+    {
+      "function": "unbookedScanDays",
+      "name": "Seven days ahead, no bank holidays",
+      "input": {
+        "referenceIso": "2026-12-21T09:00:00.000Z",
+        "clashLookaheadMode": "numberOfDays",
+        "clashLookaheadDays": 7,
+        "timeZone": "Europe/London",
+        "bankHolidayDayKeys": []
+      },
+      "expected": {
+        "startDayKey": "2026-12-21",
+        "endDayKey": "2026-12-27",
+        "dayKeys": [
+          "2026-12-21",
+          "2026-12-22",
+          "2026-12-23",
+          "2026-12-24",
+          "2026-12-25"
+        ]
+      }
+    },
+    {
+      "function": "leaveCoverageRows",
+      "name": "half-day leave on a working day",
+      "input": {
+        "startDayKey": "2026-12-25",
+        "endDayKey": "2026-12-25",
+        "day": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "includeWeekends": false,
+        "bankHolidayDayKeys": [],
+        "people": [
+          {
+            "personKey": "u-pat",
+            "name": "Pat",
+            "userId": "u-pat"
+          }
+        ],
+        "leave": [
+          {
+            "id": "H1",
+            "userId": "u-pat",
+            "startDayKey": "2026-12-25",
+            "endDayKey": "2026-12-25",
+            "timeSlot": "AM",
+            "approved": true
+          }
+        ],
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "u-pat",
+            "kind": "manager",
+            "dayKey": "2026-12-25",
+            "timeSlot": "AM"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "leave-clash-2026-12-25-u-pat-H1",
+          "kind": "leave_clash",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [
+            {
+              "bookingId": "B1",
+              "kind": "manager",
+              "label": "Manager booking",
+              "start": 450,
+              "end": 705,
+              "overlapStart": 450,
+              "overlapEnd": 705
+            }
+          ],
+          "workingWindow": null,
+          "missing": [],
+          "missingHours": 0,
+          "bookedHours": 4.25,
+          "severity": "high",
+          "title": "Booked during annual leave",
+          "message": "Pat is booked Manager booking 07:30–11:45 on Friday 25 December while on AM annual leave (07:30–11:45)."
+        },
+        {
+          "id": "leave-cover-2026-12-25-u-pat-H1",
+          "kind": "leave_cover",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [],
+          "workingWindow": {
+            "start": 705,
+            "end": 960
+          },
+          "missing": [
+            {
+              "start": 705,
+              "end": 720
+            },
+            {
+              "start": 750,
+              "end": 960
+            }
+          ],
+          "missingHours": 3.75,
+          "bookedHours": 0,
+          "severity": "medium",
+          "title": "Half-day unbooked",
+          "message": "Pat has AM annual leave on Friday 25 December but is not booked for the PM (11:45–16:00, 3.75 hours)."
+        }
+      ]
+    },
+    {
+      "function": "leaveCoverageRows",
+      "name": "half-day leave on a bank holiday (no leave_cover row)",
+      "input": {
+        "startDayKey": "2026-12-25",
+        "endDayKey": "2026-12-25",
+        "day": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "includeWeekends": false,
+        "bankHolidayDayKeys": [
+          "2026-12-25"
+        ],
+        "people": [
+          {
+            "personKey": "u-pat",
+            "name": "Pat",
+            "userId": "u-pat"
+          }
+        ],
+        "leave": [
+          {
+            "id": "H1",
+            "userId": "u-pat",
+            "startDayKey": "2026-12-25",
+            "endDayKey": "2026-12-25",
+            "timeSlot": "AM",
+            "approved": true
+          }
+        ],
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "u-pat",
+            "kind": "manager",
+            "dayKey": "2026-12-25",
+            "timeSlot": "AM"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "leave-clash-2026-12-25-u-pat-H1",
+          "kind": "leave_clash",
+          "personKey": "u-pat",
+          "personName": "Pat",
+          "userId": "u-pat",
+          "dayKey": "2026-12-25",
+          "leaveId": "H1",
+          "leaveSlot": "AM",
+          "leaveLabel": "AM",
+          "leaveWindow": {
+            "start": 450,
+            "end": 705
+          },
+          "clashes": [
+            {
+              "bookingId": "B1",
+              "kind": "manager",
+              "label": "Manager booking",
+              "start": 450,
+              "end": 705,
+              "overlapStart": 450,
+              "overlapEnd": 705
+            }
+          ],
+          "workingWindow": null,
+          "missing": [],
+          "missingHours": 0,
+          "bookedHours": 4.25,
+          "severity": "high",
+          "title": "Booked during annual leave",
+          "message": "Pat is booked Manager booking 07:30–11:45 on Friday 25 December while on AM annual leave (07:30–11:45)."
+        }
+      ]
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"CUSTOM_HOURS\",\"workStartTime\":\"07:00\",\"workEndTime\":\"18:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:00",
+          "workEndTime": "18:00"
+        },
+        "priced": {
+          "totalPaidHours": 11.75,
+          "standardHours": 8,
+          "outsideHours": 2.5,
+          "outsideMultiplier": 1.5,
+          "workedHours": 10.5,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "07:00",
+              "clockEnd": "07:30",
+              "baseHours": 0.5,
+              "multiplier": 1.5,
+              "paidHours": 0.75,
+              "workedHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "18:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Custom 07:00–18:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"07:30\",\"workEndTime\":\"16:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "07:30",
+          "workEndTime": "16:00"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"7:30\",\"workEndTime\":\"16:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "7:30",
+          "workEndTime": "16:00"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-21 {\"timeSlot\":\"FULL_DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL_DAY"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 5.5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "13:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 5.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-21",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–13:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"CUSTOM_HOURS\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "CUSTOM_HOURS"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"\"}",
+      "input": {
+        "booking": {
+          "timeSlot": ""
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"06:00\",\"workEndTime\":\"18:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "06:00",
+          "workEndTime": "18:00"
+        },
+        "priced": {
+          "totalPaidHours": 13.25,
+          "standardHours": 8,
+          "outsideHours": 3.5,
+          "outsideMultiplier": 1.5,
+          "workedHours": 11.5,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "06:00",
+              "clockEnd": "07:30",
+              "baseHours": 1.5,
+              "multiplier": 1.5,
+              "paidHours": 2.25,
+              "workedHours": 1.5
+            },
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "18:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"17:00\",\"workEndTime\":\"19:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "17:00",
+          "workEndTime": "19:00"
+        },
+        "priced": {
+          "totalPaidHours": 3,
+          "standardHours": 0,
+          "outsideHours": 2,
+          "outsideMultiplier": 1.5,
+          "workedHours": 2,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "17:00",
+              "clockEnd": "19:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "17:00–19:00 · 2h × 1.5 = 3h"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"AM\",\"workStartTime\":\"08:00\",\"workEndTime\":\"11:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM",
+          "workStartTime": "08:00",
+          "workEndTime": "11:00"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "11:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–11:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"08:00\",\"workEndTime\":\"13:00\",\"isBreakRemoved\":true}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "08:00",
+          "workEndTime": "13:00",
+          "isBreakRemoved": true
+        },
+        "priced": {
+          "totalPaidHours": 5,
+          "standardHours": 5,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "13:00",
+              "baseHours": 5,
+              "multiplier": 1,
+              "paidHours": 5,
+              "workedHours": 5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–13:00 · break removed"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-21 {\"timeSlot\":\"FULL DAY\",\"workStartTime\":\"08:00\",\"workEndTime\":\"13:00\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY",
+          "workStartTime": "08:00",
+          "workEndTime": "13:00"
+        },
+        "priced": {
+          "totalPaidHours": 7.2727272727272725,
+          "standardHours": 7.2727272727272725,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "08:00",
+              "clockEnd": "13:00",
+              "baseHours": 7.2727272727272725,
+              "multiplier": 1,
+              "paidHours": 7.2727272727272725,
+              "workedHours": 5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-21",
+        "timeZone": "Europe/London"
+      },
+      "expected": "08:00–13:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"AM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "12:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:30–12:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"PM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "PM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "12:30",
+              "clockEnd": "16:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "12:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"Evening\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "Evening"
+        },
+        "priced": {
+          "totalPaidHours": 6,
+          "standardHours": 0,
+          "outsideHours": 4,
+          "outsideMultiplier": 1.5,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "16:00",
+              "clockEnd": "20:00",
+              "baseHours": 4,
+              "multiplier": 1.5,
+              "paidHours": 6,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Evening"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"Overtime\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "Overtime"
+        },
+        "priced": {
+          "totalPaidHours": 3,
+          "standardHours": 0,
+          "outsideHours": 2,
+          "outsideMultiplier": 1.5,
+          "workedHours": 2,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "outsideWindow",
+              "clockStart": "20:00",
+              "clockEnd": "22:00",
+              "baseHours": 2,
+              "multiplier": 1.5,
+              "paidHours": 3,
+              "workedHours": 2
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Overtime"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-18 {\"timeSlot\":\"NIGHT_SHIFT\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "NIGHT_SHIFT"
+        },
+        "priced": {
+          "totalPaidHours": 8,
+          "standardHours": 8,
+          "outsideHours": 0,
+          "outsideMultiplier": 1.5,
+          "workedHours": 8,
+          "unpaidBreakHours": 0.5,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8,
+              "multiplier": 1,
+              "paidHours": 8,
+              "workedHours": 8,
+              "unpaidBreakHours": 0.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-18",
+        "timeZone": "Europe/London"
+      },
+      "expected": "NIGHT SHIFT"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-22 {\"timeSlot\":\"FULL DAY\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "FULL DAY"
+        },
+        "priced": {
+          "totalPaidHours": 17,
+          "standardHours": 0,
+          "outsideHours": 8.5,
+          "outsideMultiplier": 2,
+          "workedHours": 8.5,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "allHoursMultiplier",
+              "clockStart": "07:30",
+              "clockEnd": "16:00",
+              "baseHours": 8.5,
+              "multiplier": 2,
+              "paidHours": 17,
+              "workedHours": 8.5
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-22",
+        "timeZone": "Europe/London"
+      },
+      "expected": "Full standard day · 07:30–16:00"
+    },
+    {
+      "function": "dailyOverviewRowSubtitle",
+      "name": "2026-11-22 {\"timeSlot\":\"AM\"}",
+      "input": {
+        "booking": {
+          "timeSlot": "AM"
+        },
+        "priced": {
+          "totalPaidHours": 4,
+          "standardHours": 4,
+          "outsideHours": 0,
+          "outsideMultiplier": 2,
+          "workedHours": 4,
+          "unpaidBreakHours": 0,
+          "segments": [
+            {
+              "kind": "standardWindow",
+              "clockStart": "07:30",
+              "clockEnd": "12:00",
+              "baseHours": 4,
+              "multiplier": 1,
+              "paidHours": 4,
+              "workedHours": 4
+            }
+          ],
+          "standardPartDayHours": 8,
+          "overtimePartDayHours": 8
+        },
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "paidHoursDerived": true
+        },
+        "dayKey": "2026-11-22",
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:30–12:00"
     }
   ]
 }

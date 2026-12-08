@@ -461,6 +461,8 @@ export type LeaveCoverageRowsForDaysInput = {
   timeZone?: string | null
   /** Folded same-email `users` id → the id the roster kept (rulebook 1.53.0: leave under either id counts). */
   userIdAliases?: Aliases
+  /** Rulebook 1.120.0 §5: the region's bank holidays; no "Half-day unbooked" row on them (`leaveCoverageRows`). */
+  bankHolidayDayKeys?: ReadonlyArray<string> | null
 }
 
 /**
@@ -478,6 +480,7 @@ export function leaveCoverageRowsForDays(input: LeaveCoverageRowsForDaysInput): 
     day: input.payrollPolicyState ?? input.payrollPolicy ?? DEFAULT_PAYROLL_POLICY,
     includeWeekends: input.includeWeekends,
     excludedUserIds: input.excludedUserIds,
+    bankHolidayDayKeys: input.bankHolidayDayKeys ?? null,
     people: leavePeopleFrom(input.users, input.operatives, input.userIdAliases ?? null),
     // Parsed day keys from `parseHolidayDocument` (rulebook §9), never recomputed here.
     leave: input.leave,

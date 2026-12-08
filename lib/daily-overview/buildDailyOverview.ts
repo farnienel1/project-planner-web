@@ -88,6 +88,8 @@ export type OverviewPersonRow = {
   cellSlot: string | null
   /** Display only (UI pack U2): each booking's shift and clock range (`bookingTimesParts`), in `subtitle` order. */
   bookingParts: { shift: string; times: string | null }[]
+  /** Rulebook 1.120.0 §6 (item 8): the row is in the overtime colour (its Type chip is "OT only"). */
+  overtimeColour: boolean
 }
 
 /**
@@ -114,7 +116,10 @@ export type DailyOverviewModel = {
    * standard + overtime × multiplier − this = `labourHours`. 0 when none.
    */
   overtimeBreakHours: number
-  /** `multipliedHoursText` for the day's hours at the multiplier ("6.5h × 2 − 0.5h break = 12.5h"); null when none. */
+  /**
+   * Rulebook 1.120.0 §6: `overtimeTotalText` for the day's hours at the multiplier ("4.5h OT × 1.5 = 6.75h"); null when
+   * there are none or they are at several rates.
+   */
   overtimeText: string | null
   /** That day's multiplier for the overtime hours (`payrollOutsideMultiplier`, or the booking's own). */
   overtimeMultiplier: number

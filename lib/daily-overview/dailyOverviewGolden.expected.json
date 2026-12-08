@@ -8,11 +8,11 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "4.5h × 1.5 = 6.75h",
+    "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
-    "peopleCount": 12,
+    "peopleCount": 11,
     "jobsCount": 4,
-    "bookedPeopleCount": 12,
+    "bookedPeopleCount": 11,
     "unbookedCount": 2,
     "unbookedNames": [
       "Sam Operative (missing 3.5h)",
@@ -54,7 +54,7 @@
     ],
     "officeCount": 2,
     "wfhCount": 1,
-    "onSiteCount": 9,
+    "onSiteCount": 8,
     "officeBookings": [
       {
         "id": "M2",
@@ -150,6 +150,7 @@
                 "times": "06:00–17:30"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M2",
@@ -175,7 +176,7 @@
             "personKey": "mgr:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -195,6 +196,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M6",
@@ -222,7 +224,7 @@
             "personKey": "email:u-mgr3@site.test",
             "name": "Wes Worker",
             "initials": "WW",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -242,6 +244,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M3",
@@ -291,6 +294,7 @@
                 "times": "17:00–19:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M5",
@@ -322,7 +326,7 @@
         "personKey": "email:u-admin@site.test",
         "name": "Ada Admin",
         "initials": "AA",
-        "subtitle": "Morning (AM)",
+        "subtitle": "07:30–12:00",
         "pillText": "4h",
         "hours": 4,
         "otClockHours": 0,
@@ -342,6 +346,7 @@
             "times": null
           }
         ],
+        "overtimeColour": false,
         "bookedOperativeNames": [],
         "kind": "manager",
         "bookingId": "M4",
@@ -454,29 +459,36 @@
         "people": [
           {
             "id": "op-B3",
-            "personKey": "op:U-OP2",
+            "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Full day",
-            "pillText": "8h",
-            "hours": 8,
-            "otClockHours": 0,
-            "otMultipliers": [],
-            "cellPaidHours": 8,
-            "cellOvertimeHours": 0,
+            "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+            "pillText": "11h",
+            "hours": 11,
+            "otClockHours": 2,
+            "otMultipliers": [
+              1.5
+            ],
+            "cellPaidHours": 11,
+            "cellOvertimeHours": 3,
             "cell": {
-              "tone": "standard",
+              "tone": "split",
               "standardHours": 8,
-              "overtimeHours": 0,
+              "overtimeHours": 3,
               "halfLabel": null
             },
-            "cellSlot": "FULL DAY",
+            "cellSlot": null,
             "bookingParts": [
               {
                 "shift": "Full day",
                 "times": null
+              },
+              {
+                "shift": "Custom",
+                "times": "16:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B3",
@@ -512,6 +524,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B1",
@@ -523,48 +536,11 @@
             "workEndTime": "18:00"
           },
           {
-            "id": "op-B4",
-            "personKey": "email:u-op2@site.test",
-            "name": "Pat Operative",
-            "initials": "PO",
-            "subtitle": "Custom 16:00–18:00",
-            "pillText": "3h",
-            "hours": 3,
-            "otClockHours": 2,
-            "otMultipliers": [
-              1.5
-            ],
-            "cellPaidHours": 3,
-            "cellOvertimeHours": 3,
-            "cell": {
-              "tone": "otOnly",
-              "standardHours": 0,
-              "overtimeHours": 3,
-              "halfLabel": null
-            },
-            "cellSlot": "CUSTOM_HOURS",
-            "bookingParts": [
-              {
-                "shift": "Custom",
-                "times": "16:00–18:00"
-              }
-            ],
-            "bookedOperativeNames": [],
-            "kind": "operative",
-            "bookingId": "B4",
-            "operativeId": "u-pat-old",
-            "userId": "u-op2",
-            "projectId": "P1",
-            "timeSlotRaw": "CUSTOM_HOURS",
-            "workStartTime": "16:00",
-            "workEndTime": "18:00"
-          },
-          {
             "id": "mgr-M1",
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -584,6 +560,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M1",
@@ -617,13 +594,14 @@
                 "times": "08:00–16:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [
               "Sam Steele"
             ],
             "kind": "subcontractor"
           }
         ],
-        "peopleCount": 5,
+        "peopleCount": 4,
         "bookedHours": 38.25,
         "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
         "overtimeClockHours": 4.5,
@@ -672,7 +650,7 @@
             "personKey": "email:u-op4@site.test",
             "name": "Sam Operative",
             "initials": "SO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -692,6 +670,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B5",
@@ -705,7 +684,7 @@
             "personKey": "op:U-DEL",
             "name": "Deleted user",
             "initials": "DU",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -725,6 +704,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B8",
@@ -783,7 +763,7 @@
             "personKey": "op:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -803,6 +783,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B9",
@@ -815,7 +796,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -835,6 +816,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B2",
@@ -848,7 +830,7 @@
             "personKey": "email:u-mgr2@site.test",
             "name": "Mo Other",
             "initials": "MO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -868,6 +850,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M7",
@@ -928,7 +911,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -948,6 +931,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B7",
@@ -975,11 +959,11 @@
     "standardWorkedHours": 32,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "4.5h × 1.5 = 6.75h",
+    "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
-    "peopleCount": 5,
+    "peopleCount": 4,
     "jobsCount": 3,
-    "bookedPeopleCount": 5,
+    "bookedPeopleCount": 4,
     "unbookedCount": 1,
     "unbookedNames": [
       "Tia Operative (missing 8h)"
@@ -987,7 +971,7 @@
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 1,
-    "onSiteCount": 4,
+    "onSiteCount": 3,
     "officeBookings": [],
     "wfhBookings": [
       {
@@ -1030,7 +1014,7 @@
             "personKey": "email:u-mgr3@site.test",
             "name": "Wes Worker",
             "initials": "WW",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -1050,6 +1034,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M3",
@@ -1099,6 +1084,7 @@
                 "times": "17:00–19:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M5",
@@ -1182,29 +1168,36 @@
         "people": [
           {
             "id": "op-B3",
-            "personKey": "op:U-OP2",
+            "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Full day",
-            "pillText": "8h",
-            "hours": 8,
-            "otClockHours": 0,
-            "otMultipliers": [],
-            "cellPaidHours": 8,
-            "cellOvertimeHours": 0,
+            "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+            "pillText": "11h",
+            "hours": 11,
+            "otClockHours": 2,
+            "otMultipliers": [
+              1.5
+            ],
+            "cellPaidHours": 11,
+            "cellOvertimeHours": 3,
             "cell": {
-              "tone": "standard",
+              "tone": "split",
               "standardHours": 8,
-              "overtimeHours": 0,
+              "overtimeHours": 3,
               "halfLabel": null
             },
-            "cellSlot": "FULL DAY",
+            "cellSlot": null,
             "bookingParts": [
               {
                 "shift": "Full day",
                 "times": null
+              },
+              {
+                "shift": "Custom",
+                "times": "16:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B3",
@@ -1240,6 +1233,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B1",
@@ -1251,48 +1245,11 @@
             "workEndTime": "18:00"
           },
           {
-            "id": "op-B4",
-            "personKey": "email:u-op2@site.test",
-            "name": "Pat Operative",
-            "initials": "PO",
-            "subtitle": "Custom 16:00–18:00",
-            "pillText": "3h",
-            "hours": 3,
-            "otClockHours": 2,
-            "otMultipliers": [
-              1.5
-            ],
-            "cellPaidHours": 3,
-            "cellOvertimeHours": 3,
-            "cell": {
-              "tone": "otOnly",
-              "standardHours": 0,
-              "overtimeHours": 3,
-              "halfLabel": null
-            },
-            "cellSlot": "CUSTOM_HOURS",
-            "bookingParts": [
-              {
-                "shift": "Custom",
-                "times": "16:00–18:00"
-              }
-            ],
-            "bookedOperativeNames": [],
-            "kind": "operative",
-            "bookingId": "B4",
-            "operativeId": "u-pat-old",
-            "userId": "u-op2",
-            "projectId": "P1",
-            "timeSlotRaw": "CUSTOM_HOURS",
-            "workStartTime": "16:00",
-            "workEndTime": "18:00"
-          },
-          {
             "id": "mgr-M1",
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -1312,6 +1269,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M1",
@@ -1321,7 +1279,7 @@
             "timeSlotRaw": "FULL_DAY"
           }
         ],
-        "peopleCount": 4,
+        "peopleCount": 3,
         "bookedHours": 30.75,
         "bookedText": "30.75h booked (incl. 4.5h OT × 1.5)",
         "overtimeClockHours": 4.5,
@@ -1359,7 +1317,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -1379,6 +1337,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B2",
@@ -1439,7 +1398,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -1459,6 +1418,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B7",
@@ -1516,11 +1476,11 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "4.5h × 1.5 = 6.75h",
+    "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
-    "peopleCount": 12,
+    "peopleCount": 11,
     "jobsCount": 4,
-    "bookedPeopleCount": 12,
+    "bookedPeopleCount": 11,
     "unbookedCount": 2,
     "unbookedNames": [
       "Sam Operative (missing 3.5h)",
@@ -1562,7 +1522,7 @@
     ],
     "officeCount": 2,
     "wfhCount": 1,
-    "onSiteCount": 9,
+    "onSiteCount": 8,
     "officeBookings": [
       {
         "id": "M2",
@@ -1658,6 +1618,7 @@
                 "times": "06:00–17:30"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M2",
@@ -1683,7 +1644,7 @@
             "personKey": "mgr:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -1703,6 +1664,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M6",
@@ -1730,7 +1692,7 @@
             "personKey": "email:u-mgr3@site.test",
             "name": "Wes Worker",
             "initials": "WW",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -1750,6 +1712,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M3",
@@ -1799,6 +1762,7 @@
                 "times": "17:00–19:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M5",
@@ -1830,7 +1794,7 @@
         "personKey": "email:u-admin@site.test",
         "name": "Ada Admin",
         "initials": "AA",
-        "subtitle": "Morning (AM)",
+        "subtitle": "07:30–12:00",
         "pillText": "4h",
         "hours": 4,
         "otClockHours": 0,
@@ -1850,6 +1814,7 @@
             "times": null
           }
         ],
+        "overtimeColour": false,
         "bookedOperativeNames": [],
         "kind": "manager",
         "bookingId": "M4",
@@ -1962,29 +1927,36 @@
         "people": [
           {
             "id": "op-B3",
-            "personKey": "op:U-OP2",
+            "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Full day",
-            "pillText": "8h",
-            "hours": 8,
-            "otClockHours": 0,
-            "otMultipliers": [],
-            "cellPaidHours": 8,
-            "cellOvertimeHours": 0,
+            "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+            "pillText": "11h",
+            "hours": 11,
+            "otClockHours": 2,
+            "otMultipliers": [
+              1.5
+            ],
+            "cellPaidHours": 11,
+            "cellOvertimeHours": 3,
             "cell": {
-              "tone": "standard",
+              "tone": "split",
               "standardHours": 8,
-              "overtimeHours": 0,
+              "overtimeHours": 3,
               "halfLabel": null
             },
-            "cellSlot": "FULL DAY",
+            "cellSlot": null,
             "bookingParts": [
               {
                 "shift": "Full day",
                 "times": null
+              },
+              {
+                "shift": "Custom",
+                "times": "16:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B3",
@@ -2020,6 +1992,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B1",
@@ -2031,48 +2004,11 @@
             "workEndTime": "18:00"
           },
           {
-            "id": "op-B4",
-            "personKey": "email:u-op2@site.test",
-            "name": "Pat Operative",
-            "initials": "PO",
-            "subtitle": "Custom 16:00–18:00",
-            "pillText": "3h",
-            "hours": 3,
-            "otClockHours": 2,
-            "otMultipliers": [
-              1.5
-            ],
-            "cellPaidHours": 3,
-            "cellOvertimeHours": 3,
-            "cell": {
-              "tone": "otOnly",
-              "standardHours": 0,
-              "overtimeHours": 3,
-              "halfLabel": null
-            },
-            "cellSlot": "CUSTOM_HOURS",
-            "bookingParts": [
-              {
-                "shift": "Custom",
-                "times": "16:00–18:00"
-              }
-            ],
-            "bookedOperativeNames": [],
-            "kind": "operative",
-            "bookingId": "B4",
-            "operativeId": "u-pat-old",
-            "userId": "u-op2",
-            "projectId": "P1",
-            "timeSlotRaw": "CUSTOM_HOURS",
-            "workStartTime": "16:00",
-            "workEndTime": "18:00"
-          },
-          {
             "id": "mgr-M1",
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -2092,6 +2028,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M1",
@@ -2125,13 +2062,14 @@
                 "times": "08:00–16:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [
               "Sam Steele"
             ],
             "kind": "subcontractor"
           }
         ],
-        "peopleCount": 5,
+        "peopleCount": 4,
         "bookedHours": 38.25,
         "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
         "overtimeClockHours": 4.5,
@@ -2180,7 +2118,7 @@
             "personKey": "email:u-op4@site.test",
             "name": "Sam Operative",
             "initials": "SO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2200,6 +2138,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B5",
@@ -2213,7 +2152,7 @@
             "personKey": "op:U-DEL",
             "name": "Deleted user",
             "initials": "DU",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -2233,6 +2172,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B8",
@@ -2291,7 +2231,7 @@
             "personKey": "op:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2311,6 +2251,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B9",
@@ -2323,7 +2264,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2343,6 +2284,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B2",
@@ -2356,7 +2298,7 @@
             "personKey": "email:u-mgr2@site.test",
             "name": "Mo Other",
             "initials": "MO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2376,6 +2318,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M7",
@@ -2436,7 +2379,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2456,6 +2399,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B7",
@@ -2579,6 +2523,7 @@
                 "times": "06:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "W1",
@@ -2616,6 +2561,7 @@
                 "times": "07:30–19:30"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "W2",
@@ -2653,6 +2599,7 @@
                 "times": "07:30–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "WM1",
@@ -2727,6 +2674,7 @@
                 "times": "07:30–17:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "W3",
@@ -2900,7 +2848,7 @@
             "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -2920,6 +2868,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "T2",
@@ -2933,7 +2882,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -2953,6 +2902,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "T1",
@@ -3107,7 +3057,7 @@
             "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -3127,6 +3077,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "T2",
@@ -3140,7 +3091,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3160,6 +3111,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "T1",
@@ -3283,6 +3235,7 @@
                 "times": "08:00–13:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "S-1",
@@ -3318,6 +3271,7 @@
                 "times": "08:00–10:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "S-2",
@@ -3433,6 +3387,7 @@
                 "times": "08:00–13:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "S-1",
@@ -3468,6 +3423,7 @@
                 "times": "08:00–10:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "S-2",
@@ -3502,19 +3458,8 @@
     "peopleCount": 0,
     "jobsCount": 0,
     "bookedPeopleCount": 0,
-    "unbookedCount": 10,
-    "unbookedNames": [
-      "Ada Admin (missing 8h)",
-      "Lee Legacy (missing 8h)",
-      "Max Manager (missing 8h)",
-      "Mo Other (missing 8h)",
-      "Olly Operative (missing 8h)",
-      "Pat Operative (missing 8h)",
-      "Rae Operative (missing 8h)",
-      "Sam Operative (missing 8h)",
-      "Tia Operative (missing 8h)",
-      "Wes Worker (missing 8h)"
-    ],
+    "unbookedCount": 0,
+    "unbookedNames": [],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -3611,7 +3556,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3631,6 +3576,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "X1",
@@ -3730,7 +3676,7 @@
             "personKey": "op:U-DEL",
             "name": "Deleted user",
             "initials": "DU",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3750,6 +3696,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "F1",
@@ -3763,7 +3710,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3783,6 +3730,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "F2",
@@ -3796,7 +3744,7 @@
             "personKey": "sub:SUB1",
             "name": "Steele Roofing · Sam Steele, Ann Steele",
             "initials": "SR",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3816,6 +3764,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [
               "Sam Steele",
               "Ann Steele"
@@ -3849,7 +3798,7 @@
             "personKey": "sub:SUB2",
             "name": "Kay Scaffolding · Kim, Lou",
             "initials": "KS",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3869,6 +3818,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [
               "Kim",
               "Lou"
@@ -3880,7 +3830,7 @@
             "personKey": "sub:SUB-UNKNOWN",
             "name": "Subcontractor",
             "initials": "SU",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -3900,6 +3850,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "subcontractor"
           }
@@ -3978,7 +3929,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -3998,6 +3949,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "F2",
@@ -4144,7 +4096,7 @@
             "personKey": "email:u-admin@site.test",
             "name": "Ada Admin",
             "initials": "AA",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4164,6 +4116,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL1",
@@ -4185,7 +4138,7 @@
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -4205,6 +4158,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL2",
@@ -4232,7 +4186,7 @@
             "personKey": "email:u-mgr2@site.test",
             "name": "Mo Other",
             "initials": "MO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4252,6 +4206,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL3",
@@ -4279,7 +4234,7 @@
             "personKey": "email:u-admin@site.test",
             "name": "Ada Admin",
             "initials": "AA",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4299,6 +4254,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL6",
@@ -4328,7 +4284,7 @@
             "personKey": "email:u-mgr3@site.test",
             "name": "Wes Worker",
             "initials": "WW",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4348,6 +4304,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL7",
@@ -4377,7 +4334,7 @@
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -4397,6 +4354,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PL5",
@@ -4444,6 +4402,7 @@
             "times": "09:00–12:00"
           }
         ],
+        "overtimeColour": false,
         "bookedOperativeNames": [],
         "kind": "manager",
         "bookingId": "PL4",
@@ -4478,11 +4437,11 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "4.5h × 1.5 = 6.75h",
+    "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
-    "peopleCount": 12,
+    "peopleCount": 11,
     "jobsCount": 4,
-    "bookedPeopleCount": 12,
+    "bookedPeopleCount": 11,
     "unbookedCount": 2,
     "unbookedNames": [
       "Sam Operative (missing 3.5h)",
@@ -4524,7 +4483,7 @@
     ],
     "officeCount": 2,
     "wfhCount": 1,
-    "onSiteCount": 9,
+    "onSiteCount": 8,
     "officeBookings": [
       {
         "id": "M2",
@@ -4620,6 +4579,7 @@
                 "times": "06:00–17:30"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M2",
@@ -4645,7 +4605,7 @@
             "personKey": "mgr:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4665,6 +4625,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M6",
@@ -4692,7 +4653,7 @@
             "personKey": "email:u-mgr3@site.test",
             "name": "Wes Worker",
             "initials": "WW",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -4712,6 +4673,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M3",
@@ -4761,6 +4723,7 @@
                 "times": "17:00–19:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M5",
@@ -4792,7 +4755,7 @@
         "personKey": "email:u-admin@site.test",
         "name": "Ada Admin",
         "initials": "AA",
-        "subtitle": "Morning (AM)",
+        "subtitle": "07:30–12:00",
         "pillText": "4h",
         "hours": 4,
         "otClockHours": 0,
@@ -4812,6 +4775,7 @@
             "times": null
           }
         ],
+        "overtimeColour": false,
         "bookedOperativeNames": [],
         "kind": "manager",
         "bookingId": "M4",
@@ -4924,29 +4888,36 @@
         "people": [
           {
             "id": "op-B3",
-            "personKey": "op:U-OP2",
+            "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Full day",
-            "pillText": "8h",
-            "hours": 8,
-            "otClockHours": 0,
-            "otMultipliers": [],
-            "cellPaidHours": 8,
-            "cellOvertimeHours": 0,
+            "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+            "pillText": "11h",
+            "hours": 11,
+            "otClockHours": 2,
+            "otMultipliers": [
+              1.5
+            ],
+            "cellPaidHours": 11,
+            "cellOvertimeHours": 3,
             "cell": {
-              "tone": "standard",
+              "tone": "split",
               "standardHours": 8,
-              "overtimeHours": 0,
+              "overtimeHours": 3,
               "halfLabel": null
             },
-            "cellSlot": "FULL DAY",
+            "cellSlot": null,
             "bookingParts": [
               {
                 "shift": "Full day",
                 "times": null
+              },
+              {
+                "shift": "Custom",
+                "times": "16:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B3",
@@ -4982,6 +4953,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B1",
@@ -4993,48 +4965,11 @@
             "workEndTime": "18:00"
           },
           {
-            "id": "op-B4",
-            "personKey": "email:u-op2@site.test",
-            "name": "Pat Operative",
-            "initials": "PO",
-            "subtitle": "Custom 16:00–18:00",
-            "pillText": "3h",
-            "hours": 3,
-            "otClockHours": 2,
-            "otMultipliers": [
-              1.5
-            ],
-            "cellPaidHours": 3,
-            "cellOvertimeHours": 3,
-            "cell": {
-              "tone": "otOnly",
-              "standardHours": 0,
-              "overtimeHours": 3,
-              "halfLabel": null
-            },
-            "cellSlot": "CUSTOM_HOURS",
-            "bookingParts": [
-              {
-                "shift": "Custom",
-                "times": "16:00–18:00"
-              }
-            ],
-            "bookedOperativeNames": [],
-            "kind": "operative",
-            "bookingId": "B4",
-            "operativeId": "u-pat-old",
-            "userId": "u-op2",
-            "projectId": "P1",
-            "timeSlotRaw": "CUSTOM_HOURS",
-            "workStartTime": "16:00",
-            "workEndTime": "18:00"
-          },
-          {
             "id": "mgr-M1",
             "personKey": "email:u-mgr@site.test",
             "name": "Max Manager",
             "initials": "MM",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -5054,6 +4989,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M1",
@@ -5087,13 +5023,14 @@
                 "times": "08:00–16:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [
               "Sam Steele"
             ],
             "kind": "subcontractor"
           }
         ],
-        "peopleCount": 5,
+        "peopleCount": 4,
         "bookedHours": 38.25,
         "bookedText": "38.25h booked (incl. 4.5h OT × 1.5)",
         "overtimeClockHours": 4.5,
@@ -5142,7 +5079,7 @@
             "personKey": "email:u-op4@site.test",
             "name": "Sam Operative",
             "initials": "SO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5162,6 +5099,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B5",
@@ -5175,7 +5113,7 @@
             "personKey": "op:U-DEL",
             "name": "Deleted user",
             "initials": "DU",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "8h",
             "hours": 8,
             "otClockHours": 0,
@@ -5195,6 +5133,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B8",
@@ -5253,7 +5192,7 @@
             "personKey": "op:U-NOBODY",
             "name": "Unknown person",
             "initials": "UP",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5273,6 +5212,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B9",
@@ -5285,7 +5225,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5305,6 +5245,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B2",
@@ -5318,7 +5259,7 @@
             "personKey": "email:u-mgr2@site.test",
             "name": "Mo Other",
             "initials": "MO",
-            "subtitle": "Afternoon (PM)",
+            "subtitle": "12:30–16:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5338,6 +5279,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "M7",
@@ -5398,7 +5340,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5418,6 +5360,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "B7",
@@ -5445,7 +5388,7 @@
     "standardWorkedHours": 0,
     "overtimeWorkedHours": 23,
     "overtimeBreakHours": 0,
-    "overtimeText": "23h × 2 = 46h",
+    "overtimeText": "23h OT × 2 = 46h",
     "overtimeMultiplier": 2,
     "peopleCount": 4,
     "jobsCount": 2,
@@ -5548,6 +5491,7 @@
                 "times": "08:00–13:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "LDM1",
@@ -5619,7 +5563,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "17h",
             "hours": 17,
             "otClockHours": 8.5,
@@ -5641,6 +5585,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "LD1",
@@ -5725,6 +5670,7 @@
                 "times": "08:00–12:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "LD4",
@@ -5762,6 +5708,7 @@
                 "times": "07:00–17:30"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "LD3",
@@ -5791,7 +5738,7 @@
     "standardWorkedHours": 4,
     "overtimeWorkedHours": 17.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "17.5h × 2 = 35h",
+    "overtimeText": "17.5h OT × 2 = 35h",
     "overtimeMultiplier": 2,
     "peopleCount": 3,
     "jobsCount": 2,
@@ -5907,7 +5854,7 @@
             "personKey": "email:u-op5@site.test",
             "name": "Tia Operative",
             "initials": "TO",
-            "subtitle": "Morning (AM)",
+            "subtitle": "07:30–12:00",
             "pillText": "4h",
             "hours": 4,
             "otClockHours": 0,
@@ -5927,6 +5874,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "NY3",
@@ -5940,7 +5888,7 @@
             "personKey": "email:u-op1@site.test",
             "name": "Olly Operative",
             "initials": "OO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–16:00",
             "pillText": "17h",
             "hours": 17,
             "otClockHours": 8.5,
@@ -5962,6 +5910,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "NY1",
@@ -6033,6 +5982,7 @@
                 "times": "08:00–17:00"
               }
             ],
+            "overtimeColour": true,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "NY4",
@@ -6062,7 +6012,7 @@
     "standardWorkedHours": 21,
     "overtimeWorkedHours": 5.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "5.5h × 2 = 11h",
+    "overtimeText": "5.5h OT × 2 = 11h",
     "overtimeMultiplier": 2,
     "peopleCount": 3,
     "jobsCount": 1,
@@ -6183,7 +6133,7 @@
             "personKey": "email:u-op2@site.test",
             "name": "Pat Operative",
             "initials": "PO",
-            "subtitle": "Full day",
+            "subtitle": "Full standard day · 07:30–15:00",
             "pillText": "7h",
             "hours": 7,
             "otClockHours": 0,
@@ -6203,6 +6153,7 @@
                 "times": null
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "PC3",
@@ -6238,6 +6189,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "PC2",
@@ -6275,6 +6227,7 @@
                 "times": "07:30–17:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "manager",
             "bookingId": "PCM1",
@@ -6304,7 +6257,7 @@
     "standardWorkedHours": 8,
     "overtimeWorkedHours": 2.5,
     "overtimeBreakHours": 0,
-    "overtimeText": "2.5h × 1.5 = 3.75h",
+    "overtimeText": "2.5h OT × 1.5 = 3.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 1,
     "jobsCount": 1,
@@ -6438,6 +6391,7 @@
                 "times": "07:00–18:00"
               }
             ],
+            "overtimeColour": false,
             "bookedOperativeNames": [],
             "kind": "operative",
             "bookingId": "PC1",
@@ -6454,6 +6408,235 @@
         "bookedText": "11.75h booked (incl. 2.5h OT × 1.5)",
         "overtimeClockHours": 2.5,
         "overtimeMultiplier": 1.5
+      }
+    ],
+    "empty": false
+  },
+  "one person under ids in another letter case (1.120.0)": {
+    "day": "2026-11-26T00:00:00.000Z",
+    "dayLabel": "Thursday, 26 November 2026",
+    "isToday": true,
+    "isWeekday": true,
+    "labourHours": 23,
+    "standardWorkedHours": 20,
+    "overtimeWorkedHours": 2,
+    "overtimeBreakHours": 0,
+    "overtimeText": "2h OT × 1.5 = 3h",
+    "overtimeMultiplier": 1.5,
+    "peopleCount": 3,
+    "jobsCount": 2,
+    "bookedPeopleCount": 3,
+    "unbookedCount": 8,
+    "unbookedNames": [
+      "Ada Admin (missing 8h)",
+      "Lee Legacy (missing 8h)",
+      "Mo Other (missing 8h)",
+      "Pat Operative (missing 3.5h)",
+      "Rae Operative (missing 8h)",
+      "Sam Operative (missing 8h)",
+      "Tia Operative (missing 8h)",
+      "Wes Worker (missing 8h)"
+    ],
+    "leaveCoverRows": [],
+    "officeCount": 0,
+    "wfhCount": 0,
+    "onSiteCount": 3,
+    "officeBookings": [],
+    "wfhBookings": [],
+    "siteSurveyBookings": [],
+    "customGroups": [],
+    "otherGroups": [],
+    "siteSurveyRows": [],
+    "holidays": [],
+    "projectCards": [
+      {
+        "project": {
+          "id": "P1",
+          "jobNumber": "C646",
+          "siteName": "1 Carnaby Street",
+          "jobType": "CAT A",
+          "isLive": true,
+          "managerIds": [
+            "u-mgr"
+          ],
+          "collection": "projects"
+        },
+        "bookings": [
+          {
+            "id": "LC1",
+            "operativeId": "U-OP1",
+            "projectId": "P1",
+            "date": "2026-11-26T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed",
+            "bookedBy": "u-admin",
+            "createdAt": "2026-11-26T00:00:00.000Z",
+            "updatedAt": "2026-11-26T00:00:00.000Z"
+          },
+          {
+            "id": "LC2",
+            "operativeId": "INV-OLLY",
+            "projectId": "P1",
+            "date": "2026-11-26T00:00:00.000Z",
+            "timeSlot": "CUSTOM_HOURS",
+            "status": "Confirmed",
+            "bookedBy": "u-admin",
+            "createdAt": "2026-11-26T00:00:00.000Z",
+            "updatedAt": "2026-11-26T00:00:00.000Z",
+            "workStartTime": "16:00",
+            "workEndTime": "18:00"
+          }
+        ],
+        "isSmallWorks": false,
+        "people": [
+          {
+            "id": "op-LC1",
+            "personKey": "email:u-op1@site.test",
+            "name": "Olly Operative",
+            "initials": "OO",
+            "subtitle": "Full standard day · 07:30–16:00 · Custom 16:00–18:00",
+            "pillText": "11h",
+            "hours": 11,
+            "otClockHours": 2,
+            "otMultipliers": [
+              1.5
+            ],
+            "cellPaidHours": 11,
+            "cellOvertimeHours": 3,
+            "cell": {
+              "tone": "split",
+              "standardHours": 8,
+              "overtimeHours": 3,
+              "halfLabel": null
+            },
+            "cellSlot": null,
+            "bookingParts": [
+              {
+                "shift": "Full day",
+                "times": null
+              },
+              {
+                "shift": "Custom",
+                "times": "16:00–18:00"
+              }
+            ],
+            "overtimeColour": false,
+            "bookedOperativeNames": [],
+            "kind": "operative",
+            "bookingId": "LC1",
+            "operativeId": "U-OP1",
+            "userId": "u-op1",
+            "projectId": "P1",
+            "timeSlotRaw": "FULL DAY"
+          },
+          {
+            "id": "mgr-LCM1",
+            "personKey": "email:u-mgr@site.test",
+            "name": "Max Manager",
+            "initials": "MM",
+            "subtitle": "Full standard day · 07:30–16:00",
+            "pillText": "8h",
+            "hours": 8,
+            "otClockHours": 0,
+            "otMultipliers": [],
+            "cellPaidHours": 8,
+            "cellOvertimeHours": 0,
+            "cell": {
+              "tone": "standard",
+              "standardHours": 8,
+              "overtimeHours": 0,
+              "halfLabel": null
+            },
+            "cellSlot": "FULL_DAY",
+            "bookingParts": [
+              {
+                "shift": "Full day",
+                "times": null
+              }
+            ],
+            "overtimeColour": false,
+            "bookedOperativeNames": [],
+            "kind": "manager",
+            "bookingId": "LCM1",
+            "userId": "U-MGR",
+            "projectId": "P1",
+            "locationType": "project",
+            "timeSlotRaw": "FULL_DAY"
+          }
+        ],
+        "peopleCount": 2,
+        "bookedHours": 19,
+        "bookedText": "19h booked (incl. 2h OT × 1.5)",
+        "overtimeClockHours": 2,
+        "overtimeMultiplier": 1.5
+      },
+      {
+        "project": {
+          "id": "P2",
+          "jobNumber": "C700",
+          "siteName": "Bank Station",
+          "jobType": "CAT A",
+          "isLive": true,
+          "managerIds": [
+            "u-mgr2"
+          ],
+          "collection": "projects"
+        },
+        "bookings": [
+          {
+            "id": "LC3",
+            "operativeId": "U-PAT-OLD",
+            "projectId": "P2",
+            "date": "2026-11-26T00:00:00.000Z",
+            "timeSlot": "AM",
+            "status": "Confirmed",
+            "bookedBy": "u-admin",
+            "createdAt": "2026-11-26T00:00:00.000Z",
+            "updatedAt": "2026-11-26T00:00:00.000Z"
+          }
+        ],
+        "isSmallWorks": false,
+        "people": [
+          {
+            "id": "op-LC3",
+            "personKey": "email:u-op2@site.test",
+            "name": "Pat Operative",
+            "initials": "PO",
+            "subtitle": "07:30–12:00",
+            "pillText": "4h",
+            "hours": 4,
+            "otClockHours": 0,
+            "otMultipliers": [],
+            "cellPaidHours": 4,
+            "cellOvertimeHours": 0,
+            "cell": {
+              "tone": "halfDay",
+              "standardHours": 4,
+              "overtimeHours": 0,
+              "halfLabel": "AM"
+            },
+            "cellSlot": "AM",
+            "bookingParts": [
+              {
+                "shift": "Morning (AM)",
+                "times": null
+              }
+            ],
+            "overtimeColour": false,
+            "bookedOperativeNames": [],
+            "kind": "operative",
+            "bookingId": "LC3",
+            "operativeId": "U-PAT-OLD",
+            "userId": "u-op2",
+            "projectId": "P2",
+            "timeSlotRaw": "AM"
+          }
+        ],
+        "peopleCount": 1,
+        "bookedHours": 4,
+        "bookedText": "4h booked",
+        "overtimeClockHours": 0,
+        "overtimeMultiplier": null
       }
     ],
     "empty": false

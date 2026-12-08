@@ -1049,6 +1049,8 @@ export type UnbookedScanDaysInput = CoverageWindowInput & {
    * scanned. Missing → both on while include-weekends is on (as before 1.19.0).
    */
   weekendCoverage?: { saturday?: { enabled?: boolean } | null; sunday?: { enabled?: boolean } | null } | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); a bank holiday is not an unbooked day. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }
 
 /**
@@ -1064,6 +1066,7 @@ export function unbookedScanDays(input: UnbookedScanDaysInput): ClashScanDays {
   const window = coverageWindow(input)
   const includeWeekends = input.includeWeekends === true || input.includeWeekendsForUnbookedLabour === true
   const mode = String(input.clashLookaheadMode || 'endOfWorkingWeek')
+  const bankHolidays = new Set(input.bankHolidayDayKeys || [])
   let endDayKey = window.endDayKey
   if (mode === 'endOfWorkingWeek' && includeWeekends) {
     const end = dateFromDayKeyInZone(window.endDayKey, timeZone)
@@ -1078,7 +1081,7 @@ export function unbookedScanDays(input: UnbookedScanDaysInput): ClashScanDays {
     const iso = isoWeekdayInZone(cursor, timeZone)
     const weekendOn =
       iso === 6 ? input.weekendCoverage?.saturday?.enabled !== false : iso === 7 ? input.weekendCoverage?.sunday?.enabled !== false : true
-    if ((includeWeekends && weekendOn) || (iso >= 1 && iso <= 5)) keys.push(key)
+    if (((includeWeekends && weekendOn) || (iso >= 1 && iso <= 5)) && !bankHolidays.has(key)) keys.push(key)
     cursor = addDaysInZone(cursor, 1, timeZone)
   }
   const result: ClashScanDays = { ...window, endDayKey, dayKeys: keys }
