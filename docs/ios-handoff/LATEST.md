@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.120.1 → 1.120.2
+Rulebook version: 1.119.1 → 1.120.2
 Packed hash: 7570169310d9820a78053b29833d4ec48a1ff0f554e54e45392747e953c498c7
 Rulebook sha256: 34700438bbe68c157c155d34638c134a35c9bf66f24dab4f03bb701f296926cd
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 359a064f5f35aa72511aa19305ba4b31f67e004bc080d566ac0996783ca4c059
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: NAVIGATION_PAGE_KEYS, canOpenNavigationPage, navigationPages
+Exports added: dailyOverviewRowSubtitle
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/navigation-pages-samples.json, lib/canonical/navigationPages.test.ts, lib/canonical/navigationPages.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/engine.ts, lib/canonical/index.ts, lib/canonical/leaveCoverage.ts, lib/canonical/warningRows.ts
 Done when:
 - [ ] Packed hash in iOS equals 7570169310d9820a78053b29833d4ec48a1ff0f554e54e45392747e953c498c7
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 34700438bbe68c157c155d34638c134a35c9bf66f24dab4f03bb701f296926cd)
@@ -44,10 +44,9 @@ Done when:
 
 ## New rulebook sections
 
-- 35. Which main pages a person gets (1.119.0)
 - 1.120.2 — 2026-12-08
-- 1.119.1 — 2026-12-08
-- 1.119.0 — 2026-12-08
+- 1.120.1 — 2026-12-08
+- 1.120.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
