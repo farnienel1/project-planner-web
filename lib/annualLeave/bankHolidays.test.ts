@@ -25,11 +25,13 @@ const andrew: Parameters<typeof holidayMatchesRegion>[0] = {
   counties: ['GB-SCT'],
 }
 
-test('England and a bare GB setting share England and Wales dates', () => {
+test('England and Wales share dates; a bare GB setting is every nation (1.121.5, owner decision 8 Dec)', () => {
   assert.equal(holidayMatchesRegion(easter, 'GB'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-ENG'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-ENG-WLS'), true)
-  assert.equal(holidayMatchesRegion(andrew, 'GB'), false)
+  // Was false before 1.121.5 (a bare GB read as England & Wales); now "United Kingdom (all nations)".
+  assert.equal(holidayMatchesRegion(andrew, 'GB'), true)
+  assert.equal(holidayMatchesRegion(andrew, 'GB-ENG-WLS'), false)
   assert.equal(holidayMatchesRegion(andrew, 'GB-SCT'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-SCT'), false)
 })

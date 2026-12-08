@@ -171,7 +171,7 @@ test('1.121.0 §6: reader-style rows (dateMs, no date) give the same Daily Overv
   }
 })
 
-test('1.121.0 §4.1: bankHolidayDayKeysForRegion gives every region fixture (packed, and today\'s recorded web answer)', async () => {
+test('1.121.0 §4.1: bankHolidayDayKeysForRegion gives every region fixture (packed, and web\'s recorded answer; bare GB / UK every nation from 1.121.5)', async () => {
   const { BANK_HOLIDAY_DAY_KEYS_2026 } = await import('../annualLeave/bankHolidayNagerRows.fixture.ts')
   const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
   const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}

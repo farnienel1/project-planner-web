@@ -279,31 +279,39 @@ export type NagerHolidayRow = {
 
 export type RegionBankHoliday = { dayKey: string; name: string }
 
-/** England & Wales: what a bare GB / UK value, an alias or an unlisted GB value reads as (web's answer before 1.121.0). */
+/**
+ * England & Wales: what an unlisted GB value (for example "GB-XYZ") reads as. A blank value is the default region
+ * (`DEFAULT_BANK_HOLIDAY_REGION_ID`, England & Wales). Since 1.121.5 a bare GB / UK value is every nation (below).
+ */
 const GB_DEFAULT_SUBDIVISIONS: readonly string[] = ['GB-ENG', 'GB-WLS']
 
 /** The Nager country to load for a stored region value: GB for '', UK or any GB… value; otherwise the value, upper case. */
 export function bankHolidayNagerCountry(region: unknown): string {
-  return countryKey(text(region) || 'GB')
+  return countryKey(text(region) || DEFAULT_BANK_HOLIDAY_REGION_ID)
 }
 
 /**
  * Rulebook 1.121.0 §4.1: whether one Nager row is a bank holiday for the stored region value (`bankHolidayRegionId`,
  * else `countryCode`). The row's country (the country asked for when the row has none) must be the region's country.
  * A global row, or one without counties, applies to the whole country. Otherwise: in GB, a county of the region's
- * `subdivisionCodes` (England & Wales for a bare GB / UK value, an alias or an unlisted GB value); elsewhere, a county
- * equal to the stored value itself (so a country-wide region drops state or county holidays).
+ * `subdivisionCodes`; a bare GB / UK value ("United Kingdom (all nations)", 1.121.5, owner decision 8 Dec) has none and
+ * takes every nation's row; an unlisted GB value reads as England & Wales; a blank value is the default region,
+ * England & Wales. Elsewhere, a county equal to the stored value itself (so a country-wide region drops state or
+ * county holidays).
  */
 export function nagerHolidayMatchesRegion(row: NagerHolidayRow | null | undefined, region: unknown): boolean {
   if (!row) return false
-  const value = text(region).toUpperCase() || 'GB'
+  const value = text(region).toUpperCase() || DEFAULT_BANK_HOLIDAY_REGION_ID
   const country = bankHolidayNagerCountry(value)
   const rowCountry = (text(row.countryCode) || country).toUpperCase()
   if (rowCountry !== country) return false
   const counties = Array.isArray(row.counties) ? row.counties.filter((county): county is string => typeof county === 'string' && county !== '') : []
   if (row.global === true || counties.length === 0) return true
   if (country !== 'GB') return counties.includes(value)
-  const subdivisions = bankHolidayRegion(value)?.subdivisionCodes ?? GB_DEFAULT_SUBDIVISIONS
+  const listed = bankHolidayRegion(value)
+  // 1.121.5: the listed GB region without subdivisions is "United Kingdom (all nations)": every nation's row.
+  if (listed && !listed.subdivisionCodes) return true
+  const subdivisions = listed?.subdivisionCodes ?? GB_DEFAULT_SUBDIVISIONS
   return counties.some((county) => subdivisions.includes(county))
 }
 

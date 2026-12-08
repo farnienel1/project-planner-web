@@ -147,9 +147,14 @@ export function bankHolidayRegionIdFromSelection(selection: string | null | unde
   return normalizeBankHolidayRegionId(raw) || defaultBankHolidayRegionForCountry(raw) || DEFAULT_BANK_HOLIDAY_REGION_ID
 }
 
-/** Value for a region menu: the canonical id of what is stored (England & Wales is `GB-ENG-WLS`). */
+/**
+ * A region menu's value, read from what is stored or written from what was picked: the listed region id
+ * (`normalizeBankHolidayRegionId`; `GB-ENG` reads as `GB-ENG-WLS`). Rulebook 1.121.5: a stored or picked bare GB / UK
+ * stays `GB`, "United Kingdom (all nations)", instead of turning into England & Wales; nothing or an unlisted value
+ * gives the country default (`bankHolidayRegionIdFromSelection`).
+ */
 export function bankHolidaySelectionFromStored(stored: string | null | undefined): string {
-  return bankHolidayRegionIdFromSelection(stored)
+  return normalizeBankHolidayRegionId(stored) || bankHolidayRegionIdFromSelection(stored)
 }
 
 export function countryCodeForCompany(selection: string | null | undefined, storedCountry?: string | null): string {

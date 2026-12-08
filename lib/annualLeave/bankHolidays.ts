@@ -1,6 +1,7 @@
 import { format, startOfDay } from 'date-fns'
 import {
   bankHolidayNagerCountry,
+  DEFAULT_BANK_HOLIDAY_REGION_ID,
   bankHolidayRegionLabel,
   bankHolidaysForRegion,
   nagerHolidayMatchesRegion,
@@ -35,8 +36,12 @@ export const NO_BANK_HOLIDAYS: BankHoliday[] = Object.freeze([]) as unknown as B
  */
 export const BANK_HOLIDAY_FETCH_TIMEOUT_MS = 10_000
 
-/** The region a company with no `bankHolidayRegionId` and no `countryCode` reads (England & Wales dates). */
-export const BANK_HOLIDAY_DEFAULT_REGION = 'GB'
+/**
+ * The region a company with no `bankHolidayRegionId` and no `countryCode` reads: England & Wales, named explicitly
+ * (rulebook 1.121.5). Before 1.121.5 this was the bare 'GB', which read as England & Wales; a bare GB now means every
+ * nation, so the default names England & Wales and such companies see no change.
+ */
+export const BANK_HOLIDAY_DEFAULT_REGION = DEFAULT_BANK_HOLIDAY_REGION_ID
 
 /** One bank-holiday request: the organisation, its region and the calendar years (review of #551, item 2). */
 export function bankHolidayRequestKey(organizationId: string | null | undefined, region: string, years: ReadonlyArray<number>): string {
@@ -68,7 +73,7 @@ export function nagerCountryCode(regionCode: string): string {
   return bankHolidayNagerCountry(regionCode)
 }
 
-/** Rulebook 1.121.0 `nagerHolidayMatchesRegion`: England & Wales share dates; a bare GB setting follows that set. */
+/** Rulebook 1.121.0 `nagerHolidayMatchesRegion`: England & Wales share dates; a bare GB setting is every nation (1.121.5). */
 export function holidayMatchesRegion(holiday: NagerHoliday, regionCode: string): boolean {
   return nagerHolidayMatchesRegion(holiday, regionCode)
 }
@@ -98,7 +103,7 @@ export async function loadBankHolidays(
   options?: { timeoutMs?: number }
 ): Promise<BankHoliday[]> {
   const timeoutMs = options?.timeoutMs ?? BANK_HOLIDAY_FETCH_TIMEOUT_MS
-  const region = regionCode.trim().toUpperCase() || 'GB'
+  const region = regionCode.trim().toUpperCase() || BANK_HOLIDAY_DEFAULT_REGION
   const uniqueYears = Array.from(new Set(years.filter((year) => year >= 2000 && year <= 2100))).sort()
   const country = nagerCountryCode(region)
   const rows: NagerHoliday[] = []

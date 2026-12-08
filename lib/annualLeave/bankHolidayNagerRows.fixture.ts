@@ -70,14 +70,50 @@ export const NAGER_ROWS_2026: Readonly<Record<string, readonly NagerRow[]>> = {
   ],
 }
 
-/** Today's (pre-1.121.0) web answer per stored region value, from `loadBankHolidays` over `NAGER_ROWS_2026`. */
+/** England & Wales in `NAGER_ROWS_2026`. */
+const ENGLAND_AND_WALES_2026: readonly string[] = ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28']
+
+/** Every nation of the UK in `NAGER_ROWS_2026`: every GB row with a date and a name, one per day. */
+const ALL_UK_NATIONS_2026: readonly string[] = [
+  '2026-01-01',
+  '2026-01-02',
+  '2026-03-17',
+  '2026-04-03',
+  '2026-04-06',
+  '2026-05-04',
+  '2026-05-25',
+  '2026-06-15',
+  '2026-07-13',
+  '2026-08-03',
+  '2026-08-31',
+  '2026-10-05',
+  '2026-11-30',
+  '2026-12-25',
+  '2026-12-28',
+]
+
+/**
+ * Web's answer before rulebook 1.121.5 for the stored values the owner's decision of 8 Dec changed: a bare GB / UK read
+ * as England & Wales. Kept so the tests show the old expectation beside the new one.
+ */
+export const BANK_HOLIDAY_DAY_KEYS_2026_BEFORE_1_121_5: Readonly<Record<string, readonly string[]>> = {
+  GB: ENGLAND_AND_WALES_2026,
+  UK: ENGLAND_AND_WALES_2026,
+}
+
+/**
+ * The answer per stored region value, from `loadBankHolidays` over `NAGER_ROWS_2026`: web's pre-1.121.0 answer
+ * (recorded before the rule moved), except a bare GB / UK, which is every nation from 1.121.5 (owner decision 8 Dec,
+ * "United Kingdom (all nations)" as the region list says; was England & Wales, `BANK_HOLIDAY_DAY_KEYS_2026_BEFORE_1_121_5`).
+ */
 export const BANK_HOLIDAY_DAY_KEYS_2026: Readonly<Record<string, readonly string[]>> = {
-  // England, Wales, the stored ids that mean them, and a bare GB / UK (web reads both as England & Wales).
-  'GB-ENG-WLS': ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28'],
-  'GB-ENG': ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28'],
-  'GB-WLS': ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28'],
-  GB: ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28'],
-  UK: ['2026-01-01', '2026-04-03', '2026-04-06', '2026-05-04', '2026-05-25', '2026-06-15', '2026-08-31', '2026-12-25', '2026-12-28'],
+  // England, Wales and the stored ids that mean them.
+  'GB-ENG-WLS': ENGLAND_AND_WALES_2026,
+  'GB-ENG': ENGLAND_AND_WALES_2026,
+  'GB-WLS': ENGLAND_AND_WALES_2026,
+  // 1.121.5: a bare GB / UK is every nation (was England & Wales).
+  GB: ALL_UK_NATIONS_2026,
+  UK: ALL_UK_NATIONS_2026,
   'GB-SCT': [
     '2026-01-01',
     '2026-01-02',

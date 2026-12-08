@@ -30,7 +30,8 @@ function person(): User {
 }
 
 test('item 2: an organisation switch is never loaded with the previous company\'s answer, even with the same region', () => {
-  assert.equal(BANK_HOLIDAY_DEFAULT_REGION, 'GB')
+  // 1.121.5: the default names England & Wales (a bare GB is every nation since the owner's decision of 8 Dec).
+  assert.equal(BANK_HOLIDAY_DEFAULT_REGION, 'GB-ENG-WLS')
   const years = [2026, 2027]
   const a = bankHolidayRequestKey('ORG-A', 'GB', years)
   const b = bankHolidayRequestKey('ORG-B', 'GB', years)

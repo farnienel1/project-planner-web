@@ -18759,8 +18759,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.121.4" : "",
-      sha256: true ? "8e3b101aa1d9c8e9e9346a640bfa243b406dea3e8af9c93c95fdaef3eb8c791f" : ""
+      version: true ? "1.121.5" : "",
+      sha256: true ? "c3041f7ebe431dae34f03e627c4da727e8cabe514af500875e9d53466f502b6e" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -19274,18 +19274,20 @@ var ProjectPlannerCanonical = (() => {
   }
   var GB_DEFAULT_SUBDIVISIONS = ["GB-ENG", "GB-WLS"];
   function bankHolidayNagerCountry(region) {
-    return countryKey(text26(region) || "GB");
+    return countryKey(text26(region) || DEFAULT_BANK_HOLIDAY_REGION_ID);
   }
   function nagerHolidayMatchesRegion(row3, region) {
     if (!row3) return false;
-    const value = text26(region).toUpperCase() || "GB";
+    const value = text26(region).toUpperCase() || DEFAULT_BANK_HOLIDAY_REGION_ID;
     const country = bankHolidayNagerCountry(value);
     const rowCountry = (text26(row3.countryCode) || country).toUpperCase();
     if (rowCountry !== country) return false;
     const counties = Array.isArray(row3.counties) ? row3.counties.filter((county) => typeof county === "string" && county !== "") : [];
     if (row3.global === true || counties.length === 0) return true;
     if (country !== "GB") return counties.includes(value);
-    const subdivisions = bankHolidayRegion(value)?.subdivisionCodes ?? GB_DEFAULT_SUBDIVISIONS;
+    const listed = bankHolidayRegion(value);
+    if (listed && !listed.subdivisionCodes) return true;
+    const subdivisions = listed?.subdivisionCodes ?? GB_DEFAULT_SUBDIVISIONS;
     return counties.some((county) => subdivisions.includes(county));
   }
   function bankHolidaysForRegion(rows3, region) {
