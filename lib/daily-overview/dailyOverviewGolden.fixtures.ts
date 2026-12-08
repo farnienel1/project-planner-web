@@ -5,6 +5,12 @@
  * subcontractor booking, and office / working from home / site survey / a custom place. Plus one organisation outside
  * the UK, so the organisation zone is exercised.
  *
+ * Review of #548 added the days iOS and Android are most likely to get wrong, recorded the same way from the old
+ * builder (dc136e15) before being checked against the move: London's clock change (Sunday 29 March 2026) with a
+ * booking stored at 00:00Z on the day and one at 23:30Z the day before, clocks stored as instants, New York's clock
+ * change (Sunday 8 March 2026), and the days either side of a scheduled working-hours change. Those days use their
+ * own documents (`edgeWorld`), so the first fifteen days are untouched.
+ *
  * Each case is built exactly as Daily Overview builds it: settings from the organisation document
  * (`dailyOverviewSettings`), the input (`dailyOverviewInput`), then `buildDailyOverview`. The expected output was
  * recorded from `buildDailyOverview` on `main` (dc136e15, rulebook 1.117.1) before any code moved, and is never edited
@@ -231,6 +237,86 @@ function world(zone: string) {
   return { bookings, managerSiteBookings, holidays, subcontractorBookings }
 }
 
+type World = ReturnType<typeof world>
+
+/** A labour booking stored at an exact instant (not the start of the organisation day). */
+function labourAt(id: string, operativeId: string, projectId: string, iso: string, slot: Partial<Booking>): Booking {
+  const date = new Date(iso)
+  return { id, operativeId, projectId, date, timeSlot: 'FULL DAY', status: 'Confirmed', bookedBy: 'u-admin', createdAt: date, updatedAt: date, ...slot } as Booking
+}
+
+/** A clock stored as an instant (a Firestore Timestamp read as a Date), as `buildDailyOverview` accepts it. */
+function clockAt(iso: string): string {
+  return new Date(iso) as unknown as string
+}
+
+const LONDON_DST = '2026-03-29'
+const NEW_YORK_DST = '2026-03-08'
+const POLICY_CHANGE = '2026-11-24'
+const BEFORE_CHANGE = '2026-11-23'
+const AFTER_CHANGE = '2026-11-25'
+
+/** The edge days' documents (review of #548). */
+function edgeWorld(zone: string): World {
+  const bookings: Booking[] = [
+    // London, Sunday 29 March 2026 (clocks go forward at 01:00 GMT).
+    labourAt('LD1', 'u-op1', 'P1', '2026-03-29T00:00:00.000Z', { timeSlot: 'FULL DAY' }),
+    labourAt('LD2', 'u-op2', 'P1', '2026-03-28T23:30:00.000Z', { timeSlot: 'FULL DAY' }),
+    labourAt('LD3', 'u-op5', 'P2', '2026-03-29T00:00:00.000Z', {
+      timeSlot: 'CUSTOM_HOURS',
+      workStartTime: clockAt('2026-03-29T06:00:00.000Z'),
+      workEndTime: clockAt('2026-03-29T16:30:00.000Z'),
+    }),
+    labourAt('LD4', 'OP-SAM', 'P2', '2026-03-29T09:00:00.000Z', { timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00' }),
+    // New York, Sunday 8 March 2026 (clocks go forward at 02:00 EST).
+    labourAt('NY1', 'u-op1', 'P1', '2026-03-08T05:00:00.000Z', { timeSlot: 'FULL DAY' }),
+    labourAt('NY2', 'u-op2', 'P1', '2026-03-08T04:30:00.000Z', { timeSlot: 'FULL DAY' }),
+    labourAt('NY3', 'u-op5', 'P1', '2026-03-09T03:30:00.000Z', { timeSlot: 'AM' }),
+    labourAt('NY4', 'OP-SAM', 'P2', '2026-03-08T05:00:00.000Z', {
+      timeSlot: 'CUSTOM_HOURS',
+      workStartTime: clockAt('2026-03-08T12:00:00.000Z'),
+      workEndTime: clockAt('2026-03-08T21:00:00.000Z'),
+    }),
+    // Either side of the working-hours change on 24 November 2026.
+    labour('PC1', 'u-op1', 'P1', BEFORE_CHANGE, zone, { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '18:00' }),
+    labour('PC2', 'u-op1', 'P1', AFTER_CHANGE, zone, { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '18:00' }),
+    labour('PC3', 'u-op2', 'P1', AFTER_CHANGE, zone, { timeSlot: 'FULL DAY' }),
+  ]
+  const managerSiteBookings: ManagerSiteBooking[] = [
+    place('LDM1', 'u-mgr', LONDON_DST, zone, { locationType: 'office', timeSlot: 'CUSTOM_HOURS', workStartTime: clockAt('2026-03-29T07:00:00.000Z'), workEndTime: clockAt('2026-03-29T12:00:00.000Z') }),
+    place('PCM1', 'u-admin', AFTER_CHANGE, zone, { locationType: 'project', locationId: 'P1', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '17:00' }),
+  ]
+  const holidays: HolidayBooking[] = [
+    leave('LDH1', { userId: 'u-op3' }, LONDON_DST, LONDON_DST, zone, 'AM'),
+    leave('NYH1', { userId: 'u-op3' }, NEW_YORK_DST, NEW_YORK_DST, zone, 'PM'),
+    leave('PCH1', { userId: 'u-op5' }, AFTER_CHANGE, AFTER_CHANGE, zone, 'AM'),
+    leave('PCH2', { userId: 'u-op5' }, BEFORE_CHANGE, BEFORE_CHANGE, zone, 'AM'),
+  ]
+  return { bookings, managerSiteBookings, holidays, subcontractorBookings: [] }
+}
+
+/** Sunday counted: unbooked people on a Sunday with a Sunday window (London and New York clock-change days). */
+const SUNDAY_COVERED = {
+  includeWeekendsForUnbookedLabour: true,
+  weekendCoverage: {
+    saturday: { enabled: false, start: null, end: null },
+    sunday: { enabled: true, start: '08:00', end: '13:00' },
+  },
+}
+
+/** A working-hours change scheduled from 24 November 2026: the day ends at 15:00 and overtime is × 2. */
+function scheduledChangeOrgData(): Record<string, unknown> {
+  const base = goldenOrgData()
+  const current = base.payrollTimePolicy as Record<string, unknown>
+  return {
+    ...base,
+    payrollTimePolicyScheduled: {
+      effectiveFrom: POLICY_CHANGE,
+      policy: { ...current, standardDayEnd: '15:00', weekdayOutsideStandardMultiplier: 2 },
+    },
+  }
+}
+
 export type GoldenCase = {
   name: string
   /** The `buildDailyOverview` input, exactly as Daily Overview builds it. */
@@ -247,6 +333,7 @@ function goldenCase(input: {
   orgData?: Record<string, unknown>
   zone?: string
   bankHolidayDayKeys?: string[]
+  documents?: (zone: string) => World
 }): GoldenCase {
   const zone = input.zone ?? LONDON
   const day = at(input.dayKey, zone)
@@ -260,7 +347,7 @@ function goldenCase(input: {
   })
   if (!settings) throw new Error('golden settings did not load')
   const viewerUser = input.viewerId ? users.find((user) => user.id === input.viewerId) ?? null : null
-  const w = world(zone)
+  const w = (input.documents ?? world)(zone)
   return {
     name: input.name,
     activeZone: zone,
@@ -316,6 +403,24 @@ export function goldenCases(): GoldenCase[] {
     goldenCase({ name: 'subcontractor bookings hidden from a manager', dayKey: FRI, viewerId: 'u-mgr' }),
     goldenCase({ name: 'office, working from home, site survey and custom places', dayKey: MON, viewerId: 'u-admin' }),
     goldenCase({ name: 'organisation outside the UK (America/New_York)', dayKey: TUE, viewerId: 'u-admin', zone: 'America/New_York', orgData: goldenOrgData({ countryCode: 'US' }) }),
+    goldenCase({
+      name: 'London clock change (Sunday 29 March), bookings at 00:00Z and 23:30Z the day before, clocks stored as instants',
+      dayKey: LONDON_DST,
+      todayKey: LONDON_DST,
+      viewerId: 'u-admin',
+      orgData: goldenOrgData({ warningDetection: SUNDAY_COVERED }),
+      documents: edgeWorld,
+    }),
+    goldenCase({
+      name: 'New York clock change (Sunday 8 March), clocks stored as instants',
+      dayKey: NEW_YORK_DST,
+      viewerId: 'u-admin',
+      zone: 'America/New_York',
+      orgData: goldenOrgData({ countryCode: 'US', warningDetection: SUNDAY_COVERED }),
+      documents: edgeWorld,
+    }),
+    goldenCase({ name: 'the day after a scheduled working-hours change', dayKey: AFTER_CHANGE, viewerId: 'u-admin', orgData: scheduledChangeOrgData(), documents: edgeWorld }),
+    goldenCase({ name: 'the day before a scheduled working-hours change', dayKey: BEFORE_CHANGE, viewerId: 'u-admin', orgData: scheduledChangeOrgData(), documents: edgeWorld }),
   ]
 }
 
