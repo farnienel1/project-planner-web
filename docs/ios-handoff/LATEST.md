@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.117.1
+# iOS follow-on — rulebook 1.118.0
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.117.0 → 1.117.1
-Packed hash: 74866d176bf13e11b085adf41584ecf6898decd905c4a8316640b708fe85bbf2
-Rulebook sha256: dc37b2d568554529278e1b6ba28f283c1cdfc374415731cf188d023c87312a79
+Rulebook version: 1.117.1 → 1.118.0
+Packed hash: b934093af55b0997dfc88d9a892df3eb12f905d5248ffe91e6295fc05f55ee9b
+Rulebook sha256: 03db85c789c8c6282db00919219885275cd31930d591bf9bba29333bf6e5fd19
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,29 +19,28 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 713114761ecf204c48aba9480e004c0e725c00286dc2c9818f2574d36c98cf92
+Contract sha256: ab82d2628162f3c714d9686c744db8f0ea4a1fbbcd89486ae334fcd18ccd1599
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: dailyOverviewDay
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingPerson.ts, lib/canonical/canonical.test.ts, lib/canonical/formerPeople.ts, lib/canonical/payrunSnapshot.test.ts, lib/canonical/payrunSnapshot.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingTimes.ts, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/index.ts
 Done when:
-- [ ] Packed hash in iOS equals 74866d176bf13e11b085adf41584ecf6898decd905c4a8316640b708fe85bbf2
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 dc37b2d568554529278e1b6ba28f283c1cdfc374415731cf188d023c87312a79)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.117.1)
+- [ ] Packed hash in iOS equals b934093af55b0997dfc88d9a892df3eb12f905d5248ffe91e6295fc05f55ee9b
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 03db85c789c8c6282db00919219885275cd31930d591bf9bba29333bf6e5fd19)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.118.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.117.1
+## What changed in 1.118.0
 
-- **Hardening of 1.117.0, and merge of 1.116.0** (review of #538). The 1.117.0 roster index skips a malformed row (not an object) and reads `formerIds`, `aliasIds` and `personIds` only when they are arrays, and the former-people index is built only when an id matches no current person, so a malformed row never throws where the old scan did not reach it. `unbookedLabourRows` no longer throws on a row with a missing name (the shared collator reads it as text; `localeCompare` on a missing name threw). Well-formed data gives exactly the 1.115.1 outputs (the 1.117.0 sha256 tests are unchanged). Brings in 1.116.0 (§7 Payrun Snapshot links) from the integration branch. No stored field, rule or permission changes; no Firebase deploy; no `minimumIosBuild`.
+- **Daily Overview has one builder, `dailyOverviewDay`** (§6; P16 from the Android chat, owner instruction 8 Dec: a move, not a rewrite). The web builder (`lib/daily-overview/buildDailyOverview.ts`) moved into `lib/canonical/dailyOverview.ts` with plain JSON in and out (day keys, ISO-8601 instants, the organisation zone; rows name documents by id; every text made), so web, iOS and Android run the same code. Its helpers moved unchanged into `lib/canonical/dailyOverviewPeople.ts` (`findUserByAnyId`, `rosterDisplayName`, `overviewPersonName`, `overviewHolidayName`, `labourPersonFromUser`, `labourRosterOperative`, `warningScopeRoster`, `orgDailyOverviewScope`, `bookingRowUserResolver`, `leavePeopleFrom`, `leaveCoverageRowsForDays`, `managerSiteBookingDisplayTitle`, `holidayRecordDayKeys`, `holidayRecordLabourInput`, the subcontractor booking-people helpers) and `lib/canonical/bookingTimes.ts` (`bookingPayrollHours`, `bookingTimesText` / `bookingTimesParts`, `formatOverviewHours`, `bookingClockMinutes`, the shift words), plus `dailyOverviewSettings`; the old web paths re-export them or wrap them with the open organisation's zone. Web shows exactly what it showed: fifteen golden days recorded from 1.117.1 (admin, manager, operative and no viewer; overtime at two rates; half-day leave cover; a weekend with coverage on and off; a bank holiday inside multi-day leave; a deleted person; subcontractor bookings; office, WFH, site survey and custom places; an organisation in America/New_York) pass unchanged, and are in `cross-platform-contract.json` as `dailyOverviewDays` (plain input, expected output) for iOS and Android. One export is added to the packed script (`dailyOverviewDay`). No stored field, Firestore or Storage rule changes; no Firebase deploy; no `minimumIosBuild` (iOS keeps its own copy until its output matches the fixtures, then deletes it).
 
 ## New rulebook sections
 
-- 1.117.1 — 2026-12-08
-- 1.116.0 — 2026-12-08
+- 1.118.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 

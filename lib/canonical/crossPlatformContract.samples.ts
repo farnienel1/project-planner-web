@@ -9,10 +9,11 @@
  * what this module builds, so a write-shape or reader change regenerates the contract in the same change.
  */
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
 import { bookingWriteFields } from './bookings'
 import { readCrossPlatformSample } from './crossPlatformContract'
+import { dailyOverviewDay, type DailyOverviewDayInput } from './dailyOverview'
 import { holidayRequestWriteFields } from './leaveRequests'
 import { LIVE_COLLECTIONS } from './liveSources'
 import { orgMembershipWriteFields } from './orgMembership'
@@ -526,11 +527,31 @@ export const CONTRACT_NO_READER: Readonly<Record<string, string>> = {
   clientErrors: '1.84.0: parseClientErrorDocument; anonymous error reports, read only by the platform owner console.',
 }
 
+/**
+ * Rulebook 1.118.0 §6 (P16): the golden Daily Overview days as plain `dailyOverviewDay` input and the output every
+ * platform must produce from it. The inputs are `daily-overview-day-samples.json`, built from web
+ * `lib/daily-overview/dailyOverviewGolden.fixtures.ts` exactly as web `buildDailyOverview` passes them.
+ */
+export type DailyOverviewDayContractCase = { name: string; input: DailyOverviewDayInput; expected: unknown }
+
+export function dailyOverviewDayContractCases(): DailyOverviewDayContractCase[] {
+  const samples = JSON.parse(readFileSync(new URL('./daily-overview-day-samples.json', import.meta.url), 'utf8')) as Array<{
+    name: string
+    input: DailyOverviewDayInput
+  }>
+  return samples.map((sample) => ({
+    name: sample.name,
+    input: sample.input,
+    expected: JSON.parse(JSON.stringify(dailyOverviewDay(sample.input))),
+  }))
+}
+
 export function buildCrossPlatformContract(): {
   contractVersion: number
   timeZone: string
   instantShape: string
   collections: ContractCollection[]
+  dailyOverviewDays: DailyOverviewDayContractCase[]
 } {
   const web = webWrittenSamples()
   const collections: ContractCollection[] = []
@@ -560,6 +581,7 @@ export function buildCrossPlatformContract(): {
     timeZone: CONTRACT_TIME_ZONE,
     instantShape: '{ "seconds": number, "nanoseconds": number } — a Firestore Timestamp as both apps pass it to the rulebook',
     collections,
+    dailyOverviewDays: dailyOverviewDayContractCases(),
   }
 }
 

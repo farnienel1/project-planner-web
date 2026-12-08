@@ -116,3 +116,15 @@ test('1.11.0: the packed script\'s writers reproduce every builder sample (what 
     }
   }
 })
+
+test('1.118.0 §6 (P16): the packed dailyOverviewDay gives every Daily Overview fixture exactly (what iOS and Android run)', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  assert.equal(typeof bundle.dailyOverviewDay, 'function', 'dailyOverviewDay is packed')
+  assert.ok(onDisk.dailyOverviewDays.length >= 15, 'the golden days are in the contract')
+  for (const entry of onDisk.dailyOverviewDays) {
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(entry.input))), entry.expected, entry.name)
+  }
+})

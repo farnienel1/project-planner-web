@@ -10,99 +10,40 @@
  * the previous custom span.
  */
 
-import { payrollHoursResult, payrollLineClockRanges, payrollOutsideClockHours, weekdayPaidHours, type PayrollHoursResult } from '@/lib/canonical'
-import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/canonical/organizationSettings'
-import { dayKey as londonDayKey, londonMinutesOfDay } from '@/lib/ios-parity/londonTime'
+import { payrollLineClockRanges, payrollOutsideClockHours, weekdayPaidHours, type PayrollHoursResult } from '@/lib/canonical'
+import {
+  bookingClockMinutes,
+  bookingPayrollHours as rulebookBookingPayrollHours,
+  bookingPayrollPolicy,
+  bookingShiftKind,
+  bookingShiftLabel,
+  bookingTimesParts as rulebookBookingTimesParts,
+  formatClockFromMinutes,
+  formatClockRange as rulebookFormatClockRange,
+  formatOverviewHours,
+  type BookingShiftKind,
+} from '@/lib/canonical/bookingTimes'
+import type { OrgPayrollTimePolicy } from '@/lib/canonical/organizationSettings'
+import { dayKey as londonDayKey } from '@/lib/ios-parity/londonTime'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 const FALLBACK_UNPAID_BREAK_MINUTES = 30
 const FALLBACK_DAY_START = '07:30'
 const FALLBACK_DAY_END = '16:00'
 const FALLBACK_OT_MULTIPLIER = 1.5
 
-function minutesFromHourValue(n: number): number | null {
-  if (!Number.isFinite(n) || n < 0) return null
-  // Whole-day minutes (0–1439). Values like 480 mean 08:00.
-  if (n >= 24 && n < 24 * 60) return Math.round(n)
-  // Decimal or whole hours (8 or 8.5 → 08:00 / 08:30).
-  if (n <= 24) return Math.round(n * 60)
-  return null
-}
-
+// Rulebook 1.118.0 (P16): the clock reader, the hours label and the shift words are the rulebook's
+// (`lib/canonical/bookingTimes.ts`) so `dailyOverviewDay` runs them on every platform. A stored clock instant is read in
+// the open organisation's zone, as before.
 export function parseMinutes(hhmm?: string | number | Date | null): number | null {
-  if (hhmm == null) return null
-  if (hhmm instanceof Date && !Number.isNaN(hhmm.getTime())) {
-    // Rulebook §1: a stored clock instant is read in the organisation zone, never the browser's.
-    return londonMinutesOfDay(hhmm)
-  }
-  if (typeof hhmm === 'number' && Number.isFinite(hhmm)) {
-    return minutesFromHourValue(hhmm)
-  }
-  if (typeof hhmm === 'object' && hhmm && 'toDate' in (hhmm as object)) {
-    const date = (hhmm as { toDate?: () => Date }).toDate?.()
-    if (date) return parseMinutes(date)
-  }
-  const raw = String(hhmm).trim()
-  if (!raw) return null
-  const iso = raw.match(/T(\d{2}):(\d{2})(?::\d{2})?/)
-  if (iso) return Number(iso[1]) * 60 + Number(iso[2])
-  const ampm = raw.match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)$/i)
-  if (ampm) {
-    let hours = Number(ampm[1])
-    const minutes = Number(ampm[2] || '0')
-    const mer = ampm[3].toUpperCase()
-    if (mer === 'AM' && hours === 12) hours = 0
-    if (mer === 'PM' && hours !== 12) hours += 12
-    return hours * 60 + minutes
-  }
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(raw)
-  if (m) return Number(m[1]) * 60 + Number(m[2])
-  const compact = /^(\d{2})(\d{2})$/.exec(raw)
-  if (compact) return Number(compact[1]) * 60 + Number(compact[2])
-  const numeric = Number(raw)
-  if (raw !== '' && Number.isFinite(numeric)) return minutesFromHourValue(numeric)
-  return null
+  return bookingClockMinutes(hhmm, organizationZoneOr())
 }
 
-export function formatHoursLabel(hours: number): string {
-  const rounded = Math.round(hours * 100) / 100
-  if (Math.abs(rounded - Math.trunc(rounded)) < 0.001) return String(Math.trunc(rounded))
-  return String(Number(rounded.toFixed(2)))
-}
-
-export type NamedSlotKind = 'am' | 'pm' | 'full' | 'custom' | 'evening' | 'unknown'
-
-export function namedSlotKind(timeSlot?: string): NamedSlotKind {
-  const slot = String(timeSlot || '')
-    .toUpperCase()
-    .replace(/_/g, ' ')
-    .trim()
-  if (slot === 'AM' || slot.includes('MORNING')) return 'am'
-  if (slot === 'PM' || slot.includes('AFTERNOON')) return 'pm'
-  if (slot.includes('FULL')) return 'full'
-  if (slot.includes('CUSTOM')) return 'custom'
-  if (slot === 'EVENING' || slot === 'OVERTIME') return 'evening'
-  return 'unknown'
-}
-
-export function namedSlotLabel(timeSlot?: string): string {
-  switch (namedSlotKind(timeSlot)) {
-    case 'am':
-      return 'Morning (AM)'
-    case 'pm':
-      return 'Afternoon (PM)'
-    case 'full':
-      return 'Full day'
-    case 'custom':
-      return 'Custom hours'
-    case 'evening':
-      return 'Evening'
-    default:
-      return String(timeSlot || '').replace(/_/g, ' ').trim() || 'Full day'
-  }
-}
-
-/** A Wednesday: callers that do not know the booking's day get the weekday rule. */
-const WEEKDAY_FALLBACK_KEY = '2026-01-07'
+export { formatOverviewHours as formatHoursLabel, bookingShiftKind as namedSlotKind, bookingShiftLabel as namedSlotLabel, formatClockFromMinutes }
+export type NamedSlotKind = BookingShiftKind
+const namedSlotKind = bookingShiftKind
+const namedSlotLabel = bookingShiftLabel
+const formatHoursLabel = formatOverviewHours
 
 export type BookingHoursInput = {
   timeSlot?: string
@@ -126,43 +67,22 @@ export type BookingHoursInput = {
   timeZone?: string
 }
 
-function clock(value?: string | null): string | undefined {
-  const minutes = parseMinutes(value)
-  return minutes == null ? undefined : formatClockFromMinutes(minutes)
-}
-
 /** The organisation policy with any loose fields the caller passed laid over it. */
 function policyFrom(input: BookingHoursInput): OrgPayrollTimePolicy {
-  const base: OrgPayrollTimePolicy = {
-    ...DEFAULT_PAYROLL_POLICY,
-    ...(input.policy ?? {}),
-    saturday: input.policy?.saturday ?? DEFAULT_PAYROLL_POLICY.saturday,
-    sunday: input.policy?.sunday ?? DEFAULT_PAYROLL_POLICY.sunday,
-  }
-  return {
-    ...base,
-    unpaidBreakMinutes: input.unpaidBreakMinutes ?? base.unpaidBreakMinutes,
-    breakWindowStart: input.breakWindowStart ?? base.breakWindowStart,
-    breakWindowEnd: input.breakWindowEnd ?? base.breakWindowEnd,
-    standardPaidHours: input.standardPaidHours ?? base.standardPaidHours,
-    standardDayStart: input.standardDayStart ?? base.standardDayStart,
-    standardDayEnd: input.standardDayEnd ?? base.standardDayEnd,
-    weekdayOutsideStandardMultiplier: input.overtimeMultiplier ?? base.weekdayOutsideStandardMultiplier,
-  }
+  return bookingPayrollPolicy(input)
 }
 
-/** The rulebook's `payrollHoursResult` for one booking. Every web hours figure comes from this. */
+/**
+ * The rulebook's `payrollHoursResult` for one booking (`bookingPayrollHours`). Every web hours figure comes from this.
+ * The booking's day is read in `timeZone` (else the open organisation's), a clock stored as an instant in the open
+ * organisation's zone.
+ */
 export function bookingPayrollHours(input: BookingHoursInput): PayrollHoursResult {
-  return payrollHoursResult({
-    booking: {
-      timeSlot: input.timeSlot,
-      workStartTime: clock(input.workStartTime),
-      workEndTime: clock(input.workEndTime),
-      isBreakRemoved: input.isBreakRemoved === true,
-      otMultiplierOverride: input.otMultiplierOverride ?? undefined,
-    },
-    dayKey: input.dayKey ?? (input.date ? londonDayKey(input.date, input.timeZone) : WEEKDAY_FALLBACK_KEY),
-    policy: policyFrom(input),
+  return rulebookBookingPayrollHours({
+    ...input,
+    dayKey: input.dayKey ?? (input.date ? londonDayKey(input.date, input.timeZone) : undefined),
+    date: undefined,
+    timeZone: organizationZoneOr(),
   })
 }
 
@@ -176,22 +96,12 @@ export function estimatedWorkedHours(input: BookingHoursInput): number {
   return bookingPayrollHours(input).workedHours
 }
 
-export function formatClockFromMinutes(minutes: number): string {
-  const wrapped = ((Math.round(minutes) % (24 * 60)) + 24 * 60) % (24 * 60)
-  const hours = Math.floor(wrapped / 60)
-  const mins = wrapped % 60
-  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`
-}
-
 export function formatClockRange(
   start?: string | number | Date | null,
   end?: string | number | Date | null,
   separator = ' - '
 ): string | null {
-  const startMin = parseMinutes(start)
-  const endMin = parseMinutes(end)
-  if (startMin == null || endMin == null) return null
-  return `${formatClockFromMinutes(startMin)}${separator}${formatClockFromMinutes(endMin)}`
+  return rulebookFormatClockRange(start, end, separator, organizationZoneOr())
 }
 
 export function customHoursRangeLabel(input: {
@@ -379,11 +289,7 @@ export function bookingTimesParts(input: { timeSlot?: string | null; workStartTi
   shift: string
   times: string | null
 } {
-  if (namedSlotKind(input.timeSlot ?? undefined) === 'custom') {
-    const range = formatClockRange(input.workStartTime, input.workEndTime, '–')
-    return range ? { shift: 'Custom', times: range } : { shift: 'Custom hours', times: null }
-  }
-  return { shift: namedSlotLabel(input.timeSlot ?? undefined), times: null }
+  return rulebookBookingTimesParts(input, organizationZoneOr())
 }
 
 /** Rulebook 1.20.2: a booking row's times — "Custom 07:30–14:00" for custom hours with times, else the slot's name. */

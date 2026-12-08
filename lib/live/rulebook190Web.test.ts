@@ -24,7 +24,10 @@ test('H1: date helpers default to the open organisation zone, not always London'
   for (const path of ['lib/stores/bookingStore.ts', 'lib/stores/managerScheduleStore.ts']) {
     assert.match(read(path), /organizationZoneOr\(\)/, path)
   }
-  assert.match(read('lib/daily-overview/buildDailyOverview.ts'), /coversCalendarDay\(b\.date, day, zone\)/)
+  // Rulebook 1.118.0 (P16): the builder moved into the rulebook (`dailyOverviewDay`); it reads each booking's day in the
+  // organisation zone the web wrapper passes (the open organisation's when none is given).
+  assert.match(read('lib/daily-overview/buildDailyOverview.ts'), /const zone = organizationZoneOr\(params\.timeZone\)/)
+  assert.match(read('lib/canonical/dailyOverview.ts'), /key = instantDayKey\(instant, zone\)/)
 })
 
 test('1.9.0 live: shared collections load through live listeners scoped to the open organisation', () => {

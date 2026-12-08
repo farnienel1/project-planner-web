@@ -5,88 +5,20 @@
 
 import type { Booking, HolidayBooking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { managerSiteBookingDisplayTitle } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { OrgPayrollTimePolicy, OrgWarningDetectionSettings } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import { isBookablePerson, leaveCoverageRows, type LeaveCoverageRow, type LeavePerson } from '@/lib/canonical'
-import { isActiveBookingStatus } from '@/lib/ios-parity/enums'
+import { leaveCoverageRowsForDays, leavePeopleFrom, type LeaveCoverageRow } from '@/lib/canonical'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
-import { isPlaceholderOperative } from '@/lib/operatives/operativeRosterUtils'
 import { computeWarningCoverageWindow } from '@/lib/warnings/warningLookahead'
-import { bookingJobLabel, normalizeDocumentId } from '@/lib/canonical'
+import { normalizeDocumentId } from '@/lib/canonical'
 import { holidayBookingLabourInput } from '@/lib/annualLeave/holidayDayKeys'
 
 export type LeaveCoverageWarning = LeaveCoverageRow & {
   date: Date
 }
 
-function emailKey(value: string | null | undefined): string {
-  return String(value || '').trim().toLowerCase()
-}
-
-/** One person per account; operative profiles join the account that shares their email. */
-export function leavePeopleFrom(
-  users: User[],
-  operatives: Operative[],
-  userIdAliases: Readonly<Record<string, string>> | null = null
-): LeavePerson[] {
-  // Rulebook 1.53.0: every id a person goes by — stored former / same-email ids and the roster fold's aliases.
-  const aliasesByKept = new Map<string, string[]>()
-  for (const [alias, kept] of Object.entries(userIdAliases || {})) {
-    if (!alias || !kept || alias === kept) continue
-    const list = aliasesByKept.get(kept) || []
-    list.push(alias)
-    aliasesByKept.set(kept, list)
-  }
-  const operativeIdsByEmail = new Map<string, string[]>()
-  for (const operative of operatives) {
-    if (isPlaceholderOperative(operative)) continue
-    const email = emailKey(operative.email)
-    if (!email) continue
-    const list = operativeIdsByEmail.get(email) || []
-    list.push(operative.id)
-    operativeIdsByEmail.set(email, list)
-  }
-
-  const people: LeavePerson[] = []
-  const claimedEmails = new Set<string>()
-  // Rulebook 1.102.0 (review of #486, N2): only people who can be booked (`isBookablePerson`: not pending, not inactive,
-  // not an anonymised profile) — a leave-cover row's "Book the AM / PM" opens Book labour, which lists only them. Their
-  // email is still claimed, so an Operatives row on it is not listed as a second person.
-  for (const user of users) {
-    const email = emailKey(user.email)
-    if (!isBookablePerson(user)) {
-      if (email) claimedEmails.add(email)
-      continue
-    }
-    const name = `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || user.id
-    people.push({
-      personKey: user.id,
-      name,
-      userId: user.id,
-      operativeIds: email ? operativeIdsByEmail.get(email) || [] : [],
-      aliasUserIds: [
-        ...((user as { formerUserIds?: string[] | null }).formerUserIds || []),
-        ...((user as { sameEmailUserIds?: string[] | null }).sameEmailUserIds || []),
-        ...(aliasesByKept.get(user.id) || []),
-      ].filter((id) => id && id !== user.id),
-    })
-    if (email) claimedEmails.add(email)
-  }
-  for (const operative of operatives) {
-    if (isPlaceholderOperative(operative)) continue
-    const email = emailKey(operative.email)
-    if (email && claimedEmails.has(email)) continue
-    if (email) claimedEmails.add(email)
-    people.push({
-      personKey: operative.id,
-      name: `${operative.firstName} ${operative.lastName}`.trim() || operative.email || 'Operative',
-      userId: null,
-      operativeIds: email ? operativeIdsByEmail.get(email) || [operative.id] : [operative.id],
-    })
-  }
-  return people
-}
+// Rulebook 1.118.0 (P16): `leavePeopleFrom` moved into the rulebook (`lib/canonical/dailyOverviewPeople.ts`).
+export { leavePeopleFrom }
 
 export type LeaveCoverageStoresInput = {
   bookings: Booking[]
@@ -113,54 +45,31 @@ export type LeaveCoverageStoresInput = {
  * Warnings scan (its coverage window), Book labour and Daily Overview (one day), so all three list the same rows.
  */
 export function leaveCoverageWarningsForDays(input: LeaveCoverageStoresInput): LeaveCoverageWarning[] {
-  const { timeZone, startDayKey, endDayKey } = input
-  const inRange = (date: Date): boolean => {
-    const key = dayKey(date, timeZone)
-    return key >= startDayKey && key <= endDayKey
-  }
-  const projectsById = new Map(input.projects.map((project) => [project.id, `${project.jobNumber} ${project.siteName}`.trim()]))
-
-  const rows = leaveCoverageRows({
-    timeZone,
-    startDayKey,
-    endDayKey,
-    day: input.payrollPolicyState ?? input.payrollPolicy ?? DEFAULT_PAYROLL_POLICY,
+  const { timeZone } = input
+  // Rulebook 1.118.0 (P16): the rule is the rulebook's `leaveCoverageRowsForDays`; here each booking only gets its
+  // organisation-zone day key and each leave record its parsed day keys (`holidayBookingLabourInput`).
+  const rows = leaveCoverageRowsForDays({
+    bookings: input.bookings.map((booking) => ({ ...booking, dayKey: storedDayKey(booking.date, timeZone) })),
+    managerSiteBookings: (input.managerSiteBookings || []).map((booking) => ({ ...booking, dayKey: storedDayKey(booking.date, timeZone) })),
+    operatives: input.operatives,
+    users: input.users,
+    projects: input.projects,
+    leave: input.holidays.map((holiday) => holidayBookingLabourInput(holiday, timeZone)),
     includeWeekends: input.includeWeekends,
     excludedUserIds: input.excludedUserIds,
-    people: leavePeopleFrom(input.users, input.operatives, input.userIdAliases ?? null),
-    // Parsed day keys from `parseHolidayDocument` (rulebook §9), never recomputed here.
-    leave: input.holidays.map((holiday) => holidayBookingLabourInput(holiday, timeZone)),
-    bookings: [
-      ...input.bookings
-        .filter(
-          (booking) => isActiveBookingStatus(booking.status) && Boolean(booking.operativeId) && inRange(booking.date)
-        )
-        .map((booking) => ({
-          id: booking.id,
-          personId: booking.operativeId,
-          kind: 'operative' as const,
-          dayKey: dayKey(booking.date, timeZone),
-          timeSlot: String(booking.timeSlot),
-          workStartTime: booking.workStartTime,
-          workEndTime: booking.workEndTime,
-          label: bookingJobLabel(projectsById.get(booking.projectId)),
-        })),
-      ...(input.managerSiteBookings || [])
-        .filter((booking) => Boolean(booking.userId) && inRange(booking.date))
-        .map((booking) => ({
-          id: booking.id,
-          personId: booking.userId,
-          kind: 'manager' as const,
-          dayKey: dayKey(booking.date, timeZone),
-          timeSlot: booking.timeSlot,
-          workStartTime: booking.workStartTime,
-          workEndTime: booking.workEndTime,
-          label: managerSiteBookingDisplayTitle(booking, projectsById),
-        })),
-    ],
+    payrollPolicy: input.payrollPolicy,
+    payrollPolicyState: input.payrollPolicyState,
+    startDayKey: input.startDayKey,
+    endDayKey: input.endDayKey,
+    timeZone,
+    userIdAliases: input.userIdAliases ?? null,
   })
-
   return rows.map((row) => ({ ...row, date: dateFromDayKey(row.dayKey, timeZone) }))
+}
+
+/** A booking's organisation-zone day key; '' for a date that cannot be read (that booking is on no day). */
+function storedDayKey(date: Date, timeZone?: string): string {
+  return date instanceof Date && !Number.isNaN(date.getTime()) ? dayKey(date, timeZone) : ''
 }
 
 export function computeLeaveCoverageWarnings({
