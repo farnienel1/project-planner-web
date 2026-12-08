@@ -5492,9 +5492,9 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 33) // 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk
+  assert.equal(ids.length, 34) // 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.120.0: site_audit.submit
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
-  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk'])
+  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'site_audit.submit'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
   assert.equal(rulebook.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
   assert.equal(rulebook.offlineAvailability('booking.replace'), 'allowedOffline')
@@ -20323,6 +20323,11 @@ test('1.86.0 offlineReplaceRefusalDecision matches offlineDeleteRefusalDecision;
   }
   assert.equal(R112.offlineAvailability('booking.replace'), 'allowedOffline')
   assert.equal(R112.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
+  // Every allowed row, so a new one is noticed here.
+  assert.deepEqual(Object.keys(R112.OFFLINE_ACTIONS).filter((id) => R112.offlineAvailability(id) === 'allowedOffline').sort(), [
+    'annual_leave.request', 'booking.create', 'booking.delete', 'booking.edit', 'booking.replace',
+    'health_safety.sign_toolbox_talk', 'notifications.own_toggles', 'profile.own_fields', 'site_audit.submit',
+  ])
 })
 
 test('1.86.0 offlineSyncResultRows: one row per refused queued action, the owner\'s words', () => {
@@ -22767,4 +22772,20 @@ test('1.119.0 client error reports: Android is a platform; builds like "1.0.0 (1
   assert.equal(groups.length, 1)
   assert.equal(groups[0].count, 2)
   assert.equal(groups[0].platform, 'android')
+})
+
+test('1.120.0 offline table: submitting a site audit is allowed offline; materials and deadlines stay online only', () => {
+  assert.equal(R112.offlineAvailability('site_audit.submit'), 'allowedOffline')
+  assert.equal((R112.OFFLINE_ACTIONS as Record<string, string>)['site_audit.submit'], 'allowedOffline')
+  // The ids iOS (`UnlistedOfflineAction`) and Android use for these actions; unlisted, so online only.
+  for (const id of ['materials.save_line', 'materials.delete_line', 'materials.send_request', 'deadlines.save', 'variations.renumber', 'personal_site_audit.submit']) {
+    assert.equal(R112.offlineAvailability(id), 'onlineOnly', id)
+  }
+  assert.equal(R112.offlineAvailability('health_safety.sign_toolbox_talk'), 'allowedOffline')
+  assert.equal(R112.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
+  // Every allowed row, so a new one is noticed here.
+  assert.deepEqual(Object.keys(R112.OFFLINE_ACTIONS).filter((id) => R112.offlineAvailability(id) === 'allowedOffline').sort(), [
+    'annual_leave.request', 'booking.create', 'booking.delete', 'booking.edit', 'booking.replace',
+    'health_safety.sign_toolbox_talk', 'notifications.own_toggles', 'profile.own_fields', 'site_audit.submit',
+  ])
 })

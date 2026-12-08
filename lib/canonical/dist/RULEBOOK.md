@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.119.0
+Version: 1.120.0
 Updated: 2026-12-08
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -81,6 +81,7 @@ The table below is `OFFLINE_ACTIONS` (stable action ids, e.g. `booking.create`, 
 - The user's own personal profile fields.
 - The user's own notification toggles.
 - Signing a toolbox talk or RAMS (iOS and Android; `health_safety.sign_toolbox_talk`, 1.96.0, owner 26 Nov): the signature is written with `healthSafetySignatureWriteFields` (a field-path update plus arrayUnion, safe to replay) and queued until the connection returns; it shows 'Signed — will sync when online' (`HEALTH_SAFETY_SIGNED_OFFLINE_LABEL`) until the server confirms.
+- Submitting a project site audit with its photos (`site_audit.submit`, 1.120.0, owner decision 8 Dec 2026): the audit and its photos are kept on the device and sent when the connection returns, exactly as §29 "Saving never loses an audit" describes (listed as **Not sent** with Retry and Discard until the audit document is saved; the audit document is written once, after every photo). iOS already queues them through `SiteAuditOfflineStore` without reading this row; Android reads the row. **Personal site audits (§26) are not in the table**, so they are online only on the phones (iOS has no offline queue for them). Materials, material orders and deadlines stay online only (owner decision 8 Dec; not listed, so `offlineAvailability` answers online only).
 
 **Online only** (controls disabled offline with the message **"Connect to the internet to change this"**):
 - All organisation settings: company details, currency, working hours and overtime (including scheduled changes), warning settings (including excluded users), payment runs, material order cut-off and schedule options (including custom items).
@@ -1214,6 +1215,9 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.120.0 — 2026-12-08
+- **Site audits in the offline table** (§2, §29; owner decision 8 Dec 2026, Android): `OFFLINE_ACTIONS` gains `site_audit.submit: 'allowedOffline'`. iOS already kept a submitted project site audit and its photos on the phone and sent them later (`SiteAuditOfflineStore`, §29), but the table had no row, so `offlineAvailability` answered online only and Android, which reads the table, would have refused it offline. Only project site audits: personal site audits (§26) are not in the table, so online only on the phones. iOS queues project audits without reading the row; Android reads it. Materials, material orders and deadlines stay online only (owner decision 8 Dec; iOS already disables them offline). Web is online only and changes nothing on screen. No security rule change, no Firebase deploy; `minimumIosBuild` not needed.
 
 ### 1.119.0 — 2026-12-08
 - **Error reports from Android** (§32; owner decision 8 Dec 2026, Android: no Crashlytics, so Android relies on `clientErrors`): `CLIENT_ERROR_PLATFORMS` adds `android`, and the `clientErrors` create rule accepts `platform: 'android'` (any other value is still refused; the shape, the 20-a-day cap and the hashed id are unchanged). `clientErrorCreateFields`, `parseClientErrorDocument` and `clientErrorGroups` handle Android with no other change (`build` "1.0.0 (12)" passes; a Kotlin file and function read as `where`). Owner console → Errors gets an Android filter and label. **Firestore rules publish needed** (the Firebase rules deploy workflow); until then an Android report is refused and dropped by the app. `minimumIosBuild` not needed.

@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.119.0
+# iOS follow-on — rulebook 1.120.0
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.118.1 → 1.119.0
-Packed hash: c1fc336cf843eed0ea89d91f5c0175915fb447a6c7ca8a9ac0001a404ae27c2c
-Rulebook sha256: 04ec33c221c6d1b3c1a451dc5e33f7e63c1d52d6a4fb489d5fb17440523c13e3
+Rulebook version: 1.119.0 → 1.120.0
+Packed hash: 6dfb07474f3a65daabc8d64dc100c5f394c9356a644d166e2c73d5ce01aeafeb
+Rulebook sha256: 0cd8007b8ea4fffd24d5585367ddba3530848fa7fe5feff977b2a8492b288ee9
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,23 +24,23 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/canonical.test.ts, lib/canonical/clientErrors.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/offlinePolicy.ts
 Done when:
-- [ ] Packed hash in iOS equals c1fc336cf843eed0ea89d91f5c0175915fb447a6c7ca8a9ac0001a404ae27c2c
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 04ec33c221c6d1b3c1a451dc5e33f7e63c1d52d6a4fb489d5fb17440523c13e3)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.119.0)
+- [ ] Packed hash in iOS equals 6dfb07474f3a65daabc8d64dc100c5f394c9356a644d166e2c73d5ce01aeafeb
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0cd8007b8ea4fffd24d5585367ddba3530848fa7fe5feff977b2a8492b288ee9)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.120.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.119.0
+## What changed in 1.120.0
 
-- **Error reports from Android** (§32; owner decision 8 Dec 2026, Android: no Crashlytics, so Android relies on `clientErrors`): `CLIENT_ERROR_PLATFORMS` adds `android`, and the `clientErrors` create rule accepts `platform: 'android'` (any other value is still refused; the shape, the 20-a-day cap and the hashed id are unchanged). `clientErrorCreateFields`, `parseClientErrorDocument` and `clientErrorGroups` handle Android with no other change (`build` "1.0.0 (12)" passes; a Kotlin file and function read as `where`). Owner console → Errors gets an Android filter and label. **Firestore rules publish needed** (the Firebase rules deploy workflow); until then an Android report is refused and dropped by the app. `minimumIosBuild` not needed.
+- **Site audits in the offline table** (§2, §29; owner decision 8 Dec 2026, Android): `OFFLINE_ACTIONS` gains `site_audit.submit: 'allowedOffline'`. iOS already kept a submitted project site audit and its photos on the phone and sent them later (`SiteAuditOfflineStore`, §29), but the table had no row, so `offlineAvailability` answered online only and Android, which reads the table, would have refused it offline. Only project site audits: personal site audits (§26) are not in the table, so online only on the phones. iOS queues project audits without reading the row; Android reads it. Materials, material orders and deadlines stay online only (owner decision 8 Dec; iOS already disables them offline). Web is online only and changes nothing on screen. No security rule change, no Firebase deploy; `minimumIosBuild` not needed.
 
 ## New rulebook sections
 
-- 1.119.0 — 2026-12-08
+- 1.120.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
