@@ -142,9 +142,12 @@ function scanningLookups(input: BookingPersonInput): BookingPersonLookups {
 }
 
 /** First row per key, in the given order (the row `Array.find` would return). Empty keys are never looked up. */
-function firstByKey<T>(rows: readonly T[], keysOf: (row: T) => Iterable<string>): Map<string, T> {
+function firstByKey<T>(rows: readonly T[] | null | undefined, keysOf: (row: T) => Iterable<string>): Map<string, T> {
   const map = new Map<string, T>()
-  for (const row of rows) {
+  for (const row of Array.isArray(rows) ? rows : []) {
+    // A malformed (non-object) row is skipped: the index is built over every row, so it must not throw on one the
+    // scan would never have reached.
+    if (!row || typeof row !== 'object') continue
     for (const key of keysOf(row)) {
       if (key && !map.has(key)) map.set(key, row)
     }
@@ -159,10 +162,13 @@ function indexedLookups(input: BookingPersonInput): BookingPersonLookups {
   const managerById = firstByKey(managers, (row) => [idKey(row.id)])
   const managerByEmail = firstByKey(managers, (row) => [emailKey(row.email)])
   const accountById = firstByKey(input.accounts, (row) => [idKey(row.id)])
-  const accountByFormerId = firstByKey(input.accounts, (row) => (row.formerIds || []).map(idKey))
-  const accountByAliasId = firstByKey(input.accounts, (row) => (row.aliasIds || []).map(idKey))
+  const idList = (ids: unknown): string[] => (Array.isArray(ids) ? ids.map(idKey) : [])
+  const accountByFormerId = firstByKey(input.accounts, (row) => idList(row.formerIds))
+  const accountByAliasId = firstByKey(input.accounts, (row) => idList(row.aliasIds))
   const accountByEmail = firstByKey(input.accounts, (row) => [emailKey(row.email)])
-  const former = formerPersonIndex(input.formerPeople)
+  // Former people are read only for an id no current person matches, as the scan does.
+  let formerIdx: ((personId: unknown) => FormerPersonInput | null) | null = null
+  const former = (id: unknown) => (formerIdx ??= formerPersonIndex(input.formerPeople))(id)
   return {
     operativeById: (key) => operativeById.get(key) || null,
     managerById: (key) => managerById.get(key) || null,

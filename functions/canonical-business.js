@@ -11950,9 +11950,9 @@ var ProjectPlannerCanonical = (() => {
   }
   function formerPersonIndex(formerPeople) {
     const best = /* @__PURE__ */ new Map();
-    for (const person of formerPeople || []) {
-      if (!person) continue;
-      const keys = /* @__PURE__ */ new Set([idKey4(person.id), ...(person.personIds || []).map(idKey4)]);
+    for (const person of Array.isArray(formerPeople) ? formerPeople : []) {
+      if (!person || typeof person !== "object") continue;
+      const keys = /* @__PURE__ */ new Set([idKey4(person.id), ...Array.isArray(person.personIds) ? person.personIds.map(idKey4) : []]);
       for (const key8 of keys) {
         if (!key8) continue;
         const found = best.get(key8);
@@ -12058,7 +12058,8 @@ var ProjectPlannerCanonical = (() => {
   }
   function firstByKey(rows3, keysOf) {
     const map = /* @__PURE__ */ new Map();
-    for (const row3 of rows3) {
+    for (const row3 of Array.isArray(rows3) ? rows3 : []) {
+      if (!row3 || typeof row3 !== "object") continue;
       for (const key8 of keysOf(row3)) {
         if (key8 && !map.has(key8)) map.set(key8, row3);
       }
@@ -12072,10 +12073,12 @@ var ProjectPlannerCanonical = (() => {
     const managerById = firstByKey(managers, (row3) => [idKey5(row3.id)]);
     const managerByEmail = firstByKey(managers, (row3) => [emailKey2(row3.email)]);
     const accountById = firstByKey(input.accounts, (row3) => [idKey5(row3.id)]);
-    const accountByFormerId = firstByKey(input.accounts, (row3) => (row3.formerIds || []).map(idKey5));
-    const accountByAliasId = firstByKey(input.accounts, (row3) => (row3.aliasIds || []).map(idKey5));
+    const idList9 = (ids) => Array.isArray(ids) ? ids.map(idKey5) : [];
+    const accountByFormerId = firstByKey(input.accounts, (row3) => idList9(row3.formerIds));
+    const accountByAliasId = firstByKey(input.accounts, (row3) => idList9(row3.aliasIds));
     const accountByEmail2 = firstByKey(input.accounts, (row3) => [emailKey2(row3.email)]);
-    const former = formerPersonIndex(input.formerPeople);
+    let formerIdx = null;
+    const former = (id2) => (formerIdx ?? (formerIdx = formerPersonIndex(input.formerPeople)))(id2);
     return {
       operativeById: (key8) => operativeById.get(key8) || null,
       managerById: (key8) => managerById.get(key8) || null,
@@ -18677,8 +18680,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.117.0" : "",
-      sha256: true ? "099726187cb09b3ff465024c936333c5bb4c824179527bb374c591ce9fc6145f" : ""
+      version: true ? "1.117.1" : "",
+      sha256: true ? "dc37b2d568554529278e1b6ba28f283c1cdfc374415731cf188d023c87312a79" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -30939,6 +30942,31 @@ var ProjectPlannerCanonical = (() => {
   function cell(state, label, tone, link) {
     return { state, label, tone, link };
   }
+  function linkAccess(input, roster) {
+    if (input.viewer === void 0) return null;
+    const viewer = input.viewer;
+    if (!viewer || !text54(viewer.id)) return "none";
+    const byKey = (ids) => new Map(ids.filter((id2) => text54(id2)).map((id2) => [idKey(id2), text54(id2)]));
+    return {
+      self: new Set(personIdSet(viewer, roster).map(idKey)),
+      ownOvertime: overtimeHubAccess({ viewer, roster }).mine,
+      viewerId: text54(viewer.id),
+      overtimeSubjects: byKey(overtimeUserSubjects(viewer, roster)),
+      timesheetSubjects: byKey([...input.timesheetSubjectIds ?? []])
+    };
+  }
+  function linkForViewer(link, ids, access) {
+    if (!link || access === null) return link;
+    if (access === "none") return null;
+    const keys = [link.personId, ...ids].map(idKey);
+    if (keys.some((key9) => access.self.has(key9))) {
+      if (link.kind !== "timesheet" && !access.ownOvertime) return null;
+      return { ...link, scope: "mine", personId: access.viewerId };
+    }
+    const subjects = link.kind === "timesheet" ? access.timesheetSubjects : access.overtimeSubjects;
+    const key8 = keys.find((candidate) => subjects.has(candidate));
+    return key8 ? { ...link, scope: "users", personId: subjects.get(key8) } : null;
+  }
   function payrunSnapshotPeriods(input) {
     const zone3 = zoneOrLondon(input.timeZone);
     const run = payePayrunPeriod(input.organization, input.todayKey);
@@ -31036,6 +31064,7 @@ var ProjectPlannerCanonical = (() => {
     });
     const link = (run, documentId3) => ({
       kind: "timesheet",
+      scope: "users",
       personId: person.id,
       start: run?.startDayKey ?? period.start,
       end: run?.endDayKey ?? period.end,
@@ -31060,7 +31089,7 @@ var ProjectPlannerCanonical = (() => {
     return value === "pending" || value === "submitted";
   }
   function overtimeCell(person, ids, roster, requests, reports, period, reportOutOfDate) {
-    const link = { kind: "overtime", personId: person.id, start: period.start, end: period.end };
+    const link = { kind: "overtime", scope: "users", personId: person.id, start: period.start, end: period.end };
     if (hasActiveLineManager(person, roster)) {
       const theirs2 = requests.filter((request) => ids.has(idKey(request.userId)) && overlaps(period, request.rangeStart, request.rangeEnd));
       if (theirs2.some((request) => requestWaiting(request.status))) return cell("submitted", PAYRUN_SNAPSHOT_STATE_LABELS.submitted, "warn", link);
@@ -31088,7 +31117,7 @@ var ProjectPlannerCanonical = (() => {
     return overtimeReportOutOfDate({ report: { lines: report.lines ?? [] }, lines });
   }
   function claimCell(kind, person, ids, reports, items, period) {
-    const link = { kind: kind === "expense" ? "expenses" : "priceWork", personId: person.id, start: period.start, end: period.end };
+    const link = { kind: kind === "expense" ? "expenses" : "priceWork", scope: "users", personId: person.id, start: period.start, end: period.end };
     if (reports.some((report) => report.kind === kind && ids.has(idKey(report.userId)) && overlaps(period, report.rangeStart, report.rangeEnd))) {
       return cell("reportYes", PAYRUN_SNAPSHOT_STATE_LABELS.reportYes, "good", link);
     }
@@ -31114,6 +31143,7 @@ var ProjectPlannerCanonical = (() => {
     const ordered = [...roster].sort((a, b) => Number(rosterActive(b)) - Number(rosterActive(a)));
     const used = /* @__PURE__ */ new Set();
     const sheets = input.sheets ?? [];
+    const access = linkAccess(input, roster);
     const out = [];
     for (const person of ordered) {
       if (used.has(idKey(person.id))) continue;
@@ -31128,7 +31158,7 @@ var ProjectPlannerCanonical = (() => {
       const levelLabel = userLevelLabel(person);
       const theirSheets = sheets.filter((sheet) => ids.has(idKey(sheet.userId)));
       const blocked = (label) => cell("notApplicable", label, "blocked", null);
-      const cells = paye ? {
+      const built = paye ? {
         timesheet: blocked(PAYRUN_SNAPSHOT_PAYE_CELL),
         overtime: overtimeCell(
           person,
@@ -31147,6 +31177,8 @@ var ProjectPlannerCanonical = (() => {
         expenses: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
         priceWork: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL)
       };
+      const viewed = (value) => ({ ...value, link: linkForViewer(value.link, idList9, access) });
+      const cells = { timesheet: viewed(built.timesheet), overtime: viewed(built.overtime), expenses: viewed(built.expenses), priceWork: viewed(built.priceWork) };
       out.push({
         personId: text54(person.id),
         name: rosterPersonName(person) || text54(person.email) || "Unknown person",

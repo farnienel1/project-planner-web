@@ -204,9 +204,9 @@ export function formerPersonIndex<T extends FormerPersonInput>(
   formerPeople: ReadonlyArray<T> | null | undefined
 ): (personId: unknown) => T | null {
   const best = new Map<string, T>()
-  for (const person of formerPeople || []) {
-    if (!person) continue
-    const keys = new Set([idKey(person.id), ...(person.personIds || []).map(idKey)])
+  for (const person of Array.isArray(formerPeople) ? formerPeople : []) {
+    if (!person || typeof person !== 'object') continue
+    const keys = new Set([idKey(person.id), ...(Array.isArray(person.personIds) ? person.personIds.map(idKey) : [])])
     for (const key of keys) {
       if (!key) continue
       const found = best.get(key)
