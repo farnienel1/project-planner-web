@@ -18036,11 +18036,16 @@ test('1.68.0 site audit report: no field text is dropped or clipped, and nothing
     for (const page of layout.pages) {
       for (const op of page.ops) {
         if (op.kind !== 'text' || op.baseline > footer) continue
+        // 1.115.0: the header's company name lines (Helvetica Bold 14 on page 1, the only 14-point text in the report)
+        // are shortened by design, so they must not stand in for another field's characters.
+        if (page.number === 1 && op.size === 14 && op.baseline < 100) continue
         for (const ch of Array.from(squash(op.text))) printed.set(ch, (printed.get(ch) ?? 0) + 1)
       }
     }
     const needed = new Map<string, number>()
-    const fields: unknown[] = [input.organizationName, input.clientName, input.siteAddress, input.audit.projectName, input.audit.type, input.audit.customTitle, input.audit.authorName]
+    // 1.115.0 (owner decision 8 Dec): the company name in the header ends "…" after two lines like every other
+    // report, so it is not counted here (the brand-row test below checks it).
+    const fields: unknown[] = [input.clientName, input.siteAddress, input.audit.projectName, input.audit.type, input.audit.customTitle, input.audit.authorName]
     for (const item of input.audit.items) fields.push(item.title, item.location, item.assignee, item.comments, item.annotations)
     for (const field of fields) {
       for (const ch of Array.from(squash(R112.siteAuditReportText(field ?? '')))) needed.set(ch, (needed.get(ch) ?? 0) + 1)
@@ -18216,6 +18221,34 @@ test('1.68.0 / 1.112.0 site audit report: the logo at the top right with the com
   const missing = ops('logo-missing-or-failed')
   assert.ok(!missing.some((op) => op.kind === 'image' && op.ref === 'logo'))
   assert.ok(missing.some((op) => op.kind === 'text' && op.text === 'RM'))
+})
+
+test('1.115.0 site audit report: the company name uses the band right of the label and ends "…" after two lines; nothing flows under the band (owner 8 Dec)', () => {
+  const base = R112.siteAuditReportFixtureForApps().inputs.find((row) => row.name === 'logo-very-wide')!.input
+  const layoutFor = (organizationName: string, logo: { width: number; height: number } | null) =>
+    R112.siteAuditReportLayout({ ...base, organizationName, logo })
+  const header = (organizationName: string, logo: { width: number; height: number } | null) => {
+    const ops = layoutFor(organizationName, logo).pages[0].ops
+    const band = ops.find((op) => op.kind === 'rect' && op.y === 0) as { h: number }
+    const label = ops.find((op) => op.kind === 'text' && op.text === 'SITE AUDIT REPORT') as { x: number; size: number }
+    const names = ops.filter((op) => op.kind === 'text' && op.size === 14) as Array<{ x: number; baseline: number; text: string }>
+    return { ops, band, label, names }
+  }
+  // An ordinary name beside a wide logo (5:1) is printed whole, on the band, right of the label.
+  const wide = header('TEST Raccord MEP Ltd', { width: 800, height: 160 })
+  assert.equal(wide.names.map((line) => line.text).join(' '), 'TEST Raccord MEP Ltd')
+  const labelRight = wide.label.x + R112.siteAuditReportTextWidth('SITE AUDIT REPORT', wide.label.size, true)
+  for (const line of wide.names) assert.ok(line.x >= labelRight + 24 && line.baseline < wide.band.h)
+  // A very long name: at most two lines, the last ending "…"; none of it is printed under the band.
+  const longName = 'TEST Northern Mechanical and Electrical Building Services Contractors Limited'
+  for (const logo of [{ width: 800, height: 160 }, { width: 300, height: 300 }, null]) {
+    const long = header(longName, logo)
+    assert.ok(long.names.length <= 2, JSON.stringify(logo))
+    assert.ok(long.names.length > 0 && (long.names.map((l) => l.text).join(' ') === longName || long.names[long.names.length - 1].text.endsWith('…')))
+    const footerTop = R112.SITE_AUDIT_REPORT_PAGE.height - 60
+    const bodyWords = long.ops.filter((op) => op.kind === 'text' && (op as { baseline: number }).baseline > long.band.h && (op as { baseline: number }).baseline < footerTop).map((op) => (op as { text: string }).text)
+    assert.ok(!bodyWords.some((text) => /Contractors|Limited|Services/.test(text)), `${JSON.stringify(logo)}: no name under the band`)
+  }
 })
 
 test('1.67.0 dayRateOvertimeCalcText: a day-rate overtime line reads in hours, amount unchanged', () => {
