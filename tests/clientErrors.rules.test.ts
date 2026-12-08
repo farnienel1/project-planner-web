@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import assert from 'node:assert/strict'
 import { assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { assertFails } from './rulesAssert.ts'
 import { claimsContext } from './authClaimsContext.ts'
@@ -118,7 +119,9 @@ test('1.84.0 the shape is exact: no message text, no extra key, typed and capped
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ messageKey: 'Jane Smith' })))
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ messageHash: 'abc' })))
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ kind: 'x'.repeat(81) })))
-  await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ platform: 'android' })))
+  await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ platform: 'windows' })))
+  await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ platform: 'Android' })))
+  await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ platform: '' })))
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ source: 'other' })))
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ createdAt: Timestamp.fromMillis(Date.now() - 60_000) })))
   await assertFails(setDoc(doc(fs, 'clientErrors', id), report({ expireAt: Timestamp.fromMillis(Date.now() + 400 * 86_400_000) })))
@@ -142,4 +145,18 @@ test('1.84.0 signed out: no report; only the platform owner reads reports', asyn
   await assertSucceeds(getDoc(doc(owner, 'clientErrors', id)))
   await assertSucceeds(getDocs(collection(owner, 'clientErrors')))
   await assertFails(deleteDoc(doc(owner, 'clientErrors', id)))
+})
+
+test('1.119.0 an Android report is accepted in the same shape; an unknown platform is still refused', async () => {
+  const fs = await db(MEMBER)
+  const android = clientErrorCreateFields({
+    platform: 'android', source: 'uncaught', name: 'java.lang.IllegalStateException', message: 'boom',
+    messageHash: createHash('sha256').update('boom').digest('hex'), file: 'SiteAuditViewModel.kt', function: 'save',
+    route: '/site-audit/new', build: '1.0.0 (12)', organizationId: ORG, nowMs: Date.now(),
+  })!
+  assert.equal(android.platform, 'android')
+  assert.equal(android.build, '1.0.0 (12)')
+  await assertSucceeds(setDoc(doc(fs, 'clientErrors', idFor(MEMBER, 4)), report({ platform: 'android', source: 'uncaught', build: android.build, kind: android.kind, where: android.where })))
+  await assertSucceeds(setDoc(doc(fs, 'clientErrors', idFor(MEMBER, 5)), report({ platform: 'android', source: 'caught', build: '1.0.0 (12)' })))
+  await assertFails(setDoc(doc(fs, 'clientErrors', idFor(MEMBER, 6)), report({ platform: 'windows' })))
 })

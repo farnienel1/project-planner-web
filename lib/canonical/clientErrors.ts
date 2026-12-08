@@ -1,12 +1,12 @@
 /**
  * Client error reports (rulebook §32, 1.84.0; owner decision D7, 16 Nov): a small, sampled `clientErrors`
- * collection written by web and iOS — at most 20 reports per person per day — read only by the platform owner
+ * collection written by web, iOS and (1.119.0) Android — at most 20 reports per person per day — read only by the platform owner
  * (owner console → Errors). No third-party tool.
  *
  * A report never holds free text: error messages are built from names and other personal data at their throw
  * sites ("Order is locked by Jane Smith"), and no pattern can strip that reliably. `clientErrors/{id}` (root)
  * holds exactly `CLIENT_ERROR_FIELDS`:
- * - `platform` `web` | `ios`; `source` one of `CLIENT_ERROR_SOURCES`;
+ * - `platform` `web` | `ios` | `android` (1.119.0); `source` one of `CLIENT_ERROR_SOURCES`;
  * - `kind`: the error class and code only (`clientErrorKind`: "FirebaseError permission-denied", "TypeError",
  *   "NSCocoaErrorDomain 4");
  * - `where`: the top app stack frame, file and function only (`clientErrorWhere`), never arguments or line text;
@@ -32,10 +32,11 @@ import { TIMESHEET_SNAPSHOT_FAILED_MESSAGE } from './timesheetSnapshot'
 import { VARIATION_RENUMBER_STALE_MESSAGE } from './variations'
 
 export const CLIENT_ERRORS_COLLECTION = 'clientErrors'
-export const CLIENT_ERROR_PLATFORMS = ['web', 'ios'] as const
+export const CLIENT_ERROR_PLATFORMS = ['web', 'ios', 'android'] as const
 export type ClientErrorPlatform = (typeof CLIENT_ERROR_PLATFORMS)[number]
 /** window = window.onerror; promise = an unhandled promise rejection; boundary = a React error boundary;
- * caught = an error the app caught and logged; uncaught = an uncaught exception (iOS, sent on the next launch). */
+ * caught = an error the app caught and logged; uncaught = an uncaught exception (iOS and Android, sent on the next
+ * launch). */
 export const CLIENT_ERROR_SOURCES = ['window', 'promise', 'boundary', 'caught', 'uncaught'] as const
 export type ClientErrorSource = (typeof CLIENT_ERROR_SOURCES)[number]
 export const CLIENT_ERRORS_PER_DAY = 20
