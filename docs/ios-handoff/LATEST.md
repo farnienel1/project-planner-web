@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.122.0 → 1.122.1
+Rulebook version: 1.119.1 → 1.122.1
 Packed hash: 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
 Rulebook sha256: 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 24ca35b590b7316d2947a7e278a1fe4f97b2c6b822d34cb237731e58704cc086
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: WORKS_CARD_SOON_DAYS, jobManagerAssignmentsOnRoster, jobManagerDisplayName, jobManagerDisplayNames, jobTypeDisplay, jobTypeSwatch, managerIdsMatch, worksCardDeadline, worksCardProgress, worksListSearch
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/worksCards.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/worksCards.samples.ts, lib/canonical/worksCards.test.ts, lib/canonical/worksCards.ts, lib/canonical/worksLists.ts
 Done when:
 - [ ] Packed hash in iOS equals 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724)
@@ -72,6 +72,7 @@ No Firestore field, rule or write changes; no `minimumIosBuild`.
 ## New rulebook sections
 
 - 1.122.1 — 2026-12-08
+- 1.122.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
