@@ -121,12 +121,17 @@ export function downloadWeeklyReport(html: string, filename: string): void {
   downloadTextFile(html, filename, 'text/html;charset=utf-8')
 }
 
-/** The workbook bytes. The spreadsheet library (xlsx) is loaded only here, when a workbook is made. */
+/**
+ * The workbook bytes. Owner request 8 Dec 2026 (checklist 1.214): rows with tone 'total' (each person's
+ * "<Name> total" and the Grand Total, plus every section's total row) are bold, as on the screen and in the PDF.
+ * SheetJS community drops cell styles when it writes, so the .xlsx is written directly (fflate, already shipped;
+ * same approach as `lib/variations/variationWorkbook.ts`) from the same rows as the SpreadsheetML below.
+ */
 export async function buildWeeklyReportXlsx(data: WeeklyReportData): Promise<ArrayBuffer> {
-  const XLSX = await import('xlsx')
-  const xml = buildWeeklyReportSpreadsheetXml(data)
-  const parsed = XLSX.read(xml, { type: 'string' })
-  return XLSX.write(parsed, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+  // Loaded only when a workbook is made.
+  const { buildWeeklyReportWorkbookBytes } = await import('@/lib/weekly-report/weeklyReportWorkbook')
+  const bytes = buildWeeklyReportWorkbookBytes(weeklyReportSheetRows(data))
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }
 
 export async function downloadWeeklyReportWorkbook(data: WeeklyReportData, filename: string): Promise<void> {
@@ -160,49 +165,63 @@ function escapeXml(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
-function spreadsheetRow(cells: string[]): string {
-  return `<Row>${cells
-    .map((cell) => `<Cell><Data ss:Type="String">${escapeXml(neutralizeSpreadsheetFormula(cell))}</Data></Cell>`)
-    .join('')}</Row>`
+/** One spreadsheet row: its cells (formula-safe text) and whether it is drawn bold. */
+export type WeeklyReportSheetRow = { cells: string[]; bold: boolean }
+
+function sheetRow(cells: string[], bold = false): WeeklyReportSheetRow {
+  return { cells: cells.map((cell) => neutralizeSpreadsheetFormula(cell)), bold }
 }
 
-function spreadsheetTable(headers: string[], rows: string[][]): string {
-  const body = rows.length === 0 ? [spreadsheetRow(headers.map(() => ''))] : rows.map((row) => spreadsheetRow(row))
-  return `${spreadsheetRow(headers)}${body.join('')}`
+/**
+ * The rows of the Excel sheet, shared by the .xlsx and the SpreadsheetML. Layout only: the cells are the rulebook
+ * section rows (`weeklyReportSections`) unchanged; a row is bold when its section tone is 'total'.
+ */
+export function weeklyReportSheetRows(data: WeeklyReportData): WeeklyReportSheetRow[] {
+  const periodLabel = formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end)
+  const generatedLabel = weeklyReportGeneratedLabel(data)
+  const rows: WeeklyReportSheetRow[] = [
+    sheetRow(['PROJECT PLANNER']),
+    sheetRow([data.organizationName]),
+    sheetRow(['WEEKLY REPORT']),
+    sheetRow(['Period', periodLabel]),
+    sheetRow(['Invoicing period', data.invoicingPeriodLabel]),
+    sheetRow(['Generated', generatedLabel]),
+    sheetRow(['']),
+  ]
+  // Rulebook 1.51.0 (Q4f): the Excel download is kept (owner decision) and shows the same rows as the screen and PDF.
+  for (const section of weeklyReportSections(data)) {
+    rows.push(sheetRow([section.title]))
+    rows.push(sheetRow(section.headers))
+    if (section.rows.length === 0) {
+      rows.push(sheetRow([section.empty, ...section.headers.slice(1).map(() => '')]))
+    } else {
+      section.rows.forEach((row, index) => rows.push(sheetRow(row, section.tones?.[index] === 'total')))
+    }
+    if (section.note) rows.push(sheetRow([section.note]))
+    rows.push(sheetRow(['']))
+  }
+  return rows
+}
+
+function spreadsheetRow(row: WeeklyReportSheetRow): string {
+  const style = row.bold ? ' ss:StyleID="total"' : ''
+  return `<Row>${row.cells.map((cell) => `<Cell${style}><Data ss:Type="String">${escapeXml(cell)}</Data></Cell>`).join('')}</Row>`
 }
 
 /** Excel SpreadsheetML matching the iOS weekly report sections and columns. */
 export function buildWeeklyReportSpreadsheetXml(data: WeeklyReportData): string {
-  const periodLabel = formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end)
-  const generatedLabel = weeklyReportGeneratedLabel(data)
-  // Rulebook 1.51.0 (Q4f): the Excel download is kept (owner decision) and shows the same rows as the screen and PDF.
-  const body = weeklyReportSections(data)
-    .map((section) =>
-      [
-        spreadsheetRow([section.title]),
-        spreadsheetTable(section.headers, section.rows.length ? section.rows : [[section.empty, ...section.headers.slice(1).map(() => '')]]),
-        section.note ? spreadsheetRow([section.note]) : '',
-        spreadsheetRow(['']),
-      ].join('')
-    )
-    .join('')
-
   return `<?xml version="1.0"?>
 <?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
  xmlns:o="urn:schemas-microsoft-com:office:office"
  xmlns:x="urn:schemas-microsoft-com:office:excel"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Styles>
+  <Style ss:ID="total"><Font ss:Bold="1"/></Style>
+ </Styles>
  <Worksheet ss:Name="Weekly Report">
   <Table>
-   ${spreadsheetRow(['PROJECT PLANNER'])}
-   ${spreadsheetRow([data.organizationName])}
-   ${spreadsheetRow(['WEEKLY REPORT'])}
-   ${spreadsheetRow(['Period', periodLabel])}
-   ${spreadsheetRow(['Invoicing period', data.invoicingPeriodLabel])}
-   ${spreadsheetRow(['Generated', generatedLabel])}
-   ${spreadsheetRow([''])}
-   ${body}
+   ${weeklyReportSheetRows(data).map(spreadsheetRow).join('')}
   </Table>
  </Worksheet>
 </Workbook>`

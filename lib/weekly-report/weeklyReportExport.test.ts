@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWeeklyReportHtml, buildWeeklyReportSpreadsheetXml } from './weeklyReportGenerator.ts'
+import { strFromU8, unzipSync } from 'fflate'
+import * as XLSX from 'xlsx'
+import { buildWeeklyReportHtml, buildWeeklyReportSpreadsheetXml, buildWeeklyReportXlsx } from './weeklyReportGenerator.ts'
 import { buildWeeklyReportPdf } from './weeklyReportPdf.ts'
 import type { WeeklyReportData } from './weeklyReportData.ts'
 import { weeklyReportSections } from './weeklyReportSections.ts'
@@ -128,6 +130,52 @@ test('Pay Summary: a blank row after each person (total, then check line), befor
   assert.ok(at('Grand Total') > at('Cara total'))
   // HTML and PDF draw the blank as a gap.
   assert.equal((buildWeeklyReportHtml(data).match(/<tr class="gap">/g) ?? []).length, 3)
+})
+
+test('Excel (.xlsx): each person total, the Grand Total and every section total row are bold; nothing else is', async () => {
+  // Owner request 8 Dec 2026 (checklist 1.214). Layout only: the same cells as before.
+  const line = (pay: number) => ({ kind: 'weekdayStandard' as const, payBasis: 'day' as const, dates: '14–20 Sep', startDayKey: '2026-09-14', endDayKey: '2026-09-20', line: 'Weekday standard', hours: 8.5, days: 1, rate: pay, rateText: `£${pay}.00/day`, pay, source: 'live' as const, divisor: 8.5, multiplier: null })
+  const data = {
+    ...payOrderData(),
+    subContractorRows: [{ projectName: 'Lowndes', jobNumber: 'C984', subContractor: 'Acme Electrical', people: 'Jane Smith', type: 'Electrical', time: 'FULL DAY', days: 1 }],
+    subContractorTotal: 1,
+    paySummary: [
+      { personId: 'a', person: 'Alice', role: 'Operative', lines: [line(200), line(200)], personTotal: 400, check: { state: 'signed', label: 'Timesheet: Signed · Timesheet £400.00 ✓', tone: 'good', invoiceTotal: 400, reportTotal: 400, matches: true, changedSinceSigned: false, partialRun: false } },
+      { personId: 'b', person: 'Bob', role: 'Operative', lines: [line(180)], personTotal: 180 },
+    ],
+    grandTotal: 580,
+  } as WeeklyReportData
+  const bytes = new Uint8Array(await buildWeeklyReportXlsx(data))
+  const parts = unzipSync(bytes)
+  // Style 1 is the bold font.
+  const styles = strFromU8(parts['xl/styles.xml'])
+  const fonts = styles.match(/<font>.*?<\/font>/g) ?? []
+  const xfs = (styles.split('<cellXfs')[1] ?? '').match(/<xf [^>]*>/g) ?? []
+  const boldFontId = Number(/fontId="(\d+)"/.exec(xfs[1])?.[1])
+  assert.match(fonts[boldFontId], /<b\/>/)
+  assert.doesNotMatch(fonts[Number(/fontId="(\d+)"/.exec(xfs[0])?.[1])], /<b\/>/)
+  // Which rows are bold, read from the sheet itself.
+  const sheet = strFromU8(parts['xl/worksheets/sheet1.xml'])
+  const rows = sheet.match(/<row [^>]*>.*?<\/row>/g) ?? []
+  const text = (row: string) => (row.match(/<t[^>]*>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, ''))
+  const bold = rows.filter((row) => / s="1"/.test(row)).map((row) => text(row).join('|'))
+  const totalRows = weeklyReportSections(data).flatMap((section) => section.rows.filter((_, index) => section.tones?.[index] === 'total'))
+  assert.deepEqual(bold, totalRows.map((row) => row.filter(Boolean).join('|')))
+  assert.deepEqual(bold.slice(-3), ['Alice total|£400.00', 'Bob total|£180.00', 'Grand Total|£580.00'])
+  assert.ok(bold.includes('Sub Contractor total|1.00'))
+  // Every cell in a bold row is bold.
+  for (const row of rows.filter((entry) => / s="1"/.test(entry))) assert.equal((row.match(/<c /g) ?? []).length, (row.match(/ s="1"/g) ?? []).length)
+  // Excel and SheetJS open it and read the same text as the SpreadsheetML.
+  const book = XLSX.read(bytes, { type: 'array' })
+  assert.deepEqual(book.SheetNames, ['Weekly Report'])
+  const grid = XLSX.utils.sheet_to_json<string[]>(book.Sheets['Weekly Report'], { header: 1, blankrows: false })
+  assert.ok(grid.some((row) => row[0] === 'Alice total' && row[7] === '£400.00'))
+  assert.ok(grid.some((row) => row[6] === 'Grand Total' && row[7] === '£580.00'))
+  // The SpreadsheetML marks the same rows bold.
+  const xml = buildWeeklyReportSpreadsheetXml(data)
+  assert.match(xml, /<Style ss:ID="total"><Font ss:Bold="1"\/><\/Style>/)
+  assert.match(xml, /<Cell ss:StyleID="total"><Data ss:Type="String">Alice total<\/Data>/)
+  assert.doesNotMatch(xml, /<Cell ss:StyleID="total"><Data ss:Type="String">Alice<\/Data>/)
 })
 
 function payOrderData(): WeeklyReportData {
