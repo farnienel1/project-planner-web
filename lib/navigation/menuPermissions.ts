@@ -32,6 +32,7 @@ export {
   canInviteOperatives,
   canAccessTeamSection,
   canViewHelp,
+  canOpenPage,
   canAccessDeveloperDashboard,
   canViewSchedule,
   canViewDailyOverview,

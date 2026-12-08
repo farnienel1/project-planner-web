@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.118.1
+# iOS follow-on — rulebook 1.119.1
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.117.1 → 1.118.1
-Packed hash: ecc5b2af3b3743a80af86cc051dad90e7dc6c56a16de47e5d68b4957938747c8
-Rulebook sha256: 10ab316aa07990e903d97b1452bca28c59d496de03a76caee26628914cd01fb4
+Rulebook version: 1.118.1 → 1.119.1
+Packed hash: ffbdf546925f86b885a9fc243b41ae92e4e1200083f2f30c1d337d0d5665f5cd
+Rulebook sha256: 1cb68d41ffa3579e9e186532d998503faacc206dc5d853cc135b9f5f00063e7c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,40 +19,41 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: ad629aab251419558f91309510a9aae35682ffd5620adac9b43a5f115ac47695
+Contract sha256: 0f4a1b94d1aed07b275512e2abf002f0edefae142a25c43469ed29d4de823d67
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: dailyOverviewDay, dailyOverviewSettings
+Exports added: NAVIGATION_PAGE_KEYS, canOpenNavigationPage, navigationPages
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingTimes.ts, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/index.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/navigation-pages-samples.json, lib/canonical/navigationPages.test.ts, lib/canonical/navigationPages.ts
 Done when:
-- [ ] Packed hash in iOS equals ecc5b2af3b3743a80af86cc051dad90e7dc6c56a16de47e5d68b4957938747c8
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 10ab316aa07990e903d97b1452bca28c59d496de03a76caee26628914cd01fb4)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.118.1)
+- [ ] Packed hash in iOS equals ffbdf546925f86b885a9fc243b41ae92e4e1200083f2f30c1d337d0d5665f5cd
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 1cb68d41ffa3579e9e186532d998503faacc206dc5d853cc135b9f5f00063e7c)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.119.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.118.1
+## What changed in 1.119.1
 
-- **Review of #548 (1.118.0 was not shipped; a patch, as 1.117.1 was for #538).** No web figure changes. `dailyOverviewSettings` (the day's settings from the organisation document) is packed beside `dailyOverviewDay`, and each `dailyOverviewDays` fixture carries its `settingsInput` and `settingsExpected`. Instant-clock contract fix: `dailyOverviewDay` takes clocks as text, so web `buildDailyOverview` turns a clock stored as an instant into "HH:mm" in the organisation zone before the call (as JSON, the instant became an ISO string read as written, an hour off in summer time) and puts the stored instant back on the rows. Four golden days were added, recorded from 1.117.1: London's clock change (Sunday 29 March 2026) with bookings at 00:00Z on the day and 23:30Z the day before and clocks stored as instants; New York's (Sunday 8 March 2026); and the days either side of a working-hours change scheduled from 24 November 2026. A caller may send only the bookings stored from 00:00 the day before to 24:00 the day after (organisation zone) and the leave covering the day; a test proves the output is the same. The iOS work for 1.118.0 and 1.118.1 is `docs/ios-handoff/p16-daily-overview.md`.
+- **Review of P17 (1.119.0 was not shipped; a patch).** No behaviour change. §35 says exactly which web Home tiles ask `navigationPages` (the Managers, Help and Settings tiles give the same answer from the level). The owner-approved Q1 gain also reaches the checks built on `canViewOperatives`: `canEditOperatives` and the Warnings "open operative" link (`lib/staff/userEditPermissions.ts`) for a person with no level and the Operatives toggle on; adding or changing operatives still needs the manager flag (§16). A Super Admin known only through `organizationSuperAdmin` (the creator, no admin flag stored) gets Operatives and Wholesalers (iPhone gain, recorded in the hand-off). The iOS work for 1.119.0 and 1.119.1 is `docs/ios-handoff/p17-navigation-pages.md`.
 
-## iOS work for 1.118.1
+## iOS work for 1.119.1
 
-**1.118.1 completes 1.118.0 (not shipped separately). It adds `dailyOverviewDay` and `dailyOverviewSettings` to the packed script.**
+**1.119.1 completes 1.119.0 (not shipped separately). 1.119.0 adds `navigationPages`, `canOpenNavigationPage` and `NAVIGATION_PAGE_KEYS` to the packed script (§35, P17).**
 
-**After the sync, follow `docs/ios-handoff/p16-daily-overview.md`** (in project-planner-web). It is the iOS work for this version:
-- add the `CanonicalBusinessEngine.dailyOverviewDay` and `dailyOverviewSettings` wrappers;
-- prove them against the `dailyOverviewDays` fixtures in `CrossPlatformContract.json`;
-- only then replace and delete the Swift Daily Overview builder in `Project Planner/Views/DailyOverviewView.swift`.
+**After the sync, follow `docs/ios-handoff/p17-navigation-pages.md`** (in project-planner-web). It is the iOS work for this version:
+- add the `CanonicalBusinessEngine.navigationPages` wrapper and prove it against the `navigationPages` fixtures in `CrossPlatformContract.json`;
+- make `UserStore` `canViewOperatives` / `canViewManagers` / `canAccessWholesalers` / `canManageSubcontractors` / a new `canViewHelp`, and every tab list in `ContentView.swift`, ask it;
+- drop `|| isHomeProfileLoading` from the Sub Contractors Home tile.
 
-Syncing alone is not the whole job.
+On iPhone, managers with Sub Contractors on and Wholesalers off gain the Sub Contractors tab. Nobody loses a tab.
 
 ## New rulebook sections
 
-- 1.118.1 — 2026-12-08
-- 1.118.0 — 2026-12-08
+- 35. Which main pages a person gets (1.119.0)
+- 1.119.1 — 2026-12-08
+- 1.119.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
