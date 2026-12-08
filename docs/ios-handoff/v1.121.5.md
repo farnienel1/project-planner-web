@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.121.4 → 1.121.5
+Rulebook version: 1.120.2 → 1.121.5
 Packed hash: 6e75104b22b24ce437c02055a3ecf63a5c1e5a56d3e3821c97720ffd82f639bc
 Rulebook sha256: c3041f7ebe431dae34f03e627c4da727e8cabe514af500875e9d53466f502b6e
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: b548f6edcfe199415f230ac148174648f3d1d18c04cff77c451ef48115daaca2
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidaysForRegion, englishDayKeyText, formatOverviewHours, homeHeaderDayLabel, nagerHolidayMatchesRegion
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bankHolidayRegionDays.test.ts, lib/canonical/bankHolidayRegions.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.test.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bankHolidayRegionDays.test.ts, lib/canonical/bankHolidayRegions.ts, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/dailyOverview.ts, lib/canonical/dayKeys.ts, lib/canonical/englishText.test.ts, lib/canonical/englishText.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialDelivery.ts, lib/canonical/organizationDeletion.ts, lib/canonical/reportHeader.ts, lib/canonical/subcontractorDocuments.ts, lib/canonical/variations.ts
 Done when:
 - [ ] Packed hash in iOS equals 6e75104b22b24ce437c02055a3ecf63a5c1e5a56d3e3821c97720ffd82f639bc
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 c3041f7ebe431dae34f03e627c4da727e8cabe514af500875e9d53466f502b6e)
@@ -60,6 +60,11 @@ origin/main dd4d5b74; re-check them before editing.
 ## New rulebook sections
 
 - 1.121.5 — 2026-12-08
+- 1.121.4 — 2026-12-08
+- 1.121.3 — 2026-12-08
+- 1.121.2 — 2026-12-08
+- 1.121.1 — 2026-12-08
+- 1.121.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
