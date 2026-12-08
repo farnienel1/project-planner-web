@@ -5,12 +5,10 @@
  * bookings, `unbookedNames`, approved leave with `leaveHalfDayLabel`).
  */
 
-import { leaveHalfDayLabel } from '@/lib/canonical'
 import type { DailyOverviewModel } from '@/lib/daily-overview/buildDailyOverview'
-import { overviewHolidayName, overviewPersonName } from '@/lib/daily-overview/dailyOverviewToday'
-import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+import { overviewPersonName } from '@/lib/daily-overview/dailyOverviewToday'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import type { Operative, User } from '@/types'
+import type { User } from '@/types'
 
 export type WhosOnTone = 'blue' | 'teal' | 'red' | 'amber' | 'grey'
 export type WhosOnKind = 'booked' | 'subcontractor' | 'other' | 'unbooked' | 'leave'
@@ -39,11 +37,9 @@ export function whosOnRows(input: {
   /** Unbooked names are listed only once Daily Overview may publish them (`dailyOverviewMayPublish`). */
   unbookedReady: boolean
   users: User[]
-  operatives: Operative[]
   userIdAliases?: Record<string, string>
-  payrollPolicy: OrgPayrollTimePolicy
 }): WhosOnRow[] {
-  const { model, users, operatives, userIdAliases } = input
+  const { model, users, userIdAliases } = input
   const rows: WhosOnRow[] = []
   for (const card of model.projectCards) {
     const job = [card.project.jobNumber, card.project.siteName].filter(Boolean).join(' · ')
@@ -96,12 +92,13 @@ export function whosOnRows(input: {
       })
     })
   }
-  for (const holiday of model.holidays) {
+  // Rulebook 1.121.3 §6: Daily Overview's own leave rows (`leaveRows`: `overviewHolidayName`, `leaveHalfDayLabel` under
+  // the day's working hours), so the table and the Daily Overview card read the same.
+  for (const leave of model.leaveRows) {
     rows.push({
-      key: `leave-${holiday.id}`,
-      name: overviewHolidayName(holiday, users, operatives, userIdAliases),
-      // Rulebook 1.20.0 §9: a leave half is the exact middle of the day (`leaveHalfDayWindows`).
-      booking: `Annual leave · ${leaveHalfDayLabel(holiday.timeSlot, input.payrollPolicy)}`,
+      key: `leave-${leave.id}`,
+      name: leave.personName,
+      booking: `Annual leave · ${leave.slotLabel}`,
       kind: 'leave',
       typeLabel: 'Leave',
       tone: 'amber',

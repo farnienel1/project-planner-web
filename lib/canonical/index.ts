@@ -1029,14 +1029,18 @@ export {
   BANK_HOLIDAY_REGIONS,
   bankHolidayCountries,
   bankHolidayCountryTitle,
+  bankHolidayDayKeysForRegion,
+  bankHolidayNagerCountry,
+  bankHolidaysForRegion,
   bankHolidayRegion,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
   companyDetailsRegionPrompt,
   defaultBankHolidayRegionForCountry,
+  nagerHolidayMatchesRegion,
   normalizeBankHolidayRegionId,
 } from './bankHolidayRegions'
-export type { BankHolidayRegion, CompanyDetailsRegionPrompt } from './bankHolidayRegions'
+export type { BankHolidayRegion, CompanyDetailsRegionPrompt, NagerHolidayRow, RegionBankHoliday } from './bankHolidayRegions'
 export {
   COMPANY_ACTIVITY_NOTICE_TYPES,
   companyActivityRecipients,
@@ -2881,6 +2885,7 @@ export type {
   DailyOverviewJob,
   DailyOverviewJobCard,
   DailyOverviewLabourBooking,
+  DailyOverviewLeaveRow,
   DailyOverviewPersonRow,
   DailyOverviewPlaceBooking,
   DailyOverviewSettings,
@@ -2934,6 +2939,8 @@ export {
   formatOverviewHours,
 } from './bookingTimes'
 export type { BookingPayrollHoursInput, BookingShiftKind } from './bookingTimes'
+// Rulebook 1.121.0 §1: date words built from fixed English names, never the engine's Intl text.
+export { englishDayKeyText, homeHeaderDayLabel } from './englishText'
 // Rulebook 1.119.0 §35 (P17): which main pages a person gets, for web, iOS and Android.
 export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage } from './navigationPages'
 export type { NavigationPageKey, NavigationPagesOptions } from './navigationPages'

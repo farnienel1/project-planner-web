@@ -698,11 +698,15 @@ export {
   BANK_HOLIDAY_REGIONS,
   bankHolidayCountries,
   bankHolidayCountryTitle,
+  bankHolidayDayKeysForRegion,
+  bankHolidayNagerCountry,
+  bankHolidaysForRegion,
   bankHolidayRegion,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
   companyDetailsRegionPrompt,
   defaultBankHolidayRegionForCountry,
+  nagerHolidayMatchesRegion,
   normalizeBankHolidayRegionId,
 } from './bankHolidayRegions'
 export {
@@ -2280,6 +2284,10 @@ export { dailyOverviewDay, dailyOverviewSettings } from './dailyOverview'
 // Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): one booking's line on a Daily Overview row, in the iPhone's words.
 export { dailyOverviewRowSubtitle } from './dailyOverview'
 export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } from './dailyOverview'
+// Rulebook 1.121.0 §1: date words built from fixed English names, never the engine's Intl text. 1.121.3 §6: Home's
+// header date ("Tuesday 8 Dec") and Daily Overview's hours as text ("8", "7.5", "7.27").
+export { englishDayKeyText, homeHeaderDayLabel } from './englishText'
+export { formatOverviewHours } from './bookingTimes'
 // Rulebook 1.119.0 §35 (P17): which main pages a person gets (plain JSON in and out), for web, iOS and Android.
 export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage } from './navigationPages'
 export type { NavigationPageKey, NavigationPagesOptions } from './navigationPages'

@@ -26,6 +26,7 @@ import {
   type MaterialContentMeasure,
   type MaterialOrderUnit,
 } from './materialQuantity'
+import { englishGroupedNumber } from './englishText'
 import { documentNumber } from './peopleDocuments'
 
 export const MATERIAL_CATALOGUE_CSV_COLUMNS = [
@@ -76,7 +77,7 @@ export const MATERIAL_CATALOGUE_CSV_ENCODING_MESSAGE =
   'That file is not saved as UTF-8 text. In your spreadsheet choose "CSV UTF-8" when you save it.'
 export const MATERIAL_CATALOGUE_CSV_HEADER_MESSAGE =
   'That CSV does not have the catalogue columns. It needs at least Name and Category — download the template to start.'
-export const MATERIAL_CATALOGUE_CSV_TOO_MANY_ROWS_MESSAGE = `That CSV has more than ${MATERIAL_CATALOGUE_CSV_MAX_ROWS.toLocaleString('en-GB')} rows. Split it into smaller files.`
+export const MATERIAL_CATALOGUE_CSV_TOO_MANY_ROWS_MESSAGE = `That CSV has more than ${englishGroupedNumber(MATERIAL_CATALOGUE_CSV_MAX_ROWS)} rows. Split it into smaller files.`
 
 /** Why a chosen file is refused before it is read, or null. `byteLength` is the file size. */
 export function materialCatalogueCsvFileError(input: { fileName?: unknown; byteLength?: unknown }): string | null {

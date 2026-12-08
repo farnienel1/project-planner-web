@@ -4798,6 +4798,9 @@
         "isWeekday": true,
         "labourHours": 66.25,
         "standardWorkedHours": 59.5,
+        "labourHoursText": "66.25",
+        "standardWorkedHoursText": "59.5",
+        "overtimeWorkedHoursText": "4.5",
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
         "overtimeText": "4.5h OT × 1.5 = 6.75h",
@@ -5064,6 +5067,23 @@
           "H1",
           "H2",
           "H4"
+        ],
+        "leaveRows": [
+          {
+            "id": "H1",
+            "personName": "Rae Operative",
+            "slotLabel": "Full day"
+          },
+          {
+            "id": "H2",
+            "personName": "Mo Other",
+            "slotLabel": "AM 07:30–11:45"
+          },
+          {
+            "id": "H4",
+            "personName": "Lee Legacy",
+            "slotLabel": "PM 11:45–16:00"
+          }
         ],
         "jobCards": [
           {
@@ -6486,6 +6506,9 @@
         "isWeekday": true,
         "labourHours": 38.75,
         "standardWorkedHours": 32,
+        "labourHoursText": "38.75",
+        "standardWorkedHoursText": "32",
+        "overtimeWorkedHoursText": "4.5",
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
         "overtimeText": "4.5h OT × 1.5 = 6.75h",
@@ -6601,6 +6624,7 @@
         ],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -7838,6 +7862,9 @@
         "isWeekday": true,
         "labourHours": 0,
         "standardWorkedHours": 0,
+        "labourHoursText": "0",
+        "standardWorkedHoursText": "0",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -7858,6 +7885,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [],
         "empty": true
       }
@@ -8844,6 +8872,9 @@
         "isWeekday": true,
         "labourHours": 66.25,
         "standardWorkedHours": 59.5,
+        "labourHoursText": "66.25",
+        "standardWorkedHoursText": "59.5",
+        "overtimeWorkedHoursText": "4.5",
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
         "overtimeText": "4.5h OT × 1.5 = 6.75h",
@@ -9110,6 +9141,23 @@
           "H1",
           "H2",
           "H4"
+        ],
+        "leaveRows": [
+          {
+            "id": "H1",
+            "personName": "Rae Operative",
+            "slotLabel": "Full day"
+          },
+          {
+            "id": "H2",
+            "personName": "Mo Other",
+            "slotLabel": "AM 07:30–11:45"
+          },
+          {
+            "id": "H4",
+            "personName": "Lee Legacy",
+            "slotLabel": "PM 11:45–16:00"
+          }
         ],
         "jobCards": [
           {
@@ -10532,6 +10580,9 @@
         "isWeekday": true,
         "labourHours": 49.25,
         "standardWorkedHours": 32.5,
+        "labourHoursText": "49.25",
+        "standardWorkedHoursText": "32.5",
+        "overtimeWorkedHoursText": "10",
         "overtimeWorkedHours": 10,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -10559,6 +10610,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -11749,6 +11801,9 @@
         "isWeekday": true,
         "labourHours": 12,
         "standardWorkedHours": 12,
+        "labourHoursText": "12",
+        "standardWorkedHoursText": "12",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -11816,6 +11871,23 @@
           "HT1",
           "HT2",
           "HT3"
+        ],
+        "leaveRows": [
+          {
+            "id": "HT1",
+            "personName": "Tia Operative",
+            "slotLabel": "AM 07:30–11:45"
+          },
+          {
+            "id": "HT2",
+            "personName": "Pat Operative",
+            "slotLabel": "PM 11:45–16:00"
+          },
+          {
+            "id": "HT3",
+            "personName": "Deleted user",
+            "slotLabel": "AM 07:30–11:45"
+          }
         ],
         "jobCards": [
           {
@@ -12906,6 +12978,9 @@
         "isWeekday": true,
         "labourHours": 12,
         "standardWorkedHours": 12,
+        "labourHoursText": "12",
+        "standardWorkedHoursText": "12",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -12967,6 +13042,18 @@
         "holidayIds": [
           "HT1",
           "HT2"
+        ],
+        "leaveRows": [
+          {
+            "id": "HT1",
+            "personName": "Tia Operative",
+            "slotLabel": "AM 07:30–11:45"
+          },
+          {
+            "id": "HT2",
+            "personName": "Pat Operative",
+            "slotLabel": "PM 11:45–16:00"
+          }
         ],
         "jobCards": [
           {
@@ -14069,6 +14156,9 @@
         "isWeekday": false,
         "labourHours": 10.181818181818182,
         "standardWorkedHours": 10.181818181818182,
+        "labourHoursText": "10.18",
+        "standardWorkedHoursText": "10.18",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -14099,6 +14189,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -15192,6 +15283,9 @@
         "isWeekday": false,
         "labourHours": 10.181818181818182,
         "standardWorkedHours": 10.181818181818182,
+        "labourHoursText": "10.18",
+        "standardWorkedHoursText": "10.18",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -15212,6 +15306,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -16308,6 +16403,9 @@
         "isWeekday": true,
         "labourHours": 0,
         "standardWorkedHours": 0,
+        "labourHoursText": "0",
+        "standardWorkedHoursText": "0",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -16328,6 +16426,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [],
         "empty": true
       }
@@ -17333,6 +17432,9 @@
         "isWeekday": true,
         "labourHours": 8,
         "standardWorkedHours": 8,
+        "labourHoursText": "8",
+        "standardWorkedHoursText": "8",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -17363,6 +17465,13 @@
         "siteSurveyRows": [],
         "holidayIds": [
           "HX1"
+        ],
+        "leaveRows": [
+          {
+            "id": "HX1",
+            "personName": "Rae Operative",
+            "slotLabel": "Full day"
+          }
         ],
         "jobCards": [
           {
@@ -18418,6 +18527,9 @@
         "isWeekday": true,
         "labourHours": 36,
         "standardWorkedHours": 36,
+        "labourHoursText": "36",
+        "standardWorkedHoursText": "36",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -18448,6 +18560,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -19645,6 +19758,9 @@
         "isWeekday": true,
         "labourHours": 8,
         "standardWorkedHours": 8,
+        "labourHoursText": "8",
+        "standardWorkedHoursText": "8",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -19670,6 +19786,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -20724,6 +20841,9 @@
         "isWeekday": true,
         "labourHours": 0,
         "standardWorkedHours": 0,
+        "labourHoursText": "0",
+        "standardWorkedHoursText": "0",
+        "overtimeWorkedHoursText": "0",
         "overtimeWorkedHours": 0,
         "overtimeBreakHours": 0,
         "overtimeText": null,
@@ -21045,6 +21165,7 @@
           }
         ],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [],
         "empty": false
       }
@@ -22047,6 +22168,9 @@
         "isWeekday": true,
         "labourHours": 66.25,
         "standardWorkedHours": 59.5,
+        "labourHoursText": "66.25",
+        "standardWorkedHoursText": "59.5",
+        "overtimeWorkedHoursText": "4.5",
         "overtimeWorkedHours": 4.5,
         "overtimeBreakHours": 0,
         "overtimeText": "4.5h OT × 1.5 = 6.75h",
@@ -22313,6 +22437,23 @@
           "H1",
           "H2",
           "H4"
+        ],
+        "leaveRows": [
+          {
+            "id": "H1",
+            "personName": "Rae Operative",
+            "slotLabel": "Full day"
+          },
+          {
+            "id": "H2",
+            "personName": "Mo Other",
+            "slotLabel": "AM 07:30–11:45"
+          },
+          {
+            "id": "H4",
+            "personName": "Lee Legacy",
+            "slotLabel": "PM 11:45–16:00"
+          }
         ],
         "jobCards": [
           {
@@ -23469,6 +23610,9 @@
         "isWeekday": false,
         "labourHours": 46,
         "standardWorkedHours": 0,
+        "labourHoursText": "46",
+        "standardWorkedHoursText": "0",
+        "overtimeWorkedHoursText": "23",
         "overtimeWorkedHours": 23,
         "overtimeBreakHours": 0,
         "overtimeText": "23h OT × 2 = 46h",
@@ -23579,6 +23723,13 @@
         "siteSurveyRows": [],
         "holidayIds": [
           "LDH1"
+        ],
+        "leaveRows": [
+          {
+            "id": "LDH1",
+            "personName": "Rae Operative",
+            "slotLabel": "AM 07:30–11:45"
+          }
         ],
         "jobCards": [
           {
@@ -24464,6 +24615,9 @@
         "isWeekday": false,
         "labourHours": 39,
         "standardWorkedHours": 4,
+        "labourHoursText": "39",
+        "standardWorkedHoursText": "4",
+        "overtimeWorkedHoursText": "17.5",
         "overtimeWorkedHours": 17.5,
         "overtimeBreakHours": 0,
         "overtimeText": "17.5h OT × 2 = 35h",
@@ -24525,6 +24679,13 @@
         "siteSurveyRows": [],
         "holidayIds": [
           "NYH1"
+        ],
+        "leaveRows": [
+          {
+            "id": "NYH1",
+            "personName": "Rae Operative",
+            "slotLabel": "PM 11:45–16:00"
+          }
         ],
         "jobCards": [
           {
@@ -25559,6 +25720,9 @@
         "isWeekday": true,
         "labourHours": 32,
         "standardWorkedHours": 21,
+        "labourHoursText": "32",
+        "standardWorkedHoursText": "21",
+        "overtimeWorkedHoursText": "5.5",
         "overtimeWorkedHours": 5.5,
         "overtimeBreakHours": 0,
         "overtimeText": "5.5h OT × 2 = 11h",
@@ -25623,6 +25787,13 @@
         "siteSurveyRows": [],
         "holidayIds": [
           "PCH1"
+        ],
+        "leaveRows": [
+          {
+            "id": "PCH1",
+            "personName": "Tia Operative",
+            "slotLabel": "AM 07:30–11:15"
+          }
         ],
         "jobCards": [
           {
@@ -26642,6 +26813,9 @@
         "isWeekday": true,
         "labourHours": 11.75,
         "standardWorkedHours": 8,
+        "labourHoursText": "11.75",
+        "standardWorkedHoursText": "8",
+        "overtimeWorkedHoursText": "2.5",
         "overtimeWorkedHours": 2.5,
         "overtimeBreakHours": 0,
         "overtimeText": "2.5h OT × 1.5 = 3.75h",
@@ -26708,6 +26882,13 @@
         "siteSurveyRows": [],
         "holidayIds": [
           "PCH2"
+        ],
+        "leaveRows": [
+          {
+            "id": "PCH2",
+            "personName": "Tia Operative",
+            "slotLabel": "AM 07:30–11:45"
+          }
         ],
         "jobCards": [
           {
@@ -27369,6 +27550,9 @@
         "isWeekday": true,
         "labourHours": 23,
         "standardWorkedHours": 20,
+        "labourHoursText": "23",
+        "standardWorkedHoursText": "20",
+        "overtimeWorkedHoursText": "2",
         "overtimeWorkedHours": 2,
         "overtimeBreakHours": 0,
         "overtimeText": "2h OT × 1.5 = 3h",
@@ -27398,6 +27582,7 @@
         "otherGroups": [],
         "siteSurveyRows": [],
         "holidayIds": [],
+        "leaveRows": [],
         "jobCards": [
           {
             "key": "P1",
@@ -27544,6 +27729,864 @@
           }
         ],
         "empty": false
+      }
+    }
+  ],
+  "dailyOverviewReaderRowDays": [
+    {
+      "name": "admin day (Tuesday, everything on it), bookings as reader rows (dateMs)",
+      "sameAs": "admin day (Tuesday, everything on it)",
+      "input": {
+        "dayKey": "2026-11-17",
+        "now": "2026-11-17T00:00:00.000Z",
+        "timeZone": "Europe/London",
+        "jobs": [
+          {
+            "id": "P1",
+            "jobNumber": "C646",
+            "siteName": "1 Carnaby Street",
+            "jobType": "CAT A",
+            "collection": "projects"
+          },
+          {
+            "id": "P2",
+            "jobNumber": "C700",
+            "siteName": "Bank Station",
+            "jobType": "CAT A",
+            "collection": "projects"
+          },
+          {
+            "id": "S1",
+            "jobNumber": "SW12",
+            "siteName": "Kiosk",
+            "jobType": "Small Works",
+            "collection": "smallWorks"
+          }
+        ],
+        "bookings": [
+          {
+            "id": "B1",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:00",
+            "workEndTime": "18:00",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B2",
+            "operativeId": "inv-olly",
+            "projectId": "S1",
+            "status": "Confirmed",
+            "timeSlot": "PM",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B3",
+            "operativeId": "U-OP2",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B4",
+            "operativeId": "u-pat-old",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "16:00",
+            "workEndTime": "18:00",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B5",
+            "operativeId": "OP-SAM",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B6",
+            "operativeId": "u-op3",
+            "projectId": "P1",
+            "status": "Cancelled",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B7",
+            "operativeId": "u-op1",
+            "projectId": "ZZZ-GONE",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B8",
+            "operativeId": "u-del",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "B9",
+            "operativeId": "u-nobody",
+            "projectId": "S1",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "W1",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "06:00",
+            "workEndTime": "18:00",
+            "dateMs": 1794960000000
+          },
+          {
+            "id": "W2",
+            "operativeId": "u-op2",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "19:30",
+            "otMultiplierOverride": 2,
+            "dateMs": 1794960000000
+          },
+          {
+            "id": "W3",
+            "operativeId": "u-op5",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "17:00",
+            "isBreakRemoved": true,
+            "dateMs": 1794960000000
+          },
+          {
+            "id": "T1",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1795046400000
+          },
+          {
+            "id": "T2",
+            "operativeId": "u-op2",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "dateMs": 1795046400000
+          },
+          {
+            "id": "F1",
+            "operativeId": "u-del",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1795132800000
+          },
+          {
+            "id": "F2",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1795132800000
+          },
+          {
+            "id": "S-1",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "08:00",
+            "workEndTime": "13:00",
+            "dateMs": 1795219200000
+          },
+          {
+            "id": "S-2",
+            "operativeId": "u-op2",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "08:00",
+            "workEndTime": "10:00",
+            "dateMs": 1795219200000
+          },
+          {
+            "id": "X1",
+            "operativeId": "u-op1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "dateMs": 1798070400000
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "M1",
+            "userId": "u-mgr",
+            "timeSlot": "FULL_DAY",
+            "locationType": "project",
+            "locationId": "P1",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M2",
+            "userId": "u-admin",
+            "timeSlot": "CUSTOM_HOURS",
+            "locationType": "office",
+            "workStartTime": "06:00",
+            "workEndTime": "17:30",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M3",
+            "userId": "u-mgr3",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M4",
+            "userId": "u-admin",
+            "timeSlot": "AM",
+            "locationType": "site_survey",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M5",
+            "userId": "u-mgr",
+            "timeSlot": "CUSTOM_HOURS",
+            "locationType": "custom",
+            "customLocationName": "Yard",
+            "workStartTime": "17:00",
+            "workEndTime": "19:00",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M6",
+            "userId": "u-nobody",
+            "timeSlot": "FULL_DAY",
+            "locationType": "office",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "M7",
+            "userId": "u-mgr2",
+            "timeSlot": "PM",
+            "locationType": "small_work",
+            "locationId": "s1",
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "PL1",
+            "userId": "u-admin",
+            "timeSlot": "FULL_DAY",
+            "locationType": "office",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL2",
+            "userId": "u-mgr",
+            "timeSlot": "AM",
+            "locationType": "office",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL3",
+            "userId": "u-mgr2",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL4",
+            "userId": "u-mgr3",
+            "timeSlot": "CUSTOM_HOURS",
+            "locationType": "site_survey",
+            "workStartTime": "09:00",
+            "workEndTime": "12:00",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL5",
+            "userId": "u-mgr",
+            "timeSlot": "PM",
+            "locationType": "custom",
+            "customLocationName": "Yard",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL6",
+            "userId": "u-admin",
+            "timeSlot": "FULL_DAY",
+            "locationType": "custom",
+            "customLocationName": "  ",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "PL7",
+            "userId": "u-mgr3",
+            "timeSlot": "FULL_DAY",
+            "locationType": "custom",
+            "customLocationName": "Depot",
+            "dateMs": 1794787200000
+          },
+          {
+            "id": "WM1",
+            "userId": "u-mgr",
+            "timeSlot": "CUSTOM_HOURS",
+            "locationType": "project",
+            "locationId": "P1",
+            "workStartTime": "07:30",
+            "workEndTime": "18:00",
+            "dateMs": 1794960000000
+          }
+        ],
+        "holidays": [
+          {
+            "id": "H1",
+            "userId": "u-op3",
+            "status": "approved",
+            "timeSlot": "FULL_DAY",
+            "startDayKey": "2026-11-17",
+            "endDayKey": "2026-11-17",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-17T00:00:00.000Z",
+            "endDate": "2026-11-17T00:00:00.000Z"
+          },
+          {
+            "id": "H2",
+            "userId": "u-mgr2",
+            "status": "approved",
+            "timeSlot": "AM",
+            "startDayKey": "2026-11-17",
+            "endDayKey": "2026-11-17",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-17T00:00:00.000Z",
+            "endDate": "2026-11-17T00:00:00.000Z"
+          },
+          {
+            "id": "H3",
+            "userId": "u-op1",
+            "status": "pending",
+            "timeSlot": "FULL_DAY",
+            "startDayKey": "2026-11-17",
+            "endDayKey": "2026-11-17",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-17T00:00:00.000Z",
+            "endDate": "2026-11-17T00:00:00.000Z"
+          },
+          {
+            "id": "H4",
+            "userId": "",
+            "operativeId": "OP-LEE",
+            "status": "approved",
+            "timeSlot": "PM",
+            "startDayKey": "2026-11-17",
+            "endDayKey": "2026-11-17",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-17T00:00:00.000Z",
+            "endDate": "2026-11-17T00:00:00.000Z"
+          },
+          {
+            "id": "HT1",
+            "userId": "u-op5",
+            "status": "approved",
+            "timeSlot": "AM",
+            "startDayKey": "2026-11-19",
+            "endDayKey": "2026-11-19",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-19T00:00:00.000Z",
+            "endDate": "2026-11-19T00:00:00.000Z"
+          },
+          {
+            "id": "HT2",
+            "userId": "u-op2",
+            "status": "approved",
+            "timeSlot": "PM",
+            "startDayKey": "2026-11-19",
+            "endDayKey": "2026-11-19",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-19T00:00:00.000Z",
+            "endDate": "2026-11-19T00:00:00.000Z"
+          },
+          {
+            "id": "HT3",
+            "userId": "u-del",
+            "status": "approved",
+            "timeSlot": "AM",
+            "startDayKey": "2026-11-19",
+            "endDayKey": "2026-11-19",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-11-19T00:00:00.000Z",
+            "endDate": "2026-11-19T00:00:00.000Z"
+          },
+          {
+            "id": "HX1",
+            "userId": "u-op3",
+            "status": "approved",
+            "timeSlot": "FULL_DAY",
+            "startDayKey": "2026-12-21",
+            "endDayKey": "2026-12-31",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-21T00:00:00.000Z",
+            "endDate": "2026-12-31T00:00:00.000Z"
+          }
+        ],
+        "users": [
+          {
+            "id": "u-admin",
+            "email": "u-admin@site.test",
+            "firstName": "Ada",
+            "surname": "Admin",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "admin",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": false,
+              "adminAccess": true
+            }
+          },
+          {
+            "id": "u-director",
+            "email": "u-director@site.test",
+            "firstName": "Dee",
+            "surname": "Director",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "admin",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": false,
+              "adminAccess": true
+            }
+          },
+          {
+            "id": "u-mgr",
+            "email": "u-mgr@site.test",
+            "firstName": "Max",
+            "surname": "Manager",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-admin"
+            ],
+            "assignedManagerUserId": "u-admin"
+          },
+          {
+            "id": "u-mgr2",
+            "email": "u-mgr2@site.test",
+            "firstName": "Mo",
+            "surname": "Other",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-admin"
+            ],
+            "assignedManagerUserId": "u-admin"
+          },
+          {
+            "id": "u-mgr3",
+            "email": "u-mgr3@site.test",
+            "firstName": "Wes",
+            "surname": "Worker",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "manager",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": false,
+              "manager": true,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op1",
+            "email": "u-op1@site.test",
+            "firstName": "Olly",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "formerUserIds": [
+              "inv-olly"
+            ],
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op2",
+            "email": "u-op2@site.test",
+            "firstName": "Pat",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-op3",
+            "email": "u-op3@site.test",
+            "firstName": "Rae",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr2"
+            ],
+            "assignedManagerUserId": "u-mgr2"
+          },
+          {
+            "id": "u-op4",
+            "email": "u-op4@site.test",
+            "firstName": "Sam",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr2"
+            ],
+            "assignedManagerUserId": "u-mgr2"
+          },
+          {
+            "id": "u-op5",
+            "email": "u-op5@site.test",
+            "firstName": "Tia",
+            "surname": "Operative",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          },
+          {
+            "id": "u-pending",
+            "email": "u-pending@site.test",
+            "firstName": "Penny",
+            "surname": "Pending",
+            "isActive": true,
+            "passwordSet": false,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            }
+          },
+          {
+            "id": "u-del",
+            "email": "",
+            "firstName": "Deleted",
+            "surname": "user",
+            "isActive": false,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            },
+            "assignedManagerUserIds": [
+              "u-mgr"
+            ],
+            "assignedManagerUserId": "u-mgr"
+          }
+        ],
+        "userIdAliases": {
+          "u-pat-old": "u-op2"
+        },
+        "operatives": [
+          {
+            "id": "OP-SAM",
+            "firstName": "Sam",
+            "lastName": "Operative",
+            "email": "u-op4@site.test",
+            "isActive": true,
+            "linkedUserId": "u-op4",
+            "qualifications": []
+          },
+          {
+            "id": "OP-LEE",
+            "firstName": "Lee",
+            "lastName": "Legacy",
+            "email": "lee@site.test",
+            "isActive": true,
+            "qualifications": []
+          },
+          {
+            "id": "OP-INIT",
+            "firstName": "Initial",
+            "lastName": "Operative",
+            "email": "placeholder@site.test",
+            "isActive": true,
+            "qualifications": []
+          }
+        ],
+        "subcontractorBookings": [
+          {
+            "id": "SB1",
+            "subcontractorId": "SUB1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "08:00",
+            "workEndTime": "16:00",
+            "bookedContactIds": [
+              "C1"
+            ],
+            "bookedOperativeNames": [],
+            "dateMs": 1794873600000
+          },
+          {
+            "id": "SB2",
+            "subcontractorId": "SUB2",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "bookedContactIds": [],
+            "bookedOperativeNames": [
+              "Kim",
+              "kim",
+              "Lou"
+            ],
+            "dateMs": 1795132800000
+          },
+          {
+            "id": "SB3",
+            "subcontractorId": "SUB1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "timeSlot": "FULL DAY",
+            "bookedContactIds": [
+              "C1",
+              "C2"
+            ],
+            "bookedOperativeNames": [],
+            "dateMs": 1795132800000
+          },
+          {
+            "id": "SB4",
+            "subcontractorId": "SUB1",
+            "projectId": "P2",
+            "status": "cancelled",
+            "timeSlot": "FULL DAY",
+            "bookedContactIds": [],
+            "bookedOperativeNames": [],
+            "dateMs": 1795132800000
+          },
+          {
+            "id": "SB5",
+            "subcontractorId": "SUB-UNKNOWN",
+            "projectId": "P2",
+            "status": "Confirmed",
+            "timeSlot": "AM",
+            "bookedContactIds": [],
+            "bookedOperativeNames": [],
+            "dateMs": 1795132800000
+          }
+        ],
+        "subcontractors": [
+          {
+            "id": "SUB1",
+            "name": "Steele Roofing",
+            "contacts": [
+              {
+                "id": "C1",
+                "name": "Sam Steele"
+              },
+              {
+                "id": "C2",
+                "name": "Ann Steele"
+              }
+            ]
+          },
+          {
+            "id": "SUB2",
+            "name": "Kay Scaffolding",
+            "contacts": []
+          }
+        ],
+        "settings": {
+          "payrollPolicy": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "breakPaid": false,
+            "paidHoursDerived": true
+          },
+          "payrollPolicyState": {
+            "current": {
+              "standardDayStart": "07:30",
+              "standardDayEnd": "16:00",
+              "unpaidBreakMinutes": 30,
+              "standardPaidHours": 8,
+              "breakWindowStart": "12:00",
+              "breakWindowEnd": "12:30",
+              "weekdayOutsideStandardMultiplier": 1.5,
+              "saturday": {
+                "allHoursAtMultiplierMode": false,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "13:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "sunday": {
+                "allHoursAtMultiplierMode": true,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "16:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "breakPaid": false,
+              "paidHoursDerived": true
+            },
+            "prior": null,
+            "effectiveFrom": null,
+            "scheduled": null,
+            "history": [],
+            "revision": 0
+          },
+          "includeWeekendsForUnbookedLabour": false,
+          "excludedUserIdsFromUnbookedWarnings": [
+            "u-director"
+          ],
+          "weekendCoverage": {
+            "saturday": {
+              "enabled": false,
+              "start": null,
+              "end": null
+            },
+            "sunday": {
+              "enabled": false,
+              "start": null,
+              "end": null
+            }
+          },
+          "bankHolidayDayKeys": []
+        },
+        "viewer": {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": true,
+            "isManager": true,
+            "isOperativeMode": false
+          },
+          "ids": [
+            "u-admin"
+          ],
+          "email": "u-admin@site.test",
+          "toggles": {
+            "projects": true,
+            "smallWorks": true
+          },
+          "uid": "u-admin"
+        },
+        "enforcedReads": false
       }
     }
   ],
@@ -28068,6 +29111,409 @@
       ]
     }
   ],
+  "bankHolidayRegions": {
+    "function": "bankHolidayDayKeysForRegion",
+    "nagerRowsByCountry": {
+      "GB": [
+        {
+          "date": "2026-01-01",
+          "localName": "New Year's Day",
+          "name": "New Year's Day",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-01-02",
+          "localName": "2 January",
+          "name": "2 January",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-SCT"
+          ]
+        },
+        {
+          "date": "2026-03-17",
+          "localName": "Saint Patrick's Day",
+          "name": "Saint Patrick's Day",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-NIR"
+          ]
+        },
+        {
+          "date": "2026-04-03",
+          "localName": "Good Friday",
+          "name": "Good Friday",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-04-06",
+          "localName": "Easter Monday",
+          "name": "Easter Monday",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-ENG",
+            "GB-WLS",
+            "GB-NIR"
+          ]
+        },
+        {
+          "date": "2026-05-04",
+          "localName": "Early May Bank Holiday",
+          "name": "Early May Bank Holiday",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-05-25",
+          "localName": "Spring Bank Holiday",
+          "name": "Spring Bank Holiday",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-07-13",
+          "localName": "Battle of the Boyne",
+          "name": "Battle of the Boyne",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-NIR"
+          ]
+        },
+        {
+          "date": "2026-08-03",
+          "localName": "Summer Bank Holiday",
+          "name": "Summer Bank Holiday",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-SCT"
+          ]
+        },
+        {
+          "date": "2026-08-31",
+          "localName": "Summer Bank Holiday",
+          "name": "Summer Bank Holiday",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-ENG",
+            "GB-WLS",
+            "GB-NIR"
+          ]
+        },
+        {
+          "date": "2026-11-30",
+          "localName": "Saint Andrew's Day",
+          "name": "Saint Andrew's Day",
+          "countryCode": "GB",
+          "global": false,
+          "counties": [
+            "GB-SCT"
+          ]
+        },
+        {
+          "date": "2026-12-25",
+          "localName": "Christmas Day",
+          "name": "Christmas Day",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-12-25",
+          "localName": "Christmas (again)",
+          "name": "Christmas (again)",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-12-28",
+          "localName": "Boxing Day",
+          "name": "Boxing Day",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-06-15",
+          "localName": "Test day without counties",
+          "countryCode": "GB",
+          "global": false,
+          "counties": []
+        },
+        {
+          "date": "2026-10-05",
+          "localName": "Test day without country",
+          "global": false,
+          "counties": [
+            "GB-SCT"
+          ]
+        },
+        {
+          "date": "2026-09-07",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "localName": "No date",
+          "countryCode": "GB",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-02-02",
+          "localName": "Lá Fhéile Bríde",
+          "name": "Saint Brigid's Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        }
+      ],
+      "IE": [
+        {
+          "date": "2026-01-01",
+          "localName": "Lá Caille",
+          "name": "New Year's Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-02-02",
+          "localName": "Lá Fhéile Bríde",
+          "name": "Saint Brigid's Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-03-17",
+          "localName": "Lá Fhéile Pádraig",
+          "name": "Saint Patrick's Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-04-06",
+          "localName": "Luan Cásca",
+          "name": "Easter Monday",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-12-25",
+          "localName": "Lá Nollag",
+          "name": "Christmas Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-12-26",
+          "localName": "Lá Fhéile Stiofáin",
+          "name": "Saint Stephen's Day",
+          "countryCode": "IE",
+          "global": true,
+          "counties": null
+        }
+      ],
+      "US": [
+        {
+          "date": "2026-01-01",
+          "localName": "New Year's Day",
+          "name": "New Year's Day",
+          "countryCode": "US",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-02-16",
+          "localName": "Washington's Birthday",
+          "name": "Presidents' Day",
+          "countryCode": "US",
+          "global": true,
+          "counties": null
+        },
+        {
+          "date": "2026-04-20",
+          "localName": "Patriots' Day",
+          "name": "Patriots' Day",
+          "countryCode": "US",
+          "global": false,
+          "counties": [
+            "US-MA",
+            "US-ME"
+          ]
+        },
+        {
+          "date": "2026-07-03",
+          "localName": "Independence Day",
+          "name": "Independence Day",
+          "countryCode": "US",
+          "global": true,
+          "counties": null
+        }
+      ]
+    },
+    "cases": [
+      {
+        "region": "GB-ENG-WLS",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-08-31",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "GB-ENG",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-08-31",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "GB-WLS",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-08-31",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "GB",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-01-02",
+          "2026-03-17",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-07-13",
+          "2026-08-03",
+          "2026-08-31",
+          "2026-10-05",
+          "2026-11-30",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "UK",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-01-02",
+          "2026-03-17",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-07-13",
+          "2026-08-03",
+          "2026-08-31",
+          "2026-10-05",
+          "2026-11-30",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "GB-SCT",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-01-02",
+          "2026-04-03",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-08-03",
+          "2026-10-05",
+          "2026-11-30",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "GB-NIR",
+        "country": "GB",
+        "expected": [
+          "2026-01-01",
+          "2026-03-17",
+          "2026-04-03",
+          "2026-04-06",
+          "2026-05-04",
+          "2026-05-25",
+          "2026-06-15",
+          "2026-07-13",
+          "2026-08-31",
+          "2026-12-25",
+          "2026-12-28"
+        ]
+      },
+      {
+        "region": "IE",
+        "country": "IE",
+        "expected": [
+          "2026-01-01",
+          "2026-02-02",
+          "2026-03-17",
+          "2026-04-06",
+          "2026-12-25",
+          "2026-12-26"
+        ]
+      },
+      {
+        "region": "US",
+        "country": "US",
+        "expected": [
+          "2026-01-01",
+          "2026-02-16",
+          "2026-07-03"
+        ]
+      }
+    ]
+  },
   "ruleCalls": [
     {
       "function": "unbookedLabourRows",
@@ -29755,6 +31201,560 @@
         "timeZone": "Europe/London"
       },
       "expected": "07:30–12:00"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "0",
+      "input": 0,
+      "expected": "0"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "8",
+      "input": 8,
+      "expected": "8"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "7.5",
+      "input": 7.5,
+      "expected": "7.5"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "7.266666666666667",
+      "input": 7.266666666666667,
+      "expected": "7.27"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "66.25",
+      "input": 66.25,
+      "expected": "66.25"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "0.004",
+      "input": 0.004,
+      "expected": "0"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "0.005",
+      "input": 0.005,
+      "expected": "0.01"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "12.999",
+      "input": 12.999,
+      "expected": "13"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "0.3333333333333333",
+      "input": 0.3333333333333333,
+      "expected": "0.33"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "2.1",
+      "input": 2.1,
+      "expected": "2.1"
+    },
+    {
+      "function": "formatOverviewHours",
+      "name": "59.5",
+      "input": 59.5,
+      "expected": "59.5"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-12-08T09:00:00.000Z Europe/London",
+      "input": null,
+      "args": [
+        1796720400000,
+        "Europe/London"
+      ],
+      "expected": "Tuesday 8 Dec"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-12-08T23:30:00.000Z Europe/London",
+      "input": null,
+      "args": [
+        1796772600000,
+        "Europe/London"
+      ],
+      "expected": "Tuesday 8 Dec"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-12-08T23:30:00.000Z Australia/Sydney",
+      "input": null,
+      "args": [
+        1796772600000,
+        "Australia/Sydney"
+      ],
+      "expected": "Wednesday 9 Dec"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-12-08T03:00:00.000Z America/New_York",
+      "input": null,
+      "args": [
+        1796698800000,
+        "America/New_York"
+      ],
+      "expected": "Monday 7 Dec"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-09-15T23:30:00.000Z Europe/London",
+      "input": null,
+      "args": [
+        1789515000000,
+        "Europe/London"
+      ],
+      "expected": "Wednesday 16 Sept"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-03-29T00:30:00.000Z Europe/London",
+      "input": null,
+      "args": [
+        1774744200000,
+        "Europe/London"
+      ],
+      "expected": "Sunday 29 Mar"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-10-25T00:30:00.000Z Europe/London",
+      "input": null,
+      "args": [
+        1792888200000,
+        "Europe/London"
+      ],
+      "expected": "Sunday 25 Oct"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2028-02-29T12:00:00.000Z Asia/Kolkata",
+      "input": null,
+      "args": [
+        1835438400000,
+        "Asia/Kolkata"
+      ],
+      "expected": "Tuesday 29 Feb"
+    },
+    {
+      "function": "homeHeaderDayLabel",
+      "name": "2026-12-31T11:00:00.000Z Pacific/Chatham",
+      "input": null,
+      "args": [
+        1798714800000,
+        "Pacific/Chatham"
+      ],
+      "expected": "Friday 1 Jan"
+    },
+    {
+      "function": "dailyOverviewDay",
+      "name": "1.121.3 leaveRows: names and slots under 06:30–14:30",
+      "input": {
+        "dayKey": "2026-12-08",
+        "now": "2026-12-08T09:00:00.000Z",
+        "timeZone": "Europe/London",
+        "jobs": [],
+        "bookings": [],
+        "managerSiteBookings": [],
+        "holidays": [
+          {
+            "id": "L-AM",
+            "userId": "u-ana",
+            "status": "approved",
+            "timeSlot": "AM",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-PM",
+            "userId": "u-ben",
+            "status": "approved",
+            "timeSlot": "PM",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-FULL",
+            "userId": "u-cal",
+            "status": "approved",
+            "timeSlot": "FULL DAY",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-MORNING",
+            "userId": "U-ANA",
+            "status": "approved",
+            "timeSlot": "Morning",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-OP",
+            "operativeId": "OP-DEE",
+            "status": "approved",
+            "timeSlot": "FULL_DAY",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-ALIAS",
+            "userId": "u-ben-old",
+            "status": "approved",
+            "timeSlot": "PM",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          },
+          {
+            "id": "L-NOBODY",
+            "userId": "u-gone",
+            "status": "approved",
+            "timeSlot": "AM",
+            "startDayKey": "2026-12-08",
+            "endDayKey": "2026-12-08",
+            "dayKeyTimeZone": "Europe/London",
+            "startDate": "2026-12-08T00:00:00.000Z",
+            "endDate": "2026-12-08T00:00:00.000Z"
+          }
+        ],
+        "users": [
+          {
+            "id": "u-ana",
+            "firstName": "Ana",
+            "surname": "Able",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            }
+          },
+          {
+            "id": "u-ben",
+            "firstName": "Ben",
+            "surname": "Baker",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            }
+          },
+          {
+            "id": "u-cal",
+            "firstName": "Cal",
+            "surname": "Cole",
+            "isActive": true,
+            "passwordSet": true,
+            "role": "operative",
+            "isSuperAdmin": false,
+            "permissions": {
+              "operativeMode": true,
+              "manager": false,
+              "adminAccess": false
+            }
+          }
+        ],
+        "userIdAliases": {
+          "u-ben-old": "u-ben"
+        },
+        "operatives": [
+          {
+            "id": "OP-DEE",
+            "firstName": "Dee",
+            "lastName": "Dunn",
+            "isActive": true,
+            "qualifications": []
+          }
+        ],
+        "subcontractorBookings": [],
+        "subcontractors": [],
+        "settings": {
+          "payrollPolicy": {
+            "standardDayStart": "06:30",
+            "standardDayEnd": "14:30",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "payrollPolicyState": null,
+          "includeWeekendsForUnbookedLabour": false,
+          "weekendCoverage": null,
+          "bankHolidayDayKeys": []
+        },
+        "viewer": null,
+        "enforcedReads": false
+      },
+      "expected": {
+        "dayKey": "2026-12-08",
+        "dayLabel": "Tuesday, 8 December 2026",
+        "isToday": true,
+        "isWeekday": true,
+        "labourHours": 0,
+        "standardWorkedHours": 0,
+        "labourHoursText": "0",
+        "standardWorkedHoursText": "0",
+        "overtimeWorkedHoursText": "0",
+        "overtimeWorkedHours": 0,
+        "overtimeBreakHours": 0,
+        "overtimeText": null,
+        "overtimeMultiplier": 1.5,
+        "peopleCount": 0,
+        "jobsCount": 0,
+        "bookedPeopleCount": 0,
+        "unbookedCount": 0,
+        "unbookedNames": [],
+        "leaveCoverRows": [
+          {
+            "id": "leave-cover-2026-12-08-u-ana-L-AM",
+            "kind": "leave_cover",
+            "personKey": "u-ana",
+            "personName": "Ana Able",
+            "userId": "u-ana",
+            "dayKey": "2026-12-08",
+            "leaveId": "L-AM",
+            "leaveSlot": "AM",
+            "leaveLabel": "AM",
+            "leaveWindow": {
+              "start": 390,
+              "end": 630
+            },
+            "clashes": [],
+            "workingWindow": {
+              "start": 630,
+              "end": 870
+            },
+            "missing": [
+              {
+                "start": 630,
+                "end": 720
+              },
+              {
+                "start": 750,
+                "end": 870
+              }
+            ],
+            "missingHours": 3.5,
+            "bookedHours": 0,
+            "severity": "medium",
+            "title": "Half-day unbooked",
+            "message": "Ana Able has AM annual leave on Tuesday 8 December but is not booked for the PM (10:30–14:30, 3.5 hours)."
+          },
+          {
+            "id": "leave-cover-2026-12-08-u-ana-L-MORNING",
+            "kind": "leave_cover",
+            "personKey": "u-ana",
+            "personName": "Ana Able",
+            "userId": "u-ana",
+            "dayKey": "2026-12-08",
+            "leaveId": "L-MORNING",
+            "leaveSlot": "AM",
+            "leaveLabel": "AM",
+            "leaveWindow": {
+              "start": 390,
+              "end": 630
+            },
+            "clashes": [],
+            "workingWindow": {
+              "start": 630,
+              "end": 870
+            },
+            "missing": [
+              {
+                "start": 630,
+                "end": 720
+              },
+              {
+                "start": 750,
+                "end": 870
+              }
+            ],
+            "missingHours": 3.5,
+            "bookedHours": 0,
+            "severity": "medium",
+            "title": "Half-day unbooked",
+            "message": "Ana Able has AM annual leave on Tuesday 8 December but is not booked for the PM (10:30–14:30, 3.5 hours)."
+          },
+          {
+            "id": "leave-cover-2026-12-08-u-ben-L-PM",
+            "kind": "leave_cover",
+            "personKey": "u-ben",
+            "personName": "Ben Baker",
+            "userId": "u-ben",
+            "dayKey": "2026-12-08",
+            "leaveId": "L-PM",
+            "leaveSlot": "PM",
+            "leaveLabel": "PM",
+            "leaveWindow": {
+              "start": 630,
+              "end": 870
+            },
+            "clashes": [],
+            "workingWindow": {
+              "start": 390,
+              "end": 630
+            },
+            "missing": [
+              {
+                "start": 390,
+                "end": 630
+              }
+            ],
+            "missingHours": 4,
+            "bookedHours": 0,
+            "severity": "medium",
+            "title": "Half-day unbooked",
+            "message": "Ben Baker has PM annual leave on Tuesday 8 December but is not booked for the AM (06:30–10:30, 4 hours)."
+          },
+          {
+            "id": "leave-cover-2026-12-08-u-ben-L-ALIAS",
+            "kind": "leave_cover",
+            "personKey": "u-ben",
+            "personName": "Ben Baker",
+            "userId": "u-ben",
+            "dayKey": "2026-12-08",
+            "leaveId": "L-ALIAS",
+            "leaveSlot": "PM",
+            "leaveLabel": "PM",
+            "leaveWindow": {
+              "start": 630,
+              "end": 870
+            },
+            "clashes": [],
+            "workingWindow": {
+              "start": 390,
+              "end": 630
+            },
+            "missing": [
+              {
+                "start": 390,
+                "end": 630
+              }
+            ],
+            "missingHours": 4,
+            "bookedHours": 0,
+            "severity": "medium",
+            "title": "Half-day unbooked",
+            "message": "Ben Baker has PM annual leave on Tuesday 8 December but is not booked for the AM (06:30–10:30, 4 hours)."
+          }
+        ],
+        "officeCount": 0,
+        "wfhCount": 0,
+        "onSiteCount": 0,
+        "officeBookingIds": [],
+        "wfhBookingIds": [],
+        "siteSurveyBookingIds": [],
+        "customGroups": [],
+        "otherGroups": [],
+        "siteSurveyRows": [],
+        "holidayIds": [
+          "L-AM",
+          "L-PM",
+          "L-FULL",
+          "L-MORNING",
+          "L-OP",
+          "L-ALIAS",
+          "L-NOBODY"
+        ],
+        "leaveRows": [
+          {
+            "id": "L-AM",
+            "personName": "Ana Able",
+            "slotLabel": "AM 06:30–10:30"
+          },
+          {
+            "id": "L-PM",
+            "personName": "Ben Baker",
+            "slotLabel": "PM 10:30–14:30"
+          },
+          {
+            "id": "L-FULL",
+            "personName": "Cal Cole",
+            "slotLabel": "Full day"
+          },
+          {
+            "id": "L-MORNING",
+            "personName": "Ana Able",
+            "slotLabel": "AM 06:30–10:30"
+          },
+          {
+            "id": "L-OP",
+            "personName": "Dee Dunn",
+            "slotLabel": "Full day"
+          },
+          {
+            "id": "L-ALIAS",
+            "personName": "Ben Baker",
+            "slotLabel": "PM 10:30–14:30"
+          },
+          {
+            "id": "L-NOBODY",
+            "personName": "Team member",
+            "slotLabel": "AM 06:30–10:30"
+          }
+        ],
+        "jobCards": [],
+        "empty": false
+      }
     }
   ]
 }

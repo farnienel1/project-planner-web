@@ -8,7 +8,7 @@ import {
   type OrgAnnualLeaveDefaults,
 } from '@/lib/settings/organizationSettings'
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
-import { bankHolidayRegionIdFromSelection, bankHolidaySelectionFromStored } from '@/lib/orgSetup/orgSetupSettings'
+import { bankHolidaySelectionFromStored } from '@/lib/orgSetup/orgSetupSettings'
 import {
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
@@ -134,7 +134,8 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
       await saveAnnualLeaveSettings(
         organization.id,
         defaults,
-        bankHolidayRegionIdFromSelection(bankHolidayRegion),
+        // Rulebook 1.121.5: the picked region as listed, so "United Kingdom (all nations)" is saved as GB.
+        bankHolidaySelectionFromStored(bankHolidayRegion),
         user?.id
       )
       markLoaded(snapshot)

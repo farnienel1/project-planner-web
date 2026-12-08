@@ -143,16 +143,73 @@ test('1.119.0 §35 (P17): the packed navigationPages gives every navigationPages
   }
 })
 
+test('1.121.0 §6: reader-style rows (dateMs, no date) give the same Daily Overview as web rows, packed and from source', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  assert.ok(onDisk.dailyOverviewReaderRowDays.length >= 1)
+  for (const entry of onDisk.dailyOverviewReaderRowDays) {
+    const same = onDisk.dailyOverviewDays.find((day) => day.name === entry.sameAs)!
+    assert.ok(entry.input.bookings.length > 0 && entry.input.bookings.every((row) => !('date' in row) && 'dateMs' in row))
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(entry.input))), same.expected, entry.name)
+  }
+  // Every golden day, not only the fixture: `dateMs` only, and `date` winning over a different `dateMs`.
+  for (const day of onDisk.dailyOverviewDays) {
+    const strip = <T extends { date?: string | null }>(rows: ReadonlyArray<T> | null | undefined) =>
+      (rows ?? []).map(({ date, ...rest }) => ({ ...rest, dateMs: Date.parse(String(date)) }))
+    const readerInput = {
+      ...day.input,
+      bookings: strip(day.input.bookings),
+      managerSiteBookings: strip(day.input.managerSiteBookings),
+      subcontractorBookings: strip(day.input.subcontractorBookings),
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(readerInput))), day.expected, `${day.name}: dateMs`)
+    const both = { ...day.input, bookings: day.input.bookings.map((row) => ({ ...row, dateMs: 0 })) }
+    // A non-blank `date` wins over a conflicting `dateMs`, and the echo never carries `dateMs`: the whole day is equal.
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(both))), day.expected, `${day.name}: date wins over dateMs`)
+  }
+})
+
+test('1.121.0 §4.1: bankHolidayDayKeysForRegion gives every region fixture (packed, and web\'s recorded answer; bare GB / UK every nation from 1.121.5)', async () => {
+  const { BANK_HOLIDAY_DAY_KEYS_2026 } = await import('../annualLeave/bankHolidayNagerRows.fixture.ts')
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  const contract = onDisk.bankHolidayRegions
+  assert.equal(typeof bundle[contract.function], 'function')
+  assert.deepEqual(
+    contract.cases.map((entry) => entry.region),
+    Object.keys(BANK_HOLIDAY_DAY_KEYS_2026)
+  )
+  for (const entry of contract.cases) {
+    assert.deepEqual(entry.expected, BANK_HOLIDAY_DAY_KEYS_2026[entry.region], entry.region)
+    const rows = contract.nagerRowsByCountry[entry.country] ?? []
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle[contract.function](rows, entry.region))), entry.expected, `${entry.region} packed`)
+  }
+})
+
 test('1.120.1 (review of #551, item 4): the packed script reproduces every direct rule call (bank holidays, row lines)', () => {
   const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
   const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
   runInContext(source, createContext(sandbox))
   const bundle = sandbox.ProjectPlannerCanonical!
   const functions = new Set(onDisk.ruleCalls.map((entry) => entry.function))
-  for (const name of ['unbookedLabourRows', 'unbookedScanDays', 'leaveCoverageRows', 'dailyOverviewRowSubtitle']) assert.ok(functions.has(name), name)
+  for (const name of [
+    'unbookedLabourRows',
+    'unbookedScanDays',
+    'leaveCoverageRows',
+    'dailyOverviewRowSubtitle',
+    'formatOverviewHours',
+    'homeHeaderDayLabel',
+    'dailyOverviewDay',
+  ])
+    assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
     assert.equal(typeof bundle[entry.function], 'function', `${entry.function} is packed`)
-    assert.deepEqual(JSON.parse(JSON.stringify(bundle[entry.function](entry.input))), entry.expected, `${entry.function}: ${entry.name}`)
+    const result = entry.args ? bundle[entry.function](...entry.args) : bundle[entry.function](entry.input)
+    assert.deepEqual(JSON.parse(JSON.stringify(result)), entry.expected, `${entry.function}: ${entry.name}`)
   }
   // The bank holidays change the answer in each pair (the fixtures are not vacuous).
   const pair = (fn: string) => onDisk.ruleCalls.filter((entry) => entry.function === fn).map((entry) => JSON.stringify(entry.expected))

@@ -10,18 +10,20 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
+import { BANK_HOLIDAY_DAY_KEYS_2026, NAGER_ROWS_2026 } from '../annualLeave/bankHolidayNagerRows.fixture'
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
+import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHolidayRegions'
 import { bookingWriteFields } from './bookings'
-import { bookingPayrollHours } from './bookingTimes'
-import { dailyOverviewRowSubtitle } from './dailyOverview'
+import { bookingPayrollHours, formatOverviewHours } from './bookingTimes'
 import { unbookedScanDays } from './engine'
+import { homeHeaderDayLabel } from './englishText'
 import { leaveCoverageRows } from './leaveCoverage'
 import { DEFAULT_PAYROLL_POLICY } from './organizationSettings'
 import { unbookedLabourRows } from './warningRows'
 import { readCrossPlatformSample } from './crossPlatformContract'
-import { dailyOverviewDay, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
-import { holidayRequestWriteFields } from './leaveRequests'
 import { navigationPages, type NavigationPageKey, type NavigationPagesOptions } from './navigationPages'
+import { dailyOverviewDay, dailyOverviewRowSubtitle, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
+import { holidayRequestWriteFields } from './leaveRequests'
 import { LIVE_COLLECTIONS } from './liveSources'
 import { orgMembershipWriteFields } from './orgMembership'
 import { materialSendRecordCreateFields, jobTypesWriteFields, tradeTypeInventoryWriteFields } from './operationsDocuments'
@@ -588,12 +590,71 @@ export function navigationPagesContractCases(): NavigationPagesContractCase[] {
 }
 
 /**
+ * Rulebook 1.121.0 §6: a golden day with every booking as the readers return it (`dateMs`, no `date`). Its output is
+ * the `dailyOverviewDays` case named in `sameAs`, unchanged.
+ */
+export type DailyOverviewReaderRowCase = { name: string; sameAs: string; input: DailyOverviewDayInput }
+
+function readerStyleRows<T extends { date?: string | null }>(rows: ReadonlyArray<T> | null | undefined): Array<Omit<T, 'date'> & { dateMs: number }> {
+  return (rows ?? []).map((row) => {
+    const { date, ...rest } = row
+    return { ...rest, dateMs: Date.parse(String(date)) }
+  })
+}
+
+export function dailyOverviewReaderRowCases(days: ReadonlyArray<DailyOverviewDayContractCase>): DailyOverviewReaderRowCase[] {
+  const picked = days.find((day) => day.name.startsWith('admin day')) ?? days[0]
+  if (!picked) return []
+  const input = picked.input
+  return [
+    {
+      name: `${picked.name}, bookings as reader rows (dateMs)`,
+      sameAs: picked.name,
+      input: {
+        ...input,
+        bookings: readerStyleRows(input.bookings),
+        managerSiteBookings: readerStyleRows(input.managerSiteBookings),
+        ...(input.subcontractorBookings ? { subcontractorBookings: readerStyleRows(input.subcontractorBookings) } : {}),
+      } as DailyOverviewDayInput,
+    },
+  ]
+}
+
+/**
+ * Rulebook 1.121.0 §4.1: raw Nager rows (by country, as `/api/bank-holidays` or Nager return them) in, each stored
+ * region value's bank-holiday day keys out (`bankHolidayDayKeysForRegion(nagerRowsByCountry[country], region)`).
+ */
+export type BankHolidayRegionContract = {
+  function: 'bankHolidayDayKeysForRegion'
+  nagerRowsByCountry: typeof NAGER_ROWS_2026
+  cases: Array<{ region: string; country: string; expected: string[] }>
+}
+
+export function bankHolidayRegionContract(): BankHolidayRegionContract {
+  return {
+    function: 'bankHolidayDayKeysForRegion',
+    nagerRowsByCountry: NAGER_ROWS_2026,
+    cases: Object.keys(BANK_HOLIDAY_DAY_KEYS_2026).map((region) => {
+      const country = bankHolidayNagerCountry(region)
+      return { region, country, expected: bankHolidayDayKeysForRegion(NAGER_ROWS_2026[country] ?? [], region) }
+    }),
+  }
+}
+
+/**
  * Rulebook 1.120.0 §5 / §6 (review of #551, item 4): the shared rules the 1.120.0 owner decisions changed, called
  * directly, so iOS has parity fixtures for each: `unbookedLabourRows`, `unbookedScanDays` and `leaveCoverageRows`
  * with and without `bankHolidayDayKeys`, and `dailyOverviewRowSubtitle` for every row-line case (its `priced` input is
  * `bookingPayrollHours` of the same booking, carried in the fixture). Every platform must return `expected` exactly.
  */
-export type RuleCallCase = { function: string; name: string; input: unknown; expected: unknown }
+export type RuleCallCase = {
+  function: string
+  name: string
+  /** The one argument. A case with `args` passes those positionally instead (1.121.3 `homeHeaderDayLabel`). */
+  input: unknown
+  args?: unknown[]
+  expected: unknown
+}
 
 const POLICY_1200 = {
   ...DEFAULT_PAYROLL_POLICY,
@@ -679,7 +740,86 @@ export function ruleCallCases(): RuleCallCase[] {
     const input = { booking, priced, policy: POLICY_1200, dayKey, timeZone: zone }
     out.push({ function: 'dailyOverviewRowSubtitle', name: `${dayKey} ${JSON.stringify(booking)}`, input, expected: dailyOverviewRowSubtitle(input as never) })
   }
+  // 1.121.3 §6 (A1): Daily Overview's hours as text (no unit).
+  for (const hours of [0, 8, 7.5, 7.266666666666667, 66.25, 0.004, 0.005, 12.999, 1 / 3, 2.1, 59.5]) {
+    out.push({ function: 'formatOverviewHours', name: `${hours}`, input: hours, expected: formatOverviewHours(hours) })
+  }
+  // 1.121.3 §6 (A3): Home's header date in the organisation's zone, `(epoch ms, zone)`. Late evening and just after
+  // midnight UTC, a clock change, September ("Sept"), and zones either side of UTC.
+  for (const [iso, timeZone] of [
+    ['2026-12-08T09:00:00.000Z', 'Europe/London'],
+    ['2026-12-08T23:30:00.000Z', 'Europe/London'],
+    ['2026-12-08T23:30:00.000Z', 'Australia/Sydney'],
+    ['2026-12-08T03:00:00.000Z', 'America/New_York'],
+    ['2026-09-15T23:30:00.000Z', 'Europe/London'],
+    ['2026-03-29T00:30:00.000Z', 'Europe/London'],
+    ['2026-10-25T00:30:00.000Z', 'Europe/London'],
+    ['2028-02-29T12:00:00.000Z', 'Asia/Kolkata'],
+    ['2026-12-31T11:00:00.000Z', 'Pacific/Chatham'],
+  ] as const) {
+    const atMs = Date.parse(iso)
+    out.push({ function: 'homeHeaderDayLabel', name: `${iso} ${timeZone}`, input: null, args: [atMs, timeZone], expected: homeHeaderDayLabel(atMs, timeZone) })
+  }
+  out.push(dailyOverviewLeaveRowsCase())
   return out
+}
+
+/**
+ * 1.121.3 §6 (A2): a weekday with only leave on it, so the expected `dailyOverviewDay` output is small and its
+ * `leaveRows` show each case: AM and PM under 06:30–14:30 working hours ("AM 06:30–10:30"), a full day, a stored
+ * "Morning", an operatives row with no account, an id in another letter case, an id found through the same-email ids,
+ * and a record whose person is on neither list ("Team member").
+ */
+function dailyOverviewLeaveRowsCase(): RuleCallCase {
+  const dayKey = '2026-12-08'
+  const policy = { ...POLICY_1200, standardDayStart: '06:30', standardDayEnd: '14:30' }
+  const leave = (id: string, person: { userId?: string; operativeId?: string }, timeSlot: string) => ({
+    id,
+    ...person,
+    status: 'approved',
+    timeSlot,
+    startDayKey: dayKey,
+    endDayKey: dayKey,
+    dayKeyTimeZone: 'Europe/London',
+    startDate: '2026-12-08T00:00:00.000Z',
+    endDate: '2026-12-08T00:00:00.000Z',
+  })
+  const user = (id: string, firstName: string, surname: string) => ({
+    id,
+    firstName,
+    surname,
+    isActive: true,
+    passwordSet: true,
+    role: 'operative',
+    isSuperAdmin: false,
+    permissions: { operativeMode: true, manager: false, adminAccess: false },
+  })
+  const input = {
+    dayKey,
+    now: '2026-12-08T09:00:00.000Z',
+    timeZone: 'Europe/London',
+    jobs: [],
+    bookings: [],
+    managerSiteBookings: [],
+    holidays: [
+      leave('L-AM', { userId: 'u-ana' }, 'AM'),
+      leave('L-PM', { userId: 'u-ben' }, 'PM'),
+      leave('L-FULL', { userId: 'u-cal' }, 'FULL DAY'),
+      leave('L-MORNING', { userId: 'U-ANA' }, 'Morning'),
+      leave('L-OP', { operativeId: 'OP-DEE' }, 'FULL_DAY'),
+      leave('L-ALIAS', { userId: 'u-ben-old' }, 'PM'),
+      leave('L-NOBODY', { userId: 'u-gone' }, 'AM'),
+    ],
+    users: [user('u-ana', 'Ana', 'Able'), user('u-ben', 'Ben', 'Baker'), user('u-cal', 'Cal', 'Cole')],
+    userIdAliases: { 'u-ben-old': 'u-ben' },
+    operatives: [{ id: 'OP-DEE', firstName: 'Dee', lastName: 'Dunn', isActive: true, qualifications: [] }],
+    subcontractorBookings: [],
+    subcontractors: [],
+    settings: { payrollPolicy: policy, payrollPolicyState: null, includeWeekendsForUnbookedLabour: false, weekendCoverage: null, bankHolidayDayKeys: [] },
+    viewer: null,
+    enforcedReads: false,
+  }
+  return { function: 'dailyOverviewDay', name: '1.121.3 leaveRows: names and slots under 06:30–14:30', input, expected: jsonOf(dailyOverviewDay(input as never)) }
 }
 
 export function buildCrossPlatformContract(): {
@@ -688,10 +828,13 @@ export function buildCrossPlatformContract(): {
   instantShape: string
   collections: ContractCollection[]
   dailyOverviewDays: DailyOverviewDayContractCase[]
+  dailyOverviewReaderRowDays: DailyOverviewReaderRowCase[]
   navigationPages: NavigationPagesContractCase[]
+  bankHolidayRegions: BankHolidayRegionContract
   ruleCalls: RuleCallCase[]
 } {
   const web = webWrittenSamples()
+  const dailyOverviewDays = dailyOverviewDayContractCases()
   const collections: ContractCollection[] = []
   for (const row of LIVE_COLLECTIONS) {
     const reader = CONTRACT_READER_FOR[row.id]
@@ -719,8 +862,10 @@ export function buildCrossPlatformContract(): {
     timeZone: CONTRACT_TIME_ZONE,
     instantShape: '{ "seconds": number, "nanoseconds": number } — a Firestore Timestamp as both apps pass it to the rulebook',
     collections,
-    dailyOverviewDays: dailyOverviewDayContractCases(),
+    dailyOverviewDays,
+    dailyOverviewReaderRowDays: dailyOverviewReaderRowCases(dailyOverviewDays),
     navigationPages: navigationPagesContractCases(),
+    bankHolidayRegions: bankHolidayRegionContract(),
     ruleCalls: ruleCallCases(),
   }
 }

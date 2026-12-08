@@ -24,7 +24,8 @@ import {
 } from './bookingTimes'
 import { parseCompanyDetails } from './companyDetails'
 import { isoWeekdayOfDayKey } from './dayKeys'
-import { namedSlotKind, slotInterval } from './engine'
+import { englishDayKeyText } from './englishText'
+import { leaveHalfDayLabel, namedSlotKind, slotInterval } from './engine'
 import {
   bookingRowUserResolver,
   findSubcontractorFirm,
@@ -36,6 +37,7 @@ import {
   labourRosterOperative,
   leaveCoverageRowsForDays,
   orgDailyOverviewScope,
+  overviewHolidayName,
   resolveSubcontractorBookingPeople,
   rosterDisplayName,
   type OverviewHolidayDates,
@@ -206,6 +208,23 @@ export type DailyOverviewHoliday = OverviewHolidayDates & {
   endDate?: string | null
 }
 
+/**
+ * Rulebook 1.121.0 §6: a booking row as the input takes it: `date` (ISO-8601 UTC, what web passes) or `dateMs` (epoch
+ * milliseconds, what the readers `parseBookingDocument`, `parseManagerSiteBookingDocument` and
+ * `parseSubcontractorBookingDocument` return). A non-blank `date` wins; `dateMs` is read only when `date` is missing or
+ * blank. Either way the row takes part, and is echoed in `projectCards[].bookings`, with `date` and never `dateMs`, so
+ * the output is the same whichever field the caller sent.
+ */
+export type DailyOverviewDatedRow<T extends { date: string }> = Omit<T, 'date'> & { date?: string | null; dateMs?: number | null }
+
+function withStoredDate<T extends { date: string }>(row: DailyOverviewDatedRow<T>): T {
+  const { dateMs, ...rest } = row
+  if (dateMs === undefined && typeof row.date === 'string' && row.date.trim()) return row as unknown as T
+  const stored = typeof row.date === 'string' ? row.date.trim() : ''
+  const date = stored ? (row.date as string) : (typeof dateMs === 'number' && Number.isFinite(dateMs) ? new Date(dateMs).toISOString() : '')
+  return { ...rest, date } as unknown as T
+}
+
 export type DailyOverviewDayInput = {
   /** The day shown, `YYYY-MM-DD` in `timeZone`. */
   dayKey: string
@@ -215,14 +234,14 @@ export type DailyOverviewDayInput = {
   timeZone: string
   /** Projects then small works, in the order the app lists them. */
   jobs: ReadonlyArray<DailyOverviewJob>
-  bookings: ReadonlyArray<DailyOverviewLabourBooking>
-  managerSiteBookings: ReadonlyArray<DailyOverviewPlaceBooking>
+  bookings: ReadonlyArray<DailyOverviewDatedRow<DailyOverviewLabourBooking>>
+  managerSiteBookings: ReadonlyArray<DailyOverviewDatedRow<DailyOverviewPlaceBooking>>
   holidays: ReadonlyArray<DailyOverviewHoliday>
   users: ReadonlyArray<OverviewUser>
   /** The roster fold's same-email ids (`rosterPeople().userIdAliases`: duplicate id → kept id). */
   userIdAliases?: Readonly<Record<string, string>> | null
   operatives: ReadonlyArray<OverviewOperative>
-  subcontractorBookings?: ReadonlyArray<DailyOverviewSubcontractorBooking> | null
+  subcontractorBookings?: ReadonlyArray<DailyOverviewDatedRow<DailyOverviewSubcontractorBooking>> | null
   subcontractors?: ReadonlyArray<SubcontractorFirmContacts> | null
   settings: {
     /**
@@ -323,6 +342,9 @@ export type DailyOverviewJobCard = {
   overtimeMultiplier: number | null
 }
 
+/** 1.121.3: one row of Daily Overview's "Annual leave" card. `id` is the leave record's id. */
+export type DailyOverviewLeaveRow = { id: string; personName: string; slotLabel: string }
+
 export type DailyOverviewDay = {
   dayKey: string
   dayLabel: string
@@ -330,6 +352,13 @@ export type DailyOverviewDay = {
   isWeekday: boolean
   labourHours: number
   standardWorkedHours: number
+  /**
+   * 1.121.3: `labourHours` / `standardWorkedHours` / `overtimeWorkedHours` as Daily Overview prints them
+   * (`formatOverviewHours`: "8", "7.5", "7.27"), with no unit; the screen adds "h booked", "h OT".
+   */
+  labourHoursText: string
+  standardWorkedHoursText: string
+  overtimeWorkedHoursText: string
   overtimeWorkedHours: number
   overtimeBreakHours: number
   /**
@@ -359,6 +388,12 @@ export type DailyOverviewDay = {
   siteSurveyRows: DailyOverviewPersonRow[]
   /** The leave records shown on the day, by id, in input order. */
   holidayIds: string[]
+  /**
+   * 1.121.3: the "Annual leave" card's rows, ready to show, in `holidayIds` order: the person's name
+   * (`overviewHolidayName`: the account, else the operatives row, else "Team member") and the slot
+   * (`leaveHalfDayLabel` under the working hours in effect on the day: "Full day", "AM 07:30–11:45").
+   */
+  leaveRows: DailyOverviewLeaveRow[]
   jobCards: DailyOverviewJobCard[]
   empty: boolean
 }
@@ -555,6 +590,10 @@ function operativeDisplayName(
  * hours and hours at the multiplier (1.20.3: clock hours, with the unpaid break taken off them as plain hours).
  */
 export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay {
+  // 1.121.0: reader rows carry `dateMs`; from here on every row has `date` (see `DailyOverviewDatedRow`).
+  const labourBookings = input.bookings.map((row) => withStoredDate<DailyOverviewLabourBooking>(row))
+  const placeBookings = input.managerSiteBookings.map((row) => withStoredDate<DailyOverviewPlaceBooking>(row))
+  const subcontractorBookings = (input.subcontractorBookings || []).map((row) => withStoredDate<DailyOverviewSubcontractorBooking>(row))
   const zone = input.timeZone
   const dayKey = input.dayKey
   const jobs = input.jobs
@@ -601,11 +640,11 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
       personIds: ids,
       email: ids.map((id) => scopeEmailById.get(normalizeDocumentId(id ?? '')) || '').find(Boolean) || null,
     })
-  const dayBookings = uniqueById(input.bookings).filter(
+  const dayBookings = uniqueById(labourBookings).filter(
     (b) => onDay(b.date) && bookingOccupiesDay(b.status) && personInScope(b.operativeId)
   )
-  const dayManager = uniqueById(input.managerSiteBookings).filter((b) => onDay(b.date) && personInScope(b.userId))
-  const daySubs = (input.subcontractorBookings || []).filter((b) => {
+  const dayManager = uniqueById(placeBookings).filter((b) => onDay(b.date) && personInScope(b.userId))
+  const daySubs = subcontractorBookings.filter((b) => {
     if (!onDay(b.date)) return false
     // Subcontractor bookings: admins only (`isDailyOverviewRowInScope` with `subcontractor`).
     if (!isDailyOverviewRowInScope(scope, { subcontractor: true })) return false
@@ -940,8 +979,8 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
   // Owner report (17 Nov 2026): Daily Overview also lists the day's "Half-day unbooked" rows — the Warnings rule
   // (`leaveCoverageRows`) for this one day, under the working hours in effect on it, in this viewer's scope.
   const leaveCoverRows = leaveCoverageRowsForDays({
-    bookings: uniqueById(input.bookings).map((b) => ({ ...b, dayKey: dayOf(b.date) })),
-    managerSiteBookings: uniqueById(input.managerSiteBookings).map((b) => ({ ...b, dayKey: dayOf(b.date) })),
+    bookings: uniqueById(labourBookings).map((b) => ({ ...b, dayKey: dayOf(b.date) })),
+    managerSiteBookings: uniqueById(placeBookings).map((b) => ({ ...b, dayKey: dayOf(b.date) })),
     operatives,
     users,
     projects: jobs,
@@ -1035,13 +1074,8 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
   const hasOther = officeBookings.length > 0 || wfhBookings.length > 0 || customGroups.length > 0
   const empty = jobCards.length === 0 && holidays.length === 0 && !hasOther && siteSurveyBookings.length === 0
 
-  const dayLabel = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(dateFromDayKeyInZone(dayKey, zone))
+  // Rulebook 1.121.0 §1: fixed English words from the day key, never the engine's `Intl` text.
+  const dayLabel = englishDayKeyText(dayKey, 'weekdayDayMonthYear')
 
   return {
     dayKey,
@@ -1051,6 +1085,9 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     isWeekday: isStandardWorkingWeekday(iso),
     labourHours,
     standardWorkedHours,
+    labourHoursText: formatOverviewHours(labourHours),
+    standardWorkedHoursText: formatOverviewHours(standardWorkedHours),
+    overtimeWorkedHoursText: formatOverviewHours(overtimeWorkedHours),
     overtimeWorkedHours,
     overtimeBreakHours,
     overtimeText,
@@ -1071,6 +1108,13 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     otherGroups,
     siteSurveyRows,
     holidayIds: holidays.map((holiday) => holiday.id),
+    // 1.121.3: the names read the input roster and its same-email ids as the web card did (not the former-id map
+    // above), and the slot the day's working hours (`payroll`), as the iPhone's leave row.
+    leaveRows: holidays.map((holiday) => ({
+      id: holiday.id,
+      personName: overviewHolidayName(holiday, users, operatives, input.userIdAliases ?? undefined),
+      slotLabel: leaveHalfDayLabel(holiday.timeSlot, payroll),
+    })),
     jobCards,
     empty,
   }
