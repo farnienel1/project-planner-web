@@ -1,4 +1,86 @@
-# Handover — 25 Nov 2026 (launch day, 17:00 UTC) — READ THIS FIRST
+# Handover — 6 Dec 2026 — READ THIS FIRST
+
+> Read this, then `docs/OWNER_DECISIONS.md` (the "3 Dec" and "4 Dec" rows), then `docs/agent-rules/owner-working-style.md`. Launch checklist (live): https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR (collection `items`).
+
+## The one rule the owner cares about most
+Every change is done on web AND iPhone AND checked against the one rulebook (`lib/canonical`), in the same piece of work. 3-factor table (Web / iOS / Shared rule) in every brief and PR. Never a second calculator.
+
+## Where things stand [Certain, 6 Dec]
+- **Web main:** rulebook **1.104.0** (#495 merged, 240d2d67): `bookingLeaveConflicts` also matches leave stored under an email the person goes by (new `personEmailSet` in `lib/canonical/personIds.ts`). Packed sha256 `5e427ce63985d9d311bc6beca82fdec5459ccdcd199dc2695a6058a10e9122bc`. Hand-off `docs/ios-handoff/v1.104.0.md`. #492 (3 Dec decisions) merged.
+- **iOS main:** #333, #334, #335 merged. **#336 open** (branch `ios-leftovers`, head `39d224bdf121d7f377ca08c062c920d7c242acf0`): rulebook mirror 1.104.0 + leftovers (leave under the person's email; group-edit prefill waits for the Operatives list with a "Loading people…" note; revision writer ids from `personIdSet`; Book labour state pages on the navy band). Reviewed twice, findings fixed. CI: all green except the Pro Max screen check, which was re-run after an AU09 failure unrelated to the PR (AU09 passed on SE, 16e and twice on #335). **Next chat: check that run; if green, merge** (`gh api -X POST repos/farnienel1/project-planner-ios/pulls/336/ccr/ready_for_review`, then `gh api -X PUT repos/farnienel1/project-planner-ios/pulls/336/merge -f merge_method=squash -f sha=39d224bdf121d7f377ca08c062c920d7c242acf0`, then unsubscribe). If AU09 fails again, investigate it as a flaky test (do not change unrelated code to hide it).
+- **iPad:** owner said "leave iPad as it is" — no changes.
+- **Open Dependabot PRs** (not touched, majors need owner): web #493, #494, #474, #475, #476, #397; iOS #321, #322.
+- **Nothing to deploy for 1.104.0** (no rules, indexes or functions changed).
+
+## Launch checklist — rows not done (6 Dec snapshot; 231 done)
+### Doing
+- 1.79 Owner console rebuild (/developer): PR 5 People page next, then PRs 3, 4, 6–11.
+- 1.136 Double push to a line manager: push-token clean-up script, then the line manager confirms one push.
+- 1.179 iPhone timesheets lag/crash fixes (#329/#330): owner confirms on the new build.
+- 1.183 Build 23 testing (superseded by the next build with #333–#336).
+### To do — Claude
+- 1.76 Fix the new code-checker warnings (4 React rules), make them errors again.
+- 1.83 Follow-ups: late extra with blank title dropped on save (both apps); operatives with no account priced without the pay wait; compare web vs iPhone priced people; 218 code-checker warnings.
+- 1.128 Triple-check line manager changes reach the booking and scheduling.
+- 1.137 VO tracker Reopen / Unlock order wording into the rulebook.
+- Add checklist rows for 1.104.0 / web #495 / iOS #336 and mark them done when #336 merges.
+### To do — owner (see "Owner tasks" below)
+- 1.156 Reminder-email function deploy + switch on; error-log 30-day TTL.
+- 1.182 Stripe live webhook check after the first real subscription.
+- 1.188 Convert the list-only Operatives rows to ghosts (dry run first).
+- 1.190 Data health clean-up.
+- 1.191 Deploy `timesheetWorkingHoursChangedNotice`.
+- 1.193 New TestFlight build with iOS #333–#336, then raise `minimumIosBuild`.
+- 3.3 Release the iOS build to everyone.
+- 4.11 Full test of both apps (test script artifact https://claude.ai/artifact/5ThVXaTWjMsuQMUHaVycP3).
+- 4.23 A manager with the Operatives switch edits an operative and saves (expect: saves normally).
+- 4.28 Optional: 30-day clean-up (TTL) for `emailRequestSends` (steps in web #308).
+- 4.37 Listen to the feedback sounds and confirm the feel.
+### Parked
+- 5.1–5.3 App Store (screenshots, privacy, links, demo account, submission) — until the owner says "lets get ready to launch to app store".
+- 5.4 Next.js middleware → proxy rename (after launch).
+- 6.1–6.20 Old test list, replaced by the 17 Nov test checklist.
+
+## Owner tasks (in order)
+1. Terminal, first each time: `cd ~/Developer/project-planner-web`, then `git checkout main`, then `git pull`.
+2. Deploy: `firebase deploy --only functions:inbox-push:timesheetWorkingHoursChangedNotice --project project-planner-f986c`
+3. Deploy: `firebase deploy --only functions:inbox-push:timesheetSignOffReminders --project project-planner-f986c`
+4. Push-token dry run: `node scripts/dedupe-push-tokens.mjs --project project-planner-f986c` — send Claude the summary; `--apply` only after Claude reviews it.
+5. Ghost dry run: `node scripts/convert-no-login-operatives-to-ghosts.mjs --project project-planner-f986c --all` — send Claude the count.
+6. If any command says credentials are missing: `gcloud auth application-default login`, then retry.
+7. Web → Settings → Data health: **Remove row** on "P N" and the 3 "Deleted user" rows; **Link to a person…** on the 5FB5F683 bookings and on the QAIPe29v… leave.
+8. Test checklist items 4.23, 4.37, 4.28.
+9. After iOS #336 merges: make a new TestFlight build from iOS main (includes #333–#336).
+10. Once that build is installed: Firestore → `platformConfig` → `app` → set `minimumIosBuild` to that build's number (the number in brackets).
+11. Full test: Book labour from Warnings and from Daily Overview; the purple annual-leave warnings when booking someone on leave. Then release (3.3).
+12. After the first real subscription: Stripe → live webhook shows 1 delivery, 0 failed.
+
+## Start prompt for the new chat (paste this)
+```
+You are the session lead for Project Planner (web: farnienel1/project-planner-web, iOS: farnienel1/project-planner-ios, shared rulebook docs/RULEBOOK.md + lib/canonical). Read docs/HANDOVER.md in the web repo first (the "6 Dec" section), then docs/OWNER_DECISIONS.md and docs/agent-rules/owner-working-style.md. Launch checklist: https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR (collection items) — update rows as work merges.
+
+First for you (Claude):
+1. iOS #336: check the Pro Max screen-check re-run; if green, merge it (squash, sha 39d224bdf121d7f377ca08c062c920d7c242acf0) and add/mark the 1.104.0 checklist rows. If AU09 fails again, investigate it.
+2. Then the Claude rows in the handover: 1.76, 1.83, 1.128, 1.137, and owner console PR 5 (1.79).
+
+My tasks (tell me which are done and give me beginner steps for the next one):
+1. Terminal: cd ~/Developer/project-planner-web, git checkout main, git pull.
+2. Deploy: firebase deploy --only functions:inbox-push:timesheetWorkingHoursChangedNotice --project project-planner-f986c
+3. Deploy: firebase deploy --only functions:inbox-push:timesheetSignOffReminders --project project-planner-f986c
+4. Push-token dry run: node scripts/dedupe-push-tokens.mjs --project project-planner-f986c (send you the summary; --apply only after you review).
+5. Ghost dry run: node scripts/convert-no-login-operatives-to-ghosts.mjs --project project-planner-f986c --all (send you the count).
+6. If credentials fail: gcloud auth application-default login.
+7. Data health: Remove row on "P N" and the 3 "Deleted user" rows; Link to a person on the 5FB5F683 bookings and the QAIPe29v leave.
+8. Test checklist items 4.23, 4.37, 4.28.
+9. After #336 merges: new TestFlight build from iOS main (#333–#336).
+10. Set minimumIosBuild (Firestore platformConfig/app) to that build's number once installed.
+11. Full test: Book labour from Warnings and Daily Overview; purple leave warnings. Then release the iOS build.
+12. After the first real subscription: Stripe live webhook shows 1 delivery, 0 failed.
+
+Keep my usual rules: plain English, numbered lists, end every message with ⏳ Waiting on / Next / Your move.
+```
+
+## Earlier: handover of 25 Nov 2026, kept for history
 
 > Read this, then `docs/OWNER_DECISIONS.md` (the "25 Nov" rows), then `docs/agent-rules/owner-working-style.md`. Launch checklist: https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR (collection `items`; rows 1.165–1.171 are today's work).
 
