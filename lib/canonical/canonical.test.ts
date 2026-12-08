@@ -22424,3 +22424,25 @@ test('1.116.0: a Payrun Snapshot cell links only where its destination shows tha
   assert.equal(packedRows.find((row) => row.personId === 'gone')!.cells.overtime.link, null)
   assert.equal(packedRows.find((row) => row.personId === 'ann')!.cells.overtime.link?.scope, 'mine')
 })
+
+test('1.118.0 appUpdateRequired: Android reads minimumAndroidBuild (versionCode) only', () => {
+  const run = (build: unknown, config: Record<string, unknown> | null) =>
+    R112.appUpdateRequired({ platform: 'android', runningBuild: build }, config)
+  assert.equal(run(11, { minimumAndroidBuild: 12 }), true)
+  assert.equal(run('11', { minimumAndroidBuild: '12' }), true)
+  assert.equal(run(12, { minimumAndroidBuild: 12 }), false)
+  assert.equal(run(13, { minimumAndroidBuild: 12 }), false)
+  assert.equal(run(1, {}), false)
+  assert.equal(run(1, null), false)
+  assert.equal(run(1, { minimumAndroidBuild: 'soon' }), false)
+  assert.equal(run(1, { minimumAndroidBuild: null }), false)
+  assert.equal(run('x', { minimumAndroidBuild: 12 }), false)
+  assert.equal(run(undefined, { minimumAndroidBuild: 12 }), false)
+  assert.equal(run(1, { minimumIosBuild: 500 }), false)
+  assert.equal(R112.appUpdateRequired({ platform: 'Android', runningBuild: 3 }, { minimumAndroidBuild: 4 }), true)
+  // iOS and web unchanged; each platform reads only its own field
+  assert.equal(R112.appUpdateRequired({ platform: 'ios', runningBuild: 1 }, { minimumAndroidBuild: 500 }), false)
+  assert.equal(R112.appUpdateRequired({ platform: 'ios', runningBuild: 119 }, { minimumIosBuild: 120, minimumAndroidBuild: 1 }), true)
+  assert.equal(R112.appUpdateRequired({ platform: 'web', runningBuild: '1.0.0' }, { minimumAndroidBuild: 500 }), false)
+  assert.equal(R112.appUpdateRequired({ platform: 'web', runningBuild: '1.11.0' }, { minimumWebVersion: '1.12.0', minimumAndroidBuild: 1 }), true)
+})

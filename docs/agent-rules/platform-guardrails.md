@@ -36,7 +36,7 @@ These rules come from bugs this project has actually had. Each one names the bug
   - the rules compile on the local emulator, and
   - the owner has the deploy commands that day.
 - iOS adopts it the same day or the next; the `web-drift` check fails on every iOS branch until it does.
-- A release that changes pay, hours or who may write a document must raise `minimumIosBuild` (rulebook §18) before the behaviour is switched on, so an older iOS build cannot calculate differently or be refused mid-save. The PR says whether this is needed.
+- A release that changes pay, hours or who may write a document must raise `minimumIosBuild` (rulebook §18) — and `minimumAndroidBuild` once an Android build exists (1.118.0) — before the behaviour is switched on, so an older phone build cannot calculate differently or be refused mid-save. The PR says whether this is needed.
 - Each PR body says what the owner must deploy (rules, storage, indexes, which functions) or "nothing to deploy".
 
 ## 5. Security rules size budget

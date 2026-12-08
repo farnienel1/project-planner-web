@@ -1957,3 +1957,20 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | Date | Choice | Status |
 |---|---|---|
 | 8 Dec | **The fix is in `orgMember`, so it covers every member-level Storage path**, not only audit photos and evidence: such a creator may also upload task files, H&S files and qualification certificates and read the logo and profile photos — the same as Firestore `canAccessOrganization` already gives them. It does not make them staff or admin in Storage (variation evidence, subcontractor documents, compliance, timesheet exports, logo upload stay refused unless they are listed as admin). | to confirm |
+
+## 8 Dec decisions (Android app)
+
+The owner is starting a native Android app (separate repo `farnienel1/project-planner-android`, Kotlin / Compose) that runs the same packed rulebook script as iOS. Recorded 8 Dec 2026.
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Android package name** `us.projectplanner.android`. | decided |
+| 8 Dec | **Minimum Android version: Android 10 (API 29).** | decided |
+| 8 Dec | **No Crashlytics on Android**: Android relies on the `clientErrors` reports (§32), like iOS. | decided; web allows `platform: 'android'` in 1.119.0 |
+| 8 Dec | **Maps on Android use OpenStreetMap.** | decided |
+| 8 Dec | **Web-only screens stay web-only** (they are not built on Android). | decided |
+| 8 Dec | **Lapsed subscription on Android = the same as iOS**: the message and Sign out only, no billing link (§19). | decided |
+| 8 Dec | **Offline on both phones**: materials, material orders and deadlines stay online only; only site audits are added to the offline table (§2). | decided; added in 1.120.0 |
+| 8 Dec | **App Check** in the Firebase console is in Monitoring (not enforced) for Firestore, Storage and Auth. | owner set |
+| 8 Dec | **Three web-side gaps for the first Android tester build approved**: (1) a forced update for Android (`minimumAndroidBuild`, 1.118.0); (2) error reports from Android (`clientErrors.platform: 'android'`, 1.119.0); (3) site audits in the offline table (1.120.0). | built (draft PRs, this session) |
+
