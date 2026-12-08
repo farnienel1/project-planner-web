@@ -1,6 +1,6 @@
 # iOS hand-off — P17: which main pages a person gets (rulebook 1.119.0, §35)
 
-Read against iOS `origin/main` dd4d5b74 (rulebook 1.117.1). Line numbers are from that commit.
+Read against iOS `origin/main` dd4d5b74 (rulebook 1.117.1). Line numbers are from that commit. Applies to rulebook 1.119.0 and its review patch 1.119.1 (no behaviour change).
 Web PR: `feat/p17-navigation-pages`. Rule: `docs/RULEBOOK.md` §35. Owner decisions 8 Dec 2026 (Q1–Q6 below).
 
 ## What moves
@@ -85,7 +85,8 @@ Also run the tab-order code against `expected` (order is `RulebookNavigationPage
 1. **Managers with Sub Contractors on and Wholesalers off** GAIN the Sub Contractors tab (Q4). Today it is hidden because it is nested under Wholesalers.
 2. **While the profile is loading**, the Sub Contractors Home tile no longer shows for a moment (Q6). The tab was already hidden while loading (nested under Wholesalers).
 3. **Nobody loses a tab** once the profile has loaded. People with no level flag and the Operatives toggle on keep Operatives (Q1: the iPhone's behaviour is the rule; web gained it).
-4. [Likely] no one else changes: Managers (`isRosterAdmin` vs `permissionLevelOf`), Wholesalers (raw vs effective manager/admin flags) and Help agree for every fixture; only a document with flags stored as text ("yes", 1) could have differed, and the rule now reads those the same way as every other rule.
+4. **An organisation's creator passed as `organizationSuperAdmin: true` with no admin flag stored** may GAIN Operatives and Wholesalers (the rule gives the Super Admin both). A gain, not a loss.
+5. [Likely] no one else changes: Managers (`isRosterAdmin` vs `permissionLevelOf`), Wholesalers (raw vs effective manager/admin flags) and Help agree for every fixture; only a document with flags stored as text ("yes", 1) could have differed, and the rule now reads those the same way as every other rule.
 
 ## Owner decisions (8 Dec 2026)
 
