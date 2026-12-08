@@ -59,8 +59,7 @@ import {
 import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { searchWorks } from '@/lib/projects/workStatus'
-import { worksInTab, worksTabCounts } from '@/lib/canonical'
+import { worksInTab, worksListSearch, worksTabCounts } from '@/lib/canonical'
 import { bookableWorks } from '@/lib/access/workAccess'
 import { coversCalendarDay } from '@/lib/ios-parity/londonTime'
 import type { Booking, Project } from '@/types'
@@ -652,8 +651,8 @@ export function MyScheduleSelfBookingScreen({
   const bookableProjects = bookableWorks({ ...bookableAccess, projects, catalogue: 'projects' })
   const bookableSmallWorks = bookableWorks({ ...bookableAccess, projects: smallWorks, catalogue: 'smallWorks' })
   // `now` left out (here and in the counts below): the rulebook reads the clock itself (`now ?? Date.now()`).
-  const filteredProjects = searchWorks(worksInTab(bookableProjects, projectStatus, undefined, timeZone), projectQuery)
-  const filteredSmallWorks = searchWorks(worksInTab(bookableSmallWorks, smallStatus, undefined, timeZone), smallQuery)
+  const filteredProjects = worksListSearch(worksInTab(bookableProjects, projectStatus, undefined, timeZone), projectQuery)
+  const filteredSmallWorks = worksListSearch(worksInTab(bookableSmallWorks, smallStatus, undefined, timeZone), smallQuery)
 
   function SlotPicker({
     locKey,

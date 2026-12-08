@@ -33,6 +33,7 @@ import { warningResolutionWriteFields } from './scheduleSources'
 import { sensitiveProfileWriteFields } from './sensitiveProfile'
 import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
+import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -832,6 +833,7 @@ export function buildCrossPlatformContract(): {
   navigationPages: NavigationPagesContractCase[]
   bankHolidayRegions: BankHolidayRegionContract
   ruleCalls: RuleCallCase[]
+  worksCards: WorksCardContractCase[]
 } {
   const web = webWrittenSamples()
   const dailyOverviewDays = dailyOverviewDayContractCases()
@@ -867,6 +869,8 @@ export function buildCrossPlatformContract(): {
     navigationPages: navigationPagesContractCases(),
     bankHolidayRegions: bankHolidayRegionContract(),
     ruleCalls: ruleCallCases(),
+    // 1.122.0 §21 (P19): the job list cards. `worksListSearch` expected is the ids of the jobs kept, in order.
+    worksCards: worksCardContractCases(),
   }
 }
 

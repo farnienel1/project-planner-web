@@ -148,6 +148,8 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, loadManagers } = useOperativeStore()
   const { tasks, loadTasks } = useTaskStore()
+  // Rulebook 1.122.0 §21: the job cards name managers from the users documents too (`jobManagerDisplayName`).
+  const loadUsers = useOrgUserStore((state) => state.loadUsers)
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -176,6 +178,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     // Rulebook 1.10.0: a manager's job list is `canSeeJob`, which reads the managers list.
     void loadManagers(organization.id)
     loadTasks(organization.id)
+    loadUsers(organization.id)
   }, [
     organization?.id,
     loadClients,
@@ -185,6 +188,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     loadOperatives,
     loadManagers,
     loadTasks,
+    loadUsers,
   ])
 
   const orderedClients = useMemo(

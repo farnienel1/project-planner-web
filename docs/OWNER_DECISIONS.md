@@ -2034,3 +2034,41 @@ The iOS switch to `dailyOverviewDay` found the iPhone and the rulebook differed 
 | Date | Decision | Status |
 |---|---|---|
 | 8 Dec | **Settings → Annual leave defaults keeps "United Kingdom (all nations)"**: the region menu used to read a stored bare GB as England & Wales and save England & Wales (`bankHolidaySelectionFromStored`, `bankHolidayRegionIdFromSelection`), which would quietly undo the decision above the next time an admin saved that page. The menu now shows and saves `GB` for a stored or picked GB / UK. Organisation setup still turns the country GB into `GB-ENG-WLS`. | to confirm |
+
+## 8 Dec decisions (for 1.122, P19 Part A: job list cards into the rulebook)
+
+Owner brief 8 Dec: the card's percent, days chip, type chip and colour, manager line and the list search move into the rulebook with fixtures; "No behaviour change intended" for iOS Part B. Rule applied: where web and iOS differ, the rulebook keeps what **web shows today** (web shows exactly what it showed); each case where iPhone must change is a question below with a recommendation. Nothing ships to iPhone until Part B.
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **P19 — the five card rules are rulebook functions** (`worksCardProgress`, `worksCardDeadline`, `jobTypeDisplay`, `jobManagerDisplayName`, `worksListSearch`; §21). Web calls them; old web helpers deleted. | done web (1.122.0); iOS Part B (hand-off `notes/v1.122.0.md`); Q1–Q8 owner-confirmed 8 Dec |
+| 8 Dec | **P19 option 6 — one batched `worksListView` call: not done**, follow-up. Web gets the visible jobs through `lib/access/workAccess.ts` and My list through an async hook (`useMyWorksList`, loading / save state); a batched call would either be iOS-only or need both list screens restructured in feature-freeze week. | follow-up |
+
+## 1.122.0 questions (web and iPhone differ) — owner answered 8 Dec: "Go with recommendations"
+
+Inputs are the same job on the same organisation day. "Web" is what web shows today and what the rulebook now returns; "iPhone" is iOS `origin/main` dd4d5b74.
+
+| Date | Question (input → web / iPhone) | Recommendation | Status |
+|---|---|---|---|
+| 8 Dec | **Q1 Ring percent counts whole days, not hours.** Start 1 Dec, end 11 Dec, 15:00 on 6 Dec → web 50% / iPhone 56% (iPhone divides the time since the start instant by the hours to the end instant). One-day job on its day → web 100% / iPhone 0%. End before start → web 100% from the start day / iPhone 0%. Inactive (closed) job → web 100% / iPhone by time. | **Web's rule (whole organisation days)** — the brief says "organisation days"; iPhone percentages move by a few points. | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q2 Overdue chip.** A live job past its end day: both show "Completed" (status rule §21). An **inactive** job past its end → web "Inactive" / iPhone "N days over" (red). An inactive job before its end → web "Inactive" / iPhone "N days left". End before start, today between → web "Completed" / iPhone "N days over". | **Web's rule**: "N days over" never shows (the `overdue` kind is kept in the type but not returned). If the owner wants live jobs past their end to read "N days over" instead of Completed, that is a §21 status change for both apps. | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q3 End day today.** Web "Ends today" / iPhone "0 days left". | **"Ends today"** (web). | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q4 Chip colour (tone).** iPhone colours the chip green (> 14 days), amber (≤ 14), red (over), grey (done); web shows the section colour only. The rulebook returns `tone` with iPhone's thresholds. | **Keep both as they are**: iPhone uses `tone`; web unchanged. Owner may ask web to colour by `tone` later (a web-visible change). | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q5 Type label words.** Custom `cat_b` → web "CAT B" / iPhone "CAT_B". Stored type "New Build" or "regular" with no custom type → web "New Build" / "regular" / iPhone "CAT A" (iPhone's `JobType` decoding drops unknown words). A small works document stored as "CAT A" → web "CAT A" / iPhone "SMALL WORKS"; a project stored as "Small Works" → web "Small Works" / iPhone "CAT A". | **Web's words**, iPhone keeps its capitals as styling. Still open (separate follow-up): should the collection win for the two mismatched-document cases (a web change)? | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q6 Type colour.** Same palette and names as iPhone (`jobTypeSwatch`). Web shows no colour today. | **iPhone keeps its colours** (now from the rulebook); web unchanged. | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q7 Manager line.** Two current managers → web "Ada North, Ben South" / iPhone "Ada North" (first only). A manager who left (inactive, operative now, invite not accepted, deleted) → web hides them / iPhone still names them. A manager stored by account id, `user:` id, other letter case or dash-less id → web names them / iPhone falls back to the stored name. No manager the card can name → web "—" (placeholders such as "Custom", "Project Manager", "N/A" are never a name) / iPhone shows the legacy `ManagerLegacy.displayName`: "N/A" for a missing, placeholder or unlisted stored name ("Project Manager", "J Smith"), "Custom Manager" for "Custom", and an old fixed short name for a few first names ("Adam" → "A. Mulley"). | **Web's rule** (every current manager, former ones hidden); the job detail on iPhone already joins several names. | owner-confirmed 8 Dec (recommendation) |
+| 8 Dec | **Q8 Search.** "high street london" (lines "1 High Street", "London") → web finds it (lines joined by spaces) / iPhone not. A map-pin job: "51.507" → web no / iPhone finds it (coordinates). A stored one-line address that differs from the lines → web searches both / iPhone only the lines. Missing client → iPhone searches the word "Unknown Client". Accents and case: the same on both ("cafe" does not find "Café"). | **Web's rule.** Accent-insensitive search would be a change on both apps (ask separately if wanted). | owner-confirmed 8 Dec (recommendation) |
+
+## 1.122.1 (review of #553) follow-ups
+
+| Date | Item | Status |
+|---|---|---|
+| 8 Dec | **Clients job cards use `jobManagerDisplayName`** (owner: "Yes"). `WorkCard` now works out the manager line itself for every screen (Projects, Small works, Clients) from the managers list and the organisation's users documents, and Clients loads the users documents. Visible change on Clients only: "Project Manager" / "Custom" / a former manager's name → the current managers, or "—". Projects and Small works unchanged. | owner-confirmed 8 Dec · done web (1.122.1) |
+| 8 Dec | Daily Overview booking sheet job picker (`components/daily-overview/DailyOverviewBookingSheet.tsx`) has its own match on site name and job number, not `worksListSearch`. | follow-up (out of P19 scope) |
+
+## 8 Dec decisions (bank holiday region, recorded in the 1.122.2 round)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Bank holiday region "United Kingdom (all nations)"** (a stored bare `GB` / `UK`) = every nation's holidays combined, kept (option A). Settings keeps a stored `GB` as that choice. | owner-confirmed 8 Dec · done (1.121.5) |
+| 8 Dec | **Follow-up after test week: bank holiday region per site or per person.** The region is per company today, so a cross-border company gets other nations' holidays. | follow-up (after test week) |

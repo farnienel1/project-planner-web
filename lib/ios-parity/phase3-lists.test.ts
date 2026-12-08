@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { serializeClient } from './converters.ts'
-import { searchWorks } from '../projects/workStatus.ts'
+import { worksListSearch as searchWorks } from '../canonical/worksCards.ts'
 import { buildDailyOverview, estimatedPaidHours } from '../daily-overview/buildDailyOverview.ts'
 import { isStandardWorkingWeekday } from '../canonical/index.ts'
 import { isoWeekdayInZone } from '../orgTime/zoneTime.ts'

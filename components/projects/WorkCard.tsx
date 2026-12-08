@@ -6,18 +6,16 @@
 
 import Link from 'next/link'
 import type { Project } from '@/types'
-import { visibleJobTypeLabel } from '@/lib/jobTypes/jobTypesStorage'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
-import {
-  daysLeftCaption,
-  deriveWorkStatus,
-  timelineProgressPercent,
-  workStatusLabel,
-} from '@/lib/projects/workStatus'
+import { jobManagerDisplayName, jobTypeDisplay, worksCardDeadline, worksCardProgress } from '@/lib/canonical'
+import { deriveWorkStatus, workStatusLabel } from '@/lib/projects/workStatus'
 import type { SectionHue } from '@/lib/ui/sectionHue'
 import { ProgressRing } from '@/components/ui/media'
 import { StatusPill } from '@/components/ui/controls'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+import { useAuthStore } from '@/lib/stores/authStore'
+import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
 
 function formatRange(start: Date, end: Date, timeZone: string): string {
   const fmt = new Intl.DateTimeFormat('en-GB', {
@@ -29,31 +27,33 @@ function formatRange(start: Date, end: Date, timeZone: string): string {
   return `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`
 }
 
-function jobTypeLabel(project: Project): string {
-  return visibleJobTypeLabel(project.jobType, project.customJobType)
-}
-
 export function WorkCard({
   project,
   href,
   compact = false,
-  managerName,
 }: {
   project: Project
   href: string
   compact?: boolean
-  managerName?: string
 }) {
   // Rulebook 1.21.0: the job's day is the organisation's (`jobWorkStatus`), never London or the browser.
   const timeZone = useOrganizationTimeZone()
   const now = new Date()
   const status = deriveWorkStatus(project, now, timeZone)
-  const pct = timelineProgressPercent(project.startDate, project.endDate, status, now, timeZone)
+  // Rulebook 1.122.0 §21: the ring, the days chip and the type are `worksCardProgress`, `worksCardDeadline` and
+  // `jobTypeDisplay` (iOS calls the same functions).
+  const pct = worksCardProgress(project, now, timeZone)
   const address = formatSiteAddress(project) || '—'
-  const manager = managerName || project.manager?.name || '—'
-  const type = jobTypeLabel(project)
+  // Rulebook 1.122.0 §21 `jobManagerDisplayName` on every card (Projects, Small works, Clients; owner 8 Dec): the
+  // current managers from the managers list and this organisation's users documents — never the stored legacy label
+  // when a manager was left out. The screen that shows cards loads both lists (`loadManagers`, `loadUsers`).
+  const organizationId = useAuthStore((state) => state.organization?.id)
+  const managers = useOperativeStore((state) => state.managers)
+  const users = useRosterDocuments(organizationId)
+  const manager = jobManagerDisplayName(project, { managers, users, organizationId }) || '—'
+  const type = jobTypeDisplay(project).label
   const hue: SectionHue = href.includes('small-works') ? 'sw' : 'proj'
-  const days = daysLeftCaption(project.endDate, status, now, timeZone)
+  const days = worksCardDeadline(project, now, timeZone).label
 
   if (compact) {
     return (

@@ -1,7 +1,24 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { assignedManagerLabel, assignedManagerNames } from './assignedManagers.ts'
+import {
+  jobManagerDisplayName,
+  jobManagerDisplayNames,
+  type JobManagerCardAccount,
+  type JobManagerCardCatalogueRow,
+  type JobManagerCardJob,
+} from '../canonical/worksCards.ts'
 import { stableManagerDocumentId } from './projectManagerChoices.ts'
+
+// Rulebook 1.122.0: the web helpers moved into `jobManagerDisplayNames` / `jobManagerDisplayName`; these cases are
+// unchanged and call the rulebook the way the screens do.
+const assignedManagerNames = (
+  job: JobManagerCardJob,
+  managers: JobManagerCardCatalogueRow[],
+  users: JobManagerCardAccount[] = [],
+  organizationId?: string
+) => jobManagerDisplayNames(job, { managers, users, organizationId })
+const assignedManagerLabel = (job: JobManagerCardJob, managers: JobManagerCardCatalogueRow[]) =>
+  jobManagerDisplayName(job, { managers }) || '—'
 
 const roster = [
   { id: 'mgr-1', firstName: 'Ada', lastName: 'North' },

@@ -31756,5 +31756,5892 @@
         "empty": false
       }
     }
+  ],
+  "worksCards": [
+    {
+      "name": "part way through",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 70
+    },
+    {
+      "name": "part way through",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 3,
+        "label": "3 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "rounds half up (1 of 8 days)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-07",
+          "startMs": 1796601600000,
+          "endDayKey": "2026-12-15",
+          "endMs": 1797292800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 13
+    },
+    {
+      "name": "rounds half up (1 of 8 days)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-07",
+          "startMs": 1796601600000,
+          "endDayKey": "2026-12-15",
+          "endMs": 1797292800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 7,
+        "label": "7 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "upcoming",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-10",
+          "startMs": 1796860800000,
+          "endDayKey": "2026-12-20",
+          "endMs": 1797724800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "upcoming",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-10",
+          "startMs": 1796860800000,
+          "endDayKey": "2026-12-20",
+          "endMs": 1797724800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 12,
+        "label": "12 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "today is the start",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-08",
+          "startMs": 1796688000000,
+          "endDayKey": "2026-12-18",
+          "endMs": 1797552000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "today is the start",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-08",
+          "startMs": 1796688000000,
+          "endDayKey": "2026-12-18",
+          "endMs": 1797552000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 10,
+        "label": "10 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "today is the end",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-08",
+          "endMs": 1796688000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "today is the end",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-08",
+          "endMs": 1796688000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 0,
+        "label": "Ends today",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "one day left",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-09",
+          "endMs": 1796774400000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 88
+    },
+    {
+      "name": "one day left",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-09",
+          "endMs": 1796774400000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 1,
+        "label": "1 day left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "14 days left (soon)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-22",
+          "endMs": 1797897600000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 33
+    },
+    {
+      "name": "14 days left (soon)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-22",
+          "endMs": 1797897600000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 14,
+        "label": "14 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "15 days left (ok)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-23",
+          "endMs": 1797984000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 32
+    },
+    {
+      "name": "15 days left (ok)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-23",
+          "endMs": 1797984000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 15,
+        "label": "15 days left",
+        "tone": "ok"
+      }
+    },
+    {
+      "name": "past the end, still live (Completed, never overdue)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-11-01",
+          "startMs": 1793491200000,
+          "endDayKey": "2026-12-05",
+          "endMs": 1796428800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "past the end, still live (Completed, never overdue)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-11-01",
+          "startMs": 1793491200000,
+          "endDayKey": "2026-12-05",
+          "endMs": 1796428800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "completed",
+        "days": 0,
+        "label": "Completed",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "closed early (inactive before its end)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": false,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-20",
+          "endMs": 1797724800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "closed early (inactive before its end)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": false,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-20",
+          "endMs": 1797724800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "inactive",
+        "days": 0,
+        "label": "Inactive",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "inactive past its end",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": false,
+          "startDayKey": "2026-11-01",
+          "startMs": 1793491200000,
+          "endDayKey": "2026-12-05",
+          "endMs": 1796428800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "inactive past its end",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": false,
+          "startDayKey": "2026-11-01",
+          "startMs": 1793491200000,
+          "endDayKey": "2026-12-05",
+          "endMs": 1796428800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "inactive",
+        "days": 0,
+        "label": "Inactive",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "one-day job today",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-08",
+          "startMs": 1796688000000,
+          "endDayKey": "2026-12-08",
+          "endMs": 1796688000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "one-day job today",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-08",
+          "startMs": 1796688000000,
+          "endDayKey": "2026-12-08",
+          "endMs": 1796688000000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 0,
+        "label": "Ends today",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "one-day job later",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-10",
+          "startMs": 1796860800000,
+          "endDayKey": "2026-12-10",
+          "endMs": 1796860800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "one-day job later",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-10",
+          "startMs": 1796860800000,
+          "endDayKey": "2026-12-10",
+          "endMs": 1796860800000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 2,
+        "label": "2 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "start after end, before both",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-20",
+          "startMs": 1797724800000,
+          "endDayKey": "2026-12-01",
+          "endMs": 1796083200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "start after end, before both",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-20",
+          "startMs": 1797724800000,
+          "endDayKey": "2026-12-01",
+          "endMs": 1796083200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "completed",
+        "days": 0,
+        "label": "Completed",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "start after end, after both",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-03",
+          "startMs": 1796256000000,
+          "endDayKey": "2026-12-01",
+          "endMs": 1796083200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "start after end, after both",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-03",
+          "startMs": 1796256000000,
+          "endDayKey": "2026-12-01",
+          "endMs": 1796083200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "completed",
+        "days": 0,
+        "label": "Completed",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "no start and no end stored",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": null,
+          "startMs": null,
+          "endDayKey": null,
+          "endMs": null
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "no start and no end stored",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": null,
+          "startMs": null,
+          "endDayKey": null,
+          "endMs": null
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "none",
+        "days": 0,
+        "label": "",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "no end stored",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": null,
+          "endMs": null
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "no end stored",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": null,
+          "endMs": null
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "none",
+        "days": 0,
+        "label": "",
+        "tone": "done"
+      }
+    },
+    {
+      "name": "no start stored",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": null,
+          "startMs": null,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "no start stored",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": null,
+          "startMs": null,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        1796724000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 3,
+        "label": "3 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "ms only (no day keys), London",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "isLive": true,
+          "startMs": 1796126400000,
+          "endMs": 1796731200000
+        },
+        1796698800000,
+        "Europe/London"
+      ],
+      "expected": 100
+    },
+    {
+      "name": "ms only (no day keys), London",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "isLive": true,
+          "startMs": 1796126400000,
+          "endMs": 1796731200000
+        },
+        1796698800000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 0,
+        "label": "Ends today",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "ms only (no day keys), organisation in New York",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "isLive": true,
+          "startMs": 1796126400000,
+          "endMs": 1796731200000
+        },
+        1796698800000,
+        "America/New_York"
+      ],
+      "expected": 86
+    },
+    {
+      "name": "ms only (no day keys), organisation in New York",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "isLive": true,
+          "startMs": 1796126400000,
+          "endMs": 1796731200000
+        },
+        1796698800000,
+        "America/New_York"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 1,
+        "label": "1 day left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "London clocks go forward (Sunday 29 March)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-03-28",
+          "startMs": 1774656000000,
+          "endDayKey": "2026-03-31",
+          "endMs": 1774911600000
+        },
+        1774827000000,
+        "Europe/London"
+      ],
+      "expected": 67
+    },
+    {
+      "name": "London clocks go forward (Sunday 29 March)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-03-28",
+          "startMs": 1774656000000,
+          "endDayKey": "2026-03-31",
+          "endMs": 1774911600000
+        },
+        1774827000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 1,
+        "label": "1 day left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "London clocks go back (Sunday 25 October)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-10-25",
+          "startMs": 1792882800000,
+          "endDayKey": "2026-10-26",
+          "endMs": 1792972800000
+        },
+        1792971000000,
+        "Europe/London"
+      ],
+      "expected": 0
+    },
+    {
+      "name": "London clocks go back (Sunday 25 October)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-10-25",
+          "startMs": 1792882800000,
+          "endDayKey": "2026-10-26",
+          "endMs": 1792972800000
+        },
+        1792971000000,
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 1,
+        "label": "1 day left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "New York clocks go forward (Sunday 8 March)",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-03-01",
+          "startMs": 1772341200000,
+          "endDayKey": "2026-03-15",
+          "endMs": 1773547200000
+        },
+        1772955000000,
+        "America/New_York"
+      ],
+      "expected": 50
+    },
+    {
+      "name": "New York clocks go forward (Sunday 8 March)",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-03-01",
+          "startMs": 1772341200000,
+          "endDayKey": "2026-03-15",
+          "endMs": 1773547200000
+        },
+        1772955000000,
+        "America/New_York"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 7,
+        "label": "7 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "now as an ISO string",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        "2026-12-08T10:00:00.000Z",
+        "Europe/London"
+      ],
+      "expected": 70
+    },
+    {
+      "name": "now as an ISO string",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        "2026-12-08T10:00:00.000Z",
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 3,
+        "label": "3 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "now as a day key",
+      "call": "worksCardProgress",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        "2026-12-08",
+        "Europe/London"
+      ],
+      "expected": 70
+    },
+    {
+      "name": "now as a day key",
+      "call": "worksCardDeadline",
+      "args": [
+        {
+          "id": "job-1",
+          "collection": "projects",
+          "isLive": true,
+          "startDayKey": "2026-12-01",
+          "startMs": 1796083200000,
+          "endDayKey": "2026-12-11",
+          "endMs": 1796947200000
+        },
+        "2026-12-08",
+        "Europe/London"
+      ],
+      "expected": {
+        "kind": "remaining",
+        "days": 3,
+        "label": "3 days left",
+        "tone": "soon"
+      }
+    },
+    {
+      "name": "CAT A",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "CAT A",
+        "swatch": "proj"
+      }
+    },
+    {
+      "name": "CAT B",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT B",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "CAT B",
+        "swatch": "blue"
+      }
+    },
+    {
+      "name": "Maintenance",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "Maintenance",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "Maintenance",
+        "swatch": "amber"
+      }
+    },
+    {
+      "name": "Small Works",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "Small Works",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "Small Works",
+        "swatch": "sw"
+      }
+    },
+    {
+      "name": "enum spelling smallWorks",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "smallWorks",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "Small Works",
+        "swatch": "sw"
+      }
+    },
+    {
+      "name": "stored with spaces and lower case",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": " cat a ",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "CAT A",
+        "swatch": "proj"
+      }
+    },
+    {
+      "name": "small works document stored as CAT A (collection not read)",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "collection": "smallWorks",
+          "jobType": "CAT A",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "CAT A",
+        "swatch": "proj"
+      }
+    },
+    {
+      "name": "custom Decarbonisation",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "Decarbonisation"
+        }
+      ],
+      "expected": {
+        "label": "Decarbonisation",
+        "swatch": "teal"
+      }
+    },
+    {
+      "name": "custom De-Carbonisation as typed",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "De-Carbonisation"
+        }
+      ],
+      "expected": {
+        "label": "De-Carbonisation",
+        "swatch": "teal"
+      }
+    },
+    {
+      "name": "custom enum spelling cat_b",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "cat_b"
+        }
+      ],
+      "expected": {
+        "label": "CAT B",
+        "swatch": "blue"
+      }
+    },
+    {
+      "name": "custom New Build",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "New Build"
+        }
+      ],
+      "expected": {
+        "label": "New Build",
+        "swatch": "violet"
+      }
+    },
+    {
+      "name": "custom with spaces kept as typed",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "new  build"
+        }
+      ],
+      "expected": {
+        "label": "new  build",
+        "swatch": "violet"
+      }
+    },
+    {
+      "name": "custom trimmed",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "CAT A",
+          "customJobType": "  Fit Out  "
+        }
+      ],
+      "expected": {
+        "label": "Fit Out",
+        "swatch": "slate"
+      }
+    },
+    {
+      "name": "unknown stored type is shown, not read as CAT A",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "regular",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "regular",
+        "swatch": "slate"
+      }
+    },
+    {
+      "name": "unknown stored type New Build",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "New Build",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "New Build",
+        "swatch": "violet"
+      }
+    },
+    {
+      "name": "type held as a { rawValue } map",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": {
+            "rawValue": "CAT B"
+          },
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "CAT B",
+        "swatch": "blue"
+      }
+    },
+    {
+      "name": "no type stored",
+      "call": "jobTypeDisplay",
+      "args": [
+        {
+          "jobType": "",
+          "customJobType": null
+        }
+      ],
+      "expected": {
+        "label": "",
+        "swatch": "slate"
+      }
+    },
+    {
+      "name": "no manager stored",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerId": null,
+          "managerIds": [],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "no manager stored",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerId": null,
+          "managerIds": [],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "placeholder name only",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [],
+          "managerName": "Custom"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "placeholder name only",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [],
+          "managerName": "Custom"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "stored name only",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [],
+          "managerName": "J Smith"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "J Smith"
+    },
+    {
+      "name": "stored name only",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [],
+          "managerName": "J Smith"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "J Smith"
+      ]
+    },
+    {
+      "name": "two managers, users not loaded (catalogue names)",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerId": "mgr-1",
+          "managerIds": [
+            "mgr-1",
+            "mgr-2"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Ada North, Ben South"
+    },
+    {
+      "name": "two managers, users not loaded (catalogue names)",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerId": "mgr-1",
+          "managerIds": [
+            "mgr-1",
+            "mgr-2"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Ada North",
+        "Ben South"
+      ]
+    },
+    {
+      "name": "an inactive manager is left out",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerId": "mgr-1",
+          "managerIds": [
+            "mgr-1",
+            "mgr-2"
+          ],
+          "managerName": "Ada North"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Ada North"
+    },
+    {
+      "name": "an inactive manager is left out",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerId": "mgr-1",
+          "managerIds": [
+            "mgr-1",
+            "mgr-2"
+          ],
+          "managerName": "Ada North"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Ada North"
+      ]
+    },
+    {
+      "name": "only a former manager: stored name not used",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "mgr-2"
+          ],
+          "managerName": "Ben South"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "only a former manager: stored name not used",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "mgr-2"
+          ],
+          "managerName": "Ben South"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "an operative now is not named",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "op-fay"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "an operative now is not named",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "op-fay"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "catalogue row linked by email in other letter case",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "cat-row-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Carl Row"
+    },
+    {
+      "name": "catalogue row linked by email in other letter case",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "cat-row-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Carl Row"
+      ]
+    },
+    {
+      "name": "catalogue row by its iOS stable id",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "6FE448D7-7DE8-535B-AF11-E692E0811D1C"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Carl Row"
+    },
+    {
+      "name": "catalogue row by its iOS stable id",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "6FE448D7-7DE8-535B-AF11-E692E0811D1C"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Carl Row"
+      ]
+    },
+    {
+      "name": "user: prefix from the web picker",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "user:user-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Carl Row"
+    },
+    {
+      "name": "user: prefix from the web picker",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "user:user-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Carl Row"
+      ]
+    },
+    {
+      "name": "account id in other letter case",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "AAAAAAAA-1111-2222-3333-444444444444"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Dee Case"
+    },
+    {
+      "name": "account id in other letter case",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "AAAAAAAA-1111-2222-3333-444444444444"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Dee Case"
+      ]
+    },
+    {
+      "name": "account id stored without dashes",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "aaaaaaaa111122223333444444444444"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Dee Case"
+    },
+    {
+      "name": "account id stored without dashes",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "aaaaaaaa111122223333444444444444"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Dee Case"
+      ]
+    },
+    {
+      "name": "primary not in the list comes first",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerId": "user-carl",
+          "managerIds": [
+            "mgr-1"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Carl Row, Ada North"
+    },
+    {
+      "name": "primary not in the list comes first",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerId": "user-carl",
+          "managerIds": [
+            "mgr-1"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Carl Row",
+        "Ada North"
+      ]
+    },
+    {
+      "name": "same person under two ids is named once",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "user-carl",
+            "cat-row-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Carl Row"
+    },
+    {
+      "name": "same person under two ids is named once",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "user-carl",
+            "cat-row-carl"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Carl Row"
+      ]
+    },
+    {
+      "name": "an id nobody loaded: the stored name",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "ghost-id"
+          ],
+          "managerName": "Old Name"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": "Old Name"
+    },
+    {
+      "name": "an id nobody loaded: the stored name",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "ghost-id"
+          ],
+          "managerName": "Old Name"
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": [
+        "Old Name"
+      ]
+    },
+    {
+      "name": "another company's account is not read",
+      "call": "jobManagerDisplayName",
+      "args": [
+        {
+          "managerIds": [
+            "other-org"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": ""
+    },
+    {
+      "name": "another company's account is not read",
+      "call": "jobManagerDisplayNames",
+      "args": [
+        {
+          "managerIds": [
+            "other-org"
+          ],
+          "managerName": null
+        },
+        {
+          "managers": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "lastName": "North",
+              "email": "ada@example.test",
+              "isActive": true
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "lastName": "South",
+              "email": "ben@example.test",
+              "isActive": true
+            },
+            {
+              "id": "cat-row-carl",
+              "firstName": "Carl",
+              "lastName": "Row",
+              "email": "CARL@example.test",
+              "isActive": true
+            }
+          ],
+          "users": [
+            {
+              "id": "mgr-1",
+              "firstName": "Ada",
+              "surname": "North",
+              "email": "ada@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "mgr-2",
+              "firstName": "Ben",
+              "surname": "South",
+              "email": "ben@example.test",
+              "isActive": false,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "user-carl",
+              "firstName": "Carl",
+              "surname": "Row",
+              "email": "carl@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "adminAccess": true
+              }
+            },
+            {
+              "id": "aaaaaaaa-1111-2222-3333-444444444444",
+              "firstName": "Dee",
+              "surname": "Case",
+              "email": "dee@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "manager": true
+              }
+            },
+            {
+              "id": "op-fay",
+              "firstName": "Fay",
+              "surname": "Field",
+              "email": "fay@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-1",
+              "permissions": {
+                "operativeMode": true
+              }
+            },
+            {
+              "id": "other-org",
+              "firstName": "Eve",
+              "surname": "Away",
+              "email": "eve@example.test",
+              "isActive": true,
+              "passwordSet": true,
+              "organizationId": "org-2",
+              "permissions": {
+                "manager": true
+              }
+            }
+          ],
+          "organizationId": "org-1"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "search \"\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        ""
+      ],
+      "expected": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "search \"   \"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "   "
+      ],
+      "expected": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "name": "search \"c646\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "c646"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"  C646  \"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "  C646  "
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"CAFÉ\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "CAFÉ"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"cafe\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "cafe"
+      ],
+      "expected": []
+    },
+    {
+      "name": "search \"street unit\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "street unit"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"high street london\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "high street london"
+      ],
+      "expected": []
+    },
+    {
+      "name": "search \"unit 2, london\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "unit 2, london"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"sw1x\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "sw1x"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"acme\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "acme"
+      ],
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "name": "search \"royal acme\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "royal acme"
+      ],
+      "expected": []
+    },
+    {
+      "name": "search \"lane, leeds\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "lane, leeds"
+      ],
+      "expected": [
+        "b"
+      ]
+    },
+    {
+      "name": "search \"sw\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "sw"
+      ],
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "name": "search \"51.507\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "51.507"
+      ],
+      "expected": []
+    },
+    {
+      "name": "search \"bolt &\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "bolt &"
+      ],
+      "expected": [
+        "b"
+      ]
+    },
+    {
+      "name": "search \"4521\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "4521"
+      ],
+      "expected": [
+        "c"
+      ]
+    },
+    {
+      "name": "search \"old yard\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "old yard"
+      ],
+      "expected": [
+        "c"
+      ]
+    },
+    {
+      "name": "search \"dock road hull\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "dock road hull"
+      ],
+      "expected": [
+        "c"
+      ]
+    },
+    {
+      "name": "search \"unknown client\"",
+      "call": "worksListSearch",
+      "args": [
+        [
+          {
+            "id": "a",
+            "jobNumber": "C646",
+            "siteName": "Café Royal",
+            "addressLine1": "1 High Street",
+            "addressLine2": "Unit 2",
+            "townCity": "London",
+            "postcode": "SW1X 9HR",
+            "siteAddress": "1 High Street, Unit 2, London, SW1X 9HR",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            }
+          },
+          {
+            "id": "b",
+            "jobNumber": "SW-12",
+            "siteName": "Mill",
+            "addressLine1": "",
+            "addressLine2": null,
+            "townCity": "",
+            "postcode": "",
+            "siteAddress": "5 Mill Lane, Leeds",
+            "client": {
+              "id": "c2",
+              "name": "Bolt & Co"
+            },
+            "usesMapPinForLocation": true,
+            "latitude": 51.50722,
+            "longitude": -0.1275
+          },
+          {
+            "id": "c",
+            "jobNumber": "4521",
+            "siteName": "Depot",
+            "addressLine1": "9 Dock Road",
+            "addressLine2": null,
+            "townCity": "Hull",
+            "postcode": "HU1 1AA",
+            "siteAddress": "Old yard",
+            "client": {
+              "id": "c3",
+              "name": ""
+            }
+          }
+        ],
+        "unknown client"
+      ],
+      "expected": []
+    }
   ]
 }

@@ -41,43 +41,9 @@ export function jobTypesFromWorkRecords(
   return unionUniqueStrings([], names)
 }
 
-const JOB_TYPE_ALIASES: Record<string, string> = {
-  cata: 'CAT A',
-  categorya: 'CAT A',
-  catafitout: 'CAT A',
-  catafit: 'CAT A',
-  catb: 'CAT B',
-  categoryb: 'CAT B',
-  catbfitout: 'CAT B',
-  smallworks: 'Small Works',
-  smallwork: 'Small Works',
-  maintenance: 'Maintenance',
-  decarbonisation: 'Decarbonisation',
-  decarbonization: 'Decarbonisation',
-}
-
 /** Rulebook 1.8.0 `canonicalJobTypeName` (`lib/canonical/operationsDocuments.ts`). */
 export function canonicalJobTypeName(name: string): string {
   return rulebookCanonicalJobTypeName(name)
-}
-
-/**
- * Card and workspace badge. Keep a typed custom name such as "De-Carbonisation".
- * Map enum tokens (`smallWorks`, `catA`) onto the iOS raw value.
- */
-export function visibleJobTypeLabel(jobType?: string | null, customJobType?: string | null): string {
-  const custom = (customJobType || '').trim()
-  if (custom) {
-    if (!/[\s\-]/.test(custom)) {
-      const compact = custom.replace(/[_]+/g, '').toLowerCase()
-      const alias = JOB_TYPE_ALIASES[compact]
-      if (alias) return alias
-    }
-    return custom
-  }
-  const raw = (jobType || '').trim()
-  if (!raw) return ''
-  return canonicalJobTypeName(raw)
 }
 
 /**
