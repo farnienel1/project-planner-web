@@ -18040,7 +18040,7 @@ test('1.68.0 site audit report: no field text is dropped or clipped, and nothing
       }
     }
     const needed = new Map<string, number>()
-    // 1.113.4 (owner decision 8 Dec): the company name in the header ends "…" after two lines like every other
+    // 1.115.0 (owner decision 8 Dec): the company name in the header ends "…" after two lines like every other
     // report, so it is not counted here (the brand-row test below checks it).
     const fields: unknown[] = [input.clientName, input.siteAddress, input.audit.projectName, input.audit.type, input.audit.customTitle, input.audit.authorName]
     for (const item of input.audit.items) fields.push(item.title, item.location, item.assignee, item.comments, item.annotations)
@@ -18220,7 +18220,7 @@ test('1.68.0 / 1.112.0 site audit report: the logo at the top right with the com
   assert.ok(missing.some((op) => op.kind === 'text' && op.text === 'RM'))
 })
 
-test('1.113.4 site audit report: the company name uses the band right of the label and ends "…" after two lines; nothing flows under the band (owner 8 Dec)', () => {
+test('1.115.0 site audit report: the company name uses the band right of the label and ends "…" after two lines; nothing flows under the band (owner 8 Dec)', () => {
   const base = R112.siteAuditReportFixtureForApps().inputs.find((row) => row.name === 'logo-very-wide')!.input
   const layoutFor = (organizationName: string, logo: { width: number; height: number } | null) =>
     R112.siteAuditReportLayout({ ...base, organizationName, logo })

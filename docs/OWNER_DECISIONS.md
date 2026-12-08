@@ -1945,3 +1945,15 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 7 Dec | When several earlier variations had the number, the **sent question wins** over the never-sent ones; a live renumbered variation is named ("that is now VO-006") ahead of a removed one. | to confirm |
 | 7 Dec | **Drags keep the reused number** on the open variation whose own last renumber gave it (its last `numberHistory` `to`; a Change number entry and a drag entry look the same, so either counts), even when the removed variation that held it was Submitted / Closed when removed — otherwise the next drag would take it away again (before 1.109.0 a drag reserved a removed Submitted / Closed variation's number). Any other open variation holding the same number (older duplicate data) is still moved to a new number. A drag never gives that number, or any number ever issued, to another variation. | to confirm |
 | 7 Dec | **Web and iOS ship together; `minimumIosBuild` raised** to the iOS 1.109.0 sync build (review of #519): an iPhone on 1.108.0 opening the tracker after a sent-number reuse would show a renumber plan at once and any drag would save it. | to confirm (lead holds the web merge until the iOS sync PR is ready) |
+
+## 8 Dec decisions (for 1.114, a creator not in `members` uploads photos and evidence)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **A company's creator (Super Admin, `creatorUserId`) who is not listed in its `members` map may upload site audit photos (personal and project) and claim evidence**, as they may already write those Firestore documents since 1.110.0 (owner: "yes"). Storage `orgMember` counts the creator as claim `'c'` does; billing open, membership not deactivated, only in the company they created. | done (1.114.0; Storage rules deploy needed) |
+
+## 1.114.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 8 Dec | **The fix is in `orgMember`, so it covers every member-level Storage path**, not only audit photos and evidence: such a creator may also upload task files, H&S files and qualification certificates and read the logo and profile photos — the same as Firestore `canAccessOrganization` already gives them. It does not make them staff or admin in Storage (variation evidence, subcontractor documents, compliance, timesheet exports, logo upload stay refused unless they are listed as admin). | to confirm |
