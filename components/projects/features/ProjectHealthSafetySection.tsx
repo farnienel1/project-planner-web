@@ -173,6 +173,7 @@ export function ProjectHealthSafetySection({
   const [extraRecipients, setExtraRecipients] = useState<string[]>([])
   const [showAddRecipients, setShowAddRecipients] = useState(false)
   const [reminding, setReminding] = useState(false)
+  const [addingRecipients, setAddingRecipients] = useState(false)
 
   const [scheduleTalkId, setScheduleTalkId] = useState('')
   const [scheduleRecipients, setScheduleRecipients] = useState<string[]>([])
@@ -293,8 +294,10 @@ export function ProjectHealthSafetySection({
     }
   }
 
+  // The job's talks, then the library: a library talk is copied onto the job in this same submit
+  // (`ensureTalkOnProject`), so `data.talks` does not have it yet and the first notice would say "a toolbox talk".
   const talkTitleFor = (talkId: string) =>
-    (data?.talks ?? []).find((talk) => talk.id === talkId)?.title ?? ''
+    ((data?.talks ?? []).find((talk) => talk.id === talkId) ?? libraryTalks.find((talk) => talk.id === talkId))?.title ?? ''
 
   const submitIssue = async () => {
     if (!organization?.id || !user || !issueTalkId) return
@@ -626,7 +629,7 @@ export function ProjectHealthSafetySection({
                               }
                             )
                           }
-                          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700"
+                          className="inline-flex h-8 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700"
                         >
                           View
                         </button>
@@ -636,7 +639,8 @@ export function ProjectHealthSafetySection({
                             if (pending) openSign(issue)
                             else setViewSignedIssue(issue)
                           }}
-                          className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                          // Owner request 7 Dec: one width and height for "Sign now" and "Signed", so View lines up on every row.
+                          className={`inline-flex h-8 min-w-[5.5rem] items-center justify-center rounded-xl px-3 text-xs font-bold ${
                             pending ? 'bg-[#0fae9e] text-white' : 'bg-slate-100 text-slate-600'
                           }`}
                         >
@@ -1402,18 +1406,26 @@ export function ProjectHealthSafetySection({
           onClose={() => setShowAddRecipients(false)}
           footer={
             <HsPrimaryButton
-              disabled={extraRecipients.length === 0}
+              disabled={extraRecipients.length === 0 || addingRecipients}
               onClick={() => {
-                if (!organization?.id) return
-                void addRecipients(organization.id, project.id, isSmallWorks, trackIssue.id, extraRecipients).then(
-                  () => {
+                if (!organization?.id || addingRecipients) return
+                // Disabled until the save resolves, so a double click never sends the added people two notices.
+                setAddingRecipients(true)
+                // Rulebook 1.111.0: the added people get `toolbox_talk_issued` (`toolboxTalkAddedRecipients`).
+                void addRecipients(organization.id, project.id, isSmallWorks, trackIssue.id, extraRecipients, {
+                  users,
+                  actor: user,
+                  talkTitle: resolveTalk(trackIssue)?.title || talkTitleFor(trackIssue.talkId),
+                  siteName: project.siteName,
+                })
+                  .then(() => {
                     setShowAddRecipients(false)
                     setExtraRecipients([])
-                  }
-                )
+                  })
+                  .finally(() => setAddingRecipients(false))
               }}
             >
-              Add recipients
+              {addingRecipients ? 'Adding…' : 'Add recipients'}
             </HsPrimaryButton>
           }
         >

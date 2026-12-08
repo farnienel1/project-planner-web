@@ -1915,6 +1915,22 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 7 Dec | ~~Changing a number does not change the variation's place in the tracker (`sequence` kept).~~ **Replaced in 1.108.0** (session-lead choice after the 7 Dec bug, owner to confirm): a changed number moves the variation to the place its new number belongs (`variationNumberChangeSequence`; only that variation's `sequence` is written, Submitted / Closed rows never), so the tracker shows no pending renumber and the next drag does not undo the change. Keeping the place made VO-003 → VO-011 above open VO-004, VO-005 show "VO-011 → VO-004, …" at once, saved by the next drag. A job never given places already sorts by number, so nothing is written there. | to confirm (1.108.0) |
 | 7 Dec | Screens that say numbers are never reused (web Remove confirmations in `VariationsWorkspace.tsx` and `VariationTrackerScreen.tsx`, the tracker note in `VariationTrackerScreen.tsx` `NOTES`, Help in `HelpSupportScreen.tsx`; iOS equivalents) switch to the rulebook's `variationRemoveConfirmText`, `VARIATION_TRACKER_NUMBER_NOTE`, `VARIATION_NUMBER_HELP_TEXT` in the tracker UI PR (rules-only PR). | follow-up |
 
+## 7 Dec decisions (for 1.113, the phone on the card and the profile)
+
+| Date | Decision | Status |
+|---|---|---|
+| 7 Dec | **A person's phone matches on their card and their profile** (owner, verbatim: "well yes? its on their card as well as in their profile?"; asked after web #511, Luke Baldino's profile save). A profile save — Edit User by staff, My Profile by the person — copies the phone (with the names and trade) onto the person's own Operatives row; an empty phone removes the row's; pay never goes onto the row while pay is private. Screens show the profile's phone first (`personPhone`). Rulebook 1.113.0 `linkedRosterRowProfileFields`, `linkedRosterRowFor`. | ✓ web (rules + web call sites); iOS follow-on in the 1.113.0 hand-off |
+
+## 1.113.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 7 Dec | **One way only**: editing an Operatives row does not change the profile. A row that belongs to a login is already edited through Edit User (web redirects there; the iOS row editor is not reachable). | to confirm |
+| 7 Dec | **No row is created by a profile save.** Before 1.113.0 web Edit User could create `operatives/{userId}` when the person had no row; now a person with no row of their own gets nothing written. Rows that already disagree are put right at the person's next profile save (no clean-up script). | to confirm |
+| 7 Dec | **A staff save still reaches the row when the account cannot be proven** (review of #522): when `operativeRowAccount` gives no row — a member whose home is another company, a row whose id is the person's id with an older or no email — the row on the person's id or current email is used, unless another account links or claims it. When two live accounts share the email (and no email claim says whose it is), the row is matched by id only, so nothing (no active flag, no pay) is written onto a row that is as much the other account's (review of #530). Without this, deactivating such a person left the row active and the Schedule wizard kept offering them. A person's own save (My Profile) never falls back: the rules let them write only the row on their signed-in email. | to confirm |
+| 7 Dec | **A row claimed by a deleted or departed account stays theirs** (1.113.2, re-check of #530; conservative choice): when the company's email claim (`userEmails`) for a row's email names another account, a profile save never writes that row — even when that account was deleted, left the company or is homed in another company. Such a row is only put right by hand (or Data health). | to confirm |
+| 7 Dec | **iOS My Profile has no phone field** (an operative cannot change their own phone on the iPhone; on web they can). Add one on iOS? | owner to decide |
+
 ## 7 Dec decisions (for 1.109, reuse a number that was sent to the client)
 
 | Date | Decision | Status |

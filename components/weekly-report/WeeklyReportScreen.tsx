@@ -48,6 +48,8 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { bookingCoverageCoversDay } from '@/lib/timesheets/timesheetBookingChanges'
+import { reportClientError } from '@/lib/clientErrors/reportClientError'
+import { WEEKLY_REPORT_BUILD_FAILED_MESSAGE, WEEKLY_REPORT_GENERATE_FAILED_MESSAGE, WEEKLY_REPORT_PRINT_FAILED_MESSAGE, guardedReportBuild } from '@/lib/weekly-report/reportGuard'
 
 
 // The PDF builders (pdf-lib) load only when a PDF is made.
@@ -87,22 +89,31 @@ function ReportTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => (
-                <tr
-                  key={index}
-                  style={
-                    tones[index] === 'warn'
-                      ? { background: 'var(--amber-bg, #fef3c7)', color: 'var(--amber-ink, #92400e)', fontWeight: 600 }
-                      : tones[index] === 'total'
-                        ? { fontWeight: 700 }
-                        : undefined
-                  }
-                >
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{cell}</td>
-                  ))}
-                </tr>
-              ))}
+              {rows.map((row, index) =>
+                // An all-blank row (the Pay Summary gap between people) is a 10px space, hidden from screen readers.
+                row.every((cell) => cell === '') ? (
+                  <tr key={index} className="gap" aria-hidden="true">
+                    {row.map((_, cellIndex) => (
+                      <td key={cellIndex} />
+                    ))}
+                  </tr>
+                ) : (
+                  <tr
+                    key={index}
+                    style={
+                      tones[index] === 'warn'
+                        ? { background: 'var(--amber-bg, #fef3c7)', color: 'var(--amber-ink, #92400e)', fontWeight: 600 }
+                        : tones[index] === 'total'
+                          ? { fontWeight: 700 }
+                          : undefined
+                    }
+                  >
+                    {row.map((cell, cellIndex) => (
+                      <td key={cellIndex}>{cell}</td>
+                    ))}
+                  </tr>
+                )
+              )}
             </tbody>
           </table>
         </div>
@@ -271,32 +282,38 @@ export function WeeklyReportScreen({
   const orgPayReady = payStatusOrg === 'ready'
   // Rulebook 1.70.0 §7, §11: leave of a deleted person reads "Former: Jane Smith" (`weeklyReportLeaveRows`).
   const formerPeople = useFormerPeople(organizationId)
-  const candidateReport = useMemo(() => {
-    if (!period || !bank.loaded || !orgPayReady) return null
-    return buildWeeklyReportData({
-      bankHolidayDayKeys,
-      formerPeople,
-      organizationName,
-      companyLogoURL,
-      period,
-      bookings,
-      managerSiteBookings,
-      subcontractorBookings,
-      subcontractors,
-      operatives,
-      users,
-      projects,
-      smallWorks,
-      holidays,
-      orgDetails,
-      timesheetWeeks,
-      history: rateHistory,
-      userIdAliases,
-      warningDecisions,
-      timesheetSheets,
-      // Rulebook 1.32.0 §7 / §8: rates and pay only for viewers `canViewPersonPay` allows (inside `weeklyReportPayRows`);
-      // the screen and every export use this one report, and the grand total covers visible rows only.
-      viewer: viewer ? ({ ...viewer, isPlatformOwner: isPlatformOwnerEmail(viewer.email) } as never) : null,
+  // Owner 7 Dec: a report that cannot be built for this period says so on this page (and is reported to Errors), never
+  // replacing the whole screen with the error screen.
+  const candidateBuild = useMemo(() => {
+    if (!period || !bank.loaded || !orgPayReady) return { value: null, error: null }
+    return guardedReportBuild(() => {
+      const built = buildWeeklyReportData({
+        bankHolidayDayKeys,
+        formerPeople,
+        organizationName,
+        companyLogoURL,
+        period,
+        bookings,
+        managerSiteBookings,
+        subcontractorBookings,
+        subcontractors,
+        operatives,
+        users,
+        projects,
+        smallWorks,
+        holidays,
+        orgDetails,
+        timesheetWeeks,
+        history: rateHistory,
+        userIdAliases,
+        warningDecisions,
+        timesheetSheets,
+        // Rulebook 1.32.0 §7 / §8: rates and pay only for viewers `canViewPersonPay` allows (inside `weeklyReportPayRows`);
+        // the screen and every export use this one report, and the grand total covers visible rows only.
+        viewer: viewer ? ({ ...viewer, isPlatformOwner: isPlatformOwnerEmail(viewer.email) } as never) : null,
+      })
+      // The preview's sections come from the same report; a section that cannot be drawn is the same failure.
+      return { report: built, sections: weeklyReportSections(built) }
     })
   }, [
     orgPayReady,
@@ -323,6 +340,11 @@ export function WeeklyReportScreen({
     rateHistory,
     warningDecisions,
   ])
+  const candidateReport = candidateBuild.value?.report ?? null
+  const buildError = candidateBuild.error
+  useEffect(() => {
+    if (buildError) void reportClientError('caught', buildError)
+  }, [buildError])
   // 16 Nov scan (rulebook §8, `catalogueOperativePaySubjects`): the catalogue operatives it prices are waited for too.
   const pricedPeople = useMemo(
     () => [
@@ -349,6 +371,7 @@ export function WeeklyReportScreen({
   const payReady = payStatus === 'ready'
   const builtReport = payReady ? candidateReport : null
   const report = builtReport
+  const reportSections = builtReport ? candidateBuild.value?.sections ?? [] : []
 
   const loadWarningDecisions = async (): Promise<WeeklyReportWarningDecisions | null> => {
     if (!organizationId) return null
@@ -392,6 +415,7 @@ export function WeeklyReportScreen({
   const handleGenerateReport = async () => {
     if (!period) return
     setGenerating(true)
+    setDownloadError('')
     try {
       setWarningDecisions(await loadWarningDecisions())
       if (organizationId && invoicing) {
@@ -428,6 +452,9 @@ export function WeeklyReportScreen({
       }
       setGenerated(true)
       setDownloadOpen(true)
+    } catch (error) {
+      setDownloadError(WEEKLY_REPORT_GENERATE_FAILED_MESSAGE)
+      void reportClientError('caught', error)
     } finally {
       setGenerating(false)
     }
@@ -457,6 +484,8 @@ export function WeeklyReportScreen({
   const changePeriod = (next: () => void) => {
     setGenerated(false)
     setTimesheetWeeks([])
+    // The previous period's payment runs never price the next period's check lines.
+    setTimesheetSheets([])
     next()
   }
 
@@ -495,7 +524,15 @@ export function WeeklyReportScreen({
           ) : null}
           {generated && report ? (
             <>
-              <button type="button" className="btn" onClick={() => printWeeklyReport(buildWeeklyReportHtml(report))}>
+              <button type="button" className="btn" onClick={() => {
+                  setDownloadError('')
+                  try {
+                    printWeeklyReport(buildWeeklyReportHtml(report))
+                  } catch (error) {
+                    setDownloadError(WEEKLY_REPORT_PRINT_FAILED_MESSAGE)
+                    void reportClientError('caught', error)
+                  }
+                }}>
                 Print
               </button>
               <button type="button" className="btn primary" onClick={handleDownload}>
@@ -524,6 +561,7 @@ export function WeeklyReportScreen({
             payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
             scheduleOptions: orgDetails?.myScheduleOptions ?? null,
             history: rateHistory ?? null,
+            invoicing: invoicing ?? null,
             coversFrom: (startDayKey) =>
               bookingCoverageCoversDay(bookingCoverage, organizationId, startDayKey) &&
               bookingCoverageCoversDay(managerCoverage, organizationId, startDayKey),
@@ -704,6 +742,11 @@ export function WeeklyReportScreen({
             >
               {generating ? 'Generating report…' : 'Generate Report'}
             </button>
+            {buildError ? (
+              <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
+                {WEEKLY_REPORT_BUILD_FAILED_MESSAGE}
+              </p>
+            ) : null}
             {period && payStatus === 'loading' ? (
               <p className="muted small" style={{ marginTop: 8 }}>
                 {payGate.message ?? 'Loading…'}{' '}
@@ -773,7 +816,7 @@ export function WeeklyReportScreen({
       {generated && report ? (
         <>
           {/* Rulebook 1.51.0 (Q4f): the same sections and rows as the PDF, HTML and Excel exports. */}
-          {weeklyReportSections(report).map((section, index) =>
+          {reportSections.map((section, index) =>
             section.key === 'approvedClashes' ? (
               <div key={`${section.key}-${index}`}>
           <section className="card overflow-hidden">

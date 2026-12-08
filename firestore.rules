@@ -1567,7 +1567,7 @@ service cloud.firestore {
         data.evidence.size() >= 1;
     }
     function payeClaimOwnerWriter(uid) {
-      return uid == request.auth.uid && callerOrgRole(orgId) != '';
+      return uid == request.auth.uid && 'c' in callerOrg(orgId) && orgBillingOpen(orgId);
     }
 
     match /priceWorkItems/{itemId} {
@@ -1641,7 +1641,8 @@ service cloud.firestore {
     }
 
     match /personalSiteAudits/{auditId} {
-      allow read: if canAccessOrganization(orgId) && resource.data.get('ownerUserId', '') == request.auth.uid;
+      allow get: if canAccessOrganization(orgId) && (resource == null || resource.data.ownerUserId == request.auth.uid);
+      allow list: if canAccessOrganization(orgId) && resource.data.get('ownerUserId', '') == request.auth.uid;
       allow create: if payeClaimOwnerWriter(request.resource.data.get('ownerUserId', '')) &&
         request.resource.data.keys().hasOnly(['ownerUserId', 'jobNumber', 'jobName', 'type', 'customTitle', 'date', 'authorName', 'items', 'createdAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
         request.resource.data.keys().hasAll(['ownerUserId', 'jobName', 'date', 'items']) &&

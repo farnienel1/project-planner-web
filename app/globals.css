@@ -1889,6 +1889,12 @@
   .t tr:last-child td {
     border-bottom: 0;
   }
+  /* An all-blank row (the weekly report's Pay Summary gap between people): a 10px space, no border. */
+  .t tr.gap td {
+    height: 10px;
+    padding: 0;
+    border-bottom: 0;
+  }
 
   .pcard {
     border-radius: 22px;

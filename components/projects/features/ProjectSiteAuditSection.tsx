@@ -14,7 +14,8 @@ import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
-import { buildSiteAuditPdfContextFromProject, openSiteAuditPdf } from '@/lib/siteAudit/siteAuditPdf'
+import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
+import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import type { Project, SiteAudit } from '@/types'
 import {
   FeatureCard,
@@ -163,16 +164,10 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
   return (
     <FeatureScreen>
       <div className="mb-4 flex items-center justify-between gap-2">
+        {/* Owner request 7 Dec: a clear "+ Add" here, so a new audit for this job never needs the Site audit hub. */}
         {canCreate && (
-          <button
-            type="button"
-            onClick={openNewAudit}
-            className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--blue) text-white shadow-md hover:bg-[#134d88]"
-            aria-label="New site audit"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
+          <button type="button" onClick={openNewAudit} className="pu-btn primary ml-auto" aria-label="Add site audit">
+            <span aria-hidden="true">+</span> Add
           </button>
         )}
       </div>
@@ -234,26 +229,13 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                 ✕
               </button>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  openSiteAuditPdf(selectedAudit, buildSiteAuditPdfContextFromProject(selectedAudit, project, organization))
-                }
-                className="rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-blue-700"
-              >
-                Share / Download
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openSiteAuditPdf(selectedAudit, buildSiteAuditPdfContextFromProject(selectedAudit, project, organization))
-                }
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
-              >
-                Preview PDF
-              </button>
-            </div>
+            <SiteAuditPdfButtons
+              audit={selectedAudit}
+              context={buildSiteAuditPdfContextFromProject(selectedAudit, project, organization)}
+              className="mt-4 grid grid-cols-2 gap-2"
+              shareClassName="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-80"
+              previewClassName="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-80"
+            />
             <div className="mt-4 space-y-3">
               {selectedAudit.items.map((item) => (
                 <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">

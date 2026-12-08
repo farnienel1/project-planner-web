@@ -22,6 +22,7 @@ import {
   SITE_AUDIT_LEAVE_CONFIRM_MESSAGE,
   siteAuditAuthoredJobIds,
   siteAuditBrowseJobs,
+  siteAuditJobAllowed,
   siteAuditJobChoice,
   siteAuditsVisibleToViewer,
   type SiteAuditJobChoice,
@@ -30,10 +31,8 @@ import {
 } from '@/lib/siteAudit/siteAuditCreateDraft'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
 import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
-import {
-  buildSiteAuditPdfContextFromProject,
-  openSiteAuditPdf,
-} from '@/lib/siteAudit/siteAuditPdf'
+import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
+import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import type { Project, SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { PersonalSiteAuditsView, usePersonalSiteAudits } from '@/components/site-audit/PersonalSiteAudits'
@@ -127,8 +126,6 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
 
   const pdfContext = buildSiteAuditPdfContextFromProject(audit, project, organization)
 
-  const handlePdf = () => openSiteAuditPdf(audit, pdfContext)
-
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-3xl bg-slate-50 sm:rounded-3xl sm:shadow-2xl">
@@ -164,22 +161,12 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-blue-700 active:scale-95"
-            >
-              Share / Download
-            </button>
-            <button
-              type="button"
-              onClick={handlePdf}
-              className="flex items-center justify-center gap-2 card py-3 text-sm font-bold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-95"
-            >
-              Preview PDF
-            </button>
-          </div>
+          <SiteAuditPdfButtons
+            audit={audit}
+            context={pdfContext}
+            shareClassName="flex items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3 text-sm font-bold text-white shadow-xs transition-all hover:bg-blue-700 active:scale-95 disabled:cursor-wait disabled:opacity-80"
+            previewClassName="flex items-center justify-center gap-2 card py-3 text-sm font-bold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-95 disabled:cursor-wait disabled:opacity-80"
+          />
 
           <div>
             <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-slate-400">Summary</p>
@@ -279,12 +266,20 @@ function ProjectAuditsView({
   projectName,
   audits,
   onBack,
+  addHref,
+  jobsFailed,
+  onRetry,
 }: {
   projectId: string
   projectJobNumber: string
   projectName: string
   audits: SiteAudit[]
   onBack: () => void
+  /** The job's own New site audit page (locked to this job), or null when this person may not start one here. */
+  addHref: string | null
+  /** The person's jobs did not load, so whether they may add here is unknown (as the job's Site audits page). */
+  jobsFailed: boolean
+  onRetry: () => void
 }) {
   const [typeFilter, setTypeFilter] = useState<AuditTypeFilter>('All')
   const [selectedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
@@ -326,11 +321,26 @@ function ProjectAuditsView({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
           </svg>
         </button>
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-blue-600">{projectJobNumber}</p>
           <h2 className="text-base font-bold leading-tight text-slate-900">Site audits</h2>
         </div>
+        {/* Owner request 7 Dec: add an audit for this job here instead of going back to New site audit. */}
+        {addHref && (
+          <Link href={addHref} className="pu-btn primary shrink-0" aria-label={`Add site audit for ${projectJobNumber || projectName}`}>
+            <span aria-hidden="true">+</span> Add
+          </Link>
+        )}
       </div>
+
+      {jobsFailed && (
+        <div className="text-center">
+          <p className="text-sm text-(--red)">{SITE_AUDIT_JOBS_FAILED_MESSAGE}</p>
+          <button type="button" onClick={onRetry} className="pu-btn sm mt-2">
+            Retry
+          </button>
+        </div>
+      )}
 
       <div className="rounded-2xl bg-linear-to-br/srgb from-blue-600 to-blue-800 px-5 py-5 text-white shadow-lg">
         <p className="text-[11px] font-bold uppercase tracking-widest text-blue-200">This project</p>
@@ -372,7 +382,14 @@ function ProjectAuditsView({
       {filtered.length === 0 ? (
         <div className="empty py-14 text-center">
           <p className="text-sm font-bold text-slate-700">No site audits</p>
-          <p className="mt-1 text-xs text-slate-400">Create your first audit for this project.</p>
+          {addHref && (
+            <>
+              <p className="mt-1 text-xs text-slate-400">Create your first audit for this project.</p>
+              <Link href={addHref} className="mt-4 inline-block text-sm font-semibold text-(--blue)">
+                + Add site audit
+              </Link>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -760,6 +777,26 @@ export function SiteAuditScreen() {
   }
 
   if (view.type === 'project-audits') {
+    // "+ Add" opens the job's own New site audit page (locked to this job), with the same test as that job's Site
+    // audits page: Site audit allowed for this person, and the job one they may start an audit on (rulebook §21
+    // `visibleJobs` through `siteAuditJobAllowed`) — not merely browsable through an audit they wrote earlier.
+    const job = (view.from === 'projects' ? projects : smallWorks).find(
+      (entry) => normalizeDocumentId(entry.id) === normalizeDocumentId(view.projectId)
+    )
+    const mayCreateAudits = !operativeMode || user?.permissions.siteAudit === true
+    const jobAllowed = job
+      ? siteAuditJobAllowed({
+          job,
+          viewer: jobContext.viewer,
+          context: jobContext.context,
+          contextLoaded: jobContext.contextLoaded,
+          contextFailed: jobContext.contextFailed,
+        })
+      : 'refused'
+    const addHref =
+      job && mayCreateAudits && jobAllowed === 'allowed'
+        ? `/dashboard/${view.from === 'projects' ? 'projects' : 'small-works'}/${job.id}/site-audit/new`
+        : null
     return shell(
       <ProjectAuditsView
         projectId={view.projectId}
@@ -767,6 +804,9 @@ export function SiteAuditScreen() {
         projectName={view.projectName}
         audits={audits}
         onBack={() => setView({ type: view.from })}
+        addHref={addHref}
+        jobsFailed={Boolean(job) && mayCreateAudits && jobAllowed === 'failed'}
+        onRetry={jobContext.retry}
       />
     )
   }

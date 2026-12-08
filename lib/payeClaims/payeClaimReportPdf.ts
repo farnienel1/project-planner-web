@@ -170,6 +170,7 @@ export async function buildPayeClaimReportPdf(
   const notDrawn = await drawClaimEvidencePages(w, payeClaimEvidencePages(snapshot), {
     readFile: options.readFile,
     logo,
+    companyName: content.companyName,
     approverLabel: priceWork ? 'Approved by' : null,
   })
   w.footers(content.footer)
@@ -186,7 +187,7 @@ export async function buildPayeClaimReportPdf(
 export async function drawClaimEvidencePages(
   w: InvoiceFamilyPdf,
   pages: ReadonlyArray<PayeClaimEvidencePage>,
-  options: { readFile: (path: string) => Promise<Uint8Array>; logo: PDFImage | null; approverLabel: string | null; approverOnlyWhenSet?: boolean; startOnCurrentPage?: boolean }
+  options: { readFile: (path: string) => Promise<Uint8Array>; logo: PDFImage | null; companyName?: string; approverLabel: string | null; approverOnlyWhenSet?: boolean; startOnCurrentPage?: boolean }
 ): Promise<number> {
   const pdf = w.pdf
   let notDrawn = 0
@@ -202,7 +203,7 @@ export async function drawClaimEvidencePages(
     ]
     // `approverOnlyWhenSet`: a timesheet entry shows who agreed it only when it names someone; PAYE price work always.
     if (options.approverLabel && (page.approvedBy || !options.approverOnlyWhenSet)) meta.push([options.approverLabel, page.approvedBy])
-    w.titleBlock({ eyebrow: page.evidenceTitle, title: page.itemName, titleSize: 22, brand: false, logo: options.logo, meta, columns: meta.length })
+    w.titleBlock({ eyebrow: page.evidenceTitle, title: page.itemName, titleSize: 22, brand: false, logo: options.logo, companyName: options.companyName, meta, columns: meta.length })
     for (const line of page.notes) w.paragraph(line, { size: 10, color: [0.36, 0.42, 0.5] })
     w.y += 8
     if (page.drawAs === 'listed') {

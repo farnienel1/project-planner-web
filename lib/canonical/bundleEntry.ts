@@ -669,6 +669,7 @@ export {
   lineManagerPeerNoticeKey,
   timesheetSignedRecipients,
   timesheetSubmittedRecipients,
+  toolboxTalkAddedRecipients,
   toolboxTalkRecipients,
 } from './notificationRecipients'
 export {
@@ -1427,6 +1428,7 @@ export * from './reportIntegrity'
 export * from './priceWorkJobNumber'
 export * from './personalSiteAudits'
 export * from './siteAuditReport'
+export * from './documentBrandHeader'
 export * from './siteAuditReportFixtureInputs'
 export * from './siteAuditReportFixture'
 
@@ -2264,3 +2266,12 @@ export {
 export { signedTimesheetChangesWithPayMarker } from './timesheetBookingChanges'
 export { timesheetWorkingHoursChangeNotice } from './timesheetBookingNotice'
 export { payrollTimePolicyChangedFrom } from './payrollPolicySchedule'
+
+// Rulebook 1.113.0 §11, §16 (owner decision 7 Dec): a profile save copies names, phone and trade onto the person's own
+// roster row; the phone shown is the profile's first.
+export {
+  LINKED_ROW_SELF_FIELDS,
+  linkedRosterRowFor,
+  linkedRosterRowProfileFields,
+  personPhone,
+} from './linkedRosterRow'

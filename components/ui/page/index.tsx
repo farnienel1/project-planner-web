@@ -131,7 +131,7 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
   return <div className={cn('pu-card-b', className)}>{children}</div>
 }
 
-export type DataColumn = { key: string; label: ReactNode; align?: 'left' | 'right'; srOnly?: boolean }
+export type DataColumn = { key: string; label: ReactNode; align?: 'left' | 'right'; srOnly?: boolean; className?: string }
 
 export function DataTable({ columns, children, foot }: { columns: DataColumn[]; children: ReactNode; foot?: ReactNode }) {
   return (
@@ -140,7 +140,7 @@ export function DataTable({ columns, children, foot }: { columns: DataColumn[]; 
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={column.align === 'right' ? 'num' : undefined} scope="col">
+              <th key={column.key} className={[column.align === 'right' ? 'num' : '', column.className ?? ''].filter(Boolean).join(' ') || undefined} scope="col">
                 {column.srOnly ? <span className="sr-only">{column.label}</span> : column.label}
               </th>
             ))}

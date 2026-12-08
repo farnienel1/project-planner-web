@@ -38,4 +38,11 @@ test('the PDF says when photos are not drawn', () => {
   assert.equal(siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 0 }), null)
   assert.match(siteAuditPdfPhotosNotice({ photos: 6, photosNotDrawn: 6 }) ?? '', /All 6 photos could not be loaded and are shown as grey boxes/)
   assert.match(siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 1 }) ?? '', /1 of 3 photos could not be loaded and is shown/)
+  // Review of #527: a missing / too large / undecodable photo does not load on a retry, so the notice does not say "try again".
+  const unreadable = siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 1, photosUnreadable: 1 }) ?? ''
+  assert.match(unreadable, /1 of 3 photos could not be read/)
+  assert.match(unreadable, /missing, too large, or not a picture/)
+  assert.doesNotMatch(unreadable, /not allowed/)
+  assert.doesNotMatch(unreadable, /try again/)
+  assert.match(siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 2, photosUnreadable: 1 }) ?? '', /try again/)
 })
