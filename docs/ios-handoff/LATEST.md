@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.121.1
+# iOS follow-on — rulebook 1.121.2
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.121.0 → 1.121.1
-Packed hash: 4b82e700c752581db85e09421139c10b808bcdbe72babc62c76f247c617c1a53
-Rulebook sha256: bf5cce8f7151e9aeac0de8cb3f6824e19a297eb06d5f6663aeb2e73cdedc48d1
+Rulebook version: 1.121.1 → 1.121.2
+Packed hash: 9c68a86415123e33d6f010838ea1322e4c4972543bc4b2dc5020b84ae8fd6afc
+Rulebook sha256: 73a878ce382dc615cef1a02f2c31888d21dba5fa0a8cab596711831a8d5ab5fa
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -23,31 +23,32 @@ Contract sha256: abc50d4964198ae3a51ed3cca951527f27d0158530979831bae442fc4fd6e66
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
-Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts
+Exports removed: compareEnglishText
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/dailyOverview.ts, lib/canonical/englishText.test.ts, lib/canonical/englishText.ts, lib/canonical/index.ts
 Done when:
-- [ ] Packed hash in iOS equals 4b82e700c752581db85e09421139c10b808bcdbe72babc62c76f247c617c1a53
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 bf5cce8f7151e9aeac0de8cb3f6824e19a297eb06d5f6663aeb2e73cdedc48d1)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.121.1)
+- [ ] Packed hash in iOS equals 9c68a86415123e33d6f010838ea1322e4c4972543bc4b2dc5020b84ae8fd6afc
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 73a878ce382dc615cef1a02f2c31888d21dba5fa0a8cab596711831a8d5ab5fa)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.121.2)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.121.1
+## What changed in 1.121.2
 
-- **1.120.1 (review of #551) taken into P18.** No rule change beyond 1.120.1 and 1.121.0: the contract keeps both the 1.120.1 `ruleCalls` and the 1.121.0 `bankHolidayRegions` / `dailyOverviewReaderRowDays`; web's bank-holiday waiting, organisation reset and shared range (1.120.1) now load through `bankHolidaysForRegion` (1.121.0).
+- **Review of #552.** Daily Overview's job, custom-place and name order go back to `localeCompare` (as before 1.121.0); `compareEnglishText` is removed (it was never shipped). Its accent folding did not fold letters such as Ł, Ø, Æ, Đ, ß or Þ, so names like Łukasz or Ødegaard sorted last, and case and punctuation ties flipped. A name order that is the same on every engine is a follow-up. Wording made exact: an unpadded or junk day key gives '' from `formatLongDayKey` / `dayLabel` (§1); web's `holidayMatchesRegion` accepts a row without `countryCode` (§4.1); a Daily Overview booking is always echoed with `date` and never `dateMs` (§6, now also when both are sent).
 
-## iOS work for 1.121.1
+## iOS work for 1.121.2
 
-1.120.1 (review of #551) merged into P18. Read `notes/v1.120.0.md`, `notes/v1.120.1.md` and `notes/v1.121.0.md`;
-nothing new for iOS in 1.121.1 itself. `CrossPlatformContract.json` carries `ruleCalls` (1.120.1),
-`bankHolidayRegions` and `dailyOverviewReaderRowDays` (1.121.0).
+Review of #552. Nothing new to build on iOS beyond `notes/v1.121.0.md`, with these corrections:
+- `compareEnglishText` is gone (never shipped); Daily Overview's order is `localeCompare` again, so do not call it.
+- An unpadded or junk day key gives '' from `dayLabel` / `formatLongDayKey`; iOS day keys are `%04d-%02d-%02d`, so no
+  change is expected.
+- `dailyOverviewDay` echoes every booking with `date` and never `dateMs`, also when both are sent.
 
 ## New rulebook sections
 
-- 1.121.1 — 2026-12-08
-- 1.120.1 — 2026-12-08
+- 1.121.2 — 2026-12-08
 
 ## Workflow for the iOS agent
 

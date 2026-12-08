@@ -24,7 +24,7 @@ import {
 } from './bookingTimes'
 import { parseCompanyDetails } from './companyDetails'
 import { isoWeekdayOfDayKey } from './dayKeys'
-import { compareEnglishText, englishDayKeyText } from './englishText'
+import { englishDayKeyText } from './englishText'
 import { namedSlotKind, slotInterval } from './engine'
 import {
   bookingRowUserResolver,
@@ -211,16 +211,16 @@ export type DailyOverviewHoliday = OverviewHolidayDates & {
  * Rulebook 1.121.0 §6: a booking row as the input takes it: `date` (ISO-8601 UTC, what web passes) or `dateMs` (epoch
  * milliseconds, what the readers `parseBookingDocument`, `parseManagerSiteBookingDocument` and
  * `parseSubcontractorBookingDocument` return). A non-blank `date` wins; `dateMs` is read only when `date` is missing or
- * blank, and the row then takes part (and is echoed in `projectCards[].bookings`) with `date` set from it and without
- * `dateMs`, so the output is the same either way.
+ * blank. Either way the row takes part, and is echoed in `projectCards[].bookings`, with `date` and never `dateMs`, so
+ * the output is the same whichever field the caller sent.
  */
 export type DailyOverviewDatedRow<T extends { date: string }> = Omit<T, 'date'> & { date?: string | null; dateMs?: number | null }
 
 function withStoredDate<T extends { date: string }>(row: DailyOverviewDatedRow<T>): T {
-  const stored = typeof row.date === 'string' ? row.date.trim() : ''
-  if (stored) return row as unknown as T
   const { dateMs, ...rest } = row
-  const date = typeof dateMs === 'number' && Number.isFinite(dateMs) ? new Date(dateMs).toISOString() : ''
+  if (dateMs === undefined && typeof row.date === 'string' && row.date.trim()) return row as unknown as T
+  const stored = typeof row.date === 'string' ? row.date.trim() : ''
+  const date = stored ? (row.date as string) : (typeof dateMs === 'number' && Number.isFinite(dateMs) ? new Date(dateMs).toISOString() : '')
   return { ...rest, date } as unknown as T
 }
 
@@ -644,7 +644,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     list.push(b)
     customMap.set(name, list)
   }
-  const customGroups = [...customMap.entries()].sort(([a], [b]) => compareEnglishText(a, b)).map(([name, bookings]) => ({ name, bookings }))
+  const customGroups = [...customMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, bookings]) => ({ name, bookings }))
 
   // Rulebook 1.31.0 (audit finding 4): the fold's same-email ids count for the person kept.
   const labourPeople = users.map((user) => labourPersonFromUser(user, input.userIdAliases))
@@ -798,7 +798,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         users,
         userIdAliases
       )
-      return compareEnglishText(nameA, nameB)
+      return nameA.localeCompare(nameB)
     })
     for (const b of opBookings) {
       const op = operativeById.get(b.operativeId)
@@ -931,7 +931,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
         overtimeMultiplier: otClock > 0 ? overtimeMultiplier : null,
       }
     })
-    .sort((a, b) => compareEnglishText(a.siteName, b.siteName) || compareEnglishText(a.jobNumber, b.jobNumber))
+    .sort((a, b) => a.siteName.localeCompare(b.siteName) || a.jobNumber.localeCompare(b.jobNumber))
 
   const onSiteKeys = new Set<string>()
   for (const b of dayBookings) onSiteKeys.add(operativeIdentity(b.operativeId))

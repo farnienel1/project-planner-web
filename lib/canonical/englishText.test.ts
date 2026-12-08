@@ -3,7 +3,6 @@ import test from 'node:test'
 import { dailyOverviewDay } from './dailyOverview'
 import { formatLongDayKey } from './dayKeys'
 import {
-  compareEnglishText,
   englishDayKeyText,
   englishGroupedNumber,
   englishInstantDayText,
@@ -63,25 +62,17 @@ test('1.121.0 englishText: instants read in the zone (day and 24-hour clock), un
   assert.throws(() => englishInstantDayText(lateUtc, 'Not/AZone', 'dayMonthYear'), RangeError)
 })
 
-test('1.121.0 englishText: grouped numbers and engine-free name order', () => {
+test('1.121.0 englishText: grouped numbers', () => {
   assert.equal(englishGroupedNumber(10000), '10,000')
   assert.equal(englishGroupedNumber(1234567), '1,234,567')
   assert.equal(englishGroupedNumber(999), '999')
   assert.equal(englishGroupedNumber(-1234.5), '-1,234.5')
-  const names = ['zoe', 'Émile', 'Ada', 'ada', 'Bank Station', "O'Brien", 'Oakes', 'Smith-Jones', 'Smithers', '10 Downing St']
-  assert.deepEqual([...names].sort(compareEnglishText), [
-    '10 Downing St',
-    'Ada',
-    'ada',
-    'Bank Station',
-    'Émile',
-    "O'Brien",
-    'Oakes',
-    'Smith-Jones',
-    'Smithers',
-    'zoe',
-  ])
-  assert.equal(compareEnglishText('Same', 'Same'), 0)
+})
+
+test('1.121.0 englishText: an unpadded or junk day key gives \'\' (formatLongDayKey and dayLabel no longer print or throw)', () => {
+  assert.equal(formatLongDayKey('2026-1-5'), '')
+  assert.equal(formatLongDayKey('not a day'), '')
+  assert.equal(englishDayKeyText('2026-01-05', 'weekdayDayMonth'), 'Monday 5 January')
 })
 
 test('1.121.0: every rulebook text that used Intl reads the same with Intl text switched off', () => {

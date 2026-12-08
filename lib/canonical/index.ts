@@ -2938,5 +2938,5 @@ export {
   formatOverviewHours,
 } from './bookingTimes'
 export type { BookingPayrollHoursInput, BookingShiftKind } from './bookingTimes'
-// Rulebook 1.121.0 §1: date words and name order built from fixed English names, never the engine's Intl text.
-export { compareEnglishText, englishDayKeyText } from './englishText'
+// Rulebook 1.121.0 §1: date words built from fixed English names, never the engine's Intl text.
+export { englishDayKeyText } from './englishText'

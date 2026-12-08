@@ -154,10 +154,8 @@ test('1.121.0 §6: reader-style rows (dateMs, no date) give the same Daily Overv
     }
     assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(readerInput))), day.expected, `${day.name}: dateMs`)
     const both = { ...day.input, bookings: day.input.bookings.map((row) => ({ ...row, dateMs: 0 })) }
-    const fromBoth = JSON.parse(JSON.stringify(bundle.dailyOverviewDay(both))) as { peopleCount: number; labourHours: number }
-    const expected = day.expected as { peopleCount: number; labourHours: number }
-    assert.equal(fromBoth.peopleCount, expected.peopleCount, `${day.name}: date wins over dateMs`)
-    assert.equal(fromBoth.labourHours, expected.labourHours, `${day.name}: date wins over dateMs`)
+    // A non-blank `date` wins over a conflicting `dateMs`, and the echo never carries `dateMs`: the whole day is equal.
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(both))), day.expected, `${day.name}: date wins over dateMs`)
   }
 })
 

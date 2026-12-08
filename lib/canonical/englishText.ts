@@ -1,5 +1,5 @@
 /**
- * Rulebook 1.121.0 §1: date words and name order that read the same on every engine.
+ * Rulebook 1.121.0 §1: date words that read the same on every engine.
  *
  * Text the rulebook returns for a screen, PDF, email or message is built here from fixed English names, never from
  * `Intl.DateTimeFormat` / `toLocale*` text: the iPhone runs the packed script in JavaScriptCore, whose ICU (and so its
@@ -12,7 +12,8 @@
  * - `dayShortMonthYear` "17 Nov 2026" (September is "Sept", as `en-GB` prints it)
  *
  * Time-zone arithmetic (which calendar day and clock an instant falls on) still uses `partsInZone`; only numbers come
- * out of it, never words.
+ * out of it, never words. A day key must be "YYYY-MM-DD" with leading zeros: anything else ("2026-1-5", junk) gives ''
+ * where the `Intl` text used to print the day or throw.
  */
 
 import { partsInZone } from '../orgTime/zoneTime'
@@ -102,21 +103,4 @@ export function englishGroupedNumber(value: number): string {
   const [whole, fraction] = String(Math.abs(value)).split('.')
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
   return `${negative ? '-' : ''}${grouped}${fraction ? `.${fraction}` : ''}`
-}
-
-function foldText(value: string): string {
-  return value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-}
-
-/**
- * Name order that does not depend on the engine's collation or locale: accents and letter case ignored first
- * ("émile" with "emile", "ada" with "Ada"), then the exact UTF-16 text so two different names never tie.
- */
-export function compareEnglishText(a: string, b: string): number {
-  const left = String(a ?? '')
-  const right = String(b ?? '')
-  const foldedLeft = foldText(left)
-  const foldedRight = foldText(right)
-  if (foldedLeft !== foldedRight) return foldedLeft < foldedRight ? -1 : 1
-  return left === right ? 0 : left < right ? -1 : 1
 }

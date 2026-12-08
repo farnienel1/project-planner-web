@@ -1138,7 +1138,6 @@ var ProjectPlannerCanonical = (() => {
     companyDetailsValidationError: () => companyDetailsValidationError,
     companyDetailsWriteFields: () => companyDetailsWriteFields,
     compareAppVersions: () => compareAppVersions,
-    compareEnglishText: () => compareEnglishText,
     compareInboxNotificationsByCreatedAt: () => compareInboxNotificationsByCreatedAt,
     compareVariationTrackerOrder: () => compareVariationTrackerOrder,
     compareWarningDayKeys: () => compareWarningDayKeys,
@@ -3301,17 +3300,6 @@ var ProjectPlannerCanonical = (() => {
     const [whole, fraction] = String(Math.abs(value)).split(".");
     const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     return `${negative ? "-" : ""}${grouped}${fraction ? `.${fraction}` : ""}`;
-  }
-  function foldText(value) {
-    return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-  }
-  function compareEnglishText(a, b) {
-    const left = String(a ?? "");
-    const right = String(b ?? "");
-    const foldedLeft = foldText(left);
-    const foldedRight = foldText(right);
-    if (foldedLeft !== foldedRight) return foldedLeft < foldedRight ? -1 : 1;
-    return left === right ? 0 : left < right ? -1 : 1;
   }
 
   // lib/canonical/dayKeys.ts
@@ -18761,8 +18749,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.121.1" : "",
-      sha256: true ? "bf5cce8f7151e9aeac0de8cb3f6824e19a297eb06d5f6663aeb2e73cdedc48d1" : ""
+      version: true ? "1.121.2" : "",
+      sha256: true ? "73a878ce382dc615cef1a02f2c31888d21dba5fa0a8cab596711831a8d5ab5fa" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -37566,10 +37554,10 @@ var ProjectPlannerCanonical = (() => {
     };
   }
   function withStoredDate(row3) {
-    const stored = typeof row3.date === "string" ? row3.date.trim() : "";
-    if (stored) return row3;
     const { dateMs, ...rest } = row3;
-    const date = typeof dateMs === "number" && Number.isFinite(dateMs) ? new Date(dateMs).toISOString() : "";
+    if (dateMs === void 0 && typeof row3.date === "string" && row3.date.trim()) return row3;
+    const stored = typeof row3.date === "string" ? row3.date.trim() : "";
+    const date = stored ? row3.date : typeof dateMs === "number" && Number.isFinite(dateMs) ? new Date(dateMs).toISOString() : "";
     return { ...rest, date };
   }
   var UNKNOWN_BOOKED_PERSON = "Unknown person";
@@ -37757,7 +37745,7 @@ var ProjectPlannerCanonical = (() => {
       list.push(b);
       customMap.set(name, list);
     }
-    const customGroups = [...customMap.entries()].sort(([a], [b]) => compareEnglishText(a, b)).map(([name, bookings]) => ({ name, bookings }));
+    const customGroups = [...customMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, bookings]) => ({ name, bookings }));
     const labourPeople = users.map((user) => labourPersonFromUser(user, input.userIdAliases));
     const userIdAliases = { ...formerIdAliases(labourPeople), ...input.userIdAliases || {} };
     const operativeById = new Map(operatives.map((operative) => [operative.id, operative]));
@@ -37884,7 +37872,7 @@ var ProjectPlannerCanonical = (() => {
           users,
           userIdAliases
         );
-        return compareEnglishText(nameA, nameB);
+        return nameA.localeCompare(nameB);
       });
       for (const b of opBookings) {
         const op = operativeById.get(b.operativeId);
@@ -38005,7 +37993,7 @@ var ProjectPlannerCanonical = (() => {
         overtimeClockHours: otClock,
         overtimeMultiplier: otClock > 0 ? overtimeMultiplier2 : null
       };
-    }).sort((a, b) => compareEnglishText(a.siteName, b.siteName) || compareEnglishText(a.jobNumber, b.jobNumber));
+    }).sort((a, b) => a.siteName.localeCompare(b.siteName) || a.jobNumber.localeCompare(b.jobNumber));
     const onSiteKeys = /* @__PURE__ */ new Set();
     for (const b of dayBookings) onSiteKeys.add(operativeIdentity(b.operativeId));
     for (const b of dayManager) {
