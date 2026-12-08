@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.113.4 → 1.115.0
+Rulebook version: 1.115.0 → 1.115.0
 Packed hash: f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
 Rulebook sha256: 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -24,7 +24,7 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/siteAuditReport.ts, storage.rules
+Web files that changed the rules: docs/RULEBOOK.md
 Done when:
 - [ ] Packed hash in iOS equals f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82)
@@ -38,10 +38,6 @@ Done when:
 
 - **Site audit report: the company name beside the logo is no longer cut to one word or spilled under the header** (§29, §29.1; owner decision 8 Dec, checklist 1.215, after a render check of every logo PDF). `siteAuditReportLayout` gives the brand row the band's width to the right of the "SITE AUDIT REPORT" label (24 points clear of it; the type, subtitle and title sit below the row) instead of half the content width, and no longer asks `documentBrandRow` for `nameOverflow: 'continue'`: a name longer than two lines ends "…" as on the overtime, price work, expenses and iOS weekly reports, and nothing of it is printed in the body under the band. With a wide logo an ordinary name such as "Raccord MEP Ltd" now prints whole (it was "Raccord MEP" in the band and "Ltd" below it). The shared fixture is regenerated (the header can be shorter, so later page breaks can move). Display only: no stored field, rule or permission changes; no Firebase rules deploy, no `minimumIosBuild` (an older iPhone draws the 1.114.0 header until it updates).
 
-## New rulebook sections
-
-- 1.115.0 — 2026-12-08
-- 1.114.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
