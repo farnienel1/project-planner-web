@@ -132,8 +132,8 @@ test('1.33.0 payrunSnapshotRows: PAYE cells — overtime by line manager or repo
   const list = rows()
   const sam = byId(list, 'sam')
   assert.deepEqual(sam.cells.timesheet, { state: 'notApplicable', label: 'PAYE', tone: 'blocked', link: null })
-  assert.deepEqual(sam.cells.overtime, { state: 'submitted', label: 'Submitted', tone: 'warn', link: { kind: 'overtime', personId: 'sam', start: PERIOD.start, end: PERIOD.end } }, 'a pending request under a former id')
-  assert.deepEqual(sam.cells.expenses, { state: 'itemsNoReport', label: '2 items, no report', tone: 'warn', link: { kind: 'expenses', personId: 'sam', start: PERIOD.start, end: PERIOD.end } })
+  assert.deepEqual(sam.cells.overtime, { state: 'submitted', label: 'Submitted', tone: 'warn', link: { kind: 'overtime', scope: 'users', personId: 'sam', start: PERIOD.start, end: PERIOD.end } }, 'a pending request under a former id')
+  assert.deepEqual(sam.cells.expenses, { state: 'itemsNoReport', label: '2 items, no report', tone: 'warn', link: { kind: 'expenses', scope: 'users', personId: 'sam', start: PERIOD.start, end: PERIOD.end } })
   assert.equal(sam.cells.priceWork.label, 'Report generated: Yes')
   // No line manager: the report answers.
   const ann = byId(list, 'ann')
@@ -163,7 +163,7 @@ test('1.33.0 payrunSnapshotRows: self-employed cells — least-advanced timeshee
     label: 'Submitted · 1 of 2 signed',
     tone: 'warn',
     // 1.79.0: the link names the stored sheet the cell reports.
-    link: { kind: 'timesheet', personId: 'pat', start: '2026-11-09', end: '2026-11-15', documentId: 'timesheet_pat_2026-11-09' },
+    link: { kind: 'timesheet', scope: 'users', personId: 'pat', start: '2026-11-09', end: '2026-11-15', documentId: 'timesheet_pat_2026-11-09' },
   })
   for (const key of ['overtime', 'expenses', 'priceWork'] as const) assert.deepEqual(pat.cells[key], { state: 'notApplicable', label: 'Self Employed', tone: 'blocked', link: null })
   // No line manager: the person's own signature signs the sheet.
@@ -174,7 +174,7 @@ test('1.33.0 payrunSnapshotRows: self-employed cells — least-advanced timeshee
     state: 'notStarted',
     label: 'Not started',
     tone: 'neutral',
-    link: { kind: 'timesheet', personId: 'pat', start: '2026-11-16', end: '2026-11-22' },
+    link: { kind: 'timesheet', scope: 'users', personId: 'pat', start: '2026-11-16', end: '2026-11-22' },
   })
 })
 

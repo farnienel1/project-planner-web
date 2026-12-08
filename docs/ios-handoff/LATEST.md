@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.115.0
+# iOS follow-on — rulebook 1.116.0
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.115.0 → 1.115.0
-Packed hash: f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
-Rulebook sha256: 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82
+Rulebook version: 1.115.0 → 1.116.0
+Packed hash: 7b057794ea13e311407d4ae5bae3da0ee335889289536439eed21adc48c73038
+Rulebook sha256: 34165e1a0cac4cabb465b48640342a4516e0dcd3d61a56a471fdaec5a7b74cba
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,20 +24,33 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/payrunSnapshot.test.ts, lib/canonical/payrunSnapshot.ts
 Done when:
-- [ ] Packed hash in iOS equals f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.115.0)
+- [ ] Packed hash in iOS equals 7b057794ea13e311407d4ae5bae3da0ee335889289536439eed21adc48c73038
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 34165e1a0cac4cabb465b48640342a4516e0dcd3d61a56a471fdaec5a7b74cba)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.116.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.115.0
+## What changed in 1.116.0
 
-- **Site audit report: the company name beside the logo is no longer cut to one word or spilled under the header** (§29, §29.1; owner decision 8 Dec, checklist 1.215, after a render check of every logo PDF). `siteAuditReportLayout` gives the brand row the band's width to the right of the "SITE AUDIT REPORT" label (24 points clear of it; the type, subtitle and title sit below the row) instead of half the content width, and no longer asks `documentBrandRow` for `nameOverflow: 'continue'`: a name longer than two lines ends "…" as on the overtime, price work, expenses and iOS weekly reports, and nothing of it is printed in the body under the band. With a wide logo an ordinary name such as "Raccord MEP Ltd" now prints whole (it was "Raccord MEP" in the band and "Ltd" below it). The shared fixture is regenerated (the header can be shorter, so later page breaks can move). Display only: no stored field, rule or permission changes; no Firebase rules deploy, no `minimumIosBuild` (an older iPhone draws the 1.114.0 header until it updates).
+- **Payrun Snapshot: a cell links only to a page that shows that person; otherwise its label is plain text** (§7; owner report 8 Dec: clicking "Report generated: No" opened Users' Overtime, which said "This person is not one you can see here"; owner: "not sure it needs to be a page? it should just be text?"). `payrunSnapshotRows` takes the `viewer` and `timesheetSubjectIds` (`userTimesheetSubjects`) and decides each link from the destinations' own rules: the viewer's own row opens My Timesheets or (with `overtimeHubAccess` `mine`) My Overtime, Expenses & Price Work (`scope: 'mine'`); anyone else opens User Timesheets / Users' Overtime, Expenses & Price Work only when `timesheetSubjectIds` / `overtimeUserSubjects` list them (`scope: 'users'`); every other cell is plain text (`link: null`) — inactive, pending and deleted people listed for their records, PAYE ghosts' claim cells, and people a line manager does not manage. New `PayrunSnapshotLink.scope` (`PayrunSnapshotLinkScope`, `users` for every link without a viewer). Labels, states, tones and who is listed are unchanged. Display only: no stored field, Firestore or Storage rule changes; no Firebase deploy. `minimumIosBuild` not needed (an older iPhone keeps its links until it updates).
 
+## iOS work for 1.116.0
+
+Payrun Snapshot links (§7). A patch is prepared on branch `fix/payrun-snapshot-links-viewer` (iOS); open the PR after the sync.
+
+1. `Project Planner/Core/Rulebook+PayrunSnapshot.swift`: `PayrunSnapshotLink` gains `scope: String?` (`mine` | `users`; missing = `users`) and `opensOwnPage`. `CanonicalBusinessEngine.payrunSnapshotRows(...)` gains `viewer: [String: Any]?` and `timesheetSubjectIds: [String]`, passed to the script as `viewer` (NSNull when nil → no links) and `timesheetSubjectIds`.
+2. `Project Planner/Views/PayrunSnapshotView.swift`: pass `viewer: userStore.displayUser.map { PayrunSnapshotPeople.person($0) }` and `timesheetSubjectIds: UserTimesheetAccessRulebook.subjectUserIds(viewer:members:)` (the list `OperativeTimesheetsView` uses). In `destination(_:)`, `link.opensOwnPage` opens `MyTimesheetView(settings:week:)` for a Timesheet cell and `OvertimeLinesView` / `PayeClaimsRangeView` with `scope: .mine` for the others; otherwise as before (`.review`). A nil link already renders as plain text (no chevron, no button) — no change there.
+3. `Project Planner/Views/InvoicingView.swift`: `MyTimesheetView` from `private` to internal so the Snapshot can open it.
+4. Tests: `ProjectPlannerTests/Rulebook1330OvertimeTests.swift` (`testPayrunSnapshotPeriodsRowsAndLinks` passes the viewer; links carry `scope`), new `ProjectPlannerTests/Rulebook1160Tests.swift` (owner's case links to `users`; own row `mine`; inactive and ghost rows nil; nil viewer gives no links).
+Ways in to check: Weekly Report → Payrun Snapshot, each cell kind (Timesheet, Overtime, Expenses, Price work) on your own row, an active person's row, an inactive person's row.
+
+## New rulebook sections
+
+- 1.116.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 
