@@ -1966,11 +1966,11 @@ The owner is starting a native Android app (separate repo `farnienel1/project-pl
 |---|---|---|
 | 8 Dec | **Android package name** `us.projectplanner.android`. | decided |
 | 8 Dec | **Minimum Android version: Android 10 (API 29).** | decided |
-| 8 Dec | **No Crashlytics on Android**: Android relies on the `clientErrors` reports (§32), like iOS. | decided; web allows `platform: 'android'` in 1.119.0 |
+| 8 Dec | **No Crashlytics on Android**: Android relies on the `clientErrors` reports (§32), like iOS. | decided; web allows `platform: 'android'` in 1.119.0 (#542) |
 | 8 Dec | **Maps on Android use OpenStreetMap.** | decided |
 | 8 Dec | **Web-only screens stay web-only** (they are not built on Android). | decided |
 | 8 Dec | **Lapsed subscription on Android = the same as iOS**: the message and Sign out only, no billing link (§19). | decided |
-| 8 Dec | **Offline on both phones**: materials, material orders and deadlines stay online only; only site audits are added to the offline table (§2). | decided; added in 1.120.0 |
+| 8 Dec | **Offline on both phones**: materials, material orders and deadlines stay online only; only site audits are added to the offline table (§2). | decided; added in 1.120.0 (#543) |
 | 8 Dec | **App Check** in the Firebase console is in Monitoring (not enforced) for Firestore, Storage and Auth. | owner set |
-| 8 Dec | **Three web-side gaps for the first Android tester build approved**: (1) a forced update for Android (`minimumAndroidBuild`, 1.118.0); (2) error reports from Android (`clientErrors.platform: 'android'`, 1.119.0); (3) site audits in the offline table (1.120.0). | built (draft PRs, this session) |
+| 8 Dec | **Three web-side gaps for the first Android tester build approved**: (1) a forced update for Android (`minimumAndroidBuild`, 1.118.0); (2) error reports from Android (`clientErrors.platform: 'android'`, 1.119.0); (3) site audits in the offline table (1.120.0). | built: #541 (1.118.0–1.118.1), #542 (1.119.0), #543 (1.120.0), draft, stacked; merge in that order |
 
