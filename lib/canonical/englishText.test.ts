@@ -7,6 +7,7 @@ import {
   englishGroupedNumber,
   englishInstantDayText,
   englishInstantStampText,
+  homeHeaderDayLabel,
 } from './englishText'
 import { MATERIAL_CATALOGUE_CSV_TOO_MANY_ROWS_MESSAGE } from './materialCatalogueCsv'
 import { formatMaterialDeliveryRequired } from './materialDelivery'
@@ -111,4 +112,27 @@ test('1.121.0: every rulebook text that used Intl reads the same with Intl text 
     dayLabel: 'Tuesday, 17 November 2026',
   })
   assert.equal(MATERIAL_CATALOGUE_CSV_TOO_MANY_ROWS_MESSAGE, 'That CSV has more than 10,000 rows. Split it into smaller files.')
+})
+
+test('1.121.3 homeHeaderDayLabel: the text web Home printed with Intl, every day of 2026-2028 at four clocks in six zones', () => {
+  const intlHomeLine = (at: Date, timeZone: string) =>
+    new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'short' }).format(at)
+  const zones = ['Europe/London', 'America/New_York', 'Australia/Sydney', 'Asia/Kolkata', 'Pacific/Chatham', 'UTC']
+  let compared = 0
+  for (let day = Date.UTC(2026, 0, 1); day < Date.UTC(2029, 0, 1); day += 86_400_000) {
+    for (const hour of [0, 6, 12.5, 23.75]) {
+      const at = new Date(day + hour * 3_600_000)
+      for (const zone of zones) {
+        const expected = intlHomeLine(at, zone)
+        assert.equal(homeHeaderDayLabel(at, zone), expected, `${at.toISOString()} ${zone}`)
+        assert.equal(homeHeaderDayLabel(at.getTime(), zone), expected)
+        compared += 2
+      }
+    }
+  }
+  assert.ok(compared > 50_000)
+  assert.equal(withoutIntlText(() => homeHeaderDayLabel(Date.UTC(2026, 11, 8, 9), 'Europe/London')), 'Tuesday 8 Dec')
+  assert.equal(homeHeaderDayLabel(Date.UTC(2026, 8, 15, 23, 30), 'Europe/London'), 'Wednesday 16 Sept')
+  assert.throws(() => homeHeaderDayLabel(Date.UTC(2026, 11, 8), 'Not/AZone'), RangeError)
+  assert.throws(() => homeHeaderDayLabel(Number.NaN, 'Europe/London'), RangeError)
 })

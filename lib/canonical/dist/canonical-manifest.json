@@ -1,8 +1,8 @@
 {
-  "rulebookVersion": "1.121.2",
-  "rulebookSha256": "73a878ce382dc615cef1a02f2c31888d21dba5fa0a8cab596711831a8d5ab5fa",
-  "bundleSha256": "9c68a86415123e33d6f010838ea1322e4c4972543bc4b2dc5020b84ae8fd6afc",
-  "crossPlatformContractSha256": "abc50d4964198ae3a51ed3cca951527f27d0158530979831bae442fc4fd6e668",
+  "rulebookVersion": "1.121.3",
+  "rulebookSha256": "6f5b5474af24bda70f71e31cf281fbb58a0c276647cbb9e87ada5437136642a8",
+  "bundleSha256": "3b4acb41160cb3e79de86f0cf138e24282324450c19ef5272eddb0c39dfe2937",
+  "crossPlatformContractSha256": "5c02c4b9f1c59a49590b2de6680e8443ab1abbd86e8bdfef94f88b8fddf37411",
   "dataParityFixtureSha256": "c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f",
   "exports": [
     "ACCOUNT_DELETE_WITH_COMPANY_MESSAGE",
@@ -1230,6 +1230,7 @@
     "formatMaterialCutOffClock",
     "formatMaterialDeliveryRequired",
     "formatMoney",
+    "formatOverviewHours",
     "formatPayePayrunDay",
     "formatPaymentRunDay",
     "formatVariationNumber",
@@ -1280,6 +1281,7 @@
     "holidayRequestRecipients",
     "holidayRequestWriteFields",
     "homeBookingDayKey",
+    "homeHeaderDayLabel",
     "homeOverviewMetrics",
     "homeUpNextRows",
     "ideaRecipients",

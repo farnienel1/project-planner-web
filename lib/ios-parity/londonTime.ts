@@ -22,6 +22,7 @@ import {
   unixStartOfDayInZone,
 } from '@/lib/orgTime/zoneTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { homeHeaderDayLabel } from '@/lib/canonical/englishText'
 
 export { LONDON_TIME_ZONE }
 
@@ -61,14 +62,12 @@ export function addLondonDays(date: Date, days: number, timeZone?: string): Date
   return addDaysInZone(date, days, zone(timeZone))
 }
 
-/** Home date line: "Tuesday 16 Sep" (Blueprint §3.4). */
+/**
+ * Home date line: "Tuesday 16 Sept" (Blueprint §3.4). Rulebook 1.121.3 §6 `homeHeaderDayLabel`: fixed English words in
+ * the organisation's zone (the `en-GB` text this printed with `Intl` before, so iOS shows the same words).
+ */
 export function formatHomeDateLine(date: Date, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone(timeZone),
-    weekday: 'long',
-    day: 'numeric',
-    month: 'short',
-  }).format(date)
+  return homeHeaderDayLabel(date, zone(timeZone))
 }
 
 /** Up Next heading: "Wednesday 17th September" (HomeUpNextSupport.swift:209). */

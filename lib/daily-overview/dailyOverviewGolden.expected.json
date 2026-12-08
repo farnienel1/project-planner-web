@@ -8,6 +8,9 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "66.25",
+    "standardWorkedHoursText": "59.5",
+    "overtimeWorkedHoursText": "4.5",
     "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 11,
@@ -401,6 +404,23 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "PM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "H1",
+        "personName": "Rae Operative",
+        "slotLabel": "Full day"
+      },
+      {
+        "id": "H2",
+        "personName": "Mo Other",
+        "slotLabel": "AM 07:30–11:45"
+      },
+      {
+        "id": "H4",
+        "personName": "Lee Legacy",
+        "slotLabel": "PM 11:45–16:00"
       }
     ],
     "projectCards": [
@@ -959,6 +979,9 @@
     "standardWorkedHours": 32,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "38.75",
+    "standardWorkedHoursText": "32",
+    "overtimeWorkedHoursText": "4.5",
     "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 4,
@@ -1112,6 +1135,7 @@
     ],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -1446,6 +1470,9 @@
     "standardWorkedHours": 0,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "0",
+    "standardWorkedHoursText": "0",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 0,
@@ -1464,6 +1491,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [],
     "empty": true
   },
@@ -1476,6 +1504,9 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "66.25",
+    "standardWorkedHoursText": "59.5",
+    "overtimeWorkedHoursText": "4.5",
     "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 11,
@@ -1869,6 +1900,23 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "PM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "H1",
+        "personName": "Rae Operative",
+        "slotLabel": "Full day"
+      },
+      {
+        "id": "H2",
+        "personName": "Mo Other",
+        "slotLabel": "AM 07:30–11:45"
+      },
+      {
+        "id": "H4",
+        "personName": "Lee Legacy",
+        "slotLabel": "PM 11:45–16:00"
       }
     ],
     "projectCards": [
@@ -2427,6 +2475,9 @@
     "standardWorkedHours": 32.5,
     "overtimeWorkedHours": 10,
     "overtimeBreakHours": 0,
+    "labourHoursText": "49.25",
+    "standardWorkedHoursText": "32.5",
+    "overtimeWorkedHoursText": "10",
     "overtimeText": null,
     "overtimeMultiplier": 2,
     "peopleCount": 4,
@@ -2452,6 +2503,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -2704,6 +2756,9 @@
     "standardWorkedHours": 12,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "12",
+    "standardWorkedHoursText": "12",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 2,
@@ -2802,6 +2857,23 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "AM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "HT1",
+        "personName": "Tia Operative",
+        "slotLabel": "AM 07:30–11:45"
+      },
+      {
+        "id": "HT2",
+        "personName": "Pat Operative",
+        "slotLabel": "PM 11:45–16:00"
+      },
+      {
+        "id": "HT3",
+        "personName": "Deleted user",
+        "slotLabel": "AM 07:30–11:45"
       }
     ],
     "projectCards": [
@@ -2930,6 +3002,9 @@
     "standardWorkedHours": 12,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "12",
+    "standardWorkedHoursText": "12",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 2,
@@ -3011,6 +3086,18 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "PM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "HT1",
+        "personName": "Tia Operative",
+        "slotLabel": "AM 07:30–11:45"
+      },
+      {
+        "id": "HT2",
+        "personName": "Pat Operative",
+        "slotLabel": "PM 11:45–16:00"
       }
     ],
     "projectCards": [
@@ -3139,6 +3226,9 @@
     "standardWorkedHours": 10.181818181818182,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "10.18",
+    "standardWorkedHoursText": "10.18",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 2,
     "peopleCount": 2,
@@ -3167,6 +3257,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -3301,6 +3392,9 @@
     "standardWorkedHours": 10.181818181818182,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "10.18",
+    "standardWorkedHoursText": "10.18",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 2,
     "peopleCount": 2,
@@ -3319,6 +3413,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -3453,6 +3548,9 @@
     "standardWorkedHours": 0,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "0",
+    "standardWorkedHoursText": "0",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 0,
@@ -3471,6 +3569,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [],
     "empty": true
   },
@@ -3483,6 +3582,9 @@
     "standardWorkedHours": 8,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "8",
+    "standardWorkedHoursText": "8",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 1,
@@ -3521,6 +3623,13 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "FULL_DAY",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "HX1",
+        "personName": "Rae Operative",
+        "slotLabel": "Full day"
       }
     ],
     "projectCards": [
@@ -3604,6 +3713,9 @@
     "standardWorkedHours": 36,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "36",
+    "standardWorkedHoursText": "36",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 5,
@@ -3632,6 +3744,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -3873,6 +3986,9 @@
     "standardWorkedHours": 8,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "8",
+    "standardWorkedHoursText": "8",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 1,
@@ -3896,6 +4012,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {
@@ -3977,6 +4094,9 @@
     "standardWorkedHours": 0,
     "overtimeWorkedHours": 0,
     "overtimeBreakHours": 0,
+    "labourHoursText": "0",
+    "standardWorkedHoursText": "0",
+    "overtimeWorkedHoursText": "0",
     "overtimeText": null,
     "overtimeMultiplier": 1.5,
     "peopleCount": 4,
@@ -4425,6 +4545,7 @@
       }
     ],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [],
     "empty": false
   },
@@ -4437,6 +4558,9 @@
     "standardWorkedHours": 59.5,
     "overtimeWorkedHours": 4.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "66.25",
+    "standardWorkedHoursText": "59.5",
+    "overtimeWorkedHoursText": "4.5",
     "overtimeText": "4.5h OT × 1.5 = 6.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 11,
@@ -4830,6 +4954,23 @@
         "dayKeyTimeZone": "America/New_York",
         "timeSlot": "PM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "H1",
+        "personName": "Rae Operative",
+        "slotLabel": "Full day"
+      },
+      {
+        "id": "H2",
+        "personName": "Mo Other",
+        "slotLabel": "AM 07:30–11:45"
+      },
+      {
+        "id": "H4",
+        "personName": "Lee Legacy",
+        "slotLabel": "PM 11:45–16:00"
       }
     ],
     "projectCards": [
@@ -5388,6 +5529,9 @@
     "standardWorkedHours": 0,
     "overtimeWorkedHours": 23,
     "overtimeBreakHours": 0,
+    "labourHoursText": "46",
+    "standardWorkedHoursText": "0",
+    "overtimeWorkedHoursText": "23",
     "overtimeText": "23h OT × 2 = 46h",
     "overtimeMultiplier": 2,
     "peopleCount": 4,
@@ -5528,6 +5672,13 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "AM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "LDH1",
+        "personName": "Rae Operative",
+        "slotLabel": "AM 07:30–11:45"
       }
     ],
     "projectCards": [
@@ -5738,6 +5889,9 @@
     "standardWorkedHours": 4,
     "overtimeWorkedHours": 17.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "39",
+    "standardWorkedHoursText": "4",
+    "overtimeWorkedHoursText": "17.5",
     "overtimeText": "17.5h OT × 2 = 35h",
     "overtimeMultiplier": 2,
     "peopleCount": 3,
@@ -5808,6 +5962,13 @@
         "dayKeyTimeZone": "America/New_York",
         "timeSlot": "PM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "NYH1",
+        "personName": "Rae Operative",
+        "slotLabel": "PM 11:45–16:00"
       }
     ],
     "projectCards": [
@@ -6012,6 +6173,9 @@
     "standardWorkedHours": 21,
     "overtimeWorkedHours": 5.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "32",
+    "standardWorkedHoursText": "21",
+    "overtimeWorkedHoursText": "5.5",
     "overtimeText": "5.5h OT × 2 = 11h",
     "overtimeMultiplier": 2,
     "peopleCount": 3,
@@ -6085,6 +6249,13 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "AM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "PCH1",
+        "personName": "Tia Operative",
+        "slotLabel": "AM 07:30–11:15"
       }
     ],
     "projectCards": [
@@ -6257,6 +6428,9 @@
     "standardWorkedHours": 8,
     "overtimeWorkedHours": 2.5,
     "overtimeBreakHours": 0,
+    "labourHoursText": "11.75",
+    "standardWorkedHoursText": "8",
+    "overtimeWorkedHoursText": "2.5",
     "overtimeText": "2.5h OT × 1.5 = 3.75h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 1,
@@ -6332,6 +6506,13 @@
         "dayKeyTimeZone": "Europe/London",
         "timeSlot": "AM",
         "status": "approved"
+      }
+    ],
+    "leaveRows": [
+      {
+        "id": "PCH2",
+        "personName": "Tia Operative",
+        "slotLabel": "AM 07:30–11:45"
       }
     ],
     "projectCards": [
@@ -6421,6 +6602,9 @@
     "standardWorkedHours": 20,
     "overtimeWorkedHours": 2,
     "overtimeBreakHours": 0,
+    "labourHoursText": "23",
+    "standardWorkedHoursText": "20",
+    "overtimeWorkedHoursText": "2",
     "overtimeText": "2h OT × 1.5 = 3h",
     "overtimeMultiplier": 1.5,
     "peopleCount": 3,
@@ -6448,6 +6632,7 @@
     "otherGroups": [],
     "siteSurveyRows": [],
     "holidays": [],
+    "leaveRows": [],
     "projectCards": [
       {
         "project": {

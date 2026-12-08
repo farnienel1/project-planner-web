@@ -25,7 +25,7 @@ import {
 import { parseCompanyDetails } from './companyDetails'
 import { isoWeekdayOfDayKey } from './dayKeys'
 import { englishDayKeyText } from './englishText'
-import { namedSlotKind, slotInterval } from './engine'
+import { leaveHalfDayLabel, namedSlotKind, slotInterval } from './engine'
 import {
   bookingRowUserResolver,
   findSubcontractorFirm,
@@ -37,6 +37,7 @@ import {
   labourRosterOperative,
   leaveCoverageRowsForDays,
   orgDailyOverviewScope,
+  overviewHolidayName,
   resolveSubcontractorBookingPeople,
   rosterDisplayName,
   type OverviewHolidayDates,
@@ -341,6 +342,9 @@ export type DailyOverviewJobCard = {
   overtimeMultiplier: number | null
 }
 
+/** 1.121.3: one row of Daily Overview's "Annual leave" card. `id` is the leave record's id. */
+export type DailyOverviewLeaveRow = { id: string; personName: string; slotLabel: string }
+
 export type DailyOverviewDay = {
   dayKey: string
   dayLabel: string
@@ -348,6 +352,13 @@ export type DailyOverviewDay = {
   isWeekday: boolean
   labourHours: number
   standardWorkedHours: number
+  /**
+   * 1.121.3: `labourHours` / `standardWorkedHours` / `overtimeWorkedHours` as Daily Overview prints them
+   * (`formatOverviewHours`: "8", "7.5", "7.27"), with no unit; the screen adds "h booked", "h OT".
+   */
+  labourHoursText: string
+  standardWorkedHoursText: string
+  overtimeWorkedHoursText: string
   overtimeWorkedHours: number
   overtimeBreakHours: number
   /**
@@ -377,6 +388,12 @@ export type DailyOverviewDay = {
   siteSurveyRows: DailyOverviewPersonRow[]
   /** The leave records shown on the day, by id, in input order. */
   holidayIds: string[]
+  /**
+   * 1.121.3: the "Annual leave" card's rows, ready to show, in `holidayIds` order: the person's name
+   * (`overviewHolidayName`: the account, else the operatives row, else "Team member") and the slot
+   * (`leaveHalfDayLabel` under the working hours in effect on the day: "Full day", "AM 07:30–11:45").
+   */
+  leaveRows: DailyOverviewLeaveRow[]
   jobCards: DailyOverviewJobCard[]
   empty: boolean
 }
@@ -1068,6 +1085,9 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     isWeekday: isStandardWorkingWeekday(iso),
     labourHours,
     standardWorkedHours,
+    labourHoursText: formatOverviewHours(labourHours),
+    standardWorkedHoursText: formatOverviewHours(standardWorkedHours),
+    overtimeWorkedHoursText: formatOverviewHours(overtimeWorkedHours),
     overtimeWorkedHours,
     overtimeBreakHours,
     overtimeText,
@@ -1088,6 +1108,13 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     otherGroups,
     siteSurveyRows,
     holidayIds: holidays.map((holiday) => holiday.id),
+    // 1.121.3: the names read the input roster and its same-email ids as the web card did (not the former-id map
+    // above), and the slot the day's working hours (`payroll`), as the iPhone's leave row.
+    leaveRows: holidays.map((holiday) => ({
+      id: holiday.id,
+      personName: overviewHolidayName(holiday, users, operatives, input.userIdAliases ?? undefined),
+      slotLabel: leaveHalfDayLabel(holiday.timeSlot, payroll),
+    })),
     jobCards,
     empty,
   }

@@ -184,10 +184,20 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
   runInContext(source, createContext(sandbox))
   const bundle = sandbox.ProjectPlannerCanonical!
   const functions = new Set(onDisk.ruleCalls.map((entry) => entry.function))
-  for (const name of ['unbookedLabourRows', 'unbookedScanDays', 'leaveCoverageRows', 'dailyOverviewRowSubtitle']) assert.ok(functions.has(name), name)
+  for (const name of [
+    'unbookedLabourRows',
+    'unbookedScanDays',
+    'leaveCoverageRows',
+    'dailyOverviewRowSubtitle',
+    'formatOverviewHours',
+    'homeHeaderDayLabel',
+    'dailyOverviewDay',
+  ])
+    assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
     assert.equal(typeof bundle[entry.function], 'function', `${entry.function} is packed`)
-    assert.deepEqual(JSON.parse(JSON.stringify(bundle[entry.function](entry.input))), entry.expected, `${entry.function}: ${entry.name}`)
+    const result = entry.args ? bundle[entry.function](...entry.args) : bundle[entry.function](entry.input)
+    assert.deepEqual(JSON.parse(JSON.stringify(result)), entry.expected, `${entry.function}: ${entry.name}`)
   }
   // The bank holidays change the answer in each pair (the fixtures are not vacuous).
   const pair = (fn: string) => onDisk.ruleCalls.filter((entry) => entry.function === fn).map((entry) => JSON.stringify(entry.expected))

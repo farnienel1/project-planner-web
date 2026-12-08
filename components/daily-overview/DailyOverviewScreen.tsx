@@ -27,7 +27,6 @@ import {
   dailyOverviewStandardHoursLabel,
   formatClockMinutes,
   LEAVE_COVER_WARNING_TITLE,
-  leaveHalfDayLabel,
   type JOB_SCHEDULE_LEGEND,
   type ScheduleCellTone,
 } from '@/lib/canonical'
@@ -38,7 +37,6 @@ import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportDa
 import {
   dailyOverviewMayPublish,
   initialsFrom,
-  overviewFormatHours,
   shiftOverviewDay,
   type OverviewPersonRow,
   type OverviewPlaceRow,
@@ -50,7 +48,7 @@ import {
   type OverviewBookingTarget,
 } from '@/components/daily-overview/DailyOverviewBookingSheet'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { overviewHolidayName as holidayName, overviewPersonName as personName } from '@/lib/daily-overview/dailyOverviewToday'
+import { overviewPersonName as personName } from '@/lib/daily-overview/dailyOverviewToday'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
 
 export function DailyOverviewScreen() {
@@ -59,7 +57,7 @@ export function DailyOverviewScreen() {
   const { user, organization } = useAuthStore()
   const { bookings, loadBookings, loading: bookingsLoading, error: bookingsError } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings, loading: managerLoading } = useManagerScheduleStore()
-  const { operatives, loadOperatives } = useOperativeStore()
+  const { loadOperatives } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
   const { loadProjects, loadSmallWorks } = useProjectStore()
   const { loadBookings: loadHolidays } = useHolidayStore()
@@ -177,7 +175,7 @@ export function DailyOverviewScreen() {
     // Rulebook 1.120.0 §6 (owner decision 8 Dec, item 3): the rulebook's "12h OT × 1.5 = 18h" (`overtimeText`, made
     // with `overtimeTotalText`). Several rates on one day: the clock hours only (no single rate to show), as iOS.
     model.overtimeText ??
-    (model.overtimeWorkedHours > 0 ? `${overviewFormatHours(model.overtimeWorkedHours)}h OT` : '0h OT')
+    (model.overtimeWorkedHours > 0 ? `${model.overtimeWorkedHoursText}h OT` : '0h OT')
   // `name`: the row's own name ("Unknown person" when the person has none), so the sheet says who it is about.
   const openManagerBooking = (booking: ManagerSiteBooking, name?: string) =>
     setEditingRow(managerBookingToTarget(booking, name || personName(booking.userId, users, userIdAliases)))
@@ -191,7 +189,7 @@ export function DailyOverviewScreen() {
         title={
           firstPaint
             ? undefined
-            : `${overviewFormatHours(model.labourHours)}h booked`
+            : `${model.labourHoursText}h booked`
         }
         titleSuffix={firstPaint ? undefined : `· ${model.peopleCount === 1 ? '1 person' : `${model.peopleCount} people`}`}
         subtitle="Who is where, and who still needs booking"
@@ -228,7 +226,7 @@ export function DailyOverviewScreen() {
             <StatRow
               items={[
                 {
-                  value: overviewFormatHours(model.standardWorkedHours),
+                  value: model.standardWorkedHoursText,
                   label: standardHoursLabel.label,
                   hint: standardHoursLabel.hint,
                 },
@@ -442,15 +440,16 @@ export function DailyOverviewScreen() {
             {model.holidays.length > 0 ? (
               <Card title="Annual leave">
                 <div className="pu-list">
-                  {model.holidays.map((row) => (
+                  {/* Rulebook 1.121.3 §6: the rulebook's rows (`leaveRows`: `overviewHolidayName`, and `leaveHalfDayLabel`
+                      under the day's working hours, as the iPhone). */}
+                  {model.leaveRows.map((row) => (
                     <div key={row.id} className="pu-item">
                       <IconTile tone="amber" size="sm">
                         <SunIcon />
                       </IconTile>
                       <span className="grow">
-                        <b>{holidayName(row, users, operatives, userIdAliases)}</b>
-                        {/* Rulebook 1.20.0 §9: a leave half is the exact middle of the day (`leaveHalfDayWindows`). */}
-                        <span className="pu-sub">Annual leave · {leaveHalfDayLabel(row.timeSlot, payrollPolicy)}</span>
+                        <b>{row.personName}</b>
+                        <span className="pu-sub">Annual leave · {row.slotLabel}</span>
                       </span>
                       <Chip tone="brown">Off</Chip>
                     </div>
