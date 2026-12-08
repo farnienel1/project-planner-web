@@ -278,6 +278,10 @@ const HEADER_MAX = 260
 /** Item title lines in the card header; the rest continue in the card body. */
 const ITEM_TITLE_HEADER_LINES = 3
 const ASCENT = 0.718
+/** The header's first-line label, centred on the brand row at the left. */
+const SITE_AUDIT_REPORT_LABEL = 'SITE AUDIT REPORT'
+/** 1.113.4: the brand row keeps at least this far right of the "SITE AUDIT REPORT" label. */
+const SITE_AUDIT_REPORT_BRAND_LABEL_GAP = 24
 
 export const SITE_AUDIT_REPORT_COLORS = {
   ink: '#0B1020',
@@ -466,15 +470,17 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   // First line (rulebook 1.112.0, owner report 7 Dec "logo and company name don't align"): the shared brand row
   // (`documentBrandRow`) at the top right — the logo on its white tile (or the initials badge) and the company name
   // beside it, vertically centred — with the "SITE AUDIT REPORT" label centred on it at the left.
+  // 1.113.4 (owner decision 8 Dec, checklist 1.215): the row may use the band's width to the right of that label
+  // (`SITE_AUDIT_REPORT_BRAND_LABEL_GAP` clear of it; the type, subtitle and title sit below the row), and a name
+  // longer than two lines ends "…" as on every other report — nothing flows under the band.
   const brand = documentBrandRow({
     y: 24,
     right: W - MARGIN,
-    maxWidth: round(contentW / 2),
+    maxWidth: round(contentW - siteAuditReportTextWidth(SITE_AUDIT_REPORT_LABEL, 9, true) - SITE_AUDIT_REPORT_BRAND_LABEL_GAP),
     name: orgName,
     logo: input.logo,
     logoPadding: SITE_AUDIT_REPORT_LOGO_PADDING,
     initialsBadge: true,
-    nameOverflow: 'continue',
   })
   const headerTextW = contentW
   const subtitle = `${jobNumber} · ${str(input.siteAddress) || str(audit.projectName)}`
@@ -508,10 +514,9 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
     size: 9,
     bold: true,
     color: C.whiteSoft,
-    text: 'SITE AUDIT REPORT',
+    text: SITE_AUDIT_REPORT_LABEL,
   })
-  // A company name longer than the row's two lines continues in the body (nothing is cut).
-  const overflow: { text: string; size: number; lh: number; bold: boolean; x: number }[] = brand.nameRest.map((text) => ({ text, size: 10, lh: 12, bold: true, x: MARGIN }))
+  const overflow: { text: string; size: number; lh: number; bold: boolean; x: number }[] = []
   let hy = linesTop
   for (const line of leftLines) {
     hy += line.gap
