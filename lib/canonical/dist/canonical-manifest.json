@@ -1,7 +1,7 @@
 {
-  "rulebookVersion": "1.122.0",
-  "rulebookSha256": "df4f1a54617809ecce797448cec19152f15b587db4e07c8f00b9cbe1f083bd56",
-  "bundleSha256": "e7f12f69412dff220760b6e40d45b6f6d9ad18438d8cf78054b4cbe1a9bd36fd",
+  "rulebookVersion": "1.122.1",
+  "rulebookSha256": "0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724",
+  "bundleSha256": "7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0",
   "crossPlatformContractSha256": "24ca35b590b7316d2947a7e278a1fe4f97b2c6b822d34cb237731e58704cc086",
   "dataParityFixtureSha256": "c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f",
   "exports": [

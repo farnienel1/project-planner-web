@@ -7,8 +7,9 @@
  * `ProjectsView.searchFilteredProjects`) calls the same functions through `CanonicalBusinessEngine`.
  *
  * Plain data only: a job is the object `parseJobDocument` returns (or web's `Project`); days come from
- * `jobDayKeys` / `jobWorkStatus` on the organisation-zone day, never the device or a London default. No `Intl`, no
- * `toLocale*`: every text is fixed English.
+ * `jobDayKeys` / `jobWorkStatus` on the organisation-zone day, never the device's. An empty or missing `timeZone` falls
+ * back to Europe/London (`zoneOrLondon`, as every §21 list rule does); web always passes the organisation zone, and iOS
+ * passes `OrganizationRulebookContext.timeZoneIdentifier`. No `Intl`, no `toLocale*`: every text is fixed English.
  */
 
 import { idsMatch } from './dailyOverviewPeople'
@@ -43,8 +44,8 @@ export function worksCardProgress(job: WorksListJob | null | undefined, now: unk
 // MARK: - Days chip
 
 /**
- * `overdue` is not returned by 1.122.0: a live job past its end day is Completed (`jobWorkStatus`), as web has always
- * shown it. It is kept in the type for the owner's answer to the overdue question (OWNER_DECISIONS, P19 Q2).
+ * `overdue` is never returned: a live job past its end day is Completed (`jobWorkStatus`), as web has always shown it
+ * (owner decision 8 Dec, P19 Q2). It stays in the type so an app's switch over the kinds stays complete.
  */
 export type WorksCardDeadlineKind = 'completed' | 'inactive' | 'remaining' | 'overdue' | 'none'
 /** `ok` more than 14 days left; `soon` 14 or fewer (today included); `over` overdue; `done` completed, inactive, none. */

@@ -14,13 +14,12 @@ import { useTaskStore } from '@/lib/stores/taskStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { canCreateProject, isOperativeMode } from '@/lib/permissions'
 import { operativeMatching, visibleWorks, worksListContext } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import {
   defaultWorksListTab,
-  jobManagerDisplayName,
   myWorksEmptyActionLabel,
   myWorksEmptyTitle,
   myWorksTabLabel,
@@ -46,7 +45,6 @@ export function ProjectsListScreen() {
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
-  const managerRoster = useRosterDocuments(organization?.id)
   const loadUsers = useOrgUserStore((state) => state.loadUsers)
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
   // Rulebook 1.33.0 §21: My Projects / My Small works is the first filter and the default for admins and managers
@@ -122,8 +120,6 @@ export function ProjectsListScreen() {
   const emptyDueToFilter = visible.length > 0 && filter !== 'all' && filter !== 'mine' && byTab.length === 0
   const emptySearch = search.trim().length > 0 && filtered.length === 0 && byTab.length > 0
 
-  const managerName = (project: (typeof projects)[number]) =>
-    jobManagerDisplayName(project, { managers, users: managerRoster, organizationId: organization?.id }) || '—'
 
   if (loading && projects.length === 0) {
     return (
@@ -249,7 +245,6 @@ export function ProjectsListScreen() {
                   project={project}
                   href={`/dashboard/projects/${project.id}`}
                   compact={compact}
-                  managerName={managerName(project)}
                 />
               ))}
             </div>

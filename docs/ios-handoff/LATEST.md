@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.122.0
+# iOS follow-on — rulebook 1.122.1
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.119.1 → 1.122.0
-Packed hash: e7f12f69412dff220760b6e40d45b6f6d9ad18438d8cf78054b4cbe1a9bd36fd
-Rulebook sha256: df4f1a54617809ecce797448cec19152f15b587db4e07c8f00b9cbe1f083bd56
+Rulebook version: 1.122.0 → 1.122.1
+Packed hash: 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
+Rulebook sha256: 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,25 +22,27 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 24ca35b590b7316d2947a7e278a1fe4f97b2c6b822d34cb237731e58704cc086
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: WORKS_CARD_SOON_DAYS, jobManagerAssignmentsOnRoster, jobManagerDisplayName, jobManagerDisplayNames, jobTypeDisplay, jobTypeSwatch, managerIdsMatch, worksCardDeadline, worksCardProgress, worksListSearch
+Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/worksCards.samples.ts, lib/canonical/worksCards.test.ts, lib/canonical/worksCards.ts, lib/canonical/worksLists.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/worksCards.ts
 Done when:
-- [ ] Packed hash in iOS equals e7f12f69412dff220760b6e40d45b6f6d9ad18438d8cf78054b4cbe1a9bd36fd
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 df4f1a54617809ecce797448cec19152f15b587db4e07c8f00b9cbe1f083bd56)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.122.0)
+- [ ] Packed hash in iOS equals 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.122.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.122.0
+## What changed in 1.122.1
 
-- **Job list cards move into the rulebook** (§21; P19 Part A, owner brief 8 Dec). Six exports, moved from web unchanged so web shows exactly what it showed (a lock test recorded before the move passes after it): `worksCardProgress` (the ring; was `timelineProgressPercent` / `programmeProgressPercent`), `worksCardDeadline` (the days chip, plus a `tone`; was `daysLeftCaption`), `jobTypeDisplay` and `jobTypeSwatch` (the type chip and its colour; was `visibleJobTypeLabel`, which kept its own alias table), `jobManagerDisplayName` / `jobManagerDisplayNames` with `jobManagerAssignmentsOnRoster` and `managerIdsMatch` (the manager line; was `assignedManagerNames`), and `worksListSearch` (was `searchWorks`). Web's cards, the job workspace header, the Projects and Small works lists, My Schedule self-booking, the Customise navigation picker and the My list picker call them; the old web helpers are deleted. New contract section `worksCards` (119 cases: no dates, start after end, today = end, past end, closed early, a New York organisation, both clock changes, missing / former / aliased / case-changed / dash-less / `user:` managers, unknown type words, empty and accented searches). iOS computed each of these itself and differs in places (listed in `docs/OWNER_DECISIONS.md`, P19, with a recommendation each); iPhone adopts them in Part B (`docs/ios-handoff/notes/v1.122.0.md`). No stored field, Firestore or Storage rule changes; no Firebase deploy; no `minimumIosBuild` (display only).
+- **Review of #553 (1.122.0 was not shipped; rule wording only, no rulebook behaviour change).** The owner answered P19 Q1–Q8 on 8 Dec ("Go with recommendations"): website behaviour for the ring, the days chip, "Ends today", the type words, the manager line and search; iPhone keeps its chip colours (`tone`) and type colours (`swatch`). Web: the Clients job cards now name managers with `jobManagerDisplayName` like Projects and Small works (owner "Yes", 8 Dec; `WorkCard` works it out itself, Clients loads the users documents) — on Clients "Project Manager", "Custom" or a former manager's name becomes the current managers or "—"; Projects and Small works are unchanged. §21 now says `overdue` is never returned (decided), that an empty zone falls back to Europe/London through `zoneOrLondon` (web always passes the organisation zone), and that while the users documents are still loading the job's `managers` catalogue rows are named, inactive ones included, as before. No export, fixture, stored field or rule change; no Firebase deploy; no `minimumIosBuild`.
 
-## iOS work for 1.122.0
+## iOS work for 1.122.1
 
-### P19 Part B: job list cards call the rulebook (rulebook 1.122.0, §21)
+### P19 Part B: job list cards call the rulebook (rulebook 1.122.0 / 1.122.1, §21)
+
+1.122.1 is wording only (owner decisions recorded, no export or fixture change); this is the whole Part B brief.
 
 Sync first (`scripts/sync-rulebook-from-web.sh`). The new exports are pure JSON in / JSON out. Pass the job as `parseJobDocument` returns it (the reader you already call in `job(fromCanonical:smallWorks:)`): `startDayKey` / `startMs`, `endDayKey` / `endMs`, `isLive`, the **stored `jobType` string** and `customJobType` (not the decoded `JobType` enum, which turns unknown words into CAT A), `managerId`, `managerIds` (stored spellings), `managerName`, address lines, `siteAddress`, `client.name`. `now` is epoch ms; `timeZone` is `OrganizationRulebookContext.timeZoneIdentifier`.
 
@@ -62,14 +64,14 @@ Map `swatch` to `WorksDashboardPalette` (`proj`, `blue`, `teal`, `amber`, `viole
 1. Ring percent counts whole organisation days: a few points different mid-job; a one-day job shows 100% on its day (was 0%); an inactive job shows 100%.
 2. Days chip: "Ends today" instead of "0 days left"; an inactive job shows "Inactive" (was "N days left" / red "N days over"); "N days over" no longer appears.
 3. Type chip words: enum spellings read as the stored name ("CAT B" not "CAT_B"); an unknown stored type shows its own word (was "CAT A"); a small works document stored as CAT A shows "CAT A" (was "SMALL WORKS"), a project stored as Small Works shows "Small Works" (was "CAT A").
-4. Manager line: every current manager, joined by ", " (was the first only); managers who left are no longer named; ids stored by account id, `user:` id, other case or without dashes are named.
+4. Manager line: every current manager, joined by ", " (was the first only); managers who left are no longer named; ids stored by account id, `user:` id, other case or without dashes are named; with nobody to name the row is hidden ('' from the rulebook), where the card showed "N/A", "Custom Manager" or an old fixed short name (`ManagerLegacy.displayName`).
 5. Search: words across address lines separated by spaces now match ("high street london"); map-pin coordinates and the word "Unknown Client" no longer match.
 
 No Firestore field, rule or write changes; no `minimumIosBuild`.
 
 ## New rulebook sections
 
-- 1.122.0 — 2026-12-08
+- 1.122.1 — 2026-12-08
 
 ## Workflow for the iOS agent
 
