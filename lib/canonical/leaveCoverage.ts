@@ -92,6 +92,11 @@ export type LeaveCoverageInput = {
   includeWeekends: boolean
   /** Users who are never reported as unbooked. Applies to leave_cover, never to leave_clash. */
   excludedUserIds?: readonly string[] | null
+  /**
+   * Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): the region's bank holidays (day keys). Nobody counts as
+   * unbooked on one, so a half-day leave record on a bank holiday gives no leave_cover row; leave_clash still applies.
+   */
+  bankHolidayDayKeys?: readonly string[] | null
   people: readonly LeavePerson[]
   leave: readonly LeaveRecord[]
   bookings: readonly LeaveBooking[]
@@ -176,6 +181,7 @@ export function leaveCoverageRows(input: LeaveCoverageInput): LeaveCoverageRow[]
   const timeZone = zoneOrLondon(input.timeZone)
   // Ids compare without case (`normalizeDocumentId`, rulebook §1); returned rows keep the stored ids.
   const excluded = new Set((input.excludedUserIds || []).map(idKey).filter(Boolean))
+  const bankHolidays = new Set(input.bankHolidayDayKeys || [])
   const approvedLeave = input.leave.filter((record) => record.approved && record.startDayKey && record.endDayKey)
   if (approvedLeave.length === 0) return []
 
@@ -295,6 +301,7 @@ export function leaveCoverageRows(input: LeaveCoverageInput): LeaveCoverageRow[]
 
       if (leaveSlot === 'FULL_DAY') continue
       if (weekend && !input.includeWeekends) continue
+      if (bankHolidays.has(dayKey)) continue
       if (userId && excluded.has(idKey(userId))) continue
 
       const workingWindow = leaveSlot === 'PM' ? windows.am : windows.pm

@@ -28,7 +28,6 @@ import {
   formatClockMinutes,
   LEAVE_COVER_WARNING_TITLE,
   leaveHalfDayLabel,
-  overtimeTotalText,
   type JOB_SCHEDULE_LEGEND,
   type ScheduleCellTone,
 } from '@/lib/canonical'
@@ -173,16 +172,10 @@ export function DailyOverviewScreen() {
   const legendTotal = Math.max(1, model.officeCount + model.wfhCount + model.onSiteCount + model.unbookedCount)
   const share = (count: number) => `${(100 * count) / legendTotal}%`
   const overtimeValue =
-    // Several rates on one day: the clock hours only (no single rate to show), as iOS.
-    model.overtimeWorkedHours > 0 && !model.overtimeText
-      ? `${overviewFormatHours(model.overtimeWorkedHours)}h OT`
-      : // Rulebook 1.39.0 (owner answer 11 Nov): "12h OT × 1.5 = 18h" (`overtimeTotalText`); clock hours at the
-        // multiplier, an unpaid break in them off as plain hours (1.20.3).
-        overtimeTotalText({
-          clockHours: model.overtimeWorkedHours,
-          multiplier: model.overtimeMultiplier,
-          breakHours: model.overtimeBreakHours,
-        }) || '0h OT'
+    // Rulebook 1.120.0 §6 (owner decision 8 Dec, item 3): the rulebook's "12h OT × 1.5 = 18h" (`overtimeText`, made
+    // with `overtimeTotalText`). Several rates on one day: the clock hours only (no single rate to show), as iOS.
+    model.overtimeText ??
+    (model.overtimeWorkedHours > 0 ? `${overviewFormatHours(model.overtimeWorkedHours)}h OT` : '0h OT')
   // `name`: the row's own name ("Unknown person" when the person has none), so the sheet says who it is about.
   const openManagerBooking = (booking: ManagerSiteBooking, name?: string) =>
     setEditingRow(managerBookingToTarget(booking, name || personName(booking.userId, users, userIdAliases)))
@@ -512,6 +505,11 @@ const CELL_LABELS: Record<ScheduleCellTone, { label: (typeof JOB_SCHEDULE_LEGEND
   halfDay: { label: 'Half day', tone: 'slate' },
 }
 
+/** Rulebook 1.120.0 §6 (item 8): the overtime colour comes from the row's `overtimeColour` flag. */
+function chipTone(row: OverviewPersonRow, tone: PuTone): PuTone {
+  return row.overtimeColour ? 'amber' : tone
+}
+
 function PersonRow({ row, onOpen }: { row: OverviewPersonRow; onOpen?: () => void }) {
   const kind = CELL_LABELS[row.cell.tone]
   const barTotal = row.cell.standardHours + row.cell.overtimeHours
@@ -530,15 +528,11 @@ function PersonRow({ row, onOpen }: { row: OverviewPersonRow; onOpen?: () => voi
         </div>
       </td>
       <td>
-        {row.bookingParts.map((part, index) => (
-          <div key={index} style={index > 0 ? { marginTop: 6 } : undefined}>
-            <b style={{ display: 'block', fontWeight: 600 }}>{part.shift}</b>
-            {part.times ? <span className="pu-sub">{part.times}</span> : null}
-          </div>
-        ))}
+        {/* Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): the row's times in the iPhone's words (`subtitle`). */}
+        <span style={{ display: 'block', fontWeight: 600 }}>{row.subtitle}</span>
       </td>
       <td>
-        <Chip tone={kind.tone}>{kind.label}</Chip>
+        <Chip tone={chipTone(row, kind.tone)}>{kind.label}</Chip>
       </td>
       <td className="num">
         <span className="pu-hrs">
@@ -585,12 +579,10 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
       </IconTile>
       <span className="pu-place-main">
         <b className="pu-place-name">{row.name}</b>
-        {row.bookingParts.map((part, index) => (
-          <span key={index} className="pu-place-when">
-            <span className="pu-place-shift">{part.shift}</span>
-            {part.times ? <span className="pu-sub">{part.times}</span> : null}
-          </span>
-        ))}
+        {/* Rulebook 1.120.0 §6 (item 2): the iPhone's words (`subtitle`). */}
+        <span className="pu-place-when">
+          <span className="pu-place-shift">{row.subtitle}</span>
+        </span>
       </span>
       <span className="pu-place-side">
         <span className="pu-hrs">
@@ -601,7 +593,7 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
           {row.pillText}
         </span>
         <span className="pu-place-actions">
-          <Chip tone={kind.tone}>{kind.label}</Chip>
+          <Chip tone={chipTone(row, kind.tone)}>{kind.label}</Chip>
           {onOpen ? (
             <span className="pu-btn sm" aria-hidden="true">
               Change
@@ -620,9 +612,7 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
         event.stopPropagation()
         onOpen(row.booking, row.name)
       }}
-      aria-label={`Change booking for ${row.name}: ${row.bookingParts
-        .map((part) => (part.times ? `${part.shift} ${part.times}` : part.shift))
-        .join(', ')}, ${kind.label}, ${row.pillText}`}
+      aria-label={`Change booking for ${row.name}: ${row.subtitle}, ${kind.label}, ${row.pillText}`}
     >
       {inner}
     </button>

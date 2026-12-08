@@ -807,6 +807,8 @@ export function buildWeeklyReportData({
       timeZone,
       // Rulebook 1.53.0 (B6): every id a person goes by, as on the Warnings page.
       userIdAliases,
+      // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday, as on Warnings.
+      bankHolidayDayKeys,
     })) {
       // Rulebook 1.53.0 (B6): a dismissed or approved unbooked row is not open (`isWarningActive`), as on Warnings.
       if (decisions && !isWarningActive({ resolutionKey: warning.id }, decisions)) continue

@@ -55,6 +55,7 @@ import {
   type BookLabourListPhase,
 } from '@/lib/book-labour/candidates'
 import { bookLabourList } from '@/lib/book-labour/bookLabourList'
+import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { confirmCustomHoursBreak, slotOfferedOnDate, weekendNotesForDates } from '@/lib/scheduling/bookingSlotRules'
 import { useCustomHoursPrefillOnKindChange } from '@/lib/scheduling/useOrganizationPayrollPolicy'
@@ -298,6 +299,9 @@ export function BookLabourFlowScreen({
 
   const orgId = organization?.id || ''
   const settledHere = loadsSettled.orgId === orgId
+  // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday (the region's).
+  const bank = useOrgBankHolidays(day, day)
+  const bankHolidayDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
   // Owner decision 3 (5 Nov 2026): the list (phase, people, the viewer's Warnings scope) is `bookLabourList`, the one
   // Home's unbooked banner also counts, so the banner always matches this screen for the same viewer.
   const { phase: listPhase, candidates } = useMemo(
@@ -331,11 +335,13 @@ export function BookLabourFlowScreen({
           jobs: { ready: settledHere && loadsSettled.projects },
         },
         focusedUserIds,
+        bankHolidayDayKeys,
       }),
     [
       orgId,
       user,
       day,
+      bankHolidayDayKeys,
       orgTimeZone,
       users,
       rosterLoadedOrgId,

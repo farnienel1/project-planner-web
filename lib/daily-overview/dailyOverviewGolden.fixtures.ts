@@ -11,10 +11,15 @@
  * change (Sunday 8 March 2026), and the days either side of a scheduled working-hours change. Those days use their
  * own documents (`edgeWorld`), so the first fifteen days are untouched.
  *
+ * Rulebook 1.120.0 (owner decisions 8 Dec): the expected output was re-recorded once for the changes the owner approved
+ * — row subtitles in the iPhone's words, the header overtime text "4.5h OT × 1.5 = 6.75h", nobody unbooked on a bank
+ * holiday, one person under ids in another letter case, and the row `overtimeColour` flag — and a twentieth day was
+ * added for the letter-case rule. Every other field was proved unchanged (PR for 1.120.0).
+ *
  * Each case is built exactly as Daily Overview builds it: settings from the organisation document
  * (`dailyOverviewSettings`), the input (`dailyOverviewInput`), then `buildDailyOverview`. The expected output was
  * recorded from `buildDailyOverview` on `main` (dc136e15, rulebook 1.117.1) before any code moved, and is never edited
- * by hand: `dailyOverviewGolden.expected.json`.
+ * by hand: `dailyOverviewGolden.expected.json` (re-recorded for 1.120.0, see above).
  */
 
 import { jobAccessViewer } from '@/lib/access/bookingAccess'
@@ -295,6 +300,28 @@ function edgeWorld(zone: string): World {
   return { bookings, managerSiteBookings, holidays, subcontractorBookings: [] }
 }
 
+const CASE_DAY = '2026-11-26'
+
+/**
+ * Rulebook 1.120.0 (owner decision 8 Dec, item 7): one person's bookings stored under their ids in another letter case
+ * (iOS writes `UUID.uuidString` upper case) — Olly under "U-OP1" and his former invite id "INV-OLLY", Max under "U-MGR".
+ * Each is one person: one row on the job, counted once, never unbooked.
+ */
+function letterCaseWorld(zone: string): World {
+  return {
+    bookings: [
+      labour('LC1', 'U-OP1', 'P1', CASE_DAY, zone, { timeSlot: 'FULL DAY' }),
+      labour('LC2', 'INV-OLLY', 'P1', CASE_DAY, zone, { timeSlot: 'CUSTOM_HOURS', workStartTime: '16:00', workEndTime: '18:00' }),
+      labour('LC3', 'U-PAT-OLD', 'P2', CASE_DAY, zone, { timeSlot: 'AM' }),
+      // A week later: not on the day (the near-day window test drops it).
+      labour('LC4', 'U-OP1', 'P1', '2026-12-03', zone, { timeSlot: 'FULL DAY' }),
+    ],
+    managerSiteBookings: [place('LCM1', 'U-MGR', CASE_DAY, zone, { locationType: 'project', locationId: 'P1', timeSlot: 'FULL_DAY' })],
+    holidays: [],
+    subcontractorBookings: [],
+  }
+}
+
 /** Sunday counted: unbooked people on a Sunday with a Sunday window (London and New York clock-change days). */
 const SUNDAY_COVERED = {
   includeWeekendsForUnbookedLabour: true,
@@ -427,6 +454,7 @@ export function goldenCases(): GoldenCase[] {
     }),
     goldenCase({ name: 'the day after a scheduled working-hours change', dayKey: AFTER_CHANGE, viewerId: 'u-admin', orgData: scheduledChangeOrgData(), documents: edgeWorld }),
     goldenCase({ name: 'the day before a scheduled working-hours change', dayKey: BEFORE_CHANGE, viewerId: 'u-admin', orgData: scheduledChangeOrgData(), documents: edgeWorld }),
+    goldenCase({ name: 'one person under ids in another letter case (1.120.0)', dayKey: CASE_DAY, todayKey: CASE_DAY, viewerId: 'u-admin', documents: letterCaseWorld }),
   ]
 }
 

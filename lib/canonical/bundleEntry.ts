@@ -2277,4 +2277,6 @@ export {
 } from './linkedRosterRow'
 // Rulebook 1.118.0 §6 (P16): the one Daily Overview builder for web, iOS and Android (plain JSON in and out).
 export { dailyOverviewDay, dailyOverviewSettings } from './dailyOverview'
+// Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): one booking's line on a Daily Overview row, in the iPhone's words.
+export { dailyOverviewRowSubtitle } from './dailyOverview'
 export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } from './dailyOverview'

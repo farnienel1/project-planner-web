@@ -204,6 +204,11 @@ export function generateOrgWarnings(input: {
   managers?: ReadonlyArray<{ id: string; email?: string | null }> | null
   /** Rulebook 1.26.0: the `enforcedReads` switch for this organisation (`securitySwitchOn`); missing → off. */
   enforcedReads?: boolean
+  /**
+   * Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): the region's bank holidays (day keys). Nobody counts as
+   * unbooked on one (unbooked labour and "Half-day unbooked"). Missing → none.
+   */
+  bankHolidayDayKeys?: readonly string[] | null
 }): OrgWarningsResult {
   // Rulebook 1.31.0 §5 (owner decision): admins see every warning; a manager the warnings about themselves, their
   // reports and the jobs they manage (`warningScopeFor`; their job toggles no longer widen it).
@@ -288,6 +293,7 @@ export function generateOrgWarnings(input: {
     timeZone,
     scope,
     userIdAliases: input.userIdAliases,
+    bankHolidayDayKeys: input.bankHolidayDayKeys,
   })
 
   const leaveWarnings = computeLeaveCoverageWarnings({
@@ -304,6 +310,7 @@ export function generateOrgWarnings(input: {
     referenceDate: now,
     timeZone,
     userIdAliases: input.userIdAliases,
+    bankHolidayDayKeys: input.bankHolidayDayKeys,
   }).filter(
     (warning) =>
       !isAnonymisedWarningSubject(warning.personName) &&

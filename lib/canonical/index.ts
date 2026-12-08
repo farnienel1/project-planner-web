@@ -2868,6 +2868,7 @@ export {
   DEFAULT_DAILY_OVERVIEW_SETTINGS,
   UNKNOWN_BOOKED_PERSON,
   dailyOverviewDay,
+  dailyOverviewRowSubtitle,
   dailyOverviewSettings,
   findWorkById,
   initialsFrom,

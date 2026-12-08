@@ -429,6 +429,8 @@ export function HomeScreen() {
         sendRecords: materialWarningsReady ? sendRecords : [],
         orgDetails,
         referenceDate: now,
+        // Rulebook 1.120.0 §5 (item 6): the region's bank holidays (this year and next), as on the Warnings page.
+        bankHolidayDayKeys: homeBankDayKeys,
       })
       return activeOrgWarnings(generated, decisions).coreCount
     } catch {
@@ -451,6 +453,7 @@ export function HomeScreen() {
     sendRecords,
     orgDetails,
     now,
+    homeBankDayKeys,
   ])
 
   const shownMetrics: HomeOverviewMetricID[] = operative
@@ -599,6 +602,8 @@ export function HomeScreen() {
             projects,
             smallWorks,
             liveDetails,
+            // Rulebook 1.120.0 §5 (item 6): nobody is unbooked on a bank holiday, as Book labour and Warnings.
+            bankHolidayDayKeys: homeBankDayKeys,
             sources: {
               organization: {
                 ready: Boolean(liveDetails) && liveOrganization.loaded,
@@ -617,6 +622,7 @@ export function HomeScreen() {
       orgId,
       homeDayKey,
       homeTimeZone,
+      homeBankDayKeys,
       users,
       rosterLoadedOrgId,
       usersError,

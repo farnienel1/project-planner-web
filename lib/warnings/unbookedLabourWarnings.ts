@@ -44,6 +44,7 @@ export function unbookedLabourInputFromStores({
   timeZone,
   scope,
   userIdAliases,
+  bankHolidayDayKeys,
 }: {
   bookings: Booking[]
   managerSiteBookings?: ManagerSiteBooking[]
@@ -62,12 +63,15 @@ export function unbookedLabourInputFromStores({
   timeZone?: string
   scope?: WarningScope | null
   userIdAliases?: Readonly<Record<string, string>> | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }): Omit<UnbookedLabourInput, 'startDayKey' | 'endDayKey'> {
   return {
     scope,
     timeZone,
     includeWeekends: warningDetection.includeWeekendsForUnbookedLabour,
     excludedUserIds: warningDetection.excludedUserIdsFromUnbookedWarnings,
+    bankHolidayDayKeys: bankHolidayDayKeys ?? null,
     standardPaidHours: weekdayPaidHours(payrollPolicy),
     standardDayStart: payrollPolicy.standardDayStart,
     standardDayEnd: payrollPolicy.standardDayEnd,
@@ -127,6 +131,7 @@ export function computeUnbookedLabourWarnings({
   timeZone,
   scope,
   userIdAliases,
+  bankHolidayDayKeys,
 }: {
   bookings: Booking[]
   managerSiteBookings?: ManagerSiteBooking[]
@@ -144,6 +149,8 @@ export function computeUnbookedLabourWarnings({
   scope?: WarningScope | null
   /** Rulebook 1.31.0 (audit finding 4): the roster fold's same-email ids (duplicate id → the kept id). */
   userIdAliases?: Readonly<Record<string, string>> | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }): UnbookedLabourWarning[] {
   // Rulebook §5 (`unbookedScanDays`): Full week with include-weekends on runs to Sunday; other modes keep the window.
   const window = computeUnbookedScanWindow(referenceDate, warningDetection, invoicing, timeZone)
@@ -163,6 +170,7 @@ export function computeUnbookedLabourWarnings({
     timeZone,
     scope,
     userIdAliases,
+    bankHolidayDayKeys,
   })
 }
 
@@ -183,6 +191,7 @@ export function computeUnbookedLabourWarningsForDateRange({
   timeZone,
   scope,
   userIdAliases,
+  bankHolidayDayKeys,
 }: {
   bookings: Booking[]
   managerSiteBookings?: ManagerSiteBooking[]
@@ -202,6 +211,8 @@ export function computeUnbookedLabourWarningsForDateRange({
   scope?: WarningScope | null
   /** Rulebook 1.31.0 (audit finding 4): the roster fold's same-email ids (duplicate id → the kept id). */
   userIdAliases?: Readonly<Record<string, string>> | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }): UnbookedLabourWarning[] {
   const windowStart = londonMidnight(periodStart, timeZone)
   const windowEnd = londonMidnight(periodEnd, timeZone)
@@ -220,6 +231,7 @@ export function computeUnbookedLabourWarningsForDateRange({
       timeZone,
       scope,
       userIdAliases,
+      bankHolidayDayKeys,
     }),
     startDayKey: startDayKey || dayKey(windowStart, timeZone),
     endDayKey: endDayKey || dayKey(windowEnd, timeZone),

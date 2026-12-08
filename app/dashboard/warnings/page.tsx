@@ -63,6 +63,7 @@ import {
 } from '@/lib/warnings/warningsScan'
 import type { OrgWarningsResult } from '@/lib/warnings/generateOrgWarnings'
 import { WarningsScreen } from '@/components/warnings/WarningsScreen'
+import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import { useWarningsSortDirection } from '@/lib/warnings/useWarningsSortDirection'
 import { ORG_DATA_REFRESHED_EVENT } from '@/lib/stores/refreshOrgData'
 import { feedback, warningResolvedEvent, type FeedbackEvent } from '@/lib/feedbackSounds/feedback'
@@ -442,6 +443,11 @@ export default function WarningsPage() {
   const timeZone = organizationTimeZone(detailsForScan?.countryCode)
   const todayKey = useOrganizationDayKey(timeZone)
   const referenceDate = useMemo(() => new Date(), [todayKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day
+  // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday. The region's holidays of
+  // last year (an invoicing period may start in December), this year and next cover every detection window.
+  const bankRangeStart = useMemo(() => new Date(referenceDate.getTime() - 62 * 24 * 60 * 60 * 1000), [referenceDate])
+  const bank = useOrgBankHolidays(bankRangeStart, referenceDate)
+  const bankHolidayDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
   const invoicingReady =
     warningScanInvoicingReady(warningDetection, detailsForScan?.invoicing) &&
     (warningDetection?.clashLookaheadMode !== 'endOfInvoicingPeriod' || liveOrgReadSettled)
@@ -513,10 +519,12 @@ export default function WarningsPage() {
         orgDetails: detailsForScan,
         warningDetection: warningDetection ?? DEFAULT_WARNING_DETECTION,
         referenceDate,
+        bankHolidayDayKeys,
       }),
     [
       scheduleReady,
       referenceDate,
+      bankHolidayDayKeys,
       warningDetection,
       bookingScope,
       managerScope,
