@@ -532,7 +532,6 @@ export function HomeScreen() {
   const todayStart = useMemo(() => dateFromDayKey(homeDayKey, homeTimeZone), [homeDayKey, homeTimeZone])
   const {
     model: todayModel,
-    settings: todaySettings,
     settingsLoaded,
     companyLeave: todayCompanyLeave,
     bankHolidaysLoaded: todayBankHolidaysLoaded,
@@ -579,12 +578,10 @@ export function HomeScreen() {
             model: shownToday,
             unbookedReady,
             users,
-            operatives,
             userIdAliases,
-            payrollPolicy: todaySettings.payrollPolicy,
           })
         : null,
-    [shownToday, unbookedReady, users, operatives, userIdAliases, todaySettings.payrollPolicy]
+    [shownToday, unbookedReady, users, userIdAliases]
   )
 
   // ---- Unbooked banner (admins and managers): the Book labour list itself (owner decision 3). ----
@@ -921,8 +918,8 @@ export function HomeScreen() {
         <div className="dash-row">
           <LabourSummaryCard
             activeProjects={projectCount == null ? '…' : String(projectCount)}
-            hoursBooked={shownToday ? `${overviewFormatHours(shownToday.labourHours)}h` : '…'}
-            overtimeHours={shownToday ? `${overviewFormatHours(shownToday.overtimeWorkedHours)}h` : '…'}
+            hoursBooked={shownToday ? `${shownToday.labourHoursText}h` : '…'}
+            overtimeHours={shownToday ? `${shownToday.overtimeWorkedHoursText}h` : '…'}
             overtimeLabel={hoursLabel}
             counts={
               shownToday && unbookedReady
