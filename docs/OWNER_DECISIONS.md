@@ -1957,3 +1957,22 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | Date | Choice | Status |
 |---|---|---|
 | 8 Dec | **The fix is in `orgMember`, so it covers every member-level Storage path**, not only audit photos and evidence: such a creator may also upload task files, H&S files and qualification certificates and read the logo and profile photos — the same as Firestore `canAccessOrganization` already gives them. It does not make them staff or admin in Storage (variation evidence, subcontractor documents, compliance, timesheet exports, logo upload stay refused unless they are listed as admin). | to confirm |
+
+## 8 Dec decisions (for 1.119, P17: which main pages a person gets)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Q1 — Operatives page follows `canManageOperatives`**: a person with no level (no admin, manager or operative setting) and the Operatives toggle on gets it, as on iPhone; web gains it for them. First answer was "hide it"; changed the same day after the owner's rule "100% do not make features drop off". | done web (1.119.0); iOS keeps it (hand-off p17) |
+| 8 Dec | **Q2 — Managers page: admins and super admins only** (unchanged). | done |
+| 8 Dec | **Q3 — Wholesalers page: super admin, else staff with the Wholesalers toggle in effect** (unchanged). | done |
+| 8 Dec | **Q4 — Sub Contractors page does not need Wholesalers**: a manager with Sub Contractors on and Wholesalers off gets it on iPhone too. | done web (no change); iOS hand-off p17 |
+| 8 Dec | **Q5 — Help: everyone except operatives** (unchanged). | done |
+| 8 Dec | **Q6 — Sub Contractors waits for the profile**: not shown while the profile loads or before the person is known (web Home tile showed it for a moment). | done web (1.119.0); iOS hand-off p17 |
+| 8 Dec | **Owner rule for rulebook moves: no feature may drop off for anyone.** | applied to P17 |
+
+## 1.119.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 8 Dec | **While the profile loads the rule gives the pages everyone gets plus Help** (both apps already showed Help with no user). On web only the Sub Contractors check is told the profile is loading, so Operatives / Wholesalers / Managers answer from whatever user is present, as before. | to confirm |
+| 8 Dec | **A Super Admin passed only as `organizationSuperAdmin` (no admin flag) gets Operatives and Wholesalers but not Managers** (Managers is admin level). Web never builds such a user today; the fixture records it. | to confirm |
