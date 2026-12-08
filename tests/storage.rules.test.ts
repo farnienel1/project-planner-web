@@ -476,8 +476,9 @@ test('unknown prefix is denied even for an org member', async () => {
 })
 
 test('storage rules file still has no public org-wide allow', () => {
-  // 1.54.1: membership is the home users document of this organisation, else the members entry and membership.
-  assert.match(storageRules, /callerOrgMatches\(orgId\)\s*\?\s*userData\(\)\.get\('isActive', true\) != false\s*:\s*listedRole\(orgId\) != null && membershipActive\(orgId\)/)
+  // 1.54.1: membership is the home users document of this organisation, else the members entry (1.114.0: or its
+  // creator, as claim 'c') and membership.
+  assert.match(storageRules, /callerOrgMatches\(orgId\)\s*\?\s*userData\(\)\.get\('isActive', true\) != false\s*:\s*\(listedRole\(orgId\) != null \|\| orgData\(orgId\)\.get\('creatorUserId', null\) == request\.auth\.uid\)\s*&& membershipActive\(orgId\)/)
   assert.doesNotMatch(storageRules, /allow read, write: if callerOrgMatches/)
 })
 
