@@ -1147,6 +1147,7 @@ var ProjectPlannerCanonical = (() => {
     dailyOverviewDay: () => dailyOverviewDay,
     dailyOverviewLeaveRows: () => dailyOverviewLeaveRows,
     dailyOverviewScopeFor: () => dailyOverviewScopeFor,
+    dailyOverviewSettings: () => dailyOverviewSettings,
     dailyOverviewStandardHoursLabel: () => dailyOverviewStandardHoursLabel,
     dataCheckPanelEnabled: () => dataCheckPanelEnabled,
     dataCheckPanelVisible: () => dataCheckPanelVisible,
@@ -6032,6 +6033,20 @@ var ProjectPlannerCanonical = (() => {
     if (mode === "endOfInvoicingPeriod" || mode === "invoicing") return "endOfInvoicingPeriod";
     if (mode === "endOfWorkingWeek" || mode === "week") return "endOfWorkingWeek";
     return DEFAULT_WARNING_DETECTION.clashLookaheadMode;
+  }
+  function resolveWarningDetectionRaw(topLevel, nested) {
+    const top = asSettingsRecord(topLevel);
+    const nestedRec = asSettingsRecord(nested);
+    if (!top && !nestedRec) return void 0;
+    if (!top) return nestedRec;
+    const merged = { ...top };
+    if (top.excludedUserIdsFromUnbookedWarnings == null && nestedRec) {
+      const nestedIds = nestedRec.excludedUserIdsFromUnbookedWarnings;
+      if (Array.isArray(nestedIds) && nestedIds.length > 0) {
+        merged.excludedUserIdsFromUnbookedWarnings = nestedIds;
+      }
+    }
+    return merged;
   }
   function excludedUnbookedUserIds(record26) {
     if (Array.isArray(record26.excludedUserIdsFromUnbookedWarnings)) {
@@ -18681,8 +18696,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.118.0" : "",
-      sha256: true ? "03db85c789c8c6282db00919219885275cd31930d591bf9bba29333bf6e5fd19" : ""
+      version: true ? "1.118.1" : "",
+      sha256: true ? "10ab316aa07990e903d97b1452bca28c59d496de03a76caee26628914cd01fb4" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -37442,6 +37457,31 @@ var ProjectPlannerCanonical = (() => {
   }
 
   // lib/canonical/dailyOverview.ts
+  function settingsRecord(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
+    return value;
+  }
+  function dailyOverviewSettings(input) {
+    if (!input.organizationId || input.liveOrganizationId !== input.organizationId || !input.data) return null;
+    const data = input.data;
+    const settings = settingsRecord(data.settings) ?? {};
+    const warningDetection = parseWarningDetection(resolveWarningDetectionRaw(data.warningDetection, settings.warningDetection));
+    const orgZone = organizationTimeZone(parseCompanyDetails(data).countryCode);
+    const payrollTimePolicyState = payrollTimePolicyTimeline(
+      parsePayrollTimePolicyState(data, orgZone),
+      dayKeyInZone(new Date(input.now), orgZone),
+      orgZone
+    );
+    return {
+      // Rulebook 1.17.0 §4.3 / §6: the working hours in effect on the day shown (`effectivePayrollTimePolicy`), so a
+      // past day keeps its old rules and a day after a scheduled change uses the new ones.
+      payrollPolicy: effectivePayrollTimePolicy(data, input.dayKey, input.timeZone),
+      includeWeekendsForUnbookedLabour: warningDetection.includeWeekendsForUnbookedLabour,
+      excludedUserIdsFromUnbookedWarnings: warningDetection.excludedUserIdsFromUnbookedWarnings ?? [],
+      weekendCoverage: warningDetection.weekendCoverage ?? null,
+      payrollPolicyState: payrollTimePolicyState ?? null
+    };
+  }
   var UNKNOWN_BOOKED_PERSON = "Unknown person";
   function initialsFrom(name) {
     const parts3 = name.trim().split(/\s+/).filter(Boolean);

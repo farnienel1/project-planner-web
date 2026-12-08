@@ -323,6 +323,8 @@ export type GoldenCase = {
   params: Parameters<typeof buildDailyOverview>[0]
   /** The organisation zone `setActiveOrganizationTimeZone` holds while the case runs (the live listener's). */
   activeZone: string
+  /** The rulebook's `dailyOverviewSettings` input for this day (plain JSON; `now` is the case's today). */
+  settingsInput: { organizationId: string; liveOrganizationId: string; data: Record<string, unknown>; dayKey: string; timeZone: string; now: string }
 }
 
 function goldenCase(input: {
@@ -338,10 +340,11 @@ function goldenCase(input: {
   const zone = input.zone ?? LONDON
   const day = at(input.dayKey, zone)
   const today = at(input.todayKey ?? TUE, zone)
+  const data = input.orgData ?? goldenOrgData()
   const settings = dailyOverviewSettings({
     organizationId: GOLDEN_ORG,
     liveOrganizationId: GOLDEN_ORG,
-    data: input.orgData ?? goldenOrgData(),
+    data,
     day,
     timeZone: zone,
   })
@@ -351,6 +354,9 @@ function goldenCase(input: {
   return {
     name: input.name,
     activeZone: zone,
+    settingsInput: JSON.parse(
+      JSON.stringify({ organizationId: GOLDEN_ORG, liveOrganizationId: GOLDEN_ORG, data, dayKey: input.dayKey, timeZone: zone, now: today.toISOString() })
+    ),
     params: dailyOverviewInput({
       viewer: viewerUser ? jobAccessViewer(viewerUser as never) : null,
       enforcedReads: false,

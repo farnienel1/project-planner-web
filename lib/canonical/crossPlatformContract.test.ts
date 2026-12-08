@@ -123,8 +123,10 @@ test('1.118.0 §6 (P16): the packed dailyOverviewDay gives every Daily Overview 
   runInContext(source, createContext(sandbox))
   const bundle = sandbox.ProjectPlannerCanonical!
   assert.equal(typeof bundle.dailyOverviewDay, 'function', 'dailyOverviewDay is packed')
+  assert.equal(typeof bundle.dailyOverviewSettings, 'function', 'dailyOverviewSettings is packed')
   assert.ok(onDisk.dailyOverviewDays.length >= 15, 'the golden days are in the contract')
   for (const entry of onDisk.dailyOverviewDays) {
     assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewDay(entry.input))), entry.expected, entry.name)
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.dailyOverviewSettings(entry.settingsInput))), entry.settingsExpected, `${entry.name}: settings`)
   }
 })

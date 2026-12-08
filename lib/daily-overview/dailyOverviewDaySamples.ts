@@ -21,7 +21,11 @@ export function dailyOverviewDaySamplesJson(): string {
   const samples = goldenCases().map((entry) => {
     setActiveOrganizationTimeZone(entry.activeZone)
     try {
-      return { name: entry.name, input: JSON.parse(JSON.stringify(dailyOverviewDayInputFrom(entry.params))) }
+      return {
+        name: entry.name,
+        settingsInput: entry.settingsInput,
+        input: JSON.parse(JSON.stringify(dailyOverviewDayInputFrom(entry.params))),
+      }
     } finally {
       setActiveOrganizationTimeZone(null)
     }

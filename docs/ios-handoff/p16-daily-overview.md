@@ -1,13 +1,14 @@
-# iOS hand-off — P16: Daily Overview from the rulebook's `dailyOverviewDay` (1.118.0)
+# iOS hand-off — P16: Daily Overview from the rulebook's `dailyOverviewDay` (1.118.0 + 1.118.1)
 
-Web PR: feat/daily-overview-rulebook. Read with `docs/ios-handoff/v1.118.0.md` (the sync steps). Line numbers below are
+Web PR: feat/daily-overview-rulebook. Read with `docs/ios-handoff/v1.118.1.md` (the sync steps; 1.118.1 completes 1.118.0). Line numbers below are
 `project-planner-ios` **origin/main 4e6b6dd3** (iOS 1.108.0); re-check them before editing.
 
 ## What changed on web
 
 Daily Overview's whole day is now one rulebook function, `dailyOverviewDay(input)` in `lib/canonical/dailyOverview.ts`,
-packed into `canonical-business.js`. Web's `buildDailyOverview` is a thin wrapper around it and shows exactly what it
-showed before (15 golden days, recorded from 1.117.1, pass unchanged).
+packed into `canonical-business.js` together with `dailyOverviewSettings` (the day's settings from the organisation
+document). Web's `buildDailyOverview` is a thin wrapper around it and shows exactly what it showed before (19 golden
+days, all recorded from 1.117.1, pass unchanged).
 
 - **Input** (`DailyOverviewDayInput`, plain JSON):
   - `dayKey` (`YYYY-MM-DD`), `now` (ISO-8601), `timeZone` (the organisation's IANA zone);
@@ -31,7 +32,7 @@ showed before (15 golden days, recorded from 1.117.1, pass unchanged).
 Run `scripts/sync-rulebook-from-web.sh` (see v1.118.0.md). `CrossPlatformContract.json` gains a top-level
 `dailyOverviewDays` array. `CrossPlatformContractTests` only reads `root["collections"]`, so nothing breaks.
 
-## 2. Add the engine wrapper (`Project Planner/Canonical/CanonicalBusinessEngine.swift`)
+## 2. Add the engine wrappers (`Project Planner/Canonical/CanonicalBusinessEngine.swift`)
 
 Next to `unbookedLabourRowsOnDay` (about line 860), in the same style as the other `decode` wrappers:
 
@@ -40,7 +41,34 @@ Next to `unbookedLabourRowsOnDay` (about line 860), in the same style as the oth
 static func dailyOverviewDay(_ input: CanonicalDailyOverviewDayInput) -> CanonicalDailyOverviewDay? {
     decode(CanonicalDailyOverviewDay.self, function: "dailyOverviewDay", arguments: [input])
 }
+
+/// RULEBOOK 1.118.0 §6: the day's settings from the organisation document (`dailyOverviewSettings`); nil while the
+/// open organisation's document is not loaded (keep what you had).
+static func dailyOverviewSettings(_ input: CanonicalDailyOverviewSettingsInput) -> CanonicalDailyOverviewSettings? {
+    decode(CanonicalDailyOverviewSettings.self, function: "dailyOverviewSettings", arguments: [input])
+}
 ```
+
+`dailyOverviewSettings` takes `{ organizationId, liveOrganizationId, data, dayKey, timeZone, now }`:
+- `data` is the organisation document as stored, with Timestamps as `{ seconds, nanoseconds }`, the contract's instant shape;
+- `now` is ISO-8601.
+
+It gives `payrollPolicy`, `payrollPolicyState`, `includeWeekendsForUnbookedLabour`,
+`excludedUserIdsFromUnbookedWarnings` and `weekendCoverage`. Pass them as the day input's `settings`, and add
+`bankHolidayDayKeys` (the region's bank holidays; iOS already has them for `dailyOverviewLeaveRows`). This replaces
+reading `payrollTimePolicy`, `warningDetection` and the scheduled change separately in the view.
+
+Rules for the input:
+- **Clocks are text.** `workStartTime` / `workEndTime` go in as "HH:mm", as the booking readers give them. A clock
+  stored as an instant must be turned into "HH:mm" in the organisation zone first: an ISO string clock is read as
+  written (UTC), and that would be wrong in summer time. Web does this in `buildDailyOverview.ts` (`plainClocks`).
+- **Which bookings to send.** You may send only the bookings near the day; the output is identical.
+  - Exact window: labour, manager-site and subcontractor bookings whose stored instant is from 00:00 on `dayKey − 1`
+    to 00:00 on `dayKey + 2` (organisation zone, end excluded).
+  - Leave: every leave record whose `startDayKey…endDayKey` covers `dayKey`. Keep records with no day keys.
+  - The tight window (bookings whose organisation-zone day is `dayKey`) also gives identical output.
+  - `lib/daily-overview/dailyOverviewDayContract.test.ts` proves both windows on all 19 golden days. Send everything
+    else (users, operatives, jobs, subcontractors) whole.
 
 `CanonicalDailyOverviewDayInput` and `CanonicalDailyOverviewDay` are `Codable` mirrors of the shapes above. Use
 `lib/canonical/dailyOverview.ts` types as the source; field names are the same. The input builder belongs in one place
@@ -53,6 +81,7 @@ static func dailyOverviewDay(_ input: CanonicalDailyOverviewDayInput) -> Canonic
 
 Add `ProjectPlannerTests/DailyOverviewDayContractTests.swift`. For every entry of `CrossPlatformContract.json`
 `dailyOverviewDays`:
+0. Call `dailyOverviewSettings(entry.settingsInput)` and assert the result equals `entry.settingsExpected`.
 1. Pass `entry.input` straight to the script and assert the result equals `entry.expected`. This proves the packed script.
 2. Decode `entry.input` into `CanonicalDailyOverviewDayInput`, encode it again, call the wrapper and assert it equals
    `entry.expected`. This proves the Swift `Codable` shapes lose nothing.
@@ -60,7 +89,7 @@ Add `ProjectPlannerTests/DailyOverviewDayContractTests.swift`. For every entry o
    `lib/daily-overview/dailyOverviewGolden.fixtures.ts`) and assert the result equals `entry.expected`. This proves
    the Swift input builder.
 
-The 15 cases:
+The 19 cases:
 - admin, manager, operative and no-viewer days;
 - overtime at two rates;
 - half-day leave cover, plus its manager scope;
@@ -69,7 +98,11 @@ The 15 cases:
 - deleted person plus subcontractor bookings;
 - subcontractor bookings hidden from a manager;
 - office, WFH, site survey and custom places;
-- America/New_York.
+- America/New_York;
+- London's clock change (Sunday 29 March 2026): a booking stored at 00:00Z on the day shows; one at 23:30Z the day
+  before does not; clocks stored as instants are read in BST;
+- New York's clock change (Sunday 8 March 2026): 04:30Z is the day before, and 03:30Z the next day is still the 8th;
+- the days either side of a working-hours change scheduled from 24 November 2026 (× 1.5 before, × 2 from).
 
 ## 4. Then replace the Swift copy (`Project Planner/Views/DailyOverviewView.swift`)
 
@@ -111,7 +144,7 @@ Also check these other callers on origin/main (`git grep`) before deleting a hel
 
 ## 5. Delete only after the fixtures match
 
-Delete the Swift copy only after all three checks in step 3 pass for all 15 cases. Delete its now-dead helpers in the
+Delete the Swift copy only after every check in step 3 passes for all 19 cases. Delete its now-dead helpers in the
 same change (feature-completeness: no second calculator left to call). If a case does not match, trace the first
 divergence in this order: input documents, then zone, then settings. Report it to the web agent; never patch a Swift
 number.

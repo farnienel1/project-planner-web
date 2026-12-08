@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
 import { bookingWriteFields } from './bookings'
 import { readCrossPlatformSample } from './crossPlatformContract'
-import { dailyOverviewDay, type DailyOverviewDayInput } from './dailyOverview'
+import { dailyOverviewDay, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
 import { holidayRequestWriteFields } from './leaveRequests'
 import { LIVE_COLLECTIONS } from './liveSources'
 import { orgMembershipWriteFields } from './orgMembership'
@@ -532,15 +532,25 @@ export const CONTRACT_NO_READER: Readonly<Record<string, string>> = {
  * platform must produce from it. The inputs are `daily-overview-day-samples.json`, built from web
  * `lib/daily-overview/dailyOverviewGolden.fixtures.ts` exactly as web `buildDailyOverview` passes them.
  */
-export type DailyOverviewDayContractCase = { name: string; input: DailyOverviewDayInput; expected: unknown }
+export type DailyOverviewDayContractCase = {
+  name: string
+  /** `dailyOverviewSettings` input (the organisation document, day, zone and today) and its output. */
+  settingsInput: Parameters<typeof dailyOverviewSettings>[0]
+  settingsExpected: unknown
+  input: DailyOverviewDayInput
+  expected: unknown
+}
 
 export function dailyOverviewDayContractCases(): DailyOverviewDayContractCase[] {
   const samples = JSON.parse(readFileSync(new URL('./daily-overview-day-samples.json', import.meta.url), 'utf8')) as Array<{
     name: string
+    settingsInput: Parameters<typeof dailyOverviewSettings>[0]
     input: DailyOverviewDayInput
   }>
   return samples.map((sample) => ({
     name: sample.name,
+    settingsInput: sample.settingsInput,
+    settingsExpected: JSON.parse(JSON.stringify(dailyOverviewSettings(sample.settingsInput))),
     input: sample.input,
     expected: JSON.parse(JSON.stringify(dailyOverviewDay(sample.input))),
   }))

@@ -32,6 +32,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   estimatedPaidHours,
   estimatedWorkedHours,
+  formatClockFromMinutes,
   formatHoursLabel as overviewFormatHours,
   parseMinutes,
 } from '@/lib/scheduling/paidHours'
@@ -198,6 +199,35 @@ function leaveInstant(value: unknown): unknown {
   return value instanceof Date ? instant(value) : value
 }
 
+/** A clock stored as an instant (a `Date` or a Firestore Timestamp), not text. */
+function isInstantClock(value: unknown): boolean {
+  return value instanceof Date || (typeof value === 'object' && value != null && 'toDate' in value)
+}
+
+/**
+ * A booking's clocks as plain text for the rulebook: a clock stored as an instant becomes "HH:mm" in the open
+ * organisation's zone, which is how the old builder read it (`parseMinutes`); any other value is passed unchanged.
+ * Without this, JSON would turn the instant into an ISO string, which the rulebook reads as written (UTC).
+ */
+function plainClocks(row: Record<string, unknown>): Record<string, unknown> {
+  for (const key of ['workStartTime', 'workEndTime'] as const) {
+    if (!(key in row) || !isInstantClock(row[key])) continue
+    const minutes = parseMinutes(row[key] as Date)
+    row[key] = minutes == null ? undefined : formatClockFromMinutes(minutes)
+  }
+  return row
+}
+
+/** A row's stored clocks put back as the document holds them (an instant stays the instant the screens had). */
+function storedClocks<T extends { workStartTime?: unknown; workEndTime?: unknown }>(row: T, source: object | undefined): T {
+  const stored = source as { workStartTime?: unknown; workEndTime?: unknown } | undefined
+  if (!stored) return row
+  const out = { ...row }
+  if (isInstantClock(stored.workStartTime)) out.workStartTime = stored.workStartTime
+  if (isInstantClock(stored.workEndTime)) out.workEndTime = stored.workEndTime
+  return out
+}
+
 const USER_FIELDS = [
   'id', 'email', 'firstName', 'surname', 'lastName', 'name', 'displayName', 'isActive', 'passwordSet', 'status', 'role',
   'isSuperAdmin', 'permissions', 'formerUserIds', 'sameEmailUserIds', 'ghost', 'mobileNumber', 'mobile', 'phone',
@@ -267,8 +297,8 @@ export function dailyOverviewDayInputFrom(params: BuildDailyOverviewParams): Dai
     now: today.toISOString(),
     timeZone: zone,
     jobs: params.projects.map((job) => pick(job, JOB_FIELDS)) as unknown as DailyOverviewDayInput['jobs'],
-    bookings: params.bookings.map((b) => ({ ...pick(b, LABOUR_FIELDS), date: instant(b.date) })) as unknown as DailyOverviewDayInput['bookings'],
-    managerSiteBookings: params.managerBookings.map((b) => ({ ...pick(b, PLACE_FIELDS), date: instant(b.date) })) as unknown as DailyOverviewDayInput['managerSiteBookings'],
+    bookings: params.bookings.map((b) => ({ ...plainClocks(pick(b, LABOUR_FIELDS)), date: instant(b.date) })) as unknown as DailyOverviewDayInput['bookings'],
+    managerSiteBookings: params.managerBookings.map((b) => ({ ...plainClocks(pick(b, PLACE_FIELDS)), date: instant(b.date) })) as unknown as DailyOverviewDayInput['managerSiteBookings'],
     holidays: params.holidays.map((h) => ({
       ...pick(h, HOLIDAY_FIELDS),
       startDate: leaveInstant(h.startDate),
@@ -278,7 +308,7 @@ export function dailyOverviewDayInputFrom(params: BuildDailyOverviewParams): Dai
     ...(params.userIdAliases !== undefined ? { userIdAliases: params.userIdAliases } : {}),
     operatives: params.operatives.map((row) => pick(row, OPERATIVE_FIELDS)) as unknown as DailyOverviewDayInput['operatives'],
     subcontractorBookings: (params.subcontractorBookings || []).map((b) => ({
-      ...pick(b, SUBCONTRACTOR_FIELDS),
+      ...plainClocks(pick(b, SUBCONTRACTOR_FIELDS)),
       date: instant(b.date),
     })) as unknown as DailyOverviewDayInput['subcontractorBookings'],
     ...(params.subcontractors !== undefined ? { subcontractors: params.subcontractors } : {}),
@@ -325,8 +355,14 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
   const bookingById = firstById(params.bookings)
   const placeById = firstById(params.managerBookings)
   const places = (ids: readonly string[]): ManagerSiteBooking[] => ids.map((id) => placeById.get(id)!)
+  const subById = firstById(params.subcontractorBookings || [])
   const placeRow = (row: (typeof day.siteSurveyRows)[number]): OverviewPlaceRow =>
-    ({ ...row, booking: placeById.get(row.bookingId as string)! }) as OverviewPlaceRow
+    ({ ...storedClocks(row, placeById.get(row.bookingId as string)), booking: placeById.get(row.bookingId as string)! }) as OverviewPlaceRow
+  const personRow = (row: (typeof day.jobCards)[number]['people'][number]): OverviewPersonRow => {
+    const id = row.bookingId as string
+    const source = row.kind === 'operative' ? bookingById.get(id) : row.kind === 'manager' ? placeById.get(id) : subById.get(id)
+    return storedClocks(row, source) as OverviewPersonRow
+  }
   return {
     day: params.day,
     dayLabel: day.dayLabel,
@@ -358,7 +394,7 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
       project: card.jobId != null ? params.projects.find((project) => project.id === card.jobId)! : placeholderProject(card.key),
       bookings: card.bookingIds.map((id) => bookingById.get(id)!),
       isSmallWorks: card.isSmallWorks,
-      people: card.people as OverviewPersonRow[],
+      people: card.people.map(personRow),
       peopleCount: card.peopleCount,
       bookedHours: card.bookedHours,
       bookedText: card.bookedText,
