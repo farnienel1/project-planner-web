@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+# in-worktree npm cache (npm ci --cache "$PWD/.npm-cache"); never committed
+/.npm-cache/
 /.pnp
 .pnp.js
 
