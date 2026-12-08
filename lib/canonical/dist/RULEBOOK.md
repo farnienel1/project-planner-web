@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.120.0
+Version: 1.120.1
 Updated: 2026-12-08
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -1224,6 +1224,9 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.120.1 — 2026-12-08
+- **Review of #551 (1.120.0 was not shipped; a patch).** No rule change. The packed `unbookedLabourRows`, `unbookedScanDays`, `leaveCoverageRows` (with and without `bankHolidayDayKeys`) and `dailyOverviewRowSubtitle` (every row-line case) are now called directly in the cross-platform contract (`ruleCalls`), so iOS has parity fixtures for each. Web plumbing only: Warnings, Home (badge and unbooked banner), Book labour and Daily Overview wait for the region's bank holidays before showing unbooked people (a failed fetch counts as loaded with none); an organisation switch clears the previous company's region and dates; Home loads the same bank-holiday range as Warnings (`warningBankHolidayRange`, the scan windows and the 62 days before); web's `computeUnbookedScanWindow` passes `bankHolidayDayKeys` to `unbookedScanDays`, as §5 says.
 
 ### 1.120.0 — 2026-12-08
 - **Daily Overview follow-ups (owner decisions 8 Dec, "go with your recommendations"; P16).** The iPhone and the rulebook differed on 15 of 19 golden days; the owner chose per item. Row lines are in the iPhone's words on both apps (`dailyOverviewRowSubtitle`, packed: "Full standard day · 07:30–16:00", AM "07:30–12:00", PM "12:30–16:00", custom "Custom 07:00–18:00", clocks with overtime "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h"; §6). The header overtime text is `overtimeTotalText` ("4.5h OT × 1.5 = 6.75h"). Every row carries `overtimeColour` (true exactly for an "OT only" row, as web shows it). A booking stored under a person's id in another letter case, or under an alias in another case, is the same person (one row, one count; before, "U-OP2" and "u-pat-old" were two people, "5 people" for 4). **Nobody counts as unbooked on a bank holiday** (§5): `unbookedLabourRows`, `unbookedScanDays` and `leaveCoverageRows` (its `leave_cover` rows) take `bankHolidayDayKeys`, and Warnings, the Home count and banner, Book labour, Daily Overview and the weekly report pass the region's bank holidays. Kept as they were (owner): the job card's row order, subcontractor rows, the "Unknown job" card. The golden days were re-recorded once for these changes only, and a twentieth day added (one person under ids in another letter case); the iOS work is `docs/ios-handoff/p16-daily-overview.md` and `docs/ios-handoff/notes/v1.120.0.md`.

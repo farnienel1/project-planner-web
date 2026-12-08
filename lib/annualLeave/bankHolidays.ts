@@ -17,6 +17,27 @@ type NagerHoliday = {
 
 const rawCache = new Map<string, NagerHoliday[]>()
 
+/** The region a company with no `bankHolidayRegionId` and no `countryCode` reads (England & Wales dates). */
+export const BANK_HOLIDAY_DEFAULT_REGION = 'GB'
+
+/** One bank-holiday request: the organisation, its region and the calendar years (review of #551, item 2). */
+export function bankHolidayRequestKey(organizationId: string | null | undefined, region: string, years: ReadonlyArray<number>): string {
+  return `${String(organizationId ?? '').trim().toLowerCase()}|${region.trim().toUpperCase()}|${[...years].join(',')}`
+}
+
+/**
+ * Whether `useOrgBankHolidays` may hand its holidays to a screen: the organisation's region is known (or there is no
+ * organisation) and the request answered — with holidays, or with a known failure — is exactly this one.
+ */
+export function orgBankHolidaysLoaded(input: {
+  organizationId: string | null | undefined
+  regionResolved: boolean
+  loadedKey: string | null
+  requestKey: string
+}): boolean {
+  return (!input.organizationId || input.regionResolved) && input.loadedKey === input.requestKey
+}
+
 /** Same-origin proxy. The public Nager API does not send CORS headers, so the browser cannot call it directly. */
 async function browserAuthHeaders(): Promise<Record<string, string>> {
   if (typeof window === 'undefined') return {}

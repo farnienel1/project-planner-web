@@ -39,7 +39,7 @@ import { organizationTimeZone } from '@/lib/canonical'
 import { activePaymentRunSummary } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
-import { warningLookaheadFallbackNotice } from '@/lib/warnings/warningLookahead'
+import { warningBankHolidayRange, warningLookaheadFallbackNotice } from '@/lib/warnings/warningLookahead'
 import {
   NO_WARNING_DECISION_FAILURES,
   WARNING_DECISIONS_FAILED_MESSAGE,
@@ -443,10 +443,14 @@ export default function WarningsPage() {
   const timeZone = organizationTimeZone(detailsForScan?.countryCode)
   const todayKey = useOrganizationDayKey(timeZone)
   const referenceDate = useMemo(() => new Date(), [todayKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day
-  // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday. The region's holidays of
-  // last year (an invoicing period may start in December), this year and next cover every detection window.
-  const bankRangeStart = useMemo(() => new Date(referenceDate.getTime() - 62 * 24 * 60 * 60 * 1000), [referenceDate])
-  const bank = useOrgBankHolidays(bankRangeStart, referenceDate)
+  // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday. The range is the scan's own
+  // windows (`warningBankHolidayRange`, the same as Home's badge), and the unbooked lane waits for the holidays
+  // (`bank.loaded`; a failed fetch is loaded with none, so the scan still runs).
+  const bankRange = useMemo(
+    () => warningBankHolidayRange(referenceDate, warningDetection, detailsForScan?.invoicing, timeZone),
+    [referenceDate, warningDetection, detailsForScan?.invoicing, timeZone]
+  )
+  const bank = useOrgBankHolidays(bankRange.start, bankRange.end)
   const bankHolidayDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
   const invoicingReady =
     warningScanInvoicingReady(warningDetection, detailsForScan?.invoicing) &&
@@ -478,7 +482,7 @@ export default function WarningsPage() {
         rosterReady: rosterSourceReady,
         operativesReady: operativesSourceReady,
         projectsReady: projectsSourceReady,
-        holidaysReady,
+        holidaysReady: holidaysReady && bank.loaded,
         materialsReady,
         sendRecordsReady,
       }),
@@ -490,6 +494,7 @@ export default function WarningsPage() {
       operativesSourceReady,
       projectsSourceReady,
       holidaysReady,
+      bank.loaded,
       materialsReady,
       sendRecordsReady,
     ]

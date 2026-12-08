@@ -8,6 +8,7 @@ import {
 } from '@/lib/canonical'
 import {
   DEFAULT_INVOICING,
+  DEFAULT_WARNING_DETECTION,
   type OrgInvoicingSettings,
   type OrgWarningDetectionSettings,
 } from '@/lib/settings/organizationSettings'
@@ -110,10 +111,13 @@ export function computeUnbookedScanWindow(
   referenceDate: Date,
   warningDetection: OrgWarningDetectionSettings,
   invoicing?: OrgInvoicingSettings,
-  timeZone: string = organizationZoneOr()
+  timeZone: string = organizationZoneOr(),
+  /** Rulebook 1.120.0 §5: the region's bank holidays; they are never unbooked days (`dayKeys`). Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 ): WarningCoverageWindow {
   const settings = invoicing ?? DEFAULT_INVOICING
   const days = unbookedScanDays({
+    bankHolidayDayKeys: bankHolidayDayKeys ?? [],
     referenceIso: referenceDate.toISOString(),
     timeZone,
     clashLookaheadMode: warningDetection.clashLookaheadMode,
@@ -133,6 +137,29 @@ export function computeUnbookedScanWindow(
   }
   if (days.fallbackReason) result.fallbackReason = days.fallbackReason
   return result
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Review of #551 (item 3): the range whose bank holidays a warning scan needs, the same on Warnings and Home — the
+ * coverage window and the unbooked scan window (a Full week that starts in last December, an invoicing period, a
+ * number of days ahead), and at least the 62 days before `referenceDate`. `useOrgBankHolidays` loads the calendar years
+ * of its ends (plus this year and next).
+ */
+export function warningBankHolidayRange(
+  referenceDate: Date,
+  warningDetection: OrgWarningDetectionSettings | null | undefined,
+  invoicing?: OrgInvoicingSettings | null,
+  timeZone: string = organizationZoneOr()
+): { start: Date; end: Date } {
+  const detection = warningDetection ?? DEFAULT_WARNING_DETECTION
+  const settings = invoicing ?? undefined
+  const coverage = computeWarningCoverageWindow(referenceDate, detection, settings, timeZone)
+  const unbooked = computeUnbookedScanWindow(referenceDate, detection, settings, timeZone)
+  const starts = [referenceDate.getTime() - 62 * DAY_MS, coverage.start.getTime(), unbooked.start.getTime()].filter(Number.isFinite)
+  const ends = [referenceDate.getTime(), coverage.end.getTime(), unbooked.end.getTime()].filter(Number.isFinite)
+  return { start: new Date(Math.min(...starts)), end: new Date(Math.max(...ends)) }
 }
 
 /**

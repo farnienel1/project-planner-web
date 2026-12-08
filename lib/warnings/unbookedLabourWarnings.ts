@@ -153,7 +153,7 @@ export function computeUnbookedLabourWarnings({
   bankHolidayDayKeys?: readonly string[] | null
 }): UnbookedLabourWarning[] {
   // Rulebook §5 (`unbookedScanDays`): Full week with include-weekends on runs to Sunday; other modes keep the window.
-  const window = computeUnbookedScanWindow(referenceDate, warningDetection, invoicing, timeZone)
+  const window = computeUnbookedScanWindow(referenceDate, warningDetection, invoicing, timeZone, bankHolidayDayKeys)
   return computeUnbookedLabourWarningsForDateRange({
     bookings,
     managerSiteBookings,

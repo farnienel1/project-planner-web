@@ -130,7 +130,7 @@ export function DailyOverviewScreen() {
 
   // Owner decision 5 (5 Nov 2026): one Daily Overview set-up shared with Home (`useDailyOverviewModel`): the live
   // organisation settings for the day shown and `buildDailyOverview`, unchanged.
-  const { model: builtModel, settings, settingsLoaded } = useDailyOverviewModel({
+  const { model: builtModel, settings, settingsLoaded, bankHolidaysLoaded } = useDailyOverviewModel({
     day,
     today,
     timeZone: orgTimeZone,
@@ -155,12 +155,14 @@ export function DailyOverviewScreen() {
     timeZone: orgTimeZone,
     loaded: settingsLoaded,
   })
-  const mayPublish = dailyOverviewMayPublish({
-    bookingsLoading,
-    bookingCount: bookings.length,
-    managerLoading,
-    managerBookingCount: managerSiteBookings.length,
-  })
+  // Review of #551 (item 1): unbooked people wait for the region's bank holidays too (a failed fetch is loaded with none).
+  const mayPublish =
+    dailyOverviewMayPublish({
+      bookingsLoading,
+      bookingCount: bookings.length,
+      managerLoading,
+      managerBookingCount: managerSiteBookings.length,
+    }) && bankHolidaysLoaded
   const firstPaint = !mayPublish && bookings.length === 0 && managerSiteBookings.length === 0
 
   useEffect(() => {
