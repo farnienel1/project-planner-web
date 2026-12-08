@@ -58,7 +58,7 @@ Map `swatch` to `WorksDashboardPalette` (`proj`, `blue`, `teal`, `amber`, `viole
 
 **Tests:** `CrossPlatformContractTests` runs every `worksCards` case of `CrossPlatformContract.json` through the packed script (`call`, `args`, `expected`; for `worksListSearch` `expected` is the ids kept, in order). Add a Swift test that your call sites pass the same JSON as the fixtures (stored `jobType` string, stored manager ids).
 
-**What iPhone users will see change** (each is an owner question in `docs/OWNER_DECISIONS.md`, 1.122.0 Q1–Q8; hold Part B until they are answered, or ship with the recommended answers):
+**What iPhone users will see change** — decided: the owner confirmed every recommendation on 8 Dec ("Go with recommendations", `docs/OWNER_DECISIONS.md` 1.122.0 Q1–Q8): website behaviour for Q1, Q2, Q3, Q5, Q7, Q8; iPhone keeps its chip colours by `tone` (Q4) and its type colours, now from the rulebook `swatch` (Q6). Build Part B to this; nothing is waiting on the owner:
 1. Ring percent counts whole organisation days: a few points different mid-job; a one-day job shows 100% on its day (was 0%); an inactive job shows 100%.
 2. Days chip: "Ends today" instead of "0 days left"; an inactive job shows "Inactive" (was "N days left" / red "N days over"); "N days over" no longer appears.
 3. Type chip words: enum spellings read as the stored name ("CAT B" not "CAT_B"); an unknown stored type shows its own word (was "CAT A"); a small works document stored as CAT A shows "CAT A" (was "SMALL WORKS"), a project stored as Small Works shows "Small Works" (was "CAT A").
