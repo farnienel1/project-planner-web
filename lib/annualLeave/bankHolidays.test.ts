@@ -56,13 +56,16 @@ test('review of #551: a bank-holiday request that hangs fails after the timeout 
       sawSignal = signal instanceof AbortSignal
       signal?.addEventListener('abort', () => reject(signal.reason))
     })) as typeof fetch
+  // AbortSignal.timeout's timer does not hold the event loop open; a ref'd timer longer than the timeout does, so the
+  // abort always fires before the test runner sees an idle loop.
+  const keepAlive = setTimeout(() => {}, 5_000)
   try {
     const started = Date.now()
     await assert.rejects(loadBankHolidays('GB-SCT', [2031], { timeoutMs: 30 }))
     assert.ok(sawSignal, 'the request carries an abort signal')
     assert.ok(Date.now() - started < 5_000)
   } finally {
+    clearTimeout(keepAlive)
     globalThis.fetch = original
   }
 })
-
