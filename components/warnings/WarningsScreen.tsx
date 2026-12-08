@@ -433,7 +433,7 @@ export function WarningsScreen({
 }) {
   const [filter, setFilter] = useState<FilterChip>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
-  // Owner decision 8 Dec 2026 ("Any admin or manager"), applied to Warnings too (owner to confirm): Book labour is
+  // Owner decision 8 Dec 2026 ("Any admin or manager"), applied to Warnings too (owner confirmed 8 Dec): Book labour is
   // rulebook §2 `canScheduleOperatives` (`canOpenJobScheduling`: no user yet reads false), the rule the Book labour
   // flow itself checks and iOS `WarningsDetailView` uses — not admin access or the stored manager flag.
   const canBook = canOpenJobScheduling(user)

@@ -4,7 +4,7 @@
  * gate is `canOpenJobScheduling(user)` (no user yet → false). Before, web read
  * `hasAdminAccess(user) || user.permissions?.manager`, which disagreed both ways: a manager-level person without the
  * stored `manager` flag could not book, and an operative-mode person carrying that flag could. Warnings' Book labour
- * buttons use the same gate (applied 8 Dec, owner to confirm).
+ * buttons use the same gate (owner confirmed 8 Dec).
  */
 
 import assert from 'node:assert/strict'
@@ -85,7 +85,7 @@ test('Daily Overview and Warnings Book labour gate equals rulebook canScheduleOp
 })
 
 // Both screens' Book labour buttons open the same Book labour flow (`canBookWork` → `canScheduleOperatives`), so the
-// owner's answer covers Warnings too (applied 8 Dec, owner to confirm); iOS `WarningsDetailView` already does this.
+// owner's answer covers Warnings too (owner confirmed 8 Dec); iOS `WarningsDetailView` already does this.
 for (const screen of ['components/daily-overview/DailyOverviewScreen.tsx', 'components/warnings/WarningsScreen.tsx']) {
   test(`${screen} gates Book labour with canOpenJobScheduling, not its own manager-flag check`, () => {
     const source = readFileSync(path.join(process.cwd(), screen), 'utf8')
