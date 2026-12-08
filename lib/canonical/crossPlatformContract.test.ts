@@ -131,6 +131,18 @@ test('1.118.0 §6 (P16): the packed dailyOverviewDay gives every Daily Overview 
   }
 })
 
+test('1.119.0 §35 (P17): the packed navigationPages gives every navigationPages fixture exactly (what iOS and Android run)', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  assert.equal(typeof bundle.navigationPages, 'function', 'navigationPages is packed')
+  assert.ok(onDisk.navigationPages.length >= 20, 'the P17 people are in the contract')
+  for (const entry of onDisk.navigationPages) {
+    assert.deepEqual(JSON.parse(JSON.stringify(bundle.navigationPages(entry.user, entry.options))), entry.expected, entry.name)
+  }
+})
+
 test('1.121.0 §6: reader-style rows (dateMs, no date) give the same Daily Overview as web rows, packed and from source', () => {
   const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
   const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}

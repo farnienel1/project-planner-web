@@ -21,6 +21,7 @@ import { leaveCoverageRows } from './leaveCoverage'
 import { DEFAULT_PAYROLL_POLICY } from './organizationSettings'
 import { unbookedLabourRows } from './warningRows'
 import { readCrossPlatformSample } from './crossPlatformContract'
+import { navigationPages, type NavigationPageKey, type NavigationPagesOptions } from './navigationPages'
 import { dailyOverviewDay, dailyOverviewRowSubtitle, dailyOverviewSettings, type DailyOverviewDayInput } from './dailyOverview'
 import { holidayRequestWriteFields } from './leaveRequests'
 import { LIVE_COLLECTIONS } from './liveSources'
@@ -565,6 +566,30 @@ export function dailyOverviewDayContractCases(): DailyOverviewDayContractCase[] 
 }
 
 /**
+ * Rulebook 1.119.0 §35 (P17): which main pages a person gets. `navigation-pages-samples.json` holds each person (a
+ * users document as stored, or null), the options and the owner-approved pages; the contract carries
+ * `navigationPages`' answer, and `canonical.test.ts` proves the two agree.
+ */
+export type NavigationPagesContractCase = {
+  name: string
+  user: Record<string, unknown> | null
+  options?: NavigationPagesOptions
+  expected: NavigationPageKey[]
+}
+
+export function navigationPagesContractCases(): NavigationPagesContractCase[] {
+  const samples = JSON.parse(
+    readFileSync(new URL('./navigation-pages-samples.json', import.meta.url), 'utf8')
+  ) as NavigationPagesContractCase[]
+  return samples.map((sample) => ({
+    name: sample.name,
+    user: sample.user,
+    ...(sample.options ? { options: sample.options } : {}),
+    expected: navigationPages(sample.user, sample.options),
+  }))
+}
+
+/**
  * Rulebook 1.121.0 §6: a golden day with every booking as the readers return it (`dateMs`, no `date`). Its output is
  * the `dailyOverviewDays` case named in `sameAs`, unchanged.
  */
@@ -804,6 +829,7 @@ export function buildCrossPlatformContract(): {
   collections: ContractCollection[]
   dailyOverviewDays: DailyOverviewDayContractCase[]
   dailyOverviewReaderRowDays: DailyOverviewReaderRowCase[]
+  navigationPages: NavigationPagesContractCase[]
   bankHolidayRegions: BankHolidayRegionContract
   ruleCalls: RuleCallCase[]
 } {
@@ -838,6 +864,7 @@ export function buildCrossPlatformContract(): {
     collections,
     dailyOverviewDays,
     dailyOverviewReaderRowDays: dailyOverviewReaderRowCases(dailyOverviewDays),
+    navigationPages: navigationPagesContractCases(),
     bankHolidayRegions: bankHolidayRegionContract(),
     ruleCalls: ruleCallCases(),
   }
