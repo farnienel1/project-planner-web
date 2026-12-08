@@ -1957,3 +1957,10 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | Date | Choice | Status |
 |---|---|---|
 | 8 Dec | **The fix is in `orgMember`, so it covers every member-level Storage path**, not only audit photos and evidence: such a creator may also upload task files, H&S files and qualification certificates and read the logo and profile photos — the same as Firestore `canAccessOrganization` already gives them. It does not make them staff or admin in Storage (variation evidence, subcontractor documents, compliance, timesheet exports, logo upload stay refused unless they are listed as admin). | to confirm |
+
+## 8 Dec decisions (Daily Overview Book labour gate)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Who may book labour from Daily Overview: any admin or manager level** (owner answer: "Any admin or manager"), the iOS behaviour — rulebook §2 `canScheduleOperatives` (the viewer rule: may this person schedule at all; which jobs stays `canWriteBooking`). Web read admin access or the stored `permissions.manager` flag, so a manager-level person without that flag (role manager, or a legacy user with no level flag) saw no Book labour button, while an operative-mode person carrying the flag would have. Web now uses `canOpenJobScheduling` (→ `canScheduleOperatives`; no user yet → no button) on the three Daily Overview Book labour buttons; no rulebook change (§2 already names `canScheduleOperatives` as the viewer rule). | done web (branch `fix/daily-overview-book-labour-rule`, PR pending); iOS already (`DailyOverviewView` → `UserStore.canOpenJobScheduling`) |
+| 8 Dec | Judgement call (owner to confirm): **Warnings' Book labour buttons keep the old web check for now** (admin access or `permissions.manager`), because the decision named Daily Overview only. iOS Warnings already uses `canScheduleOperatives` (owner issue 14, `WarningsDetailView`). Recommended: the same one-line change on web Warnings in a follow-up. | question |
