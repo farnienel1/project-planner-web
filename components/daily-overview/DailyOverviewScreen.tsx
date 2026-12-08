@@ -27,8 +27,6 @@ import {
   dailyOverviewStandardHoursLabel,
   formatClockMinutes,
   LEAVE_COVER_WARNING_TITLE,
-  leaveHalfDayLabel,
-  overtimeTotalText,
   type JOB_SCHEDULE_LEGEND,
   type ScheduleCellTone,
 } from '@/lib/canonical'
@@ -39,7 +37,6 @@ import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportDa
 import {
   dailyOverviewMayPublish,
   initialsFrom,
-  overviewFormatHours,
   shiftOverviewDay,
   type OverviewPersonRow,
   type OverviewPlaceRow,
@@ -51,7 +48,7 @@ import {
   type OverviewBookingTarget,
 } from '@/components/daily-overview/DailyOverviewBookingSheet'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { overviewHolidayName as holidayName, overviewPersonName as personName } from '@/lib/daily-overview/dailyOverviewToday'
+import { overviewPersonName as personName } from '@/lib/daily-overview/dailyOverviewToday'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
 
 export function DailyOverviewScreen() {
@@ -60,7 +57,7 @@ export function DailyOverviewScreen() {
   const { user, organization } = useAuthStore()
   const { bookings, loadBookings, loading: bookingsLoading, error: bookingsError } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings, loading: managerLoading } = useManagerScheduleStore()
-  const { operatives, loadOperatives } = useOperativeStore()
+  const { loadOperatives } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
   const { loadProjects, loadSmallWorks } = useProjectStore()
   const { loadBookings: loadHolidays } = useHolidayStore()
@@ -131,7 +128,7 @@ export function DailyOverviewScreen() {
 
   // Owner decision 5 (5 Nov 2026): one Daily Overview set-up shared with Home (`useDailyOverviewModel`): the live
   // organisation settings for the day shown and `buildDailyOverview`, unchanged.
-  const { model: builtModel, settings, settingsLoaded } = useDailyOverviewModel({
+  const { model: builtModel, settings, settingsLoaded, bankHolidaysLoaded } = useDailyOverviewModel({
     day,
     today,
     timeZone: orgTimeZone,
@@ -156,12 +153,14 @@ export function DailyOverviewScreen() {
     timeZone: orgTimeZone,
     loaded: settingsLoaded,
   })
-  const mayPublish = dailyOverviewMayPublish({
-    bookingsLoading,
-    bookingCount: bookings.length,
-    managerLoading,
-    managerBookingCount: managerSiteBookings.length,
-  })
+  // Review of #551 (item 1): unbooked people wait for the region's bank holidays too (a failed fetch is loaded with none).
+  const mayPublish =
+    dailyOverviewMayPublish({
+      bookingsLoading,
+      bookingCount: bookings.length,
+      managerLoading,
+      managerBookingCount: managerSiteBookings.length,
+    }) && bankHolidaysLoaded
   const firstPaint = !mayPublish && bookings.length === 0 && managerSiteBookings.length === 0
 
   useEffect(() => {
@@ -173,16 +172,10 @@ export function DailyOverviewScreen() {
   const legendTotal = Math.max(1, model.officeCount + model.wfhCount + model.onSiteCount + model.unbookedCount)
   const share = (count: number) => `${(100 * count) / legendTotal}%`
   const overtimeValue =
-    // Several rates on one day: the clock hours only (no single rate to show), as iOS.
-    model.overtimeWorkedHours > 0 && !model.overtimeText
-      ? `${overviewFormatHours(model.overtimeWorkedHours)}h OT`
-      : // Rulebook 1.39.0 (owner answer 11 Nov): "12h OT × 1.5 = 18h" (`overtimeTotalText`); clock hours at the
-        // multiplier, an unpaid break in them off as plain hours (1.20.3).
-        overtimeTotalText({
-          clockHours: model.overtimeWorkedHours,
-          multiplier: model.overtimeMultiplier,
-          breakHours: model.overtimeBreakHours,
-        }) || '0h OT'
+    // Rulebook 1.120.0 §6 (owner decision 8 Dec, item 3): the rulebook's "12h OT × 1.5 = 18h" (`overtimeText`, made
+    // with `overtimeTotalText`). Several rates on one day: the clock hours only (no single rate to show), as iOS.
+    model.overtimeText ??
+    (model.overtimeWorkedHours > 0 ? `${model.overtimeWorkedHoursText}h OT` : '0h OT')
   // `name`: the row's own name ("Unknown person" when the person has none), so the sheet says who it is about.
   const openManagerBooking = (booking: ManagerSiteBooking, name?: string) =>
     setEditingRow(managerBookingToTarget(booking, name || personName(booking.userId, users, userIdAliases)))
@@ -196,7 +189,7 @@ export function DailyOverviewScreen() {
         title={
           firstPaint
             ? undefined
-            : `${overviewFormatHours(model.labourHours)}h booked`
+            : `${model.labourHoursText}h booked`
         }
         titleSuffix={firstPaint ? undefined : `· ${model.peopleCount === 1 ? '1 person' : `${model.peopleCount} people`}`}
         subtitle="Who is where, and who still needs booking"
@@ -233,7 +226,7 @@ export function DailyOverviewScreen() {
             <StatRow
               items={[
                 {
-                  value: overviewFormatHours(model.standardWorkedHours),
+                  value: model.standardWorkedHoursText,
                   label: standardHoursLabel.label,
                   hint: standardHoursLabel.hint,
                 },
@@ -447,15 +440,16 @@ export function DailyOverviewScreen() {
             {model.holidays.length > 0 ? (
               <Card title="Annual leave">
                 <div className="pu-list">
-                  {model.holidays.map((row) => (
+                  {/* Rulebook 1.121.3 §6: the rulebook's rows (`leaveRows`: `overviewHolidayName`, and `leaveHalfDayLabel`
+                      under the day's working hours, as the iPhone). */}
+                  {model.leaveRows.map((row) => (
                     <div key={row.id} className="pu-item">
                       <IconTile tone="amber" size="sm">
                         <SunIcon />
                       </IconTile>
                       <span className="grow">
-                        <b>{holidayName(row, users, operatives, userIdAliases)}</b>
-                        {/* Rulebook 1.20.0 §9: a leave half is the exact middle of the day (`leaveHalfDayWindows`). */}
-                        <span className="pu-sub">Annual leave · {leaveHalfDayLabel(row.timeSlot, payrollPolicy)}</span>
+                        <b>{row.personName}</b>
+                        <span className="pu-sub">Annual leave · {row.slotLabel}</span>
                       </span>
                       <Chip tone="brown">Off</Chip>
                     </div>
@@ -512,6 +506,11 @@ const CELL_LABELS: Record<ScheduleCellTone, { label: (typeof JOB_SCHEDULE_LEGEND
   halfDay: { label: 'Half day', tone: 'slate' },
 }
 
+/** Rulebook 1.120.0 §6 (item 8): the overtime colour comes from the row's `overtimeColour` flag. */
+function chipTone(row: OverviewPersonRow, tone: PuTone): PuTone {
+  return row.overtimeColour ? 'amber' : tone
+}
+
 function PersonRow({ row, onOpen }: { row: OverviewPersonRow; onOpen?: () => void }) {
   const kind = CELL_LABELS[row.cell.tone]
   const barTotal = row.cell.standardHours + row.cell.overtimeHours
@@ -530,15 +529,11 @@ function PersonRow({ row, onOpen }: { row: OverviewPersonRow; onOpen?: () => voi
         </div>
       </td>
       <td>
-        {row.bookingParts.map((part, index) => (
-          <div key={index} style={index > 0 ? { marginTop: 6 } : undefined}>
-            <b style={{ display: 'block', fontWeight: 600 }}>{part.shift}</b>
-            {part.times ? <span className="pu-sub">{part.times}</span> : null}
-          </div>
-        ))}
+        {/* Rulebook 1.120.0 §6 (owner decision 8 Dec, item 2): the row's times in the iPhone's words (`subtitle`). */}
+        <span style={{ display: 'block', fontWeight: 600 }}>{row.subtitle}</span>
       </td>
       <td>
-        <Chip tone={kind.tone}>{kind.label}</Chip>
+        <Chip tone={chipTone(row, kind.tone)}>{kind.label}</Chip>
       </td>
       <td className="num">
         <span className="pu-hrs">
@@ -585,12 +580,10 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
       </IconTile>
       <span className="pu-place-main">
         <b className="pu-place-name">{row.name}</b>
-        {row.bookingParts.map((part, index) => (
-          <span key={index} className="pu-place-when">
-            <span className="pu-place-shift">{part.shift}</span>
-            {part.times ? <span className="pu-sub">{part.times}</span> : null}
-          </span>
-        ))}
+        {/* Rulebook 1.120.0 §6 (item 2): the iPhone's words (`subtitle`). */}
+        <span className="pu-place-when">
+          <span className="pu-place-shift">{row.subtitle}</span>
+        </span>
       </span>
       <span className="pu-place-side">
         <span className="pu-hrs">
@@ -601,7 +594,7 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
           {row.pillText}
         </span>
         <span className="pu-place-actions">
-          <Chip tone={kind.tone}>{kind.label}</Chip>
+          <Chip tone={chipTone(row, kind.tone)}>{kind.label}</Chip>
           {onOpen ? (
             <span className="pu-btn sm" aria-hidden="true">
               Change
@@ -620,9 +613,7 @@ function PlaceRow({ row, onOpen }: { row: OverviewPlaceRow; onOpen?: (booking: M
         event.stopPropagation()
         onOpen(row.booking, row.name)
       }}
-      aria-label={`Change booking for ${row.name}: ${row.bookingParts
-        .map((part) => (part.times ? `${part.shift} ${part.times}` : part.shift))
-        .join(', ')}, ${kind.label}, ${row.pillText}`}
+      aria-label={`Change booking for ${row.name}: ${row.subtitle}, ${kind.label}, ${row.pillText}`}
     >
       {inner}
     </button>

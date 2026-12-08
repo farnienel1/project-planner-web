@@ -1,5 +1,11 @@
 import { format, startOfDay } from 'date-fns'
-import { bankHolidayRegionLabel } from '@/lib/canonical'
+import {
+  bankHolidayNagerCountry,
+  DEFAULT_BANK_HOLIDAY_REGION_ID,
+  bankHolidayRegionLabel,
+  bankHolidaysForRegion,
+  nagerHolidayMatchesRegion,
+} from '@/lib/canonical'
 
 export type BankHoliday = {
   date: string
@@ -17,6 +23,44 @@ type NagerHoliday = {
 
 const rawCache = new Map<string, NagerHoliday[]>()
 
+/**
+ * The one empty list `useOrgBankHolidays` hands out while nothing is loaded (frozen, the same reference every render), so a
+ * `useMemo` keyed on the holidays does not recompute on each render (review of #551).
+ */
+export const NO_BANK_HOLIDAYS: BankHoliday[] = Object.freeze([]) as unknown as BankHoliday[]
+
+/**
+ * Safety fix (review of #551): a bank-holiday request that has not answered within this time fails, so screens that wait
+ * for the holidays show the day as a working day instead of waiting forever. The `/api/bank-holidays` proxy uses the
+ * same limit for its call to Nager.Date.
+ */
+export const BANK_HOLIDAY_FETCH_TIMEOUT_MS = 10_000
+
+/**
+ * The region a company with no `bankHolidayRegionId` and no `countryCode` reads: England & Wales, named explicitly
+ * (rulebook 1.121.5). Before 1.121.5 this was the bare 'GB', which read as England & Wales; a bare GB now means every
+ * nation, so the default names England & Wales and such companies see no change.
+ */
+export const BANK_HOLIDAY_DEFAULT_REGION = DEFAULT_BANK_HOLIDAY_REGION_ID
+
+/** One bank-holiday request: the organisation, its region and the calendar years (review of #551, item 2). */
+export function bankHolidayRequestKey(organizationId: string | null | undefined, region: string, years: ReadonlyArray<number>): string {
+  return `${String(organizationId ?? '').trim().toLowerCase()}|${region.trim().toUpperCase()}|${[...years].join(',')}`
+}
+
+/**
+ * Whether `useOrgBankHolidays` may hand its holidays to a screen: the organisation's region is known (or there is no
+ * organisation) and the request answered — with holidays, or with a known failure — is exactly this one.
+ */
+export function orgBankHolidaysLoaded(input: {
+  organizationId: string | null | undefined
+  regionResolved: boolean
+  loadedKey: string | null
+  requestKey: string
+}): boolean {
+  return (!input.organizationId || input.regionResolved) && input.loadedKey === input.requestKey
+}
+
 /** Same-origin proxy. The public Nager API does not send CORS headers, so the browser cannot call it directly. */
 async function browserAuthHeaders(): Promise<Record<string, string>> {
   if (typeof window === 'undefined') return {}
@@ -24,23 +68,14 @@ async function browserAuthHeaders(): Promise<Record<string, string>> {
   return getClientAuthHeaders()
 }
 
+/** The Nager country for a stored region value (rulebook 1.121.0 `bankHolidayNagerCountry`). */
 export function nagerCountryCode(regionCode: string): string {
-  const code = regionCode.trim().toUpperCase()
-  if (!code || code === 'UK' || code.startsWith('GB')) return 'GB'
-  return code
+  return bankHolidayNagerCountry(regionCode)
 }
 
-/** England & Wales share dates. A bare GB setting follows that set, matching the company region picker. */
+/** Rulebook 1.121.0 `nagerHolidayMatchesRegion`: England & Wales share dates; a bare GB setting is every nation (1.121.5). */
 export function holidayMatchesRegion(holiday: NagerHoliday, regionCode: string): boolean {
-  const region = regionCode.trim().toUpperCase() || 'GB'
-  const country = nagerCountryCode(region)
-  if ((holiday.countryCode || '').toUpperCase() !== country) return false
-  const counties = holiday.counties?.filter(Boolean) ?? []
-  if (holiday.global || counties.length === 0) return true
-  if (country !== 'GB') return counties.includes(region)
-  if (region === 'GB-SCT') return counties.includes('GB-SCT')
-  if (region === 'GB-NIR') return counties.includes('GB-NIR')
-  return counties.some((county) => county === 'GB-ENG' || county === 'GB-WLS')
+  return nagerHolidayMatchesRegion(holiday, regionCode)
 }
 
 export function holidayNameOn(holidays: BankHoliday[], day: Date): string | null {
@@ -62,11 +97,16 @@ export function bankHolidaySentence(regionCode: string, count: number): string {
   return `Bank holidays: ${label}. ${count} ${count === 1 ? 'date' : 'dates'} loaded for this leave year. They never come out of your allowance and cannot be booked.`
 }
 
-export async function loadBankHolidays(regionCode: string, years: number[]): Promise<BankHoliday[]> {
-  const region = regionCode.trim().toUpperCase() || 'GB'
+export async function loadBankHolidays(
+  regionCode: string,
+  years: number[],
+  options?: { timeoutMs?: number }
+): Promise<BankHoliday[]> {
+  const timeoutMs = options?.timeoutMs ?? BANK_HOLIDAY_FETCH_TIMEOUT_MS
+  const region = regionCode.trim().toUpperCase() || BANK_HOLIDAY_DEFAULT_REGION
   const uniqueYears = Array.from(new Set(years.filter((year) => year >= 2000 && year <= 2100))).sort()
   const country = nagerCountryCode(region)
-  const collected: BankHoliday[] = []
+  const rows: NagerHoliday[] = []
   await Promise.all(
     uniqueYears.map(async (year) => {
       const cacheKey = `${country}:${year}`
@@ -75,24 +115,16 @@ export async function loadBankHolidays(regionCode: string, years: number[]): Pro
         const headers = await browserAuthHeaders()
         const response = await fetch(`/api/bank-holidays?year=${year}&country=${encodeURIComponent(country)}`, {
           headers,
+          signal: AbortSignal.timeout(timeoutMs),
         })
         if (!response.ok) throw new Error(`Bank holidays for ${year} did not load.`)
         const payload = (await response.json()) as NagerHoliday[]
         raw = payload.filter((row) => Boolean(row.date && (row.localName || row.name)))
         rawCache.set(cacheKey, raw)
       }
-      for (const row of raw) {
-        if (!holidayMatchesRegion({ ...row, countryCode: row.countryCode || country }, region) || !row.date) continue
-        collected.push({ date: row.date, name: row.localName || row.name || 'Bank holiday' })
-      }
+      rows.push(...raw)
     })
   )
-  const seen = new Set<string>()
-  return collected
-    .filter((holiday) => {
-      if (seen.has(holiday.date)) return false
-      seen.add(holiday.date)
-      return true
-    })
-    .sort((a, b) => a.date.localeCompare(b.date))
+  // Rulebook 1.121.0 `bankHolidaysForRegion`: the region's rule, one entry per day, sorted (iOS runs the same function).
+  return bankHolidaysForRegion(rows, region).map((holiday) => ({ date: holiday.dayKey, name: holiday.name }))
 }

@@ -38,6 +38,8 @@ export type LeaveCoverageStoresInput = {
   timeZone?: string
   /** Folded same-email `users` id → the id the roster kept (rulebook 1.53.0: leave under either id counts). */
   userIdAliases?: Readonly<Record<string, string>> | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }
 
 /**
@@ -63,6 +65,7 @@ export function leaveCoverageWarningsForDays(input: LeaveCoverageStoresInput): L
     endDayKey: input.endDayKey,
     timeZone,
     userIdAliases: input.userIdAliases ?? null,
+    bankHolidayDayKeys: input.bankHolidayDayKeys ?? null,
   })
   return rows.map((row) => ({ ...row, date: dateFromDayKey(row.dayKey, timeZone) }))
 }
@@ -86,6 +89,7 @@ export function computeLeaveCoverageWarnings({
   referenceDate = new Date(),
   timeZone,
   userIdAliases = null,
+  bankHolidayDayKeys = null,
 }: {
   bookings: Booking[]
   managerSiteBookings?: ManagerSiteBooking[]
@@ -102,6 +106,8 @@ export function computeLeaveCoverageWarnings({
   timeZone?: string
   /** Folded same-email `users` id → the id the roster kept (rulebook 1.53.0: leave under either id counts). */
   userIdAliases?: Readonly<Record<string, string>> | null
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
+  bankHolidayDayKeys?: readonly string[] | null
 }): LeaveCoverageWarning[] {
   const window = computeWarningCoverageWindow(referenceDate, warningDetection, invoicing, timeZone)
   return leaveCoverageWarningsForDays({
@@ -119,6 +125,7 @@ export function computeLeaveCoverageWarnings({
     endDayKey: window.endDayKey,
     timeZone,
     userIdAliases,
+    bankHolidayDayKeys,
   })
 }
 

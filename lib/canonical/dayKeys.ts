@@ -10,6 +10,7 @@ import {
   dayKeyInZone,
   isoWeekdayInZone,
 } from '../orgTime/zoneTime'
+import { englishDayKeyText } from './englishText'
 
 export function zoneOrLondon(timeZone?: string | null): string {
   const value = String(timeZone || '').trim()
@@ -34,15 +35,12 @@ export function isoWeekdayOfDayKey(dayKey: string, timeZone: string): number {
   return isoWeekdayInZone(dateFromDayKeyInZone(dayKey, timeZone), timeZone)
 }
 
-/** "Monday 12 October" in the organisation time zone. */
-export function formatLongDayKey(dayKey: string, timeZone: string): string {
-  const date = dateFromDayKeyInZone(dayKey, timeZone)
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(date)
+/**
+ * "Monday 12 October": the day key's own calendar day (rulebook 1.121.0 §1: fixed English words, not `Intl`; '' for a
+ * key that is not "YYYY-MM-DD"). `timeZone` is kept for callers: a day key is already the organisation's day.
+ */
+export function formatLongDayKey(dayKey: string, _timeZone?: string): string {
+  return englishDayKeyText(dayKey, 'weekdayDayMonth')
 }
 
 /**

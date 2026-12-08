@@ -59,6 +59,11 @@ export type BookLabourListInput = {
     jobs: Source
   }
   focusedUserIds?: string[]
+  /**
+   * Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): the region's bank holidays (day keys) — on one nobody is
+   * unbooked, so the list is empty, as Warnings and Daily Overview. Missing → none.
+   */
+  bankHolidayDayKeys?: readonly string[] | null
 }
 
 export type BookLabourList = {
@@ -117,6 +122,7 @@ export function bookLabourList(input: BookLabourListInput): BookLabourList {
           scope,
           projects: projectScope.rows,
           focusedUserIds: input.focusedUserIds,
+          bankHolidayDayKeys: input.bankHolidayDayKeys,
         })
   return { phase, candidates, scope }
 }

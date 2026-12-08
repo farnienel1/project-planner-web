@@ -16,6 +16,7 @@
  */
 
 import { derivedRowId } from './derivedIds'
+import { englishDayKeyText } from './englishText'
 import { holidayDocumentDayKey } from './holidayDocument'
 import { calendarDaysBetween } from './dueDates'
 import { documentInstantMs } from './peopleDocuments'
@@ -317,10 +318,8 @@ export type SubcontractorDocumentExpiryState = {
 /** "Expires 3 Mar 2027" style date text for a day key (no zone shift: a day key is already the organisation's day). */
 export function subcontractorDocumentExpiryDateText(dayKey: string): string {
   if (!validDayKey(dayKey)) return ''
-  const [y, m, d] = dayKey.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }).format(
-    new Date(Date.UTC(y, m - 1, d))
-  )
+  // Rulebook 1.121.0 §1: fixed English words, not `Intl`.
+  return englishDayKeyText(dayKey, 'dayShortMonthYear')
 }
 
 /**

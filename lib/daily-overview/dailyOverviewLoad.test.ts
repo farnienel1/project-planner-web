@@ -165,7 +165,8 @@ test('1.20.3: Daily Overview shows hours at the multiplier as clock hours with t
     [model.labourHours, model.standardWorkedHours, model.overtimeWorkedHours, model.overtimeBreakHours, model.overtimeMultiplier],
     [12.5, 0, 6.5, 0.5, 2]
   )
-  assert.equal(model.overtimeText, '6.5h × 2 − 0.5h break = 12.5h')
+  // 1.120.0 (owner decision 8 Dec, item 3): the iPhone's words, `overtimeTotalText`.
+  assert.equal(model.overtimeText, '6.5h OT × 2 − 0.5h break = 12.5h')
   assert.equal(model.projectCards[0].people[0].pillText, '12.5h')
 })
 
@@ -206,7 +207,9 @@ test('UI pack U1 / U2: each row carries its scheduling tile kind and its shift a
   const thuDay = dateFromDayKey('2026-10-22')
   const thu = build('2026-10-22', [booking('B3', thuDay, 'FULL DAY')]).projectCards[0].people[0]
   assert.equal(thu.cell.tone, 'standard')
-  assert.deepEqual(thu.bookingParts, [{ shift: thu.subtitle, times: null }])
+  // 1.120.0 (item 2): the subtitle is in the iPhone's words; `bookingParts` keeps the older wording.
+  assert.deepEqual(thu.bookingParts, [{ shift: 'Full day', times: null }])
+  assert.equal(thu.subtitle, 'Full standard day · 07:30–16:00')
   // One person with two bookings on the job: one row, the hours added up before the kind, both bookings listed.
   const twice = build('2026-10-22', [
     booking('B4', thuDay, 'CUSTOM_HOURS', '07:30', '12:00'),
@@ -222,7 +225,8 @@ test('UI pack U1 / U2: each row carries its scheduling tile kind and its shift a
   assert.equal(halves[0].cell.tone, 'halfDay')
   // A booking line that reads the same is shown once, as the old subtitle did.
   assert.deepEqual(halves[0].bookingParts, [bookingTimesParts({ timeSlot: 'AM' })])
-  assert.equal(halves[0].subtitle, bookingTimesText({ timeSlot: 'AM' }))
+  assert.equal(halves[0].subtitle, '07:30–12:00')
+  assert.equal(bookingTimesText({ timeSlot: 'AM' }), 'Morning (AM)')
   const fullTwice = build('2026-10-22', [booking('B8', thuDay, 'FULL DAY'), booking('B9', thuDay, 'FULL DAY')]).projectCards[0].people[0]
   assert.equal(fullTwice.bookingParts.length, 1)
   // Different slots: the summed hours decide the kind.

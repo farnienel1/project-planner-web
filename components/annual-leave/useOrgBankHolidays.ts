@@ -4,6 +4,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import {
+  BANK_HOLIDAY_DEFAULT_REGION,
+  NO_BANK_HOLIDAYS,
+  bankHolidayRequestKey,
+  orgBankHolidaysLoaded,
   bankHolidaySentence,
   countHolidaysInRange,
   holidayNameOn,
@@ -19,10 +23,11 @@ import {
  */
 export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: { years?: ReadonlyArray<number> }) {
   const organizationId = useAuthStore((state) => state.organization?.id)
-  const [region, setRegion] = useState('GB')
+  const [region, setRegion] = useState(BANK_HOLIDAY_DEFAULT_REGION)
   const [regionResolved, setRegionResolved] = useState(false)
-  const [holidays, setHolidays] = useState<BankHoliday[]>([])
+  const [holidays, setHolidays] = useState<BankHoliday[]>(NO_BANK_HOLIDAYS)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
 
   const startMs = rangeStart.getTime()
   const endMs = rangeEnd.getTime()
@@ -38,11 +43,17 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     return Array.from(new Set(values)).sort((a, b) => a - b)
   }, [startMs, endMs, extraYears])
 
-  // A new organisation is unresolved until its details load (render-time reset, not an effect).
+  // Review of #551 (AGENTS rule 2): a new organisation starts from nothing — the default region, no holidays, not
+  // loaded — until its own details and holidays load (render-time reset, not an effect). A company with no
+  // `bankHolidayRegionId` / `countryCode` never keeps the previous company's region or dates.
   const [prevOrganizationId, setPrevOrganizationId] = useState(organizationId)
   if (prevOrganizationId !== organizationId) {
     setPrevOrganizationId(organizationId)
     setRegionResolved(false)
+    setRegion(BANK_HOLIDAY_DEFAULT_REGION)
+    setHolidays(NO_BANK_HOLIDAYS)
+    setLoadedKey(null)
+    setFailedKey(null)
   }
 
   useEffect(() => {
@@ -63,32 +74,44 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     }
   }, [organizationId])
 
-  const requestKey = `${region}|${years.join(',')}`
+  // The organisation is part of the key, so a switch between two companies with the same region still waits for a fresh
+  // load instead of reading the previous answer as loaded.
+  const requestKey = bankHolidayRequestKey(organizationId, region, years)
   useEffect(() => {
     let cancelled = false
+    const key = bankHolidayRequestKey(organizationId, region, years)
     loadBankHolidays(region, years)
       .then((rows) => {
-        if (!cancelled) setHolidays(rows)
+        if (!cancelled) {
+          setHolidays(rows)
+          setFailedKey(null)
+        }
       })
       .catch(() => {
-        if (!cancelled) setHolidays([])
+        // A failed fetch is known: loaded, with no holidays (`failed` says so), so screens do not wait forever.
+        if (!cancelled) {
+          setHolidays(NO_BANK_HOLIDAYS)
+          setFailedKey(key)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadedKey(`${region}|${years.join(',')}`)
+        if (!cancelled) setLoadedKey(key)
       })
     return () => {
       cancelled = true
     }
-  }, [region, years])
+  }, [organizationId, region, years])
 
-  // No organisation: nothing to resolve (the default region stands).
-  const loaded = (!organizationId || regionResolved) && loadedKey === requestKey
+  const loaded = orgBankHolidaysLoaded({ organizationId, regionResolved, loadedKey, requestKey })
+  const failed = loaded && failedKey === requestKey
 
   const yearCount = countHolidaysInRange(holidays, rangeStart, rangeEnd)
   return {
     region,
     loaded,
-    holidays,
+    /** True when this request's fetch failed: `loaded` with no holidays (screens then count every day as a working day). */
+    failed,
+    holidays: loaded ? holidays : NO_BANK_HOLIDAYS,
     sentence: bankHolidaySentence(region, yearCount),
     nameOn: (day: Date) => holidayNameOn(holidays, day),
   }

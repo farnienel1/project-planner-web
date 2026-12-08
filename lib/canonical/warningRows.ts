@@ -180,6 +180,11 @@ export type UnbookedLabourInput = {
    * Those `users/{uid}` ids are never unbooked on Warnings or Daily Overview.
    */
   excludedUserIds?: readonly string[] | null
+  /**
+   * Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): the region's bank holidays (organisation-zone day keys). A bank
+   * holiday is not an unbooked day: nobody is listed on it, on Warnings, Daily Overview or Book labour. Missing → none.
+   */
+  bankHolidayDayKeys?: readonly string[] | null
   standardPaidHours?: number
   /** Ignored since 1.19.0 (the weekend requirement is `weekendCoverage`); kept so older callers still type-check. */
   saturdayCountsAsHours?: number
@@ -650,7 +655,10 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
   const personIdKeys = new Set(people.flatMap((person) => labourPersonIds(person).map(nid)).filter(Boolean))
   const rows: UnbookedLabourRow[] = []
 
+  const bankHolidays = new Set(input.bankHolidayDayKeys || [])
   for (const dayKey of eachDayKey(input.startDayKey, input.endDayKey, timeZone)) {
+    // 1.120.0 (item 6): nobody counts as unbooked on a bank holiday.
+    if (bankHolidays.has(dayKey)) continue
     const iso = isoWeekdayInZone(dateFromDayKeyInZone(dayKey, timeZone), timeZone)
     if (!input.includeWeekends && (iso < 1 || iso > 5)) continue
     const { dayPolicy, weekendWindow, weekendBreak } = rulesOn(dayKey, iso)

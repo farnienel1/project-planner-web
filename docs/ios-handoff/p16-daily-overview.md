@@ -1,4 +1,4 @@
-# iOS hand-off — P16: Daily Overview from the rulebook's `dailyOverviewDay` (1.118.0 + 1.118.1)
+# iOS hand-off — P16: Daily Overview from the rulebook's `dailyOverviewDay` (1.118.0 + 1.118.1 + 1.120.0)
 
 Web PR: feat/daily-overview-rulebook. Read with `docs/ios-handoff/v1.118.1.md` (the sync steps; 1.118.1 completes 1.118.0). Line numbers below are
 `project-planner-ios` **origin/main 4e6b6dd3** (iOS 1.108.0); re-check them before editing.
@@ -158,8 +158,31 @@ number.
      - a manager-level person without the stored `permissions.manager` flag can book on iOS but not on web;
      - a person with `permissions.manager` set but in operative mode can book on web but not on iOS.
    - Proposed: both apps call `canScheduleOperatives`, which is a web change. Waiting for the owner.
-2. **Bank holiday inside multi-day leave.**
-   - On a bank holiday, Daily Overview lists the person on leave as *unbooked*, because the bank holiday is cut out of
-     their leave and the unbooked rule does not know about bank holidays.
-   - Everyone else is listed unbooked that day too.
-   - This is recorded as-is in the golden "bank holiday inside multi-day leave" case.
+2. **Bank holiday inside multi-day leave.** Answered 8 Dec (item 6, 1.120.0): nobody counts as unbooked on a bank
+   holiday. See "1.120.0" below.
+
+## 1.120.0 — the owner's choices on the 15 days where the iPhone differed (8 Dec)
+
+Web PR: fix/daily-overview-owner-choices. Read `docs/ios-handoff/notes/v1.120.0.md` (the short list) with this section.
+Line numbers are `project-planner-ios` **origin/main dd4d5b74**; re-check them before editing.
+
+| Item | Owner chose | What iPhone users see after the switch | iOS work |
+|---|---|---|---|
+| 1 Row order | rulebook / web | Labour AM, Full, PM, custom (by name), then managers, then subcontractors; one row per person per job (today: by start time then name, one row per booking) | delete `mergedPersonRows` sort (1945–2019), `timeSlotOrder` (2168–2177); show `jobCards[].people` in order |
+| 2 Row lines | iPhone words, both apps | No change | rows show `people[].subtitle`; delete `timesOnlySubtitle` (1940–1944) and the `scheduleCoverageSubtitle` calls on Daily Overview rows (1196–1201, 1958–2003) |
+| 3 Header overtime | iPhone words, both apps | No change ("4.5h OT × 1.5 = 6.75h"; several rates "12h OT") | show `overtimeText ?? (overtimeWorkedHours > 0 ? "\(h)h OT" : "0h OT")`; delete `dayJobSiteOvertimeText` (350–370) |
+| 4 Subcontractor rows | rulebook / web | "Steele Roofing · Sam Steele, Ann Steele" as the row name, stored booked names when no contact ids (today: the firm name, names from contact ids only) | rows from `people[]` (kind `subcontractor`) |
+| 5 Unknown job | rulebook / web | A booking whose job is not loaded shows on an "Unknown job" card (today hidden: `if let project`, 1076–1097) | cards from `jobCards`, `jobId == nil` → no job link |
+| 6 Bank holiday | nobody unbooked | No unbooked people (or Half-day unbooked rows) on a bank holiday on Daily Overview, Warnings, Book labour and Home | Daily Overview: already passes `bankHolidayDayKeys` (125). Warnings / Book labour / Home: add `bankHolidayDayKeys` to the three input structs and payloads (notes v1.120.0, item 4) |
+| 7 Same person, any case | bug fix | One row and one count for a person whose bookings use ids in another letter case or an alias | nothing beyond the switch (iOS `overviewPersonKey`, 405–417, is deleted with the copy) |
+| 8 Overtime colour | bug fix: explicit flag | Amber only on "OT only" rows (today every row with clock times and overtime, `emphasizedOvertime`) | colour from `people[].overtimeColour`; delete `subtitleOvertime` / `pillOvertime` derivation |
+
+Fixtures: `dailyOverviewDays` now has 20 days (the twentieth: "one person under ids in another letter case (1.120.0)").
+The step-3 checks above apply unchanged.
+
+## 1.121.0 — P18, the review gaps
+
+Read `docs/ios-handoff/notes/v1.121.0.md`. For Daily Overview: pass reader rows (`dateMs`) to `dailyOverviewDay`
+as they are (no ISO conversion in Swift); `dayLabel` is now the same text on both apps; bank holidays for
+`settings.bankHolidayDayKeys` come from `bankHolidayDayKeysForRegion` once `BankHolidayService` calls it.
+

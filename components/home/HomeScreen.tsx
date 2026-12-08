@@ -111,6 +111,7 @@ import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewMode
 import { dailyOverviewMayPublish, overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
 import { bookLabourList } from '@/lib/book-labour/bookLabourList'
 import { dateFromDayKey } from '@/lib/ios-parity/londonTime'
+import { warningBankHolidayRange } from '@/lib/warnings/warningLookahead'
 import { filterTasksForView, getTaskDetailHref, resolveProjectName } from '@/lib/tasks/taskUtils'
 import { useVisibleTasksState } from '@/lib/tasks/useVisibleTasks'
 import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
@@ -357,8 +358,13 @@ export function HomeScreen() {
   const seeWarnings = canViewWarnings(displayUser)
 
   // Rulebook 1.53.0 (B7): today's bank holidays, so "on annual leave" never counts a bank holiday inside a leave record.
-  const homeDay = useMemo(() => dateFromDayKey(homeDayKey, homeTimeZone), [homeDayKey, homeTimeZone])
-  const homeBank = useOrgBankHolidays(homeDay, homeDay)
+  // Review of #551 (item 3): the range is the warning scan's (`warningBankHolidayRange`, as the Warnings page), so the
+  // badge and Warnings agree around New Year (a Full week from Monday 28 December); it always includes today.
+  const homeBankRange = useMemo(() => {
+    const details = orgDetails && orgDetails.id === organization?.id ? orgDetails : null
+    return warningBankHolidayRange(now, details?.warningDetection ?? null, details?.invoicing ?? null, homeTimeZone)
+  }, [now, orgDetails, organization?.id, homeTimeZone])
+  const homeBank = useOrgBankHolidays(homeBankRange.start, homeBankRange.end)
   const homeBankDayKeys = useMemo(() => homeBank.holidays.map((holiday) => holiday.date), [homeBank.holidays])
   const metrics = useMemo(
     () =>
@@ -410,7 +416,8 @@ export function HomeScreen() {
 
   const decisions = warningDecisions?.orgId === orgId ? warningDecisions : null
   const liveWarningCount = useMemo(() => {
-    if (!seeWarnings || !warningInputsReady || !decisions) return null
+    // Review of #551 (item 1): the badge waits for the bank holidays too (a failed fetch is loaded with none).
+    if (!seeWarnings || !warningInputsReady || !decisions || !homeBank.loaded) return null
     try {
       const generated = generateOrgWarnings({
         // Rulebook 1.10.0 §17: restricted managers see only their jobs and people (`warningScopeFor`).
@@ -429,6 +436,8 @@ export function HomeScreen() {
         sendRecords: materialWarningsReady ? sendRecords : [],
         orgDetails,
         referenceDate: now,
+        // Rulebook 1.120.0 §5 (item 6): the region's bank holidays (this year and next), as on the Warnings page.
+        bankHolidayDayKeys: homeBankDayKeys,
       })
       return activeOrgWarnings(generated, decisions).coreCount
     } catch {
@@ -437,6 +446,7 @@ export function HomeScreen() {
   }, [
     seeWarnings,
     warningInputsReady,
+    homeBank.loaded,
     decisions,
     userIdAliases,
     materialWarningsReady,
@@ -451,6 +461,7 @@ export function HomeScreen() {
     sendRecords,
     orgDetails,
     now,
+    homeBankDayKeys,
   ])
 
   const shownMetrics: HomeOverviewMetricID[] = operative
@@ -519,7 +530,12 @@ export function HomeScreen() {
 
   // ---- Team panels (admins): Daily Overview's own model for today (owner decisions 3, 5, 7, 10). ----
   const todayStart = useMemo(() => dateFromDayKey(homeDayKey, homeTimeZone), [homeDayKey, homeTimeZone])
-  const { model: todayModel, settings: todaySettings, settingsLoaded, companyLeave: todayCompanyLeave } = useDailyOverviewModel({
+  const {
+    model: todayModel,
+    settingsLoaded,
+    companyLeave: todayCompanyLeave,
+    bankHolidaysLoaded: todayBankHolidaysLoaded,
+  } = useDailyOverviewModel({
     day: todayStart,
     today: now,
     timeZone: homeTimeZone,
@@ -547,6 +563,7 @@ export function HomeScreen() {
     !subcontractorsLoading
   const unbookedReady =
     teamReady &&
+    todayBankHolidaysLoaded &&
     dailyOverviewMayPublish({
       bookingsLoading,
       bookingCount: bookings.length,
@@ -561,12 +578,10 @@ export function HomeScreen() {
             model: shownToday,
             unbookedReady,
             users,
-            operatives,
             userIdAliases,
-            payrollPolicy: todaySettings.payrollPolicy,
           })
         : null,
-    [shownToday, unbookedReady, users, operatives, userIdAliases, todaySettings.payrollPolicy]
+    [shownToday, unbookedReady, users, userIdAliases]
   )
 
   // ---- Unbooked banner (admins and managers): the Book labour list itself (owner decision 3). ----
@@ -599,6 +614,8 @@ export function HomeScreen() {
             projects,
             smallWorks,
             liveDetails,
+            // Rulebook 1.120.0 §5 (item 6): nobody is unbooked on a bank holiday, as Book labour and Warnings.
+            bankHolidayDayKeys: homeBankDayKeys,
             sources: {
               organization: {
                 ready: Boolean(liveDetails) && liveOrganization.loaded,
@@ -607,7 +624,8 @@ export function HomeScreen() {
               operatives: { ready: operativesReady, error: operativesError },
               bookings: { ready: bookingsSettled, error: bookingsError },
               managerBookings: { ready: managerSettled, error: managerBookingsError },
-              holidays: { ready: holidaysReady, error: holidaysError },
+              // Review of #551 (item 1): leave and the region's bank holidays together.
+              holidays: { ready: holidaysReady && homeBank.loaded, error: holidaysError },
               jobs: { ready: projectsReady },
             },
           })
@@ -617,6 +635,8 @@ export function HomeScreen() {
       orgId,
       homeDayKey,
       homeTimeZone,
+      homeBankDayKeys,
+      homeBank.loaded,
       users,
       rosterLoadedOrgId,
       usersError,
@@ -898,8 +918,8 @@ export function HomeScreen() {
         <div className="dash-row">
           <LabourSummaryCard
             activeProjects={projectCount == null ? '…' : String(projectCount)}
-            hoursBooked={shownToday ? `${overviewFormatHours(shownToday.labourHours)}h` : '…'}
-            overtimeHours={shownToday ? `${overviewFormatHours(shownToday.overtimeWorkedHours)}h` : '…'}
+            hoursBooked={shownToday ? `${shownToday.labourHoursText}h` : '…'}
+            overtimeHours={shownToday ? `${shownToday.overtimeWorkedHoursText}h` : '…'}
             overtimeLabel={hoursLabel}
             counts={
               shownToday && unbookedReady

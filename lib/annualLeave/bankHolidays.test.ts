@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { holidayMatchesRegion, holidayNameOn, countHolidaysInRange } from './bankHolidays.ts'
+import {
+  BANK_HOLIDAY_FETCH_TIMEOUT_MS,
+  NO_BANK_HOLIDAYS,
+  countHolidaysInRange,
+  holidayMatchesRegion,
+  holidayNameOn,
+  loadBankHolidays,
+} from './bankHolidays.ts'
 
 const easter: Parameters<typeof holidayMatchesRegion>[0] = {
   date: '2026-04-06',
@@ -18,11 +25,13 @@ const andrew: Parameters<typeof holidayMatchesRegion>[0] = {
   counties: ['GB-SCT'],
 }
 
-test('England and a bare GB setting share England and Wales dates', () => {
+test('England and Wales share dates; a bare GB setting is every nation (1.121.5, owner decision 8 Dec)', () => {
   assert.equal(holidayMatchesRegion(easter, 'GB'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-ENG'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-ENG-WLS'), true)
-  assert.equal(holidayMatchesRegion(andrew, 'GB'), false)
+  // Was false before 1.121.5 (a bare GB read as England & Wales); now "United Kingdom (all nations)".
+  assert.equal(holidayMatchesRegion(andrew, 'GB'), true)
+  assert.equal(holidayMatchesRegion(andrew, 'GB-ENG-WLS'), false)
   assert.equal(holidayMatchesRegion(andrew, 'GB-SCT'), true)
   assert.equal(holidayMatchesRegion(easter, 'GB-SCT'), false)
 })
@@ -32,4 +41,33 @@ test('a named holiday is found on its date and counted inside the leave year', (
   assert.equal(holidayNameOn(holidays, new Date(2026, 3, 6)), 'Easter Monday')
   assert.equal(holidayNameOn(holidays, new Date(2026, 3, 7)), null)
   assert.equal(countHolidaysInRange(holidays, new Date(2026, 0, 1), new Date(2026, 11, 31)), 1)
+})
+
+test('review of #551: the empty list is one frozen array, the same on every render', () => {
+  assert.ok(Object.isFrozen(NO_BANK_HOLIDAYS))
+  assert.equal(NO_BANK_HOLIDAYS.length, 0)
+})
+
+test('review of #551: a bank-holiday request that hangs fails after the timeout (screens then read it as loaded with none)', async () => {
+  assert.equal(BANK_HOLIDAY_FETCH_TIMEOUT_MS, 10_000)
+  const original = globalThis.fetch
+  let sawSignal = false
+  globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      sawSignal = signal instanceof AbortSignal
+      signal?.addEventListener('abort', () => reject(signal.reason))
+    })) as typeof fetch
+  // AbortSignal.timeout's timer does not hold the event loop open; a ref'd timer longer than the timeout does, so the
+  // abort always fires before the test runner sees an idle loop.
+  const keepAlive = setTimeout(() => {}, 5_000)
+  try {
+    const started = Date.now()
+    await assert.rejects(loadBankHolidays('GB-SCT', [2031], { timeoutMs: 30 }))
+    assert.ok(sawSignal, 'the request carries an abort signal')
+    assert.ok(Date.now() - started < 5_000)
+  } finally {
+    clearTimeout(keepAlive)
+    globalThis.fetch = original
+  }
 })

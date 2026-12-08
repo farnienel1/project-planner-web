@@ -16,6 +16,7 @@ import {
   partsInZone,
 } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
+import { englishInstantDayText } from './englishText'
 import { formatClockMinutes } from './engine'
 
 export const DEFAULT_MATERIAL_DELIVERY_HOUR = 8
@@ -73,11 +74,7 @@ export function clockMinutesFromDeliveryInstant(at: Date, timeZone?: string | nu
 
 export function formatMaterialDeliveryRequired(at: Date, timeZone?: string | null): string {
   const zone = zoneOrLondon(timeZone)
-  const day = new Intl.DateTimeFormat('en-GB', {
-    timeZone: zone,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(at)
+  // Rulebook 1.121.0 §1: fixed English words, not `Intl`.
+  const day = englishInstantDayText(at, zone, 'weekdayDayMonth')
   return `${day} at ${formatClockMinutes(clockMinutesFromDeliveryInstant(at, zone))}`
 }

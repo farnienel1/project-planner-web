@@ -129,6 +129,15 @@ test('company address uses iOS flat fields and does not replace country with the
   assert.equal(bankHolidaySelectionFromStored('GB-ENG'), 'GB-ENG-WLS')
   assert.equal(bankHolidayRegionIdFromSelection(bankHolidaySelectionFromStored('GB-ENG-WLS')), 'GB-ENG-WLS')
   assert.equal(bankHolidaySelectionFromStored('GB-SCT'), 'GB-SCT')
+  // 1.121.5 (owner decision 8 Dec): a stored or picked bare GB / UK stays "United Kingdom (all nations)" in the menu
+  // and is saved as GB (before, the menu showed and saved England & Wales); nothing, or setup's country GB, is still
+  // the default England & Wales.
+  assert.equal(bankHolidaySelectionFromStored('GB'), 'GB')
+  assert.equal(bankHolidaySelectionFromStored('UK'), 'GB')
+  assert.equal(bankHolidaySelectionFromStored(''), 'GB-ENG-WLS')
+  assert.equal(bankHolidaySelectionFromStored('IE'), 'IE')
+  assert.equal(bankHolidayRegionIdFromSelection('GB'), 'GB-ENG-WLS')
+  assert.equal(bankHolidayRegionIdFromSelection(''), 'GB-ENG-WLS')
 })
 
 test('notification save patches material keys and leaves other preference keys alone', () => {

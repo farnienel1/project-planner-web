@@ -30,6 +30,7 @@
  */
 
 import { derivedRowId } from './derivedIds'
+import { englishInstantDayText } from './englishText'
 import { documentBool, documentInstantMs, documentNumber } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import type { StaffAccountRole } from './staffAccess'
@@ -483,14 +484,14 @@ export function variationEvidenceAddWriteFields(
 
 export const VARIATION_STATUS_LABELS: Readonly<Record<string, string>> = { open: 'Open', submitted: 'Submitted', closed: 'Closed' }
 
-/** "15 Nov 2026" in the organisation zone (London when missing); '' without a time. */
+/** "15 Nov 2026" in the organisation zone (London when missing); '' without a time. Fixed English words (1.121.0 §1). */
 export function variationDateText(ms: unknown, timeZone?: string | null): string {
   const value = documentInstantMs(ms)
   if (value == null) return ''
   try {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: timeZone || 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+    return englishInstantDayText(new Date(value), timeZone || 'Europe/London', 'dayShortMonthYear')
   } catch {
-    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value))
+    return englishInstantDayText(new Date(value), 'Europe/London', 'dayShortMonthYear')
   }
 }
 

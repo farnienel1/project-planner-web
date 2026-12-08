@@ -177,6 +177,8 @@ export function buildBookLabourCandidates(input: {
   projects?: Project[]
   /** User ids (or linked operative ids) named on a warning; listed first. */
   focusedUserIds?: string[]
+  /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one, so nobody is listed. */
+  bankHolidayDayKeys?: readonly string[] | null
 }): BookLabourCandidate[] {
   const day = dateFromDayKey(input.dayKey, input.timeZone)
   const rows = unbookedLabourRowsOnDay({
@@ -194,6 +196,7 @@ export function buildBookLabourCandidates(input: {
       timeZone: input.timeZone,
       scope: input.scope,
       userIdAliases: input.userIdAliases,
+      bankHolidayDayKeys: input.bankHolidayDayKeys,
     }),
     dayKey: input.dayKey,
   })
@@ -263,6 +266,7 @@ export function buildBookLabourCandidates(input: {
     endDayKey: input.dayKey,
     timeZone: input.timeZone,
     userIdAliases: input.userIdAliases,
+    bankHolidayDayKeys: input.bankHolidayDayKeys,
   }).filter(
     (row) =>
       row.kind === 'leave_cover' &&

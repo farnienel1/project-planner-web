@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.122.1
+# iOS follow-on — rulebook 1.122.2
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.119.1 → 1.122.1
-Packed hash: 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
-Rulebook sha256: 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724
+Rulebook version: 1.122.1 → 1.122.2
+Packed hash: 1e463bd6c8717e2054666d62cd7546103c89b50704b8d2119e789ef3e5ef0791
+Rulebook sha256: d2f739770203b89894956d04ebd587345d57b5fb79297c951057540b96bbc954
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,30 +19,30 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 24ca35b590b7316d2947a7e278a1fe4f97b2c6b822d34cb237731e58704cc086
+Contract sha256: d2f14f5136c267ef9b435c26a45578a4b5a508415779d1c8358b9c94b09ece17
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: WORKS_CARD_SOON_DAYS, jobManagerAssignmentsOnRoster, jobManagerDisplayName, jobManagerDisplayNames, jobTypeDisplay, jobTypeSwatch, managerIdsMatch, worksCardDeadline, worksCardProgress, worksListSearch
+Exports added: bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidaysForRegion, dailyOverviewRowSubtitle, englishDayKeyText, formatOverviewHours, homeHeaderDayLabel, nagerHolidayMatchesRegion
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/worksCards.samples.ts, lib/canonical/worksCards.test.ts, lib/canonical/worksCards.ts, lib/canonical/worksLists.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bankHolidayRegionDays.test.ts, lib/canonical/bankHolidayRegions.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/daily-overview-day-samples.json, lib/canonical/dailyOverview.ts, lib/canonical/dailyOverviewPeople.ts, lib/canonical/dayKeys.ts, lib/canonical/engine.ts, lib/canonical/englishText.test.ts, lib/canonical/englishText.ts, lib/canonical/index.ts, lib/canonical/leaveCoverage.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialDelivery.ts, lib/canonical/organizationDeletion.ts, lib/canonical/reportHeader.ts, lib/canonical/subcontractorDocuments.ts, lib/canonical/variations.ts, lib/canonical/warningRows.ts
 Done when:
-- [ ] Packed hash in iOS equals 7993fd768ae5304f77f2068460a2374ef9fbaad66c042687b7567aba2c490da0
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0c3eee5802cc06b9644bc08c3ca221cd5931188adf4e88ae2cd2dea491e19724)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.122.1)
+- [ ] Packed hash in iOS equals 1e463bd6c8717e2054666d62cd7546103c89b50704b8d2119e789ef3e5ef0791
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 d2f739770203b89894956d04ebd587345d57b5fb79297c951057540b96bbc954)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.122.2)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.122.1
+## What changed in 1.122.2
 
-- **Review of #553 (1.122.0 was not shipped; rule wording only, no rulebook behaviour change).** The owner answered P19 Q1–Q8 on 8 Dec ("Go with recommendations"): website behaviour for the ring, the days chip, "Ends today", the type words, the manager line and search; iPhone keeps its chip colours (`tone`) and type colours (`swatch`). Web: the Clients job cards now name managers with `jobManagerDisplayName` like Projects and Small works (owner "Yes", 8 Dec; `WorkCard` works it out itself, Clients loads the users documents) — on Clients "Project Manager", "Custom" or a former manager's name becomes the current managers or "—"; Projects and Small works are unchanged. §21 now says `overdue` is never returned (decided), that an empty zone falls back to Europe/London through `zoneOrLondon` (web always passes the organisation zone), and that while the users documents are still loading the job's `managers` catalogue rows are named, inactive ones included, as before. No export, fixture, stored field or rule change; no Firebase deploy; no `minimumIosBuild`.
+- **1.121.5 (#552, merged to main) taken into P19; a merge-only patch.** No rule change beyond 1.121.5 and 1.122.1: the packed script has both `worksCards` and the 1.121.x Daily Overview, bank-holiday and shown-text exports; the contract keeps `ruleCalls`, `bankHolidayRegions`, `dailyOverviewReaderRowDays` and `worksCards`. No stored field, Firestore or Storage rule changes; no Firebase deploy; no `minimumIosBuild`.
 
-## iOS work for 1.122.1
+## iOS work for 1.122.2
 
-### P19 Part B: job list cards call the rulebook (rulebook 1.122.0 / 1.122.1, §21)
+### P19 Part B: job list cards call the rulebook (rulebook 1.122.0–1.122.2, §21)
 
-1.122.1 is wording only (owner decisions recorded, no export or fixture change); this is the whole Part B brief.
+1.122.1 is wording only (owner decisions recorded, no export or fixture change) and 1.122.2 only takes in 1.121.5 (#552); this is the whole Part B brief.
 
 Sync first (`scripts/sync-rulebook-from-web.sh`). The new exports are pure JSON in / JSON out. Pass the job as `parseJobDocument` returns it (the reader you already call in `job(fromCanonical:smallWorks:)`): `startDayKey` / `startMs`, `endDayKey` / `endMs`, `isLive`, the **stored `jobType` string** and `customJobType` (not the decoded `JobType` enum, which turns unknown words into CAT A), `managerId`, `managerIds` (stored spellings), `managerName`, address lines, `siteAddress`, `client.name`. `now` is epoch ms; `timeZone` is `OrganizationRulebookContext.timeZoneIdentifier`.
 
@@ -71,8 +71,16 @@ No Firestore field, rule or write changes; no `minimumIosBuild`.
 
 ## New rulebook sections
 
-- 1.122.1 — 2026-12-08
-- 1.122.0 — 2026-12-08
+- 1.122.2 — 2026-12-08
+- 1.121.5 — 2026-12-08
+- 1.121.4 — 2026-12-08
+- 1.121.3 — 2026-12-08
+- 1.121.2 — 2026-12-08
+- 1.121.1 — 2026-12-08
+- 1.121.0 — 2026-12-08
+- 1.120.2 — 2026-12-08
+- 1.120.1 — 2026-12-08
+- 1.120.0 — 2026-12-08
 
 ## Workflow for the iOS agent
 

@@ -130,7 +130,8 @@ const BEFORE = {
   standardWorkedHours: 17,
   overtimeWorkedHours: 2.5,
   overtimeBreakHours: 0,
-  overtimeText: '2.5h × 1.5 = 3.75h',
+  // 1.120.0 (owner decisions 8 Dec, items 2 and 3): the overtime text and the row subtitles in the iPhone's words.
+  overtimeText: '2.5h OT × 1.5 = 3.75h',
   overtimeMultiplier: 1.5,
   peopleCount: 4,
   jobsCount: 1,
@@ -152,7 +153,7 @@ const BEFORE = {
       bookedText: '20.75h booked (incl. 2.5h OT × 1.5)',
       people: [
         ['Olly Operative', '12.25h', 'Custom 06:00–17:30', 'split'],
-        ['Max Manager', '8.5h', 'Full day', 'standard'],
+        ['Max Manager', '8.5h', 'Full standard day · 07:00–16:00', 'standard'],
       ],
     },
   ],

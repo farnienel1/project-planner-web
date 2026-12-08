@@ -1984,6 +1984,57 @@ The owner's Tasks pack (`docs/features/tasks-upgrade/`) was built on web and iOS
 | 8 Dec | **While the profile loads the rule gives the pages everyone gets plus Help** (both apps already showed Help with no user). On web only the Sub Contractors check is told the profile is loading, so Operatives / Wholesalers / Managers answer from whatever user is present, as before. | to confirm |
 | 8 Dec | **A Super Admin passed only as `organizationSuperAdmin` (no admin flag) gets Operatives and Wholesalers but not Managers** (Managers is admin level). Web never builds such a user today; the fixture records it. | to confirm |
 
+## 8 Dec decisions (for 1.120, Daily Overview: iPhone vs rulebook, owner: "go with your recommendations")
+
+The iOS switch to `dailyOverviewDay` found the iPhone and the rulebook differed on 15 of the 19 golden days. The owner chose, item by item:
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **1. Job-card row order: keep the rulebook / web order** (labour AM, Full, PM, custom, by name; then managers; then subcontractors). iPhone users will see this order once iOS calls `dailyOverviewDay` (today the iPhone sorts every row by start time, then name). | done (no change; 1.120.0 records it) |
+| 8 Dec | **2. Row lines in the iPhone's words on both apps**: Full day "Full standard day · 07:30–16:00", AM "07:30–12:00", PM "12:30–16:00", custom "Custom 07:00–18:00", clocks with overtime "06:00–18:00 · 8h + 3.5h × 1.5 = 5.25h" (`dailyOverviewRowSubtitle`, rulebook §6 lists every case). | done (1.120.0) |
+| 8 Dec | **3. Header overtime text in the iPhone's words**: "4.5h OT × 1.5 = 6.75h" (`overtimeTotalText`) as the rulebook's `overtimeText`. Daily Overview only: pay screens, timesheets and exports keep "4.5h × 1.5 = 6.75h" (`multipliedHoursText`); Home's "Overtime 1.5×" label is a different text and is unchanged. | done (1.120.0) |
+| 8 Dec | **4. Subcontractor rows: keep the rulebook / web form** ("Steele Roofing · Sam Steele, Ann Steele", the stored booked names shown). | done (no change) |
+| 8 Dec | **5. "Unknown job" card for a booking whose job is missing: keep the rulebook / web behaviour** (the iPhone hides such bookings today). | done (no change) |
+| 8 Dec | **6. Nobody counts as unbooked on a bank holiday** (the owner's intent: "who counts as unbooked"). The rulebook had no bank-holiday rule for unbooked labour (bank holidays were only used to skip days inside multi-day leave), so on a bank holiday everyone — including the person whose leave skips that day — was listed unbooked. `unbookedLabourRows`, `unbookedScanDays` and `leaveCoverageRows` (its "Half-day unbooked" rows) now take the region's bank holidays; Warnings, the Home count and banner, Book labour, Daily Overview and the weekly report pass them. | done web (1.120.0); iOS open (hand-off v1.120.0) |
+| 8 Dec | **7. Bug: one person stored under ids in another letter case is one person** (rulebook §1: ids compare without case). Daily Overview counted Pat's bookings under "U-OP2" and the alias "u-pat-old" as two people ("5 people" for 4). Warnings, unbooked and clash rows already read ids without case (checked, tests added). | done (1.120.0) |
+| 8 Dec | **8. Bug: the overtime colour is an explicit flag** (`overtimeColour` on every Daily Overview row): true exactly for an "OT only" row, as web shows it. iPhone users will see the overtime colour only on "OT only" rows once iOS reads the flag (today the iPhone colours every row with clock times and overtime). | done (1.120.0) |
+
+## 1.120.0 judgement calls (owner to confirm)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **"Half-day unbooked" rows are also left out on a bank holiday** (a half-day leave record on a bank holiday gives no `leave_cover` row; a booking that clashes with leave still shows). The decision said nobody counts as unbooked; a half-day unbooked row is an unbooked row. | to confirm |
+| 8 Dec | **The overtime colour is the Type chip's rule** ("OT only" only), not "any row with overtime". The instruction was to match what web shows; web's hours bar also draws the overtime part of a Std + OT row in amber, but the row itself (chip, text) is not in the overtime colour. | to confirm |
+| 8 Dec | **"Full standard day" shows the day's paid window**, as the iPhone does, which for every such row is the booking's own start–end (a booking that ran past the window is never "Full standard day"). On an every-hour Sunday (no window) a Full day booking reads "Full standard day · {weekday 07:30–16:00}", as the iPhone. | to confirm |
+| 8 Dec | **A stored slot word neither app knows** (not Full day, AM, PM, custom, Evening or Overtime) reads as stored without underscores; the iPhone does not load such a booking, so there is no iPhone wording to follow. | to confirm |
+| 8 Dec | **Web Daily Overview rows show the one line** (`subtitle`), as the iPhone, instead of the shift in bold over the clock times (`bookingParts`, kept in the output for older callers). Several bookings of one person on one job stay one row on both apps (the rulebook merges them; the iPhone shows one row per booking today). | to confirm |
+| 8 Dec | **A failed bank-holiday fetch counts as loaded with no holidays** (review of #551): screens wait for the region's holidays, but when the fetch is known to have failed they show the day as a working day (everyone booked or unbooked as usual) rather than waiting forever. Nothing on screen says the holidays did not load. | **owner confirmed 8 Dec** ("go with your recommendations"): left as is — everyone counts as unbooked as usual, no notice |
+| 8 Dec | **Row-line clock text is written "07:30"** even when a booking stores "7:30" (`dailyOverviewRowSubtitle` normalises clocks); the iPhone shows the stored text today. | to confirm (display) |
+| 8 Dec | **One person's several bookings on a job read as one line joined with " · "** ("Full standard day · 07:30–16:00 · Custom 16:00–18:00"), and such a merged row is "Std + OT", so it is not in the overtime colour (only "OT only" rows are). | to confirm (display) |
+
+## 1.121.0 questions (owner to confirm)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Bank-holiday days: the shared rule is web's rule, moved unchanged** (`bankHolidaysForRegion`, §4.1). The iPhone's own `matchesRegion` (`BankHolidayService.swift`) differs in three places, and iPhone users will see the web answer once iOS calls the rulebook: (a) a company whose stored region is the bare **GB** ("United Kingdom (all nations)" in the region list) gets England & Wales dates on web, every nation's dates on the iPhone; (b) a country-wide region outside GB (US, DE, AU, …) drops state or county holidays on web, keeps them on the iPhone; (c) a Nager row that is not global and has no counties is a holiday for every GB region on web, but not for Scotland, Northern Ireland or England & Wales on the iPhone. Recommendation: keep web's answer for (b) and (c); for (a), decide whether "all nations" should mean every nation's holidays (then the region list's title is right and the rule changes on web) or England & Wales (then the title should change). | **decided 8 Dec** ("go with your recommendations"): (a) every nation, (b) and (c) web's rule — done in 1.121.5, see below |
+| 8 Dec | **Short month text keeps "Sept"** ("15 Sept 2026"), as web printed it with Node's `en-GB` before 1.121.0, now on every platform (§1). The iPhone's own date formatter prints "Sep". | **owner confirmed 8 Dec** ("go with your recommendations"): "Sept" stays; no change |
+
+## 8 Dec decisions (for 1.121.5, owner: "go with your recommendations")
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Bank-holiday region "GB" (a stored bare GB or UK, "United Kingdom (all nations)") is every nation**: England & Wales, Scotland and Northern Ireland holidays, as the region list's title says (`nagerHolidayMatchesRegion`, §4.1). Who changes: only companies whose stored `bankHolidayRegionId` (or `settings.bankHolidayRegionId`) is `GB` or `UK`; their leave calendar, allowance bank-holiday count, Warnings, Book labour, Home and Daily Overview now also treat Scottish and Northern Irish bank holidays as bank holidays. Unchanged: a company with no region gets its country's default, `GB-ENG-WLS` (the web fallback `BANK_HOLIDAY_DEFAULT_REGION` is now `GB-ENG-WLS` by name, no longer the bare `GB` that used to read as England & Wales), and `GB-ENG-WLS`, `GB-SCT`, `GB-NIR`, `GB-ENG`, `GB-WLS`, unlisted GB values and every other region read as before. The iPhone already gave every nation for a bare GB. | done web (1.121.5); iOS hand-off v1.121.5 |
+| 8 Dec | **(b) A country-wide region outside GB drops state-only holidays, and (c) a non-global row with no counties counts for every region of the country**: web's rule, unchanged. iPhone users see these two answers once iOS calls `bankHolidaysForRegion`. | done (no web change); iOS hand-off v1.121.0 / v1.121.5 |
+| 8 Dec | **Short month "Sept" stays** (no change). | done (no change) |
+| 8 Dec | **A failed bank-holiday fetch: leave as is** (the day counts as a working day, everyone booked or unbooked as usual, no notice). | done (no change) |
+| 8 Dec | **Commit and PR sign-off follows the repo rule** (`docs/agent-rules/owner-working-style.md`): no model name in commits, PRs or code. Commits end with the `Co-Authored-By: Claude` line and the session line; PR bodies end with the Claude Code line and the session URL. Older commits are not rewritten. | done from 1.120.2 / 1.121.4 on |
+
+## 1.121.5 judgement call (owner to confirm)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Settings → Annual leave defaults keeps "United Kingdom (all nations)"**: the region menu used to read a stored bare GB as England & Wales and save England & Wales (`bankHolidaySelectionFromStored`, `bankHolidayRegionIdFromSelection`), which would quietly undo the decision above the next time an admin saved that page. The menu now shows and saves `GB` for a stored or picked GB / UK. Organisation setup still turns the country GB into `GB-ENG-WLS`. | to confirm |
+
 ## 8 Dec decisions (for 1.122, P19 Part A: job list cards into the rulebook)
 
 Owner brief 8 Dec: the card's percent, days chip, type chip and colour, manager line and the list search move into the rulebook with fixtures; "No behaviour change intended" for iOS Part B. Rule applied: where web and iOS differ, the rulebook keeps what **web shows today** (web shows exactly what it showed); each case where iPhone must change is a question below with a recommendation. Nothing ships to iPhone until Part B.
@@ -2014,3 +2065,10 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 |---|---|---|
 | 8 Dec | **Clients job cards use `jobManagerDisplayName`** (owner: "Yes"). `WorkCard` now works out the manager line itself for every screen (Projects, Small works, Clients) from the managers list and the organisation's users documents, and Clients loads the users documents. Visible change on Clients only: "Project Manager" / "Custom" / a former manager's name → the current managers, or "—". Projects and Small works unchanged. | owner-confirmed 8 Dec · done web (1.122.1) |
 | 8 Dec | Daily Overview booking sheet job picker (`components/daily-overview/DailyOverviewBookingSheet.tsx`) has its own match on site name and job number, not `worksListSearch`. | follow-up (out of P19 scope) |
+
+## 8 Dec decisions (bank holiday region, recorded in the 1.122.2 round)
+
+| Date | Decision | Status |
+|---|---|---|
+| 8 Dec | **Bank holiday region "United Kingdom (all nations)"** (a stored bare `GB` / `UK`) = every nation's holidays combined, kept (option A). Settings keeps a stored `GB` as that choice. | owner-confirmed 8 Dec · done (1.121.5) |
+| 8 Dec | **Follow-up after test week: bank holiday region per site or per person.** The region is per company today, so a cross-border company gets other nations' holidays. | follow-up (after test week) |

@@ -22,6 +22,7 @@ import {
   initialsFrom,
   normalizeWorkId,
   type DailyOverviewDayInput,
+  type DailyOverviewLeaveRow,
   type JobAccessViewer,
   type PayrollTimePolicyState,
   type ScheduleCellKind,
@@ -88,6 +89,8 @@ export type OverviewPersonRow = {
   cellSlot: string | null
   /** Display only (UI pack U2): each booking's shift and clock range (`bookingTimesParts`), in `subtitle` order. */
   bookingParts: { shift: string; times: string | null }[]
+  /** Rulebook 1.120.0 §6 (item 8): the row is in the overtime colour (its Type chip is "OT only"). */
+  overtimeColour: boolean
 }
 
 /**
@@ -114,7 +117,14 @@ export type DailyOverviewModel = {
    * standard + overtime × multiplier − this = `labourHours`. 0 when none.
    */
   overtimeBreakHours: number
-  /** `multipliedHoursText` for the day's hours at the multiplier ("6.5h × 2 − 0.5h break = 12.5h"); null when none. */
+  /** Rulebook 1.121.3 §6: the three figures above as the screen prints them (`formatOverviewHours`, no unit). */
+  labourHoursText: string
+  standardWorkedHoursText: string
+  overtimeWorkedHoursText: string
+  /**
+   * Rulebook 1.120.0 §6: `overtimeTotalText` for the day's hours at the multiplier ("4.5h OT × 1.5 = 6.75h"); null when
+   * there are none or they are at several rates.
+   */
   overtimeText: string | null
   /** That day's multiplier for the overtime hours (`payrollOutsideMultiplier`, or the booking's own). */
   overtimeMultiplier: number
@@ -143,6 +153,11 @@ export type DailyOverviewModel = {
   /** Display only: the "Site survey" card's rows, built like `otherGroups`. */
   siteSurveyRows: OverviewPlaceRow[]
   holidays: HolidayBooking[]
+  /**
+   * Rulebook 1.121.3 §6: the "Annual leave" card's rows ready to show (`dailyOverviewDay().leaveRows`), one per
+   * `holidays` entry in the same order: name and slot ("Full day", "AM 07:30–11:45") under the day's working hours.
+   */
+  leaveRows: DailyOverviewLeaveRow[]
   projectCards: {
     project: Project
     bookings: Booking[]
@@ -372,6 +387,9 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
     standardWorkedHours: day.standardWorkedHours,
     overtimeWorkedHours: day.overtimeWorkedHours,
     overtimeBreakHours: day.overtimeBreakHours,
+    labourHoursText: day.labourHoursText,
+    standardWorkedHoursText: day.standardWorkedHoursText,
+    overtimeWorkedHoursText: day.overtimeWorkedHoursText,
     overtimeText: day.overtimeText,
     overtimeMultiplier: day.overtimeMultiplier,
     peopleCount: day.peopleCount,
@@ -390,6 +408,7 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
     otherGroups: day.otherGroups.map((group) => ({ kind: group.kind, name: group.name, rows: group.rows.map(placeRow) })),
     siteSurveyRows: day.siteSurveyRows.map(placeRow),
     holidays: holidaysByIds(params.holidays, day.holidayIds),
+    leaveRows: day.leaveRows,
     projectCards: day.jobCards.map((card) => ({
       project: card.jobId != null ? params.projects.find((project) => project.id === card.jobId)! : placeholderProject(card.key),
       bookings: card.bookingIds.map((id) => bookingById.get(id)!),
