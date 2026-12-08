@@ -607,8 +607,8 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
 
   // Footers, now that the page count is known (owner bug: "Page 2 of 2" on a 3-page report).
   const total = b.pages.length
-  // The footer is a running repeat of text printed in full in the body (company name in the header, reference in
-  // the details grid), so it is one line each, shortened with "…" when it would not fit.
+  // The footer repeats the reference (printed in full in the details grid) and the company name (which, since 1.115.0,
+  // the header also ends "…" after two lines), so it is one line each, shortened with "…" when it would not fit.
   const footerOrg = siteAuditReportFitLine(orgName, 9, contentW * 0.55, true)
   const refText = siteAuditReportFitLine(reference, 8, contentW * 0.4)
   for (const page of b.pages) {

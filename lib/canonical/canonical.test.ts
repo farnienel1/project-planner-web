@@ -18036,6 +18036,9 @@ test('1.68.0 site audit report: no field text is dropped or clipped, and nothing
     for (const page of layout.pages) {
       for (const op of page.ops) {
         if (op.kind !== 'text' || op.baseline > footer) continue
+        // 1.115.0: the header's company name lines (Helvetica Bold 14 on page 1, the only 14-point text in the report)
+        // are shortened by design, so they must not stand in for another field's characters.
+        if (page.number === 1 && op.size === 14 && op.baseline < 100) continue
         for (const ch of Array.from(squash(op.text))) printed.set(ch, (printed.get(ch) ?? 0) + 1)
       }
     }

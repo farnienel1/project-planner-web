@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.115.0
+# iOS follow-on — rulebook 1.115.1
 
 Generated 2026-12-08 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.115.0 → 1.115.0
-Packed hash: f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
-Rulebook sha256: 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82
+Rulebook version: 1.115.0 → 1.115.1
+Packed hash: 25b0297c83190c32cc47b48886d2bf2379de00109f94512ee586a203d2fe4406
+Rulebook sha256: 60f9708951e1a9388c980e20c0670eee7a1b6f4136bef8f751828b0c646a8e78
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,20 +24,23 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/documentBrandHeader.ts, lib/canonical/siteAuditReport.ts
 Done when:
-- [ ] Packed hash in iOS equals f2add0138a73a1e74e740e4ba5657a95c6859c8c7c383f0fa594b8f6d89adaf4
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 30cebc809353b46c1d546780763849a033f52600c34052886cea21322e5dbb82)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.115.0)
+- [ ] Packed hash in iOS equals 25b0297c83190c32cc47b48886d2bf2379de00109f94512ee586a203d2fe4406
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 60f9708951e1a9388c980e20c0670eee7a1b6f4136bef8f751828b0c646a8e78)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.115.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.115.0
+## What changed in 1.115.1
 
-- **Site audit report: the company name beside the logo is no longer cut to one word or spilled under the header** (§29, §29.1; owner decision 8 Dec, checklist 1.215, after a render check of every logo PDF). `siteAuditReportLayout` gives the brand row the band's width to the right of the "SITE AUDIT REPORT" label (24 points clear of it; the type, subtitle and title sit below the row) instead of half the content width, and no longer asks `documentBrandRow` for `nameOverflow: 'continue'`: a name longer than two lines ends "…" as on the overtime, price work, expenses and iOS weekly reports, and nothing of it is printed in the body under the band. With a wide logo an ordinary name such as "Raccord MEP Ltd" now prints whole (it was "Raccord MEP" in the band and "Ltd" below it). The shared fixture is regenerated (the header can be shorter, so later page breaks can move). Display only: no stored field, rule or permission changes; no Firebase rules deploy, no `minimumIosBuild` (an older iPhone draws the 1.114.0 header until it updates).
+- **Text only** (§29, review of #533): the "Every field flows" paragraph, two code comments and the no-text-dropped test now say the site audit company name ends "…" after two lines (1.115.0); no layout change.
 
+## New rulebook sections
+
+- 1.115.1 — 2026-12-08
 
 ## Workflow for the iOS agent
 
