@@ -36,7 +36,8 @@ import {
 import { db } from '@/lib/firebase/config'
 import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import { overtimeHref } from '@/components/overtime/overtimeUi'
-import { timesheetsTeamHref } from '@/lib/timesheets/timesheetRoutes'
+import { timesheetsMineHref, timesheetsTeamHref } from '@/lib/timesheets/timesheetRoutes'
+import { userTimesheetSubjectIds } from '@/lib/permissions'
 import type { User } from '@/types'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftFromFirestoreMap } from '@/lib/timesheets/timesheetStorage'
@@ -128,6 +129,11 @@ export function payrunSnapshotRowsFor(input: {
    * Rulebook 1.47.0 (review #325 item 3): a sheet's `signedTimesheetBookingChanges` (null when it cannot be read —
    * bookings not loaded for its pay run). Missing = as before 1.47.0.
    */
+  /**
+   * Rulebook 1.116.0: the signed-in person (their own pay applied, as the Overtime page reads them). A cell links only
+   * where its page shows that person (`payrunSnapshotRows` `viewer`); missing = no links.
+   */
+  viewer?: User | null
   bookingsChange?: (
     sheet: PayrunSnapshotSheet & { draft?: TimesheetDraft }
   ) => (TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }) | null
@@ -157,15 +163,26 @@ export function payrunSnapshotRowsFor(input: {
     timeZone: input.timeZone,
     bookings: input.bookings,
     operatives: input.operatives,
+    // Rulebook 1.116.0: the destinations' own lists — Users' Overtime (`overtimeUserSubjects`, inside the rulebook) and
+    // User Timesheets (`userTimesheetSubjects`, the ids the team page opens).
+    viewer: input.viewer ? payrunSnapshotPerson(input.viewer, list) : null,
+    timesheetSubjectIds: input.viewer ? userTimesheetSubjectIds(input.viewer, list as Array<NonNullable<User>>) : [],
   })
 }
 
-/** Where a cell opens on web: the person's timesheet for that pay run, or Users' Overtime / Expenses / Price work. */
+/**
+ * Where a cell opens on web: the person's timesheet for that pay run, or Users' Overtime / Expenses / Price work; the
+ * viewer's own row (rulebook 1.116.0 `scope: 'mine'`) opens My Timesheets / My Overtime, Expenses & Price Work. A cell
+ * whose link is null is plain text (the rulebook decided its page would not show that person).
+ */
 export function payrunSnapshotHref(link: PayrunSnapshotLink): string {
-  // Rulebook 1.79.0: the cell names the stored sheet it reports (`link.documentId`), so the page opens that version.
+  const mine = link.scope === 'mine'
   if (link.kind === 'timesheet') {
+    if (mine) return timesheetsMineHref(link.start, link.end)
+    // Rulebook 1.79.0: the cell names the stored sheet it reports (`link.documentId`), so the page opens that version.
     return timesheetsTeamHref({ user: link.personId, period: link.start, periodEnd: link.end, doc: link.documentId || null })
   }
   const section = link.kind === 'overtime' ? 'overtime' : link.kind === 'expenses' ? 'expenses' : 'priceWork'
+  if (mine) return overtimeHref({ scope: 'mine', section, range: 'custom', start: link.start, end: link.end })
   return overtimeHref({ scope: 'users', user: link.personId, section, range: 'custom', start: link.start, end: link.end })
 }

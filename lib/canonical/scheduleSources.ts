@@ -12,7 +12,7 @@
  * these functions, so web and iOS load, count and approve the same rows.
  */
 
-import { bookingPersonKey, resolveBookingPerson, type BookingPersonInput } from './bookingPerson'
+import { bookingPersonKeyOf, bookingPersonResolver, type BookingPersonInput, type ResolvedBookingPerson } from './bookingPerson'
 import { normalizeBookingStatus } from './bookings'
 import {
   intervalCrossesMidnight,
@@ -312,9 +312,11 @@ export function personDayItems(input: PersonDayItemsInput): PersonDay[] {
     if (kept && email && !managerIdByEmail.has(email)) managerIdByEmail.set(email, kept)
   }
 
+  // Indexed once for this call (same answers as `resolveBookingPerson`).
+  const resolve = bookingPersonResolver(people)
   const ownerOf = (storedId: string): string | null => {
     const direct = managerIdByKey.get(idKey(storedId))
-    const person = resolveBookingPerson(storedId, people)
+    const person = resolve(storedId)
     const account = person.accountId ? managerIdByKey.get(idKey(person.accountId)) : undefined
     if (account) return account
     if (direct) return direct
@@ -841,10 +843,11 @@ export function operativeClashGroups(input: OperativeClashGroupsInput): Operativ
     const email = emailKey(account.email)
     if (email && managerKeys.has(idKey(account.id))) managerEmails.add(email)
   }
-  const isManager = (storedId: string): boolean => {
+  // Indexed once for this call (same answers as `resolveBookingPerson`).
+  const resolve = bookingPersonResolver(people)
+  const isManager = (storedId: string, person: ResolvedBookingPerson): boolean => {
     if (managerKeys.size === 0) return false
     if (managerKeys.has(idKey(storedId))) return true
-    const person = resolveBookingPerson(storedId, people)
     if (person.accountId && managerKeys.has(idKey(person.accountId))) return true
     return Boolean(person.email && managerEmails.has(person.email))
   }
@@ -858,8 +861,9 @@ export function operativeClashGroups(input: OperativeClashGroupsInput): Operativ
     if (!id || !day || !stored || !occupiesDay(booking.status)) return
     if (seenIds.has(id.toLowerCase())) return
     seenIds.add(id.toLowerCase())
-    if (isManager(stored)) return
-    const personKey = bookingPersonKey(stored, people)
+    const person = resolve(stored)
+    if (isManager(stored, person)) return
+    const personKey = bookingPersonKeyOf(stored, person)
     const key = `${personKey}|${day}`
     const entry = days.get(key) || { personKey, dayKey: day, indexes: [] }
     entry.indexes.push(index)

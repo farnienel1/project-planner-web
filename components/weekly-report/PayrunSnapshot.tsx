@@ -31,6 +31,9 @@ import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/l
 import type { PayrollTimePolicyState } from '@/lib/canonical'
 import { overtimeBookingInputs } from '@/lib/overtime/overtimeData'
 import { loadPayrunSnapshotInputs, payrunSnapshotHref, payrunSnapshotRowsFor } from '@/lib/weekly-report/payrunSnapshotData'
+import { useAuthStore } from '@/lib/stores/authStore'
+import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
+import { withOwnPay } from '@/lib/pay/ownPayRecord'
 import {
   PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
   PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
@@ -106,6 +109,14 @@ export function PayrunSnapshot({
   operatives: Operative[]
 }) {
   const todayKey = dayKeyInZone(new Date(), timeZone)
+  // Rulebook 1.116.0: who is looking, read as the Overtime page reads them (their own pay applied), so a cell links only
+  // where its page will show that person.
+  const authUser = useAuthStore((state) => state.user)
+  const ownPay = useOwnPayUser()
+  const viewer = useMemo(
+    () => (authUser ? withOwnPay(users.find((row) => row.id === authUser.id) || authUser, ownPay) : null),
+    [authUser, users, ownPay]
+  )
   const periods = useMemo(() => payrunSnapshotPeriods({ organization, todayKey, timeZone }), [organization, todayKey, timeZone])
   const [kind, setKind] = useState<PayrunSnapshotPeriodKind>(periods.paye ? 'paye' : periods.paymentRun ? 'paymentRun' : 'custom')
   const [customStart, setCustomStart] = useState(periods.paye?.start ?? todayKey)
@@ -194,6 +205,7 @@ export function PayrunSnapshot({
         timeZone,
         bookings: overtimeBookings,
         operatives: operativeRows,
+        viewer,
         bookingsChange: reader ? reader.change : undefined,
       })
       return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null, sheetErrors }
@@ -201,7 +213,7 @@ export function PayrunSnapshot({
       // As `guardedReportBuild`: a thrown null / undefined is still a failure.
       return { rows: [], unreadOwnerIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
     }
-  }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs, viewer]) // eslint-disable-line react-hooks/exhaustive-deps
   const candidateRows = computed.rows
   const rowsError = computed.error
   useEffect(() => {

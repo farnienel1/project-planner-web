@@ -52,7 +52,8 @@ export type DocumentBrandRowInput = {
   initialsBadge?: boolean
   /**
    * A name longer than `nameMaxLines`: 'ellipsis' (default) ends the last line "…"; 'continue' returns the lines that do
-   * not fit in `nameRest`, for a document that prints every character (the site audit flows them into its body).
+   * not fit in `nameRest`, for a document that prints them elsewhere. No document uses 'continue' since 1.115.0 (the
+   * site audit report ends the name "…" too).
    */
   nameOverflow?: 'ellipsis' | 'continue'
   /** Name size and line height when a document needs another size. */

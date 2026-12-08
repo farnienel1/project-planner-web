@@ -65,12 +65,14 @@ service firebase.storage {
     }
 
     // Rulebook 1.54.1 §14, §16 (as the auth claims' member-and-active): the home company's users document, when it
-    // names this organisation, decides (active unless isActive is false); otherwise the members map entry and the
-    // membership. A deactivated person, a lapsed or a scheduled-for-deletion organisation gets nothing.
+    // names this organisation, decides (active unless isActive is false); otherwise the members map entry or (1.114.0,
+    // as claim 'c') being its creator, and the membership. A deactivated person, a lapsed or a scheduled-for-deletion
+    // organisation gets nothing.
     function orgMember(orgId) {
       return signedIn() && (orgOpen(orgId) || isPlatformOwner()) && (callerOrgMatches(orgId)
         ? userData().get('isActive', true) != false
-        : listedRole(orgId) != null && membershipActive(orgId));
+        : (listedRole(orgId) != null || orgData(orgId).get('creatorUserId', null) == request.auth.uid)
+          && membershipActive(orgId));
     }
 
     function homeAdminFlags() {
