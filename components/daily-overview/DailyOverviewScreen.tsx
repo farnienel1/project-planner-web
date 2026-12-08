@@ -20,7 +20,7 @@ import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
-import { canViewDailyOverview, hasAdminAccess } from '@/lib/permissions'
+import { canOpenJobScheduling, canViewDailyOverview } from '@/lib/permissions'
 import { dateFromDayKey, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
 import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import {
@@ -141,7 +141,11 @@ export function DailyOverviewScreen() {
   const model = builtModel!
   const payrollPolicy = settings.payrollPolicy
 
-  const canBook = Boolean(user && (hasAdminAccess(user) || user.permissions?.manager))
+  // Owner decision 8 Dec 2026 ("Any admin or manager"): Book labour from Daily Overview is rulebook §2
+  // `canScheduleOperatives` (`canOpenJobScheduling`: no user yet reads false), the rule Book labour itself checks and
+  // iOS `DailyOverviewView` uses. Before, web read admin access or the stored manager flag, which hid the button from a
+  // manager-level person without the stored `manager` flag and showed it to an operative carrying that flag.
+  const canBook = canOpenJobScheduling(user)
   const dateParam = dayKey(day)
   // Owner decision 23 Nov (item 31): on a set-window weekend day the figure is the window's hours (wording only).
   const standardHoursLabel = dailyOverviewStandardHoursLabel({

@@ -247,7 +247,8 @@ export function canBookWork(user: PermissionUser): boolean {
 
 /**
  * Open a job's scheduling (the "This week on site" panel and Open scheduling on the job hub, the Scheduling tab, Book
- * labour, and the `/schedule`, `/schedule/operatives` and `/schedule/subcontractors` pages of projects and small
+ * labour — including the Book labour buttons on Daily Overview (owner decision 8 Dec 2026: any admin or manager, as
+ * iOS `DailyOverviewView`) — and the `/schedule`, `/schedule/operatives` and `/schedule/subcontractors` pages of projects and small
  * works): rulebook `canScheduleOperatives`. Operatives (and operative mode) never — owner 17 Nov: "They can never
  * schedule so they shouldn't even get to this stage." Unlike `canBookWork`, a user not loaded yet reads false.
  */
