@@ -2072,3 +2072,11 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 |---|---|---|
 | 8 Dec | **Bank holiday region "United Kingdom (all nations)"** (a stored bare `GB` / `UK`) = every nation's holidays combined, kept (option A). Settings keeps a stored `GB` as that choice. | owner-confirmed 8 Dec · done (1.121.5) |
 | 8 Dec | **Follow-up after test week: bank holiday region per site or per person.** The region is per company today, so a cross-border company gets other nations' holidays. | follow-up (after test week) |
+
+## 9 Dec decisions (test week, iPhone P16–P19)
+
+| Date | Decision | Status |
+|---|---|---|
+| 9 Dec | **P17: operatives keep Settings → "Help & support".** §35 Q5 hides the Help *page* (tab bar, main menu, Home tile) from operatives; the Settings → Support & legal → "Help & support" row stays for everyone, operatives included. | owner-confirmed 9 Dec · done iOS (project-planner-ios #358) |
+| 9 Dec | **Build 29 judgement calls confirmed:** Warnings wait at most 10 s for the bank holidays before showing unbooked people, and the bank holidays load again on every organisation change (the previous company's are cleared first). | owner-confirmed 9 Dec · done iOS (project-planner-ios #357) |
+| 9 Dec | **P16–P19 on the iPhone now, not January.** Daily Overview (P16), navigation pages (P17), Daily Overview text and Home date (P18) and job list cards (P19) ship on the iPhone in test week. | owner-confirmed 9 Dec · iOS #358 (P17), #359 (P19), #360 (P16 + P18) |
