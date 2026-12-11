@@ -425,8 +425,7 @@ button.tb-new:hover {
    theme switch. Contrast: every text pair is at least 4.5:1 in both themes; the warning gradient is darker than the
    reference (#E0306E → #FF6A4A gave white text 2.8:1) so its white text passes. */
 
-.dash-home,
-.app-panel:has(.dash-home) {
+.dash-home {
   --ho-page: #EEF0FA;
   --ho-card: #FFFFFF;
   --ho-card-line: #E6E8F4;
@@ -446,6 +445,7 @@ button.tb-new:hover {
   --ho-focus: #4A5BF0;
   --ho-teal: #14B89A;
   --ho-pink: #E0306E;
+  --ho-rm: #D02B63;
   --ho-amber: #F08A1C;
   --ho-blue: #4A5BF0;
   --ho-track: #ECEEF7;
@@ -465,7 +465,7 @@ button.tb-new:hover {
   --ho-ok-ink: #0A6B5A;
   --ho-ic-bg: #E3F7F3;
   --ho-ic: #0B7F6C;
-  --ho-map-filter: saturate(0.8);
+  --ho-map-filter: none;
   /* Initials circles in Who's on today (decorative); white text on each is at least 4.5:1. */
   --ho-av-1: #3341C9;
   --ho-av-2: #0A6B5A;
@@ -476,8 +476,7 @@ button.tb-new:hover {
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .dash-home,
-  :root:not([data-theme='light']) .app-panel:has(.dash-home) {
+  :root:not([data-theme='light']) .dash-home {
     --ho-page: #262A57;
     --ho-card: #30346B;
     --ho-card-line: rgba(255, 255, 255, 0.05);
@@ -497,6 +496,7 @@ button.tb-new:hover {
     --ho-focus: #3EE0C2;
     --ho-teal: #3EE0C2;
     --ho-pink: #FF5C93;
+    --ho-rm: #D02B63;
     --ho-amber: #FFA94D;
     --ho-blue: #7C8BFF;
     --ho-track: rgba(255, 255, 255, 0.1);
@@ -520,9 +520,7 @@ button.tb-new:hover {
 }
 
 :root[data-theme='dark'] .dash-home,
-:root[data-theme='dark'] .app-panel:has(.dash-home),
-.dark .dash-home,
-.dark .app-panel:has(.dash-home) {
+.dark .dash-home {
   --ho-page: #262A57;
   --ho-card: #30346B;
   --ho-card-line: rgba(255, 255, 255, 0.05);
@@ -542,6 +540,7 @@ button.tb-new:hover {
   --ho-focus: #3EE0C2;
   --ho-teal: #3EE0C2;
   --ho-pink: #FF5C93;
+  --ho-rm: #D02B63;
   --ho-amber: #FFA94D;
   --ho-blue: #7C8BFF;
   --ho-track: rgba(255, 255, 255, 0.1);
@@ -563,9 +562,19 @@ button.tb-new:hover {
   --ho-map-filter: invert(1) hue-rotate(205deg) brightness(0.8) contrast(0.9) saturate(0.45);
 }
 
-/* The page behind Home only (the top bar keeps its own background). */
+/* The page behind Home only (the top bar keeps its own background). Kept in its own rules: a browser without
+   `:has()` drops a whole selector list that contains it, so the tokens above must never share one. */
 .app-panel:has(.dash-home) {
-  background: var(--ho-page);
+  background: #EEF0FA;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .app-panel:has(.dash-home) {
+    background: #262A57;
+  }
+}
+:root[data-theme='dark'] .app-panel:has(.dash-home),
+.dark .app-panel:has(.dash-home) {
+  background: #262A57;
 }
 
 .dash-home {
@@ -1261,7 +1270,7 @@ button.tb-new:hover {
   border-radius: 999px;
   display: grid;
   place-items: center;
-  background: var(--ho-pink);
+  background: var(--ho-rm);
   color: #FFFFFF;
 }
 .dash-home .dash-qa .rm svg {
@@ -1313,7 +1322,7 @@ button.tb-new:hover {
 .dash-home .dash-gs .dash-li {
   gap: 10px;
   padding: 9px 0;
-  border-top: 1px solid var(--dash-line);
+  border-top: 1px solid var(--ho-line);
   border-radius: 4px;
   color: var(--dash-ink);
 }
@@ -1334,6 +1343,10 @@ button.tb-new:hover {
   border-radius: 7px;
   background: var(--dash-icon-bg);
   color: var(--dash-ink-2);
+}
+.dash-home .dash-gs .dash-li .ic svg {
+  width: 15px;
+  height: 15px;
 }
 .dash-home .dash-gs .dash-li .t {
   font-size: 12.5px;

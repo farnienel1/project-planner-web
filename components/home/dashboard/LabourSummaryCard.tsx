@@ -13,8 +13,9 @@ export type TeamTodayCounts = { booked: number; unbooked: number; onLeave: numbe
 const STROKE = 11.4
 const RADIUS = (120 - STROKE) / 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-/** The small gap left between two segments, in viewBox units (round caps reach STROKE / 2 past each end). */
-const SEGMENT_GAP = STROKE + 2.4
+/** The gap cut from the end of each segment when two or more are drawn, in viewBox units. Square ends, so every
+ *  segment starts exactly where its share starts; a segment too short to lose the gap is drawn at full length. */
+const SEGMENT_GAP = 2.4
 
 function percent(part: number, total: number): string {
   if (total <= 0) return '0%'
@@ -52,8 +53,7 @@ export function TeamTodayRing({ counts }: { counts: TeamTodayCounts | null }) {
                     r={RADIUS}
                     fill="none"
                     strokeWidth={STROKE}
-                    strokeLinecap={drawn > 1 ? 'round' : 'butt'}
-                    strokeDasharray={`${drawn > 1 ? Math.max(length - SEGMENT_GAP, 0.01) : length} ${CIRCUMFERENCE}`}
+                    strokeDasharray={`${drawn > 1 && length > SEGMENT_GAP * 2 ? length - SEGMENT_GAP : length} ${CIRCUMFERENCE}`}
                     strokeDashoffset={-offset}
                     transform="rotate(-90 60 60)"
                   />
