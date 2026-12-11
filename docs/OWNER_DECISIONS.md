@@ -2078,5 +2078,13 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | Date | Decision | Status |
 |---|---|---|
 | 9 Dec | **P17: operatives keep Settings → "Help & support".** §35 Q5 hides the Help *page* (tab bar, main menu, Home tile) from operatives; the Settings → Support & legal → "Help & support" row stays for everyone, operatives included. | owner-confirmed 9 Dec · done iOS (project-planner-ios #358) |
-| 9 Dec | **Build 29 judgement calls confirmed:** Warnings wait at most 10 s for the bank holidays before showing unbooked people, and the bank holidays load again on every organisation change (the previous company's are cleared first). | owner-confirmed 9 Dec · done iOS (project-planner-ios #357) |
+| 9 Dec | **Bank-holiday judgement calls confirmed** (first shipped in TestFlight 1.1 (28), not "build 29" as first written; corrected 11 Dec at the owner's request): Warnings wait at most 10 s for the bank holidays before showing unbooked people, and the bank holidays load again on every organisation change (the previous company's are cleared first). | owner-confirmed 9 Dec · done iOS (project-planner-ios #357) |
 | 9 Dec | **P16–P19 on the iPhone now, not January.** Daily Overview (P16), navigation pages (P17), Daily Overview text and Home date (P18) and job list cards (P19) ship on the iPhone in test week. | owner-confirmed 9 Dec · iOS #358 (P17), #359 (P19), #360 (P16 + P18) |
+
+## 11 Dec decisions (test week)
+
+| Date | Decision | Status |
+|---|---|---|
+| 11 Dec | **1A restated: Book labour from Daily Overview and Warnings is any admin or manager** (`canScheduleOperatives`; the 8 Dec decision). Owner: "ensure this is clear in the rulebook". Every person has one user type (`permissionLevelOf`): admin (super admin included), manager or operative. | done: rulebook 1.122.3 wording (§5, §6); both apps already did this (web #549, iOS `UserStore.canOpenJobScheduling`) |
+| 11 Dec | **2A: the job's Scheduling booking header shows the stored job type** (`jobTypeDisplay`, as the job card; the P19 Q5 rule), instead of "Small works" / "Project". With no stored type, the header shows the client name alone, as the web job header hides the chip. | done iOS (project-planner-ios #362); web already (`ProjectWorkspaceChrome`) |
+| 11 Dec | **3: the 9 Dec "build 29" row corrected** to say the bank-holiday changes first shipped in TestFlight 1.1 (28). | done |
