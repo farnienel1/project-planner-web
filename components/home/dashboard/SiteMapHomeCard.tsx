@@ -59,7 +59,7 @@ export default function SiteMapHomeCard({
   const select = useCallback((id: string) => setSelectedId(id), [])
 
   return (
-    <section className="dash-card" aria-labelledby="home-site-map-title">
+    <section className="dash-card dash-map" aria-labelledby="home-site-map-title">
       <div className="dash-ch wrap">
         <h2 id="home-site-map-title">Site map</h2>
         <SiteMapLegend />

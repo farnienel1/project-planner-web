@@ -11,6 +11,21 @@ import { WHOS_ON_KIND_LABELS, type WhosOnKind, type WhosOnRow } from './whosOnRo
 
 type Sort = 'list' | 'name' | 'type'
 
+/** Decorative initials circle (aria-hidden): the first letters of the row's name, and one of six colours. */
+function initials(name: string): string {
+  return name
+    .split(/[\s·]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]!.toUpperCase())
+    .join('')
+}
+function initialsTone(name: string): number {
+  let sum = 0
+  for (const ch of name) sum += ch.charCodeAt(0)
+  return (sum % 6) + 1
+}
+
 export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
   const [filter, setFilter] = useState<'all' | WhosOnKind>('all')
   const [sort, setSort] = useState<Sort>('list')
@@ -64,7 +79,12 @@ export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
             <tbody>
               {shown.map((row) => (
                 <tr key={row.key}>
-                  <td>{row.name}</td>
+                  <td>
+                    <span className="dash-ini" data-tone={initialsTone(row.name)} aria-hidden>
+                      {initials(row.name)}
+                    </span>
+                    {row.name}
+                  </td>
                   <td>{row.booking}</td>
                   <td>
                     <span className={`dash-tag t-${row.tone}`}>{row.typeLabel}</span>
