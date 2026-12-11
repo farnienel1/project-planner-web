@@ -92,7 +92,7 @@ export function GettingStartedCard({ checklist, organizationId, userId }: { chec
   }
 
   return (
-    <section className="dash-card" aria-labelledby="getting-started-title">
+    <section className="dash-card dash-gs" aria-labelledby="getting-started-title">
       <div className="dash-ch">
         <h2 id="getting-started-title">{checklist.title}</h2>
         <button type="button" className="dash-link" onClick={hide} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--dash-blue, #3E4FD8)', fontWeight: 600 }}>

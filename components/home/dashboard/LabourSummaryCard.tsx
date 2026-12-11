@@ -9,8 +9,13 @@ import type { ReactNode } from 'react'
 
 export type TeamTodayCounts = { booked: number; unbooked: number; onLeave: number }
 
-const RADIUS = 46
+// Drawing only (Home "Indigo ops", 11 Dec): a 190px ring with an 18px stroke is 11.4 in this 120 viewBox.
+const STROKE = 11.4
+const RADIUS = (120 - STROKE) / 2
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
+/** The gap cut from the end of each segment when two or more are drawn, in viewBox units. Square ends, so every
+ *  segment starts exactly where its share starts; a segment too short to lose the gap is drawn at full length. */
+const SEGMENT_GAP = 2.4
 
 function percent(part: number, total: number): string {
   if (total <= 0) return '0%'
@@ -27,13 +32,14 @@ export function TeamTodayRing({ counts }: { counts: TeamTodayCounts | null }) {
     : []
   const total = segments.reduce((sum, segment) => sum + segment.value, 0)
   let offset = 0
+  const drawn = segments.filter((segment) => segment.value > 0).length
   const label = counts
     ? `Today: ${counts.booked} booked, ${counts.unbooked} unbooked, ${counts.onLeave} on annual leave`
     : 'Today: loading'
   return (
     <div className="dash-today">
       <svg className="dash-donut" viewBox="0 0 120 120" role="img" aria-label={label}>
-        <circle className="track" cx="60" cy="60" r={RADIUS} fill="none" strokeWidth="14" />
+        <circle className="track" cx="60" cy="60" r={RADIUS} fill="none" strokeWidth={STROKE} />
         {total > 0
           ? segments.map((segment) => {
               const length = (segment.value / total) * CIRCUMFERENCE
@@ -46,8 +52,8 @@ export function TeamTodayRing({ counts }: { counts: TeamTodayCounts | null }) {
                     cy="60"
                     r={RADIUS}
                     fill="none"
-                    strokeWidth="14"
-                    strokeDasharray={`${length} ${CIRCUMFERENCE}`}
+                    strokeWidth={STROKE}
+                    strokeDasharray={`${drawn > 1 && length > SEGMENT_GAP * 2 ? length - SEGMENT_GAP : length} ${CIRCUMFERENCE}`}
                     strokeDashoffset={-offset}
                     transform="rotate(-90 60 60)"
                   />
@@ -56,10 +62,10 @@ export function TeamTodayRing({ counts }: { counts: TeamTodayCounts | null }) {
               return circle
             })
           : null}
-        <text className="total" x="60" y="58" textAnchor="middle" fontSize="22" fontWeight="600">
+        <text className="total" x="60" y="62" textAnchor="middle" fontSize="25" fontWeight="800">
           {counts ? total : '…'}
         </text>
-        <text className="cap" x="60" y="74" textAnchor="middle" fontSize="9.5">
+        <text className="cap" x="60" y="77" textAnchor="middle" fontSize="8">
           today
         </text>
       </svg>
@@ -71,9 +77,13 @@ export function TeamTodayRing({ counts }: { counts: TeamTodayCounts | null }) {
         ]).map((segment) => (
           <li key={segment.key}>
             <i className={segment.className} aria-hidden />
-            {segment.label}
+            <span>{segment.label}</span>
             <b>{segment.value == null ? '…' : segment.value}</b>
             <span className="p">{segment.value == null ? '' : percent(segment.value, total)}</span>
+            {/* Decorative: the same percentage the legend shows, as a bar. */}
+            <span className="bar" aria-hidden>
+              <s className={segment.className} style={{ width: segment.value == null ? 0 : percent(segment.value, total) }} />
+            </span>
           </li>
         ))}
       </ul>
@@ -90,12 +100,13 @@ export function LabourSummaryCard(props: {
   banner?: ReactNode
 }) {
   return (
-    <section className="dash-card" aria-labelledby="labour-summary-title">
+    <section className="dash-card dash-labour" aria-labelledby="labour-summary-title">
       <div className="dash-ch">
         <h2 id="labour-summary-title">
           Labour Summary <small>Today</small>
         </h2>
       </div>
+      <TeamTodayRing counts={props.counts} />
       <div className="dash-box">
         <div>
           <span className="n">{props.activeProjects}</span>
@@ -110,7 +121,6 @@ export function LabourSummaryCard(props: {
           <span className="l">{props.overtimeLabel}</span>
         </div>
       </div>
-      <TeamTodayRing counts={props.counts} />
       {props.banner}
     </section>
   )

@@ -40,7 +40,9 @@ export function QuickActionsCard(props: {
         {actions.map((action) => (
           <div key={action.id} className="dash-qa-item">
             <Link href={action.href}>
-              <QuickActionIcon name={action.icon} />
+              <span className="q" aria-hidden>
+                <QuickActionIcon name={action.icon} />
+              </span>
               <span>{action.title}</span>
             </Link>
             {customise ? (
