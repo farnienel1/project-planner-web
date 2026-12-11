@@ -52,10 +52,17 @@ Type: Inter (the app body font). Body 13px, card titles 13.5px semibold, figures
 
 ## Home
 
-- Header: "Hi, name", date · active projects; buttons Customise (admins, opens Dashboard metrics), Daily overview, Weekly report (admins), Book labour (black).
-- Stat strip: the viewer's metric tiles; a warnings tile above 0 gets the solid red triangle on `dash-warn-bg`.
-- Cards: Labour Summary with the ring (admins), Who's on today (admins), unbooked banner (`dash-soft`), Tasks to do, Waiting for you, Quick actions (34px outline buttons, `dash-blue` icons), Up next with day chips.
-- Below 1100px one column; below 820px the stat strip stacks, quick actions are two columns, tables scroll inside their card; no horizontal page scroll at 390px.
+"Indigo ops" restyle, 11 Dec 2026 (owner request; spec `docs/design/home-dashboard-ui/home-dashboard-ui-spec.md`, UI only). Home has its own tokens, `--ho-*`, in `app/brand-shell.css`, scoped to `.dash-home` and the panel behind it (`.app-panel:has(.dash-home)`), light and dark with the same theme switch as `--dash-*`. The `--dash-*` values are unchanged: the sidebar, top bar and other pages read them.
+
+- Page `--ho-page` (#EEF0FA / #262A57); cards `--ho-card`, 22px radius, soft shadow; card titles centred (Site map left).
+- Header: "Hi, name", date · active projects; 12px-radius buttons Customise (admins), Daily overview, Weekly report (admins), Book labour (`--ho-primary`: navy in light, teal in dark). No avatar (it would need its own photo load).
+- Stat strip: each tile its own card with a teal icon chip; a warnings tile above 0 uses `--ho-warn-grad` with white text; "All clear" in `--ho-ok-ink`; "Scanning…" and "…" muted.
+- Labour Summary: 190px ring (teal booked, pink unbooked, amber on leave, rounded with small gaps), legend with a bar per row at the shown %, then Active projects / Hours booked / Overtime; the unbooked banner as a pink strip inside (its own card when standalone).
+- Who's on today: initials circles (decorative), tinted type pills, bold hours; scrolls inside its card (420px).
+- Tasks, Waiting for you, Up next: soft-tile rows; the waiting count is a pink badge. Quick actions: 172px auto-fill tiles with icon chips; Customise shows a pink × and a dashed Add tile.
+- Task limit alert: the warning gradient. Getting started: only its outer card changes.
+- Contrast: every text pair is at least 4.5:1 in both themes. The warning gradient is darker than the reference (#D02B63 → #C9402B light, #C8255F → #C2462A dark) so white text passes.
+- ≥1240px two columns per row; below 1240px one column; below 760px the stat strip and quick actions are two columns and the header buttons fill the width; no horizontal page scroll at 390px.
 
 Other screens keep the `docs/agent-rules/ui-touch-up.md` rules.
 
