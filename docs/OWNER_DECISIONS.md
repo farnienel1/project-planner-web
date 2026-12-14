@@ -2131,6 +2131,6 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 
 | Date | Choice | Status |
 |---|---|---|
-| 14 Dec | iPhone rules that break the rulebook are not copied; the iPhone changes: the Saturday + Sunday refusal when their rules differ (§4.3 1.18.0 allows both); a slot change counting weekend days (now leave days only); a `members`-map "member" with no toggles (now operative, `organizationLevelFor`); leave adjustment dates in the phone's zone (now the company's). | done, owner to confirm |
-| 14 Dec | Small word differences follow the website, as chosen for Up next: the warnings label "Scanning…" (iPhone "Checking…"); a manager booking with no times shows "Full day" (web showed the stored "FULL_DAY", the iPhone "FULL DAY"). | done, owner to confirm |
-| 14 Dec | The Settings badge follows the level (`permissionLevelOf`): a legacy person with no level flag shows "Manager" (the iPhone showed none). | done, owner to confirm |
+| 14 Dec | iPhone rules that break the rulebook are not copied; the iPhone changes: the Saturday + Sunday refusal when their rules differ (§4.3 1.18.0 allows both); a slot change counting weekend days (now leave days only); a `members`-map "member" with no toggles (now operative, `organizationLevelFor`); leave adjustment dates in the phone's zone (now the company's). | done, owner confirmed 14 Dec ("OK to all three") |
+| 14 Dec | Small word differences follow the website, as chosen for Up next: the warnings label "Scanning…" (iPhone "Checking…"); a manager booking with no times shows "Full day" (web showed the stored "FULL_DAY", the iPhone "FULL DAY"). | done, owner confirmed 14 Dec ("OK to all three") |
+| 14 Dec | The Settings badge follows the level (`permissionLevelOf`): a legacy person with no level flag shows "Manager" (the iPhone showed none). | done, owner confirmed 14 Dec ("OK to all three") |
