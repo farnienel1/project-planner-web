@@ -2091,3 +2091,26 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | 11 Dec | **Website Home dashboard "Indigo ops" restyle, web only, UI only** (spec `docs/design/home-dashboard-ui/`). Owner: "do it all now". No function, button behaviour, read or figure changed; iPhone Home untouched. | done web (project-planner-web #558) |
 | 11 Dec | **Home restyle judgement calls (owner to confirm):** (a) no profile photo on the Home header, because it would load the photo a second time; (b) the warning gradient is darker than the reference (#D02B63 → #C9402B light, #C8255F → #C2462A dark) so white text passes 4.5:1; (c) quick-action labels wrap onto two lines on phones instead of being cut off; (d) the Getting started card keeps its old inside, only its outer card is new. | awaiting owner confirmation |
 | 11 Dec | **Home restyle follow-ups:** the owner checks the live Home signed in (light and dark, Safari included); the harness `scripts/ui-harness/home-dashboard/check.mjs` reports text reorders but does not fail on them. | open |
+
+## 14 Dec decisions (for 1.123, Android writes, release 1)
+
+| Date | Decision | Status |
+|---|---|---|
+| 14 Dec | **P55 dates: the company's time zone, "11 Dec 2026", on every app** for "You've Been Booked" and annual leave request notices (the iPhone used the phone's own format and zone). | done rulebook + web (1.123.0, w1123-android-writes, draft); iOS and Android follow (hand-off v1.123.0) |
+| 14 Dec | **P55: one "You've Been Booked" notice per person per save**, listing every day (as the iPhone); the website changes from one per booked day. Owner also confirmed (14 Dec, "yes, carry on") the job text "C123 Station Rd" (job number + site name; the iPhone showed the site name only). | done rulebook + web (1.123.0); iOS follow (hand-off) |
+| 14 Dec | **P53: every new booking stores the booker's name as "booked by"** ("First Surname", else their email; the iPhone rule). The website changes from the account id (Book labour, Daily Overview) and email (scheduling). Old bookings keep what they have. | done rulebook + web (1.123.0) |
+| 14 Dec | **P56: every app shows the iPhone's over-allowance leave warning** and still lets the request be sent. (Correction: the website already showed a shorter warning for the current leave year only; it now shows the shared words, per leave year.) | done rulebook + web (1.123.0); iOS follow (hand-off) |
+| 14 Dec | **P54 (release 2): "Next 5 working days" skips bank holidays.** | open (release 2) |
+| 14 Dec | **P57 (release 2): own leave cancellation and half-day change stay online only.** | open (release 2) |
+| 14 Dec | **P39 (release 2): marking a notification read is allowed offline.** | open (release 2) |
+| 14 Dec | **P48 (release 2): Android may call the existing account deletion service** (no service change). | open (release 2) |
+
+## 1.123.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 14 Dec | `bookingGroupId` follows the iPhone: a group only when a save books more than one person (or keeps an edited group). The Android prompt expected a 3-day, one-person save to share a group; the iPhone does not do that today. | done, owner confirmed 14 Dec ("OK to all four") |
+| 14 Dec | The website gathers a save's bookings into one notice when they are created within 2.5 s of each other for the same person, job and booker; a save slower than that between two bookings sends two notices (never a duplicate). | done, owner confirmed 14 Dec ("OK to all four") |
+| 14 Dec | A save for several people stays blocked when one of them already has that exact booking that day (`multiPersonBookingBlocks`, the 1.60.0 rule as written). | done, owner confirmed 14 Dec ("OK to all four") |
+| 14 Dec | The new create builders sit beside the old ones (not replacing them), so the iPhone and website keep working unchanged until they move over. | done |
+| 14 Dec | A booker with no name and no email is stored as "Unknown User" (as the iPhone). | done, owner confirmed 14 Dec ("OK to all four") |

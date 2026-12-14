@@ -10,7 +10,7 @@ import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/dayStatus'
-import { userLeaveBalance, userLeaveBankHolidayRange } from '@/lib/annualLeave/leaveBalance'
+import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck } from '@/lib/annualLeave/leaveBalance'
 import { DEFAULT_ANNUAL_LEAVE, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
 import {
   bookingDayCount,
@@ -242,6 +242,18 @@ export function PersonalLeave({
   const hasAllowance = balance.hasAllowance
   const selectedUnits = picks.reduce((sum, pick) => sum + leaveDayUnits(pick.slot), 0)
   const remainingAfter = remaining - selectedUnits
+  // Rulebook 1.123.0 §9 (owner decision 14 Dec): the same check and words as every app — a picked day already on
+  // leave is refused; over the days left in a leave year gives the warning (the request can still be sent).
+  const requestCheck = userLeaveRequestCheck({
+    user,
+    employment: leaveEmployment.employment,
+    bookings: myBookings,
+    orgDefaults: orgLeaveDefaults ?? DEFAULT_ANNUAL_LEAVE,
+    bankHolidayDayKeys: bankDayKeys,
+    timeZone,
+    adjustments,
+    picks: picks.map((pick) => ({ dayKey: format(pick.day, 'yyyy-MM-dd'), timeSlot: pick.slot })),
+  })
   const editBooking = editDay ? getBookingForDay(editDay, myBookings, 'approved', bankDayKeys) : null
   const declined = useMemo(() => {
     const today = startOfDay(new Date())
@@ -302,6 +314,10 @@ export function PersonalLeave({
 
   const submit = async () => {
     if (!organization?.id || !user || picks.length === 0) return
+    if (requestCheck.refusal) {
+      setNotice(requestCheck.refusal)
+      return
+    }
     setSaving(true)
     try {
       // One document per run of consecutive days with the same slot (`holidayRequestRanges`).
@@ -410,11 +426,7 @@ export function PersonalLeave({
                 <span className="text-slate-600">Taken after {formatLeaveCount(taken + pending + selectedUnits)}</span>
               )}
             </div>
-            {hasAllowance && remainingAfter < 0 ? (
-              <p className="mb-2 text-xs text-(--red)">
-                This request is over the allowance. You can still send it, and a manager can allow it.
-              </p>
-            ) : null}
+            {requestCheck.warning ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}
             <div className="space-y-2">
               {picks.map((pick) => (
                 <div key={pick.day.toISOString()} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-2 py-2">

@@ -38,7 +38,7 @@ import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { bookingRequestIdentity, isSameBookingRequest } from '@/lib/canonical/bookingSlots'
 import { managerBookingIdentity, operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
-import { bookingOccupiesDay } from '@/lib/canonical'
+import { bookingBookedByText, bookingOccupiesDay } from '@/lib/canonical'
 import { type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 import { dateFromDayKey, dayKey, parseHhMm } from '@/lib/ios-parity/londonTime'
@@ -696,7 +696,7 @@ export function BookLabourFlowScreen({
             projectId: resolvedProject.id,
             date: day,
             timeSlot: operativeSlot,
-            bookedBy: user.id,
+            bookedBy: bookingBookedByText(user),
             status: 'Confirmed',
             notes: '',
             workStartTime: args.workStart,

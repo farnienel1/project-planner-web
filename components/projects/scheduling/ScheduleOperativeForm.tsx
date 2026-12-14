@@ -10,7 +10,7 @@ import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
-import { organizationOvertimeMultiplier, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
+import { bookingBookedByText, organizationOvertimeMultiplier, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
 import { CreateOvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -343,7 +343,7 @@ export function ScheduleOperativeForm({
               workEndTime: firestoreSlot.workEndTime,
               ...rateFieldsFor(slot),
               ...breakFieldsFor(slot),
-              bookedBy: user.email,
+              bookedBy: bookingBookedByText(user),
               status: 'confirmed',
               organizationId: organization.id,
             }, { replaces })
