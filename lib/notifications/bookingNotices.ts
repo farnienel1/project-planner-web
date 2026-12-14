@@ -85,7 +85,7 @@ function send(key: string): void {
   if (!entry) return
   pending.delete(key)
   if (entry.timer) clearTimeout(entry.timer)
-  void notifyBookingsCreated(entry.inputs).finally(() => entry.resolvers.forEach((resolve) => resolve()))
+  void notifyBookingsCreated(entry.inputs).catch(() => undefined).finally(() => entry.resolvers.forEach((resolve) => resolve()))
 }
 
 /** Send every gathered notice now (the page is being hidden or closed, so no notice is lost). */
