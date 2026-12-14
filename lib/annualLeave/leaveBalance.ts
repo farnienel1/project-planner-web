@@ -5,6 +5,10 @@ import {
   applyRemainingOverride,
   canViewPersonPay,
   isPlatformOwnerEmail,
+  leaveRequestCheck,
+  type AnnualLeaveBalanceInput,
+  type LeaveRequestCheck,
+  type LeaveRequestPick,
   type AnnualLeaveBankHolidayRange,
   type AnnualLeaveBalance,
   type EmploymentTypeUser,
@@ -114,10 +118,17 @@ export function userLeaveBalance(input: {
   /** Organisation business zone; defaults to the open organisation's zone. */
   timeZone?: string | null
 }): AnnualLeaveBalance {
+  return annualLeaveBalance(userLeaveBalanceInput(input))
+}
+
+type UserLeaveBalanceArgs = Parameters<typeof userLeaveBalance>[0]
+
+/** The `annualLeaveBalance` input `userLeaveBalance` uses (also the balance inputs of `leaveRequestCheck`). */
+export function userLeaveBalanceInput(input: UserLeaveBalanceArgs): AnnualLeaveBalanceInput {
   const defaults = input.orgDefaults ?? DEFAULT_ANNUAL_LEAVE
   const user = input.user
   const timeZone = organizationZoneOr(input.timeZone)
-  return annualLeaveBalance({
+  return {
     annualLeaveEnabled: user?.annualLeaveEnabled,
     daysPerYear: user?.annualLeaveDaysPerYear,
     startMonth: user?.annualLeaveYearStartMonth,
@@ -138,7 +149,16 @@ export function userLeaveBalance(input: {
     // Rulebook 1.40.0: PAYE days only; adjustments on top for this leave year.
     employment: input.employment,
     adjustments: input.adjustments ?? [],
-  })
+  }
+}
+
+/**
+ * Rulebook 1.123.0 §9: `leaveRequestCheck` for the person's picked days, with exactly the balance inputs the screen's
+ * figures use (each picked day's own leave year).
+ */
+export function userLeaveRequestCheck(input: UserLeaveBalanceArgs & { picks: ReadonlyArray<LeaveRequestPick> }): LeaveRequestCheck {
+  const { onDayKey: _onDayKey, bookings, ...balance } = userLeaveBalanceInput(input)
+  return leaveRequestCheck({ picks: input.picks, records: bookings ?? [], balance })
 }
 
 export function remainingOverrideFromBalance(

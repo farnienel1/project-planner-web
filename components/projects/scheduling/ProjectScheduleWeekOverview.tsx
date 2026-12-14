@@ -1,4 +1,5 @@
 'use client'
+import { bookingBookedByText } from '@/lib/canonical'
 
 import Link from 'next/link'
 import { addDays, format, isSameDay } from 'date-fns'
@@ -752,7 +753,7 @@ export function ProjectScheduleWeekOverview({
           workEndTime: values.workEndTime,
           isBreakRemoved: values.isBreakRemoved,
           notes: values.notes || undefined,
-          bookedBy: currentUser.email,
+          bookedBy: bookingBookedByText(currentUser),
           status: 'confirmed',
           organizationId,
         }, options)

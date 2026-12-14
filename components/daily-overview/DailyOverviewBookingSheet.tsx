@@ -28,7 +28,7 @@ import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssign
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { bookingRowUserId } from '@/lib/daily-overview/bookingRowUser'
 import { splitBookingMoveCatalogues } from '@/lib/projects/bookingMoveCatalogues'
-import { worksInTab, worksTabCounts } from '@/lib/canonical'
+import { bookingBookedByText, worksInTab, worksTabCounts } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
   DEFAULT_MY_SCHEDULE,
@@ -350,7 +350,7 @@ export function DailyOverviewBookingSheet({
           projectId: project.id,
           date: day,
           timeSlot: hours.timeSlot,
-          bookedBy: user.id,
+          bookedBy: bookingBookedByText(user),
           status: 'Confirmed',
           notes: '',
           workStartTime: hours.workStartTime,

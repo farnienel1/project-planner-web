@@ -22878,3 +22878,330 @@ test('1.120.0 items 3 and 8: the header overtime text and the row overtime colou
   // No overtime: no text.
   assert.equal(day1200().overtimeText, null)
 })
+
+// MARK: - Rulebook 1.123.0 (Android P51, P53, P55, P56)
+
+import * as r1123 from './index'
+import { syntheticUuidFromKey as r1123Synthetic } from '../ios-parity/uuid'
+
+test('1.123.0 P51 bookingCreateDocument: the whole document, Timestamps and server time named', () => {
+  const result = r1123.bookingCreateDocument({
+    id: 'A1B2C3D4-0000-4000-8000-000000000001',
+    operativeId: 'U-1',
+    projectId: 'job-1',
+    dateMs: Date.UTC(2026, 11, 14),
+    timeSlot: 'custom',
+    status: 'Confirmed',
+    bookedBy: 'Sam Lee',
+    workStartTime: '7:00',
+    workEndTime: '16:00',
+    bookingGroupId: 'G-1',
+    jobCollection: 'projects',
+    createdAtMs: 1765700000000,
+  })
+  assert.ok(result.ok)
+  if (!result.ok) return
+  assert.equal(result.documentId, 'A1B2C3D4-0000-4000-8000-000000000001')
+  assert.deepEqual(result.set, {
+    id: 'A1B2C3D4-0000-4000-8000-000000000001',
+    operativeId: 'U-1',
+    projectId: 'job-1',
+    date: Date.UTC(2026, 11, 14),
+    timeSlot: 'CUSTOM_HOURS',
+    bookedBy: 'Sam Lee',
+    notes: '',
+    status: 'Confirmed',
+    isBreakRemoved: false,
+    createdAt: 1765700000000,
+    workStartTime: '07:00',
+    workEndTime: '16:00',
+    bookingGroupId: 'G-1',
+    jobCollection: 'projects',
+  })
+  assert.deepEqual(result.timestampFields, ['date', 'createdAt'])
+  assert.deepEqual(result.serverTimeFields, ['updatedAt'])
+  assert.equal(result.withWriteMetadata, true)
+  assert.equal('updatedAt' in result.set, false)
+  const bad = r1123.bookingCreateDocument({ id: 'x', operativeId: '', projectId: 'p', dateMs: 1, timeSlot: 'FULL DAY', status: 'Confirmed', bookedBy: 'a', createdAtMs: 1 })
+  assert.equal(bad.ok, false)
+})
+
+test('1.123.0 P51 subcontractorBookingCreateDocument: date and createdAt Timestamps, updatedAt server time', () => {
+  const result = r1123.subcontractorBookingCreateDocument({
+    id: 'S-1',
+    subcontractorId: 'firm-1',
+    projectId: 'job-1',
+    dateMs: 1765670400000,
+    timeSlot: 'FULL DAY',
+    bookedBy: 'Sam Lee',
+    createdAtMs: 1765700000000,
+  })
+  assert.ok(result.ok)
+  if (!result.ok) return
+  assert.deepEqual(result.timestampFields, ['date', 'createdAt'])
+  assert.deepEqual(result.serverTimeFields, ['updatedAt'])
+  assert.equal(result.set.status, 'Confirmed')
+  assert.deepEqual(result.set.bookedContactIds, [])
+  assert.equal('updatedAt' in result.set, false)
+})
+
+test('1.123.0 P51 holidayRequestCreateDocument: pending has approvedAt null; approved has approvedAt server time', () => {
+  const pending = r1123.holidayRequestCreateDocument({
+    id: 'H-1',
+    organizationId: 'org-1',
+    userId: 'U-1',
+    startDayKey: '2026-12-21',
+    endDayKey: '2026-12-23',
+    timeSlot: 'FULL DAY',
+    timeZone: 'Europe/London',
+  })
+  assert.ok(pending.ok)
+  if (!pending.ok) return
+  assert.deepEqual(pending.set, {
+    id: 'H-1',
+    organizationId: 'org-1',
+    userId: 'U-1',
+    operativeId: null,
+    startDate: Date.UTC(2026, 11, 21),
+    endDate: Date.UTC(2026, 11, 23),
+    status: 'pending',
+    timeSlot: 'FULL DAY',
+    approvedByUserId: null,
+    cancellationRequestedAt: null,
+    cancellationRequestedByUserId: null,
+    decisionNote: null,
+    approvedAt: null,
+  })
+  assert.deepEqual(pending.timestampFields, ['startDate', 'endDate'])
+  assert.deepEqual(pending.serverTimeFields, ['createdAt', 'updatedAt'])
+  const approved = r1123.holidayRequestCreateDocument({
+    id: 'H-2',
+    organizationId: 'org-1',
+    userId: 'U-1',
+    startDayKey: '2026-12-21',
+    status: 'approved',
+    approvedByUserId: 'M-1',
+    timeZone: 'Europe/London',
+  })
+  assert.ok(approved.ok)
+  if (!approved.ok) return
+  assert.equal('approvedAt' in approved.set, false)
+  assert.deepEqual(approved.serverTimeFields, ['createdAt', 'updatedAt', 'approvedAt'])
+  assert.equal(approved.set.approvedByUserId, 'M-1')
+  assert.deepEqual(r1123.holidayRequestCreateDocument({ id: '', organizationId: 'o', userId: 'u', startDayKey: '2026-12-21' }), { ok: false, errors: ['invalid'] })
+})
+
+test('1.123.0 NEW_DOCUMENT_ID_FORM: an upper-case UUID', () => {
+  assert.equal(r1123.isNewDocumentIdForm('3F2504E0-4F89-41D3-9A0C-0305E82C3301'), true)
+  assert.equal(r1123.isNewDocumentIdForm('3f2504e0-4f89-41d3-9a0c-0305e82c3301'), false)
+  assert.equal(r1123.isNewDocumentIdForm('abc'), false)
+})
+
+const plan1123Request = (overrides: Partial<r1123.BookingSaveRequest> = {}): r1123.BookingSaveRequest => ({
+  requestId: 'r1',
+  personId: 'U-1',
+  dayKey: '2026-12-14',
+  timeSlot: 'CUSTOM_HOURS',
+  workStartTime: '07:00',
+  workEndTime: '16:00',
+  locationId: 'job-1',
+  ...overrides,
+})
+
+test('1.123.0 P53 bookingSavePlan: no conflict books straight away; bookedBy is the name', () => {
+  const plan = r1123.bookingSavePlan({
+    requests: [plan1123Request()],
+    booker: { firstName: 'Sam', surname: 'Lee', email: 'sam@x.com' },
+  })
+  assert.equal(plan.canBook, true)
+  assert.equal(plan.create.length, 1)
+  assert.equal(plan.bookedBy, 'Sam Lee')
+  assert.equal(plan.bookingGroupId, null)
+})
+
+test('1.123.0 P53 bookingSavePlan: an unresolved clash row blocks the save; ✕ drops only that day', () => {
+  const existing = [{ id: 'B-9', collection: 'bookings', personId: 'u-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', locationId: 'job-2', mayDelete: true }]
+  const requests = [plan1123Request(), plan1123Request({ requestId: 'r2', dayKey: '2026-12-15' })]
+  const open = r1123.bookingSavePlan({ requests, existing })
+  assert.equal(open.canBook, false)
+  assert.deepEqual(open.unresolvedRequestIds, ['r1'])
+  assert.deepEqual(open.rows[0].clashBookingIds, ['B-9'])
+  assert.equal(open.rows[0].replaceOffered, true)
+  const dropped = r1123.bookingSavePlan({ requests, existing, decisions: { r1: 'drop' } })
+  assert.equal(dropped.canBook, true)
+  assert.deepEqual(dropped.droppedDays, [{ requestId: 'r1', personId: 'U-1', dayKey: '2026-12-14' }])
+  assert.deepEqual(dropped.create.map((r) => r.requestId), ['r2'])
+  const replaced = r1123.bookingSavePlan({ requests, existing, decisions: { r1: 'replace' } })
+  assert.deepEqual(replaced.replace, [{ requestId: 'r1', replacedIds: ['B-9'], replaced: [{ collection: 'bookings', bookingId: 'B-9' }] }])
+  assert.deepEqual(replaced.create.map((r) => r.requestId), ['r2'])
+})
+
+test('1.123.0 P53 bookingSavePlan: Replace not offered when the booker may not delete; replace then stays unresolved', () => {
+  const existing = [{ id: 'B-9', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'FULL DAY', mayDelete: false }]
+  const plan = r1123.bookingSavePlan({ requests: [plan1123Request()], existing, decisions: { r1: 'replace' } })
+  assert.equal(plan.rows[0].replaceOffered, false)
+  assert.equal(plan.canBook, false)
+})
+
+test('1.123.0 P53 bookingSavePlan: an exact repeat is skipped; a cancelled booking never clashes', () => {
+  const existing = [
+    { id: 'B-1', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '7:00', workEndTime: '16:00', locationId: 'JOB-1' },
+    { id: 'B-2', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-15', timeSlot: 'FULL DAY', status: 'Cancelled' },
+  ]
+  const plan = r1123.bookingSavePlan({ requests: [plan1123Request(), plan1123Request({ requestId: 'r2', dayKey: '2026-12-15' })], existing })
+  assert.deepEqual(plan.skipSame, ['r1'])
+  assert.deepEqual(plan.create.map((r) => r.requestId), ['r2'])
+  assert.equal(plan.rows.length, 0)
+})
+
+test('1.123.0 P53 bookingSavePlan: annual leave on the day needs ✓ or ✕ (no Replace)', () => {
+  const plan = r1123.bookingSavePlan({
+    requests: [plan1123Request()],
+    holidays: [{ id: 'H-1', userId: 'U-1', startDayKey: '2026-12-14', endDayKey: '2026-12-14', status: 'approved', timeSlot: 'FULL DAY' }],
+    timeZone: 'Europe/London',
+  })
+  assert.equal(plan.canBook, false)
+  assert.equal(plan.rows[0].leave.length, 1)
+  assert.equal(plan.rows[0].replaceOffered, false)
+  const confirmed = r1123.bookingSavePlan({
+    requests: [plan1123Request()],
+    holidays: [{ id: 'H-1', userId: 'U-1', startDayKey: '2026-12-14', endDayKey: '2026-12-14', status: 'approved', timeSlot: 'FULL DAY' }],
+    timeZone: 'Europe/London',
+    decisions: { r1: 'confirm' },
+  })
+  assert.equal(confirmed.canBook, true)
+})
+
+test('1.123.0 P53 bookingSavePlan: group id only when more than one person (iOS), kept when editing a group', () => {
+  const three = r1123.bookingSavePlan({
+    requests: ['2026-12-14', '2026-12-15', '2026-12-16'].map((dayKey, i) => plan1123Request({ requestId: `r${i}`, dayKey })),
+    newGroupId: 'NEW-G',
+  })
+  assert.equal(three.bookingGroupId, null)
+  const two = r1123.bookingSavePlan({
+    requests: [plan1123Request(), plan1123Request({ requestId: 'r2', personId: 'U-2' })],
+    newGroupId: 'NEW-G',
+  })
+  assert.equal(two.bookingGroupId, 'NEW-G')
+  const edit = r1123.bookingSavePlan({ requests: [plan1123Request()], editingGroupId: 'OLD-G', keptGroupCount: 2, newGroupId: 'NEW-G' })
+  assert.equal(edit.bookingGroupId, 'OLD-G')
+})
+
+test('1.123.0 P53 bookingSavePlan: more than one person, one already booked → blocked (1.60.0)', () => {
+  const plan = r1123.bookingSavePlan({
+    requests: [plan1123Request({ personName: 'Ann' }), plan1123Request({ requestId: 'r2', personId: 'U-2', personName: 'Bob' })],
+    existing: [{ id: 'B-1', collection: 'bookings', personId: 'U-2', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '19:00' }],
+    decisions: { r2: 'confirm' },
+  })
+  assert.equal(plan.blocks.length, 1)
+  assert.equal(plan.blocks[0].personKey, 'U-2')
+  assert.equal(plan.canBook, false)
+})
+
+test('1.123.0 bookingBookedByText: name, else email, else Unknown User', () => {
+  assert.equal(r1123.bookingBookedByText({ firstName: ' Sam ', surname: 'Lee' }), 'Sam Lee')
+  assert.equal(r1123.bookingBookedByText({ firstName: '', lastName: 'Lee' }), 'Lee')
+  assert.equal(r1123.bookingBookedByText({ email: 'sam@x.com' }), 'sam@x.com')
+  assert.equal(r1123.bookingBookedByText(null), 'Unknown User')
+})
+
+test('1.123.0 P55 notificationDocumentId matches iOS syntheticNotificationId / web syntheticUuidFromKey', async () => {
+  for (const key of ['holidaySubmitted|A1B2|U-1', 'bookedUsers|uid|OP|c1 station rd|14 dec 2026', 'é😀|x']) {
+    assert.equal(r1123.notificationDocumentId(key), await r1123Synthetic(key))
+  }
+  const digest = createHash('sha256').update('abc', 'utf8').digest('hex')
+  assert.equal(r1123.sha256Hex('abc'), digest)
+})
+
+test('1.123.0 P55 bookingCreatedNotice: one row per save, the organisation days in "14 Dec 2026"', () => {
+  const notice = r1123.bookingCreatedNotice({
+    recipientUserId: 'uid-1',
+    bookedPersonId: 'OP-1',
+    bookedBy: 'Sam Lee',
+    job: { id: 'job-1', jobNumber: 'C123', siteName: 'Station Rd' },
+    dayKeys: ['2026-12-16', '2026-12-14', '2026-12-15', '2026-12-14'],
+  })
+  assert.ok(notice)
+  assert.equal(notice?.title, "You've Been Booked")
+  assert.equal(notice?.message, 'Sam Lee booked you for C123 Station Rd on 14 Dec 2026, 15 Dec 2026, 16 Dec 2026.')
+  assert.equal(notice?.dayKey, '2026-12-14')
+  assert.equal(notice?.relatedId, 'job-1')
+  assert.equal(notice?.id, r1123.notificationDocumentId('bookedUsers|uid-1|OP-1|c123 station rd|14 dec 2026, 15 dec 2026, 16 dec 2026'))
+  assert.equal(r1123.bookingCreatedNotice({ recipientUserId: '', bookedPersonId: 'x', bookedBy: 'a', dayKeys: [] }), null)
+  // A booking at 23:30 UTC on 14 Dec in Auckland is the organisation's 15 Dec: the app passes the day key, never a phone date.
+  const auckland = r1123.dayKeyInOrganizationZone(new Date(Date.UTC(2026, 11, 14, 23, 30)).toISOString(), 'Pacific/Auckland')
+  assert.equal(auckland, '2026-12-15')
+  assert.match(r1123.bookingCreatedNotice({ recipientUserId: 'u', bookedPersonId: 'o', bookedBy: '', dayKeys: [auckland] })?.message || '', /^Your manager booked you for a job on 15 Dec 2026\.$/)
+})
+
+test('1.123.0 P55 holidayRequestNotice: request and cancellation words and ids as both apps', () => {
+  const request = r1123.holidayRequestNotice({ approverUserId: 'M-1', holidayId: 'h-1', requesterName: 'Ann Lee', startDayKey: '2026-09-01', endDayKey: '2026-09-02' })
+  assert.equal(request?.title, 'Annual Leave Request')
+  assert.equal(request?.message, 'Ann Lee requested annual leave 1 Sept 2026 – 2 Sept 2026. Tap to review.')
+  assert.equal(request?.id, r1123.notificationDocumentId('holidaySubmitted|H-1|M-1'))
+  assert.equal(request?.relatedId, 'h-1')
+  assert.equal(request?.dayKey, null)
+  const cancel = r1123.holidayRequestNotice({ approverUserId: 'M-1', holidayId: 'h-1', startDayKey: '2026-09-01', cancellation: true })
+  assert.equal(cancel?.title, 'Annual Leave Cancellation')
+  assert.equal(cancel?.message, 'Someone requested annual leave cancellation 1 Sept 2026 – 1 Sept 2026. Tap to review.')
+  assert.equal(cancel?.id, r1123.notificationDocumentId('holidayCancellation|H-1|M-1'))
+})
+
+const leave1123Balance = { annualLeaveEnabled: true, daysPerYear: 3, startMonth: 1, endMonth: 12, timeZone: 'Europe/London' }
+
+test('1.123.0 P56 leaveRequestCheck: a pending day refuses; a rejected day does not', () => {
+  const pending = r1123.leaveRequestCheck({
+    picks: [{ dayKey: '2026-12-15', timeSlot: 'AM' }],
+    records: [{ startDayKey: '2026-12-14', endDayKey: '2026-12-16', status: 'pending', timeSlot: 'FULL DAY' }],
+    balance: leave1123Balance,
+  })
+  assert.equal(pending.refusal, 'One or more selected days already have an annual leave booking or request.')
+  const rejected = r1123.leaveRequestCheck({
+    picks: [{ dayKey: '2026-12-15' }],
+    records: [{ startDayKey: '2026-12-15', endDayKey: '2026-12-15', status: 'rejected' }],
+    balance: leave1123Balance,
+  })
+  assert.equal(rejected.refusal, null)
+})
+
+test('1.123.0 P56 leaveRequestCheck: over the balance gives the warning word for word; half days count 0.5', () => {
+  const over = r1123.leaveRequestCheck({
+    picks: ['2026-12-14', '2026-12-15', '2026-12-16'].map((dayKey) => ({ dayKey })).concat([{ dayKey: '2026-12-17', timeSlot: 'PM' } as { dayKey: string; timeSlot?: string }]),
+    records: [{ startDayKey: '2026-03-02', endDayKey: '2026-03-02', status: 'approved', timeSlot: 'AM' }],
+    balance: leave1123Balance,
+  })
+  assert.equal(
+    over.warning,
+    'In Jan 2026 – Dec 2026 you have 2.5 days of annual leave left (after booked and pending), but this selection needs 3.5 days. You can still send it, and your line manager can allow it.'
+  )
+  assert.equal(over.refusal, null)
+  const fits = r1123.leaveRequestCheck({
+    picks: [{ dayKey: '2026-12-14', timeSlot: 'AM' }, { dayKey: '2026-12-15', timeSlot: 'PM' }],
+    records: [],
+    balance: leave1123Balance,
+  })
+  assert.deepEqual(fits, { refusal: null, warning: null })
+  const noAllowance = r1123.leaveRequestCheck({ picks: [{ dayKey: '2026-12-14' }], records: [], balance: { ...leave1123Balance, annualLeaveEnabled: false } })
+  assert.equal(noAllowance.warning, null)
+})
+
+test('1.123.0 review: createdAt is required; a lone surrogate hashes as U+FFFD; Replace sees every clashing row', async () => {
+  const missing = r1123.bookingCreateDocument({ id: 'X', operativeId: 'U', projectId: 'p', dateMs: 1, timeSlot: 'FULL DAY', status: 'Confirmed', bookedBy: 'a' } as never)
+  assert.deepEqual(missing, { ok: false, errors: ['missing_created_at'] })
+  const sub = r1123.subcontractorBookingCreateDocument({ id: 'S', subcontractorId: 'f', projectId: 'p', dateMs: 1, timeSlot: 'FULL DAY', bookedBy: 'a' } as never)
+  assert.deepEqual(sub, { ok: false, errors: ['missing_created_at'] })
+  assert.equal(r1123.sha256Hex('a\ud800b'), createHash('sha256').update('a\ud800b', 'utf8').digest('hex'))
+  assert.equal(r1123.notificationDocumentId('x\udc00'), await r1123Synthetic('x\udc00'))
+  const plan = r1123.bookingSavePlan({
+    requests: [{ requestId: 'r1', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'FULL DAY', locationId: 'job-1' }],
+    existing: [
+      { id: 'X', collection: 'managerSiteBookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'FULL DAY', mayDelete: false },
+      { id: 'x', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'FULL DAY', mayDelete: true },
+    ],
+  })
+  assert.equal(plan.rows[0].replaceOffered, false)
+  // The booked person's id is upper-cased in the key (as iOS writes its UUID).
+  const a = r1123.bookingCreatedNotice({ recipientUserId: 'u', bookedPersonId: 'op-1', bookedBy: 'S', dayKeys: ['2026-12-14'] })
+  const b = r1123.bookingCreatedNotice({ recipientUserId: 'u', bookedPersonId: 'OP-1', bookedBy: 'S', dayKeys: ['2026-12-14'] })
+  assert.equal(a?.id, b?.id)
+})

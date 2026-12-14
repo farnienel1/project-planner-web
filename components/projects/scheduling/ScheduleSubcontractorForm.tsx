@@ -1,4 +1,5 @@
 'use client'
+import { bookingBookedByText } from '@/lib/canonical'
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
@@ -200,7 +201,7 @@ export function ScheduleSubcontractorForm({
               timeSlot: firestoreSlot.timeSlot,
               workStartTime: firestoreSlot.workStartTime ?? null,
               workEndTime: firestoreSlot.workEndTime ?? null,
-              bookedBy: user.email,
+              bookedBy: bookingBookedByText(user),
               bookedContactIds: payloadIds as string[],
               bookedOperativeNames: payloadNames as string[],
             },

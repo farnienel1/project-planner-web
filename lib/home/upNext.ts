@@ -32,7 +32,9 @@ export interface HomeUpNextDaySection {
 
 function displayName(userId: string, users: User[]): string {
   const u = users.find((user) => user.id === userId)
-  if (!u) return ''
+  // Rulebook 1.123.0 §5: new bookings store the booker's name ("First Surname") or email, not an account id. A
+  // stored text that names nobody is shown as stored when it reads as a name or email; an unknown id shows nothing.
+  if (!u) return /[\s@]/.test(String(userId ?? '').trim()) ? String(userId).trim() : ''
   const full = `${u.firstName} ${u.surname}`.trim()
   if (full) return full
   return u.email.split('@')[0] || ''

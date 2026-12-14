@@ -11,33 +11,15 @@
  */
 
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
-import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
-import { HOLIDAY_REQUEST_SUBMITTED_TYPE, holidayRequestRecipients } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, HOLIDAY_REQUEST_SUBMITTED_TYPE, holidayRequestNotice, holidayRequestRecipients } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HolidayBooking, User } from '@/types'
 
-function abbreviatedDay(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(date)
-}
+// Rulebook 1.123.0 §13: the words, days ("11 Dec 2026", the organisation's days) and row id are
+// `holidayRequestNotice` (shared with iOS and Android); this file only finds the recipients and writes the rows.
 
-export function holidayRequestSubmittedMessage(requesterName: string, booking: Pick<HolidayBooking, 'startDate' | 'endDate'>, timeZone: string): string {
-  const name = requesterName.trim() || 'Someone'
-  return `${name} requested annual leave ${abbreviatedDay(booking.startDate, timeZone)} – ${abbreviatedDay(booking.endDate, timeZone)}. Tap to review.`
-}
-
-/** A request to cancel approved leave: same type and recipients (`holidayRequestRecipients`), its own copy. */
-export function holidayCancellationRequestedMessage(
-  requesterName: string,
-  booking: Pick<HolidayBooking, 'startDate' | 'endDate'>,
-  timeZone: string
-): string {
-  const name = requesterName.trim() || 'Someone'
-  return `${name} requested annual leave cancellation ${abbreviatedDay(booking.startDate, timeZone)} – ${abbreviatedDay(booking.endDate, timeZone)}. Tap to review.`
-}
-
-export function holidaySubmittedDedupeKey(bookingId: string, approverId: string, cancellation = false): string {
-  const prefix = cancellation ? 'holidayCancellation' : 'holidaySubmitted'
-  return `${prefix}|${bookingId.trim().toUpperCase()}|${approverId.trim()}`
+function dayKey(date: Date, timeZone: string): string {
+  return dayKeyInOrganizationZone(date.toISOString(), timeZone)
 }
 
 export type HolidayRequestSubmittedWrite = {
@@ -66,17 +48,23 @@ export async function buildHolidayRequestSubmittedNotifications(input: {
   if (!organizationId || !input.booking.id) return []
   const approvers = holidayRequestRecipients(rulebookPerson(input.requester, input.users), rulebookRoster(input.users))
   const cancellation = input.kind === 'cancellation'
-  const message = cancellation
-    ? holidayCancellationRequestedMessage(input.requesterName, input.booking, input.timeZone)
-    : holidayRequestSubmittedMessage(input.requesterName, input.booking, input.timeZone)
   const rows: HolidayRequestSubmittedWrite[] = []
   for (const approverId of approvers) {
+    const notice = holidayRequestNotice({
+      approverUserId: approverId,
+      holidayId: input.booking.id,
+      requesterName: input.requesterName,
+      startDayKey: dayKey(input.booking.startDate, input.timeZone),
+      endDayKey: dayKey(input.booking.endDate, input.timeZone),
+      cancellation,
+    })
+    if (!notice) continue
     rows.push({
-      id: await syntheticUuidFromKey(holidaySubmittedDedupeKey(input.booking.id, approverId, cancellation)),
+      id: notice.id,
       organizationId,
       type: HOLIDAY_REQUEST_SUBMITTED_TYPE,
-      title: cancellation ? 'Annual Leave Cancellation' : 'Annual Leave Request',
-      message,
+      title: notice.title,
+      message: notice.message,
       userId: approverId,
       relatedId: input.booking.id,
       requiresPermission: null,

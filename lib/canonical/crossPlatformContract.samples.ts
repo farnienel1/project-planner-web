@@ -14,6 +14,10 @@ import { BANK_HOLIDAY_DAY_KEYS_2026, NAGER_ROWS_2026 } from '../annualLeave/bank
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
 import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHolidayRegions'
 import { bookingWriteFields } from './bookings'
+import { bookingCreateDocument, holidayRequestCreateDocument, isNewDocumentIdForm, subcontractorBookingCreateDocument } from './createWrites'
+import { bookingBookedByText, bookingSavePlan } from './bookingSavePlan'
+import { bookingCreatedNotice, holidayRequestNotice, notificationDocumentId } from './bookingLeaveNotices'
+import { leaveRequestCheck } from './leaveRequestCheck'
 import { bookingPayrollHours, formatOverviewHours } from './bookingTimes'
 import { unbookedScanDays } from './engine'
 import { homeHeaderDayLabel } from './englishText'
@@ -762,6 +766,79 @@ export function ruleCallCases(): RuleCallCase[] {
     out.push({ function: 'homeHeaderDayLabel', name: `${iso} ${timeZone}`, input: null, args: [atMs, timeZone], expected: homeHeaderDayLabel(atMs, timeZone) })
   }
   out.push(dailyOverviewLeaveRowsCase())
+  // 1.123.0 (Android P51, P53, P55, P56): create documents, the booking save plan, notices, the leave request check.
+  const call1123 = (fn: string, name: string, input: unknown, run: (value: never) => unknown) =>
+    out.push({ function: fn, name, input, expected: jsonOf(run(input as never)) })
+  call1123('bookingCreateDocument', 'custom hours on a project, with a group', {
+    id: 'A1B2C3D4-0000-4000-8000-000000000001', operativeId: 'U-1', projectId: 'job-1', dateMs: Date.UTC(2026, 11, 14),
+    timeSlot: 'custom', status: 'Confirmed', bookedBy: 'Sam Lee', workStartTime: '7:00', workEndTime: '16:00',
+    bookingGroupId: 'G-1', jobCollection: 'projects', createdAtMs: 1765700000000,
+  }, bookingCreateDocument)
+  call1123('bookingCreateDocument', 'missing person refused', { id: 'X', operativeId: '', projectId: 'p', dateMs: 1, timeSlot: 'FULL DAY', status: 'Confirmed', bookedBy: 'a', createdAtMs: 1 }, bookingCreateDocument)
+  call1123('subcontractorBookingCreateDocument', 'full day, no contacts', {
+    id: 'S-1', subcontractorId: 'firm-1', projectId: 'job-1', dateMs: 1765670400000, timeSlot: 'FULL DAY', bookedBy: 'Sam Lee', createdAtMs: 1765700000000,
+  }, subcontractorBookingCreateDocument)
+  call1123('holidayRequestCreateDocument', 'pending request, three days', {
+    id: 'H-1', organizationId: 'org-1', userId: 'U-1', startDayKey: '2026-12-21', endDayKey: '2026-12-23', timeSlot: 'FULL DAY', timeZone: zone,
+  }, holidayRequestCreateDocument)
+  call1123('holidayRequestCreateDocument', 'approved self-booking, BST day', {
+    id: 'H-2', organizationId: 'org-1', userId: 'U-1', startDayKey: '2026-07-06', timeSlot: 'AM', status: 'approved', approvedByUserId: 'U-1', timeZone: zone,
+  }, holidayRequestCreateDocument)
+  call1123('isNewDocumentIdForm', 'upper-case UUID', '3F2504E0-4F89-41D3-9A0C-0305E82C3301', isNewDocumentIdForm)
+  call1123('isNewDocumentIdForm', 'lower-case UUID', '3f2504e0-4f89-41d3-9a0c-0305e82c3301', isNewDocumentIdForm)
+  const planRequest = (overrides: Record<string, unknown> = {}) => ({
+    requestId: 'r1', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', locationId: 'job-1', ...overrides,
+  })
+  const clash = [{ id: 'B-9', collection: 'bookings', personId: 'u-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', locationId: 'job-2', mayDelete: true }]
+  const twoDays = [planRequest(), planRequest({ requestId: 'r2', dayKey: '2026-12-15' })]
+  call1123('bookingSavePlan', 'clash row not decided: cannot book', { requests: twoDays, existing: clash, booker: { firstName: 'Sam', surname: 'Lee' } }, bookingSavePlan)
+  call1123('bookingSavePlan', 'clash dropped with ✕: only that day', { requests: twoDays, existing: clash, decisions: { r1: 'drop' }, booker: { email: 'sam@x.test' } }, bookingSavePlan)
+  call1123('bookingSavePlan', 'clash replaced', { requests: twoDays, existing: clash, decisions: { r1: 'replace' } }, bookingSavePlan)
+  call1123('bookingSavePlan', 'exact repeat skipped, cancelled booking ignored', {
+    requests: twoDays,
+    existing: [
+      { id: 'B-1', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '7:00', workEndTime: '16:00', locationId: 'JOB-1' },
+      { id: 'B-2', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-15', timeSlot: 'FULL DAY', status: 'Cancelled' },
+    ],
+  }, bookingSavePlan)
+  call1123('bookingSavePlan', 'annual leave row confirmed', {
+    requests: [planRequest()], timeZone: zone, decisions: { r1: 'confirm' },
+    holidays: [{ id: 'H-1', userId: 'U-1', startDayKey: '2026-12-14', endDayKey: '2026-12-14', status: 'approved', timeSlot: 'FULL DAY' }],
+  }, bookingSavePlan)
+  call1123('bookingSavePlan', 'two people share the new group id', {
+    requests: [planRequest(), planRequest({ requestId: 'r2', personId: 'U-2' })], newGroupId: 'NEW-G',
+  }, bookingSavePlan)
+  call1123('bookingSavePlan', 'two people, one already booked: blocked', {
+    requests: [planRequest({ personName: 'Ann' }), planRequest({ requestId: 'r2', personId: 'U-2', personName: 'Bob' })],
+    existing: [{ id: 'B-1', collection: 'bookings', personId: 'U-2', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '19:00' }],
+    decisions: { r2: 'confirm' },
+  }, bookingSavePlan)
+  call1123('bookingBookedByText', 'no name: the email', { firstName: ' ', surname: '', email: 'sam@x.test' }, bookingBookedByText)
+  call1123('bookingBookedByText', 'nothing known', null, bookingBookedByText)
+  call1123('notificationDocumentId', 'leave request key', 'holidaySubmitted|H-1|M-1', notificationDocumentId)
+  call1123('notificationDocumentId', 'key with non-ASCII text', 'bookedUsers|u|o|café ✓|1 sept 2026', notificationDocumentId)
+  call1123('bookingCreatedNotice', 'three days in one save', {
+    recipientUserId: 'uid-1', bookedPersonId: 'OP-1', bookedBy: 'Sam Lee', job: { id: 'job-1', jobNumber: 'C123', siteName: 'Station Rd' },
+    dayKeys: ['2026-12-16', '2026-12-14', '2026-12-15'],
+  }, bookingCreatedNotice)
+  call1123('bookingCreatedNotice', 'no booker name, no job', { recipientUserId: 'u', bookedPersonId: 'o', bookedBy: '', dayKeys: ['2026-09-01'] }, bookingCreatedNotice)
+  call1123('holidayRequestNotice', 'request, September', { approverUserId: 'M-1', holidayId: 'h-1', requesterName: 'Ann Lee', startDayKey: '2026-09-01', endDayKey: '2026-09-02' }, holidayRequestNotice)
+  call1123('holidayRequestNotice', 'cancellation, no name', { approverUserId: 'M-1', holidayId: 'h-1', startDayKey: '2026-09-01', cancellation: true }, holidayRequestNotice)
+  const leaveBalance = { annualLeaveEnabled: true, daysPerYear: 3, startMonth: 1, endMonth: 12, timeZone: zone }
+  call1123('leaveRequestCheck', 'a day already pending: refused', {
+    picks: [{ dayKey: '2026-12-15', timeSlot: 'AM' }], records: [{ startDayKey: '2026-12-14', endDayKey: '2026-12-16', status: 'pending' }], balance: leaveBalance,
+  }, leaveRequestCheck)
+  call1123('leaveRequestCheck', 'a rejected day: not refused', {
+    picks: [{ dayKey: '2026-12-15' }], records: [{ startDayKey: '2026-12-15', endDayKey: '2026-12-15', status: 'rejected' }], balance: leaveBalance,
+  }, leaveRequestCheck)
+  call1123('leaveRequestCheck', 'over the days left: warning, half days 0.5', {
+    picks: [{ dayKey: '2026-12-14' }, { dayKey: '2026-12-15' }, { dayKey: '2026-12-16' }, { dayKey: '2026-12-17', timeSlot: 'PM' }],
+    records: [{ startDayKey: '2026-03-02', endDayKey: '2026-03-02', status: 'approved', timeSlot: 'AM' }], balance: leaveBalance,
+  }, leaveRequestCheck)
+  call1123('leaveRequestCheck', 'picks in two leave years, the later one over', {
+    picks: [{ dayKey: '2026-12-31' }, { dayKey: '2027-01-04' }, { dayKey: '2027-01-05' }, { dayKey: '2027-01-06' }, { dayKey: '2027-01-07' }],
+    records: [], balance: leaveBalance,
+  }, leaveRequestCheck)
   return out
 }
 
