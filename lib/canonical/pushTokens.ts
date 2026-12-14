@@ -163,6 +163,9 @@ export type PushPayloadRow = {
   deepLinkUserId?: unknown
   /** 1.70.0: the timesheet period's start instant (any stored instant shape; sent as epoch ms). */
   deepLinkWeekStart?: unknown
+  /** 1.124.0 (Android P42): the same instant as the push carries it (epoch ms, number or numeric text), so a received
+   * payload fed back in keeps the week. `deepLinkWeekStart` wins when both are given. */
+  deepLinkWeekStartMs?: unknown
 }
 
 /**
@@ -189,7 +192,7 @@ export const PUSH_PAYLOAD_KEYS = [
  */
 export function pushPayloadFields(row: PushPayloadRow | null | undefined): Record<string, string> {
   const source = row || {}
-  const weekStartMs = documentInstantMs(source.deepLinkWeekStart)
+  const weekStartMs = documentInstantMs(source.deepLinkWeekStart) ?? pushWeekStartMs(source.deepLinkWeekStartMs)
   const values: Record<string, string> = {
     notificationId: text(source.notificationId) || text(source.id),
     type: text(source.type),
@@ -204,6 +207,31 @@ export function pushPayloadFields(row: PushPayloadRow | null | undefined): Recor
   const out: Record<string, string> = {}
   for (const key of PUSH_PAYLOAD_KEYS) if (values[key]) out[key] = values[key]
   return out
+}
+
+function pushWeekStartMs(value: unknown): number | null {
+  const raw = typeof value === 'string' ? value.trim() : value
+  const ms = typeof raw === 'number' ? raw : typeof raw === 'string' && /^-?\d+$/.test(raw) ? Number(raw) : NaN
+  return Number.isSafeInteger(ms) ? ms : null
+}
+
+/**
+ * Rulebook 1.124.0 §13 (Android P42): a received push's data read back into the row shape `pushPayloadFields` takes,
+ * so routing a tapped push and building its payload again give the same fields (`pushPayloadFields(
+ * pushPayloadRow(pushPayloadFields(row)))` equals `pushPayloadFields(row)`). `deepLinkWeekStartMs` is read as whole
+ * epoch milliseconds (number or digits); anything else is dropped. Unknown keys are ignored.
+ */
+export function pushPayloadRow(data: Record<string, unknown> | null | undefined): PushPayloadRow {
+  const source = data || {}
+  const row: PushPayloadRow = {}
+  for (const key of PUSH_PAYLOAD_KEYS) {
+    if (key === 'deepLinkWeekStartMs') continue
+    const value = text(source[key])
+    if (value) (row as Record<string, unknown>)[key] = value
+  }
+  const ms = pushWeekStartMs(source.deepLinkWeekStartMs)
+  if (ms != null) row.deepLinkWeekStartMs = ms
+  return row
 }
 
 /**
@@ -222,4 +250,58 @@ export function notificationOrganizationSwitch(input: {
   if (!row || row.toLowerCase() === open.toLowerCase()) return null
   const member = (input.membershipIds || []).some((id) => text(id).toLowerCase() === row.toLowerCase())
   return member ? row : null
+}
+
+/** Rulebook 1.124.0 §13 (Android P41): the most device push tokens kept on one users document. */
+export const PUSH_TOKEN_STORED_LIMIT = 8
+
+/**
+ * Rulebook 1.124.0 §13 (Android P41, iOS `nextStoredPushTokens`): the `pushTokens` list to store when this device
+ * registers `current`: `current` first, then the stored tokens (trimmed, non-empty, in order, once each) that are not
+ * `current` and not in `failedTokens` (tokens this device replaced, `pushTokensReplacedBy`), at most
+ * `PUSH_TOKEN_STORED_LIMIT` in all. A blank or failed `current` is left out. The app writes it (with
+ * `pushTokenUpdatedAt`) only when it differs from the stored list.
+ */
+export function nextStoredPushTokens(
+  existing: ReadonlyArray<unknown> | null | undefined,
+  current: unknown,
+  failedTokens?: ReadonlyArray<unknown> | null
+): string[] {
+  const trimmed = text(current)
+  const failed = new Set((failedTokens || []).map(text).filter(Boolean))
+  const seen = new Set<string>()
+  const older: string[] = []
+  for (const value of existing || []) {
+    const token = text(value)
+    if (!token || token === trimmed || failed.has(token) || seen.has(token)) continue
+    seen.add(token)
+    older.push(token)
+  }
+  const keepCurrent = trimmed !== '' && !failed.has(trimmed)
+  const room = Math.max(0, PUSH_TOKEN_STORED_LIMIT - (keepCurrent ? 1 : 0))
+  return keepCurrent ? [trimmed, ...older.slice(0, room)] : older.slice(0, room)
+}
+
+/**
+ * Rulebook 1.124.0 §13 (P41, iOS `tokensReplacedBy`): the token this device wrote last time, when the device now has a
+ * different one — the old token to drop from the stored list. Empty when either is blank or they are the same.
+ */
+export function pushTokensReplacedBy(current: unknown, previous: unknown): string[] {
+  const now = text(current)
+  const before = text(previous)
+  return now && before && now !== before ? [before] : []
+}
+
+/**
+ * Rulebook 1.124.0 §13 (P41, iOS `tokensToRemoveOnSignOut`): the tokens to remove from the signed-in account (and its
+ * same-email users documents of the organisation) on sign-out: this device's current and previous tokens, trimmed,
+ * non-empty, once each, current first.
+ */
+export function pushTokensToRemoveOnSignOut(current: unknown, previous: unknown): string[] {
+  const out: string[] = []
+  for (const value of [current, previous]) {
+    const token = text(value)
+    if (token && !out.includes(token)) out.push(token)
+  }
+  return out
 }

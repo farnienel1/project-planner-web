@@ -6,11 +6,8 @@
 
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { managerSiteBookingDisplayTitle } from '@/lib/scheduling/managerSiteBookingUtils'
-import { dayHeadingWithOrdinal } from '@/lib/ios-parity/londonTime'
-import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { homeUpNextDayHeading, homeUpNextLabourRowText, homeUpNextManagerRowText } from '@/lib/canonical/homeCards'
 import {
-  bookingJobLabel,
   homeUpNextRows,
   rosterAliasIdsFor,
   type PayrollTimePolicyState,
@@ -100,26 +97,35 @@ export function upcomingDaySections(params: {
   const siteNames = new Map(params.allProjects.map((project) => [project.id, project.siteName]))
   return result.days.map((day) => ({
     id: day.dayKey,
-    heading: dayHeadingWithOrdinal(dateFromDayKeyInZone(day.dayKey, params.timeZone), params.timeZone),
+    heading: homeUpNextDayHeading(day.dayKey),
     rows: day.rows.map((row): HomeUpNextRow => {
       if (row.kind === 'manager') {
         const booking = managerById.get(row.id)!
+        const text = homeUpNextManagerRowText({
+          booking,
+          siteNameByJobId: Object.fromEntries(siteNames),
+          startText: row.startText,
+          timeRange: row.timeRange,
+        })
         return {
           id: row.id,
-          title: managerSiteBookingDisplayTitle(booking, siteNames),
-          subtitle: `${row.startText} · ${row.timeRange || String(booking.timeSlot)}`,
+          title: text.title,
+          subtitle: text.subtitle,
           dayKey: row.dayKey,
           accent: 'purple',
         }
       }
       const booking = labourById.get(row.id)!
       const project = projectsById.get(booking.projectId)
-      const booker = displayName(booking.bookedBy, params.organizationUsers)
-      const subtitle = [row.startText, project?.jobNumber, booker].filter(Boolean).join(' · ')
+      const text = homeUpNextLabourRowText({
+        job: project ?? null,
+        startText: row.startText,
+        bookedByName: displayName(booking.bookedBy, params.organizationUsers),
+      })
       return {
         id: row.id,
-        title: bookingJobLabel(project ? project.siteName || 'Scheduled work' : null),
-        subtitle,
+        title: text.title,
+        subtitle: text.subtitle,
         dayKey: row.dayKey,
         accent: 'blue',
       }

@@ -22,6 +22,8 @@ import { companyActivityRecipients } from './notificationRecipients'
 import { documentInstantMs, documentNumber } from './peopleDocuments'
 import { idKey, idText, personIdSet, type PersonRosterRow } from './personIds'
 import type { StaffAccountRole } from './staffAccess'
+import { englishDayKeyText } from './englishText'
+import { dayKeyInZone } from '../orgTime/zoneTime'
 
 export const ANNUAL_LEAVE_ADJUSTMENTS_COLLECTION = 'annualLeaveAdjustments'
 export const ANNUAL_LEAVE_ADJUSTED_NOTICE_TYPE = 'annual_leave_adjusted'
@@ -235,5 +237,47 @@ export function annualLeaveAdjustedNoticeText(input: {
     // it is the inbox row's `detail`.
     message: `${actor} adjusted ${person}'s annual leave by ${annualLeaveAdjustmentLabel(input.days)} this leave year.`,
     detail: reason ? `Reason: ${reason}` : null,
+  }
+}
+
+/**
+ * Rulebook 1.124.0 §4.4 (Android P50): the "Adjustments this leave year" card — one person's adjustments
+ * (`annualLeaveAdjustmentsForPerson`, oldest first) of the leave year shown (`yearKey`, `annualLeaveBalance(...).yearKey`).
+ * `rows` is empty when there are none (the card is hidden). Each row: the amount (`annualLeaveAdjustmentLabel`), the
+ * reason ("No reason given"), and the date in the organisation zone ("14 Dec 2026"; "Saving…" before the server time
+ * is back), with " · by {name}" (`annualLeaveAdjustmentAuthorName`) when `showAuthor` (admins and line managers; the
+ * person sees their own without it). `notCountedNote` while the person has no paid allowance.
+ */
+export function annualLeaveAdjustmentsCard(input: {
+  adjustments: ReadonlyArray<AnnualLeaveAdjustment> | null | undefined
+  personIds: ReadonlyArray<string> | null | undefined
+  yearKey: string
+  hasAllowance: boolean
+  timeZone: string
+  showAuthor?: boolean
+  roster?: ReadonlyArray<PersonRosterRow & { firstName?: string | null; surname?: string | null; lastName?: string | null }> | null
+}): {
+  title: string
+  notCountedNote: string | null
+  rows: { id: string; amount: string; negative: boolean; reason: string; caption: string }[]
+} {
+  const yearKey = text(input?.yearKey)
+  const rows = annualLeaveAdjustmentsForPerson(input?.adjustments, input?.personIds)
+    .filter((row) => text(row.yearKey) === yearKey)
+    .map((row) => {
+      const date =
+        row.createdAtMs == null ? 'Saving…' : englishDayKeyText(dayKeyInZone(new Date(row.createdAtMs), text(input.timeZone) || 'Europe/London'), 'dayShortMonthYear')
+      return {
+        id: row.id,
+        amount: annualLeaveAdjustmentLabel(row.days),
+        negative: Number(row.days) < 0,
+        reason: text(row.reason) || 'No reason given',
+        caption: input.showAuthor ? `${date} · by ${annualLeaveAdjustmentAuthorName(row, input.roster)}` : date,
+      }
+    })
+  return {
+    title: 'Adjustments this leave year',
+    notCountedNote: input?.hasAllowance === false ? 'Kept, but not counted while there is no paid allowance.' : null,
+    rows,
   }
 }

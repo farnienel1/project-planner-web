@@ -1,6 +1,7 @@
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } from 'firebase/storage'
 import { qualificationCertificateStoragePath } from '@/lib/canonical/operativeQualifications'
 import { timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
+import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
 import { storage, auth } from '@/lib/firebase/config'
 import { TimeoutError, isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
 import { generatedStorageFileName } from '@/lib/security/uploadLimits'
@@ -343,7 +344,7 @@ export function companyLogoPath(organizationId: string, fileName: string): strin
 /** iOS: organizations/{orgId}/userProfiles/{uid}/profile.jpg */
 export function profilePhotoPath(organizationId: string, userId: string): string {
   const uid = userId || auth.currentUser?.uid || 'web'
-  return `organizations/${organizationId}/userProfiles/${uid}/profile.jpg`
+  return profilePhotoStoragePath(organizationId, uid)
 }
 
 /**

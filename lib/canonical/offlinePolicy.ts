@@ -40,6 +40,14 @@ export const OFFLINE_ACTIONS = {
   // 1.96.0 (owner 26 Nov): signing a toolbox talk or RAMS on iOS / Android is queued (`healthSafetySignatureWriteFields`
   // is a field-path update plus arrayUnion, safe to replay); shows `HEALTH_SAFETY_SIGNED_OFFLINE_LABEL` until confirmed.
   'health_safety.sign_toolbox_talk': 'allowedOffline',
+  // 1.124.0 (Android P59, owner decision 9 Dec): the person's My Projects / My Small works picks (`worksListPicks/{uid}`).
+  'works.my_list': 'allowedOffline',
+  // 1.124.0 (Android P39, owner decision 14 Dec): marking one of your own notifications read (`notificationReadWriteFields`).
+  'notifications.mark_read': 'allowedOffline',
+  // 1.124.0 (Android P57, owner decision 14 Dec): asking to cancel your own approved leave, and changing your own
+  // leave between full day and half day, stay online only (the allowance check needs fresh figures).
+  'annual_leave.cancel_request': 'onlineOnly',
+  'annual_leave.change_slot': 'onlineOnly',
   // Online only: bookings (1.33.0: subcontractor bookings are deleted online only)
   'booking.delete_subcontractor': 'onlineOnly',
   // Online only: organisation settings

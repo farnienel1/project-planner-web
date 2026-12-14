@@ -212,6 +212,20 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'bookingCreatedNotice',
     'holidayRequestNotice',
     'leaveRequestCheck',
+    'managerSiteBookingCreateDocument',
+    'scheduleQuickSelectDays',
+    'leaveSlotIncreaseCheck',
+    'profilePhotoWriteFields',
+    'nextStoredPushTokens',
+    'pushPayloadRow',
+    'signOutConfirmationText',
+    'organizationSessionProfile',
+    'organizationSwitcherRows',
+    'accountDeletionOutcome',
+    'formatSiteAddress',
+    'annualLeaveAdjustmentsCard',
+    'homeOverviewPills',
+    'homeUpNextManagerRowText',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
