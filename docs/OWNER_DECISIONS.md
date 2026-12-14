@@ -2109,7 +2109,8 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 
 | Date | Choice | Status |
 |---|---|---|
-| 14 Dec | `bookingGroupId` follows the iPhone: a group only when a save books more than one person (or keeps an edited group). The Android prompt expected a 3-day, one-person save to share a group; the iPhone does not do that today. | done, owner to confirm |
-| 14 Dec | The website gathers a save's bookings into one notice when they are created within 2.5 s of each other for the same person, job and booker; a save slower than that between two bookings sends two notices (never a duplicate). | done, owner to confirm |
+| 14 Dec | `bookingGroupId` follows the iPhone: a group only when a save books more than one person (or keeps an edited group). The Android prompt expected a 3-day, one-person save to share a group; the iPhone does not do that today. | done, owner confirmed 14 Dec ("OK to all four") |
+| 14 Dec | The website gathers a save's bookings into one notice when they are created within 2.5 s of each other for the same person, job and booker; a save slower than that between two bookings sends two notices (never a duplicate). | done, owner confirmed 14 Dec ("OK to all four") |
+| 14 Dec | A save for several people stays blocked when one of them already has that exact booking that day (`multiPersonBookingBlocks`, the 1.60.0 rule as written). | done, owner confirmed 14 Dec ("OK to all four") |
 | 14 Dec | The new create builders sit beside the old ones (not replacing them), so the iPhone and website keep working unchanged until they move over. | done |
-| 14 Dec | A booker with no name and no email is stored as "Unknown User" (as the iPhone). | done, owner to confirm |
+| 14 Dec | A booker with no name and no email is stored as "Unknown User" (as the iPhone). | done, owner confirmed 14 Dec ("OK to all four") |
