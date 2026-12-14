@@ -163,6 +163,9 @@ export type PushPayloadRow = {
   deepLinkUserId?: unknown
   /** 1.70.0: the timesheet period's start instant (any stored instant shape; sent as epoch ms). */
   deepLinkWeekStart?: unknown
+  /** 1.124.0 (Android P42): the same instant as the push carries it (epoch ms, number or numeric text), so a received
+   * payload fed back in keeps the week. `deepLinkWeekStart` wins when both are given. */
+  deepLinkWeekStartMs?: unknown
 }
 
 /**
@@ -189,7 +192,7 @@ export const PUSH_PAYLOAD_KEYS = [
  */
 export function pushPayloadFields(row: PushPayloadRow | null | undefined): Record<string, string> {
   const source = row || {}
-  const weekStartMs = documentInstantMs(source.deepLinkWeekStart)
+  const weekStartMs = documentInstantMs(source.deepLinkWeekStart) ?? pushWeekStartMs(source.deepLinkWeekStartMs)
   const values: Record<string, string> = {
     notificationId: text(source.notificationId) || text(source.id),
     type: text(source.type),
@@ -204,6 +207,31 @@ export function pushPayloadFields(row: PushPayloadRow | null | undefined): Recor
   const out: Record<string, string> = {}
   for (const key of PUSH_PAYLOAD_KEYS) if (values[key]) out[key] = values[key]
   return out
+}
+
+function pushWeekStartMs(value: unknown): number | null {
+  const raw = typeof value === 'string' ? value.trim() : value
+  const ms = typeof raw === 'number' ? raw : typeof raw === 'string' && /^-?\d+$/.test(raw) ? Number(raw) : NaN
+  return Number.isSafeInteger(ms) ? ms : null
+}
+
+/**
+ * Rulebook 1.124.0 §13 (Android P42): a received push's data read back into the row shape `pushPayloadFields` takes,
+ * so routing a tapped push and building its payload again give the same fields (`pushPayloadFields(
+ * pushPayloadRow(pushPayloadFields(row)))` equals `pushPayloadFields(row)`). `deepLinkWeekStartMs` is read as whole
+ * epoch milliseconds (number or digits); anything else is dropped. Unknown keys are ignored.
+ */
+export function pushPayloadRow(data: Record<string, unknown> | null | undefined): PushPayloadRow {
+  const source = data || {}
+  const row: PushPayloadRow = {}
+  for (const key of PUSH_PAYLOAD_KEYS) {
+    if (key === 'deepLinkWeekStartMs') continue
+    const value = text(source[key])
+    if (value) (row as Record<string, unknown>)[key] = value
+  }
+  const ms = pushWeekStartMs(source.deepLinkWeekStartMs)
+  if (ms != null) row.deepLinkWeekStartMs = ms
+  return row
 }
 
 /**
