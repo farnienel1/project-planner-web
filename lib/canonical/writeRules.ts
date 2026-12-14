@@ -61,6 +61,8 @@ export const WRITE_TIMINGS = {
   signOutCleanupSeconds: 5,
   /** "Sync now" on the sign-out question waits this long before asking again. */
   signOutFinishSyncSeconds: 12,
+  /** A booking save's read of the organisation document (iOS `BookingWriteSession.organizationReadSeconds`). */
+  bookingOrganizationReadSeconds: 2,
   /** Reading a membership while opening a company. */
   membershipReadSeconds: 4,
 } as const
@@ -96,17 +98,14 @@ export function signOutConfirmationText(input: { pendingCount: number; siteAudit
 } {
   const changes = Math.max(0, Math.floor(Number(input?.pendingCount) || 0))
   const drafts = Math.max(0, Math.floor(Number(input?.siteAuditDraftCount) || 0))
-  if (changes + drafts === 0) {
-    return { title: 'Sign Out', message: 'Are you sure you want to sign out?', pending: false, buttons: ['Cancel', 'Sign Out'] }
-  }
-  const parts: string[] = []
-  if (changes > 0) {
-    parts.push(
-      changes === 1
+  // The title and buttons follow queued changes only (iOS); unsent site audit drafts add a line to the message.
+  const parts: string[] = [
+    changes === 0
+      ? 'Are you sure you want to sign out?'
+      : changes === 1
         ? 'You have 1 change waiting to sync. Signing out will discard it.'
-        : `You have ${changes} changes waiting to sync. Signing out will discard them.`
-    )
-  }
+        : `You have ${changes} changes waiting to sync. Signing out will discard them.`,
+  ]
   if (drafts > 0) {
     parts.push(
       drafts === 1
@@ -114,5 +113,7 @@ export function signOutConfirmationText(input: { pendingCount: number; siteAudit
         : `Your ${drafts} site audit drafts on this phone will be deleted.`
     )
   }
-  return { title: 'Changes waiting to sync', message: parts.join('\n\n'), pending: true, buttons: ['Sync now', 'Sign out anyway', 'Cancel'] }
+  const message = parts.join('\n\n')
+  if (changes === 0) return { title: 'Sign Out', message, pending: false, buttons: ['Cancel', 'Sign Out'] }
+  return { title: 'Changes waiting to sync', message, pending: true, buttons: ['Sync now', 'Sign out anyway', 'Cancel'] }
 }

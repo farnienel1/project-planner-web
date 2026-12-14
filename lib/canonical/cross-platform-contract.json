@@ -33264,7 +33264,7 @@
           "annualLeaveSelfBook": false,
           "timesheetSelfSign": false,
           "weeklyReports": false,
-          "dailyOverview": false
+          "dailyOverview": true
         },
         "annualLeaveSelfBook": false,
         "timesheetSelfSign": false,

@@ -266,7 +266,7 @@ export function annualLeaveAdjustmentsCard(input: {
     .filter((row) => text(row.yearKey) === yearKey)
     .map((row) => {
       const date =
-        row.createdAtMs == null ? 'Saving…' : englishDayKeyText(dayKeyInZone(new Date(row.createdAtMs), input.timeZone), 'dayShortMonthYear')
+        row.createdAtMs == null ? 'Saving…' : englishDayKeyText(dayKeyInZone(new Date(row.createdAtMs), text(input.timeZone) || 'Europe/London'), 'dayShortMonthYear')
       return {
         id: row.id,
         amount: annualLeaveAdjustmentLabel(row.days),

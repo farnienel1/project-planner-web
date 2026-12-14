@@ -5,7 +5,8 @@
  */
 import { hasAccess, type OrgBillingAccessInput } from './billingAccess'
 import { organizationLineManagerFields } from './orgLineManagers'
-import { ORG_MEMBERSHIP_PERMISSION_KEYS, parseOrgMembershipDocument, type OrgMembershipPermissionKey } from './orgMembership'
+import { ORG_MEMBERSHIP_DEFAULT_ON, ORG_MEMBERSHIP_PERMISSION_KEYS, parseOrgMembershipDocument, type OrgMembershipPermissionKey } from './orgMembership'
+import { documentOrganizationId } from './peopleDocuments'
 import { organizationLevelFor, organizationSelfManageFlags } from './orgRoster'
 import { displayOrganizationName, parseOrganizationName } from './organizationSettings'
 import type { PermissionLevel } from './permissionLevels'
@@ -14,10 +15,10 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 /** Toggles on for a person known here only through the `members` map, by level (iOS `sessionPermissions`). */
 const MEMBERS_ONLY_ON: Record<PermissionLevel | 'creator', readonly OrgMembershipPermissionKey[]> = {
-  creator: ['adminAccess', 'manager', 'operatives', 'qualifications', 'materials', 'projects', 'smallWorks', 'siteAudit'],
-  admin: ['adminAccess', 'manager', 'materials', 'siteAudit'],
-  manager: ['manager', 'materials', 'siteAudit'],
-  operative: ['operativeMode', 'siteAudit'],
+  creator: ['adminAccess', 'manager', 'operatives', 'qualifications', 'materials', 'projects', 'smallWorks', 'siteAudit', 'dailyOverview', 'wholesalersOrderHistory'],
+  admin: ['adminAccess', 'manager', 'materials', 'siteAudit', 'dailyOverview', 'wholesalersOrderHistory'],
+  manager: ['manager', 'materials', 'siteAudit', 'dailyOverview', 'wholesalersOrderHistory'],
+  operative: ['operativeMode', 'siteAudit', 'dailyOverview'],
 }
 
 export type OrganizationSessionProfile = {
@@ -68,13 +69,18 @@ export function organizationSessionProfile(input: {
     membersRole: input?.membersRole,
     creatorUserId: input?.creatorUserId,
   })
-  const home = level.source === 'users'
+  // Home first (as iOS `loadDeviceSessionProfile`): a founder in the company they created reads their own users document.
+  const home = Boolean(user && organizationId && (documentOrganizationId(user.organizationId) ?? '').toLowerCase() === organizationId.toLowerCase())
   const parsed = membership ? parseOrgMembershipDocument(organizationId, membership) : null
   const permissions = {} as Record<OrgMembershipPermissionKey, boolean>
   if (home && user) {
     const nested = user.permissions && typeof user.permissions === 'object' ? (user.permissions as Record<string, unknown>) : {}
-    for (const key of ORG_MEMBERSHIP_PERMISSION_KEYS) permissions[key] = (user[key] ?? nested[key]) === true
-  } else if (parsed && level.source !== 'creator') {
+    for (const key of ORG_MEMBERSHIP_PERMISSION_KEYS) {
+      const stored = user[key] ?? nested[key]
+      // A toggle never stored reads as its default (on: Daily Overview, Site audit, Wholesalers), as the readers do.
+      permissions[key] = typeof stored === 'boolean' ? stored : ORG_MEMBERSHIP_DEFAULT_ON.includes(key)
+    }
+  } else if (parsed) {
     Object.assign(permissions, parsed.permissions)
   } else {
     const on = MEMBERS_ONLY_ON[level.source === 'creator' ? 'creator' : level.level]
@@ -89,7 +95,7 @@ export function organizationSessionProfile(input: {
     level: level.level,
     isSuperAdmin: level.isSuperAdmin,
     isActive,
-    source: level.source,
+    source: home && level.source !== 'creator' ? 'users' : level.source,
     permissions,
     annualLeaveSelfBook: flags.annualLeaveSelfBook,
     timesheetSelfSign: flags.timesheetSelfSign,

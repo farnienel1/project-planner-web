@@ -37,6 +37,8 @@ export function accountDeletionOutcome(input: {
   status: number
   body?: Record<string, unknown> | null
   passwordConfirmedLocally?: boolean
+  /** False when no signed-in token could be attached (a 401 then means sign in again). Default true. */
+  bearerTokenAttached?: boolean
 }): AccountDeletionOutcome {
   const status = Number(input?.status)
   const body = input?.body && typeof input.body === 'object' ? input.body : {}
@@ -54,7 +56,9 @@ export function accountDeletionOutcome(input: {
     if (WRONG_PASSWORD_CODES.includes(code) || lowerError === 'password is incorrect') {
       return input?.passwordConfirmedLocally ? err(ACCOUNT_DELETION_GENERIC_MESSAGE) : err(ACCOUNT_DELETION_PASSWORD_REJECTED_MESSAGE, true)
     }
-    if (SESSION_CODES.includes(code) || lowerError === 'sign in required' || !error) return err(ACCOUNT_DELETION_GENERIC_MESSAGE)
+    if (SESSION_CODES.includes(code) || lowerError === 'sign in required' || !error) {
+      return input?.bearerTokenAttached === false ? err(ACCOUNT_DELETION_SIGN_IN_AGAIN_MESSAGE, false) : err(ACCOUNT_DELETION_GENERIC_MESSAGE)
+    }
     return err(error)
   }
   if (status === 403) return err(error || 'info@projectplanner.us cannot delete this account.')
