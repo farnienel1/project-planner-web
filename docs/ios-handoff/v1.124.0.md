@@ -9,7 +9,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.124.0 → 1.124.0
-Packed hash: e02dcb8b017964a07bc189331ead1daacf886f1a561bf4e459a3aaf0becffd8b
+Packed hash: 0cf9847cdd47bc054cbc164ab547efe2e0d7990503dcefd3b637be25afe1d052
 Rulebook sha256: 68ac062b0a6e6bdec45e7d1b3f7dd2f9b4d8326ef72e7599f5b9cbf4e73b86fc
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
@@ -24,9 +24,9 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/accountDeletionOutcome.ts, lib/canonical/annualLeaveAdjustments.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/orgSession.ts, lib/canonical/writeRules.ts
+Web files that changed the rules: lib/canonical/accountDeletionOutcome.ts, lib/canonical/canonical.test.ts, lib/canonical/orgSession.ts
 Done when:
-- [ ] Packed hash in iOS equals e02dcb8b017964a07bc189331ead1daacf886f1a561bf4e459a3aaf0becffd8b
+- [ ] Packed hash in iOS equals 0cf9847cdd47bc054cbc164ab547efe2e0d7990503dcefd3b637be25afe1d052
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 68ac062b0a6e6bdec45e7d1b3f7dd2f9b4d8326ef72e7599f5b9cbf4e73b86fc)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.124.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine

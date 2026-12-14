@@ -57,7 +57,9 @@ export function accountDeletionOutcome(input: {
       return input?.passwordConfirmedLocally ? err(ACCOUNT_DELETION_GENERIC_MESSAGE) : err(ACCOUNT_DELETION_PASSWORD_REJECTED_MESSAGE, true)
     }
     if (SESSION_CODES.includes(code) || lowerError === 'sign in required' || !error) {
-      return input?.bearerTokenAttached === false ? err(ACCOUNT_DELETION_SIGN_IN_AGAIN_MESSAGE, false) : err(ACCOUNT_DELETION_GENERIC_MESSAGE)
+      return input?.bearerTokenAttached === false && !input?.passwordConfirmedLocally
+        ? err(ACCOUNT_DELETION_SIGN_IN_AGAIN_MESSAGE, false)
+        : err(ACCOUNT_DELETION_GENERIC_MESSAGE)
     }
     return err(error)
   }

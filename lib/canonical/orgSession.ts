@@ -95,7 +95,7 @@ export function organizationSessionProfile(input: {
     level: level.level,
     isSuperAdmin: level.isSuperAdmin,
     isActive,
-    source: home && level.source !== 'creator' ? 'users' : level.source,
+    source: home ? 'users' : level.source,
     permissions,
     annualLeaveSelfBook: flags.annualLeaveSelfBook,
     timesheetSelfSign: flags.timesheetSelfSign,

@@ -23401,3 +23401,8 @@ test('1.124.0 review: founder reads their own account; default-on toggles; sign-
   assert.deepEqual(r1124.accountDeletionOutcome({ status: 401, body: { error: 'Sign in required' }, bearerTokenAttached: false }), { kind: 'error', message: 'You need to sign in again.', ambiguous: false })
   assert.equal(r1124.annualLeaveAdjustmentsCard({ adjustments: [{ id: 'a', userId: 'u', days: 1, reason: 'x', yearKey: 'k', createdBy: '', createdAtMs: 1 }], personIds: ['u'], yearKey: 'k', hasAllowance: true, timeZone: '' }).rows[0].caption, '1 Jan 1970')
 })
+
+test('1.124.0 re-check: a password checked on the phone keeps the generic message', () => {
+  assert.equal((r1124.accountDeletionOutcome({ status: 401, body: { error: 'Sign in required' }, passwordConfirmedLocally: true, bearerTokenAttached: false }) as { message: string }).message, 'The account could not be deleted.')
+  assert.equal(r1124.organizationSessionProfile({ organizationId: 'O1', userId: 'U1', creatorUserId: 'U1', user: { organizationId: 'O1' } }).source, 'users')
+})
