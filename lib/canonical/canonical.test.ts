@@ -5492,9 +5492,9 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 33) // 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk
+  assert.equal(ids.length, 37) // 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
-  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk'])
+  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
   assert.equal(rulebook.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
   assert.equal(rulebook.offlineAvailability('booking.replace'), 'allowedOffline')
@@ -23204,4 +23204,180 @@ test('1.123.0 review: createdAt is required; a lone surrogate hashes as U+FFFD; 
   const a = r1123.bookingCreatedNotice({ recipientUserId: 'u', bookedPersonId: 'op-1', bookedBy: 'S', dayKeys: ['2026-12-14'] })
   const b = r1123.bookingCreatedNotice({ recipientUserId: 'u', bookedPersonId: 'OP-1', bookedBy: 'S', dayKeys: ['2026-12-14'] })
   assert.equal(a?.id, b?.id)
+})
+
+// MARK: - Rulebook 1.124.0 (Android writes release 2)
+const r1124 = R112
+
+test('1.124.0 P52: a new manager schedule booking document', () => {
+  const doc = r1124.managerSiteBookingCreateDocument({
+    id: 'M-1', organizationId: 'org', userId: 'u1', dateMs: 100, createdAtMs: 50, timeSlot: 'FULL DAY',
+    locationType: 'project', locationId: 'job-1', otMultiplierOverride: 2,
+  })
+  assert.equal(doc.ok, true)
+  if (!doc.ok) return
+  assert.deepEqual(doc.set, { id: 'M-1', organizationId: 'org', userId: 'u1', date: 100, createdAt: 50, timeSlot: 'FULL_DAY', locationType: 'project', isBreakRemoved: false, locationId: 'job-1', otMultiplierOverride: 2, jobCollection: 'projects' })
+  assert.deepEqual(doc.serverTimeFields, ['updatedAt'])
+  const office = r1124.managerSiteBookingCreateDocument({ id: 'M-2', organizationId: 'org', userId: 'u1', dateMs: 1, createdAtMs: 1, timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', locationType: 'office' })
+  assert.equal(office.ok && 'jobCollection' in office.set, false)
+  const bad = r1124.managerSiteBookingCreateDocument({ id: 'M', organizationId: 'o', userId: 'u', dateMs: 1, timeSlot: 'X', locationType: 'custom' })
+  assert.deepEqual(bad, { ok: false, errors: ['missing_created_at', 'invalid_time_slot', 'missing_location'] })
+})
+
+test('1.124.0 P54: date chips are working days from today, skipping bank holidays', () => {
+  // Sat 12 Dec 2026: "Today" picks Monday.
+  assert.deepEqual(r1124.scheduleQuickSelectDays({ todayDayKey: '2026-12-12', count: 1 }), ['2026-12-14'])
+  assert.deepEqual(r1124.scheduleQuickSelectDays({ todayDayKey: '2026-12-24', count: 3, bankHolidayDayKeys: ['2026-12-25', '2026-12-28'] }), ['2026-12-24', '2026-12-29', '2026-12-30'])
+  assert.deepEqual(r1124.scheduleQuickSelectDays({ todayDayKey: 'junk', count: 3 }), [])
+})
+
+test('1.124.0 P57: cancellation request, slot change and the allowance check on leave days only', () => {
+  assert.deepEqual(r1124.holidayCancellationRequestWriteFields({ requestedByUserId: 'u', requestedAtMs: 9 }), { set: { cancellationRequestedAt: 9, cancellationRequestedByUserId: 'u' }, timestampFields: ['cancellationRequestedAt'], withWriteMetadata: true })
+  assert.equal(r1124.holidaySlotChangeWriteFields({ storedTimeSlot: 'AM', newTimeSlot: 'AM' }), null)
+  assert.deepEqual(r1124.holidaySlotChangeWriteFields({ storedTimeSlot: 'AM', newTimeSlot: 'FULL DAY' })?.set, { timeSlot: 'FULL DAY' })
+  const balance = { annualLeaveEnabled: true, daysPerYear: 1, startMonth: 1, endMonth: 12, timeZone: 'Europe/London' }
+  // Fri 11 Dec – Mon 14 Dec as AM: 2 leave days (the weekend is not leave). To full day needs 1 more; 1 − 1 = 0 left.
+  const record = { id: 'h1', userId: 'u', status: 'approved', timeSlot: 'AM', startDayKey: '2026-12-11', endDayKey: '2026-12-14' }
+  const refused = r1124.leaveSlotIncreaseCheck({ record, newTimeSlot: 'FULL DAY', records: [record] as never, balance: balance as never })
+  assert.equal(refused, 'In Jan 2026 – Dec 2026 you have 0 days of annual leave left; changing to FULL DAY would need 1 more days than you have available.')
+  assert.equal(r1124.leaveSlotIncreaseCheck({ record: { ...record, timeSlot: 'FULL DAY' }, newTimeSlot: 'AM', records: [record] as never, balance: balance as never }), null)
+})
+
+test('1.124.0 P58: profile photo path and write', () => {
+  assert.equal(r1124.profilePhotoStoragePath('org', 'u1'), 'organizations/org/userProfiles/u1/profile.jpg')
+  assert.equal(r1124.profilePhotoStoragePath('org', ''), '')
+  assert.deepEqual(r1124.profilePhotoWriteFields(' https://x '), { set: { profilePhotoURL: 'https://x' }, remove: [], serverTimeFields: ['profilePhotoUpdatedAt', 'updatedAt'], withWriteMetadata: true })
+  assert.deepEqual(r1124.profilePhotoWriteFields('').remove, ['profilePhotoURL'])
+})
+
+test('1.124.0 P41: push token lists (the iPhone test cases)', () => {
+  assert.deepEqual(r1124.pushTokensReplacedBy('new', 'old'), ['old'])
+  assert.deepEqual(r1124.pushTokensReplacedBy('same', 'same'), [])
+  assert.deepEqual(r1124.pushTokensReplacedBy('new', null), [])
+  assert.deepEqual(r1124.nextStoredPushTokens(['old', 'ipad'], 'new', ['old']), ['new', 'ipad'])
+  assert.deepEqual(r1124.nextStoredPushTokens(['tok', 'ipad'], 'tok', []), ['tok', 'ipad'])
+  assert.deepEqual(r1124.pushTokensToRemoveOnSignOut('new', 'old'), ['new', 'old'])
+  assert.deepEqual(r1124.pushTokensToRemoveOnSignOut('tok', 'tok'), ['tok'])
+  assert.deepEqual(r1124.pushTokensToRemoveOnSignOut('tok', null), ['tok'])
+  const many = ['keep-me', 'dead-token-suffix', ...Array.from({ length: 12 }, (_, i) => `older-token-${i}`)]
+  const next = r1124.nextStoredPushTokens(many, 'current-device', ['dead-token-suffix'])
+  assert.equal(next[0], 'current-device')
+  assert.equal(next.length, 8)
+  assert.equal(next.includes('dead-token-suffix') || next.includes('older-token-11'), false)
+  assert.ok(next.includes('keep-me') && next.includes('older-token-0'))
+  assert.deepEqual(r1124.nextStoredPushTokens(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'], 'now', []), ['now', 't1', 't2', 't3', 't4', 't5', 't6', 't7'])
+  assert.deepEqual(r1124.nextStoredPushTokens(['live-a', 'dead-token', 'live-b'], 'current-device', ['dead-token']), ['current-device', 'live-a', 'live-b'])
+  assert.equal(r1124.PUSH_TOKEN_STORED_LIMIT, 8)
+})
+
+test('1.124.0 P42: a received push read back keeps the week', () => {
+  const row = { notificationId: 'n1', type: 'timesheet_signed_by_manager', deepLinkUserId: 'u2', deepLinkWeekStart: 1765152000000 }
+  const sent = r1124.pushPayloadFields(row)
+  assert.equal(sent.deepLinkWeekStartMs, '1765152000000')
+  assert.deepEqual(r1124.pushPayloadFields(r1124.pushPayloadRow(sent)), sent)
+  assert.equal(r1124.pushPayloadRow({ deepLinkWeekStartMs: '1.5' }).deepLinkWeekStartMs, undefined)
+})
+
+test('1.124.0 P37 / P38 / P40: timings, sign-out words and write metadata', () => {
+  assert.equal(r1124.bookingWriteWaitSeconds({ full: 2, elapsedSeconds: 3.5, timedOut: false }), 1)
+  assert.equal(r1124.bookingWriteWaitSeconds({ full: 2, elapsedSeconds: 0, timedOut: false }), 2)
+  assert.equal(r1124.bookingWriteWaitSeconds({ full: 2, elapsedSeconds: 0, timedOut: true }), 1)
+  assert.equal(r1124.signOutConfirmationText({ pendingCount: 0 }).message, 'Are you sure you want to sign out?')
+  assert.equal(r1124.signOutConfirmationText({ pendingCount: 1 }).message, 'You have 1 change waiting to sync. Signing out will discard it.')
+  assert.equal(r1124.signOutConfirmationText({ pendingCount: 3, siteAuditDraftCount: 2 }).message, 'You have 3 changes waiting to sync. Signing out will discard them.\n\nYour 2 site audit drafts on this phone will be deleted.')
+  assert.equal(r1124.builderWritesMetadata('bookingTombstoneWriteFields'), false)
+  assert.equal(r1124.builderWritesMetadata('myWorksPicksWriteFields'), false)
+  assert.equal(r1124.builderWritesMetadata('jobWriteFields'), true)
+  assert.equal(r1124.builderWritesMetadata('someNewBuilder'), true)
+})
+
+test('1.124.0 P39 / P59 / P57: offline action ids', () => {
+  assert.equal(r1124.offlineAvailability('works.my_list'), 'allowedOffline')
+  assert.equal(r1124.offlineAvailability('notifications.mark_read'), 'allowedOffline')
+  assert.equal(r1124.offlineAvailability('annual_leave.cancel_request'), 'onlineOnly')
+  assert.equal(r1124.offlineAvailability('annual_leave.change_slot'), 'onlineOnly')
+})
+
+test('1.124.0 P46: the person as another company sees them', () => {
+  const user = { organizationId: 'home', firstName: 'A', isActive: true, assignedManagerUserIds: ['lm-home'] }
+  const fromMembership = r1124.organizationSessionProfile({ organizationId: 'other', userId: 'u', user, membership: { role: 'manager', permissions: { manager: true, materials: true }, accountActive: false } })
+  assert.equal(fromMembership.home, false)
+  assert.equal(fromMembership.level, 'manager')
+  assert.equal(fromMembership.isActive, false)
+  assert.equal(fromMembership.permissions.manager, true)
+  assert.deepEqual(fromMembership.assignedManagerUserIds, [])
+  const membersOnly = r1124.organizationSessionProfile({ organizationId: 'other', userId: 'u', user, membersRole: 'member' })
+  assert.equal(membersOnly.level, 'operative')
+  assert.equal(membersOnly.permissions.operativeMode, true)
+  const creator = r1124.organizationSessionProfile({ organizationId: 'other', userId: 'u', user, creatorUserId: 'u' })
+  assert.equal(creator.isSuperAdmin, true)
+  assert.equal(creator.permissions.projects, true)
+  const home = r1124.organizationSessionProfile({ organizationId: 'home', userId: 'u', user })
+  assert.equal(home.home, true)
+  assert.deepEqual(home.assignedManagerUserIds, ['lm-home'])
+})
+
+test('1.124.0 P47 / P43: switcher rows and the Settings header', () => {
+  const rows = r1124.organizationSwitcherRows({
+    userId: 'u',
+    openOrganizationId: 'b',
+    organizations: [
+      { organizationId: 'a', data: { name: 'Alpha', members: { u: 'admin' } } },
+      { organizationId: 'b', data: { name: 'Beta', creatorUserId: 'x' }, membership: { role: 'manager' } },
+      { organizationId: 'c', data: { name: 'aardvark', billing: { status: 'canceled', accessOpen: false } } },
+    ],
+  })
+  assert.deepEqual(rows.map((row) => [row.organizationId, row.role, row.current, row.canEnter]), [['b', 'Manager', true, true], ['c', 'Member', false, false], ['a', 'Admin', false, true]])
+  assert.equal(rows[1].note, 'subscription is not active')
+  assert.equal(r1124.nameInitials('farnie nel'), 'FN')
+  assert.equal(r1124.nameInitials(''), '?')
+  assert.deepEqual(r1124.settingsHeaderText({ email: 'jo.smith@x.com', level: 'manager' }), { displayName: 'Jo.smith', organizationLine: 'No organisation linked', roleBadge: 'Manager', initials: 'JO' })
+})
+
+test('1.124.0 P48: account deletion outcomes', () => {
+  assert.deepEqual(r1124.accountDeletionOutcome({ status: 200, body: { ok: true } }), { kind: 'deleted' })
+  assert.deepEqual(r1124.accountDeletionOutcome({ status: 401, body: { error: 'Password is incorrect.' } }), { kind: 'error', message: 'That password was not accepted.', ambiguous: true })
+  assert.equal(r1124.accountDeletionOutcome({ status: 401, body: { error: 'Password is incorrect.' }, passwordConfirmedLocally: true }).kind, 'error')
+  assert.equal(r1124.accountDeletionOutcome({ status: 409, body: { code: 'handover_required', orgId: 'o', orgName: 'Co' } }).kind, 'handoverRequired')
+  const names = r1124.accountDeletionOutcome({ status: 409, body: { code: 'company_delete_required', orgs: [{ orgId: 'o', orgName: 'Co' }] } })
+  assert.deepEqual(names.kind === 'companyNamesRequired' && names.organizations, [{ organizationId: 'o', organizationName: 'Co' }])
+  assert.equal((r1124.accountDeletionOutcome({ status: 429, body: {} }) as { message: string }).message, 'Try again later.')
+})
+
+test('1.124.0 P49: job location (the website rule, moved unchanged)', () => {
+  assert.equal(r1124.formatSiteAddress({ addressLine1: '1 High St', townCity: 'London', postcode: 'sw1× 9hr' }), '1 High St, London, SW1X 9HR')
+  assert.equal(r1124.openMapsForProject({ latitude: 51.5, longitude: -0.1, usesMapPinForLocation: true }), 'https://www.google.com/maps?q=51.5,-0.1')
+  assert.equal(r1124.openMapsForProject({ siteAddress: 'TBC' }), null)
+  assert.equal(r1124.appleMapsUrlForProject({ addressLine1: '1 High St', postcode: 'SW1X 9HR' }), 'https://maps.apple.com/?q=1%20High%20St%2C%20SW1X%209HR')
+})
+
+test('1.124.0 P50: adjustments card for the leave year shown', () => {
+  const card = r1124.annualLeaveAdjustmentsCard({
+    adjustments: [
+      { id: 'a', userId: 'U', days: -0.5, reason: '', yearKey: '2026-01-01', createdBy: 'm', createdAtMs: Date.UTC(2026, 11, 14, 23, 30) },
+      { id: 'b', userId: 'u', days: 2, reason: 'Extra', yearKey: '2025-01-01', createdBy: 'm', createdAtMs: 1 },
+    ],
+    personIds: ['u'],
+    yearKey: '2026-01-01',
+    hasAllowance: true,
+    timeZone: 'Pacific/Auckland',
+  })
+  assert.deepEqual(card.rows, [{ id: 'a', amount: '−0.5 day', negative: true, reason: 'No reason given', caption: '15 Dec 2026' }])
+  assert.equal(card.notCountedNote, null)
+})
+
+test('1.124.0 P24: Home figures, status, warnings label and Up next words', () => {
+  assert.deepEqual(r1124.homeOverviewChosenMetrics(['warnings', 'warnings', 'nope', 'managersOnAL']), ['warnings', 'managersOnAL'])
+  assert.deepEqual(r1124.homeOverviewChosenMetrics([]), ['tasksDueTodayPersonal', 'tasksDueWeekPersonal', 'warnings'])
+  const figures = { tasksDueToday: 0, tasksDueThisWeek: 0, tasksOverdue: 0, outstandingTasksAllUsers: 0, managersOnSiteToday: 1, peopleOnSiteToday: 5, operativesOnALToday: 0, managersOnALToday: 0 }
+  const pills = r1124.homeOverviewPills({ operative: false, admin: true, chosen: ['operativesOnSite', 'warnings'], figures, warningsCount: 0, assignedTasksCount: 3 })
+  assert.deepEqual(pills.map((pill) => [pill.title, pill.value]), [['People on Site', 5], ['Warnings', 0]])
+  assert.equal(r1124.homeTodayStatus(pills), 'On track')
+  assert.equal(r1124.homeTodayStatus(r1124.homeOverviewPills({ operative: false, admin: false, figures, warningsCount: 0, assignedTasksCount: 3 })), 'On track')
+  assert.equal(r1124.homeWarningsStatusLabel(null), 'Scanning…')
+  assert.equal(r1124.homeWarningsStatusLabel(2), '2 active')
+  assert.equal(r1124.homeUpNextDayHeading('2026-05-11'), 'Monday 11th May')
+  assert.equal(r1124.homeUpNextDayHeading('2026-05-22'), 'Friday 22nd May')
+  assert.deepEqual(r1124.homeUpNextManagerRowText({ booking: { locationType: 'working_from_home', timeSlot: 'FULL_DAY' }, siteNameByJobId: {}, startText: '07:30', timeRange: '' }), { title: 'Working from home', subtitle: '07:30 · Full day' })
+  assert.deepEqual(r1124.homeUpNextLabourRowText({ job: { siteName: 'Station Rd', jobNumber: 'C123' }, startText: '07:30', bookedByName: 'Jo Smith' }), { title: 'Station Rd', subtitle: '07:30 · C123 · Jo Smith' })
 })

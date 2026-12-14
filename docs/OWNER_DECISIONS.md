@@ -2114,3 +2114,23 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | 14 Dec | A save for several people stays blocked when one of them already has that exact booking that day (`multiPersonBookingBlocks`, the 1.60.0 rule as written). | done, owner confirmed 14 Dec ("OK to all four") |
 | 14 Dec | The new create builders sit beside the old ones (not replacing them), so the iPhone and website keep working unchanged until they move over. | done |
 | 14 Dec | A booker with no name and no email is stored as "Unknown User" (as the iPhone). | done, owner confirmed 14 Dec ("OK to all four") |
+
+## 14 Dec decisions (for 1.124, Android writes release 2)
+
+| Date | Decision | Status |
+|---|---|---|
+| 14 Dec | **P54: the date chips skip bank holidays** ("Today", "Next 3 / 5 working days"), on every app. | done web + rulebook (1.124.0, `scheduleQuickSelectDays`); iOS hand-off |
+| 14 Dec | **P57: asking to cancel your own leave and changing it between full and half day stay online only.** | done (1.124.0, `OFFLINE_ACTIONS`) |
+| 14 Dec | **P39: marking a notification read is allowed offline**; P59 (9 Dec): My Projects picks allowed offline. | done (1.124.0) |
+| 14 Dec | **P48: go-ahead for Android to call `/api/account/delete`**; the answers are read with `accountDeletionOutcome`. | done (1.124.0) |
+| 14 Dec | **P46: every account has a home company** (the company that invited it, or that it set up); others are visiting memberships. Build as planned; a read-only check of accounts with none is a follow-up. | done (1.124.0, `organizationSessionProfile`); check script follow-up |
+| 14 Dec | **Home "Up next" places use the website's words** ("Working from home", "Custom location", "Project" / "Small work"). | done (1.124.0, `homeUpNextManagerRowText`); iOS hand-off |
+| 14 Dec | **Job location follows the website's rule** (exact pin, Google Maps `?q=lat,lon`, older one-line address when fuller). | done (1.124.0, `jobLocation.ts`, moved unchanged); iOS hand-off |
+
+## 1.124.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 14 Dec | iPhone rules that break the rulebook are not copied; the iPhone changes: the Saturday + Sunday refusal when their rules differ (§4.3 1.18.0 allows both); a slot change counting weekend days (now leave days only); a `members`-map "member" with no toggles (now operative, `organizationLevelFor`); leave adjustment dates in the phone's zone (now the company's). | done, owner to confirm |
+| 14 Dec | Small word differences follow the website, as chosen for Up next: the warnings label "Scanning…" (iPhone "Checking…"); a manager booking with no times shows "Full day" (web showed the stored "FULL_DAY", the iPhone "FULL DAY"). | done, owner to confirm |
+| 14 Dec | The Settings badge follows the level (`permissionLevelOf`): a legacy person with no level flag shows "Manager" (the iPhone showed none). | done, owner to confirm |

@@ -8,50 +8,22 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import { homeOverviewMetrics, type DailyOverviewScope } from '@/lib/canonical'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
 
-export const HOME_OVERVIEW_METRIC_IDS = [
-  'tasksDueTodayPersonal',
-  'tasksDueWeekPersonal',
-  'warnings',
-  'operativesOnSite',
-  'managersOnSite',
-  'operativesOnAL',
-  'managersOnAL',
-  'outstandingTasksAllUsers',
-] as const
-
-export type HomeOverviewMetricID = (typeof HOME_OVERVIEW_METRIC_IDS)[number]
-
-export const HOME_OVERVIEW_CATALOG_TITLES: Record<HomeOverviewMetricID, string> = {
-  tasksDueTodayPersonal: 'Tasks Due Today (My Tasks)',
-  tasksDueWeekPersonal: 'Tasks Due This Week (My Tasks)',
-  warnings: 'Warnings',
-  operativesOnSite: 'People on Site (Operatives + Managers)',
-  managersOnSite: 'Managers on Site',
-  operativesOnAL: 'Operatives on AL',
-  managersOnAL: 'Managers on AL',
-  outstandingTasksAllUsers: 'Open Tasks (All Users)',
-}
-
-export const HOME_OVERVIEW_PILL_TITLES: Record<HomeOverviewMetricID, string> = {
-  tasksDueTodayPersonal: 'Tasks Due Today',
-  tasksDueWeekPersonal: 'Tasks Due This Week',
-  warnings: 'Warnings',
-  operativesOnSite: 'People on Site',
-  managersOnSite: 'Managers on Site',
-  operativesOnAL: 'Operatives on AL',
-  managersOnAL: 'Managers on AL',
-  outstandingTasksAllUsers: 'Open Tasks (All Users)',
-}
-
-export const DEFAULT_ADMIN_OVERVIEW_METRICS: HomeOverviewMetricID[] = [
-  'tasksDueTodayPersonal',
-  'tasksDueWeekPersonal',
-  'warnings',
-]
-
-export function homeOverviewMetricsStorageKey(uid: string): string {
-  return `homeOverviewMetrics.v1.${uid}`
-}
+// Rulebook 1.124.0 §23 (P24): the metric catalogue is the rulebook's.
+import {
+  DEFAULT_ADMIN_OVERVIEW_METRICS as RULEBOOK_DEFAULT_ADMIN_OVERVIEW_METRICS,
+  homeOverviewChosenMetrics,
+  homeOverviewMetricValue,
+  homeOverviewMetricsStorageKey,
+  type HomeOverviewMetricId as HomeOverviewMetricID,
+} from '@/lib/canonical/homeCards'
+export {
+  HOME_OVERVIEW_METRIC_IDS,
+  HOME_OVERVIEW_CATALOG_TITLES,
+  HOME_OVERVIEW_PILL_TITLES,
+  homeOverviewMetricsStorageKey,
+} from '@/lib/canonical/homeCards'
+export type { HomeOverviewMetricID }
+export const DEFAULT_ADMIN_OVERVIEW_METRICS: HomeOverviewMetricID[] = [...RULEBOOK_DEFAULT_ADMIN_OVERVIEW_METRICS]
 
 export interface HomeOverviewMetrics {
   liveProjectCount: number
@@ -149,29 +121,13 @@ export function computeHomeOverviewMetrics(params: {
   }
 }
 
+/** Rulebook 1.124.0 §23 (P24): `homeOverviewMetricValue`. */
 export function metricValue(
   id: HomeOverviewMetricID,
   metrics: HomeOverviewMetrics,
   warningCount: number
 ): number {
-  switch (id) {
-    case 'tasksDueTodayPersonal':
-      return metrics.tasksDueToday
-    case 'tasksDueWeekPersonal':
-      return metrics.tasksDueThisWeek
-    case 'warnings':
-      return warningCount
-    case 'operativesOnSite':
-      return metrics.peopleOnSiteToday
-    case 'managersOnSite':
-      return metrics.managersOnSiteToday
-    case 'operativesOnAL':
-      return metrics.operativesOnALToday
-    case 'managersOnAL':
-      return metrics.managersOnALToday
-    case 'outstandingTasksAllUsers':
-      return metrics.outstandingTasksAllUsers
-  }
+  return homeOverviewMetricValue(id, metrics, warningCount) ?? 0
 }
 
 export function loadSavedOverviewMetrics(uid: string): HomeOverviewMetricID[] {
@@ -181,10 +137,8 @@ export function loadSavedOverviewMetrics(uid: string): HomeOverviewMetricID[] {
     if (!raw) return DEFAULT_ADMIN_OVERVIEW_METRICS
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return DEFAULT_ADMIN_OVERVIEW_METRICS
-    const ids = parsed.filter((id): id is HomeOverviewMetricID =>
-      (HOME_OVERVIEW_METRIC_IDS as readonly string[]).includes(id)
-    )
-    return ids.slice(0, 3).length ? ids.slice(0, 3) : DEFAULT_ADMIN_OVERVIEW_METRICS
+    // Rulebook 1.124.0 §23 (P24): known ids once each, at most 3, none → the default.
+    return homeOverviewChosenMetrics(parsed)
   } catch {
     return DEFAULT_ADMIN_OVERVIEW_METRICS
   }

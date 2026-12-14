@@ -14,7 +14,14 @@
  * they were for the apps that already call them; these wrap them, so the stored fields are the same.
  */
 
-import { bookingWriteFields, type CanonicalBookingInput } from './bookings'
+import {
+  bookingJobCollectionFields,
+  bookingWriteFields,
+  MANAGER_LOCATION_TYPES,
+  normalizeManagerBookingTimeSlot,
+  type CanonicalBookingInput,
+} from './bookings'
+import { overtimeMultiplierValid } from './payeOvertime'
 import { holidayRequestWriteFields, type HolidayRequestWriteInput } from './leaveRequests'
 import { subcontractorBookingCreateFields, type SubcontractorBookingCreateInput } from './workDocumentReaders'
 
@@ -129,6 +136,91 @@ export function holidayRequestCreateDocument(input: HolidayRequestWriteInput): C
     set,
     timestampFields: ['startDate', 'endDate'],
     serverTimeFields: approved ? ['createdAt', 'updatedAt', 'approvedAt'] : ['createdAt', 'updatedAt'],
+    withWriteMetadata: true,
+  }
+}
+
+export type ManagerSiteBookingCreateInput = {
+  id?: unknown
+  organizationId?: unknown
+  userId?: unknown
+  dateMs?: unknown
+  createdAtMs?: unknown
+  timeSlot?: unknown
+  locationType?: unknown
+  locationId?: unknown
+  customLocationName?: unknown
+  workStartTime?: unknown
+  workEndTime?: unknown
+  isBreakRemoved?: unknown
+  bookingGroupId?: unknown
+  otMultiplierOverride?: unknown
+  /** The collection of the job booked onto (a project or small works booking); else from `locationType`. */
+  jobCollection?: unknown
+}
+
+/**
+ * Rulebook 1.124.0 §1 (Android P52): a new manager schedule booking (`organizations/{orgId}/managerSiteBookings/{id}`),
+ * as iOS `saveManagerSiteBooking` writes it: `id`, `organizationId`, `userId`, `date` and `createdAt` Timestamps,
+ * `timeSlot` (`FULL_DAY` | `AM` | `PM` | `CUSTOM_HOURS`), `locationType` (`MANAGER_LOCATION_TYPES`), `isBreakRemoved`,
+ * and when given `locationId`, `customLocationName`, `workStartTime`, `workEndTime`, `bookingGroupId`,
+ * `otMultiplierOverride` (1–3 in 0.25 steps), and `jobCollection` (`bookingJobCollectionFields`); `updatedAt` the server
+ * time; write metadata. No `bookedBy`, `status` or `createdBy` (none of the apps writes them on this collection). An
+ * edit stays `managerSiteBookingUpdateWriteFields`. Errors: `missing_id`, `missing_organization`, `missing_user`,
+ * `invalid_date`, `missing_created_at`, `invalid_time_slot`, `invalid_location_type`, `missing_location`,
+ * `invalid_ot_multiplier`.
+ */
+export function managerSiteBookingCreateDocument(input: ManagerSiteBookingCreateInput): CreateDocumentResult {
+  const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const errors: string[] = []
+  const id = str(input?.id)
+  const organizationId = str(input?.organizationId)
+  const userId = str(input?.userId)
+  const dateMs = Number(input?.dateMs)
+  const createdAtMs = Number(input?.createdAtMs)
+  const timeSlot = normalizeManagerBookingTimeSlot(input?.timeSlot)
+  const locationType = str(input?.locationType)
+  const locationId = str(input?.locationId)
+  const customLocationName = str(input?.customLocationName)
+  if (!id) errors.push('missing_id')
+  if (!organizationId) errors.push('missing_organization')
+  if (!userId) errors.push('missing_user')
+  if (typeof input?.dateMs !== 'number' || !Number.isFinite(dateMs)) errors.push('invalid_date')
+  if (typeof input?.createdAtMs !== 'number' || !Number.isFinite(createdAtMs)) errors.push('missing_created_at')
+  if (!timeSlot) errors.push('invalid_time_slot')
+  if (!(MANAGER_LOCATION_TYPES as readonly string[]).includes(locationType)) errors.push('invalid_location_type')
+  else if ((locationType === 'project' || locationType === 'small_work') && !locationId) errors.push('missing_location')
+  else if (locationType === 'custom' && !customLocationName) errors.push('missing_location')
+  const rawOt = input?.otMultiplierOverride
+  const ot = rawOt == null || rawOt === '' ? null : Number(rawOt)
+  if (ot != null && !overtimeMultiplierValid(ot)) errors.push('invalid_ot_multiplier')
+  if (errors.length) return { ok: false, errors }
+  const set: Record<string, unknown> = {
+    id,
+    organizationId,
+    userId,
+    date: dateMs,
+    createdAt: createdAtMs,
+    timeSlot,
+    locationType,
+    isBreakRemoved: input.isBreakRemoved === true,
+  }
+  if (locationId) set.locationId = locationId
+  if (customLocationName) set.customLocationName = customLocationName
+  const start = str(input.workStartTime)
+  const end = str(input.workEndTime)
+  if (start) set.workStartTime = start
+  if (end) set.workEndTime = end
+  const group = str(input.bookingGroupId)
+  if (group) set.bookingGroupId = group
+  if (ot != null) set.otMultiplierOverride = ot
+  Object.assign(set, bookingJobCollectionFields({ collection: 'managerSiteBookings', jobCollection: input.jobCollection, locationType }))
+  return {
+    ok: true,
+    documentId: id,
+    set,
+    timestampFields: ['date', 'createdAt'],
+    serverTimeFields: ['updatedAt'],
     withWriteMetadata: true,
   }
 }

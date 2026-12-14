@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import { organizationTimeZone, parsePayrollTimePolicyState, payrollTimePolicyTimeline } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
+import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import {
   customHoursPrefillForDate,
@@ -30,14 +32,24 @@ export function useOrganizationPayrollPolicy(): OrgPayrollTimePolicy {
 /** Rulebook 1.13.0 (Q2): the weekend and weekday-mix rules a date picker needs, bound to the open organisation. */
 export function useScheduleDateRules() {
   const policy = useOrganizationPayrollPolicy()
+  // Rulebook 1.124.0 (P54): the date chips skip the region's bank holidays in the next 60 days.
+  const todayKey = organizationTodayCalendarDate().toDateString()
+  const range = useMemo(() => {
+    const start = organizationTodayCalendarDate()
+    return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 60) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayKey])
+  const bank = useOrgBankHolidays(range.start, range.end)
+  const bankHolidayDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
   return useMemo(
     () => ({
       policy,
+      bankHolidayDayKeys,
       isWeekend: (date: Date) => isWeekendDate(date),
       prefill: (date: Date) => customHoursPrefillForDate(date, policy),
       mixMessage: (dates: Date[]) => weekendWeekdayMixMessage(dates),
     }),
-    [policy]
+    [policy, bankHolidayDayKeys]
   )
 }
 

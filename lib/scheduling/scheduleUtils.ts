@@ -13,6 +13,7 @@ import {
   organizationCalendarWeekStart,
   organizationTodayCalendarDate,
 } from '@/lib/orgTime/organizationWeek'
+import { scheduleQuickSelectDays } from '@/lib/canonical'
 
 export type ScheduleSlotChoice = 'AM' | 'PM' | 'FULL DAY' | 'CUSTOM'
 
@@ -134,21 +135,23 @@ export function toggleSelectedDateChecked(
   return { slots: next, error: null }
 }
 
-/** Quick select N working days from today, skipping Saturdays and Sundays (as iOS `quickSelect`). */
+/**
+ * Quick select N working days from today (rulebook 1.124.0 `scheduleQuickSelectDays`): Monday–Friday from the
+ * organisation's today, skipping the region's bank holidays (owner decision 14 Dec, P54). `_weekendDay` is kept for
+ * older callers; the rulebook decides the weekend.
+ */
 export function setQuickSelectWeekdays(
   days: number,
-  weekendDay: (date: Date) => boolean,
-  today: Date = organizationTodayCalendarDate()
+  _weekendDay?: (date: Date) => boolean,
+  today: Date = organizationTodayCalendarDate(),
+  bankHolidayDayKeys: ReadonlyArray<string> = []
 ): Map<string, ScheduleDateSlot> {
   const next = new Map<string, ScheduleDateSlot>()
-  // Rulebook §1 (1.36.0, FU-4): from the organisation's today, not the browser's (a browser abroad or near midnight
-  // started the next N working days on the wrong day).
-  let cursor = startOfDay(today)
-  let guard = 0
-  while (next.size < days && guard < 60) {
-    if (!weekendDay(cursor)) next.set(slotKey(cursor), { date: cursor, slot: 'FULL DAY' })
-    cursor = addDays(cursor, 1)
-    guard += 1
+  const picked = scheduleQuickSelectDays({ todayDayKey: format(startOfDay(today), 'yyyy-MM-dd'), count: days, bankHolidayDayKeys })
+  for (const key of picked) {
+    const [y, m, d] = key.split('-').map(Number)
+    const date = new Date(y, m - 1, d)
+    next.set(slotKey(date), { date, slot: 'FULL DAY' })
   }
   return next
 }

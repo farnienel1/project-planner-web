@@ -42,7 +42,7 @@ export function ScheduleDatesStep({
   const handleQuickSelect = (days: number) => {
     onQuickDaysChange(days)
     // Rulebook 1.13.0 (Q2): quick select skips Saturday and Sunday (weekends are booked on their own).
-    onDateSlotsChange(setQuickSelectWeekdays(days, dateRules.isWeekend))
+    onDateSlotsChange(setQuickSelectWeekdays(days, dateRules.isWeekend, undefined, dateRules.bankHolidayDayKeys))
   }
 
   const handleToggleDate = (date: Date) => {

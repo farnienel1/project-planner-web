@@ -10,6 +10,7 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
+import * as rule1124 from './index'
 import { BANK_HOLIDAY_DAY_KEYS_2026, NAGER_ROWS_2026 } from '../annualLeave/bankHolidayNagerRows.fixture'
 import { annualLeaveAdjustmentCreateFields } from './annualLeaveAdjustments'
 import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHolidayRegions'
@@ -839,6 +840,52 @@ export function ruleCallCases(): RuleCallCase[] {
     picks: [{ dayKey: '2026-12-31' }, { dayKey: '2027-01-04' }, { dayKey: '2027-01-05' }, { dayKey: '2027-01-06' }, { dayKey: '2027-01-07' }],
     records: [], balance: leaveBalance,
   }, leaveRequestCheck)
+  // Rulebook 1.124.0: Android writes release 2.
+  const r = rule1124 as unknown as Record<string, (...args: never[]) => unknown>
+  const one = (fn: string, name: string, input: unknown) => out.push({ function: fn, name, input, expected: jsonOf(r[fn](input as never)) })
+  const many = (fn: string, name: string, args: unknown[]) => out.push({ function: fn, name, args, expected: jsonOf(r[fn](...(args as never[]))) } as RuleCallCase)
+  one('managerSiteBookingCreateDocument', 'project full day with a rate', { id: 'M-1', organizationId: 'org', userId: 'u1', dateMs: 1765670400000, createdAtMs: 1765600000000, timeSlot: 'FULL DAY', locationType: 'project', locationId: 'job-1', otMultiplierOverride: 2 })
+  one('managerSiteBookingCreateDocument', 'office custom hours', { id: 'M-2', organizationId: 'org', userId: 'u1', dateMs: 1765670400000, createdAtMs: 1765600000000, timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', locationType: 'office', isBreakRemoved: true })
+  one('managerSiteBookingCreateDocument', 'refused', { id: 'M', organizationId: 'o', userId: 'u', dateMs: 1, timeSlot: 'X', locationType: 'custom' })
+  one('scheduleQuickSelectDays', 'Saturday picks Monday', { todayDayKey: '2026-12-12', count: 1 })
+  one('scheduleQuickSelectDays', 'skips Christmas bank holidays', { todayDayKey: '2026-12-24', count: 3, bankHolidayDayKeys: ['2026-12-25', '2026-12-28'] })
+  one('holidayCancellationRequestWriteFields', 'asked', { requestedByUserId: 'u', requestedAtMs: 1765600000000 })
+  one('holidaySlotChangeWriteFields', 'AM to full day', { storedTimeSlot: 'AM', newTimeSlot: 'FULL DAY' })
+  one('holidaySlotChangeWriteFields', 'no change', { storedTimeSlot: 'PM', newTimeSlot: 'PM' })
+  const leaveRecord = { id: 'h1', userId: 'u', status: 'approved', timeSlot: 'AM', startDayKey: '2026-12-11', endDayKey: '2026-12-14' }
+  one('leaveSlotIncreaseCheck', 'refused over a weekend (2 leave days)', { record: leaveRecord, newTimeSlot: 'FULL DAY', records: [leaveRecord], balance: { annualLeaveEnabled: true, daysPerYear: 1, startMonth: 1, endMonth: 12, timeZone: 'Europe/London' } })
+  one('leaveSlotIncreaseCheck', 'allowed', { record: leaveRecord, newTimeSlot: 'FULL DAY', records: [leaveRecord], balance: { annualLeaveEnabled: true, daysPerYear: 25, startMonth: 1, endMonth: 12, timeZone: 'Europe/London' } })
+  many('profilePhotoStoragePath', 'path', ['org', 'u1'])
+  one('profilePhotoWriteFields', 'new photo', 'https://firebasestorage.googleapis.com/x')
+  one('profilePhotoWriteFields', 'removed', '')
+  many('nextStoredPushTokens', 'replaced token dropped', [['old', 'ipad'], 'new', ['old']])
+  many('nextStoredPushTokens', 'eight at most', [['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'], 'now', []])
+  many('pushTokensReplacedBy', 'changed', ['new', 'old'])
+  many('pushTokensToRemoveOnSignOut', 'both', ['new', 'old'])
+  one('pushPayloadRow', 'received push', { notificationId: 'n1', type: 'timesheet_signed_by_manager', deepLinkUserId: 'u2', deepLinkWeekStartMs: '1765152000000', extra: 'x' })
+  one('bookingWriteWaitSeconds', 'late in the budget', { full: 2, elapsedSeconds: 3.5, timedOut: false })
+  one('signOutConfirmationText', 'changes and drafts', { pendingCount: 3, siteAuditDraftCount: 1 })
+  many('builderWritesMetadata', 'tombstone', ['bookingTombstoneWriteFields'])
+  many('offlineAvailability', 'my list', ['works.my_list'])
+  many('offlineAvailability', 'mark read', ['notifications.mark_read'])
+  many('offlineAvailability', 'cancel request', ['annual_leave.cancel_request'])
+  one('organizationSessionProfile', 'membership', { organizationId: 'other', userId: 'u', user: { organizationId: 'home', isActive: true }, membership: { role: 'manager', permissions: { manager: true }, accountActive: false } })
+  one('organizationSessionProfile', 'members map only', { organizationId: 'other', userId: 'u', user: { organizationId: 'home' }, membersRole: 'member' })
+  one('organizationSwitcherRows', 'three companies', { userId: 'u', openOrganizationId: 'b', nowMs: 1765600000000, organizations: [{ organizationId: 'a', data: { name: 'Alpha', members: { u: 'admin' } } }, { organizationId: 'b', data: { name: 'Beta' }, membership: { role: 'manager' } }, { organizationId: 'c', data: { name: 'aardvark', billing: { status: 'canceled', accessOpen: false } } }] })
+  one('settingsHeaderText', 'email only', { email: 'jo.smith@x.com', level: 'manager' })
+  one('accountDeletionOutcome', 'deleted', { status: 200, body: { ok: true } })
+  one('accountDeletionOutcome', 'wrong password', { status: 401, body: { error: 'Password is incorrect.' } })
+  one('accountDeletionOutcome', 'company names', { status: 409, body: { code: 'company_delete_required', orgs: [{ orgId: 'o', orgName: 'Co' }] } })
+  one('formatSiteAddress', 'lines with a look-alike x', { addressLine1: '1 High St', townCity: 'London', postcode: 'sw1× 9hr' })
+  one('openMapsForProject', 'pin', { latitude: 51.5, longitude: -0.1, usesMapPinForLocation: true })
+  one('appleMapsUrlForProject', 'address', { addressLine1: '1 High St', postcode: 'SW1X 9HR' })
+  one('annualLeaveAdjustmentsCard', 'year shown, Auckland day', { adjustments: [{ id: 'a', userId: 'U', days: -0.5, reason: '', yearKey: '2026-01-01', createdBy: 'm', createdAtMs: 1797032600000 }], personIds: ['u'], yearKey: '2026-01-01', hasAllowance: false, timeZone: 'Pacific/Auckland' })
+  one('homeOverviewChosenMetrics', 'duplicates dropped', ['warnings', 'warnings', 'nope', 'managersOnAL'])
+  one('homeOverviewPills', 'admin', { operative: false, admin: true, chosen: ['operativesOnSite', 'warnings'], figures: { tasksDueToday: 1, tasksDueThisWeek: 2, tasksOverdue: 0, outstandingTasksAllUsers: 4, managersOnSiteToday: 1, peopleOnSiteToday: 5, operativesOnALToday: 0, managersOnALToday: 0 }, warningsCount: 0, assignedTasksCount: 3 })
+  many('homeWarningsStatusLabel', 'scanning', [null])
+  many('homeUpNextDayHeading', 'ordinal', ['2026-05-22'])
+  one('homeUpNextManagerRowText', 'working from home, no times', { booking: { locationType: 'working_from_home', timeSlot: 'FULL_DAY' }, siteNameByJobId: {}, startText: '07:30', timeRange: '' })
+  one('homeUpNextLabourRowText', 'job and booker', { job: { siteName: 'Station Rd', jobNumber: 'C123' }, startText: '07:30', bookedByName: 'Jo Smith' })
   return out
 }
 

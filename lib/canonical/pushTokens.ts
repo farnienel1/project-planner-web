@@ -251,3 +251,57 @@ export function notificationOrganizationSwitch(input: {
   const member = (input.membershipIds || []).some((id) => text(id).toLowerCase() === row.toLowerCase())
   return member ? row : null
 }
+
+/** Rulebook 1.124.0 §13 (Android P41): the most device push tokens kept on one users document. */
+export const PUSH_TOKEN_STORED_LIMIT = 8
+
+/**
+ * Rulebook 1.124.0 §13 (Android P41, iOS `nextStoredPushTokens`): the `pushTokens` list to store when this device
+ * registers `current`: `current` first, then the stored tokens (trimmed, non-empty, in order, once each) that are not
+ * `current` and not in `failedTokens` (tokens this device replaced, `pushTokensReplacedBy`), at most
+ * `PUSH_TOKEN_STORED_LIMIT` in all. A blank or failed `current` is left out. The app writes it (with
+ * `pushTokenUpdatedAt`) only when it differs from the stored list.
+ */
+export function nextStoredPushTokens(
+  existing: ReadonlyArray<unknown> | null | undefined,
+  current: unknown,
+  failedTokens?: ReadonlyArray<unknown> | null
+): string[] {
+  const trimmed = text(current)
+  const failed = new Set((failedTokens || []).map(text).filter(Boolean))
+  const seen = new Set<string>()
+  const older: string[] = []
+  for (const value of existing || []) {
+    const token = text(value)
+    if (!token || token === trimmed || failed.has(token) || seen.has(token)) continue
+    seen.add(token)
+    older.push(token)
+  }
+  const keepCurrent = trimmed !== '' && !failed.has(trimmed)
+  const room = Math.max(0, PUSH_TOKEN_STORED_LIMIT - (keepCurrent ? 1 : 0))
+  return keepCurrent ? [trimmed, ...older.slice(0, room)] : older.slice(0, room)
+}
+
+/**
+ * Rulebook 1.124.0 §13 (P41, iOS `tokensReplacedBy`): the token this device wrote last time, when the device now has a
+ * different one — the old token to drop from the stored list. Empty when either is blank or they are the same.
+ */
+export function pushTokensReplacedBy(current: unknown, previous: unknown): string[] {
+  const now = text(current)
+  const before = text(previous)
+  return now && before && now !== before ? [before] : []
+}
+
+/**
+ * Rulebook 1.124.0 §13 (P41, iOS `tokensToRemoveOnSignOut`): the tokens to remove from the signed-in account (and its
+ * same-email users documents of the organisation) on sign-out: this device's current and previous tokens, trimmed,
+ * non-empty, once each, current first.
+ */
+export function pushTokensToRemoveOnSignOut(current: unknown, previous: unknown): string[] {
+  const out: string[] = []
+  for (const value of [current, previous]) {
+    const token = text(value)
+    if (token && !out.includes(token)) out.push(token)
+  }
+  return out
+}

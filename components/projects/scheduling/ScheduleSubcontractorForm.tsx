@@ -137,7 +137,7 @@ export function ScheduleSubcontractorForm({
 
   const handleQuickSelect = (days: number) => {
     setQuickDays(days)
-    setDateSlots(setQuickSelectWeekdays(days, dateRules.isWeekend))
+    setDateSlots(setQuickSelectWeekdays(days, dateRules.isWeekend, undefined, dateRules.bankHolidayDayKeys))
   }
 
   const handleToggleDate = (date: Date) => {

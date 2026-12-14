@@ -8,6 +8,8 @@ export type HomeCountKind = 'warnings' | 'projects' | 'tasksToday' | 'tasksWeek'
 
 type CountStorage = Pick<Storage, 'getItem' | 'setItem'>
 
+import { homeWarningsStatusLabel } from '@/lib/canonical/homeCards'
+
 export function homeCountStorageKey(kind: HomeCountKind, organizationId: string): string {
   return `pp.homeCount.v1:${kind}:${organizationId}`
 }
@@ -49,10 +51,9 @@ export function shownHomeCount(live: number | null, remembered: number | null): 
   return remembered
 }
 
+/** Rulebook 1.124.0 §23 (P24): `homeWarningsStatusLabel`. */
 export function warningStatusLabel(count: number | null): string {
-  if (count == null) return 'Scanning…'
-  if (count === 0) return 'All clear'
-  return `${count} active`
+  return homeWarningsStatusLabel(count)
 }
 
 export function activeProjectSubtitle(count: number | null): string {
