@@ -263,7 +263,7 @@ export type TimesheetRowFigures = {
 
 /** Hours for a list: the nearest half hour, "42" or "42.5". */
 export function timesheetListHoursText(hours: number): string {
-  const rounded = Math.round((Number(hours) || 0) * 2) / 2
+  const rounded = Math.round((Number.isFinite(Number(hours)) ? Number(hours) : 0) * 2) / 2
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
 }
 

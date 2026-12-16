@@ -90,7 +90,7 @@ export function bookingClashRowText(input: {
   bookings?: ReadonlyArray<BookingClashRowBooking> | null
   day?: StandardDayInput | PayrollTimePolicyState | null
 }): BookingClashRowText {
-  const lines = (input?.bookings || [])
+  const lines = ((Array.isArray(input?.bookings) ? input.bookings : []) as BookingClashRowBooking[])
     .filter(Boolean)
     .slice(0, BOOKING_CLASH_LINES_MAX)
     .map((booking) => `${bookingClashTimeText(booking, input.day)} · ${bookingClashPlaceText(booking)}`)
@@ -138,7 +138,7 @@ export function bookingSaveOutcome(input: {
   everyClashingDayDropped?: boolean | null
   edit?: boolean | null
 }): BookingSaveOutcome | null {
-  const all = (input?.results || []).filter(Boolean)
+  const all = (Array.isArray(input?.results) ? input.results : []).filter(Boolean) as BookingSaveResultInput[]
   const results = all.filter((result) => result.status !== 'alreadySaving')
   if (all.length > 0 && results.length === 0) return null
   const edit = input?.edit === true
@@ -164,7 +164,7 @@ export function bookingSaveOutcome(input: {
     message = BOOKING_CONFIRMED_MESSAGE
   }
   // An edit with nothing new to write reads as saved, as iOS `ScheduleBookingSaveAlert.forEdit`.
-  if (edit && (kind === 'confirmed' || kind === 'nothingToSave')) {
+  if (edit && (kind === 'confirmed' || (kind === 'nothingToSave' && input?.everyClashingDayDropped !== true))) {
     return { kind: 'confirmed', title: 'Booking saved', message: BOOKING_EDIT_SAVED_MESSAGE, clearsSelection: true, closesScreen: true }
   }
   return {

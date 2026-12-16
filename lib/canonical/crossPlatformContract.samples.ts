@@ -952,6 +952,20 @@ export function ruleCallCases(): RuleCallCase[] {
       { id: 'OP-PH', email: 'placeholder@x.test', firstName: 'Place', lastName: 'Holder' },
     ],
   }, schedulablePeople)
+  call1123('schedulablePeople', 'one entry each: a ghost who signed up, a linked row with no email, a deactivated ghost', {
+    jobId: 'job-1',
+    bookings: [{ operativeId: 'G-1', projectId: 'job-1', status: 'Confirmed' }],
+    users: [
+      { id: 'U-1', email: 'pat@x.test', firstName: 'Pat', surname: 'Old', role: 'operative', formerUserIds: ['G-1'] },
+      { id: 'U-2', email: 'mo@x.test', firstName: 'Mo', surname: 'Lee', role: 'manager', manager: true },
+      { id: 'G-3', email: '', firstName: 'Gus', surname: 'Gone', role: 'operative', operativeMode: true, passwordSet: false, ghost: true, isActive: false },
+    ],
+    operatives: [
+      { id: 'G-1', email: '', firstName: 'Pat', lastName: 'Old', linkedUserId: 'G-1' },
+      { id: 'R-2', email: '', firstName: 'Mo', lastName: 'Lee', linkedUserId: 'U-2' },
+      { id: 'G-3', email: '', firstName: 'Gus', lastName: 'Gone', linkedUserId: 'G-3' },
+    ],
+  }, schedulablePeople)
   call1125('canBookStandardDayWindow', 'weekdays', [POLICY_1200, ['2026-12-14', '2026-12-15']], canBookStandardDayWindow)
   call1125('canBookStandardDayWindow', 'a Saturday: custom hours only', [POLICY_1200, ['2026-12-19']], canBookStandardDayWindow)
   call1123('customHoursBookingFields', 'Saturday hours at double', { startTime: '7:30', endTime: '13:00', chosenMultiplier: 2, organizationMultiplier: 1.5 }, customHoursBookingFields)

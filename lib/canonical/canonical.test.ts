@@ -23549,6 +23549,45 @@ test('1.125.0 P193: who may be picked, the same from stored and parsed documents
   assert.deepEqual(r1125.schedulablePeople({ operatives, users: parsed as never, jobId: 'J1', bookings }).map((p) => [p.id, p.kind, p.badge]), people.map((p) => [p.id, p.kind, p.badge]))
 })
 
+test('1.125.0 P193 review: one entry per person, whichever records they have', () => {
+  const list = (operatives: object[], users: object[], bookings: object[] = []) =>
+    r1125.schedulablePeople({ operatives: operatives as never, users: users as never, jobId: 'J', bookings: bookings as never }).map((p) => [p.id, p.kind, p.badge, p.bookingIds, p.hasBookingOnJob])
+  const row = (id: string, more: object = {}) => ({ id, email: '', firstName: 'Pat', lastName: 'Old', ...more })
+  const user = (id: string, more: object = {}) => ({ id, email: 'pat@x.test', firstName: 'Pat', surname: 'Old', role: 'operative', ...more })
+  const on = (operativeId: string) => [{ operativeId, projectId: 'j', status: 'Confirmed' }]
+  const ghost = { ghost: true, passwordSet: false, operativeMode: true }
+  // A converted ghost, then invited, then signed up.
+  assert.deepEqual(list([row('G1', { linkedUserId: 'G1' })], [user('G1', ghost)]), [['G1', 'operative', 'Operative', ['G1'], false]])
+  assert.deepEqual(list([row('G1')], [user('U1', { formerUserIds: ['G1'] })], on('G1')), [['U1', 'operative', 'Operative', ['U1', 'G1'], true]])
+  // A row linked to a manager's account, with no email of its own.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: 'manager', manager: true })], on('r1')), [['U1', 'manager', 'Manager', ['U1', 'R1'], true]])
+  // Deactivated: never offered through the row.
+  assert.deepEqual(list([row('G1', { linkedUserId: 'G1' })], [user('G1', { ...ghost, email: '', isActive: false })]), [])
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { isActive: false })]), [])
+  // Two accounts on one email, two rows on one email: the same choice whatever the order.
+  const accounts = [user('old1', { updatedAt: new Date(1000) }), user('live1', { role: 'manager', manager: true, updatedAt: new Date(2000) })]
+  for (const users of [accounts, [...accounts].reverse()]) assert.deepEqual(list([], users, on('OLD1')).map(([id, kind, , , job]) => [id, kind, job]), [['live1', 'manager', true]])
+  const rows = [row('R1', { email: 'pat@x.test' }), row('R2', { email: 'pat@x.test', qualifications: [{ id: 'q' }] })]
+  for (const operatives of [rows, [...rows].reverse()]) assert.deepEqual(list(operatives, [], on('R1')).map(([id, , , , job]) => [id, job]), [['R2', true]])
+  // No level: through their Operatives row only.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: '' })]).map(([id]) => id), ['R1'])
+  assert.deepEqual(list([], [user('U1', { role: '' })]), [])
+})
+
+test('1.125.0 review: nothing throws or misleads on odd input', () => {
+  assert.equal(r1125.bookingSaveOutcome({ results: [], edit: true, everyClashingDayDropped: true })?.message, 'Nothing booked. Every clashing day was dropped.')
+  assert.equal(r1125.bookingSaveOutcome({ results: 5 as never })?.kind, 'nothingToSave')
+  assert.deepEqual(r1125.bookingCreatedNotices({ booked: [{ personId: 'OP1', dayKeys: ['2026-12-16'] }], booker: { id: 'M' }, roster: [], bookedBy: 'Mo' }), [])
+  const rate = r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 2 })
+  assert.ok(rate.ok && rate.fields.otMultiplierOverride === 2)
+  assert.deepEqual(r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 9, organizationMultiplier: 1.5 }), { ok: false, message: r1125.OVERTIME_MULTIPLIER_MESSAGE })
+  assert.equal(r1125.scheduleBookingHoursTotals({ dayKeys: ['2026-13-45'], choice: { timeSlot: 'FULL DAY' }, people: [{ personId: 'U' }] }).totalPaidHours, 0)
+  assert.equal(r1125.canBookStandardDayWindow(null, '2026-12-16' as never), false)
+  assert.equal(r1125.timesheetListHoursText(Infinity), '0')
+  assert.equal(r1125.leavePicksSummary({ picks: 5 as never }).total, 0)
+  assert.equal(r1125.bookingClashRowText({ bookings: 5 as never }).lines.length, 0)
+})
+
 test('1.125.0 P195 / P196: Full day Monday–Friday only; custom hours fields', () => {
   assert.equal(r1125.canBookStandardDayWindow(r1125.DEFAULT_PAYROLL_POLICY, ['2026-12-16', '2026-12-17']), true)
   assert.equal(r1125.canBookStandardDayWindow(r1125.DEFAULT_PAYROLL_POLICY, ['2026-12-19']), false)

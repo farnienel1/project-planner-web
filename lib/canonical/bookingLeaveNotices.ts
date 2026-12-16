@@ -120,7 +120,9 @@ export function bookingCreatedNotices(input: {
   bookedBy: string
   job?: { id?: string | null; jobNumber?: string | null; siteName?: string | null } | null
 }): BookingCreatedNoticeRow[] {
-  const booked = (input?.booked || []).filter((entry) => entry && text(entry.personId))
+  // With no roster nobody can be resolved to an account, and a row id is not an inbox.
+  if (!Array.isArray(input?.roster) || input.roster.length === 0) return []
+  const booked = (Array.isArray(input.booked) ? input.booked : []).filter((entry) => entry && text(entry.personId))
   const recipients = bookingCreatedRecipients(booked.map((entry) => entry.personId), input?.booker, input?.roster, input?.operatives)
   const daysFor = new Map<string, string[]>(recipients.map((id) => [id, []]))
   for (const entry of booked) {

@@ -144,11 +144,11 @@ export function previousReleaseRef(ref, version, { rulebookAt, history }) {
 function writeHandoff(requestedRef) {
   const rulebookText = read(RULEBOOK)
   const now = parseRulebook(rulebookText)
-  const ref =
-    previousReleaseRef(requestedRef, now.version, {
-      rulebookAt: (at) => git('show', `${at}:${RULEBOOK}`),
-      history: (at) => (git('log', '--format=%H', at, '--', RULEBOOK) || '').split('\n').filter(Boolean),
-    }) ?? requestedRef
+  const ref = previousReleaseRef(requestedRef, now.version, {
+    rulebookAt: (at) => git('show', `${at}:${RULEBOOK}`),
+    history: (at) => (git('log', '--format=%H', at, '--', RULEBOOK) || '').split('\n').filter(Boolean),
+  })
+  if (!ref) throw new Error(`No rulebook version before ${now.version} in this history. In a shallow clone run "git fetch --unshallow" first.`)
   const manifest = JSON.parse(read(MANIFEST) || '{}')
   const beforeBundle = git('show', `${ref}:${BUNDLE}`)
   const beforeRulebook = git('show', `${ref}:${RULEBOOK}`)

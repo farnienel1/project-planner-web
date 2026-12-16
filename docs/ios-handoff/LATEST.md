@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.124.0 → 1.125.0
-Packed hash: 26a2f601941edba8797844b5c0f4f8691f6802cc0a7893120026e701c9356840
-Rulebook sha256: 77eb5ad06f3ebfbcc32ebc236f93541d8f3a045d509a12f8422e47aa8b1f3a0e
+Packed hash: 900f2e9156dedad311f14559c332f44d50ee9d508cbcb53f89f3386717e8d024
+Rulebook sha256: 2fb06c04ec27ffa61a86632cb54fe4e484113b1367efe5c8eec1563024cdb438
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,15 +19,15 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 63c265399b0f6ae5b2e7f2133ab4dd724a43fef1573e14dbb9c6813a541f5573
+Contract sha256: 31955500fa9f258ef3bbcc0b49010daf763388f20726fcd6be0f0ca46c538835
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: BOOKING_ALL_DROPPED_MESSAGE, BOOKING_ALREADY_BOOKED_LABEL, BOOKING_CLASH_LINES_MAX, BOOKING_CLASH_OTHER_JOB_LABEL, BOOKING_CLASH_OVERLAP_TEXT, BOOKING_CONFIRMED_MESSAGE, BOOKING_CONFIRMED_TITLE, BOOKING_CREATED_NOTICE_TYPE, BOOKING_EDIT_SAVED_MESSAGE, BOOKING_NOTHING_TO_SAVE_MESSAGE, BOOKING_NOT_SAVED_MESSAGE, BOOKING_ORGANIZATION_CHANGED_MESSAGE, BOOKING_PERSON_UNRESOLVED_MESSAGE, BOOKING_REPLACE_ALREADY_GONE_MESSAGE, BOOKING_REPLACE_CHANGED_MESSAGE, BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE, BOOKING_REPLACE_NOT_SAVED_MESSAGE, BOOKING_REPLACE_NOT_SHOWN_MESSAGE, BOOKING_REPLACE_REFUSED_MESSAGE, CUSTOM_HOURS_MISSING_MESSAGE, CUSTOM_HOURS_ORDER_MESSAGE, PENDING_SYNC_MESSAGE, bookingClashPlaceText, bookingClashRowText, bookingClashTimeText, bookingCreatedNotices, bookingSaveOutcome, canBookStandardDayWindow, customHoursBookingFields, leavePicksSummary, leaveRequesterName, notificationCreateDocument, schedulablePeople, schedulablePersonKind, scheduleBookingHoursTotals, staffTradeLabel, timesheetListHoursText, timesheetRowFigures
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingLeaveNotices.ts, lib/canonical/bookingSavePlan.ts, lib/canonical/bookingSlots.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/leaveRequestCheck.ts, lib/canonical/offlinePolicy.ts, lib/canonical/timesheetTotals.ts, lib/canonical/warningRows.ts, lib/canonical/writeRules.ts, lib/canonical/bookingSaveText.ts, lib/canonical/bookingWizard.ts, lib/canonical/staffTrade.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingLeaveNotices.ts, lib/canonical/bookingSavePlan.ts, lib/canonical/bookingSaveText.ts, lib/canonical/bookingSlots.ts, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/leaveRequestCheck.ts, lib/canonical/offlinePolicy.ts, lib/canonical/staffTrade.ts, lib/canonical/timesheetTotals.ts, lib/canonical/warningRows.ts, lib/canonical/writeRules.ts
 Done when:
-- [ ] Packed hash in iOS equals 26a2f601941edba8797844b5c0f4f8691f6802cc0a7893120026e701c9356840
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 77eb5ad06f3ebfbcc32ebc236f93541d8f3a045d509a12f8422e47aa8b1f3a0e)
+- [ ] Packed hash in iOS equals 900f2e9156dedad311f14559c332f44d50ee9d508cbcb53f89f3386717e8d024
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 2fb06c04ec27ffa61a86632cb54fe4e484113b1367efe5c8eec1563024cdb438)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.125.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -38,7 +38,7 @@ Done when:
 
 - **Booking and leave rules for every app** (new §37; Android chat P183–P200; owner decisions 16 Dec). Added: `notificationCreateDocument`, `bookingCreatedNotices`, `BOOKING_CREATED_NOTICE_TYPE`, `leaveRequesterName`; `bookingClashRowText`, `bookingClashPlaceText`, `bookingClashTimeText`, `BOOKING_ALREADY_BOOKED_LABEL`, `BOOKING_CLASH_*`; `bookingSaveOutcome`, `BOOKING_CONFIRMED_TITLE`, `BOOKING_CONFIRMED_MESSAGE`, `BOOKING_NOTHING_TO_SAVE_MESSAGE`, `BOOKING_ALL_DROPPED_MESSAGE`, `BOOKING_NOT_SAVED_MESSAGE`, `BOOKING_EDIT_SAVED_MESSAGE`; `BOOKING_REPLACE_*_MESSAGE`, `BOOKING_ORGANIZATION_CHANGED_MESSAGE`, `BOOKING_PERSON_UNRESOLVED_MESSAGE`; `PENDING_SYNC_MESSAGE`; `schedulablePeople`, `schedulablePersonKind`, `canBookStandardDayWindow`, `customHoursBookingFields`, `CUSTOM_HOURS_*_MESSAGE`, `scheduleBookingHoursTotals`; `staffTradeLabel`; `leavePicksSummary`; `timesheetRowFigures`, `timesheetListHoursText`.
 - Changed: `bookingSavePlan` requests carry `otMultiplierOverride` and `notes` and the plan returns `everyClashingDayDropped`; `isSameBookingRequest` / `bookingRequestIdentity` compare the overtime rate when one is given (callers that pass none are unchanged); `OFFLINE_ACTIONS` names `booking.create_subcontractor` and `annual_leave.book_for_other`, both online only as before.
-- Web: the Schedule wizard, Book labour and My Schedule no longer skip a booking whose overtime rate differs (they ask); the Schedule wizard's people are `schedulablePeople` — Operatives rows with no email now show, and inactive rows never do; "You've Been Booked" is one notice for a person booked under two ids; the leave notice names the person as the Operatives list does.
+- Web: the Schedule wizard, Book labour and My Schedule no longer skip a booking whose overtime rate differs (they ask); the Schedule wizard's people are `schedulablePeople` — Operatives rows with no email now show (unless the person has an account), inactive rows never do, and managers and admins by role alone, with no switch stored, now show; Book labour books a person as an operative or a manager by the same rule; "You've Been Booked" is one notice for a person booked under two ids; the leave notice names the person as the Operatives list does.
 - The hand-off generator compares with the previous release (P183); the 1.123.0 and 1.124.0 hand-offs are corrected.
 - Contract: `ruleCalls` fixtures for every new function.
 
@@ -58,7 +58,7 @@ Checked against iOS 9ca3b11. iOS has not synced 1.123.0 or 1.124.0 yet when this
 | `offlineAvailability("booking.create_subcontractor")`, `("annual_leave.book_for_other")` | subcontractor booking create (`FirebaseBackend.saveSubcontractorBooking` has no offline check I could find: disable Save offline); `Core/HolidayStore.swift` ~642 already refuses |
 | `BOOKING_REPLACE_*_MESSAGE` | `BookingReplaceMessages` in `Core/Rulebook+BookingReplace.swift` ~188 |
 | `BOOKING_ORGANIZATION_CHANGED_MESSAGE`, `BOOKING_PERSON_UNRESOLVED_MESSAGE` | `BookingStore.organizationChangedMessage`, `unresolvedMessage` in `Core/Offline/BookingWritePatch.swift` ~161 |
-| `schedulablePeople` | `ScheduleBookablePersonBuilder` (`operativesForScheduling`, `build`, `labourKind`). Changes: an operative-role person with the Manager switch on, and a manager-role person in operative mode, show as Operative; the list is by name |
+| `schedulablePeople`, `schedulablePersonKind` | `ScheduleBookablePersonBuilder` (`operativesForScheduling`, `build`, `labourKind`; `labourKind`'s Book labour caller too). Pass rows with `linkedUserId` and users with `formerUserIds`, `sameEmailUserIds`, `updatedAt`. Changes: an operative-role person with the Manager switch on, and a manager-role person in operative mode, show as Operative; the list is by name |
 | `canBookStandardDayWindow` | `Views/ScheduleOperativeView.swift` ~100 |
 | `customHoursBookingFields`, `CUSTOM_HOURS_*_MESSAGE` | the checks in `Views/ScheduleQuickAddSheet.swift` ~333, `Views/BookingHoursEditSheet.swift` ~1837, `Views/MyScheduleView.swift` ~2689 (edits of a stored overnight booking keep working as today) |
 | `scheduleBookingHoursTotals` | `Views/ScheduleOperativeView.swift` `totalPlannedHours`, `totalEffectiveBookingDays`, `paidHoursPerDay`, `paidHoursPerDayText` (~789–905) |

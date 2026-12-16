@@ -4,7 +4,6 @@
  * (web `buildSchedulablePeople`, iOS `ScheduleBookablePersonBuilder` and `ScheduleOperativeView`).
  */
 
-import { bookingIdsForAccount } from './bookingPerson'
 import { bookingClock } from './bookings'
 import { allowedTimeSlotsOnDay } from './bookingSlots'
 import { bookingHoursCountText } from './bookingHoursText'
@@ -12,14 +11,17 @@ import { formatOverviewHours, bookingPayrollHours } from './bookingTimes'
 import { isRoleOnlyPersonName, rosterDisplayName } from './dailyOverviewPeople'
 import { parseClockMinutes } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
-import { ghostBadgeLabel, personDedupeKey } from './ghostOperatives'
+import { ghostBadgeLabel } from './ghostOperatives'
 import { isPlaceholderOperativeRow } from './operativeQualifications'
-import { overtimeMultiplierCreateFields } from './payeOvertime'
+import { overtimeMultiplierCreateFields, overtimeMultiplierValid, OVERTIME_MULTIPLIER_MESSAGE } from './payeOvertime'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
+import { documentInstantMs } from './peopleDocuments'
 import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
 import { idKey } from './personIds'
+import { rosterPeople } from './scheduleSources'
 import { staffTradeLabel } from './staffTrade'
-import { isAnonymisedDeletedProfile, isBookablePerson, personSignUpPending } from './userRosterSegment'
+import { taskPersonKeys } from './taskPeople'
+import { isAnonymisedDeletedProfile, isBookablePerson, isGhostUser, personSignUpPending } from './userRosterSegment'
 import { bookingOccupiesDay, labourBookingKind } from './warningRows'
 
 type Row = Record<string, unknown>
@@ -78,13 +80,49 @@ function badgeOf(user: Row | undefined): SchedulablePerson['badge'] {
   return schedulablePersonKind(user) === 'manager' ? 'Manager' : 'Operative'
 }
 
+/** How much an Operatives row holds: the row with the qualifications is the one used, never an empty duplicate. */
+function rowWeight(row: Row): number {
+  const size = (value: unknown) => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : 0)
+  return size(row.qualifications) + size(row.qualificationCertificateURLs) + size(row.qualificationExpiryDates)
+}
+
+function compareIds(a: Row, b: Row): number {
+  return idKey(a.id) < idKey(b.id) ? -1 : 1
+}
+
+function list(value: unknown): Row[] {
+  return (Array.isArray(value) ? value : []).filter((row) => row && typeof row === 'object') as Row[]
+}
+
+/** The account that speaks for a person: `rosterPeople` for one email, a login before a ghost, then the lowest id. */
+function speakingAccount(accounts: Row[]): Row | undefined {
+  const folded = rosterPeople(
+    accounts.map((user) => ({
+      id: text(user.id),
+      email: text(user.email),
+      passwordSet: !personSignUpPending(user),
+      isActive: user.isActive !== false,
+      firstName: text(user.firstName),
+      surname: text(user.surname),
+      admin: permissionLevelOf(user) === 'admin',
+      listed: schedulablePersonKind(user) !== null,
+      updatedAtMs: documentInstantMs(user.updatedAtMs) ?? documentInstantMs(user.updatedAt),
+      user,
+    }))
+  ).people.map((person) => person.user)
+  return folded.sort((a, b) => Number(isGhostUser(a)) - Number(isGhostUser(b)) || compareIds(a, b))[0]
+}
+
 /**
- * The people who may be picked for a new booking on a job (Schedule booking, Select people), one entry per person, by
- * name. `operatives` and `users` are the organisation's documents as stored, or as `parseOperativeDocument` /
- * `parseUserDocument` return them.
- * 1. Active Operatives rows (never a placeholder, an anonymised profile, or a row on the email of someone whose sign-up
- *    is pending); 2. operative-level accounts with no such row (ghosts included); 3. admins' and managers' accounts.
- * Only `isBookablePerson` accounts. People are one entry per `personDedupeKey` (email, else id).
+ * The people who may be picked for a new booking on a job (Schedule booking, Select people), by name. `operatives` and
+ * `users` are the organisation's documents as stored, or as `parseOperativeDocument` / `parseUserDocument` return them.
+ * ONE entry per person: every record of theirs — users documents, former ids, Operatives rows on their email or linked
+ * to them — is folded with `taskPersonKeys` (§21).
+ * - On the Operatives list (an active, real row on their email, or a row with no account they can book under): that row,
+ *   `operative`. Of several, the one holding qualifications, then the newest, then the lowest id.
+ * - Otherwise their account: an operative (ghosts included), or an admin or manager.
+ * Never a person all of whose accounts are pending, and never through a row when their account was deactivated — except
+ * a row on that account's own email, as before 1.125.0 (deactivating the person switches such a row off).
  */
 export function schedulablePeople(input: {
   operatives?: ReadonlyArray<Row> | null
@@ -93,81 +131,95 @@ export function schedulablePeople(input: {
   jobId?: string | null
   bookings?: ReadonlyArray<{ operativeId?: string | null; projectId?: string | null; status?: string | null }> | null
 }): SchedulablePerson[] {
-  const operatives = (input?.operatives || []).filter((row) => row && text(row.id))
-  const users = (input?.users || []).filter((user) => user && text(user.id) && !isAnonymisedDeletedProfile(user))
-  const accepted = users.filter((user) => !personSignUpPending(user))
-  const acceptedEmails = new Set(accepted.map((user) => idKey(user.email)).filter(Boolean))
-  const pendingEmails = new Set(
-    users.filter((user) => personSignUpPending(user)).map((user) => idKey(user.email)).filter((email) => email && !acceptedEmails.has(email))
+  const operatives = list(input?.operatives).filter(
+    (row) =>
+      text(row.id) &&
+      !isPlaceholderOperativeRow(row) &&
+      !isAnonymisedDeletedProfile({ email: text(row.email), firstName: text(row.firstName), surname: text(row.lastName) })
   )
+  const users = list(input?.users).filter((user) => text(user.id) && !isAnonymisedDeletedProfile(user))
   const job = idKey(input?.jobId)
   const bookedOnJob = new Set(
-    (input?.bookings || [])
-      .filter((booking) => booking && job && idKey(booking.projectId) === job && (!text(booking.status) || bookingOccupiesDay(booking.status)))
+    list(input?.bookings)
+      .filter((booking) => job && idKey(booking.projectId) === job && (!text(booking.status) || bookingOccupiesDay(text(booking.status))))
       .map((booking) => idKey(booking.operativeId))
       .filter(Boolean)
   )
-  const catalogue = operatives.map((row) => ({ id: text(row.id), email: text(row.email) || null }))
-  const people: SchedulablePerson[] = []
-  const seen = new Set<string>()
-  const add = (person: { id: string; email: string; name: string; kind: SchedulablePerson['kind']; user?: Row; trade: string }) => {
-    const key = personDedupeKey({ id: person.id, email: person.email })
-    if (!person.name || !key || seen.has(key)) return
-    seen.add(key)
-    const ids = person.user
-      ? bookingIdsForAccount(
-          {
-            id: text(person.user.id),
-            email: text(person.user.email),
-            formerIds: Array.isArray(person.user.formerUserIds) ? (person.user.formerUserIds as string[]) : [],
-            aliasIds: Array.isArray(person.user.sameEmailUserIds) ? (person.user.sameEmailUserIds as string[]) : [],
-          } as Parameters<typeof bookingIdsForAccount>[0],
-          catalogue as Parameters<typeof bookingIdsForAccount>[1]
-        )
-      : []
-    if (!ids.some((id) => idKey(id) === idKey(person.id))) ids.push(person.id)
-    people.push({
-      id: person.id,
-      userId: person.user ? text(person.user.id) : null,
-      kind: person.kind,
-      name: person.name,
-      email: person.email,
-      badge: badgeOf(person.user),
-      ghostBadge: ghostBadgeLabel(person.user as never) || null,
-      trade: person.trade,
-      bookingIds: ids,
-      hasBookingOnJob: ids.some((id) => bookedOnJob.has(idKey(id))),
-    })
-  }
 
-  for (const row of operatives) {
-    const email = idKey(row.email)
-    if (row.isActive === false || isPlaceholderOperativeRow(row) || (email && pendingEmails.has(email))) continue
-    if (isAnonymisedDeletedProfile({ email: text(row.email), firstName: text(row.firstName), surname: text(row.lastName) })) continue
-    const user =
-      (email ? accepted.find((candidate) => idKey(candidate.email) === email) : undefined) ??
-      accepted.find((candidate) => idKey(candidate.id) === idKey(row.id))
-    add({
-      id: text(row.id),
-      email: text(row.email),
-      name: rosterDisplayName({ firstName: text(row.firstName), surname: text(row.lastName), email: text(row.email) }),
-      kind: 'operative',
-      user,
-      trade: staffTradeLabel(row.tradeTypePreset, row.tradeTypeCustom),
-    })
+  const { keys } = taskPersonKeys({ managers: [], operatives: operatives as never, roster: users as never })
+  const groups = new Map<string, { rows: Row[]; accounts: Row[] }>()
+  const groupOf = (id: unknown) => {
+    const key = keys[idKey(id)] ?? `id:${idKey(id)}`
+    const group = groups.get(key) ?? { rows: [], accounts: [] }
+    groups.set(key, group)
+    return group
   }
-  for (const kind of ['operative', 'manager'] as const) {
-    for (const user of users) {
-      if (!isBookablePerson(user) || schedulablePersonKind(user) !== kind) continue
-      const name = rosterDisplayName({ firstName: text(user.firstName), surname: text(user.surname), email: text(user.email) })
-      if (isRoleOnlyPersonName(name)) continue
-      add({ id: text(user.id), email: text(user.email), name, kind, user, trade: staffTradeLabel(user.tradeTypePreset, user.tradeTypeCustom) })
+  for (const row of operatives) groupOf(row.id).rows.push(row)
+  for (const user of users) groupOf(user.id).accounts.push(user)
+
+  const people: SchedulablePerson[] = []
+  for (const { rows, accounts } of groups.values()) {
+    const account = speakingAccount(accounts.filter((user) => isBookablePerson(user)))
+    const emails = new Set(accounts.filter((user) => !personSignUpPending(user)).map((user) => idKey(user.email)).filter(Boolean))
+    const activeRows = rows
+      .filter((row) => row.isActive !== false)
+      .sort(
+        (a, b) =>
+          rowWeight(b) - rowWeight(a) ||
+          (documentInstantMs(b.updatedAt) ?? 0) - (documentInstantMs(a.updatedAt) ?? 0) ||
+          compareIds(a, b)
+      )
+    const listed = activeRows.filter((row) => accounts.length === 0 || emails.has(idKey(row.email)))
+    const kind = account ? schedulablePersonKind(account) : null
+    const rowName = (row: Row) => rosterDisplayName({ firstName: text(row.firstName), surname: text(row.lastName), email: text(row.email) })
+    const accountName = account ? rosterDisplayName({ firstName: text(account.firstName), surname: text(account.surname), email: text(account.email) }) : ''
+    const ghostAccount = account && isGhostUser(account)
+    // A deactivated ghost's own row is never a way round the deactivation.
+    const row = !account && accounts.some((user) => isGhostUser(user)) ? undefined : listed.find(rowName)
+    // Someone with no level is offered through their Operatives row only, whichever way it names them.
+    const linkedRow = account && !kind && !row ? activeRows.find(rowName) : undefined
+    const chosen = ghostAccount ? undefined : row ?? linkedRow
+    if (!chosen && (!account || !kind || !accountName || isRoleOnlyPersonName(accountName))) continue
+    const user = account ?? accounts.filter((candidate) => !personSignUpPending(candidate)).sort(compareIds)[0]
+    const id = text((chosen ?? account)!.id)
+    const trade = staffTradeLabel((chosen ?? account)!.tradeTypePreset, (chosen ?? account)!.tradeTypeCustom)
+    const ids: string[] = []
+    const addId = (value: unknown) => {
+      if (text(value) && !ids.some((known) => idKey(known) === idKey(value))) ids.push(text(value))
     }
+    addId(id)
+    if (user) addId(user.id)
+    for (const other of accounts) {
+      addId(other.id)
+      for (const alias of [other.formerUserIds, other.sameEmailUserIds]) if (Array.isArray(alias)) alias.forEach(addId)
+    }
+    rows.forEach((other) => addId(other.id))
+    people.push({
+      id,
+      userId: user ? text(user.id) : null,
+      kind: chosen ? 'operative' : kind!,
+      name: chosen ? rowName(chosen) : accountName,
+      email: text(chosen?.email) || text(user?.email),
+      badge: badgeOf(user),
+      ghostBadge: ghostBadgeLabel(user as never) || null,
+      trade,
+      bookingIds: ids,
+      hasBookingOnJob: ids.some((known) => bookedOnJob.has(idKey(known))),
+    })
   }
   return people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
 }
 
 // MARK: - Full day (P195)
+
+/** Real "YYYY-MM-DD" days only. */
+function dayKeyList(value: unknown): string[] {
+  return (Array.isArray(value) ? value : []).filter((key) => {
+    if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false
+    const at = new Date(`${key}T00:00:00Z`)
+    return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === key
+  })
+}
 
 /**
  * Whether "Full day" may be booked for the chosen days: every day offers it (`allowedTimeSlotsOnDay`: Monday–Friday
@@ -179,7 +231,7 @@ export function canBookStandardDayWindow(
   dayKeys: ReadonlyArray<string> | null | undefined,
   timeZone?: string | null
 ): boolean {
-  const days = (dayKeys || []).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(String(key)))
+  const days = dayKeyList(dayKeys)
   if (days.length === 0) return false
   return days.every((key) => {
     if (!allowedTimeSlotsOnDay(key, null, timeZone).includes('FULL DAY')) return false
@@ -208,7 +260,7 @@ export type CustomHoursBookingFields = {
  * The fields of a custom-hours booking from what the person chose, ready for `bookingSavePlan`, `bookingCreateDocument`
  * and `managerSiteBookingCreateDocument`: the `CUSTOM_HOURS` slot, "HH:mm" times, the "No unpaid break" choice, and the
  * overtime rate only when it differs from the organisation's that day (`overtimeMultiplierCreateFields`). Refused when a
- * time is missing or the finish is not after the start (both apps refuse it today; a stored overnight booking is still
+ * time is missing, the overtime rate is not one that can be booked, or the finish is not after the start (both apps refuse it today; a stored overnight booking is still
  * read and paid as §8 says). Start, finish and break to open the editor with are `customHoursPrefillForDays`; the lunch
  * break question before saving is `customHoursBreakWarning`.
  */
@@ -226,10 +278,9 @@ export function customHoursBookingFields(input: {
   const endMinutes = parseClockMinutes(end)
   if (!start || !end || startMinutes === null || endMinutes === null) return { ok: false, message: CUSTOM_HOURS_MISSING_MESSAGE }
   if (endMinutes <= startMinutes) return { ok: false, message: CUSTOM_HOURS_ORDER_MESSAGE }
-  const rate =
-    typeof input.chosenMultiplier === 'number' && typeof input.organizationMultiplier === 'number'
-      ? overtimeMultiplierCreateFields({ chosen: input.chosenMultiplier, organizationMultiplier: input.organizationMultiplier })
-      : {}
+  if (input.chosenMultiplier != null && !overtimeMultiplierValid(Number(input.chosenMultiplier))) return { ok: false, message: OVERTIME_MULTIPLIER_MESSAGE }
+  // The organisation's rate not known: the chosen rate is stored, never lost.
+  const rate = overtimeMultiplierCreateFields({ chosen: input.chosenMultiplier, organizationMultiplier: input.organizationMultiplier ?? Number.NaN })
   return {
     ok: true,
     fields: { timeSlot: 'CUSTOM_HOURS', workStartTime: start, workEndTime: end, isBreakRemoved: input.isBreakRemoved === true, ...rate },
@@ -279,7 +330,7 @@ export function scheduleBookingHoursTotals(input: {
   policy?: OrgPayrollTimePolicy | PayrollTimePolicyState | null
   timeZone?: string | null
 }): ScheduleBookingHoursTotals {
-  const days = [...new Set((input?.dayKeys || []).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(String(key))))].sort()
+  const days = [...new Set(dayKeyList(input?.dayKeys))].sort()
   const paid = (choice: ScheduleBookingChoice | null | undefined, dayKey: string): number =>
     choice
       ? bookingPayrollHours({
@@ -295,8 +346,8 @@ export function scheduleBookingHoursTotals(input: {
       : 0
   const baseOn = (dayKey: string) => input.choiceByDay?.[dayKey] ?? input.choice ?? null
   let hasOwnHours = false
-  const people = (input?.people || []).filter((person) => person && text(person.personId)).map((person) => {
-    const own = person.dayKeys ? days.filter((key) => person.dayKeys!.includes(key)) : days
+  const people = (Array.isArray(input?.people) ? input.people : []).filter((person) => person && text(person.personId)).map((person) => {
+    const own = Array.isArray(person.dayKeys) ? days.filter((key) => person.dayKeys!.includes(key)) : days
     let hours = 0
     for (const key of own) {
       const choice = person.choiceByDay?.[key]

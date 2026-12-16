@@ -114,7 +114,7 @@ export function leavePicksSummary(input: {
   picks?: ReadonlyArray<LeaveRequestPick> | null
   remaining?: number | null
 }): LeavePicksSummary {
-  const total = (input?.picks || []).filter(Boolean).reduce((sum, pick) => sum + pickValue(pick.timeSlot), 0)
+  const total = ((Array.isArray(input?.picks) ? input.picks : []) as LeaveRequestPick[]).filter(Boolean).reduce((sum, pick) => sum + pickValue(pick.timeSlot), 0)
   const remaining = input?.remaining
   const after = typeof remaining === 'number' && Number.isFinite(remaining) ? remaining - total : null
   return {
