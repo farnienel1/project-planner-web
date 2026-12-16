@@ -116,8 +116,8 @@ function speakingAccount(accounts: Row[]): Row | undefined {
 /**
  * The people who may be picked for a new booking on a job (Schedule booking, Select people), by name. `operatives` and
  * `users` are the organisation's documents as stored, or as `parseOperativeDocument` / `parseUserDocument` return them.
- * ONE entry per person: every record of theirs — users documents, former ids, Operatives rows on their email or linked
- * to them — is folded with `taskPersonKeys` (§21).
+ * ONE entry per person: every record of theirs — users documents, former ids, Operatives rows on their email, rows with
+ * no email linked to them — is folded with `taskPersonKeys` (§21).
  * - On the Operatives list (an active, real row on their email, or a row with no account they can book under): that row,
  *   `operative`. Of several, the one holding qualifications, then the newest, then the lowest id.
  * - Otherwise their account: an operative (ghosts included), or an admin or manager.
@@ -131,9 +131,11 @@ export function schedulablePeople(input: {
   jobId?: string | null
   bookings?: ReadonlyArray<{ operativeId?: string | null; projectId?: string | null; status?: string | null }> | null
 }): SchedulablePerson[] {
+  const deleted = new Set(list(input?.users).filter((user) => isAnonymisedDeletedProfile(user)).map((user) => idKey(user.id)))
   const operatives = list(input?.operatives).filter(
     (row) =>
       text(row.id) &&
+      !(!text(row.email) && [row.id, row.linkedUserId, row.userId, row.uid].some((id) => idKey(id) && deleted.has(idKey(id)))) &&
       !isPlaceholderOperativeRow(row) &&
       !isAnonymisedDeletedProfile({ email: text(row.email), firstName: text(row.firstName), surname: text(row.lastName) })
   )
@@ -146,7 +148,14 @@ export function schedulablePeople(input: {
       .filter(Boolean)
   )
 
-  const { keys } = taskPersonKeys({ managers: [], operatives: operatives as never, roster: users as never })
+  const ids = (value: unknown) => (Array.isArray(value) ? value : [])
+  const { keys } = taskPersonKeys({
+    managers: [],
+    // A row with an email is that email's person, as every booking reader joins it (`operativeRowAccount`): its stored
+    // link counts only when it has no email, so a wrong link never turns two people into one.
+    operatives: operatives.map((row) => (text(row.email) ? { id: text(row.id), email: text(row.email) } : row)) as never,
+    roster: users.map((user) => ({ ...user, formerUserIds: ids(user.formerUserIds), sameEmailUserIds: ids(user.sameEmailUserIds) })) as never,
+  })
   const groups = new Map<string, { rows: Row[]; accounts: Row[] }>()
   const groupOf = (id: unknown) => {
     const key = keys[idKey(id)] ?? `id:${idKey(id)}`
@@ -278,9 +287,13 @@ export function customHoursBookingFields(input: {
   const endMinutes = parseClockMinutes(end)
   if (!start || !end || startMinutes === null || endMinutes === null) return { ok: false, message: CUSTOM_HOURS_MISSING_MESSAGE }
   if (endMinutes <= startMinutes) return { ok: false, message: CUSTOM_HOURS_ORDER_MESSAGE }
-  if (input.chosenMultiplier != null && !overtimeMultiplierValid(Number(input.chosenMultiplier))) return { ok: false, message: OVERTIME_MULTIPLIER_MESSAGE }
-  // The organisation's rate not known: the chosen rate is stored, never lost.
-  const rate = overtimeMultiplierCreateFields({ chosen: input.chosenMultiplier, organizationMultiplier: input.organizationMultiplier ?? Number.NaN })
+  const chosen = input.chosenMultiplier == null || Number.isNaN(Number(input.chosenMultiplier)) ? null : Number(input.chosenMultiplier)
+  // The organisation's rate not known: the chosen rate is stored, never lost. Left at the organisation's rate, which
+  // may be off the 0.25 steps (×1.33), nothing is stored and nothing is refused.
+  const organization = input.organizationMultiplier ?? Number.NaN
+  const unchanged = chosen !== null && Math.abs(chosen - organization) < 1e-9
+  if (chosen !== null && !unchanged && !overtimeMultiplierValid(chosen)) return { ok: false, message: OVERTIME_MULTIPLIER_MESSAGE }
+  const rate = unchanged ? {} : overtimeMultiplierCreateFields({ chosen, organizationMultiplier: organization })
   return {
     ok: true,
     fields: { timeSlot: 'CUSTOM_HOURS', workStartTime: start, workEndTime: end, isBreakRemoved: input.isBreakRemoved === true, ...rate },

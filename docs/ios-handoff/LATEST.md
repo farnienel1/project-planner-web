@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.124.0 → 1.125.0
-Packed hash: 900f2e9156dedad311f14559c332f44d50ee9d508cbcb53f89f3386717e8d024
-Rulebook sha256: 2fb06c04ec27ffa61a86632cb54fe4e484113b1367efe5c8eec1563024cdb438
+Packed hash: f6bd13f1a8b4d08caee60d67068f72534517c9277dd5b4637bb7142b8ac1f369
+Rulebook sha256: 6fb1d142bbe69358f3c16afb768535c8904212601bb920fc5d6505d8564ef49c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -26,8 +26,8 @@ Exports added: BOOKING_ALL_DROPPED_MESSAGE, BOOKING_ALREADY_BOOKED_LABEL, BOOKIN
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingLeaveNotices.ts, lib/canonical/bookingSavePlan.ts, lib/canonical/bookingSaveText.ts, lib/canonical/bookingSlots.ts, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/leaveRequestCheck.ts, lib/canonical/offlinePolicy.ts, lib/canonical/staffTrade.ts, lib/canonical/timesheetTotals.ts, lib/canonical/warningRows.ts, lib/canonical/writeRules.ts
 Done when:
-- [ ] Packed hash in iOS equals 900f2e9156dedad311f14559c332f44d50ee9d508cbcb53f89f3386717e8d024
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 2fb06c04ec27ffa61a86632cb54fe4e484113b1367efe5c8eec1563024cdb438)
+- [ ] Packed hash in iOS equals f6bd13f1a8b4d08caee60d67068f72534517c9277dd5b4637bb7142b8ac1f369
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 6fb1d142bbe69358f3c16afb768535c8904212601bb920fc5d6505d8564ef49c)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.125.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web

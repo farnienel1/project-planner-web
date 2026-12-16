@@ -23569,6 +23569,13 @@ test('1.125.0 P193 review: one entry per person, whichever records they have', (
   for (const users of [accounts, [...accounts].reverse()]) assert.deepEqual(list([], users, on('OLD1')).map(([id, kind, , , job]) => [id, kind, job]), [['live1', 'manager', true]])
   const rows = [row('R1', { email: 'pat@x.test' }), row('R2', { email: 'pat@x.test', qualifications: [{ id: 'q' }] })]
   for (const operatives of [rows, [...rows].reverse()]) assert.deepEqual(list(operatives, [], on('R1')).map(([id, , , , job]) => [id, job]), [['R2', true]])
+  // A wrong link on a row with its own email never merges two people.
+  const alice = user('U-A', { email: 'alice@x.test', firstName: 'Alice' })
+  const wrong = row('R1', { email: 'bob@x.test', firstName: 'Bob', linkedUserId: 'U-A' })
+  assert.deepEqual(list([wrong], [alice, user('U-B', { email: 'bob@x.test', firstName: 'Bob' })]).map(([id, , , ids]) => [id, ids]), [['U-A', ['U-A']], ['R1', ['R1', 'U-B']]])
+  assert.deepEqual(list([wrong], [alice]).map(([id]) => id), ['U-A', 'R1'])
+  // A row left behind by a deleted person.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'D' })], [{ id: 'D', email: '', firstName: 'Deleted', surname: 'user' }]), [])
   // No level: through their Operatives row only.
   assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: '' })]).map(([id]) => id), ['R1'])
   assert.deepEqual(list([], [user('U1', { role: '' })]), [])
@@ -23580,6 +23587,9 @@ test('1.125.0 review: nothing throws or misleads on odd input', () => {
   assert.deepEqual(r1125.bookingCreatedNotices({ booked: [{ personId: 'OP1', dayKeys: ['2026-12-16'] }], booker: { id: 'M' }, roster: [], bookedBy: 'Mo' }), [])
   const rate = r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 2 })
   assert.ok(rate.ok && rate.fields.otMultiplierOverride === 2)
+  const own = r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 1.33, organizationMultiplier: 1.33 })
+  assert.ok(own.ok && !('otMultiplierOverride' in own.fields))
+  assert.equal(r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: NaN }).ok, true)
   assert.deepEqual(r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 9, organizationMultiplier: 1.5 }), { ok: false, message: r1125.OVERTIME_MULTIPLIER_MESSAGE })
   assert.equal(r1125.scheduleBookingHoursTotals({ dayKeys: ['2026-13-45'], choice: { timeSlot: 'FULL DAY' }, people: [{ personId: 'U' }] }).totalPaidHours, 0)
   assert.equal(r1125.canBookStandardDayWindow(null, '2026-12-16' as never), false)
