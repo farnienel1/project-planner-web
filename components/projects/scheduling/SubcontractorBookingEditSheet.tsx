@@ -62,9 +62,9 @@ export function SubcontractorBookingEditSheet({
     [workStartTime, workEndTime, payroll, booking.date]
   )
 
-  // Rulebook 1.126.0 `customHoursTimesError`.
-  const timesError = customHoursTimesError(workStartTime, workEndTime)
-  const hoursValid = timesError === null
+  // Rulebook 1.126.0 `customHoursTimesError` (the picker shows the message). Unchanged overnight times still save.
+  const timesChanged = workStartTime !== booking.workStartTime || workEndTime !== booking.workEndTime
+  const hoursValid = !timesChanged || customHoursTimesError(workStartTime, workEndTime) === null
 
   const toggleContact = (id: string) => {
     setSelectedIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
@@ -187,7 +187,6 @@ export function SubcontractorBookingEditSheet({
               onEnd={setWorkEndTime}
               onBreak={() => {}}
             />
-            {timesError ? <p className="mt-2 text-xs text-slate-500">{timesError}</p> : null}
           </div>
           <HoursBreakdownCard breakdown={breakdown} />
         </div>

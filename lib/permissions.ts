@@ -337,7 +337,8 @@ export function canManageSiteAuditOperativeVisibility(user: PermissionUser): boo
  * to the parsed toggles.
  */
 export function operativesManagerWritesAllowed(user: PermissionUser): boolean {
-  return operativesManagerWritesAccepted(user)
+  if (!user) return false
+  return operativesManagerWritesAccepted({ ...user, storedTopLevelFlags: user.storedTopLevelFlags ?? user.permissions })
 }
 
 /**

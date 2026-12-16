@@ -174,15 +174,12 @@ function storedTrue(value: unknown): boolean {
 /**
  * Whether the security rules accept an Operatives manager's people writes: `manager` and `operatives` stored on at the
  * TOP level of their users document (a flag only in the `permissions` map does not count) with `operativeMode` not on,
- * and that document's organisation is the open one. `storedTopLevelFlags` (the stored top-level values) is used when an
- * app passes a parsed user; with neither, the parsed toggles.
+ * and that document's organisation is the open one. An app that passes a
+ * parsed user passes the stored top-level values as `storedTopLevelFlags`.
  */
 export function operativesManagerWritesAccepted(user: unknown, options?: HomeQuickActionOptions | null): boolean {
   if (!known(user)) return false
-  const has = (key: string) => Object.prototype.hasOwnProperty.call(user, key)
-  const parsed = known(user.storedTopLevelFlags) ? user.storedTopLevelFlags : null
-  const topLevel = has('manager') || has('operatives') || has('operativeMode') ? user : null
-  const flags = parsed ?? topLevel ?? (known(user.permissions) ? user.permissions : {})
+  const flags = known(user.storedTopLevelFlags) ? user.storedTopLevelFlags : user
   if (!storedTrue(flags.manager) || !storedTrue(flags.operatives) || storedTrue(flags.operativeMode)) return false
   const own = documentOrganizationId(user.organizationId)
   const home = documentOrganizationId(user.homeOrganizationId) ?? own

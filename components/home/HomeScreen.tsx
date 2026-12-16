@@ -146,7 +146,7 @@ export function HomeScreen() {
   const { user, organization } = useAuthStore()
   const { projects, smallWorks, loadProjects, loadSmallWorks, projectsLoadedOrgId, smallWorksLoadedOrgId } =
     useProjectStore()
-  const { operatives, managers, loadOperatives, loadManagers, operativesLoadedOrgId, error: operativesError } = useOperativeStore()
+  const { operatives, managers, loadOperatives, loadManagers, operativesLoadedOrgId, managersLoadedOrgId, error: operativesError } = useOperativeStore()
   const { users, userIdAliases, loadUsers, rosterLoadedOrgId, claimedEmails, error: usersError } = useOrgUserStore()
   const { bookings, loadBookings, loading: bookingsLoading, ready: bookingsReady, error: bookingsError } = useBookingStore()
   const {
@@ -500,7 +500,11 @@ export function HomeScreen() {
     [displayUser, users, operatives, managers, tasks, holidays, now, homeTimeZone]
   )
   const pendingReady =
-    tasksReady && operativesLoadedOrgId === orgId && rosterLoadedOrgId === orgId && (operative || holidaysLoadedOrgId === orgId)
+    tasksReady &&
+    operativesLoadedOrgId === orgId &&
+    managersLoadedOrgId === orgId &&
+    rosterLoadedOrgId === orgId &&
+    (operative || holidaysLoadedOrgId === orgId)
   // Rulebook 1.126.0 §34 (owner 16 Dec): admins are told when a job holds 500 tasks.
   const taskLimitBanner = useMemo(
     () => (tasksReady && projectsReady ? homeTaskLimitBanner({ user: displayUser, jobs: merged, tasks }) : null),
@@ -526,8 +530,12 @@ export function HomeScreen() {
     if (!orgId || !tasksReady) return
     writeRememberedHomeCount(countStorage, 'tasksToday', orgId, metrics.tasksDueToday)
     writeRememberedHomeCount(countStorage, 'tasksWeek', orgId, metrics.tasksDueThisWeek)
+  }, [orgId, tasksReady, metrics.tasksDueToday, metrics.tasksDueThisWeek, countStorage])
+
+  useEffect(() => {
+    if (!orgId || !pendingReady) return
     writeRememberedHomeCount(countStorage, 'tasksPending', orgId, pendingTasks)
-  }, [orgId, tasksReady, metrics.tasksDueToday, metrics.tasksDueThisWeek, pendingTasks, countStorage])
+  }, [orgId, pendingReady, pendingTasks, countStorage])
 
   const metricDisplay = (id: HomeOverviewMetricID) => {
     if (id === 'warnings') return warningCount == null ? '…' : warningCount

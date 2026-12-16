@@ -118,7 +118,6 @@ export function QuickAddBookingSheet({
     const timesError = slot === 'CUSTOM' ? customHoursTimesError(workStartTime, workEndTime) : null
     if (timesError) {
       setError(timesError)
-      feedback('actionRefused')
       return
     }
     // 1.13.0 lunch warning (`customHoursBreakWarning`).

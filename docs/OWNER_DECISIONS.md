@@ -2170,7 +2170,7 @@ Settled from existing rules rather than asked. Owner: "OK to all six".
 
 | Date | Choice | Status |
 |---|---|---|
-| 16 Dec | **Website: a finish at or before the start is now refused everywhere**, following the confirmed "no new custom hours past midnight". Booking edit, Quick Add, My Schedule, the Schedule wizard and the subcontractor form used to save it. A stored overnight booking still saves when its times are not changed. | done web, to confirm |
+| 16 Dec | **Website: a finish at or before the start is now refused everywhere**, following the confirmed "no new custom hours past midnight". Booking edit, Quick Add, My Schedule, the Schedule wizard and the subcontractor form used to save it. A stored overnight booking still saves when its times are not changed. The overtime ⚙ keeps accepting a finish past midnight (hours already worked). | done web, to confirm |
 | 16 Dec | **The banner covers small works too** (as the website; the iPhone's limit already did, its banner did not), with the website's words. | done, to confirm |
 | 16 Dec | **Home's "Tasks to do" link reads "5 pending for you"** (was "5 pending in total"), because the count is now the person's own. | done web, to confirm |
 | 16 Dec | **On the iPhone an Operatives manager no longer gets the "Manage users" tile**, following the 17 Nov decision; they keep Operatives and Add user. | rulebook, to confirm; iOS hand-off |

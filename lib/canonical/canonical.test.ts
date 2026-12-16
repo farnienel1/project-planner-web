@@ -23678,6 +23678,8 @@ test('1.126.0 P207: Home tiles', () => {
   assert.equal(R112.homeQuickActionEligible('staff-add-user', manager), true)
   assert.equal(R112.homeQuickActionEligible('staff-add-user', manager, { organizationId: 'OTHER' }), false)
   assert.equal(R112.homeQuickActionEligible('staff-add-user', { role: 'manager', permissions: { manager: true, operatives: true }, storedTopLevelFlags: { manager: false, operatives: false, operativeMode: false } }), false)
+  // Flags only in the permissions map: the rules refuse the write, so the tile is not offered.
+  assert.equal(R112.homeQuickActionEligible('staff-add-user', { role: 'manager', organizationId: 'ORG', permissions: { manager: true, operatives: true } }), false)
   // Nobody known yet: only what nearly everyone gets; nothing that creates, manages or shows pay.
   const loading = R112.homeQuickActionChoices(admin, { profileLoading: true })
   assert.deepEqual(loading, R112.homeQuickActionChoices(null))

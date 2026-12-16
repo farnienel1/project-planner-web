@@ -250,7 +250,9 @@ export function DailyOverviewBookingSheet({
   }, [row.operativeId, resolvedUserId, operatives, users])
 
   // Rulebook 1.126.0 `customHoursTimesError`. Only custom hours need it; a named slot carries no clock times.
-  const timesError = slot === 'CUSTOM' ? customHoursTimesError(workStartTime, workEndTime) : null
+  // A stored overnight booking whose times are not changed still saves.
+  const timesChanged = !row.bookingId || workStartTime !== row.workStartTime || workEndTime !== row.workEndTime
+  const timesError = slot === 'CUSTOM' && timesChanged ? customHoursTimesError(workStartTime, workEndTime) : null
   const hoursValid = timesError === null
   const slotOptions = sheetSlotOptions(day, payroll, storedSlot)
 
@@ -591,7 +593,6 @@ export function DailyOverviewBookingSheet({
               setBreakRemoved(value)
             }}
           />
-          {timesError ? <p className="muted small">{timesError}</p> : null}
           {row.kind === 'operative' || row.kind === 'manager' ? (
             <OvertimeRateField
               dayKey={bookingDayKey(day)}

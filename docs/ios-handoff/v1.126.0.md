@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.125.0 → 1.126.0
-Packed hash: 4d1cbe1af02b711246d639c6e1af54211a91c9037004f6f0444ac52bc95999f5
-Rulebook sha256: 90abfa18bdebb5632c05444850ae1d2fbd66c073669f36e5af4f42b4e87a1f9a
+Packed hash: 80868be0c7ed9e8093d141212a348df3501c08abf61f8d02b973a7b20821c548
+Rulebook sha256: a009eb11cd9e5e6b32d5350e5e73b1b2075de1dfff5a50ea0be8e8825fe3fc18
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,15 +19,15 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 2608858784b636fc4dccfc857eec2b2f1e19d2ad856571df63b2e14fe938fc24
+Contract sha256: ce9b52eabd311a83fa0bc4b7623597686df51204a14c0e881f503f4d4aa87916
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: HOME_QUICK_ACTIONS_BARRED, HOME_QUICK_ACTION_TILES, HOME_TASK_LIMIT_ROWS_MAX, HOME_TASK_LIMIT_TITLE, JOB_TASK_LIMIT, JOB_TASK_LIMIT_MESSAGE, canAddPeople, canAddWork, canOpenQualificationsHub, canOpenSiteAudit, canOpenTimesheets, customHoursTimesError, homePendingTasks, homeQuickActionChoices, homeQuickActionDefaults, homeQuickActionEligible, homeQuickActionLayout, homeQuickActionRemovable, homeTaskLimitBanner, jobTaskLimitError, operativesManagerWritesAccepted
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/navigationPages.ts, lib/canonical/homeQuickActions.ts, lib/canonical/homeTasks.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/homeQuickActions.ts, lib/canonical/homeTasks.ts, lib/canonical/index.ts, lib/canonical/navigationPages.ts
 Done when:
-- [ ] Packed hash in iOS equals 4d1cbe1af02b711246d639c6e1af54211a91c9037004f6f0444ac52bc95999f5
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 90abfa18bdebb5632c05444850ae1d2fbd66c073669f36e5af4f42b4e87a1f9a)
+- [ ] Packed hash in iOS equals 80868be0c7ed9e8093d141212a348df3501c08abf61f8d02b973a7b20821c548
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 a009eb11cd9e5e6b32d5350e5e73b1b2075de1dfff5a50ea0be8e8825fe3fc18)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.126.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web

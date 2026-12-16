@@ -1002,6 +1002,7 @@ export function ruleCallCases(): RuleCallCase[] {
     call1125('homeQuickActionDefaults', who, [person], homeQuickActionDefaults)
     call1125('homeQuickActionChoices', who, [person], homeQuickActionChoices)
   }
+  call1125('homeQuickActionChoices', 'operatives manager whose flags are only in the permissions map: no Add user', [{ role: 'manager', organizationId: 'ORG', permissions: { manager: true, operatives: true } }], homeQuickActionChoices)
   call1125('homeQuickActionLayout', 'operative: a missing standard tile goes back at the end', [['op-settings', 'staff-my-qualifications', 'op-projects', 'staff-general-app', 'op-settings'], homeOperative], homeQuickActionLayout)
   call1125('homeQuickActionLayout', 'admin: removed tiles stay off, unknown and barred ids dropped', [['staff-tasks', 'staff-general-app', 'nope', 'staff-map'], homeAdmin], homeQuickActionLayout)
   call1125('homeQuickActionLayout', 'nothing left: the defaults', [['op-projects'], homeManager], homeQuickActionLayout)

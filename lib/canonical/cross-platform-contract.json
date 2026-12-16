@@ -35081,6 +35081,37 @@
       ]
     },
     {
+      "function": "homeQuickActionChoices",
+      "name": "operatives manager whose flags are only in the permissions map: no Add user",
+      "input": null,
+      "args": [
+        {
+          "role": "manager",
+          "organizationId": "ORG",
+          "permissions": {
+            "manager": true,
+            "operatives": true
+          }
+        }
+      ],
+      "expected": [
+        "staff-audit",
+        "staff-clients",
+        "staff-daily",
+        "staff-help",
+        "staff-invoicing",
+        "staff-leave",
+        "staff-operatives",
+        "staff-projects",
+        "staff-qualifications",
+        "staff-schedule",
+        "staff-settings",
+        "staff-small",
+        "staff-tasks",
+        "staff-wholesalers"
+      ]
+    },
+    {
       "function": "homeQuickActionLayout",
       "name": "operative: a missing standard tile goes back at the end",
       "input": null,
