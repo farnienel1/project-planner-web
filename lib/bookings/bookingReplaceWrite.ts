@@ -21,16 +21,18 @@ import {
 import { auth } from '@/lib/firebase/config'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { storedReplaceFingerprint, type SeenBookingReplaceRef } from '@/lib/bookings/bookingReplaceSeen'
-import { bookingReplaceWrites, type BookingReplaceRef } from '@/lib/canonical'
+import {
+  BOOKING_REPLACE_ALREADY_GONE_MESSAGE,
+  BOOKING_REPLACE_CHANGED_MESSAGE,
+  BOOKING_REPLACE_NOT_SAVED_MESSAGE,
+  BOOKING_REPLACE_NOT_SHOWN_MESSAGE,
+  BOOKING_REPLACE_REFUSED_MESSAGE,
+  bookingReplaceWrites,
+  type BookingReplaceRef,
+} from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
-export const BOOKING_REPLACE_REFUSED_MESSAGE = 'Not replaced — you can no longer remove the existing booking.'
-export const BOOKING_REPLACE_CHANGED_MESSAGE = 'Changed on another device — not replaced.'
-export const BOOKING_REPLACE_ALREADY_GONE_MESSAGE = 'The existing booking was already removed on another device — not replaced.'
-export const BOOKING_REPLACE_NOT_SAVED_MESSAGE = 'This booking could not replace the existing one. Nothing was saved.'
 export const BOOKING_REPLACE_CANCELLED_MESSAGE = 'Not replaced — nothing was saved.'
-/** The same words as iOS (`BookingReplaceMessages.notOnThisPhone`). */
-export const BOOKING_REPLACE_NOT_SHOWN_MESSAGE = 'The existing booking is no longer on this phone — refresh and try again. Nothing was saved.'
 
 export class BookingReplaceError extends Error {}
 

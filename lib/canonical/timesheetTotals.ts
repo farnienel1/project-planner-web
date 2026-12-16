@@ -12,6 +12,7 @@
  * Plain inputs only (the stored sheet, the payroll lines as plain rows), so iOS calls it through JavaScriptCore.
  */
 
+import { formatMoney } from './money'
 import { roundPennies } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
 import { payrollLineReview, timesheetEntryDecision, timesheetTrustedFingerprint } from './timesheetEntryReviews'
@@ -245,4 +246,41 @@ export function timesheetTotals<L extends TimesheetTotalsLine>(input: TimesheetT
 function hasOverride(sheet: Record<string, unknown>): boolean {
   const override = sheet.weeklyReportOverride
   return Boolean(override) && typeof override === 'object'
+}
+
+/**
+ * Rulebook 1.125.0 §8 (Android P200): the figures line of a timesheet in a list — "Hrs 42.5 · OT 3 · PW £120.00 ·
+ * Exp £0.00" — from `timesheetTotals` (`decided`, the export invoice). Hours in a LIST are to the nearest half hour, as
+ * web and iOS already show them; the opened sheet shows exact hours. `lineText` puts the pay run's label first when given.
+ */
+export type TimesheetRowFigures = {
+  hoursText: string
+  overtimeText: string
+  priceWorkText: string
+  expensesText: string
+  lineText: string
+}
+
+/** Hours for a list: the nearest half hour, "42" or "42.5". */
+export function timesheetListHoursText(hours: number): string {
+  const rounded = Math.round((Number(hours) || 0) * 2) / 2
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
+}
+
+export function timesheetRowFigures(
+  totals: Pick<TimesheetTotals, 'hours' | 'overtimeHours' | 'priceWork' | 'expenses'>,
+  options: { currency: string; periodLabel?: string | null }
+): TimesheetRowFigures {
+  const hoursText = timesheetListHoursText(totals?.hours)
+  const overtimeText = timesheetListHoursText(totals?.overtimeHours)
+  const priceWorkText = formatMoney(Number(totals?.priceWork) || 0, options?.currency)
+  const expensesText = formatMoney(Number(totals?.expenses) || 0, options?.currency)
+  const label = typeof options?.periodLabel === 'string' ? options.periodLabel.trim() : ''
+  return {
+    hoursText,
+    overtimeText,
+    priceWorkText,
+    expensesText,
+    lineText: [...(label ? [label] : []), `Hrs ${hoursText}`, `OT ${overtimeText}`, `PW ${priceWorkText}`, `Exp ${expensesText}`].join(' · '),
+  }
 }

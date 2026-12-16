@@ -13,6 +13,8 @@
 
 import { englishDayKeyText } from './englishText'
 import { sha256Bytes, utf8Bytes } from './sha256'
+import { operativeRowsForPerson } from './operativeQualifications'
+import { bookingCreatedRecipients, notificationRecipientAccountId, type NotificationCatalogueRow } from './notificationRecipients'
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -27,6 +29,8 @@ export function notificationDocumentId(dedupeKey: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toUpperCase()
 }
 
+/** The stored `type` of a "You've Been Booked" row (1.125.0, Android P192). */
+export const BOOKING_CREATED_NOTICE_TYPE = 'booking_created'
 export const BOOKING_CREATED_NOTICE_TITLE = "You've Been Booked"
 export const HOLIDAY_REQUEST_NOTICE_TITLE = 'Annual Leave Request'
 export const HOLIDAY_CANCELLATION_NOTICE_TITLE = 'Annual Leave Cancellation'
@@ -97,4 +101,69 @@ export function holidayRequestNotice(input: {
     dayKey: null,
     relatedId: holidayId,
   }
+}
+
+export type BookingCreatedNoticeRow = NoticeText & { recipientUserId: string }
+
+/**
+ * Rulebook 1.125.0 §13 (Android P191): every "You've Been Booked" row of ONE save — one per person, whichever ids their
+ * bookings are filed under. Each booked id is resolved to its account (`bookingCreatedRecipients`: never the booker,
+ * never a ghost or an unknown id); two ids of one person become one row listing all their days, once each, in date
+ * order. The account id is the id in the row's key, so the row is the same whichever id came first. Before 1.125.0
+ * iOS and Android wrote one row per booked id.
+ */
+export function bookingCreatedNotices(input: {
+  booked: ReadonlyArray<{ personId: string; dayKeys: ReadonlyArray<string> }>
+  booker: Parameters<typeof bookingCreatedRecipients>[1]
+  roster: Parameters<typeof bookingCreatedRecipients>[2]
+  operatives?: ReadonlyArray<NotificationCatalogueRow> | null
+  bookedBy: string
+  job?: { id?: string | null; jobNumber?: string | null; siteName?: string | null } | null
+}): BookingCreatedNoticeRow[] {
+  const booked = (input?.booked || []).filter((entry) => entry && text(entry.personId))
+  const recipients = bookingCreatedRecipients(booked.map((entry) => entry.personId), input?.booker, input?.roster, input?.operatives)
+  const daysFor = new Map<string, string[]>(recipients.map((id) => [id, []]))
+  for (const entry of booked) {
+    const account = notificationRecipientAccountId(entry.personId, input.roster, input.operatives)
+    if (account) daysFor.get(account)?.push(...(entry.dayKeys || []))
+  }
+  return recipients.flatMap((recipientUserId) => {
+    const notice = bookingCreatedNotice({
+      recipientUserId,
+      bookedPersonId: recipientUserId,
+      bookedBy: input.bookedBy,
+      job: input.job,
+      dayKeys: daysFor.get(recipientUserId) || [],
+    })
+    return notice ? [{ ...notice, recipientUserId }] : []
+  })
+}
+
+/**
+ * Rulebook 1.125.0 §13 (Android P189 a; owner decision 16 Dec, "Operatives list name first"): the name in a leave
+ * request notice — the person's Operatives row "First Last" (an active row first), else their account's name, else
+ * their email, else "Someone". Pass it as `holidayRequestNotice` `requesterName`.
+ */
+export function leaveRequesterName(input: {
+  user: { id: string; email?: string | null; firstName?: string | null; surname?: string | null } | null | undefined
+  operatives?: ReadonlyArray<{
+    id: string
+    email?: string | null
+    linkedUserId?: string | null
+    firstName?: string | null
+    lastName?: string | null
+    isActive?: boolean | null
+  }> | null
+  roster?: Parameters<typeof operativeRowsForPerson>[0]['roster']
+}): string {
+  const user = input?.user
+  if (user && text(user.id)) {
+    const rows = operativeRowsForPerson({ person: { id: user.id, email: user.email }, operatives: input.operatives || [], roster: input.roster })
+    const ordered = [...rows.filter((row) => row.isActive !== false), ...rows.filter((row) => row.isActive === false)]
+    for (const row of ordered) {
+      const name = [text(row.firstName), text(row.lastName)].filter(Boolean).join(' ')
+      if (name) return name
+    }
+  }
+  return [text(user?.firstName), text(user?.surname)].filter(Boolean).join(' ') || text(user?.email) || 'Someone'
 }

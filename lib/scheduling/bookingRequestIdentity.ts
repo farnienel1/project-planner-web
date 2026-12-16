@@ -10,7 +10,7 @@ import type { Booking } from '@/types'
 export function managerBookingIdentityInput(
   booking: Pick<
     ManagerSiteBooking,
-    'userId' | 'date' | 'timeSlot' | 'locationType' | 'locationId' | 'customLocationName' | 'workStartTime' | 'workEndTime' | 'isBreakRemoved'
+    'userId' | 'date' | 'timeSlot' | 'locationType' | 'locationId' | 'customLocationName' | 'workStartTime' | 'workEndTime' | 'isBreakRemoved' | 'otMultiplierOverride'
   >,
   timeZone?: string
 ): BookingRequestIdentityInput {
@@ -24,11 +24,13 @@ export function managerBookingIdentityInput(
     workStartTime: booking.workStartTime ?? null,
     workEndTime: booking.workEndTime ?? null,
     isBreakRemoved: booking.isBreakRemoved === true,
+    // Rulebook 1.125.0 (P185): a different overtime rate is a different booking.
+    otMultiplierOverride: booking.otMultiplierOverride ?? null,
   }
 }
 
 export function operativeBookingIdentityInput(
-  booking: Pick<Booking, 'operativeId' | 'projectId' | 'date' | 'timeSlot' | 'workStartTime' | 'workEndTime' | 'isBreakRemoved'>,
+  booking: Pick<Booking, 'operativeId' | 'projectId' | 'date' | 'timeSlot' | 'workStartTime' | 'workEndTime' | 'isBreakRemoved' | 'otMultiplierOverride'>,
   timeZone?: string
 ): BookingRequestIdentityInput {
   return {
@@ -39,6 +41,8 @@ export function operativeBookingIdentityInput(
     workStartTime: booking.workStartTime ?? null,
     workEndTime: booking.workEndTime ?? null,
     isBreakRemoved: booking.isBreakRemoved === true,
+    // Rulebook 1.125.0 (P185): a different overtime rate is a different booking.
+    otMultiplierOverride: booking.otMultiplierOverride ?? null,
   }
 }
 

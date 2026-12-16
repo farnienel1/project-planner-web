@@ -527,7 +527,9 @@ export function BookLabourFlowScreen({
     custom?: string,
     workStart?: string,
     workEnd?: string,
-    breakOff?: boolean
+    breakOff?: boolean,
+    /** Rulebook 1.125.0 (P185): the rate this booking would store (`createRateFields`); missing = the organisation's. */
+    otMultiplierOverride?: number
   ) {
     const zone = organizationZoneOr()
     const wanted = bookingRequestIdentity({
@@ -540,6 +542,7 @@ export function BookLabourFlowScreen({
       workStartTime: workStart ?? null,
       workEndTime: workEnd ?? null,
       isBreakRemoved: breakOff === true,
+      otMultiplierOverride: otMultiplierOverride ?? null,
     })
     return managerSiteBookings.some((existing) => managerBookingIdentity(existing, zone) === wanted)
   }
@@ -550,7 +553,9 @@ export function BookLabourFlowScreen({
     slot: OperativeSlot,
     workStart?: string,
     workEnd?: string,
-    breakOff?: boolean
+    breakOff?: boolean,
+    /** Rulebook 1.125.0 (P185): the rate this booking would store (`createRateFields`); missing = the organisation's. */
+    otMultiplierOverride?: number
   ) {
     // A booking under any id this person has had counts (`bookingIdsForPerson`). Rulebook 1.53.0: "the same booking"
     // is `isSameBookingRequest` (organisation day, canonical slot, clock minutes), never a raw text compare.
@@ -564,6 +569,7 @@ export function BookLabourFlowScreen({
       workStartTime: workStart ?? null,
       workEndTime: workEnd ?? null,
       isBreakRemoved: breakOff === true,
+      otMultiplierOverride: otMultiplierOverride ?? null,
     }
     return bookings.some(
       (existing) =>
@@ -619,7 +625,8 @@ export function BookLabourFlowScreen({
             args.customLocationName,
             args.workStart,
             args.workEnd,
-            args.breakRemoved
+            args.breakRemoved,
+            args.rateFields?.otMultiplierOverride
           )
         ) {
           continue
@@ -685,7 +692,8 @@ export function BookLabourFlowScreen({
               operativeSlot,
               args.workStart,
               args.workEnd,
-              args.breakRemoved
+              args.breakRemoved,
+              args.rateFields?.otMultiplierOverride
             )
           ) {
             continue
@@ -715,7 +723,8 @@ export function BookLabourFlowScreen({
             args.customLocationName,
             args.workStart,
             args.workEnd,
-            args.breakRemoved
+            args.breakRemoved,
+            args.rateFields?.otMultiplierOverride
           )) {
             continue
           }

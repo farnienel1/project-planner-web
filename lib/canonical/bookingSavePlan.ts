@@ -40,6 +40,10 @@ export type BookingSaveRequest = {
   /** The job id (labour `projectId`, manager `locationId`). */
   locationId?: string | null
   customLocationName?: string | null
+  /** 1.125.0 (P185): the booking's own overtime rate (`overtimeMultiplierCreateFields`), compared; returned in `create`. */
+  otMultiplierOverride?: number | null
+  /** 1.125.0 (P185): carried to the create; never compared (different notes do not make a different booking). */
+  notes?: string | null
 }
 
 export type BookingSaveExisting = {
@@ -60,6 +64,8 @@ export type BookingSaveExisting = {
   /** Labour: the stored `projectId`; manager: `locationId`. */
   locationId?: string | null
   customLocationName?: string | null
+  /** 1.125.0 (P185): the stored `otMultiplierOverride`. */
+  otMultiplierOverride?: number | null
   /** `canDeleteBooking` for the booker on this booking and its job. */
   mayDelete?: boolean | null
 }
@@ -121,6 +127,11 @@ export type BookingSavePlan = {
   skipSame: string[]
   /** Days dropped with ✕. */
   droppedDays: Array<{ requestId: string; personId: string; dayKey: string }>
+  /**
+   * 1.125.0 (P187): every row is decided, nothing is left to book and at least one day was dropped with ✕ — the screen
+   * says `BOOKING_ALL_DROPPED_MESSAGE` instead of saving. False when nothing was dropped (only repeats).
+   */
+  everyClashingDayDropped: boolean
   /** Requests saved with Replace, each with the bookings it removes (`bookingReplaceWrites`). */
   replace: Array<{ requestId: string; replacedIds: string[]; replaced: BookingReplaceRef[] }>
   /** What every new booking stores as `bookedBy` (`bookingBookedByText`). */
@@ -183,6 +194,7 @@ export function bookingSavePlan(input: BookingSavePlanInput): BookingSavePlan {
             workStartTime: row.workStartTime,
             workEndTime: row.workEndTime,
             isBreakRemoved: row.isBreakRemoved,
+            otMultiplierOverride: row.otMultiplierOverride,
           }
         )
     )
@@ -279,6 +291,8 @@ export function bookingSavePlan(input: BookingSavePlanInput): BookingSavePlan {
     create,
     skipSame,
     droppedDays,
+    everyClashingDayDropped:
+      droppedDays.length > 0 && create.length + replace.length === 0 && unresolvedRequestIds.length === 0 && blocks.length === 0,
     replace,
     bookedBy: bookingBookedByText(input?.booker),
     bookingGroupId,

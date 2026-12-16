@@ -50,6 +50,10 @@ export const OFFLINE_ACTIONS = {
   'annual_leave.change_slot': 'onlineOnly',
   // Online only: bookings (1.33.0: subcontractor bookings are deleted online only)
   'booking.delete_subcontractor': 'onlineOnly',
+  // 1.125.0 (Android P188): named, not changed — an unlisted id was already online only, and iOS already refuses
+  // leave for someone else offline. Creating (or editing) a subcontractor booking; booking leave for another person.
+  'booking.create_subcontractor': 'onlineOnly',
+  'annual_leave.book_for_other': 'onlineOnly',
   // Online only: organisation settings
   'settings.company_details': 'onlineOnly',
   'settings.currency': 'onlineOnly',

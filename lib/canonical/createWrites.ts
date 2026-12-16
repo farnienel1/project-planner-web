@@ -22,6 +22,8 @@ import {
   type CanonicalBookingInput,
 } from './bookings'
 import { overtimeMultiplierValid } from './payeOvertime'
+import { notificationCreateFields, type NotificationCreateInput } from './recordsDocuments'
+import { notificationCreatedAtIsServerTime } from './notificationPreferences'
 import { holidayRequestWriteFields, type HolidayRequestWriteInput } from './leaveRequests'
 import { subcontractorBookingCreateFields, type SubcontractorBookingCreateInput } from './workDocumentReaders'
 
@@ -222,5 +224,57 @@ export function managerSiteBookingCreateDocument(input: ManagerSiteBookingCreate
     timestampFields: ['date', 'createdAt'],
     serverTimeFields: ['updatedAt'],
     withWriteMetadata: true,
+  }
+}
+
+export type NotificationDocumentInput = Omit<NotificationCreateInput, 'createdAt' | 'serverTimestamp' | 'deepLinkWeekStart'> & {
+  /** The row id (`notificationDocumentId` of the notice's key, or the id a notice function returned). */
+  id: string
+  /** Scheduled types only (`SCHEDULED_NOTIFICATION_TYPES`): the due instant, epoch ms. Others take the server time. */
+  dueAtMs?: number | null
+  /** Timesheet notices: the period start, epoch ms. */
+  deepLinkWeekStartMs?: number | null
+}
+
+/**
+ * Rulebook 1.125.0 §13 (Android P190): a new inbox row (`organizations/{orgId}/notifications/{id}`) in the
+ * create-document form: the `notificationCreateFields` shape, `createdAt` the server time (a scheduled type's own due
+ * instant as a Timestamp). Inbox rows carry no write metadata.
+ *
+ * `stored` is what the app found at that id: `exists` → refused (`already_stored`), so a row is never rewritten and its
+ * read state never reset; `missing` → written; `unreadable` (no connection and nothing cached, or the read failed) →
+ * written (owner decision 16 Dec: yes). When the row turns out to exist, the security rules refuse a second write of
+ * another person's row, so nothing is reset; the app ignores that refusal.
+ *
+ * When it is written (§13): a booking notice as soon as Save is pressed, offline too (owner decision 16 Dec); a leave
+ * request's once the server has confirmed the request.
+ */
+export function notificationCreateDocument(
+  input: NotificationDocumentInput,
+  stored: 'missing' | 'exists' | 'unreadable'
+): CreateDocumentResult<'missing_id' | 'missing_type' | 'missing_user' | 'missing_organization' | 'already_stored'> {
+  const errors: Array<'missing_id' | 'missing_type' | 'missing_user' | 'missing_organization' | 'already_stored'> = []
+  const id = typeof input?.id === 'string' ? input.id.trim() : ''
+  const blank = (value: unknown) => typeof value !== 'string' || !value.trim()
+  if (!id) errors.push('missing_id')
+  if (blank(input?.type)) errors.push('missing_type')
+  if (blank(input?.userId)) errors.push('missing_user')
+  if (blank(input?.organizationId)) errors.push('missing_organization')
+  if (stored === 'exists') errors.push('already_stored')
+  if (errors.length) return { ok: false, errors }
+  const due = typeof input.dueAtMs === 'number' && Number.isFinite(input.dueAtMs) ? input.dueAtMs : null
+  const week = typeof input.deepLinkWeekStartMs === 'number' && Number.isFinite(input.deepLinkWeekStartMs) ? input.deepLinkWeekStartMs : null
+  const serverTime = notificationCreatedAtIsServerTime(input.type, due)
+  const written = notificationCreateFields({ ...input, createdAt: due, deepLinkWeekStart: week })
+  if (!written) return { ok: false, errors: ['missing_type'] }
+  const set: Record<string, unknown> = { ...written.set }
+  if (serverTime) delete set.createdAt
+  return {
+    ok: true,
+    documentId: id,
+    set,
+    timestampFields: [...(serverTime ? [] : ['createdAt']), ...(week === null ? [] : ['deepLinkWeekStart'])],
+    serverTimeFields: serverTime ? ['createdAt'] : [],
+    withWriteMetadata: false,
   }
 }

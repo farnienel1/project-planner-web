@@ -5,9 +5,9 @@ import { format, isSameDay, startOfDay } from 'date-fns'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayRequestRanges, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayRequestRanges, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
-import { notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
+import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/dayStatus'
 import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck } from '@/lib/annualLeave/leaveBalance'
@@ -17,7 +17,6 @@ import {
   daysLabel,
   formatLeaveDate,
   formatLeaveRange,
-  leaveDayUnits,
 } from '@/lib/annualLeave/formatLeaveDays'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import type { HolidayBooking, HolidayTimeSlot, User } from '@/types'
@@ -240,8 +239,12 @@ export function PersonalLeave({
   const carriedForward = balance.carriedForward
   const remaining = balance.remaining ?? 0
   const hasAllowance = balance.hasAllowance
-  const selectedUnits = picks.reduce((sum, pick) => sum + leaveDayUnits(pick.slot), 0)
-  const remainingAfter = remaining - selectedUnits
+  // Rulebook 1.125.0 §9 (`leavePicksSummary`): the days picked, what is left after them, and whether that is over.
+  const picksSummary = leavePicksSummary({
+    picks: picks.map((pick) => ({ dayKey: '', timeSlot: pick.slot })),
+    remaining: hasAllowance ? remaining : null,
+  })
+  const selectedUnits = picksSummary.total
   // Rulebook 1.123.0 §9 (owner decision 14 Dec): the same check and words as every app — a picked day already on
   // leave is refused; over the days left in a leave year gives the warning (the request can still be sent).
   const requestCheck = userLeaveRequestCheck({
@@ -346,16 +349,17 @@ export function PersonalLeave({
         timeZone
       )
       if (status === 'pending' && saved.length > 0) {
-        const requesterName = `${user.firstName ?? ''} ${user.surname ?? ''}`.trim() || user.email
+        // Never holds the screen: the name is looked up after the request has saved.
+        const requesterName = leaveNoticeRequesterName(organization.id, user, users)
         for (const booking of saved) {
-          afterPrimaryWrite('notifyHolidayRequestSubmitted', notifyHolidayRequestSubmitted({
+          afterPrimaryWrite('notifyHolidayRequestSubmitted', requesterName.then((name) => notifyHolidayRequestSubmitted({
             organizationId: organization.id,
             booking,
             requester: user,
-            requesterName,
+            requesterName: name,
             users,
             timeZone,
-          }))
+          })))
         }
       }
       flash(
@@ -415,12 +419,12 @@ export function PersonalLeave({
         </div>
 
         {picks.length > 0 ? (
-          <div className={`rounded-2xl border p-3 ${hasAllowance && remainingAfter < 0 ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
+          <div className={`rounded-2xl border p-3 ${picksSummary.over ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="font-semibold text-slate-800">{daysLabel(selectedUnits)} selected</span>
+              <span className="font-semibold text-slate-800">{picksSummary.totalText} {picksSummary.unit} selected</span>
               {hasAllowance ? (
-                <span className={remainingAfter < 0 ? 'font-semibold text-(--red)' : 'text-slate-600'}>
-                  Remaining after {formatLeaveCount(remainingAfter)}
+                <span className={picksSummary.over ? 'font-semibold text-(--red)' : 'text-slate-600'}>
+                  Remaining after {picksSummary.remainingAfterText}
                 </span>
               ) : (
                 <span className="text-slate-600">Taken after {formatLeaveCount(taken + pending + selectedUnits)}</span>
@@ -544,15 +548,16 @@ export function PersonalLeave({
                               // `holiday_request_submitted` (cancellation) to `holidayRequestRecipients`.
                               const store = useOrgUserStore.getState()
                               if (store.users.length === 0) await store.loadUsers(organization.id).catch(() => undefined)
-                              afterPrimaryWrite('notifyHolidayRequestSubmitted', notifyHolidayRequestSubmitted({
+                              const users = useOrgUserStore.getState().users
+                              afterPrimaryWrite('notifyHolidayRequestSubmitted', leaveNoticeRequesterName(organization.id, user, users).then((requesterName) => notifyHolidayRequestSubmitted({
                                 organizationId: organization.id,
                                 booking,
                                 requester: user,
-                                requesterName: `${user.firstName ?? ''} ${user.surname ?? ''}`.trim() || user.email,
-                                users: useOrgUserStore.getState().users,
+                                requesterName,
+                                users,
                                 timeZone,
                                 kind: 'cancellation',
-                              }))
+                              })))
                               flash('Cancellation request sent to your manager.')
                             },
                           })

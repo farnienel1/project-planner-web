@@ -6,10 +6,10 @@
  * Rulebook 1.123.0 §13 (owner decision 14 Dec): one notice per person per save, listing every booked day, with the
  * rulebook's words, days and row id (`bookingCreatedNotice`, `notificationDocumentId`) — as the iPhone. The web
  * booking store creates a save's bookings one by one, so the bookings created within `BOOKING_NOTICE_GATHER_MS` of
- * each other for the same person, job and booker are gathered into one notice.
+ * each other on the same job by the same booker are gathered, then split into one notice per person.
  */
 import { jobKind } from '@/lib/canonical/staffAccess'
-import { bookingCreatedNotice, bookingCreatedRecipients, dayKeyInOrganizationZone } from '@/lib/canonical'
+import { BOOKING_CREATED_NOTICE_TYPE, bookingCreatedNotices, dayKeyInOrganizationZone } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { Booking, Project, User } from '@/types'
@@ -32,51 +32,44 @@ const pending = new Map<string, Pending>()
 
 function gatherKey(input: NoticeInput): string {
   const b = input.booking
-  return [b.organizationId || '', String(b.operativeId || '').toLowerCase(), String(b.projectId || '').toLowerCase(), b.bookedBy || ''].join('|')
+  return [b.organizationId || '', String(b.projectId || '').toLowerCase(), b.bookedBy || ''].join('|')
 }
 
-/** Writes the notice for one person's bookings of one save (all with the same person, job and booker). */
+/**
+ * Writes the notices for the bookings of one save (all on the same job, by the same booker): one per person, whichever
+ * ids their bookings are filed under (rulebook 1.125.0 §13 `bookingCreatedNotices`).
+ */
 export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>): Promise<void> {
   const first = inputs[0]
   if (!first) return
-  const operativeId = String(first.booking.operativeId ?? '').trim()
-  if (!operativeId) return
-  const actor = first.actor ? rulebookPerson(first.actor, first.users) : null
-  // Rulebook 1.16.0 §13: the booked id (operatives row, former / same-email id, any case) resolves to the person's
-  // signed-in account inside the recipient rule (`notificationRecipientAccountId`), one row per person.
-  const recipients = bookingCreatedRecipients(
-    [operativeId],
-    actor,
-    rulebookRoster(first.users),
-    first.operatives.map((row) => ({ id: row.id, email: row.email ?? null }))
-  )
-  if (recipients.length === 0) return
-  const dayKeys = inputs.map(({ booking }) => {
-    const date = booking.date instanceof Date ? booking.date : new Date(booking.date)
-    return dayKeyInOrganizationZone(date.toISOString(), first.timeZone)
+  const notices = bookingCreatedNotices({
+    booked: inputs.map(({ booking }) => {
+      const date = booking.date instanceof Date ? booking.date : new Date(booking.date)
+      return {
+        personId: String(booking.operativeId ?? ''),
+        dayKeys: [dayKeyInOrganizationZone(date.toISOString(), first.timeZone)],
+      }
+    }),
+    booker: first.actor ? rulebookPerson(first.actor, first.users) : null,
+    roster: rulebookRoster(first.users),
+    operatives: first.operatives.map((row) => ({ id: row.id, email: row.email ?? null })),
+    bookedBy: first.booking.bookedBy || '',
+    job: first.job ? { id: first.job.id, jobNumber: first.job.jobNumber, siteName: first.job.siteName } : { id: first.booking.projectId },
   })
   await Promise.all(
-    recipients.map(async (userId) => {
-      const notice = bookingCreatedNotice({
-        recipientUserId: userId,
-        bookedPersonId: operativeId,
-        bookedBy: first.booking.bookedBy || '',
-        job: first.job ? { id: first.job.id, jobNumber: first.job.jobNumber, siteName: first.job.siteName } : { id: first.booking.projectId },
-        dayKeys,
-      })
-      if (!notice) return
-      await saveInboxNotification({
+    notices.map((notice) =>
+      saveInboxNotification({
         id: notice.id,
         organizationId: first.booking.organizationId || '',
-        type: 'booking_created',
+        type: BOOKING_CREATED_NOTICE_TYPE,
         title: notice.title,
         message: notice.message,
-        userId,
+        userId: notice.recipientUserId,
         relatedId: first.booking.projectId,
         dayKey: notice.dayKey,
         catalogue: first.job ? jobKind(first.job, first.job.collection) : null,
       }).catch(() => undefined)
-    })
+    )
   )
 }
 
@@ -104,8 +97,8 @@ function listenForPageHide(): void {
 }
 
 /**
- * Queue one created booking's notice. Bookings of the same person, job and booker created within
- * `BOOKING_NOTICE_GATHER_MS` of each other become one notice; hiding or closing the page sends at once. Every call's
+ * Queue one created booking's notice. Bookings on the same job by the same booker created within
+ * `BOOKING_NOTICE_GATHER_MS` of each other become one notice per person; hiding or closing the page sends at once. Every call's
  * promise settles when the notice it joined has been written (or failed).
  */
 export function notifyBookingCreated(input: NoticeInput): Promise<void> {

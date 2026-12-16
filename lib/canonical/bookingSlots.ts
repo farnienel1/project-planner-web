@@ -622,6 +622,12 @@ export type BookingRequestIdentityInput = {
   workStartTime?: string | null
   workEndTime?: string | null
   isBreakRemoved?: boolean | null
+  /**
+   * 1.125.0 (Android P185): the booking's own overtime rate as stored (`otMultiplierOverride`); missing = the
+   * organisation's rate. Two bookings that are paid at different rates are not the same booking, so the new one is
+   * never silently skipped as a repeat: it overlaps, and the person is asked (✓ / ✕ / Replace). Pass it on both sides.
+   */
+  otMultiplierOverride?: number | null
 }
 
 function identityPart(value: unknown): string {
@@ -646,6 +652,9 @@ export function bookingRequestIdentity(input: BookingRequestIdentityInput): stri
     custom ? clock(input.workStartTime) : '',
     custom ? clock(input.workEndTime) : '',
     input.isBreakRemoved === true ? 'break-off' : '',
+    ...(typeof input.otMultiplierOverride === 'number' && Number.isFinite(input.otMultiplierOverride)
+      ? [`rate ${input.otMultiplierOverride}`]
+      : []),
   ].join('|')
 }
 

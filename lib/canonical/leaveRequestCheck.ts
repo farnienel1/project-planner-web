@@ -90,3 +90,39 @@ export function leaveRequestCheck(input: LeaveRequestCheckInput): LeaveRequestCh
   }
   return { refusal: null, warning: null }
 }
+
+export type LeavePicksSummary = {
+  /** Days picked: a full day 1, AM / PM 0.5. */
+  total: number
+  /** "2.5". */
+  totalText: string
+  /** "day" only for exactly 1, else "days". */
+  unit: 'day' | 'days'
+  /** Days left after these picks; null without an allowance. */
+  remainingAfter: number | null
+  remainingAfterText: string | null
+  /** The picks are more than the days left (shown red; the request can still be sent). */
+  over: boolean
+}
+
+/**
+ * Rulebook 1.125.0 §9 (Android P199): the line under the days a person has picked — "2.5 days selected", "Remaining
+ * after 7.5". `remaining` is `annualLeaveBalance(...).remaining`; pass null when the person has no allowance (then
+ * there is no remaining figure and `over` is false).
+ */
+export function leavePicksSummary(input: {
+  picks?: ReadonlyArray<LeaveRequestPick> | null
+  remaining?: number | null
+}): LeavePicksSummary {
+  const total = (input?.picks || []).filter(Boolean).reduce((sum, pick) => sum + pickValue(pick.timeSlot), 0)
+  const remaining = input?.remaining
+  const after = typeof remaining === 'number' && Number.isFinite(remaining) ? remaining - total : null
+  return {
+    total,
+    totalText: leaveAllowanceDaysText(total),
+    unit: Math.abs(total - 1) < EPSILON ? 'day' : 'days',
+    remainingAfter: after,
+    remainingAfterText: after === null ? null : leaveAllowanceDaysText(Math.abs(after) < EPSILON ? 0 : after),
+    over: after !== null && after < -EPSILON,
+  }
+}
