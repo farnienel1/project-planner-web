@@ -226,6 +226,18 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'annualLeaveAdjustmentsCard',
     'homeOverviewPills',
     'homeUpNextManagerRowText',
+    'notificationCreateDocument',
+    'bookingCreatedNotices',
+    'leaveRequesterName',
+    'bookingClashRowText',
+    'bookingSaveOutcome',
+    'schedulablePeople',
+    'canBookStandardDayWindow',
+    'customHoursBookingFields',
+    'scheduleBookingHoursTotals',
+    'staffTradeLabel',
+    'leavePicksSummary',
+    'timesheetRowFigures',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

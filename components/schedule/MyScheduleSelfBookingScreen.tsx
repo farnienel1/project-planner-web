@@ -369,6 +369,11 @@ export function MyScheduleSelfBookingScreen({
   }) {
     // Rulebook 1.20.2 (`bookingRequestIdentity`): the request is the same booking only with the same custom times too.
     const zone = organizationZoneOr()
+    const rateFieldsFor = (day: Date): { otMultiplierOverride?: number } => {
+      if (args.timeSlot !== 'CUSTOM_HOURS') return {}
+      const organizationMultiplier = organizationOvertimeMultiplier(rateOrgDocument ?? {}, orgDayKey(day, zone), zone)
+      return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
+    }
     const identityFor = (day: Date) =>
       bookingRequestIdentity({
         personId: userId,
@@ -380,6 +385,8 @@ export function MyScheduleSelfBookingScreen({
         workStartTime: args.timeSlot === 'CUSTOM_HOURS' ? customStart : null,
         workEndTime: args.timeSlot === 'CUSTOM_HOURS' ? customEnd : null,
         isBreakRemoved: args.timeSlot === 'CUSTOM_HOURS' ? breakRemoved : false,
+        // Rulebook 1.125.0 (P185): a different overtime rate is a different booking.
+        otMultiplierOverride: rateFieldsFor(day).otMultiplierOverride ?? null,
       })
     const keys = args.days.map(identityFor)
     if (keys.some((key) => selfBookInflight.has(key))) return
@@ -401,12 +408,7 @@ export function MyScheduleSelfBookingScreen({
           workStartTime: args.timeSlot === 'CUSTOM_HOURS' ? customStart : undefined,
           workEndTime: args.timeSlot === 'CUSTOM_HOURS' ? customEnd : undefined,
           isBreakRemoved: args.timeSlot === 'CUSTOM_HOURS' ? breakRemoved : false,
-          ...(args.timeSlot === 'CUSTOM_HOURS'
-            ? (() => {
-                const organizationMultiplier = organizationOvertimeMultiplier(rateOrgDocument ?? {}, orgDayKey(day, zone), zone)
-                return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
-              })()
-            : {}),
+          ...rateFieldsFor(day),
         })
         wrote += 1
       }

@@ -222,6 +222,8 @@ export function isExactDuplicateBooking(
   slot: ScheduleDateSlot,
   options: {
     isBreakRemoved?: boolean
+    /** Rulebook 1.125.0 (P185): the rate this booking would store; missing = the organisation's. */
+    otMultiplierOverride?: number | null
     timeZone?: string
     /**
      * Rulebook 1.101.0 review: new bookings are filed under the person's login account, so the wizard's id (an
@@ -244,6 +246,7 @@ export function isExactDuplicateBooking(
     workStartTime: firestoreSlot.workStartTime ?? null,
     workEndTime: firestoreSlot.workEndTime ?? null,
     isBreakRemoved: options.isBreakRemoved === true,
+    otMultiplierOverride: options.otMultiplierOverride ?? null,
   }
   return bookings.some(
     (booking) =>

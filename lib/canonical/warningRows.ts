@@ -380,7 +380,9 @@ export type LabourBookingKind = 'operative' | 'manager'
  * The scheduling picker and `unbookedLabourRows` use this same split, so anyone
  * who can be flagged as unbooked can also be booked.
  */
-export function labourBookingKind(person: LabourPerson): LabourBookingKind | null {
+export function labourBookingKind(
+  person: Pick<LabourPerson, 'isActive' | 'isOperativeMode' | 'isManager' | 'isAdmin' | 'isSuperAdmin'>
+): LabourBookingKind | null {
   if (!person.isActive) return null
   const admin = Boolean(person.isAdmin || person.isSuperAdmin)
   if (person.isOperativeMode && !person.isManager && !admin) return 'operative'

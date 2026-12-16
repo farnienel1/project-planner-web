@@ -1,3 +1,5 @@
+import { staffTradeLabel } from '@/lib/canonical/staffTrade'
+
 export const STAFF_TRADE_TYPES = [
   'Electrician',
   'Plumber',
@@ -29,10 +31,7 @@ export const STAFF_TRADE_TYPES = [
 /** Preset trades shown in user setup / manage users (excludes the "Other" meta-option). */
 export const STAFF_TRADE_PRESETS = STAFF_TRADE_TYPES.filter((trade) => trade !== 'Other')
 
+/** Rulebook 1.125.0 §11 `staffTradeLabel`. */
 export function displayTradeType(preset?: string, custom?: string): string {
-  const trimmedCustom = custom?.trim() || ''
-  const presetTrimmed = preset?.trim() || ''
-  if (!presetTrimmed) return trimmedCustom || '—'
-  if (presetTrimmed === 'Other') return trimmedCustom || 'Other'
-  return presetTrimmed
+  return staffTradeLabel(preset, custom)
 }

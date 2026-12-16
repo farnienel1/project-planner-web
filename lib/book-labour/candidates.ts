@@ -8,12 +8,12 @@
  */
 
 import type { Booking, HolidayBooking, Operative, Project, User } from '@/types'
-import { UserRole } from '@/types'
 import {
   isAnonymisedDeletedProfile,
   isBookablePerson,
   isWarningRowInScope,
   personSignUpPending,
+  schedulablePersonKind,
   leaveCoverBookingWindow,
   normalizeDocumentId,
   unbookedLabourRowsOnDay,
@@ -91,15 +91,9 @@ function canBookOtherLocations(_user: User): boolean {
 }
 
 
-/** Operative-mode only (not a manager or admin): booked onto jobs through the `bookings` collection. */
+/** Booked through the `bookings` collection: the same split as the Schedule wizard (`schedulablePersonKind`, 1.125.0). */
 function isOperativeOnly(user: User): boolean {
-  return (
-    Boolean(user.permissions?.operativeMode) &&
-    !user.permissions?.manager &&
-    !user.permissions?.adminAccess &&
-    !user.isSuperAdmin &&
-    user.role !== UserRole.ADMIN
-  )
+  return schedulablePersonKind(user) === 'operative'
 }
 
 /**

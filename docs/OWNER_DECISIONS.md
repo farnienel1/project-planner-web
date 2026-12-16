@@ -2134,3 +2134,24 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | 14 Dec | iPhone rules that break the rulebook are not copied; the iPhone changes: the Saturday + Sunday refusal when their rules differ (§4.3 1.18.0 allows both); a slot change counting weekend days (now leave days only); a `members`-map "member" with no toggles (now operative, `organizationLevelFor`); leave adjustment dates in the phone's zone (now the company's). | done, owner confirmed 14 Dec ("OK to all three") |
 | 14 Dec | Small word differences follow the website, as chosen for Up next: the warnings label "Scanning…" (iPhone "Checking…"); a manager booking with no times shows "Full day" (web showed the stored "FULL_DAY", the iPhone "FULL DAY"). | done, owner confirmed 14 Dec ("OK to all three") |
 | 14 Dec | The Settings badge follows the level (`permissionLevelOf`): a legacy person with no level flag shows "Manager" (the iPhone showed none). | done, owner confirmed 14 Dec ("OK to all three") |
+
+## 16 Dec decisions (for 1.125, Android P183–P200)
+
+| Date | Decision | Status |
+|---|---|---|
+| 16 Dec | **P184: a booking's notice is written when Save is pressed**, offline too, even if the server later refuses the booking. (Leave request notices already wait for the server on both phones; unchanged.) | done (1.125.0, §37) |
+| 16 Dec | **P189 a: the name in a leave request notice is the Operatives list name first**, then the account's name, then the email. | done web + rulebook (1.125.0, `leaveRequesterName`); iOS hand-off |
+| 16 Dec | **P190: when the phone cannot check whether a notice is already stored, it is still written.** | done (1.125.0, `notificationCreateDocument`) |
+
+## 1.125.0 judgement calls (owner to confirm)
+
+Settled from existing rules rather than asked. Not owner-approved yet.
+
+| Date | Choice | Status |
+|---|---|---|
+| 16 Dec | **Same person, same times, different overtime rate = a different booking** (P185). Nothing is silently dropped: the orange "Already booked" row shows and the booker chooses ✓, ✕ or Replace. As the iPhone's Schedule booking screen already does; web skipped it silently. | done web + rulebook, to confirm |
+| 16 Dec | **Who is an operative in the booking list** (P193) follows the one user-type rule (§11): operative role with the Manager switch = operative; manager role with operative mode = operative; no level = not offered from their account (as both apps today). On the iPhone the first two people show as Operative instead of Manager; nobody drops off its list. On web, Operatives rows with no email now show (they were missing), and if a company has no active row at all its inactive rows no longer show; managers and admins who have the role but no stored switch now show too. Book labour files a person's booking by the same rule. Someone whose account was deactivated is no longer offered through an old list row under an earlier id of theirs. | done web + rulebook, to confirm; iOS hand-off |
+| 16 Dec | **"Book people" is off for everyone when the app cannot run the rules** (P198), admins included — the same as your 7 and 10 Nov decisions for adding people. The iPhone lets an admin through today and changes. | rulebook, to confirm; iOS hand-off |
+| 16 Dec | **Creating a subcontractor booking, and booking leave for someone else, stay online only** (P188): what an unlisted action already meant, and what the iPhone already does for leave. | done (named), to confirm |
+| 16 Dec | **One pending sentence**: "Saved on this phone. Pending sync — the server has not confirmed it yet." (P188; the iPhone's offline wording goes.) The confirmed title is "Booking Confirmed" in both places the iPhone shows it. | rulebook, to confirm; iOS hand-off |
+| 16 Dec | **A new custom-hours booking cannot run past midnight** (P196): every app already refuses a finish before the start; now one message. | done (rulebook), to confirm |

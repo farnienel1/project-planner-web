@@ -251,7 +251,7 @@ export function isExactDuplicateManagerBooking(
   locationId: string,
   userId: string,
   slot: ScheduleDateSlot,
-  options: { isBreakRemoved?: boolean; timeZone?: string } = {}
+  options: { isBreakRemoved?: boolean; otMultiplierOverride?: number | null; timeZone?: string } = {}
 ): boolean {
   // Rulebook 1.20.2 / 1.53.0: the same booking is `isSameBookingRequest` (ids without case, canonical slot, clock minutes).
   const firestoreSlot = slotToFirestore(slot)
@@ -267,6 +267,7 @@ export function isExactDuplicateManagerBooking(
       workStartTime: firestoreSlot.workStartTime ?? null,
       workEndTime: firestoreSlot.workEndTime ?? null,
       isBreakRemoved: options.isBreakRemoved === true,
+      otMultiplierOverride: options.otMultiplierOverride ?? null,
     })
   )
 }

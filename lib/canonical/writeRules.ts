@@ -17,6 +17,7 @@ export const WRITE_METADATA_BY_BUILDER = {
   bookingTombstoneWriteFields: false,
   notificationReadWriteFields: false,
   notificationCreateFields: false,
+  notificationCreateDocument: false,
   myWorksPicksWriteFields: false,
   sensitiveProfileWriteFields: false,
   taxIdsDocumentFields: false,
@@ -80,6 +81,13 @@ export function bookingWriteWaitSeconds(input: { full: number; elapsedSeconds: n
 
 /** Rulebook 1.124.0 §2 (Android P38): the words shown around writes, the same on every phone. */
 export const WRITE_TIMED_OUT_MESSAGE = 'Saved on this phone. Pending sync — the server has not confirmed it yet.'
+
+/**
+ * 1.125.0 (Android P188): the one sentence for a booking or record kept on the phone, whether it was saved with no
+ * connection or the server has not answered in time — the same words as `WRITE_TIMED_OUT_MESSAGE`. The short label on a
+ * row stays `OFFLINE_PENDING_SYNC_LABEL`.
+ */
+export const PENDING_SYNC_MESSAGE = WRITE_TIMED_OUT_MESSAGE
 export const READ_TIMED_OUT_MESSAGE = 'The server did not answer in time.'
 export const LATE_REFUSAL_TITLE = 'Change not saved'
 export const LATE_REFUSAL_MESSAGE = "This change couldn't be saved. Please check the booking and try again."

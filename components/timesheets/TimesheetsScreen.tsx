@@ -26,7 +26,7 @@ import {
   draftToFirestoreMap,
 } from '@/lib/timesheets/timesheetStorage'
 import { exportedVersionRows, timesheetRevisionCopy } from '@/lib/timesheets/timesheetRevisionCopy'
-import { timesheetRevisionLabel } from '@/lib/canonical'
+import { timesheetListHoursText, timesheetRevisionLabel } from '@/lib/canonical'
 import { emptyTimesheetDraft, type TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftTimesheetTotals } from '@/lib/timesheets/timesheetAdjustments'
 import { SIGNED_OFF_EDIT_NOTE, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
@@ -1092,11 +1092,6 @@ export function TimesheetsScreen({
   )
 }
 
-function formatQueueHours(hours: number): string {
-  const rounded = Math.round(hours * 2) / 2
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
-}
-
 /** Table shell for User Timesheets rows: the Line manager column only when the rows show it (admins). */
 function MemberTable({
   viewer,
@@ -1249,8 +1244,8 @@ function MemberRow({
           <td className="pu-x-nowrap">{exportedAt && timeZone ? formatExportedStamp(exportedAt, timeZone) : ''}</td>
         </>
       ) : null}
-      <td className="num">{payUnknown ? '—' : formatQueueHours(summary.hours)}</td>
-      <td className="num">{payUnknown ? '—' : formatQueueHours(summary.overtimeHours)}</td>
+      <td className="num">{payUnknown ? '—' : timesheetListHoursText(summary.hours)}</td>
+      <td className="num">{payUnknown ? '—' : timesheetListHoursText(summary.overtimeHours)}</td>
       <td className="num">{payUnknown ? '—' : formatMoney(summary.priceWork, currency)}</td>
       <td className="num">{payUnknown ? '—' : formatMoney(summary.expenses, currency)}</td>
       <td>{role}</td>

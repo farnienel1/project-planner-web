@@ -10,8 +10,9 @@
  * Device push is functions/inbox-push. Web does not send a browser/OS alert.
  */
 
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
-import { dayKeyInOrganizationZone, HOLIDAY_REQUEST_SUBMITTED_TYPE, holidayRequestNotice, holidayRequestRecipients } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, HOLIDAY_REQUEST_SUBMITTED_TYPE, holidayRequestNotice, holidayRequestRecipients, leaveRequesterName } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HolidayBooking, User } from '@/types'
 
@@ -20,6 +21,28 @@ import type { HolidayBooking, User } from '@/types'
 
 function dayKey(date: Date, timeZone: string): string {
   return dayKeyInOrganizationZone(date.toISOString(), timeZone)
+}
+
+/**
+ * Rulebook 1.125.0 §13 (owner decision 16 Dec): the name in the notice is the person's Operatives list name, else their
+ * account's (`leaveRequesterName`). When the Operatives list cannot be loaded the account's name is used; the request
+ * itself is already saved and never waits on this.
+ */
+export async function leaveNoticeRequesterName(organizationId: string, user: User, users: ReadonlyArray<User>): Promise<string> {
+  const roster = users.map((row) => ({ id: row.id, email: row.email, formerUserIds: row.formerUserIds }))
+  try {
+    const { useOperativeStore } = await import('@/lib/stores/operativeStore')
+    // Only while this company is still open: loading another company's list would take over the open company's listener.
+    if (useOperativeStore.getState().operatives.length === 0 && liveResultStillCurrent(organizationId)) {
+      const load = useOperativeStore.getState().loadOperatives(organizationId).catch(() => undefined)
+      await Promise.race([load, new Promise((resolve) => setTimeout(resolve, 5000))])
+    }
+    const operatives = useOperativeStore.getState().operatives.filter((row) => !row.organizationId || row.organizationId === organizationId)
+    return leaveRequesterName({ user, operatives, roster })
+  } catch {
+    // The notice must go out whatever happens to the name.
+    return leaveRequesterName({ user, roster })
+  }
 }
 
 export type HolidayRequestSubmittedWrite = {

@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 37) // 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 39) // 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
@@ -23405,4 +23405,244 @@ test('1.124.0 review: founder reads their own account; default-on toggles; sign-
 test('1.124.0 re-check: a password checked on the phone keeps the generic message', () => {
   assert.equal((r1124.accountDeletionOutcome({ status: 401, body: { error: 'Sign in required' }, passwordConfirmedLocally: true, bearerTokenAttached: false }) as { message: string }).message, 'The account could not be deleted.')
   assert.equal(r1124.organizationSessionProfile({ organizationId: 'O1', userId: 'U1', creatorUserId: 'U1', user: { organizationId: 'O1' } }).source, 'users')
+})
+
+// Rulebook 1.125.0 (Android P184–P200).
+import * as r1125 from './index'
+
+test('1.125.0 P185: a different overtime rate is a different booking; notes are carried, never compared', () => {
+  const request = { requestId: 'r', personId: 'U1', dayKey: '2026-12-16', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '19:00', locationId: 'J1', otMultiplierOverride: 2, notes: 'Night works' }
+  const stored = { id: 'B1', collection: 'bookings', personId: 'u1', dayKey: '2026-12-16', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '19:00', locationId: 'j1', mayDelete: true }
+  const asks = r1125.bookingSavePlan({ requests: [request], existing: [stored] })
+  assert.deepEqual(asks.skipSame, [])
+  assert.deepEqual(asks.unresolvedRequestIds, ['r'])
+  const kept = r1125.bookingSavePlan({ requests: [request], existing: [stored], decisions: { r: 'confirm' } })
+  assert.equal(kept.create[0].notes, 'Night works')
+  assert.equal(kept.create[0].otMultiplierOverride, 2)
+  assert.deepEqual(r1125.bookingSavePlan({ requests: [request], existing: [{ ...stored, otMultiplierOverride: 2 }] }).skipSame, ['r'])
+  // Callers from before 1.125.0 pass no rate on either side: unchanged.
+  assert.equal(r1125.bookingRequestIdentity({ personId: 'a', dayKey: '2026-12-16', timeSlot: 'AM' }).includes('rate'), false)
+})
+
+test('1.125.0 P187: every clashing day dropped, and what the screen says', () => {
+  const request = { requestId: 'r', personId: 'U1', dayKey: '2026-12-16', timeSlot: 'FULL DAY', locationId: 'J1' }
+  const stored = { id: 'B1', collection: 'bookings', personId: 'U1', dayKey: '2026-12-16', timeSlot: 'FULL DAY', locationId: 'J2' }
+  const dropped = r1125.bookingSavePlan({ requests: [request], existing: [stored], decisions: { r: 'drop' } })
+  assert.equal(dropped.everyClashingDayDropped, true)
+  assert.equal(r1125.bookingSavePlan({ requests: [request], existing: [stored] }).everyClashingDayDropped, false)
+  assert.equal(r1125.bookingSaveOutcome({ results: [], everyClashingDayDropped: true })?.message, 'Nothing booked. Every clashing day was dropped.')
+  assert.equal(r1125.bookingSaveOutcome({ results: [] })?.kind, 'nothingToSave')
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'alreadySaving' }] }), null)
+  assert.deepEqual(r1125.bookingSaveOutcome({ results: [{ status: 'refused', message: ' ' }] }), {
+    kind: 'notSaved', title: 'Booking not saved', message: 'This booking could not be saved.', clearsSelection: false, closesScreen: false,
+  })
+  const part = r1125.bookingSaveOutcome({ results: [{ status: 'queued' }, { status: 'refused', message: 'No.' }] })
+  assert.deepEqual([part?.kind, part?.title, part?.message, part?.closesScreen], ['savedWithProblem', 'Some bookings not saved', 'No.', true])
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }, { status: 'queued' }] })?.message, r1125.PENDING_SYNC_MESSAGE)
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }] })?.title, 'Booking Confirmed')
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }], edit: true })?.title, 'Booking saved')
+})
+
+test('1.125.0 P186: the double-booking row words, at most three lines', () => {
+  const policy = { ...r1125.DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
+  const row = (more: object) => ({ dayKey: '2026-12-16', timeSlot: 'FULL DAY', ...more })
+  const text = r1125.bookingClashRowText({
+    day: policy,
+    bookings: [
+      row({ timeSlot: 'CUSTOM_HOURS', workStartTime: '7:30', workEndTime: '16:00', isBreakRemoved: true, job: { jobNumber: 'C123', siteName: 'Station Rd' } }),
+      row({ timeSlot: 'AM' }),
+      row({ locationType: 'office' }),
+      row({ locationType: 'site_survey' }),
+    ],
+  })
+  assert.deepEqual(text.lines, ['07:30–16:00 · no break · C123 Station Rd', '07:30–12:00 · Another job', 'Full day · Office'])
+  assert.equal(r1125.bookingClashRowText({ bookings: [] }).detail, 'Already booked · overlaps another booking that day')
+})
+
+test('1.125.0 P188: one pending text; two offline actions named online only', () => {
+  assert.equal(r1125.PENDING_SYNC_MESSAGE, r1125.WRITE_TIMED_OUT_MESSAGE)
+  assert.equal(r1125.offlineAvailability('booking.create_subcontractor'), 'onlineOnly')
+  assert.equal(r1125.offlineAvailability('annual_leave.book_for_other'), 'onlineOnly')
+  assert.equal(r1125.offlineAvailability('annual_leave.request'), 'allowedOffline')
+})
+
+test('1.125.0 P191 / P192: two ids of one person in one save give one notice, whichever comes first', () => {
+  const roster = [
+    { id: 'U1', email: 'pat@site.test', isActive: true, passwordSet: true },
+    { id: 'U2', email: 'bo@site.test', isActive: true, passwordSet: true },
+    { id: 'M1', email: 'mo@site.test', isActive: true, passwordSet: true },
+  ]
+  const operatives = [{ id: 'OP1', email: 'PAT@site.test' }]
+  const save = (booked: Array<{ personId: string; dayKeys: string[] }>) =>
+    r1125.bookingCreatedNotices({ booked, booker: { id: 'M1' }, roster: roster as never, operatives, bookedBy: 'Mo Lee', job: { id: 'J', jobNumber: 'C1', siteName: 'Yard' } })
+  const rows = save([
+    { personId: 'OP1', dayKeys: ['2026-12-17'] },
+    { personId: 'U1', dayKeys: ['2026-12-16', '2026-12-17'] },
+    { personId: 'U2', dayKeys: ['2026-12-16'] },
+    { personId: 'M1', dayKeys: ['2026-12-16'] },
+    { personId: 'nobody', dayKeys: ['2026-12-16'] },
+  ])
+  assert.deepEqual(rows.map((row) => row.recipientUserId), ['U1', 'U2'])
+  assert.equal(rows[0].message, 'Mo Lee booked you for C1 Yard on 16 Dec 2026, 17 Dec 2026.')
+  assert.equal(rows[0].dayKey, '2026-12-16')
+  const reversed = save([{ personId: 'U1', dayKeys: ['2026-12-17', '2026-12-16'] }, { personId: 'OP1', dayKeys: ['2026-12-17'] }])
+  assert.equal(reversed[0].id, rows[0].id)
+  assert.equal(r1125.BOOKING_CREATED_NOTICE_TYPE, 'booking_created')
+})
+
+test('1.125.0 P189a: Operatives list name, account name, email, "Someone"', () => {
+  const user = { id: 'U1', email: 'pat@site.test', firstName: 'Patricia', surname: 'Oldham' }
+  assert.equal(r1125.leaveRequesterName({ user, operatives: [{ id: 'X', email: 'pat@site.test', firstName: 'Old', lastName: 'Row', isActive: false }, { id: 'OP1', email: 'PAT@site.test', firstName: 'Pat', lastName: 'Oldham' }] }), 'Pat Oldham')
+  assert.equal(r1125.leaveRequesterName({ user, operatives: [{ id: 'OP9', email: 'else@site.test', firstName: 'No', lastName: 'Body' }] }), 'Patricia Oldham')
+  assert.equal(r1125.leaveRequesterName({ user: { id: 'U1', email: 'pat@site.test' }, operatives: [{ id: 'OP1', email: 'pat@site.test' }] }), 'pat@site.test')
+  assert.equal(r1125.leaveRequesterName({ user: null }), 'Someone')
+})
+
+test('1.125.0 P190: the inbox row as a create document; unreadable is written, existing never', () => {
+  const input = { id: 'N1', organizationId: 'O', type: 'booking_created', title: 'T', message: 'M', userId: 'U1', actorUserId: 'M1', dayKey: '2026-12-16' }
+  const doc = r1125.notificationCreateDocument(input, 'unreadable')
+  assert.ok(doc.ok)
+  assert.equal('createdAt' in doc.set, false)
+  assert.deepEqual([doc.documentId, doc.timestampFields, doc.serverTimeFields, doc.withWriteMetadata], ['N1', [], ['createdAt'], false])
+  assert.equal(doc.set.isRead, false)
+  assert.deepEqual(r1125.notificationCreateDocument(input, 'exists'), { ok: false, errors: ['already_stored'] })
+  const due = r1125.notificationCreateDocument({ ...input, type: 'timesheet_submission_reminder', dueAtMs: 1000, deepLinkWeekStartMs: 500 }, 'missing')
+  assert.ok(due.ok)
+  assert.deepEqual([due.set.createdAt, due.set.deepLinkWeekStart, due.timestampFields, due.serverTimeFields], [1000, 500, ['createdAt', 'deepLinkWeekStart'], []])
+  assert.deepEqual(r1125.notificationCreateDocument({ ...input, id: '', userId: '' }, 'missing'), { ok: false, errors: ['missing_id', 'missing_user'] })
+  assert.equal(r1125.builderWritesMetadata('notificationCreateDocument'), false)
+})
+
+test('1.125.0 P193: who may be picked, the same from stored and parsed documents', () => {
+  const users = [
+    { id: 'A', email: 'a@x.test', firstName: 'Ann', surname: 'Ash', role: 'operative', manager: true },
+    { id: 'B', email: 'b@x.test', firstName: 'Bob', surname: 'Bell', role: 'manager', operativeMode: true },
+    { id: 'C', email: 'c@x.test', firstName: 'Cal', surname: 'Cole' },
+    { id: 'D', email: 'd@x.test', firstName: 'Dee', surname: 'Dunn', role: 'admin', adminAccess: true, operativeMode: true },
+    { id: 'E', email: 'e@x.test', firstName: 'Eve', surname: 'East', role: 'manager', manager: true },
+    { id: 'F', email: 'f@x.test', firstName: 'Flo', surname: 'Finn', role: 'operative', passwordSet: false },
+    { id: 'G', email: '', firstName: 'Gus', surname: 'Ghost', role: 'operative', operativeMode: true, passwordSet: false, ghost: true },
+    { id: 'H', email: 'h@x.test', firstName: 'Hal', surname: 'Hill', role: 'operative', isActive: false },
+  ]
+  const operatives = [
+    { id: 'OP-E', email: 'E@x.test', firstName: 'Eve', lastName: 'East', tradeTypePreset: 'Other', tradeTypeCustom: 'Glazier' },
+    { id: 'OP-F', email: 'f@x.test', firstName: 'Flo', lastName: 'Finn' },
+    { id: 'OP-L', email: '', firstName: 'Lou', lastName: 'List' },
+    { id: 'OP-X', email: 'x@x.test', firstName: 'Xan', lastName: 'Gone', isActive: false },
+    { id: 'OP-P', email: 'placeholder@x.test', firstName: 'Place', lastName: 'Holder' },
+  ]
+  const bookings = [{ operativeId: 'e', projectId: 'j1', status: 'Confirmed' }, { operativeId: 'A', projectId: 'J1', status: 'Cancelled' }]
+  const people = r1125.schedulablePeople({ operatives, users, jobId: 'J1', bookings })
+  assert.deepEqual(people.map((p) => [p.name, p.id, p.kind, p.badge]), [
+    ['Ann Ash', 'A', 'operative', 'Operative'],
+    ['Bob Bell', 'B', 'operative', 'Operative'],
+    ['Dee Dunn', 'D', 'manager', 'Admin'],
+    ['Eve East', 'OP-E', 'operative', 'Manager'],
+    ['Gus Ghost', 'G', 'operative', 'Operative'],
+    ['Lou List', 'OP-L', 'operative', 'Operative'],
+  ])
+  const eve = people.find((p) => p.id === 'OP-E')!
+  assert.deepEqual([eve.userId, eve.trade, eve.hasBookingOnJob], ['E', 'Glazier', true])
+  assert.equal(people.find((p) => p.id === 'A')!.hasBookingOnJob, false)
+  assert.equal(people.find((p) => p.id === 'G')!.ghostBadge, 'No app login')
+  const parsed = users.map((user) => r1125.parseUserDocument(user.id, { organizationId: 'O', passwordSet: true, isActive: true, ...user }, { timeZone: 'Europe/London' } as never))
+  assert.deepEqual(r1125.schedulablePeople({ operatives, users: parsed as never, jobId: 'J1', bookings }).map((p) => [p.id, p.kind, p.badge]), people.map((p) => [p.id, p.kind, p.badge]))
+})
+
+test('1.125.0 P193 review: one entry per person, whichever records they have', () => {
+  const list = (operatives: object[], users: object[], bookings: object[] = []) =>
+    r1125.schedulablePeople({ operatives: operatives as never, users: users as never, jobId: 'J', bookings: bookings as never }).map((p) => [p.id, p.kind, p.badge, p.bookingIds, p.hasBookingOnJob])
+  const row = (id: string, more: object = {}) => ({ id, email: '', firstName: 'Pat', lastName: 'Old', ...more })
+  const user = (id: string, more: object = {}) => ({ id, email: 'pat@x.test', firstName: 'Pat', surname: 'Old', role: 'operative', ...more })
+  const on = (operativeId: string) => [{ operativeId, projectId: 'j', status: 'Confirmed' }]
+  const ghost = { ghost: true, passwordSet: false, operativeMode: true }
+  // A converted ghost, then invited, then signed up.
+  assert.deepEqual(list([row('G1', { linkedUserId: 'G1' })], [user('G1', ghost)]), [['G1', 'operative', 'Operative', ['G1'], false]])
+  assert.deepEqual(list([row('G1')], [user('U1', { formerUserIds: ['G1'] })], on('G1')), [['U1', 'operative', 'Operative', ['U1', 'G1'], true]])
+  // A row linked to a manager's account, with no email of its own.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: 'manager', manager: true })], on('r1')), [['U1', 'manager', 'Manager', ['U1', 'R1'], true]])
+  // Deactivated: never offered through the row.
+  assert.deepEqual(list([row('G1', { linkedUserId: 'G1' })], [user('G1', { ...ghost, email: '', isActive: false })]), [])
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { isActive: false })]), [])
+  // Two accounts on one email, two rows on one email: the same choice whatever the order.
+  const accounts = [user('old1', { updatedAt: new Date(1000) }), user('live1', { role: 'manager', manager: true, updatedAt: new Date(2000) })]
+  for (const users of [accounts, [...accounts].reverse()]) assert.deepEqual(list([], users, on('OLD1')).map(([id, kind, , , job]) => [id, kind, job]), [['live1', 'manager', true]])
+  const rows = [row('R1', { email: 'pat@x.test' }), row('R2', { email: 'pat@x.test', qualifications: [{ id: 'q' }] })]
+  for (const operatives of [rows, [...rows].reverse()]) assert.deepEqual(list(operatives, [], on('R1')).map(([id, , , , job]) => [id, job]), [['R2', true]])
+  // A wrong link on a row with its own email never merges two people.
+  const alice = user('U-A', { email: 'alice@x.test', firstName: 'Alice' })
+  const wrong = row('R1', { email: 'bob@x.test', firstName: 'Bob', linkedUserId: 'U-A' })
+  assert.deepEqual(list([wrong], [alice, user('U-B', { email: 'bob@x.test', firstName: 'Bob' })]).map(([id, , , ids]) => [id, ids]), [['U-A', ['U-A']], ['R1', ['R1', 'U-B']]])
+  assert.deepEqual(list([wrong], [alice]).map(([id]) => id), ['U-A', 'R1'])
+  // A row left behind by a deleted person.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'D' })], [{ id: 'D', email: '', firstName: 'Deleted', surname: 'user' }]), [])
+  // A leftover account with no level never hides the live one.
+  assert.deepEqual(list([], [user('A1', { email: 'old@x.test', role: '' }), user('B1', { email: 'new@x.test', formerUserIds: ['A1'] })]).map(([id]) => id), ['B1'])
+  // No level: through their Operatives row only.
+  assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: '' })]).map(([id]) => id), ['R1'])
+  assert.deepEqual(list([], [user('U1', { role: '' })]), [])
+})
+
+test('1.125.0 review: nothing throws or misleads on odd input', () => {
+  assert.equal(r1125.bookingSaveOutcome({ results: [], edit: true, everyClashingDayDropped: true })?.message, 'Nothing booked. Every clashing day was dropped.')
+  assert.equal(r1125.bookingSaveOutcome({ results: 5 as never })?.kind, 'nothingToSave')
+  assert.deepEqual(r1125.bookingCreatedNotices({ booked: [{ personId: 'OP1', dayKeys: ['2026-12-16'] }], booker: { id: 'M' }, roster: [], bookedBy: 'Mo' }), [])
+  const rate = r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 2 })
+  assert.ok(rate.ok && rate.fields.otMultiplierOverride === 2)
+  const own = r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 1.33, organizationMultiplier: 1.33 })
+  assert.ok(own.ok && !('otMultiplierOverride' in own.fields))
+  assert.equal(r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: NaN }).ok, true)
+  assert.deepEqual(r1125.customHoursBookingFields({ startTime: '07:00', endTime: '12:00', chosenMultiplier: 9, organizationMultiplier: 1.5 }), { ok: false, message: r1125.OVERTIME_MULTIPLIER_MESSAGE })
+  assert.equal(r1125.scheduleBookingHoursTotals({ dayKeys: ['2026-13-45'], choice: { timeSlot: 'FULL DAY' }, people: [{ personId: 'U' }] }).totalPaidHours, 0)
+  assert.equal(r1125.canBookStandardDayWindow(null, '2026-12-16' as never), false)
+  assert.equal(r1125.timesheetListHoursText(Infinity), '0')
+  assert.equal(r1125.leavePicksSummary({ picks: 5 as never }).total, 0)
+  assert.equal(r1125.bookingClashRowText({ bookings: 5 as never }).lines.length, 0)
+})
+
+test('1.125.0 P195 / P196: Full day Monday–Friday only; custom hours fields', () => {
+  assert.equal(r1125.canBookStandardDayWindow(r1125.DEFAULT_PAYROLL_POLICY, ['2026-12-16', '2026-12-17']), true)
+  assert.equal(r1125.canBookStandardDayWindow(r1125.DEFAULT_PAYROLL_POLICY, ['2026-12-19']), false)
+  assert.equal(r1125.canBookStandardDayWindow(r1125.DEFAULT_PAYROLL_POLICY, []), false)
+  assert.equal(r1125.canBookStandardDayWindow({ ...r1125.DEFAULT_PAYROLL_POLICY, standardDayStart: '16:00', standardDayEnd: '07:30' }, ['2026-12-16']), false)
+  assert.deepEqual(r1125.customHoursBookingFields({ startTime: '7:30', endTime: '13:00', chosenMultiplier: 2, organizationMultiplier: 1.5 }), {
+    ok: true, fields: { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '13:00', isBreakRemoved: false, otMultiplierOverride: 2 },
+  })
+  const same = r1125.customHoursBookingFields({ startTime: '07:30', endTime: '13:00', isBreakRemoved: true, chosenMultiplier: 1.5, organizationMultiplier: 1.5 })
+  assert.ok(same.ok && !('otMultiplierOverride' in same.fields) && same.fields.isBreakRemoved)
+  assert.deepEqual(r1125.customHoursBookingFields({ startTime: '22:00', endTime: '06:00' }), { ok: false, message: 'Choose an end time after the start time.' })
+  assert.deepEqual(r1125.customHoursBookingFields({ startTime: '07:30' }), { ok: false, message: 'Choose a start and an end time.' })
+  // The fields go straight into a Saturday create.
+  const doc = r1125.bookingCreateDocument({ id: '3F2504E0-4F89-41D3-9A0C-0305E82C3301', operativeId: 'U1', projectId: 'J1', dateMs: Date.UTC(2026, 11, 19), status: 'Confirmed', bookedBy: 'Mo Lee', createdAtMs: 1, ...same.fields })
+  assert.ok(doc.ok)
+  assert.deepEqual([doc.set.timeSlot, doc.set.workStartTime, doc.set.workEndTime, doc.set.isBreakRemoved], ['CUSTOM_HOURS', '07:30', '13:00', true])
+})
+
+test('1.125.0 P194: the wizard hours are the pay rule’s', () => {
+  const policy = { ...r1125.DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', unpaidBreakMinutes: 30, breakWindowStart: '12:00', breakWindowEnd: '12:30', breakPaid: false, paidHoursDerived: true }
+  const totals = r1125.scheduleBookingHoursTotals({
+    dayKeys: ['2026-12-17', '2026-12-16'],
+    choice: { timeSlot: 'FULL DAY' },
+    people: [{ personId: 'U1' }, { personId: 'U2', dayKeys: ['2026-12-16'] }],
+    policy,
+  })
+  assert.deepEqual([totals.totalPaidHours, totals.totalText, totals.shiftsText, totals.paidHoursPerDay, totals.paidHoursPerDayText], [24, '24 hours', '3 shifts', 8, '8'])
+  assert.deepEqual(totals.people.map((p) => p.paidHours), [16, 8])
+  const own = r1125.scheduleBookingHoursTotals({ dayKeys: ['2026-12-16'], choice: { timeSlot: 'FULL DAY' }, people: [{ personId: 'U1', choiceByDay: { '2026-12-16': { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:00' } } }], policy })
+  assert.equal(own.paidHoursPerDayText, 'Mixed / custom')
+  assert.equal(own.totalPaidHours, 11)
+  assert.equal(r1125.scheduleBookingHoursTotals({ dayKeys: [], choice: { timeSlot: 'FULL DAY' } }).paidHoursPerDayText, '–')
+})
+
+test('1.125.0 P197 / P199 / P200: trade, leave picks and the timesheet list line', () => {
+  assert.deepEqual([r1125.staffTradeLabel('Plumber', 'x'), r1125.staffTradeLabel('Other', ' Glazier '), r1125.staffTradeLabel('Other'), r1125.staffTradeLabel('', ''), r1125.staffTradeLabel(null, 'Glazier')], ['Plumber', 'Glazier', 'Other', '—', 'Glazier'])
+  const pick = (timeSlot: string) => ({ dayKey: '2026-12-16', timeSlot })
+  assert.deepEqual(r1125.leavePicksSummary({ picks: [pick('AM'), pick('PM')], remaining: 1 }), { total: 1, totalText: '1', unit: 'day', remainingAfter: 0, remainingAfterText: '0', over: false })
+  const over = r1125.leavePicksSummary({ picks: [pick('FULL DAY'), pick('FULL DAY'), pick('AM')], remaining: 1 })
+  assert.deepEqual([over.totalText, over.unit, over.remainingAfterText, over.over], ['2.5', 'days', '-1.5', true])
+  assert.deepEqual(r1125.leavePicksSummary({ picks: [pick('AM')], remaining: null }), { total: 0.5, totalText: '0.5', unit: 'days', remainingAfter: null, remainingAfterText: null, over: false })
+  assert.equal(
+    r1125.timesheetRowFigures({ hours: 42.3, overtimeHours: 2.75, priceWork: 120, expenses: 0 }, { currency: 'GBP', periodLabel: '16–30 Nov 2026' }).lineText,
+    '16–30 Nov 2026 · Hrs 42.5 · OT 3 · PW £120.00 · Exp £0.00'
+  )
 })

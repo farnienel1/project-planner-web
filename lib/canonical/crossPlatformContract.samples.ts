@@ -19,6 +19,13 @@ import { bookingCreateDocument, holidayRequestCreateDocument, isNewDocumentIdFor
 import { bookingBookedByText, bookingSavePlan } from './bookingSavePlan'
 import { bookingCreatedNotice, holidayRequestNotice, notificationDocumentId } from './bookingLeaveNotices'
 import { leaveRequestCheck } from './leaveRequestCheck'
+import { notificationCreateDocument } from './createWrites'
+import { bookingCreatedNotices, leaveRequesterName } from './bookingLeaveNotices'
+import { bookingClashRowText, bookingSaveOutcome } from './bookingSaveText'
+import { canBookStandardDayWindow, customHoursBookingFields, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
+import { staffTradeLabel } from './staffTrade'
+import { leavePicksSummary } from './leaveRequestCheck'
+import { timesheetRowFigures } from './timesheetTotals'
 import { bookingPayrollHours, formatOverviewHours } from './bookingTimes'
 import { unbookedScanDays } from './engine'
 import { homeHeaderDayLabel } from './englishText'
@@ -886,6 +893,100 @@ export function ruleCallCases(): RuleCallCase[] {
   many('homeUpNextDayHeading', 'ordinal', ['2026-05-22'])
   one('homeUpNextManagerRowText', 'working from home, no times', { booking: { locationType: 'working_from_home', timeSlot: 'FULL_DAY' }, siteNameByJobId: {}, startText: '07:30', timeRange: '' })
   one('homeUpNextLabourRowText', 'job and booker', { job: { siteName: 'Station Rd', jobNumber: 'C123' }, startText: '07:30', bookedByName: 'Jo Smith' })
+
+  // Rulebook 1.125.0 (Android P184–P200). Positional arguments go through `args`.
+  const call1125 = (fn: string, name: string, args: unknown[], run: (...values: never[]) => unknown) =>
+    out.push({ function: fn, name, input: null, args, expected: jsonOf(run(...(args as never[]))) })
+  const repeat = { id: 'B-1', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '16:00', locationId: 'job-1' }
+  call1123('bookingSavePlan', 'same times, double overtime: asks, never skipped; notes carried', { requests: [planRequest({ otMultiplierOverride: 2, notes: 'Nights' })], existing: [repeat], decisions: { r1: 'confirm' } }, bookingSavePlan)
+  call1123('bookingSavePlan', 'every clashing day dropped', { requests: [planRequest()], existing: clash, decisions: { r1: 'drop' } }, bookingSavePlan)
+  const notice = { id: 'N-1', organizationId: 'ORG', type: 'booking_created', title: 'T', message: 'M', userId: 'U-1', actorUserId: 'M-1', relatedId: 'job-1', dayKey: '2026-12-14', catalogue: 'projects' }
+  call1125('notificationCreateDocument', 'booking notice, stored row cannot be read', [notice, 'unreadable'], notificationCreateDocument)
+  call1125('notificationCreateDocument', 'already stored: refused', [notice, 'exists'], notificationCreateDocument)
+  call1125('notificationCreateDocument', 'scheduled reminder keeps its due instant', [{ ...notice, type: 'timesheet_submission_reminder', dueAtMs: 1765700000000, deepLinkWeekStartMs: 1765670400000 }, 'missing'], notificationCreateDocument)
+  const noticeRoster = [
+    { id: 'UID-PAT', email: 'pat@site.test', isActive: true, passwordSet: true },
+    { id: 'UID-MO', email: 'mo@site.test', isActive: true, passwordSet: true },
+  ]
+  call1123('bookingCreatedNotices', 'two booked ids, one account: one notice', {
+    booked: [{ personId: 'OP-PAT', dayKeys: ['2026-12-15'] }, { personId: 'uid-pat', dayKeys: ['2026-12-14', '2026-12-15'] }, { personId: 'UID-MO', dayKeys: ['2026-12-14'] }],
+    booker: { id: 'UID-MO' }, roster: noticeRoster, operatives: [{ id: 'OP-PAT', email: 'Pat@site.test' }], bookedBy: 'Mo Lee', job: { id: 'job-1', jobNumber: 'C123', siteName: 'Station Rd' },
+  }, bookingCreatedNotices)
+  const requester = { id: 'UID-PAT', email: 'pat@site.test', firstName: 'Patricia', surname: 'Oldham' }
+  call1123('leaveRequesterName', 'the Operatives list name first', { user: requester, operatives: [{ id: 'OP-PAT', email: 'pat@site.test', firstName: 'Pat', lastName: 'Oldham' }] }, leaveRequesterName)
+  call1123('leaveRequesterName', 'no Operatives row: the account name', { user: requester, operatives: [] }, leaveRequesterName)
+  call1123('bookingClashRowText', 'a job, an AM with no job loaded, an office', {
+    day: POLICY_1200,
+    bookings: [
+      { dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '16:00', job: { jobNumber: 'C123', siteName: 'Station Rd' } },
+      { dayKey: '2026-12-14', timeSlot: 'AM' },
+      { dayKey: '2026-12-14', timeSlot: 'FULL DAY', locationType: 'office' },
+    ],
+  }, bookingClashRowText)
+  call1123('bookingClashRowText', 'nothing known about the other booking', { bookings: [] }, bookingClashRowText)
+  for (const [name, input] of [
+    ['all confirmed', { results: [{ status: 'saved' }, { status: 'saved' }] }],
+    ['one queued', { results: [{ status: 'saved' }, { status: 'queued' }] }],
+    ['one refused', { results: [{ status: 'saved' }, { status: 'refused', message: 'Not allowed.' }] }],
+    ['all refused', { results: [{ status: 'refused' }] }],
+    ['nothing new', { results: [] }],
+    ['every clashing day dropped', { results: [], everyClashingDayDropped: true }],
+    ['an edit saved', { results: [{ status: 'saved' }], edit: true }],
+  ] as const) {
+    call1123('bookingSaveOutcome', name, input, bookingSaveOutcome)
+  }
+  call1123('schedulablePeople', 'role and switches disagree; pending and placeholder rows left out; a ghost', {
+    jobId: 'job-1',
+    bookings: [{ operativeId: 'op-eve', projectId: 'JOB-1', status: 'Confirmed' }],
+    users: [
+      { id: 'U-ANN', email: 'ann@x.test', firstName: 'Ann', surname: 'Ash', role: 'operative', manager: true },
+      { id: 'U-BOB', email: 'bob@x.test', firstName: 'Bob', surname: 'Bell', role: 'manager', operativeMode: true },
+      { id: 'U-CAL', email: 'cal@x.test', firstName: 'Cal', surname: 'Cole' },
+      { id: 'U-EVE', email: 'eve@x.test', firstName: 'Eve', surname: 'East', role: 'manager', manager: true },
+      { id: 'U-FLO', email: 'flo@x.test', firstName: 'Flo', surname: 'Finn', role: 'operative', passwordSet: false },
+      { id: 'U-GUS', email: '', firstName: 'Gus', surname: 'Ghost', role: 'operative', operativeMode: true, passwordSet: false, ghost: true },
+    ],
+    operatives: [
+      { id: 'OP-EVE', email: 'Eve@x.test', firstName: 'Eve', lastName: 'East', tradeTypePreset: 'Plumber' },
+      { id: 'OP-FLO', email: 'flo@x.test', firstName: 'Flo', lastName: 'Finn' },
+      { id: 'OP-PH', email: 'placeholder@x.test', firstName: 'Place', lastName: 'Holder' },
+    ],
+  }, schedulablePeople)
+  call1123('schedulablePeople', 'one entry each: a ghost who signed up, a linked row with no email, a deactivated ghost', {
+    jobId: 'job-1',
+    bookings: [{ operativeId: 'G-1', projectId: 'job-1', status: 'Confirmed' }],
+    users: [
+      { id: 'U-1', email: 'pat@x.test', firstName: 'Pat', surname: 'Old', role: 'operative', formerUserIds: ['G-1'] },
+      { id: 'U-2', email: 'mo@x.test', firstName: 'Mo', surname: 'Lee', role: 'manager', manager: true },
+      { id: 'G-3', email: '', firstName: 'Gus', surname: 'Gone', role: 'operative', operativeMode: true, passwordSet: false, ghost: true, isActive: false },
+    ],
+    operatives: [
+      { id: 'G-1', email: '', firstName: 'Pat', lastName: 'Old', linkedUserId: 'G-1' },
+      { id: 'R-2', email: '', firstName: 'Mo', lastName: 'Lee', linkedUserId: 'U-2' },
+      { id: 'G-3', email: '', firstName: 'Gus', lastName: 'Gone', linkedUserId: 'G-3' },
+    ],
+  }, schedulablePeople)
+  call1125('canBookStandardDayWindow', 'weekdays', [POLICY_1200, ['2026-12-14', '2026-12-15']], canBookStandardDayWindow)
+  call1125('canBookStandardDayWindow', 'a Saturday: custom hours only', [POLICY_1200, ['2026-12-19']], canBookStandardDayWindow)
+  call1123('customHoursBookingFields', 'Saturday hours at double', { startTime: '7:30', endTime: '13:00', chosenMultiplier: 2, organizationMultiplier: 1.5 }, customHoursBookingFields)
+  call1123('customHoursBookingFields', 'finish before start', { startTime: '16:00', endTime: '07:30' }, customHoursBookingFields)
+  call1123('bookingCreateDocument', 'a Saturday booked as custom hours, no break', {
+    id: 'A1B2C3D4-0000-4000-8000-000000000003', operativeId: 'U-1', projectId: 'job-1', dateMs: Date.UTC(2026, 11, 19),
+    timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '13:00', isBreakRemoved: true, otMultiplierOverride: 2, notes: 'Shutdown',
+    status: 'Confirmed', bookedBy: 'Sam Lee', jobCollection: 'projects', createdAtMs: 1765700000000,
+  }, bookingCreateDocument)
+  call1123('scheduleBookingHoursTotals', 'two people, one dropped a day', {
+    dayKeys: ['2026-12-14', '2026-12-15'], choice: { timeSlot: 'FULL DAY' }, people: [{ personId: 'U-1' }, { personId: 'U-2', dayKeys: ['2026-12-14'] }], policy: POLICY_1200, timeZone: zone,
+  }, scheduleBookingHoursTotals)
+  call1123('scheduleBookingHoursTotals', 'one person has their own hours', {
+    dayKeys: ['2026-12-14'], choice: { timeSlot: 'FULL DAY' }, policy: POLICY_1200, timeZone: zone,
+    people: [{ personId: 'U-1', choiceByDay: { '2026-12-14': { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:00' } } }],
+  }, scheduleBookingHoursTotals)
+  call1125('staffTradeLabel', 'Other with a typed trade', ['Other', ' Glazier '], staffTradeLabel)
+  call1125('staffTradeLabel', 'none', [null, null], staffTradeLabel)
+  call1123('leavePicksSummary', 'two and a half days, one left', { picks: [{ dayKey: '2026-12-14', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-15', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-16', timeSlot: 'AM' }], remaining: 1 }, leavePicksSummary)
+  call1123('leavePicksSummary', 'no allowance', { picks: [{ dayKey: '2026-12-14', timeSlot: 'PM' }], remaining: null }, leavePicksSummary)
+  call1125('timesheetRowFigures', 'list hours to the nearest half hour', [{ hours: 42.3, overtimeHours: 2.75, priceWork: 1250, expenses: 12.5 }, { currency: 'GBP', periodLabel: '16–30 Nov 2026' }], timesheetRowFigures)
   return out
 }
 

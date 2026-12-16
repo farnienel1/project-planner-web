@@ -125,9 +125,30 @@ function evaluate(ref) {
   return { problems, now, previous, watched, bumped }
 }
 
-function writeHandoff(ref) {
+/**
+ * The commit a hand-off is compared with: `ref` when its rulebook has another version; otherwise (the release's own
+ * version bump is already committed, so `ref` holds the same version) the newest earlier commit of the rulebook whose
+ * version differs. Before this, regenerating a hand-off after the first commit printed "1.124.0 → 1.124.0, exports
+ * added: none". `rulebookAt(ref)` returns the rulebook text at a ref and `history(ref)` the commits that touched it,
+ * newest first. Null when there is no earlier version.
+ */
+export function previousReleaseRef(ref, version, { rulebookAt, history }) {
+  const versionAt = (at) => parseRulebook(rulebookAt(at) || '').version
+  if (versionAt(ref) !== version) return ref
+  return history(ref).find((commit) => {
+    const found = versionAt(commit)
+    return found && found !== version
+  }) ?? null
+}
+
+function writeHandoff(requestedRef) {
   const rulebookText = read(RULEBOOK)
   const now = parseRulebook(rulebookText)
+  const ref = previousReleaseRef(requestedRef, now.version, {
+    rulebookAt: (at) => git('show', `${at}:${RULEBOOK}`),
+    history: (at) => (git('log', '--format=%H', at, '--', RULEBOOK) || '').split('\n').filter(Boolean),
+  })
+  if (!ref) throw new Error(`No rulebook version before ${now.version} in this history. In a shallow clone run "git fetch --unshallow" first.`)
   const manifest = JSON.parse(read(MANIFEST) || '{}')
   const beforeBundle = git('show', `${ref}:${BUNDLE}`)
   const beforeRulebook = git('show', `${ref}:${RULEBOOK}`)
