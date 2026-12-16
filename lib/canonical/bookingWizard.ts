@@ -94,7 +94,8 @@ function list(value: unknown): Row[] {
   return (Array.isArray(value) ? value : []).filter((row) => row && typeof row === 'object') as Row[]
 }
 
-/** The account that speaks for a person: `rosterPeople` for one email, a login before a ghost, then the lowest id. */
+/** The account that speaks for a person: `rosterPeople` for one email, one with a level first, a login before a ghost,
+ * then the lowest id. */
 function speakingAccount(accounts: Row[]): Row | undefined {
   const folded = rosterPeople(
     accounts.map((user) => ({
@@ -110,7 +111,12 @@ function speakingAccount(accounts: Row[]): Row | undefined {
       user,
     }))
   ).people.map((person) => person.user)
-  return folded.sort((a, b) => Number(isGhostUser(a)) - Number(isGhostUser(b)) || compareIds(a, b))[0]
+  return folded.sort(
+    (a, b) =>
+      Number(schedulablePersonKind(a) === null) - Number(schedulablePersonKind(b) === null) ||
+      Number(isGhostUser(a)) - Number(isGhostUser(b)) ||
+      compareIds(a, b)
+  )[0]
 }
 
 /**

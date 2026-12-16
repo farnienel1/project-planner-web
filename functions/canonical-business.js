@@ -39985,7 +39985,9 @@ var ProjectPlannerCanonical = (() => {
         user
       }))
     ).people.map((person) => person.user);
-    return folded.sort((a, b) => Number(isGhostUser(a)) - Number(isGhostUser(b)) || compareIds(a, b))[0];
+    return folded.sort(
+      (a, b) => Number(schedulablePersonKind(a) === null) - Number(schedulablePersonKind(b) === null) || Number(isGhostUser(a)) - Number(isGhostUser(b)) || compareIds(a, b)
+    )[0];
   }
   function schedulablePeople(input) {
     const deleted = new Set(list(input?.users).filter((user) => isAnonymisedDeletedProfile(user)).map((user) => idKey(user.id)));

@@ -23576,6 +23576,8 @@ test('1.125.0 P193 review: one entry per person, whichever records they have', (
   assert.deepEqual(list([wrong], [alice]).map(([id]) => id), ['U-A', 'R1'])
   // A row left behind by a deleted person.
   assert.deepEqual(list([row('R1', { linkedUserId: 'D' })], [{ id: 'D', email: '', firstName: 'Deleted', surname: 'user' }]), [])
+  // A leftover account with no level never hides the live one.
+  assert.deepEqual(list([], [user('A1', { email: 'old@x.test', role: '' }), user('B1', { email: 'new@x.test', formerUserIds: ['A1'] })]).map(([id]) => id), ['B1'])
   // No level: through their Operatives row only.
   assert.deepEqual(list([row('R1', { linkedUserId: 'U1' })], [user('U1', { role: '' })]).map(([id]) => id), ['R1'])
   assert.deepEqual(list([], [user('U1', { role: '' })]), [])
