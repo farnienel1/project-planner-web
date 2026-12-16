@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
-import { parseTaskDocument, taskFields, taskWriteFields } from '@/lib/canonical'
+import { jobTaskLimitError, parseTaskDocument, taskFields, taskWriteFields } from '@/lib/canonical'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { db } from '@/lib/firebase/config'
@@ -131,6 +131,9 @@ export const useTaskStore = create<TaskState>((set, get) => ({
   saveTask: async (task) => {
     const id = task.id || newUuid()
     const isNew = !get().tasks.some((row) => row.id === id)
+    // Rulebook 1.126.0 §34 (owner 16 Dec): a job holds at most 500 tasks; an edit is never refused.
+    const limitError = isNew ? jobTaskLimitError(task.projectId, get().tasks) : null
+    if (limitError) throw new Error(limitError)
     const payload = taskPayload({ ...task, id })
     // Rulebook 1.8.0 §1: a partial update of the changed fields (`taskWriteFields`), never a whole-task setDoc.
     await savePartialDocument(doc(db, 'organizations', task.organizationId, 'tasks', id), payload, taskWriteFields, {

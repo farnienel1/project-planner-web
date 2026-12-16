@@ -17,6 +17,7 @@ import {
   TASK_EDIT_STATUS_OPTIONS,
   TASK_FIELD_LIMITS,
   TASK_PRIORITY_OPTIONS,
+  jobTaskLimitError,
   taskChecklistAfterEdit,
   taskEditStatus,
   taskFormErrors,
@@ -161,6 +162,12 @@ export function TaskForm({
     })
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
+    // Before any file uploads; the store checks again when it writes.
+    const limitError = !task && location ? jobTaskLimitError(location.id, useTaskStore.getState().tasks) : null
+    if (limitError) {
+      setSaveError(limitError)
+      return
+    }
     setSaving(true)
     setSaveError(null)
     try {

@@ -41,6 +41,7 @@ import type { SchedulablePerson } from '@/lib/scheduling/scheduleRosterUtils'
 import {
   slotKey,
   slotToFirestore,
+  slotsTimesError,
   sortedDateSlots,
   type ScheduleDateSlot,
 } from '@/lib/scheduling/scheduleUtils'
@@ -291,6 +292,11 @@ export function ScheduleOperativeForm({
 
   const confirmBooking = async () => {
     if (!organization?.id || !user || !canConfirm) return
+    const timesError = slotsTimesError(slotsList)
+    if (timesError) {
+      setError(timesError)
+      return
+    }
     // Rulebook 1.13.0 / 1.53.0 (B4): before saving custom hours that cover the unpaid lunch break with the break on,
     // the lunch warning (`customHoursBreakWarning`) — the same confirm step Book labour shows.
     // One question for the whole request, listing the affected dates (review of #331), read under the screen's
@@ -405,6 +411,11 @@ export function ScheduleOperativeForm({
     if (step === 'dates') {
       if (slotsList.length === 0) {
         setError('Select at least one date.')
+        return
+      }
+      const timesError = slotsTimesError(slotsList)
+      if (timesError) {
+        setError(timesError)
         return
       }
       setStep(draftPeople.length > 0 ? 'review' : 'pick-person')

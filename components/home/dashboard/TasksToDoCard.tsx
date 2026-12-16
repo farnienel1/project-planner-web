@@ -1,8 +1,8 @@
 /**
  * Tasks on Home (owner decision 9, 5 Nov 2026): the Tasks page's own "To do" list (`filterTasksForView(…, 'todo', …)`,
  * every task for staff, their own for operatives) with each task's status pill — tasks have no progress value, so no
- * bar or %. The header counts the rows of that list, so it always agrees with what is shown underneath; the old
- * Tasks card's "N pending" figure (`homeOverviewMetrics`) and its link are kept in the footer, labelled as the total. Rows open what the Tasks page opens
+ * bar or %. The header counts the rows of that list, so it always agrees with what is shown underneath; the
+ * footer's "N pending for you" is the person's own count (rulebook 1.126.0 §23 `homePendingTasks`, as the iPhone). Rows open what the Tasks page opens
  * (`getTaskDetailHref`). Presentational.
  */
 
@@ -73,7 +73,7 @@ export function TasksToDoCard(props: {
       )}
       <p className="dash-muted" style={{ paddingTop: 8 }}>
         <Link href="/dashboard/tasks" className="dash-link">
-          {pending} pending in total
+          {pending} pending for you
         </Link>
       </p>
     </section>

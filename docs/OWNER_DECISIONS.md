@@ -2143,15 +2143,34 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | 16 Dec | **P189 a: the name in a leave request notice is the Operatives list name first**, then the account's name, then the email. | done web + rulebook (1.125.0, `leaveRequesterName`); iOS hand-off |
 | 16 Dec | **P190: when the phone cannot check whether a notice is already stored, it is still written.** | done (1.125.0, `notificationCreateDocument`) |
 
-## 1.125.0 judgement calls (owner to confirm)
+## 1.125.0 judgement calls (owner confirmed 16 Dec)
 
-Settled from existing rules rather than asked. Not owner-approved yet.
+Settled from existing rules rather than asked. Owner: "OK to all six".
 
 | Date | Choice | Status |
 |---|---|---|
-| 16 Dec | **Same person, same times, different overtime rate = a different booking** (P185). Nothing is silently dropped: the orange "Already booked" row shows and the booker chooses ✓, ✕ or Replace. As the iPhone's Schedule booking screen already does; web skipped it silently. | done web + rulebook, to confirm |
-| 16 Dec | **Who is an operative in the booking list** (P193) follows the one user-type rule (§11): operative role with the Manager switch = operative; manager role with operative mode = operative; no level = not offered from their account (as both apps today). On the iPhone the first two people show as Operative instead of Manager; nobody drops off its list. On web, Operatives rows with no email now show (they were missing), and if a company has no active row at all its inactive rows no longer show; managers and admins who have the role but no stored switch now show too. Book labour files a person's booking by the same rule. Someone whose account was deactivated is no longer offered through an old list row under an earlier id of theirs. | done web + rulebook, to confirm; iOS hand-off |
-| 16 Dec | **"Book people" is off for everyone when the app cannot run the rules** (P198), admins included — the same as your 7 and 10 Nov decisions for adding people. The iPhone lets an admin through today and changes. | rulebook, to confirm; iOS hand-off |
-| 16 Dec | **Creating a subcontractor booking, and booking leave for someone else, stay online only** (P188): what an unlisted action already meant, and what the iPhone already does for leave. | done (named), to confirm |
-| 16 Dec | **One pending sentence**: "Saved on this phone. Pending sync — the server has not confirmed it yet." (P188; the iPhone's offline wording goes.) The confirmed title is "Booking Confirmed" in both places the iPhone shows it. | rulebook, to confirm; iOS hand-off |
-| 16 Dec | **A new custom-hours booking cannot run past midnight** (P196): every app already refuses a finish before the start; now one message. | done (rulebook), to confirm |
+| 16 Dec | **Same person, same times, different overtime rate = a different booking** (P185). Nothing is silently dropped: the orange "Already booked" row shows and the booker chooses ✓, ✕ or Replace. As the iPhone's Schedule booking screen already does; web skipped it silently. | done web + rulebook, owner confirmed 16 Dec ("OK to all six") |
+| 16 Dec | **Who is an operative in the booking list** (P193) follows the one user-type rule (§11): operative role with the Manager switch = operative; manager role with operative mode = operative; no level = not offered from their account (as both apps today). On the iPhone the first two people show as Operative instead of Manager; nobody drops off its list. On web, Operatives rows with no email now show (they were missing), and if a company has no active row at all its inactive rows no longer show; managers and admins who have the role but no stored switch now show too. Book labour files a person's booking by the same rule. Someone whose account was deactivated is no longer offered through an old list row under an earlier id of theirs. | done web + rulebook, owner confirmed 16 Dec ("OK to all six"); iOS hand-off |
+| 16 Dec | **"Book people" is off for everyone when the app cannot run the rules** (P198), admins included — the same as your 7 and 10 Nov decisions for adding people. The iPhone lets an admin through today and changes. | rulebook, owner confirmed 16 Dec ("OK to all six"); iOS hand-off |
+| 16 Dec | **Creating a subcontractor booking, and booking leave for someone else, stay online only** (P188): what an unlisted action already meant, and what the iPhone already does for leave. | done (named), owner confirmed 16 Dec ("OK to all six") |
+| 16 Dec | **One pending sentence**: "Saved on this phone. Pending sync — the server has not confirmed it yet." (P188; the iPhone's offline wording goes.) The confirmed title is "Booking Confirmed" in both places the iPhone shows it. | rulebook, owner confirmed 16 Dec ("OK to all six"); iOS hand-off |
+| 16 Dec | **A new custom-hours booking cannot run past midnight** (P196): every app already refuses a finish before the start; now one message. | done (rulebook), owner confirmed 16 Dec ("OK to all six") |
+
+## 16 Dec decisions (for 1.126, Android P206–P209)
+
+| Date | Decision | Status |
+|---|---|---|
+| 16 Dec | **P208: the Home Tasks count is the iPhone's on every app**: your own open tasks, plus the leave requests an admin or manager has to decide, or an operative's expiring qualifications. | done web + rulebook (1.126.0, `homePendingTasks`); iOS hand-off |
+| 16 Dec | **P209: the 500-task limit and the admins' Home banner on every app.** (The question said the website had neither; it already had the banner, for projects and small works. What it lacked was the refusal.) | done web + rulebook (1.126.0); iOS hand-off |
+| 16 Dec | **P207: "General app" is not a Home tile on any app.** An admin who added it on the website loses it; Settings opens the same page. | done web + rulebook (1.126.0) |
+| 16 Dec | **P207: an operative's standard Home tiles always show.** One they removed on the website comes back at the end; they can reorder, not remove. | done web + rulebook (1.126.0) |
+| 16 Dec | **P196 withdrawn** by the Android chat: custom hours were already covered. | nothing to build |
+
+## 1.126.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 16 Dec | **Website: a finish at or before the start is now refused everywhere**, following the confirmed "no new custom hours past midnight". Booking edit, Quick Add, My Schedule, the Schedule wizard and the subcontractor form used to save it. A stored overnight booking still saves when its times are not changed. | done web, to confirm |
+| 16 Dec | **The banner covers small works too** (as the website; the iPhone's limit already did, its banner did not), with the website's words. | done, to confirm |
+| 16 Dec | **Home's "Tasks to do" link reads "5 pending for you"** (was "5 pending in total"), because the count is now the person's own. | done web, to confirm |
+| 16 Dec | **On the iPhone an Operatives manager no longer gets the "Manage users" tile**, following the 17 Nov decision; they keep Operatives and Add user. | rulebook, to confirm; iOS hand-off |

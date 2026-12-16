@@ -13,7 +13,7 @@ import {
   organizationCalendarWeekStart,
   organizationTodayCalendarDate,
 } from '@/lib/orgTime/organizationWeek'
-import { scheduleQuickSelectDays } from '@/lib/canonical'
+import { customHoursTimesError, scheduleQuickSelectDays } from '@/lib/canonical'
 
 export type ScheduleSlotChoice = 'AM' | 'PM' | 'FULL DAY' | 'CUSTOM'
 
@@ -99,6 +99,17 @@ export function slotToFirestore(slot: ScheduleDateSlot): {
     }
   }
   return { timeSlot: slot.slot }
+}
+
+/** Rulebook 1.126.0 `customHoursTimesError` for the first picked day whose custom times cannot be booked, or null. */
+export function slotsTimesError(slots: ReadonlyArray<ScheduleDateSlot>): string | null {
+  for (const slot of slots) {
+    if (slot.slot !== 'CUSTOM') continue
+    const stored = slotToFirestore(slot)
+    const error = customHoursTimesError(stored.workStartTime, stored.workEndTime)
+    if (error) return error
+  }
+  return null
 }
 
 export function isInMonth(date: Date, month: Date): boolean {

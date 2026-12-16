@@ -21,6 +21,7 @@ import { idKey } from './personIds'
 import { rosterPeople } from './scheduleSources'
 import { staffTradeLabel } from './staffTrade'
 import { taskPersonKeys } from './taskPeople'
+import { revisedPayrollLineTimesError } from './timesheetLineEdit'
 import { isAnonymisedDeletedProfile, isBookablePerson, isGhostUser, personSignUpPending } from './userRosterSegment'
 import { bookingOccupiesDay, labourBookingKind } from './warningRows'
 
@@ -263,6 +264,26 @@ export function canBookStandardDayWindow(
 export const CUSTOM_HOURS_MISSING_MESSAGE = 'Choose a start and an end time.'
 export const CUSTOM_HOURS_ORDER_MESSAGE = 'Choose an end time after the start time.'
 
+/**
+ * Rulebook 1.126.0 (P206): why a booking's custom start and finish cannot be used, or null. A time missing or not a clock
+ * time, or a finish that is not after the start. `allowOvernight` is for a timesheet line the reviewer edits, where a
+ * finish before the start runs past midnight and only missing or equal times are refused (`revisedPayrollLineTimesError`).
+ * Every screen with a start and a finish asks this, when a time is picked and again before saving.
+ */
+export function customHoursTimesError(
+  startTime: string | null | undefined,
+  endTime: string | null | undefined,
+  options?: { allowOvernight?: boolean } | null
+): string | null {
+  const start = bookingClock(startTime)
+  const end = bookingClock(endTime)
+  if (options?.allowOvernight === true) return revisedPayrollLineTimesError(start, end)
+  const startMinutes = parseClockMinutes(start)
+  const endMinutes = parseClockMinutes(end)
+  if (startMinutes === null || endMinutes === null) return CUSTOM_HOURS_MISSING_MESSAGE
+  return endMinutes <= startMinutes ? CUSTOM_HOURS_ORDER_MESSAGE : null
+}
+
 export type CustomHoursBookingFields = {
   timeSlot: 'CUSTOM_HOURS'
   workStartTime: string
@@ -289,10 +310,8 @@ export function customHoursBookingFields(input: {
 }): { ok: true; fields: CustomHoursBookingFields } | { ok: false; message: string } {
   const start = bookingClock(input?.startTime)
   const end = bookingClock(input?.endTime)
-  const startMinutes = parseClockMinutes(start)
-  const endMinutes = parseClockMinutes(end)
-  if (!start || !end || startMinutes === null || endMinutes === null) return { ok: false, message: CUSTOM_HOURS_MISSING_MESSAGE }
-  if (endMinutes <= startMinutes) return { ok: false, message: CUSTOM_HOURS_ORDER_MESSAGE }
+  const timesError = customHoursTimesError(start, end)
+  if (timesError || !start || !end) return { ok: false, message: timesError ?? CUSTOM_HOURS_MISSING_MESSAGE }
   const chosen = input.chosenMultiplier == null || Number.isNaN(Number(input.chosenMultiplier)) ? null : Number(input.chosenMultiplier)
   // The organisation's rate not known: the chosen rate is stored, never lost. Left at the organisation's rate, which
   // may be off the 0.25 steps (×1.33), nothing is stored and nothing is refused.

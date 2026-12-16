@@ -23646,3 +23646,63 @@ test('1.125.0 P197 / P199 / P200: trade, leave picks and the timesheet list line
     '16–30 Nov 2026 · Hrs 42.5 · OT 3 · PW £120.00 · Exp £0.00'
   )
 })
+
+test('1.126.0 P206: custom times need a finish after the start, or only different times on a timesheet line', () => {
+  assert.equal(R112.customHoursTimesError('07:30', '16:00'), null)
+  for (const [start, end] of [['16:00', '07:30'], ['07:30', '07:30'], ['7:30', '07:30']]) assert.equal(R112.customHoursTimesError(start, end), R112.CUSTOM_HOURS_ORDER_MESSAGE)
+  for (const [start, end] of [['', '16:00'], ['07:30', null], ['25:00', '26:00']] as const) assert.equal(R112.customHoursTimesError(start, end), R112.CUSTOM_HOURS_MISSING_MESSAGE)
+  assert.equal(R112.customHoursTimesError('22:00', '06:00', { allowOvernight: true }), null)
+  assert.ok(R112.customHoursTimesError('22:00', '22:00', { allowOvernight: true }))
+})
+
+test('1.126.0 P207: Home tiles', () => {
+  const operative = { role: 'operative', operativeMode: true, siteAudit: false }
+  const standard = ['op-projects', 'op-small', 'op-leave', 'staff-invoicing', 'op-schedule', 'op-settings']
+  assert.deepEqual(R112.homeQuickActionDefaults(operative), standard)
+  assert.equal(R112.homeQuickActionEligible('op-audit', { ...operative, siteAudit: true }), true)
+  // Owner 16 Dec: an operative's standard tile goes back at the end and cannot be removed; an extra tile can.
+  assert.deepEqual(R112.homeQuickActionLayout(['op-settings', 'op-projects'], operative), ['op-settings', 'op-projects', 'op-small', 'op-leave', 'staff-invoicing', 'op-schedule'])
+  assert.equal(R112.homeQuickActionRemovable('op-small', operative), false)
+  assert.equal(R112.homeQuickActionRemovable('staff-my-qualifications', operative), true)
+  const admin = { role: 'admin', adminAccess: true }
+  assert.equal(R112.homeQuickActionDefaults(admin).length, 14)
+  assert.deepEqual(R112.homeQuickActionLayout(['staff-tasks'], admin), ['staff-tasks'], 'staff tiles stay off once removed')
+  assert.equal(R112.homeQuickActionRemovable('staff-tasks', admin), true)
+  // Owner 16 Dec: "General app" is never a tile; an old layout holding only it falls back to the defaults.
+  assert.equal(R112.homeQuickActionChoices(admin).includes('staff-general-app'), false)
+  assert.deepEqual(R112.homeQuickActionLayout(['staff-general-app'], admin), R112.homeQuickActionDefaults(admin))
+  for (const saved of [null, undefined, 'x', {}, [1, null]]) assert.deepEqual(R112.homeQuickActionLayout(saved, admin), R112.homeQuickActionDefaults(admin))
+  // Manage users is admins only (owner 17 Nov); Add user needs what the security rules accept.
+  const manager = { role: 'manager', manager: true, operatives: true, organizationId: 'ORG' }
+  assert.equal(R112.homeQuickActionEligible('staff-manage-users', manager), false)
+  assert.equal(R112.homeQuickActionEligible('staff-add-user', manager), true)
+  assert.equal(R112.homeQuickActionEligible('staff-add-user', manager, { organizationId: 'OTHER' }), false)
+  assert.equal(R112.homeQuickActionEligible('staff-add-user', { role: 'manager', permissions: { manager: true, operatives: true }, storedTopLevelFlags: { manager: false, operatives: false, operativeMode: false } }), false)
+  // Nobody known yet: only what nearly everyone gets; nothing that creates, manages or shows pay.
+  const loading = R112.homeQuickActionChoices(admin, { profileLoading: true })
+  assert.deepEqual(loading, R112.homeQuickActionChoices(null))
+  for (const id of ['staff-add-user', 'staff-manage-users', 'staff-invoicing', 'staff-create-project', 'staff-subs']) assert.equal(loading.includes(id), false, id)
+  for (const tile of R112.HOME_QUICK_ACTION_TILES) assert.equal(R112.HOME_QUICK_ACTIONS_BARRED.includes(tile.id), false)
+})
+
+test('1.126.0 P208 / P209: the Home Tasks count and the task limit', () => {
+  const person = { viewer: { id: 'U', email: 'a@x.test' }, roster: [{ id: 'U', email: 'a@x.test' }] }
+  const none = R112.homePendingTasks({ ...person, user: { role: 'manager', manager: true }, tasks: [{ status: 'Completed', assignedManagerIds: ['U'] }] })
+  assert.deepEqual(none, { count: 0, label: '0 pending', ownOpenTasks: 0, leaveRequests: 0, qualifications: 0 })
+  // An operative with no Operatives row: nobody else's qualifications are counted.
+  const expiring = { referenceIso: '2026-12-16T09:00:00Z', timeZone: 'Europe/London', operatives: [{ id: 'R9', isActive: true, name: 'Z', expiries: [{ qualificationId: 'q', name: 'Q', expiryIso: '2026-12-17T00:00:00Z' }] }] }
+  assert.equal(R112.homePendingTasks({ ...person, user: { role: 'operative' }, tasks: [], qualifications: expiring as never }).count, 0)
+
+  const fill = (id: string, n: number) => Array.from({ length: n }, () => ({ projectId: id }))
+  assert.equal(R112.jobTaskLimitError('J', fill('j', 499)), null)
+  assert.equal(R112.jobTaskLimitError('J', fill('j', 500)), R112.JOB_TASK_LIMIT_MESSAGE)
+  assert.equal(R112.jobTaskLimitError('', fill('', 500)), null)
+  const jobs = ['1', '2', '3', '4', '5'].map((id) => ({ id, jobNumber: `C${id}` }))
+  const tasks = jobs.flatMap((job) => fill(job.id, 500))
+  const banner = R112.homeTaskLimitBanner({ user: { role: 'admin' }, jobs, tasks })
+  assert.deepEqual([banner?.rows.length, banner?.rows[0].text, banner?.moreText], [3, 'C1: Delete first 50 completed tasks to clear some space', 'And 2 more projects...'])
+  assert.equal(R112.homeTaskLimitBanner({ user: { role: 'admin' }, jobs: jobs.slice(0, 4), tasks })?.moreText, 'And 1 more project...')
+  assert.equal(R112.homeTaskLimitBanner({ user: { role: 'manager', manager: true }, jobs, tasks }), null)
+  assert.equal(R112.homeTaskLimitBanner({ user: null, jobs, tasks }), null)
+  assert.equal(R112.homeTaskLimitBanner({ user: { role: 'admin' }, jobs, tasks: tasks.slice(0, 499) }), null)
+})

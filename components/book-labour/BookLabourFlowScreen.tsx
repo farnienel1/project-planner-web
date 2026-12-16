@@ -38,7 +38,7 @@ import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { bookingRequestIdentity, isSameBookingRequest } from '@/lib/canonical/bookingSlots'
 import { managerBookingIdentity, operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
-import { bookingBookedByText, bookingOccupiesDay } from '@/lib/canonical'
+import { bookingBookedByText, bookingOccupiesDay, customHoursTimesError } from '@/lib/canonical'
 import { type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 import { dateFromDayKey, dayKey, parseHhMm } from '@/lib/ios-parity/londonTime'
@@ -780,10 +780,9 @@ export function BookLabourFlowScreen({
     locationId?: string,
     customLocationName?: string
   ) {
-    const start = parseHhMm(customStart)
-    const end = parseHhMm(customEnd)
-    if (start == null || end == null || end <= start) {
-      setErrorBanner('Enter valid times with end after start.')
+    const timesError = customHoursTimesError(customStart, customEnd)
+    if (timesError) {
+      setErrorBanner(timesError)
       return
     }
     // 1.13.0 lunch warning (`customHoursBreakWarning`).

@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingRequestClashIds, enabledScheduleLocations, type MyScheduleClashMarker } from '@/lib/canonical'
+import { bookingRequestClashIds, customHoursTimesError, enabledScheduleLocations, type MyScheduleClashMarker } from '@/lib/canonical'
 import { addDaysInZone } from '@/lib/orgTime/zoneTime'
 import { organizationDetailsFromData } from '@/lib/settings/organizationSettings'
 import { MyScheduleClashMarkerButton } from '@/components/schedule/MyScheduleClashMarker'
@@ -447,6 +447,11 @@ export function MyScheduleSelfBookingScreen({
     let days = allDays.filter((day) => slotOfferedOnDate(args.timeSlot, day, payrollPolicy))
     if (days.length === 0) {
       flash('error', 'Saturday and Sunday are booked as custom hours only.')
+      return
+    }
+    const timesError = args.timeSlot === 'CUSTOM_HOURS' ? customHoursTimesError(customStart, customEnd) : null
+    if (timesError) {
+      flash('error', timesError)
       return
     }
     // 1.13.0 lunch warning (`customHoursBreakWarning`), checked on the first day booked.

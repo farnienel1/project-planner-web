@@ -22,7 +22,9 @@ import { leaveRequestCheck } from './leaveRequestCheck'
 import { notificationCreateDocument } from './createWrites'
 import { bookingCreatedNotices, leaveRequesterName } from './bookingLeaveNotices'
 import { bookingClashRowText, bookingSaveOutcome } from './bookingSaveText'
-import { canBookStandardDayWindow, customHoursBookingFields, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
+import { homePendingTasks, homeTaskLimitBanner, jobTaskLimitError } from './homeTasks'
+import { homeQuickActionChoices, homeQuickActionDefaults, homeQuickActionLayout, homeQuickActionRemovable } from './homeQuickActions'
+import { canBookStandardDayWindow, customHoursBookingFields, customHoursTimesError, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
 import { staffTradeLabel } from './staffTrade'
 import { leavePicksSummary } from './leaveRequestCheck'
 import { timesheetRowFigures } from './timesheetTotals'
@@ -987,6 +989,48 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('leavePicksSummary', 'two and a half days, one left', { picks: [{ dayKey: '2026-12-14', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-15', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-16', timeSlot: 'AM' }], remaining: 1 }, leavePicksSummary)
   call1123('leavePicksSummary', 'no allowance', { picks: [{ dayKey: '2026-12-14', timeSlot: 'PM' }], remaining: null }, leavePicksSummary)
   call1125('timesheetRowFigures', 'list hours to the nearest half hour', [{ hours: 42.3, overtimeHours: 2.75, priceWork: 1250, expenses: 12.5 }, { currency: 'GBP', periodLabel: '16–30 Nov 2026' }], timesheetRowFigures)
+  // 1.126.0 (P206–P209).
+  call1125('customHoursTimesError', 'a finish after the start', ['7:30', '16:00'], customHoursTimesError)
+  call1125('customHoursTimesError', 'finish before start', ['16:00', '07:30'], customHoursTimesError)
+  call1125('customHoursTimesError', 'equal times', ['07:30', '07:30'], customHoursTimesError)
+  call1125('customHoursTimesError', 'no finish', ['07:30', null], customHoursTimesError)
+  call1125('customHoursTimesError', 'overnight timesheet line', ['22:00', '06:00', { allowOvernight: true }], customHoursTimesError)
+  const homeOperative = { role: 'operative', operativeMode: true, siteAudit: true, employmentType: 'self_employed', organizationId: 'ORG' }
+  const homeManager = { role: 'manager', manager: true, operatives: true, projects: true, smallWorks: false, dailyOverview: true, subContractors: true, wholesalersOrderHistory: false, employmentType: 'paye', organizationId: 'ORG' }
+  const homeAdmin = { role: 'admin', adminAccess: true, employmentType: 'paye', organizationId: 'ORG' }
+  for (const [who, person] of [['operative', homeOperative], ['operatives manager', homeManager], ['admin', homeAdmin], ['not loaded', null]] as const) {
+    call1125('homeQuickActionDefaults', who, [person], homeQuickActionDefaults)
+    call1125('homeQuickActionChoices', who, [person], homeQuickActionChoices)
+  }
+  call1125('homeQuickActionLayout', 'operative: a missing standard tile goes back at the end', [['op-settings', 'staff-my-qualifications', 'op-projects', 'staff-general-app', 'op-settings'], homeOperative], homeQuickActionLayout)
+  call1125('homeQuickActionLayout', 'admin: removed tiles stay off, unknown and barred ids dropped', [['staff-tasks', 'staff-general-app', 'nope', 'staff-map'], homeAdmin], homeQuickActionLayout)
+  call1125('homeQuickActionLayout', 'nothing left: the defaults', [['op-projects'], homeManager], homeQuickActionLayout)
+  call1125('homeQuickActionRemovable', 'operative standard tile', ['op-projects', homeOperative], homeQuickActionRemovable)
+  call1125('homeQuickActionRemovable', 'operative extra tile', ['staff-my-qualifications', homeOperative], homeQuickActionRemovable)
+  const homeTasks = [
+    { status: 'To Do', assignedOperativeIds: ['r-1'] },
+    { status: 'In Progress', assignedManagerIds: ['U-1'], dueDate: Date.UTC(2026, 11, 1) },
+    { status: 'Completed', assignedOperativeIds: ['R-1'] },
+    { status: 'To Do', assignedOperativeIds: ['R-9'] },
+  ]
+  const homePeople = { viewer: { id: 'U-1', email: 'pat@x.test' }, roster: [{ id: 'U-1', email: 'pat@x.test' }], operatives: [{ id: 'R-1', email: 'Pat@x.test' }], managers: [], tasks: homeTasks }
+  const homeQualifications = {
+    referenceIso: '2026-12-16T09:00:00.000Z', timeZone: zone,
+    operatives: [
+      { id: 'R-1', isActive: true, name: 'Pat Old', email: 'pat@x.test', expiries: [{ qualificationId: 'q1', name: 'IPAF', expiryIso: '2026-12-20T00:00:00.000Z' }, { qualificationId: 'q2', name: 'CSCS', expiryIso: '2027-12-20T00:00:00.000Z' }] },
+      { id: 'R-9', isActive: true, name: 'Mo Lee', email: 'mo@x.test', expiries: [{ qualificationId: 'q1', name: 'IPAF', expiryIso: '2026-12-20T00:00:00.000Z' }] },
+    ],
+  }
+  const homeLeave = {
+    viewer: { id: 'U-1', role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } },
+    requests: [{ userId: 'U-2', status: 'pending' }, { userId: 'U-1', status: 'pending' }, { userId: 'U-2', status: 'approved' }],
+    roster: [{ id: 'U-1', email: 'pat@x.test', role: 'admin' }, { id: 'U-2', email: 'mo@x.test', role: 'operative' }],
+  }
+  call1123('homePendingTasks', 'operative: own open tasks and own expiring qualifications', { ...homePeople, user: homeOperative, leave: homeLeave, qualifications: homeQualifications }, homePendingTasks)
+  call1123('homePendingTasks', 'admin: own open tasks and leave to decide', { ...homePeople, user: homeAdmin, leave: homeLeave, qualifications: homeQualifications }, homePendingTasks)
+  call1125('jobTaskLimitError', 'under the limit', ['job-1', [{ projectId: 'JOB-1' }]], jobTaskLimitError)
+  // The jobs at 500 tasks are in canonical.test.ts (the rows would add 4,000 lines here).
+  call1123('homeTaskLimitBanner', 'no job is full', { jobs: [{ id: 'job-1', jobNumber: 'C646' }], tasks: [{ projectId: 'job-1' }], user: homeAdmin }, homeTaskLimitBanner)
   return out
 }
 

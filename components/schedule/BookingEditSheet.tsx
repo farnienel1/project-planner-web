@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { allReplacedBookings, useBookingConflictGate, type BookingSlotConflictCheck } from '@/components/scheduling/BookingConflictRows'
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
 import type { Booking } from '@/types'
+import { customHoursTimesError } from '@/lib/canonical'
 import { slotToFirestore, type ScheduleSlotChoice } from '@/lib/scheduling/scheduleUtils'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
@@ -109,6 +110,14 @@ export function BookingEditSheet({
 
   const handleSave = async () => {
     setError(null)
+    // Rulebook 1.126.0 `customHoursTimesError`. A stored overnight booking whose times are not changed still saves.
+    const timesChanged = !booking.id || workStartTime !== booking.workStartTime || workEndTime !== booking.workEndTime
+    const timesError = slot === 'CUSTOM' && timesChanged ? customHoursTimesError(workStartTime, workEndTime) : null
+    if (timesError) {
+      setError(timesError)
+      feedback('actionRefused')
+      return
+    }
     // 1.13.0 lunch warning (`customHoursBreakWarning`).
     if (
       slot === 'CUSTOM' &&

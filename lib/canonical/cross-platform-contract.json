@@ -34802,6 +34802,717 @@
         "expensesText": "£12.50",
         "lineText": "16–30 Nov 2026 · Hrs 42.5 · OT 3 · PW £1,250.00 · Exp £12.50"
       }
+    },
+    {
+      "function": "customHoursTimesError",
+      "name": "a finish after the start",
+      "input": null,
+      "args": [
+        "7:30",
+        "16:00"
+      ],
+      "expected": null
+    },
+    {
+      "function": "customHoursTimesError",
+      "name": "finish before start",
+      "input": null,
+      "args": [
+        "16:00",
+        "07:30"
+      ],
+      "expected": "Choose an end time after the start time."
+    },
+    {
+      "function": "customHoursTimesError",
+      "name": "equal times",
+      "input": null,
+      "args": [
+        "07:30",
+        "07:30"
+      ],
+      "expected": "Choose an end time after the start time."
+    },
+    {
+      "function": "customHoursTimesError",
+      "name": "no finish",
+      "input": null,
+      "args": [
+        "07:30",
+        null
+      ],
+      "expected": "Choose a start and an end time."
+    },
+    {
+      "function": "customHoursTimesError",
+      "name": "overnight timesheet line",
+      "input": null,
+      "args": [
+        "22:00",
+        "06:00",
+        {
+          "allowOvernight": true
+        }
+      ],
+      "expected": null
+    },
+    {
+      "function": "homeQuickActionDefaults",
+      "name": "operative",
+      "input": null,
+      "args": [
+        {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "op-projects",
+        "op-small",
+        "op-leave",
+        "op-audit",
+        "staff-invoicing",
+        "op-schedule",
+        "op-settings"
+      ]
+    },
+    {
+      "function": "homeQuickActionChoices",
+      "name": "operative",
+      "input": null,
+      "args": [
+        {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "op-audit",
+        "op-leave",
+        "op-projects",
+        "op-schedule",
+        "op-settings",
+        "op-small",
+        "staff-invoicing",
+        "staff-my-qualifications"
+      ]
+    },
+    {
+      "function": "homeQuickActionDefaults",
+      "name": "operatives manager",
+      "input": null,
+      "args": [
+        {
+          "role": "manager",
+          "manager": true,
+          "operatives": true,
+          "projects": true,
+          "smallWorks": false,
+          "dailyOverview": true,
+          "subContractors": true,
+          "wholesalersOrderHistory": false,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-daily",
+        "staff-tasks",
+        "staff-projects",
+        "staff-small",
+        "staff-leave",
+        "staff-schedule",
+        "staff-audit",
+        "staff-operatives",
+        "staff-subs",
+        "staff-settings",
+        "staff-invoicing"
+      ]
+    },
+    {
+      "function": "homeQuickActionChoices",
+      "name": "operatives manager",
+      "input": null,
+      "args": [
+        {
+          "role": "manager",
+          "manager": true,
+          "operatives": true,
+          "projects": true,
+          "smallWorks": false,
+          "dailyOverview": true,
+          "subContractors": true,
+          "wholesalersOrderHistory": false,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-add-user",
+        "staff-audit",
+        "staff-clients",
+        "staff-create-project",
+        "staff-daily",
+        "staff-help",
+        "staff-invoicing",
+        "staff-leave",
+        "staff-operatives",
+        "staff-projects",
+        "staff-qualifications",
+        "staff-schedule",
+        "staff-settings",
+        "staff-small",
+        "staff-subs",
+        "staff-tasks"
+      ]
+    },
+    {
+      "function": "homeQuickActionDefaults",
+      "name": "admin",
+      "input": null,
+      "args": [
+        {
+          "role": "admin",
+          "adminAccess": true,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-weekly",
+        "staff-daily",
+        "staff-tasks",
+        "staff-projects",
+        "staff-small",
+        "staff-leave",
+        "staff-schedule",
+        "staff-audit",
+        "staff-managers",
+        "staff-operatives",
+        "staff-subs",
+        "staff-map",
+        "staff-settings",
+        "staff-invoicing"
+      ]
+    },
+    {
+      "function": "homeQuickActionChoices",
+      "name": "admin",
+      "input": null,
+      "args": [
+        {
+          "role": "admin",
+          "adminAccess": true,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-add-user",
+        "staff-audit",
+        "staff-clients",
+        "staff-create-project",
+        "staff-create-small",
+        "staff-daily",
+        "staff-help",
+        "staff-invoicing",
+        "staff-job-types",
+        "staff-leave",
+        "staff-manage-users",
+        "staff-managers",
+        "staff-map",
+        "staff-material-catalogue",
+        "staff-operatives",
+        "staff-projects",
+        "staff-qualifications",
+        "staff-schedule",
+        "staff-settings",
+        "staff-small",
+        "staff-subs",
+        "staff-tasks",
+        "staff-weekly",
+        "staff-wholesalers"
+      ]
+    },
+    {
+      "function": "homeQuickActionDefaults",
+      "name": "not loaded",
+      "input": null,
+      "args": [
+        null
+      ],
+      "expected": [
+        "staff-weekly",
+        "staff-daily",
+        "staff-tasks",
+        "staff-projects",
+        "staff-small",
+        "staff-leave",
+        "staff-schedule",
+        "staff-audit",
+        "staff-settings"
+      ]
+    },
+    {
+      "function": "homeQuickActionChoices",
+      "name": "not loaded",
+      "input": null,
+      "args": [
+        null
+      ],
+      "expected": [
+        "staff-audit",
+        "staff-clients",
+        "staff-daily",
+        "staff-help",
+        "staff-leave",
+        "staff-projects",
+        "staff-schedule",
+        "staff-settings",
+        "staff-small",
+        "staff-tasks",
+        "staff-weekly"
+      ]
+    },
+    {
+      "function": "homeQuickActionLayout",
+      "name": "operative: a missing standard tile goes back at the end",
+      "input": null,
+      "args": [
+        [
+          "op-settings",
+          "staff-my-qualifications",
+          "op-projects",
+          "staff-general-app",
+          "op-settings"
+        ],
+        {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "op-settings",
+        "staff-my-qualifications",
+        "op-projects",
+        "op-small",
+        "op-leave",
+        "op-audit",
+        "staff-invoicing",
+        "op-schedule"
+      ]
+    },
+    {
+      "function": "homeQuickActionLayout",
+      "name": "admin: removed tiles stay off, unknown and barred ids dropped",
+      "input": null,
+      "args": [
+        [
+          "staff-tasks",
+          "staff-general-app",
+          "nope",
+          "staff-map"
+        ],
+        {
+          "role": "admin",
+          "adminAccess": true,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-tasks",
+        "staff-map"
+      ]
+    },
+    {
+      "function": "homeQuickActionLayout",
+      "name": "nothing left: the defaults",
+      "input": null,
+      "args": [
+        [
+          "op-projects"
+        ],
+        {
+          "role": "manager",
+          "manager": true,
+          "operatives": true,
+          "projects": true,
+          "smallWorks": false,
+          "dailyOverview": true,
+          "subContractors": true,
+          "wholesalersOrderHistory": false,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": [
+        "staff-daily",
+        "staff-tasks",
+        "staff-projects",
+        "staff-small",
+        "staff-leave",
+        "staff-schedule",
+        "staff-audit",
+        "staff-operatives",
+        "staff-subs",
+        "staff-settings",
+        "staff-invoicing"
+      ]
+    },
+    {
+      "function": "homeQuickActionRemovable",
+      "name": "operative standard tile",
+      "input": null,
+      "args": [
+        "op-projects",
+        {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": false
+    },
+    {
+      "function": "homeQuickActionRemovable",
+      "name": "operative extra tile",
+      "input": null,
+      "args": [
+        "staff-my-qualifications",
+        {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        }
+      ],
+      "expected": true
+    },
+    {
+      "function": "homePendingTasks",
+      "name": "operative: own open tasks and own expiring qualifications",
+      "input": {
+        "viewer": {
+          "id": "U-1",
+          "email": "pat@x.test"
+        },
+        "roster": [
+          {
+            "id": "U-1",
+            "email": "pat@x.test"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Pat@x.test"
+          }
+        ],
+        "managers": [],
+        "tasks": [
+          {
+            "status": "To Do",
+            "assignedOperativeIds": [
+              "r-1"
+            ]
+          },
+          {
+            "status": "In Progress",
+            "assignedManagerIds": [
+              "U-1"
+            ],
+            "dueDate": 1796083200000
+          },
+          {
+            "status": "Completed",
+            "assignedOperativeIds": [
+              "R-1"
+            ]
+          },
+          {
+            "status": "To Do",
+            "assignedOperativeIds": [
+              "R-9"
+            ]
+          }
+        ],
+        "user": {
+          "role": "operative",
+          "operativeMode": true,
+          "siteAudit": true,
+          "employmentType": "self_employed",
+          "organizationId": "ORG"
+        },
+        "leave": {
+          "viewer": {
+            "id": "U-1",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          "requests": [
+            {
+              "userId": "U-2",
+              "status": "pending"
+            },
+            {
+              "userId": "U-1",
+              "status": "pending"
+            },
+            {
+              "userId": "U-2",
+              "status": "approved"
+            }
+          ],
+          "roster": [
+            {
+              "id": "U-1",
+              "email": "pat@x.test",
+              "role": "admin"
+            },
+            {
+              "id": "U-2",
+              "email": "mo@x.test",
+              "role": "operative"
+            }
+          ]
+        },
+        "qualifications": {
+          "referenceIso": "2026-12-16T09:00:00.000Z",
+          "timeZone": "Europe/London",
+          "operatives": [
+            {
+              "id": "R-1",
+              "isActive": true,
+              "name": "Pat Old",
+              "email": "pat@x.test",
+              "expiries": [
+                {
+                  "qualificationId": "q1",
+                  "name": "IPAF",
+                  "expiryIso": "2026-12-20T00:00:00.000Z"
+                },
+                {
+                  "qualificationId": "q2",
+                  "name": "CSCS",
+                  "expiryIso": "2027-12-20T00:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "id": "R-9",
+              "isActive": true,
+              "name": "Mo Lee",
+              "email": "mo@x.test",
+              "expiries": [
+                {
+                  "qualificationId": "q1",
+                  "name": "IPAF",
+                  "expiryIso": "2026-12-20T00:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "count": 3,
+        "label": "3 pending",
+        "ownOpenTasks": 2,
+        "leaveRequests": 0,
+        "qualifications": 1
+      }
+    },
+    {
+      "function": "homePendingTasks",
+      "name": "admin: own open tasks and leave to decide",
+      "input": {
+        "viewer": {
+          "id": "U-1",
+          "email": "pat@x.test"
+        },
+        "roster": [
+          {
+            "id": "U-1",
+            "email": "pat@x.test"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Pat@x.test"
+          }
+        ],
+        "managers": [],
+        "tasks": [
+          {
+            "status": "To Do",
+            "assignedOperativeIds": [
+              "r-1"
+            ]
+          },
+          {
+            "status": "In Progress",
+            "assignedManagerIds": [
+              "U-1"
+            ],
+            "dueDate": 1796083200000
+          },
+          {
+            "status": "Completed",
+            "assignedOperativeIds": [
+              "R-1"
+            ]
+          },
+          {
+            "status": "To Do",
+            "assignedOperativeIds": [
+              "R-9"
+            ]
+          }
+        ],
+        "user": {
+          "role": "admin",
+          "adminAccess": true,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        },
+        "leave": {
+          "viewer": {
+            "id": "U-1",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          "requests": [
+            {
+              "userId": "U-2",
+              "status": "pending"
+            },
+            {
+              "userId": "U-1",
+              "status": "pending"
+            },
+            {
+              "userId": "U-2",
+              "status": "approved"
+            }
+          ],
+          "roster": [
+            {
+              "id": "U-1",
+              "email": "pat@x.test",
+              "role": "admin"
+            },
+            {
+              "id": "U-2",
+              "email": "mo@x.test",
+              "role": "operative"
+            }
+          ]
+        },
+        "qualifications": {
+          "referenceIso": "2026-12-16T09:00:00.000Z",
+          "timeZone": "Europe/London",
+          "operatives": [
+            {
+              "id": "R-1",
+              "isActive": true,
+              "name": "Pat Old",
+              "email": "pat@x.test",
+              "expiries": [
+                {
+                  "qualificationId": "q1",
+                  "name": "IPAF",
+                  "expiryIso": "2026-12-20T00:00:00.000Z"
+                },
+                {
+                  "qualificationId": "q2",
+                  "name": "CSCS",
+                  "expiryIso": "2027-12-20T00:00:00.000Z"
+                }
+              ]
+            },
+            {
+              "id": "R-9",
+              "isActive": true,
+              "name": "Mo Lee",
+              "email": "mo@x.test",
+              "expiries": [
+                {
+                  "qualificationId": "q1",
+                  "name": "IPAF",
+                  "expiryIso": "2026-12-20T00:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "count": 3,
+        "label": "3 pending",
+        "ownOpenTasks": 2,
+        "leaveRequests": 1,
+        "qualifications": 0
+      }
+    },
+    {
+      "function": "jobTaskLimitError",
+      "name": "under the limit",
+      "input": null,
+      "args": [
+        "job-1",
+        [
+          {
+            "projectId": "JOB-1"
+          }
+        ]
+      ],
+      "expected": null
+    },
+    {
+      "function": "homeTaskLimitBanner",
+      "name": "no job is full",
+      "input": {
+        "jobs": [
+          {
+            "id": "job-1",
+            "jobNumber": "C646"
+          }
+        ],
+        "tasks": [
+          {
+            "projectId": "job-1"
+          }
+        ],
+        "user": {
+          "role": "admin",
+          "adminAccess": true,
+          "employmentType": "paye",
+          "organizationId": "ORG"
+        }
+      },
+      "expected": null
     }
   ],
   "worksCards": [
