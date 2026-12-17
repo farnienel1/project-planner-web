@@ -1,22 +1,14 @@
 import {
   catalogueRecordFromItem,
   materialBrandStored,
+  materialIdentityKey,
   materialSearchScore,
   rankMaterialRecords,
 } from '@/lib/canonical'
 import type { MaterialCatalogItem, MaterialContentMeasure, MaterialOrderUnit, ProjectMaterialLine } from '@/types'
 
-export function normalizeMaterialText(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ')
-}
-
-export function normalizeMaterialCode(code?: string | null): string {
-  return normalizeMaterialText(code || '')
-}
-
-export function duplicateKey(name: string, code?: string | null): string {
-  return `${normalizeMaterialText(name)}|${normalizeMaterialCode(code)}`
-}
+/** Rulebook 1.127.0 §28 `materialIdentityKey`: the same name and product code is the same material. */
+export const duplicateKey = materialIdentityKey
 
 export type MaterialSuggestion = {
   id: string

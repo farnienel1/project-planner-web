@@ -7,7 +7,9 @@
 import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 import { bookingJobLabel } from './bookings'
 import { calendarDayOfDayKey, ENGLISH_MONTH_NAMES, ENGLISH_WEEKDAY_NAMES } from './englishText'
+import { idKey } from './personIds'
 import { monthDayOrdinal } from './timesheetSubmission'
+import { rosterPersonName } from './userRosterSegment'
 
 export const HOME_OVERVIEW_METRIC_IDS = [
   'tasksDueTodayPersonal',
@@ -190,4 +192,23 @@ export function homeUpNextLabourRowText(input: {
   const title = bookingJobLabel(input.job ? String(input.job.siteName ?? '').trim() || 'Scheduled work' : null)
   const subtitle = [input.startText, String(input.job?.jobNumber ?? '').trim(), input.bookedByName.trim()].filter(Boolean).join(' · ')
   return { title, subtitle }
+}
+
+/**
+ * Rulebook 1.127.0 §23 (P213): who booked an "Up next" row. `bookedBy` is a name or email as stored (1.123.0), or on an
+ * older booking a users id: then that person's name, else the part of their email before "@". '' for an id nobody has.
+ */
+export function homeUpNextBookerName(
+  bookedBy: unknown,
+  users: ReadonlyArray<{ id?: unknown; email?: unknown; formerUserIds?: unknown; [key: string]: unknown }> | null | undefined
+): string {
+  const stored = typeof bookedBy === 'string' ? bookedBy.trim() : ''
+  const key = idKey(stored)
+  if (!key) return ''
+  const people = Array.isArray(users) ? users.filter(Boolean) : []
+  const user =
+    people.find((row) => idKey(row.id) === key) ??
+    people.find((row) => Array.isArray(row.formerUserIds) && row.formerUserIds.some((id: unknown) => idKey(id) === key))
+  if (!user) return /[\s@]/.test(stored) ? stored : ''
+  return rosterPersonName(user as Parameters<typeof rosterPersonName>[0]) || String(user.email ?? '').trim().split('@')[0]
 }

@@ -6,7 +6,7 @@
 
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { homeUpNextDayHeading, homeUpNextLabourRowText, homeUpNextManagerRowText } from '@/lib/canonical/homeCards'
+import { homeUpNextBookerName, homeUpNextDayHeading, homeUpNextLabourRowText, homeUpNextManagerRowText } from '@/lib/canonical/homeCards'
 import {
   homeUpNextRows,
   rosterAliasIdsFor,
@@ -25,16 +25,6 @@ export interface HomeUpNextDaySection {
   id: string
   heading: string
   rows: HomeUpNextRow[]
-}
-
-function displayName(userId: string, users: User[]): string {
-  const u = users.find((user) => user.id === userId)
-  // Rulebook 1.123.0 §5: new bookings store the booker's name ("First Surname") or email, not an account id. A
-  // stored text that names nobody is shown as stored when it reads as a name or email; an unknown id shows nothing.
-  if (!u) return /[\s@]/.test(String(userId ?? '').trim()) ? String(userId).trim() : ''
-  const full = `${u.firstName} ${u.surname}`.trim()
-  if (full) return full
-  return u.email.split('@')[0] || ''
 }
 
 export function upcomingDaySections(params: {
@@ -120,7 +110,7 @@ export function upcomingDaySections(params: {
       const text = homeUpNextLabourRowText({
         job: project ?? null,
         startText: row.startText,
-        bookedByName: displayName(booking.bookedBy, params.organizationUsers),
+        bookedByName: homeUpNextBookerName(booking.bookedBy, params.organizationUsers as unknown as Array<Record<string, unknown>>),
       })
       return {
         id: row.id,

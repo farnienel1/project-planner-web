@@ -34804,6 +34804,2044 @@
       }
     },
     {
+      "function": "scheduleQuickAddTarget",
+      "name": "an operative, from an old row id",
+      "input": {
+        "personIds": [
+          "r-op"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "bookings",
+        "personId": "U-OP",
+        "locationType": null,
+        "showNotes": true,
+        "accountId": "U-OP"
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "a manager",
+      "input": {
+        "personIds": [
+          "U-MG"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "managerSiteBookings",
+        "personId": "U-MG",
+        "locationType": "project",
+        "showNotes": false,
+        "accountId": "U-MG"
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "a manager on small works",
+      "input": {
+        "personIds": [
+          "U-MG"
+        ],
+        "jobCollection": "smallWorks",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "managerSiteBookings",
+        "personId": "U-MG",
+        "locationType": "small_work",
+        "showNotes": false,
+        "accountId": "U-MG"
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "a manager who is also on the Operatives list",
+      "input": {
+        "personIds": [
+          "U-ML"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "bookings",
+        "personId": "U-ML",
+        "locationType": null,
+        "showNotes": true,
+        "accountId": "U-ML"
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "a catalogue row with no account",
+      "input": {
+        "personIds": [
+          "R-NO"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "bookings",
+        "personId": "R-NO",
+        "locationType": null,
+        "showNotes": true,
+        "accountId": null
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "a pending invite gives way to the live account",
+      "input": {
+        "personIds": [
+          "P-OLD"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": {
+        "collection": "managerSiteBookings",
+        "personId": "U-NEW",
+        "locationType": "project",
+        "showNotes": false,
+        "accountId": "U-NEW"
+      }
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "not signed up: nobody to book",
+      "input": {
+        "personIds": [
+          "U-WAIT"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "function": "scheduleQuickAddTarget",
+      "name": "nobody known",
+      "input": {
+        "personIds": [
+          "GONE"
+        ],
+        "jobCollection": "projects",
+        "organizationId": "ORG",
+        "users": [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-OP",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "lastName": "Lee",
+            "isActive": true
+          },
+          {
+            "id": "R-ML",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "lastName": "List",
+            "isActive": true
+          },
+          {
+            "id": "R-NO",
+            "email": "",
+            "firstName": "Cat",
+            "lastName": "Alogue",
+            "isActive": true
+          }
+        ]
+      },
+      "expected": null
+    },
+    {
+      "function": "personDayHours",
+      "name": "half a day booked, the rest being added",
+      "input": {
+        "personIds": [
+          "U-OP",
+          "R-OP"
+        ],
+        "dayKey": "2026-12-16",
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London",
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "R-OP",
+            "dayKey": "2026-12-16",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "12:00",
+            "status": "Confirmed"
+          },
+          {
+            "id": "B2",
+            "personId": "R-OP",
+            "dayKey": "2026-12-16",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "12:00",
+            "status": "Cancelled"
+          },
+          {
+            "id": "B3",
+            "personId": "R-X",
+            "dayKey": "2026-12-16",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "12:00",
+            "status": "Confirmed"
+          }
+        ],
+        "newBooking": {
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "13:00",
+          "workEndTime": "15:00"
+        }
+      },
+      "expected": {
+        "existingHours": 4.5,
+        "newHours": 2,
+        "totalHours": 6.5,
+        "lines": [
+          {
+            "key": "existing",
+            "label": "Existing booked",
+            "value": "4.5h"
+          },
+          {
+            "key": "new",
+            "label": "New booking",
+            "value": "2h"
+          },
+          {
+            "key": "total",
+            "label": "Total booked",
+            "value": "6.5h"
+          }
+        ],
+        "shortfall": {
+          "label": "Short of a full Wednesday (07:30–16:00)",
+          "fullDayHours": 8,
+          "missingHours": 1.5,
+          "value": "1.5h"
+        }
+      }
+    },
+    {
+      "function": "personDayHours",
+      "name": "editing: the booking itself is left out",
+      "input": {
+        "personIds": [
+          "U-OP",
+          "R-OP"
+        ],
+        "dayKey": "2026-12-16",
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London",
+        "bookings": [
+          {
+            "id": "B1",
+            "personId": "R-OP",
+            "dayKey": "2026-12-16",
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "12:00",
+            "status": "Confirmed"
+          }
+        ],
+        "ignoreBookingIds": [
+          "b1"
+        ],
+        "newBooking": {
+          "timeSlot": "FULL DAY"
+        }
+      },
+      "expected": {
+        "existingHours": 0,
+        "newHours": 8,
+        "totalHours": 8,
+        "lines": [
+          {
+            "key": "existing",
+            "label": "Existing booked",
+            "value": "0h"
+          },
+          {
+            "key": "new",
+            "label": "New booking",
+            "value": "8h"
+          },
+          {
+            "key": "total",
+            "label": "Total booked",
+            "value": "8h"
+          }
+        ],
+        "shortfall": null
+      }
+    },
+    {
+      "function": "scheduleEmptyDayLabel",
+      "name": "can be booked",
+      "input": {
+        "personName": "Pat Lee",
+        "dayKey": "2026-12-16",
+        "canQuickAdd": true
+      },
+      "expected": "Pat Lee, Wednesday 16 December, not booked. Quick add a booking."
+    },
+    {
+      "function": "scheduleEmptyDayLabel",
+      "name": "cannot",
+      "input": {
+        "personName": "Pat Lee",
+        "dayKey": "2026-12-16"
+      },
+      "expected": "Pat Lee, Wednesday 16 December, not booked"
+    },
+    {
+      "function": "bookingPersonHoursText",
+      "name": "full day",
+      "input": {
+        "days": [
+          {
+            "dayKey": "2026-12-16",
+            "choice": {
+              "timeSlot": "FULL DAY"
+            }
+          }
+        ],
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": "FULL DAY · 07:30–16:00"
+    },
+    {
+      "function": "bookingPersonHoursText",
+      "name": "own times, no break, own rate",
+      "input": {
+        "days": [
+          {
+            "dayKey": "2026-12-16",
+            "choice": {
+              "timeSlot": "CUSTOM_HOURS",
+              "workStartTime": "7:00",
+              "workEndTime": "16:00",
+              "isBreakRemoved": true,
+              "otMultiplierOverride": 2
+            }
+          }
+        ],
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:00–16:00 · no break · OT 2×"
+    },
+    {
+      "function": "bookingPersonHoursText",
+      "name": "the same on two days",
+      "input": {
+        "days": [
+          {
+            "dayKey": "2026-12-16",
+            "choice": {
+              "timeSlot": "CUSTOM_HOURS",
+              "workStartTime": "7:00",
+              "workEndTime": "16:00",
+              "isBreakRemoved": true,
+              "otMultiplierOverride": 2
+            }
+          },
+          {
+            "dayKey": "2026-12-17",
+            "choice": {
+              "timeSlot": "CUSTOM_HOURS",
+              "workStartTime": "7:00",
+              "workEndTime": "16:00",
+              "isBreakRemoved": true,
+              "otMultiplierOverride": 2
+            }
+          }
+        ],
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": "07:00–16:00 · no break · OT 2×"
+    },
+    {
+      "function": "bookingPersonHoursText",
+      "name": "different days",
+      "input": {
+        "days": [
+          {
+            "dayKey": "2026-12-16",
+            "choice": {
+              "timeSlot": "CUSTOM_HOURS",
+              "workStartTime": "7:00",
+              "workEndTime": "16:00",
+              "isBreakRemoved": true,
+              "otMultiplierOverride": 2
+            }
+          },
+          {
+            "dayKey": "2026-12-17",
+            "choice": {
+              "timeSlot": "AM"
+            }
+          }
+        ],
+        "policy": {
+          "standardDayStart": "07:30",
+          "standardDayEnd": "16:00",
+          "unpaidBreakMinutes": 30,
+          "standardPaidHours": 8,
+          "breakWindowStart": "12:00",
+          "breakWindowEnd": "12:30",
+          "weekdayOutsideStandardMultiplier": 1.5,
+          "saturday": {
+            "allHoursAtMultiplierMode": false,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "13:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          },
+          "sunday": {
+            "allHoursAtMultiplierMode": true,
+            "allHoursMultiplier": 2,
+            "definedWindowStart": "07:30",
+            "definedWindowEnd": "16:00",
+            "countsAsStandardHours": 8,
+            "outsideWindowMultiplier": 2,
+            "sameAsSaturday": false,
+            "breakPaid": true
+          }
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": "Varies by day · tap to edit"
+    },
+    {
+      "function": "bookingOnSiteHours",
+      "name": "finish minus start",
+      "input": null,
+      "args": [
+        "07:00",
+        "16:15"
+      ],
+      "expected": {
+        "hours": 9.25,
+        "text": "9.25h on site"
+      }
+    },
+    {
+      "function": "bookingOnSiteHours",
+      "name": "finish before start",
+      "input": null,
+      "args": [
+        "22:00",
+        "06:00"
+      ],
+      "expected": null
+    },
+    {
+      "function": "bookingOnSiteHours",
+      "name": "overnight timesheet line",
+      "input": null,
+      "args": [
+        "22:00",
+        "06:00",
+        {
+          "allowOvernight": true
+        }
+      ],
+      "expected": {
+        "hours": 8,
+        "text": "8h on site"
+      }
+    },
+    {
+      "function": "bookingWheelTimes",
+      "name": "on a quarter hour",
+      "input": null,
+      "args": [
+        "07:30",
+        "16:00"
+      ],
+      "expected": {
+        "start": "07:30",
+        "end": "16:00",
+        "startMoved": false,
+        "endMoved": false
+      }
+    },
+    {
+      "function": "bookingWheelTimes",
+      "name": "nearest quarter hour",
+      "input": null,
+      "args": [
+        "07:20",
+        "23:55"
+      ],
+      "expected": {
+        "start": "07:15",
+        "end": "23:45",
+        "startMoved": true,
+        "endMoved": true
+      }
+    },
+    {
+      "function": "bookingWheelTimes",
+      "name": "missing",
+      "input": null,
+      "args": [
+        null,
+        ""
+      ],
+      "expected": {
+        "start": "08:00",
+        "end": "16:30",
+        "startMoved": false,
+        "endMoved": false
+      }
+    },
+    {
+      "function": "homeUpNextBookerName",
+      "name": "an older booking: a users id",
+      "input": null,
+      "args": [
+        "u-op",
+        [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-X",
+            "email": "sam.x@x.test"
+          }
+        ]
+      ],
+      "expected": "Pat Lee"
+    },
+    {
+      "function": "homeUpNextBookerName",
+      "name": "no name: the email",
+      "input": null,
+      "args": [
+        "U-X",
+        [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-X",
+            "email": "sam.x@x.test"
+          }
+        ]
+      ],
+      "expected": "sam.x"
+    },
+    {
+      "function": "homeUpNextBookerName",
+      "name": "a stored name",
+      "input": null,
+      "args": [
+        "Sam Boss",
+        [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-X",
+            "email": "sam.x@x.test"
+          }
+        ]
+      ],
+      "expected": "Sam Boss"
+    },
+    {
+      "function": "homeUpNextBookerName",
+      "name": "an id nobody has",
+      "input": null,
+      "args": [
+        "GONE",
+        [
+          {
+            "id": "U-OP",
+            "organizationId": "ORG",
+            "email": "op@x.test",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "operativeMode": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-MG",
+            "organizationId": "ORG",
+            "email": "mg@x.test",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-ML",
+            "organizationId": "ORG",
+            "email": "ml@x.test",
+            "firstName": "Max",
+            "surname": "List",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "P-OLD",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-NEW",
+            "organizationId": "ORG",
+            "email": "new@x.test",
+            "firstName": "Ana",
+            "surname": "New",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": true
+          },
+          {
+            "id": "U-WAIT",
+            "organizationId": "ORG",
+            "email": "wait@x.test",
+            "firstName": "Wes",
+            "surname": "Wait",
+            "role": "manager",
+            "manager": true,
+            "passwordSet": false
+          },
+          {
+            "id": "U-X",
+            "email": "sam.x@x.test"
+          }
+        ]
+      ],
+      "expected": ""
+    },
+    {
+      "function": "materialCatalogueImportPlan",
+      "name": "no Catalogue IDs: matched by name and code, one new, one removed",
+      "input": {
+        "stored": [
+          {
+            "id": "M1",
+            "data": {
+              "id": "M1",
+              "name": "Cable Tie",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "CT1",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M2",
+            "data": {
+              "id": "M2",
+              "name": "Conduit",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": null,
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M3",
+            "data": {
+              "id": "M3",
+              "name": "Old Item",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "X",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          }
+        ],
+        "loaded": true,
+        "newIds": [
+          "N1",
+          "N2",
+          "N3"
+        ],
+        "createdByUserId": "U-9",
+        "createdByName": "Pat Lee",
+        "createdAt": 1,
+        "rows": [
+          {
+            "id": "",
+            "name": " cable  TIE",
+            "category": "Other",
+            "brand": "",
+            "productCode": "ct1",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "200mm",
+            "rowNumber": 2
+          },
+          {
+            "id": "",
+            "name": "Conduit",
+            "category": "Other",
+            "brand": "",
+            "productCode": "",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          },
+          {
+            "id": "",
+            "name": "New Item",
+            "category": "Other",
+            "brand": "",
+            "productCode": "N",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          }
+        ]
+      },
+      "expected": {
+        "error": null,
+        "write": [
+          {
+            "id": "M1",
+            "create": false,
+            "set": {
+              "name": "cable  TIE",
+              "productCode": "ct1",
+              "size": "200mm"
+            },
+            "remove": []
+          },
+          {
+            "id": "N1",
+            "create": true,
+            "set": {
+              "id": "N1",
+              "name": "New Item",
+              "brand": "",
+              "orderUnit": "Each",
+              "defaultUnit": "Number",
+              "category": "Other",
+              "productCode": "N",
+              "createdAt": 1,
+              "createdByUserId": "U-9",
+              "createdByName": "Pat Lee"
+            },
+            "remove": []
+          }
+        ],
+        "remove": [
+          "M3"
+        ],
+        "added": 1,
+        "updated": 1,
+        "unchanged": 1
+      }
+    },
+    {
+      "function": "materialCatalogueImportPlan",
+      "name": "a Catalogue ID wins over the name",
+      "input": {
+        "stored": [
+          {
+            "id": "M1",
+            "data": {
+              "id": "M1",
+              "name": "Cable Tie",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "CT1",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M2",
+            "data": {
+              "id": "M2",
+              "name": "Conduit",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": null,
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M3",
+            "data": {
+              "id": "M3",
+              "name": "Old Item",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "X",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          }
+        ],
+        "loaded": true,
+        "newIds": [
+          "N1",
+          "N2",
+          "N3"
+        ],
+        "createdByUserId": "U-9",
+        "createdByName": "Pat Lee",
+        "createdAt": 1,
+        "rows": [
+          {
+            "id": "",
+            "name": "Cable Tie",
+            "category": "Other",
+            "brand": "",
+            "productCode": "CT1",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          },
+          {
+            "id": "m1",
+            "name": "Cable Tie Long",
+            "category": "Other",
+            "brand": "",
+            "productCode": "CT1",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          }
+        ]
+      },
+      "expected": {
+        "error": null,
+        "write": [
+          {
+            "id": "N1",
+            "create": true,
+            "set": {
+              "id": "N1",
+              "name": "Cable Tie",
+              "brand": "",
+              "orderUnit": "Each",
+              "defaultUnit": "Number",
+              "category": "Other",
+              "productCode": "CT1",
+              "createdAt": 1,
+              "createdByUserId": "U-9",
+              "createdByName": "Pat Lee"
+            },
+            "remove": []
+          },
+          {
+            "id": "M1",
+            "create": false,
+            "set": {
+              "name": "Cable Tie Long"
+            },
+            "remove": []
+          }
+        ],
+        "remove": [
+          "M2",
+          "M3"
+        ],
+        "added": 1,
+        "updated": 1,
+        "unchanged": 0
+      }
+    },
+    {
+      "function": "materialCatalogueImportPlan",
+      "name": "a row could not be read: nothing removed",
+      "input": {
+        "stored": [
+          {
+            "id": "M1",
+            "data": {
+              "id": "M1",
+              "name": "Cable Tie",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "CT1",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M2",
+            "data": {
+              "id": "M2",
+              "name": "Conduit",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": null,
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          },
+          {
+            "id": "M3",
+            "data": {
+              "id": "M3",
+              "name": "Old Item",
+              "brand": "",
+              "orderUnit": "Each",
+              "contentAmount": null,
+              "contentMeasure": null,
+              "defaultUnit": "Number",
+              "length": null,
+              "sizeOrLength": null,
+              "lengthUnit": null,
+              "category": "Other",
+              "productCode": "X",
+              "size": null,
+              "createdByUserId": "U-1",
+              "createdByName": "First Person"
+            }
+          }
+        ],
+        "loaded": true,
+        "newIds": [
+          "N1",
+          "N2",
+          "N3"
+        ],
+        "createdByUserId": "U-9",
+        "createdByName": "Pat Lee",
+        "createdAt": 1,
+        "unreadRows": 1,
+        "rows": [
+          {
+            "id": "M1",
+            "name": "Cable Tie",
+            "category": "Other",
+            "brand": "",
+            "productCode": "CT1",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          }
+        ]
+      },
+      "expected": {
+        "error": null,
+        "write": [],
+        "remove": [],
+        "added": 0,
+        "updated": 0,
+        "unchanged": 1
+      }
+    },
+    {
+      "function": "materialCatalogueImportPlan",
+      "name": "the catalogue could not be read: nothing written",
+      "input": {
+        "stored": [],
+        "loaded": false,
+        "newIds": [
+          "N1",
+          "N2",
+          "N3"
+        ],
+        "createdByUserId": "U-9",
+        "createdByName": "Pat Lee",
+        "createdAt": 1,
+        "rows": [
+          {
+            "id": "",
+            "name": "Conduit",
+            "category": "Other",
+            "brand": "",
+            "productCode": "",
+            "orderUnit": "Each",
+            "contentAmount": null,
+            "contentMeasure": null,
+            "size": "",
+            "rowNumber": 2
+          }
+        ]
+      },
+      "expected": {
+        "error": "Your catalogue could not be read, so nothing was changed. Check your connection and try again.",
+        "write": [],
+        "remove": [],
+        "added": 0,
+        "updated": 0,
+        "unchanged": 0
+      }
+    },
+    {
       "function": "customHoursTimesError",
       "name": "a finish after the start",
       "input": null,

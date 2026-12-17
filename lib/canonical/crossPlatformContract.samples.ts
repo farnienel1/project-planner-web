@@ -24,7 +24,11 @@ import { bookingCreatedNotices, leaveRequesterName } from './bookingLeaveNotices
 import { bookingClashRowText, bookingSaveOutcome } from './bookingSaveText'
 import { homePendingTasks, homeTaskLimitBanner, jobTaskLimitError } from './homeTasks'
 import { homeQuickActionChoices, homeQuickActionDefaults, homeQuickActionLayout, homeQuickActionRemovable } from './homeQuickActions'
-import { canBookStandardDayWindow, customHoursBookingFields, customHoursTimesError, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
+import { materialCatalogueImportPlan } from './materialCatalogueImport'
+import { materialCatalogueItemFields } from './operationsDocuments'
+import { personDayHours, scheduleEmptyDayLabel, scheduleQuickAddTarget } from './scheduleQuickAdd'
+import { homeUpNextBookerName } from './homeCards'
+import { bookingOnSiteHours, bookingPersonHoursText, bookingWheelTimes, canBookStandardDayWindow, customHoursBookingFields, customHoursTimesError, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
 import { staffTradeLabel } from './staffTrade'
 import { leavePicksSummary } from './leaveRequestCheck'
 import { timesheetRowFigures } from './timesheetTotals'
@@ -989,6 +993,60 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('leavePicksSummary', 'two and a half days, one left', { picks: [{ dayKey: '2026-12-14', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-15', timeSlot: 'FULL DAY' }, { dayKey: '2026-12-16', timeSlot: 'AM' }], remaining: 1 }, leavePicksSummary)
   call1123('leavePicksSummary', 'no allowance', { picks: [{ dayKey: '2026-12-14', timeSlot: 'PM' }], remaining: null }, leavePicksSummary)
   call1125('timesheetRowFigures', 'list hours to the nearest half hour', [{ hours: 42.3, overtimeHours: 2.75, priceWork: 1250, expenses: 12.5 }, { currency: 'GBP', periodLabel: '16–30 Nov 2026' }], timesheetRowFigures)
+  // 1.127.0 (P83, P201–P203, P210–P213).
+  const quickUsers = [
+    { id: 'U-OP', organizationId: 'ORG', email: 'op@x.test', firstName: 'Pat', surname: 'Lee', role: 'operative', operativeMode: true, passwordSet: true },
+    { id: 'U-MG', organizationId: 'ORG', email: 'mg@x.test', firstName: 'Mo', surname: 'Khan', role: 'manager', manager: true, passwordSet: true },
+    { id: 'U-ML', organizationId: 'ORG', email: 'ml@x.test', firstName: 'Max', surname: 'List', role: 'manager', manager: true, passwordSet: true },
+    { id: 'P-OLD', organizationId: 'ORG', email: 'new@x.test', firstName: 'Ana', surname: 'New', role: 'manager', manager: true, passwordSet: false },
+    { id: 'U-NEW', organizationId: 'ORG', email: 'new@x.test', firstName: 'Ana', surname: 'New', role: 'manager', manager: true, passwordSet: true },
+    { id: 'U-WAIT', organizationId: 'ORG', email: 'wait@x.test', firstName: 'Wes', surname: 'Wait', role: 'manager', manager: true, passwordSet: false },
+  ]
+  const quickOperatives = [
+    { id: 'R-OP', email: 'op@x.test', firstName: 'Pat', lastName: 'Lee', isActive: true },
+    { id: 'R-ML', email: 'ml@x.test', firstName: 'Max', lastName: 'List', isActive: true },
+    { id: 'R-NO', email: '', firstName: 'Cat', lastName: 'Alogue', isActive: true },
+  ]
+  for (const [name, id, jobCollection] of [
+    ['an operative, from an old row id', 'r-op', 'projects'],
+    ['a manager', 'U-MG', 'projects'],
+    ['a manager on small works', 'U-MG', 'smallWorks'],
+    ['a manager who is also on the Operatives list', 'U-ML', 'projects'],
+    ['a catalogue row with no account', 'R-NO', 'projects'],
+    ['a pending invite gives way to the live account', 'P-OLD', 'projects'],
+    ['not signed up: nobody to book', 'U-WAIT', 'projects'],
+    ['nobody known', 'GONE', 'projects'],
+  ] as const)
+    call1123('scheduleQuickAddTarget', name, { personIds: [id], jobCollection, organizationId: 'ORG', users: quickUsers, operatives: quickOperatives }, scheduleQuickAddTarget)
+  const dayBooking = { id: 'B1', personId: 'R-OP', dayKey: '2026-12-16', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '12:00', status: 'Confirmed' }
+  const dayHours = { personIds: ['U-OP', 'R-OP'], dayKey: '2026-12-16', policy: DEFAULT_PAYROLL_POLICY, timeZone: zone }
+  call1123('personDayHours', 'half a day booked, the rest being added', { ...dayHours, bookings: [dayBooking, { ...dayBooking, id: 'B2', status: 'Cancelled' }, { ...dayBooking, id: 'B3', personId: 'R-X' }], newBooking: { timeSlot: 'CUSTOM_HOURS', workStartTime: '13:00', workEndTime: '15:00' } }, personDayHours)
+  call1123('personDayHours', 'editing: the booking itself is left out', { ...dayHours, bookings: [dayBooking], ignoreBookingIds: ['b1'], newBooking: { timeSlot: 'FULL DAY' } }, personDayHours)
+  call1123('scheduleEmptyDayLabel', 'can be booked', { personName: 'Pat Lee', dayKey: '2026-12-16', canQuickAdd: true }, scheduleEmptyDayLabel)
+  call1123('scheduleEmptyDayLabel', 'cannot', { personName: 'Pat Lee', dayKey: '2026-12-16' }, scheduleEmptyDayLabel)
+  const choice = { timeSlot: 'CUSTOM_HOURS', workStartTime: '7:00', workEndTime: '16:00', isBreakRemoved: true, otMultiplierOverride: 2 }
+  for (const [name, days] of [
+    ['full day', [{ dayKey: '2026-12-16', choice: { timeSlot: 'FULL DAY' } }]],
+    ['own times, no break, own rate', [{ dayKey: '2026-12-16', choice }]],
+    ['the same on two days', [{ dayKey: '2026-12-16', choice }, { dayKey: '2026-12-17', choice }]],
+    ['different days', [{ dayKey: '2026-12-16', choice }, { dayKey: '2026-12-17', choice: { timeSlot: 'AM' } }]],
+  ] as const)
+    call1123('bookingPersonHoursText', name, { days, policy: DEFAULT_PAYROLL_POLICY, timeZone: zone }, bookingPersonHoursText as never)
+  call1125('bookingOnSiteHours', 'finish minus start', ['07:00', '16:15'], bookingOnSiteHours)
+  call1125('bookingOnSiteHours', 'finish before start', ['22:00', '06:00'], bookingOnSiteHours)
+  call1125('bookingOnSiteHours', 'overnight timesheet line', ['22:00', '06:00', { allowOvernight: true }], bookingOnSiteHours)
+  call1125('bookingWheelTimes', 'on a quarter hour', ['07:30', '16:00'], bookingWheelTimes)
+  call1125('bookingWheelTimes', 'nearest quarter hour', ['07:20', '23:55'], bookingWheelTimes)
+  call1125('bookingWheelTimes', 'missing', [null, ''], bookingWheelTimes)
+  for (const [name, bookedBy] of [['an older booking: a users id', 'u-op'], ['no name: the email', 'U-X'], ['a stored name', 'Sam Boss'], ['an id nobody has', 'GONE']] as const)
+    call1125('homeUpNextBookerName', name, [bookedBy, [...quickUsers, { id: 'U-X', email: 'sam.x@x.test' }]], homeUpNextBookerName as never)
+  const csvRow = (id: string, name: string, productCode: string, size = '') => ({ id, name, category: 'Other', brand: '', productCode, orderUnit: 'Each', contentAmount: null, contentMeasure: null, size, rowNumber: 2 })
+  const storedMaterial = (id: string, name: string, productCode: string) => ({ id, data: { ...materialCatalogueItemFields({ id, name, productCode, orderUnit: 'Each', category: 'Other' }), createdByUserId: 'U-1', createdByName: 'First Person' } })
+  const catalogue = { stored: [storedMaterial('M1', 'Cable Tie', 'CT1'), storedMaterial('M2', 'Conduit', ''), storedMaterial('M3', 'Old Item', 'X')], loaded: true, newIds: ['N1', 'N2', 'N3'], createdByUserId: 'U-9', createdByName: 'Pat Lee', createdAt: 1 }
+  call1123('materialCatalogueImportPlan', 'no Catalogue IDs: matched by name and code, one new, one removed', { ...catalogue, rows: [csvRow('', ' cable  TIE', 'ct1', '200mm'), csvRow('', 'Conduit', ''), csvRow('', 'New Item', 'N')] }, materialCatalogueImportPlan as never)
+  call1123('materialCatalogueImportPlan', 'a Catalogue ID wins over the name', { ...catalogue, rows: [csvRow('', 'Cable Tie', 'CT1'), csvRow('m1', 'Cable Tie Long', 'CT1')] }, materialCatalogueImportPlan as never)
+  call1123('materialCatalogueImportPlan', 'a row could not be read: nothing removed', { ...catalogue, unreadRows: 1, rows: [csvRow('M1', 'Cable Tie', 'CT1')] }, materialCatalogueImportPlan as never)
+  call1123('materialCatalogueImportPlan', 'the catalogue could not be read: nothing written', { ...catalogue, loaded: false, stored: [], rows: [csvRow('', 'Conduit', '')] }, materialCatalogueImportPlan as never)
   // 1.126.0 (P206–P209).
   call1125('customHoursTimesError', 'a finish after the start', ['7:30', '16:00'], customHoursTimesError)
   call1125('customHoursTimesError', 'finish before start', ['16:00', '07:30'], customHoursTimesError)

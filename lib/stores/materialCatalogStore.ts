@@ -5,7 +5,7 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
+  getDocsFromServer,
   serverTimestamp,
   Timestamp,
   writeBatch,
@@ -14,8 +14,9 @@ import {
   MATERIAL_UNITS as CANONICAL_MATERIAL_UNITS,
   materialCatalogueItemFields,
   materialCatalogueItemWriteFields,
-  materialCatalogueWrites,
+  materialCatalogueImportPlan,
   parseMaterialCatalogueDocument,
+  type MaterialCatalogueCsvRow,
 } from '@/lib/canonical'
 import { firestoreUpdateFields, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
@@ -74,10 +75,12 @@ interface MaterialCatalogState {
   loadItems: (organizationId: string) => Promise<void>
   saveItem: (organizationId: string, item: Omit<MaterialCatalogItem, 'createdAt'> & { createdAt?: Date }) => Promise<void>
   deleteItem: (organizationId: string, id: string) => Promise<void>
-  replaceAllItems: (
+  /** Make the catalogue equal an uploaded file. Returns the message when nothing could be changed, else null. */
+  importCsvRows: (
     organizationId: string,
-    items: Array<Omit<MaterialCatalogItem, 'createdAt'> & { createdAt?: Date }>
-  ) => Promise<void>
+    rows: MaterialCatalogueCsvRow[],
+    details: { createdByUserId: string; createdByName: string; unreadRows: number }
+  ) => Promise<string | null>
 }
 
 let materialCatalogOrgId = ''
@@ -132,25 +135,28 @@ export const useMaterialCatalogStore = create<MaterialCatalogState>((set, get) =
     set({ items: get().items.filter((item) => item.id !== id) })
   },
 
-  replaceAllItems: async (organizationId, items) => {
-    // Rulebook 1.8.0 §1 (`materialCatalogueWrites`): never delete-all and rewrite. Only changed items are written,
-    // and an item missing from the list is deleted only after a successful fresh read of the catalogue and when the
-    // list is not empty.
+  importCsvRows: async (organizationId, rows, details) => {
+    // Rulebook 1.127.0 §28 (`materialCatalogueImportPlan`, over `materialCatalogueWrites`): never delete-all and
+    // rewrite, and nothing is written unless this fresh read of the whole catalogue succeeds.
     const collectionRef = collection(db, 'organizations', organizationId, 'materialCatalogue')
     let stored: Array<{ id: string; data: Record<string, unknown> }> = []
     let loaded = false
     try {
-      const snapshot = await getDocs(collectionRef)
+      const snapshot = await getDocsFromServer(collectionRef)
       stored = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
       loaded = true
     } catch {
       loaded = false
     }
-    const next = items.map((item) => {
-      const id = item.id || newUuid()
-      return { ...materialPayload({ ...item, id }), id, name: item.name } as Parameters<typeof materialCatalogueWrites>[0]['next'][number]
+    const plan = materialCatalogueImportPlan({
+      rows,
+      stored,
+      loaded,
+      newIds: rows.map(() => newUuid()),
+      createdAt: Timestamp.now(),
+      ...details,
     })
-    const plan = materialCatalogueWrites({ stored, next, loaded })
+    if (plan.error) return plan.error
     const metadata = writeMetadataFields(useAuthStore.getState().user?.id, 'web') ?? {}
     const operations: Array<(batch: ReturnType<typeof writeBatch>) => void> = []
     for (const entry of plan.write) {
@@ -172,6 +178,7 @@ export const useMaterialCatalogStore = create<MaterialCatalogState>((set, get) =
     if (plan.remove.length > 0) markRowsRemoved(`materialCatalogue:${organizationId}`, plan.remove)
     for (const removedId of plan.remove) forgetOrgCollectionDoc('materialCatalogStore:items', organizationId, removedId)
     await get().loadItems(organizationId)
+    return null
   },
 }))
 

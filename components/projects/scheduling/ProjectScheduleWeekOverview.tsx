@@ -17,13 +17,16 @@ import {
   UNKNOWN_BOOKING_PERSON_LABEL,
   FORMER_PERSON_CHIP,
   UNRESOLVED_BOOKING_PERSON_CHIP,
-  isBookablePerson,
+  preferBookableAccount,
   rosterAliasIdsFor,
+  schedulablePeople,
+  scheduleEmptyDayLabel,
+  scheduleQuickAddTarget,
   scheduleRowPerson,
+  type ScheduleQuickAddTarget,
 } from '@/lib/canonical'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { weekDaysFrom } from '@/lib/scheduling/scheduleUtils'
-import { preferBookableAccount } from '@/lib/book-labour/candidates'
 import {
   bookingPayrollHours,
   bookingTimesText,
@@ -119,7 +122,6 @@ type DayRow = {
   range?: string | null
   roleLabel: string
   roleTone: 'operative' | 'manager' | 'subcontractor'
-  quickAdd: QuickAddTarget | null
   /**
    * Rulebook 1.44.0 §21 (owner decision 14 Nov, H = 1): the booking's person id names nobody loaded
    * (`scheduleRowPerson`). The row is shown — never hidden — marked "Not linked to a person", with no Quick Add.
@@ -146,11 +148,6 @@ type DayRow = {
   firmName?: string
 }
 
-/** Where a Quick Add for this row is written. Subcontractor rows have none. */
-type QuickAddTarget =
-  | { kind: 'operative'; operativeId: string }
-  | { kind: 'manager'; userId: string }
-
 type PersonWeek = {
   key: string
   name: string
@@ -158,7 +155,8 @@ type PersonWeek = {
   roleTone: DayRow['roleTone']
   peopleLabel?: string
   firmName?: string
-  quickAdd: QuickAddTarget | null
+  /** Rulebook 1.127.0 `scheduleQuickAddTarget`: where Quick add books this person; null when they cannot be booked. */
+  quickAdd: ScheduleQuickAddTarget | null
   /** Rulebook 1.44.0 §21: an "Unknown person" row (see `DayRow.unresolved`). */
   unresolved?: boolean
   former?: boolean
@@ -319,12 +317,9 @@ export function ProjectScheduleWeekOverview({
   const [payroll, setPayroll] = useState<OrgPayrollTimePolicy>(DEFAULT_PAYROLL_POLICY)
   // Rulebook 1.16.0 §5: annual leave on the day is asked before a quick add or edit saves.
   const leaveCheck = useLeaveConflictCheck(payroll)
-  const leavePersonFor = (name: string, target: QuickAddTarget | null): LeaveCheckPerson | null => {
-    if (!target) return null
-    if (target.kind === 'manager') return { id: target.userId, userId: target.userId, name }
-    // Guardrail 1 (rulebook 1.101.0): the stored id may be the login account or a row; resolve the person.
-    return leaveCheck.personForBooking(target.operativeId, name)
-  }
+  // Guardrail 1 (rulebook 1.101.0): the stored id may be the login account or a row; resolve the person.
+  const leavePersonFor = (name: string, personId: string | null | undefined): LeaveCheckPerson | null =>
+    personId ? leaveCheck.personForBooking(personId, name) : null
 
   useEffect(() => {
     loadBookings(organizationId)
@@ -446,12 +441,6 @@ export function ProjectScheduleWeekOverview({
             name,
             roleLabel: role.label,
             roleTone: role.tone,
-            // 1.44.0: an unlinked id gets no Quick Add (it would book more under an id nobody can name).
-            // 1.102.0 (owner 2 Dec, (a)): nor a person who has not finished sign-up (`isBookablePerson`); their booking stays shown.
-            quickAdd:
-              who.unresolved || (linkedUser && !isBookablePerson(linkedUser))
-                ? null
-                : { kind: 'operative' as const, operativeId: b.operativeId },
             unresolved: who.unresolved,
             former: Boolean(who.former),
             personIds: [b.operativeId, op?.id, linkedUser?.id].filter((id): id is string => Boolean(id)),
@@ -493,14 +482,6 @@ export function ProjectScheduleWeekOverview({
             name,
             roleLabel: role.label,
             roleTone: role.tone,
-            // Booking flow books a roster operative through operative bookings; keep Quick Add on the same path.
-            // 1.44.0: an unlinked id gets no Quick Add.
-            // 1.102.0: never for a pending person (`isBookablePerson`).
-            quickAdd: who.unresolved || (manager && !isBookablePerson(manager))
-              ? null
-              : linkedOperative
-                ? { kind: 'operative' as const, operativeId: linkedOperative.id }
-                : { kind: 'manager' as const, userId: manager && manager.id !== who.accountId ? manager.id : b.userId },
             unresolved: who.unresolved,
             former: Boolean(who.former),
             personIds: [b.userId, manager?.id, linkedOperative?.id].filter((id): id is string => Boolean(id)),
@@ -531,7 +512,6 @@ export function ProjectScheduleWeekOverview({
             firmName,
             roleLabel: 'Sub',
             roleTone: 'subcontractor' as const,
-            quickAdd: null,
             personIds: [],
             email: null,
             subBooking: b,
@@ -556,7 +536,10 @@ export function ProjectScheduleWeekOverview({
     payroll,
   ])
 
+  const jobCollection = scheduleBasePath.includes('/small-works/') ? ('smallWorks' as const) : ('projects' as const)
   const people = useMemo((): PersonWeek[] => {
+    const operativeDocs = operatives as unknown as Array<Record<string, unknown>>
+    const userDocs = users as unknown as Array<Record<string, unknown>>
     const order: string[] = []
     const byKey = new Map<string, PersonWeek>()
     rowsByDay.forEach((rows, dayIndex) => {
@@ -570,7 +553,7 @@ export function ProjectScheduleWeekOverview({
             roleTone: row.roleTone,
             peopleLabel: row.peopleLabel,
             firmName: row.firmName,
-            quickAdd: row.quickAdd,
+            quickAdd: null,
             unresolved: row.unresolved,
             former: row.former,
             personIds: [],
@@ -579,8 +562,6 @@ export function ProjectScheduleWeekOverview({
           }
           byKey.set(row.personKey, person)
           order.push(row.personKey)
-        } else if (!person.quickAdd && row.quickAdd) {
-          person.quickAdd = row.quickAdd
         } else if (row.peopleLabel && (!person.peopleLabel || row.peopleLabel.length > person.peopleLabel.length)) {
           person.name = row.name
           person.peopleLabel = row.peopleLabel
@@ -595,8 +576,20 @@ export function ProjectScheduleWeekOverview({
         person.cells[dayIndex].push(row)
       }
     })
+    const bookable = schedulablePeople({ operatives: operativeDocs, users: userDocs })
+    for (const person of byKey.values()) {
+      if (person.unresolved || person.roleTone === 'subcontractor') continue
+      person.quickAdd = scheduleQuickAddTarget({
+        personIds: person.personIds,
+        jobCollection,
+        organizationId,
+        operatives: operativeDocs,
+        users: userDocs,
+        people: bookable,
+      })
+    }
     return order.map((key) => byKey.get(key)!).sort((a, b) => a.name.localeCompare(b.name))
-  }, [rowsByDay, weekDays])
+  }, [rowsByDay, weekDays, operatives, users, jobCollection, organizationId])
 
   // Rulebook 1.37.0 (`jobScheduleLeaveMarks`): leave marks for the people already on this job's week only — leave
   // never adds a row. Matched under every id the person goes by, without case; organisation-zone days; per day under
@@ -735,7 +728,6 @@ export function ProjectScheduleWeekOverview({
     }
   }
 
-  const isSmallWork = scheduleBasePath.includes('/small-works/')
   const projectLabel = `${project.jobNumber} ${project.siteName}`.trim()
 
   const saveQuickAdd = async (values: QuickAddBookingValues, options?: BookingReplaceOptions) => {
@@ -743,9 +735,9 @@ export function ProjectScheduleWeekOverview({
     const target = quickAdd.person.quickAdd
     setSavingQuickAdd(true)
     try {
-      if (target.kind === 'operative') {
+      if (target.collection === 'bookings') {
         await createBooking({
-          operativeId: target.operativeId,
+          operativeId: target.personId,
           projectId: project.id,
           date: quickAdd.date,
           timeSlot: values.timeSlot,
@@ -759,10 +751,10 @@ export function ProjectScheduleWeekOverview({
         }, options)
       } else {
         await saveManagerSiteBooking(organizationId, {
-          userId: target.userId,
+          userId: target.personId,
           date: quickAdd.date,
           timeSlot: values.timeSlot,
-          locationType: isSmallWork ? 'small_work' : 'project',
+          locationType: target.locationType ?? 'project',
           locationId: project.id,
           workStartTime: values.workStartTime,
           workEndTime: values.workEndTime,
@@ -960,11 +952,11 @@ export function ProjectScheduleWeekOverview({
           roleLabel={quickAdd.person.roleLabel === 'Op' ? 'Operative' : quickAdd.person.roleLabel === 'Mgr' ? 'Manager' : quickAdd.person.roleLabel}
           projectName={projectLabel}
           date={quickAdd.date}
-          showNotes={quickAdd.person.quickAdd.kind === 'operative'}
+          showNotes={quickAdd.person.quickAdd.showNotes}
           saving={savingQuickAdd}
           payroll={payroll}
           conflictsFor={(() => {
-            const person = leavePersonFor(quickAdd.person.name, quickAdd.person.quickAdd)
+            const person = leavePersonFor(quickAdd.person.name, quickAdd.person.quickAdd?.personId)
             return person ? leaveCheck.checkFor(person, quickAdd.date) : undefined
           })()}
           onSave={saveQuickAdd}
@@ -980,7 +972,10 @@ export function ProjectScheduleWeekOverview({
           saving={savingEdit}
           payroll={payroll}
           conflictsFor={(() => {
-            const person = leavePersonFor(editingRow.name, editingRow.quickAdd)
+            const person = leavePersonFor(
+              editingRow.name,
+              editingRow.unresolved ? null : editingRow.booking?.operativeId ?? editingRow.managerBooking?.userId
+            )
             return person ? leaveCheck.checkFor(person, new Date(editingBooking.date), [editingBooking.id]) : undefined
           })()}
           onSave={saveEditing}
@@ -1067,7 +1062,7 @@ function PersonRow({
                 <button
                   type="button"
                   onClick={() => onQuickAdd!(person, day)}
-                  aria-label={`Quick add booking for ${person.name} on ${format(day, 'EEE d MMM')}`}
+                  aria-label={scheduleEmptyDayLabel({ personName: person.name, dayKey: format(day, 'yyyy-MM-dd'), canQuickAdd: true })}
                   className={`group flex w-full items-center justify-center rounded-lg border border-dashed border-slate-200 text-[11px] font-semibold text-slate-400 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:border-slate-300 focus-visible:bg-slate-50 focus-visible:outline-hidden ${minHeight}`}
                 >
                   <span className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
@@ -1075,7 +1070,11 @@ function PersonRow({
                   </span>
                 </button>
               ) : (
-                <div className={`rounded-lg border border-dashed border-slate-200 ${minHeight}`} />
+                <div
+                  role="img"
+                  aria-label={scheduleEmptyDayLabel({ personName: person.name, dayKey: format(day, 'yyyy-MM-dd') })}
+                  className={`rounded-lg border border-dashed border-slate-200 ${minHeight}`}
+                />
               )
             ) : (
               <DayTile

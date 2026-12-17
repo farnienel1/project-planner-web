@@ -12,7 +12,7 @@ import {
   isAnonymisedDeletedProfile,
   isBookablePerson,
   isWarningRowInScope,
-  personSignUpPending,
+  preferBookableAccount,
   schedulablePersonKind,
   leaveCoverBookingWindow,
   normalizeDocumentId,
@@ -94,21 +94,6 @@ function canBookOtherLocations(_user: User): boolean {
 /** Booked through the `bookings` collection: the same split as the Schedule wizard (`schedulablePersonKind`, 1.125.0). */
 function isOperativeOnly(user: User): boolean {
   return schedulablePersonKind(user) === 'operative'
-}
-
-/**
- * Rulebook 1.102.0 (review of #486, N3): when the account found is a kept pending invite placeholder
- * (`personSignUpPending`, `passwordSet: false`) — never a deactivated account — the person's live signed-up account on the same email — or the one listing it as a
- * former id — speaks for them, so a real person is never skipped because of a leftover placeholder. Otherwise the same
- * account (the caller skips it).
- */
-export function preferBookableAccount<T extends User>(users: ReadonlyArray<T>, user: T | undefined): T | undefined {
-  if (!user || isBookablePerson(user) || !personSignUpPending(user)) return user
-  const email = emailKey(user.email)
-  const live =
-    (email ? users.find((other) => other.id !== user.id && emailKey(other.email) === email && isBookablePerson(other)) : undefined) ??
-    users.find((other) => other.id !== user.id && isBookablePerson(other) && (other.formerUserIds ?? []).some((id) => idKey(id) === idKey(user.id)))
-  return live ?? user
 }
 
 /** The `users` account a rulebook row names: its `userId`, else its `personKey`, also as a same-email or former id. */
