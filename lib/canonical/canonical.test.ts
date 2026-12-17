@@ -23759,6 +23759,7 @@ test('1.127.0 P210 / P211 / P212 / P213: wizard line, on site, wheels, booker', 
   assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-19', custom)], policy: R112.DEFAULT_PAYROLL_POLICY }), '08:00–12:00')
   assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-16', custom)], policy: R112.DEFAULT_PAYROLL_POLICY }), '08:00–12:00 · no break')
   assert.equal(R112.bookingPersonHoursText({ days: [] }), '')
+  assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-16', { timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00' })], policy: R112.DEFAULT_PAYROLL_POLICY }), '')
   assert.equal(R112.bookingOnSiteHours('07:00', '07:00'), null)
   assert.equal(R112.bookingOnSiteHours('07:00', null), null)
   for (const [time, opens] of [['07:07', '07:00'], ['07:08', '07:15'], ['00:00', '00:00'], ['23:59', '23:45'], ['24:00', '23:45'], ['nonsense', '08:00']])
@@ -23780,8 +23781,28 @@ test('1.127.0 P83: an uploaded catalogue never makes duplicates and never remove
   // Two rows with one Catalogue ID (a copied row): the second is a new material, never an overwrite.
   const copied = plan([row('A', 'Tie', 'T1'), row('a', 'Tie 2', 'T9')], [stored[0]])
   assert.deepEqual([copied.added, copied.write.find((w) => w.create)?.id], [1, 'N0'])
-  // Two stored copies of one material: one is kept, the other goes.
-  assert.deepEqual(plan([row('', 'Pipe')], [item('c', 'Pipe'), item('d', 'pipe')]).remove, ['d'])
+  // Two stored materials of one name: a row without an id names both; a row with an id leaves the other out on purpose.
+  const pair = [item('c', 'Pipe'), item('d', 'pipe')]
+  assert.deepEqual(plan([row('', 'Pipe')], pair).remove, [])
+  assert.deepEqual(plan([row('C', 'Pipe')], pair).remove, ['d'])
+  // Ids that differ only in case are two items.
+  assert.deepEqual(
+    [plan([row('A', 'One'), row('a', 'Two')], [item('A', 'One'), item('a', 'Two')])].map((p) => [p.added, p.remove]),
+    [[0, []]]
+  )
+  // Through the file itself: an unchanged export changes nothing, and a cleared name never removes its material.
+  const upload = (edit: (csv: string) => string) => {
+    const items = [
+      { id: 'a', name: 'Cable Gland 20mm', brand: 'CMP', category: 'Other', orderUnit: 'Each' as const },
+      { id: 'b', name: 'Cable Gland 20mm', brand: 'Wiska', category: 'Other', orderUnit: 'Each' as const },
+      { id: 'c', name: 'Conduit', brand: '', category: 'Other', orderUnit: 'Each' as const },
+    ]
+    const parsed = R112.parseMaterialCatalogueCsv(edit(R112.materialCatalogueCsvExport(items as never)))
+    const result = plan(parsed.rows as never, items.map((entry) => ({ id: entry.id, data: R112.materialCatalogueItemFields(entry) })) as never, { unreadRows: parsed.errors.length })
+    return { errors: parsed.errors.length, remove: result.remove, write: result.write.length }
+  }
+  assert.deepEqual(upload((csv) => csv), { errors: 0, remove: [], write: 0 })
+  assert.deepEqual(upload((csv) => csv.replace('Conduit', '')), { errors: 1, remove: [], write: 0 })
   assert.deepEqual(plan([row('', 'Pipe')], stored, { unreadRows: 2 }).remove, [])
   assert.equal(plan([], stored).error, R112.MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE)
   assert.deepEqual(plan([row('', 'Pipe')], [], { loaded: false }).write, [])

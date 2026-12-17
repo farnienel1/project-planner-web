@@ -537,9 +537,14 @@ export function ProjectScheduleWeekOverview({
   ])
 
   const jobCollection = scheduleBasePath.includes('/small-works/') ? ('smallWorks' as const) : ('projects' as const)
+  // Who can be booked changes only with the roster, so moving between weeks never folds it again.
+  const operativeDocs = operatives as unknown as Array<Record<string, unknown>>
+  const userDocs = users as unknown as Array<Record<string, unknown>>
+  const bookable = useMemo(
+    () => (canQuickAdd ? schedulablePeople({ operatives: operativeDocs, users: userDocs }) : []),
+    [canQuickAdd, operativeDocs, userDocs]
+  )
   const people = useMemo((): PersonWeek[] => {
-    const operativeDocs = operatives as unknown as Array<Record<string, unknown>>
-    const userDocs = users as unknown as Array<Record<string, unknown>>
     const order: string[] = []
     const byKey = new Map<string, PersonWeek>()
     rowsByDay.forEach((rows, dayIndex) => {
@@ -576,7 +581,6 @@ export function ProjectScheduleWeekOverview({
         person.cells[dayIndex].push(row)
       }
     })
-    const bookable = schedulablePeople({ operatives: operativeDocs, users: userDocs })
     for (const person of byKey.values()) {
       if (person.unresolved || person.roleTone === 'subcontractor') continue
       person.quickAdd = scheduleQuickAddTarget({
@@ -589,7 +593,7 @@ export function ProjectScheduleWeekOverview({
       })
     }
     return order.map((key) => byKey.get(key)!).sort((a, b) => a.name.localeCompare(b.name))
-  }, [rowsByDay, weekDays, operatives, users, jobCollection, organizationId])
+  }, [rowsByDay, weekDays, bookable, operativeDocs, userDocs, jobCollection, organizationId])
 
   // Rulebook 1.37.0 (`jobScheduleLeaveMarks`): leave marks for the people already on this job's week only — leave
   // never adds a row. Matched under every id the person goes by, without case; organisation-zone days; per day under

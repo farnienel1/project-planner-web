@@ -41,6 +41,7 @@ export type MaterialCatalogueImportPlan = {
  * (`loaded: false` when it failed: nothing is written). Each row is matched by Catalogue ID (without case), else by name
  * and product code; a stored item is matched once. Unmatched rows are new items and take the next of `newIds` (one per
  * row, made by the app), never an id from the file. A matched item keeps who created it and when.
+ * A stored item is removed only when the file neither has its id nor names it in a row without an id.
  * When any row of the file could not be read (`unreadRows`), nothing is removed: a material missing from `rows` may be
  * one of those rows.
  */
@@ -61,8 +62,13 @@ export function materialCatalogueImportPlan(input: {
   if (input?.loaded !== true || !Array.isArray(input.stored)) return none(MATERIAL_CATALOGUE_IMPORT_NOT_LOADED_MESSAGE)
   if (rows.length === 0) return none(MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE)
 
+  const exact = new Map<string, StoredItem>()
   const byId = new Map<string, StoredItem>()
-  for (const item of input.stored) if (item?.id) byId.set(normalizeDocumentId(item.id), item)
+  for (const item of input.stored) {
+    if (!item?.id) continue
+    exact.set(item.id, item)
+    if (!byId.has(normalizeDocumentId(item.id))) byId.set(normalizeDocumentId(item.id), item)
+  }
   const taken = new Set<string>()
   const claim = (item: StoredItem | undefined): StoredItem | undefined => {
     if (!item || taken.has(item.id)) return undefined
@@ -70,7 +76,10 @@ export function materialCatalogueImportPlan(input: {
     return item
   }
   // Every Catalogue ID first, so a row without one never takes an item another row names.
-  const matches = rows.map((row) => (row.id ? claim(byId.get(normalizeDocumentId(row.id))) : undefined))
+  const matches = rows.map((row) => (row.id ? claim(exact.get(row.id)) : undefined))
+  rows.forEach((row, index) => {
+    if (row.id) matches[index] ??= claim(byId.get(normalizeDocumentId(row.id)))
+  })
   const byIdentity = new Map<string, StoredItem>()
   for (const item of input.stored) {
     if (!item?.id || taken.has(item.id)) continue
@@ -102,7 +111,15 @@ export function materialCatalogueImportPlan(input: {
   if (next.some((item) => !item.id)) throw new Error('materialCatalogueImportPlan needs one new id per row')
   const writes = materialCatalogueWrites({ stored: input.stored, next, loaded: true })
   const write = writes.write
-  const remove = Number(input.unreadRows) > 0 ? [] : writes.remove
+  // A row without a Catalogue ID stands for every stored item it names, so a second item of that name stays.
+  const named = new Set(rows.filter((row) => !row.id).map((row) => materialIdentityKey(row.name, row.productCode)))
+  const remove =
+    Number(input.unreadRows) > 0
+      ? []
+      : writes.remove.filter((id) => {
+          const data = exact.get(id)?.data
+          return !named.has(materialIdentityKey(data?.name, data?.productCode))
+        })
   const added = write.filter((entry) => entry.create).length
   const updated = write.length - added
   return { error: null, write, remove, added, updated, unchanged: rows.length - added - updated }

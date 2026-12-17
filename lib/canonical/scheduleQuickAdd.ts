@@ -57,7 +57,7 @@ export type ScheduleQuickAddTarget = {
 
 /**
  * Where Quick add books the person on a grid row, or null when they cannot be booked (nobody known, a subcontractor, a
- * person not signed up, deactivated or deleted). Exactly who the Schedule booking wizard would book, and how
+ * person not signed up, deactivated or deleted, or an account with no user level and no Operatives row). Exactly who the Schedule booking wizard would book, and how
  * (`schedulablePeople`): anyone on the Operatives list and every operative is a labour booking; any other admin or
  * manager is a manager booking. `personIds` is every id the row's bookings are filed under. Pass `people` (one
  * `schedulablePeople` call) when asking for many rows.

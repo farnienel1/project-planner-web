@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.126.0 → 1.127.0
-Packed hash: e4dcf4e4c4b4ea55afb559833a0a209d492edea9287771b19334ca8f9e3c0a96
-Rulebook sha256: dbc01406975b54ff1844fb3576abb69f129a3226dc30fe1a6b86075b3ced5db4
+Packed hash: 002a91cb7500dbbdf29dacd6e1e2cde56da9bee57c962813db3932609043f777
+Rulebook sha256: 5315f7475334d089eccd9d8e67461b5d453ad61a965ee718f032446b41039ec7
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,10 +24,10 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: BOOKING_PERSON_HOURS_VARY_TEXT, BOOKING_WHEEL_FALLBACK, MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE, MATERIAL_CATALOGUE_IMPORT_NOT_LOADED_MESSAGE, bookingOnSiteHours, bookingPersonHoursText, bookingWheelTimes, homeUpNextBookerName, materialCatalogueImportPlan, materialIdentityKey, personDayHours, preferBookableAccount, scheduleEmptyDayLabel, scheduleQuickAddTarget
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/homeCards.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueImport.ts, lib/canonical/scheduleQuickAdd.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/homeCards.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialCatalogueImport.ts, lib/canonical/operationsDocuments.ts, lib/canonical/scheduleQuickAdd.ts
 Done when:
-- [ ] Packed hash in iOS equals e4dcf4e4c4b4ea55afb559833a0a209d492edea9287771b19334ca8f9e3c0a96
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 dbc01406975b54ff1844fb3576abb69f129a3226dc30fe1a6b86075b3ced5db4)
+- [ ] Packed hash in iOS equals 002a91cb7500dbbdf29dacd6e1e2cde56da9bee57c962813db3932609043f777
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 5315f7475334d089eccd9d8e67461b5d453ad61a965ee718f032446b41039ec7)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.127.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -39,7 +39,7 @@ Done when:
 - **Quick add on a job's week grid** (§21, P201–P203): `scheduleQuickAddTarget`, `personDayHours`, `scheduleEmptyDayLabel`, `preferBookableAccount` (moved from web). Web decided from the booking on the row, so a manager's row could book either way; both apps now book as the Schedule booking wizard does.
 - **Booking wizard** (§37, P210–P212): `bookingPersonHoursText`, `bookingOnSiteHours`, `bookingWheelTimes`.
 - **Up next** (§23, P213): `homeUpNextBookerName`.
-- **Catalogue upload** (§28, P83): `materialCatalogueImportPlan`, `materialIdentityKey`. Web no longer removes a material whose row could not be read, or writes anything when the stored catalogue could not be read.
+- **Catalogue upload** (§28, P83): `materialCatalogueImportPlan`, `materialIdentityKey`. Web no longer removes a material whose row could not be read or that shares its name and product code with another, or writes anything when the stored catalogue could not be read.
 
 ## iOS work for 1.127.0
 
@@ -57,7 +57,7 @@ Checked against iOS 9ca3b11. Do the hand-offs from 1.123.0 to 1.126.0 first. Eac
 | `homeUpNextBookerName` | `displayName(forUserId:users:)` in `Views/HomeUpNextSupport.swift` |
 | `materialCatalogueImportPlan`, `materialIdentityKey` | `makeImportPlan`, `hasCatalogueFieldChanges`, `duplicateKey` in `Core/MaterialCatalogStore.swift` ~211–400. Read the whole catalogue from the server first, pass `newIds` (one per row) and `unreadRows`, then write `write` and delete `remove`. Both buttons use it |
 
-What people will notice on the iPhone: a manager who is also on the Operatives list is booked as labour from the grid; a time such as 07:20 opens on 07:15, not 08:00; "Existing booked" in Book labour includes manager bookings; "Replace entire catalogue" keeps the id of a renamed material that has its Catalogue ID; nothing is removed when a row could not be read.
+What people will notice on the iPhone: a manager who is also on the Operatives list is booked as labour from the grid; a time such as 07:20 opens on 07:15, not 08:00; the wizard says "07:30–16:00" where it said "Standard · 07:30–16:00"; "Existing booked" in Book labour includes manager bookings; "Replace entire catalogue" keeps the id of a renamed material that has its Catalogue ID; nothing is removed when a row could not be read.
 
 Also seen: `Views/MaterialsCatalogueFlow.swift` ~1078 says "Max 5MB · 5,000 items"; the rule is 2 MB and 10,000 (`MATERIAL_CATALOGUE_CSV_MAX_BYTES`, `MATERIAL_CATALOGUE_CSV_MAX_ROWS`).
 

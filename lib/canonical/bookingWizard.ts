@@ -422,7 +422,7 @@ export const BOOKING_PERSON_HOURS_VARY_TEXT = 'Varies by day · tap to edit'
 /**
  * The hours line under a person in the wizard: "FULL DAY · 07:30–16:00", "AM", "PM", or their own times with " · no break"
  * (only on a day that takes an unpaid break off) and " · OT 2×" (a rate of the booking's own). Days that read
- * differently give `BOOKING_PERSON_HOURS_VARY_TEXT`. '' with no day.
+ * differently give `BOOKING_PERSON_HOURS_VARY_TEXT`. '' with no day, or custom hours still missing a time.
  */
 export function bookingPersonHoursText(input: {
   days: ReadonlyArray<{ dayKey: string; choice: ScheduleBookingChoice }>
@@ -435,7 +435,8 @@ export function bookingPersonHoursText(input: {
     if (slot === 'AM' || slot === 'PM') return slot
     const start = bookingClock(choice?.workStartTime)
     const end = bookingClock(choice?.workEndTime)
-    if (slot !== 'CUSTOM_HOURS' || !start || !end) return `FULL DAY · ${rules.standardDayStart}–${rules.standardDayEnd}`
+    if (slot === 'CUSTOM_HOURS' && (!start || !end)) return ''
+    if (slot !== 'CUSTOM_HOURS') return `FULL DAY · ${rules.standardDayStart}–${rules.standardDayEnd}`
     const noBreak = choice.isBreakRemoved === true && unpaidBreakAppliesOnDay(rules, dayKey, input.timeZone)
     const rate = overtimeMultiplierValid(choice.otMultiplierOverride) ? ` · OT ${formatOverviewHours(Number(choice.otMultiplierOverride))}×` : ''
     return `${start}–${end}${noBreak ? ' · no break' : ''}${rate}`
