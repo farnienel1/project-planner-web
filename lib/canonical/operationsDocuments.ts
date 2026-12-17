@@ -867,8 +867,7 @@ export type WholesalerContactInput = {
 /**
  * The fields of a wholesaler save (1.128.0, Android P68 a), for `wholesalerWriteFields`. Text is trimmed; a blank
  * address, trade or account number is null (removed). A contact needs an id (the app makes one), a name and an email,
- * else it is dropped — except one already stored without a name or an email and left that way, which is never lost by
- * an edit of something else. The primary is the first ticked contact that is kept, else the first. Each contact is laid over its stored row
+ * else it is dropped — except one already stored without a name or an email, which stays until the person removes it. The primary is the first ticked contact that is kept, else the first. Each contact is laid over its stored row
  * (`storedContacts`, ids without case), so its id, `createdAt` and any field this app does not know stay; a new
  * contact's `createdAt` is `nowIso` in epoch milliseconds, like every `createdAt` here (`contactTimestampFields`: the
  * app turns it into its own timestamp). A phone that was stored and is now blank is ''. `error` is the one message to
@@ -893,7 +892,7 @@ export function wholesalerFields(
     const [contactName, email] = [text(contact?.name), text(contact?.email)]
     if (!text(contact?.id) || (!contactName && !email)) return false
     const stored = storedRow(contact.id)
-    return (contactName && email) || (stored !== undefined && text(stored.name) === contactName && text(stored.email) === email)
+    return (contactName && email) || (stored !== undefined && !(text(stored.name) && text(stored.email)))
   })
   if (kept.length === 0) return refused(WHOLESALER_CONTACT_REQUIRED_MESSAGE)
   const primary = kept.find((contact) => contact.isPrimary === true) ?? kept[0]

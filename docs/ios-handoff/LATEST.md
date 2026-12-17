@@ -9,7 +9,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.127.0 → 1.128.0
-Packed hash: 1227f0ca943faa20c48312b5e72793dad96e0c8bdf01fc08df001674270add8f
+Packed hash: 4dd4910f9fd9c7cf4e6f45ca05c0de75b7e8f16e54f00a70056eaa97622e98a4
 Rulebook sha256: 23653d03bd6546b134b125b9d332ce289cf11a1f54b978b7b711ef16c1be21d7
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
@@ -26,7 +26,7 @@ Exports added: ADD_USER_LEAVE_DAYS_MAX, INVITE_EMAIL_INVALID_MESSAGE, INVITE_EMA
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/jobForm.ts, lib/canonical/offlinePolicy.ts, lib/canonical/operationsDocuments.ts, lib/canonical/staffAccess.ts, lib/canonical/staffTrade.ts, lib/canonical/userForms.ts, lib/canonical/userProfile.ts
 Done when:
-- [ ] Packed hash in iOS equals 1227f0ca943faa20c48312b5e72793dad96e0c8bdf01fc08df001674270add8f
+- [ ] Packed hash in iOS equals 4dd4910f9fd9c7cf4e6f45ca05c0de75b7e8f16e54f00a70056eaa97622e98a4
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 23653d03bd6546b134b125b9d332ce289cf11a1f54b978b7b711ef16c1be21d7)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.128.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
@@ -51,7 +51,7 @@ Checked against iOS 9ca3b11. Do the hand-offs from 1.123.0 to 1.127.0 first. Eac
 |---|---|
 | `jobCreateDocument`, `jobSaveFields` | `FirebaseBackend.jobDocumentPayload` (~2455) and the save code of the create and edit job screens. Pass `managers` (id, email) and `accounts` (id, email, isActive) so `managerUserIds` is written; pass the stored document as the editor opened it to `jobSaveFields`, and `mayChangeManagers`. Turn each `timestampFields` value (epoch milliseconds) into a Timestamp. An edit with `changed` false writes nothing |
 | `jobFormRequiredProgress`, `jobFormDefaultEndDay`, `jobDurationText` | the required-field count, messages and default end date in `CreateProjectView`, `CreateSmallWorksView`; "Project duration: …" in `EditProjectView` |
-| `jobCreatedNotices`, `operativeCreatedNotices` | `NotificationService` ~701–757 (title, message, key, recipients). Pass each row to `notificationCreateDocument`. The row id is the one iOS already makes for a project, small works and an operative added by id |
+| `jobCreatedNotices`, `operativeCreatedNotices` | `NotificationService` ~701–757 (title, message, key, recipients). Pass `actorEmail` too. Pass each row to `notificationCreateDocument`. The row id is the one iOS already makes for a project, small works and an operative added by id |
 | `editUserAccess` | `UserStore.canOpenEditProfile` (~2266), `canEditTargetUserPermissions` (~2276), `canManageThisOperative`, and the section conditions in `ManageUsersView` (~4012, ~4033). Pass `creatorUserId`, `organizationId` and, for someone who has not accepted, `invitation`. An admin no longer gets the line manager row or Deactivate on their own profile (rulebook §8; the security rules refuse it) |
 | `invitePlaceholderUserCreateFields` | the `AppUser(...)` placeholder in `FirebaseBackend` ~7982–8036. Write `serverTimeFields` as server time; split pay after it as today |
 | `inviteDetailsError`, `inviteEmailValid` | `AddUserView` ~1385–1395 and `isValidEmail` (~1702, and the copy in `ManageUsersView` ~2145) |

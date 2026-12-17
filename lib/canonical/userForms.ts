@@ -77,7 +77,9 @@ export function editUserAccess(
   const viewerIds = ownIds(viewer)
   const targetIds = ownIds(target)
   const superTarget = (creator !== '' && targetIds.has(creator)) || isSuperAdminAccount(target as LeaveSelfBookUser)
-  const self = viewerIds.has(targetId) || targetIds.has(viewerId)
+  const email = text(viewer.email).toLowerCase()
+  // Two users documents on one email are one person (§8).
+  const self = viewerIds.has(targetId) || targetIds.has(viewerId) || (email !== '' && email === text(target.email).toLowerCase())
   const admin = level === 'admin' || (creator !== '' && viewerIds.has(creator))
   if (!admin && level === 'operative') return nothing
   if (superTarget && !self) return nothing
@@ -225,7 +227,7 @@ export function invitePlaceholderUserCreateFields(
 /** "Operative added" to the admins once an operative (by invite or a ghost) is saved, in the iPhone's words; never the person who added them. */
 export function operativeCreatedNotices(
   person: { id: string; firstName?: string | null; surname?: string | null; email?: string | null },
-  context: { actorUserId: string; organizationId: string; roster: Parameters<typeof companyActivityNoticeRows>[0]['roster'] }
+  context: { actorUserId: string; actorEmail?: string | null; organizationId: string; roster: Parameters<typeof companyActivityNoticeRows>[0]['roster'] }
 ): CompanyActivityNoticeRow[] {
   const id = text(person?.id)
   if (!id) return []
@@ -238,6 +240,7 @@ export function operativeCreatedNotices(
     relatedId: id,
     organizationId: context?.organizationId,
     actorUserId: context?.actorUserId,
+    actorEmail: context?.actorEmail,
     roster: context?.roster,
   })
 }

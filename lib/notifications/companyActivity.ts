@@ -57,6 +57,7 @@ export async function notifyOperativeCreated(input: {
   const rows = operativeCreatedNotices(input.person, {
     organizationId: input.organizationId,
     actorUserId: input.actor.id,
+    actorEmail: input.actor.email,
     roster: rulebookRoster(input.users),
   })
   await Promise.all(

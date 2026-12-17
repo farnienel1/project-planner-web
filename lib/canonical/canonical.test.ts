@@ -24024,6 +24024,12 @@ test('1.128.0 review: an edit never loses what the form left out, an older job k
   assert.equal(R112.wholesalerFields({ name: 'City', contacts: [{ ...orders, phone: '07' }] }, [orders], at).error, null)
   assert.equal((R112.wholesalerFields({ name: 'City', contacts: [al, { ...al, id: 'k9', name: '' }] }, [al], at).fields?.contacts as object[]).length, 1)
 
+  assert.equal((R112.wholesalerFields({ name: 'City', contacts: [al, { ...orders, email: 'new@x.com' }] }, [al, orders], at).fields?.contacts as object[]).length, 2)
+  const twin = { id: 'CR', email: 'Boss@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } }
+  const told = (actorEmail?: string) => R112.operativeCreatedNotices({ id: 'U5', firstName: 'Sam' }, { actorUserId: 'AD', actorEmail, organizationId: 'org1', roster: [twin] }).length
+  assert.deepEqual([told('boss@x.com'), told('else@x.com')], [0, 1])
+  assert.equal(R112.editUserAccess({ id: 'AD', email: 'boss@x.com', adminAccess: true }, { ...creator, email: 'Boss@x.com' }, { creatorUserId: 'CR' }).canEdit, true)
+
   // A private-pay organisation: the placeholder carries no pay, the pay profile does.
   const invited = R112.invitePlaceholderUserCreateFields({ email: 'a@x.com', organizationId: 'org1', role: 'operative', permissions: { operativeMode: true }, payBasis: 'day', dayRate: 200 }, { userId: 'U5' })
   assert.ok(invited.ok)

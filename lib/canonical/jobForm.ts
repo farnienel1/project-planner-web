@@ -380,12 +380,14 @@ export function companyActivityNoticeRows(input: {
   catalogue?: string | null
   organizationId: string
   actorUserId: string
+  /** So an admin with a second users document on their email is not told about their own action. */
+  actorEmail?: string | null
   roster: Parameters<typeof companyActivityRecipients>[1]
 }): CompanyActivityNoticeRow[] {
   const actor = text(input?.actorUserId)
   const organizationId = text(input?.organizationId)
   if (!actor || !organizationId) return []
-  return companyActivityRecipients({ id: actor }, input.roster).map((userId) => ({
+  return companyActivityRecipients({ id: actor, email: text(input.actorEmail) || null }, input.roster).map((userId) => ({
     id: notificationDocumentId(`${input.key}|${userId}`),
     type: input.type,
     title: input.title,
@@ -405,6 +407,7 @@ export function jobCreatedNotices(
     collection: JobFormCollection
     organizationId: string
     actorUserId: string
+    actorEmail?: string | null
     actorName?: string | null
     roster: Parameters<typeof companyActivityRecipients>[1]
   }
@@ -423,6 +426,7 @@ export function jobCreatedNotices(
     catalogue: small ? 'smallWorks' : 'projects',
     organizationId: context.organizationId,
     actorUserId: context.actorUserId,
+    actorEmail: context.actorEmail,
     roster: context.roster,
   })
 }
