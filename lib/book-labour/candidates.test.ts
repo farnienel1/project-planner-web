@@ -8,7 +8,8 @@ import {
   enabledScheduleLocationPicks,
   oneOffCustomLocationPick,
 } from '../settings/organizationSettings.ts'
-import { bookLabourDayLine, bookLabourListPhase, bookLabourUserForRow, buildBookLabourCandidates, preferBookableAccount } from './candidates.ts'
+import { bookLabourDayLine, bookLabourListPhase, bookLabourUserForRow, buildBookLabourCandidates } from './candidates.ts'
+import { preferBookableAccount } from '../canonical/scheduleQuickAdd.ts'
 import { bookingWriteFields } from '../canonical/index.ts'
 import { orgWarningScope } from '../warnings/warningScopeRoster.ts'
 import { jobAccessViewer } from '../access/bookingAccess.ts'
