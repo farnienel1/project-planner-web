@@ -80,20 +80,30 @@ export function materialCatalogueImportPlan(input: {
   rows.forEach((row, index) => {
     if (row.id) matches[index] ??= claim(byId.get(normalizeDocumentId(row.id)))
   })
-  const byIdentity = new Map<string, StoredItem>()
+  const byIdentity = new Map<string, StoredItem[]>()
   for (const item of input.stored) {
     if (!item?.id || taken.has(item.id)) continue
     const key = materialIdentityKey(item.data?.name, item.data?.productCode)
-    if (!byIdentity.has(key)) byIdentity.set(key, item)
+    byIdentity.set(key, [...(byIdentity.get(key) ?? []), item])
   }
   rows.forEach((row, index) => {
-    matches[index] ??= claim(byIdentity.get(materialIdentityKey(row.name, row.productCode)))
+    matches[index] ??= claim(byIdentity.get(materialIdentityKey(row.name, row.productCode))?.shift())
+  })
+  // A row without an id that matches nothing and repeats another row is that material again, not a new one.
+  const seen = new Set(rows.filter((row) => row.id).map((row) => materialIdentityKey(row.name, row.productCode)))
+  const repeats = rows.map((row, index) => {
+    if (row.id) return false
+    const key = materialIdentityKey(row.name, row.productCode)
+    const repeat = !matches[index] && seen.has(key)
+    seen.add(key)
+    return repeat
   })
 
   const spare = [...(input.newIds ?? [])].filter((id) => id && !byId.has(normalizeDocumentId(id)))
-  const next = rows.map((row, index) => {
+  const next = rows.flatMap((row, index) => {
+    if (repeats[index]) return []
     const match = matches[index]
-    return {
+    return [{
       id: match?.id ?? spare.shift() ?? '',
       name: row.name,
       brand: row.brand,
@@ -106,7 +116,7 @@ export function materialCatalogueImportPlan(input: {
       ...(match
         ? {}
         : { createdAt: input.createdAt, createdByUserId: input.createdByUserId ?? null, createdByName: input.createdByName ?? null }),
-    }
+    }]
   })
   if (next.some((item) => !item.id)) throw new Error('materialCatalogueImportPlan needs one new id per row')
   const writes = materialCatalogueWrites({ stored: input.stored, next, loaded: true })
@@ -122,5 +132,5 @@ export function materialCatalogueImportPlan(input: {
         })
   const added = write.filter((entry) => entry.create).length
   const updated = write.length - added
-  return { error: null, write, remove, added, updated, unchanged: rows.length - added - updated }
+  return { error: null, write, remove, added, updated, unchanged: next.length - added - updated }
 }

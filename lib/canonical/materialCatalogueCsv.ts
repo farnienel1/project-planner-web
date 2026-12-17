@@ -364,7 +364,9 @@ export function parseMaterialCatalogueCsv(textValue: unknown): MaterialCatalogue
       ids.add(id)
       return true
     })
-    for (const row of named.length > 0 ? named : group.slice(0, 1)) kept.add(row)
+    // One row without an id stays too: it may stand for a second stored item of that name.
+    const unnamed = group.find((row) => !row.id)
+    for (const row of unnamed ? [...named, unnamed] : named) kept.add(row)
   }
   for (const row of rows) if (!kept.has(row)) duplicateRows.push(row.rowNumber)
   return { rows: rows.filter((row) => kept.has(row)), errors, duplicateRows }

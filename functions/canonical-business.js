@@ -18940,7 +18940,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.127.0" : "",
-      sha256: true ? "5315f7475334d089eccd9d8e67461b5d453ad61a965ee718f032446b41039ec7" : ""
+      sha256: true ? "2a280abd0ba3171d5ceb86862bce4418de743cc51f4a292f4335b44bc8d0f81d" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -27158,7 +27158,8 @@ var ProjectPlannerCanonical = (() => {
         ids.add(id2);
         return true;
       });
-      for (const row3 of named.length > 0 ? named : group.slice(0, 1)) kept.add(row3);
+      const unnamed = group.find((row3) => !row3.id);
+      for (const row3 of unnamed ? [...named, unnamed] : named) kept.add(row3);
     }
     for (const row3 of rows3) if (!kept.has(row3)) duplicateRows.push(row3.rowNumber);
     return { rows: rows3.filter((row3) => kept.has(row3)), errors, duplicateRows };
@@ -40620,15 +40621,24 @@ var ProjectPlannerCanonical = (() => {
     for (const item of input.stored) {
       if (!item?.id || taken.has(item.id)) continue;
       const key8 = materialIdentityKey(item.data?.name, item.data?.productCode);
-      if (!byIdentity.has(key8)) byIdentity.set(key8, item);
+      byIdentity.set(key8, [...byIdentity.get(key8) ?? [], item]);
     }
     rows3.forEach((row3, index) => {
-      matches[index] ?? (matches[index] = claim(byIdentity.get(materialIdentityKey(row3.name, row3.productCode))));
+      matches[index] ?? (matches[index] = claim(byIdentity.get(materialIdentityKey(row3.name, row3.productCode))?.shift()));
+    });
+    const seen = new Set(rows3.filter((row3) => row3.id).map((row3) => materialIdentityKey(row3.name, row3.productCode)));
+    const repeats = rows3.map((row3, index) => {
+      if (row3.id) return false;
+      const key8 = materialIdentityKey(row3.name, row3.productCode);
+      const repeat2 = !matches[index] && seen.has(key8);
+      seen.add(key8);
+      return repeat2;
     });
     const spare = [...input.newIds ?? []].filter((id2) => id2 && !byId.has(normalizeDocumentId(id2)));
-    const next = rows3.map((row3, index) => {
+    const next = rows3.flatMap((row3, index) => {
+      if (repeats[index]) return [];
       const match = matches[index];
-      return {
+      return [{
         id: match?.id ?? spare.shift() ?? "",
         name: row3.name,
         brand: row3.brand,
@@ -40639,7 +40649,7 @@ var ProjectPlannerCanonical = (() => {
         size: row3.size,
         category: row3.category,
         ...match ? {} : { createdAt: input.createdAt, createdByUserId: input.createdByUserId ?? null, createdByName: input.createdByName ?? null }
-      };
+      }];
     });
     if (next.some((item) => !item.id)) throw new Error("materialCatalogueImportPlan needs one new id per row");
     const writes = materialCatalogueWrites({ stored: input.stored, next, loaded: true });
@@ -40651,7 +40661,7 @@ var ProjectPlannerCanonical = (() => {
     });
     const added = write.filter((entry) => entry.create).length;
     const updated = write.length - added;
-    return { error: null, write, remove, added, updated, unchanged: rows3.length - added - updated };
+    return { error: null, write, remove, added, updated, unchanged: next.length - added - updated };
   }
   return __toCommonJS(bundleEntry_exports);
 })();

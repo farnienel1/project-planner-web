@@ -23803,6 +23803,12 @@ test('1.127.0 P83: an uploaded catalogue never makes duplicates and never remove
   }
   assert.deepEqual(upload((csv) => csv), { errors: 0, remove: [], write: 0 })
   assert.deepEqual(upload((csv) => csv.replace('Conduit', '')), { errors: 1, remove: [], write: 0 })
+  // One of the two ids cleared, or both ids from another company: each row still finds its own material.
+  assert.deepEqual(upload((csv) => csv.replace(/(^|\n)"?b"?,/, '$1,')), { errors: 0, remove: [], write: 0 })
+  assert.deepEqual(upload((csv) => csv.replace(/(^|\n)"?a"?,/, '$1X1,').replace(/(^|\n)"?b"?,/, '$1X2,')), { errors: 0, remove: [], write: 0 })
+  // A row without an id that only repeats another row is not a second material.
+  const repeated = plan([row('c', 'Pipe'), row('', 'Pipe')], [item('c', 'Pipe')])
+  assert.deepEqual([repeated.added, repeated.remove, repeated.write.length], [0, [], 1])
   assert.deepEqual(plan([row('', 'Pipe')], stored, { unreadRows: 2 }).remove, [])
   assert.equal(plan([], stored).error, R112.MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE)
   assert.deepEqual(plan([row('', 'Pipe')], [], { loaded: false }).write, [])

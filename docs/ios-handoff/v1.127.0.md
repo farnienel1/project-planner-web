@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.126.0 → 1.127.0
-Packed hash: 002a91cb7500dbbdf29dacd6e1e2cde56da9bee57c962813db3932609043f777
-Rulebook sha256: 5315f7475334d089eccd9d8e67461b5d453ad61a965ee718f032446b41039ec7
+Packed hash: a4021e8dce657a4623cb90ff1e4ecbdd5af40c58125a9d8e30132cc66971724e
+Rulebook sha256: 2a280abd0ba3171d5ceb86862bce4418de743cc51f4a292f4335b44bc8d0f81d
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -26,8 +26,8 @@ Exports added: BOOKING_PERSON_HOURS_VARY_TEXT, BOOKING_WHEEL_FALLBACK, MATERIAL_
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/homeCards.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialCatalogueImport.ts, lib/canonical/operationsDocuments.ts, lib/canonical/scheduleQuickAdd.ts
 Done when:
-- [ ] Packed hash in iOS equals 002a91cb7500dbbdf29dacd6e1e2cde56da9bee57c962813db3932609043f777
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 5315f7475334d089eccd9d8e67461b5d453ad61a965ee718f032446b41039ec7)
+- [ ] Packed hash in iOS equals a4021e8dce657a4623cb90ff1e4ecbdd5af40c58125a9d8e30132cc66971724e
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 2a280abd0ba3171d5ceb86862bce4418de743cc51f4a292f4335b44bc8d0f81d)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.127.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
