@@ -13,6 +13,7 @@ import { auth, db } from '@/lib/firebase/config'
 import type { Project, Client } from '@/types'
 import {
   buildProjectFirestorePayload,
+  newJobPayload,
   projectToSaveInput,
   projectCollectionName,
   type ProjectSaveInput,
@@ -23,6 +24,7 @@ import { jobPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { userCanChangeJobManagers } from '@/lib/access/bookingAccess'
 import { jobWriteWithoutManagerList } from '@/lib/canonical'
+import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { markRowsRemoved, retainScopedRows } from '@/lib/staff/rosterRetain'
 import { trackEvent } from '@/lib/analytics/trackEvent'
@@ -231,8 +233,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     // details but never its manager list — those fields are left as stored (`jobWriteWithoutManagerList`).
     const kind = collectionName === 'smallWorks' ? 'smallWorks' : 'projects'
     const mayChangeManagers = userCanChangeJobManagers(useAuthStore.getState().user, kind)
-    const payload: Record<string, unknown> = mayChangeManagers ? built : jobWriteWithoutManagerList(built)
+    let payload: Record<string, unknown> = mayChangeManagers ? built : jobWriteWithoutManagerList(built)
     if (!mayChangeManagers) delete payload.manager
+    // Rulebook 1.128.0 §21: a new job is the shared whole document (`jobCreateDocument`).
+    if (isNew) payload = newJobPayload({ ...input, id }, kind, currentOrganizationTimeZone())
     // The job as the editor opened it (else the store copy): the save writes what this editor changed, never a stale
     // field over another device's edit.
     const opened = isNew ? null : options?.base ?? existingRow ?? null

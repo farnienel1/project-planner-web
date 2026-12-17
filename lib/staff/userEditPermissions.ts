@@ -1,6 +1,8 @@
 import type { User } from '@/types'
 import { canManageOperativesOnly, canManageUsers } from '@/lib/navigation/menuPermissions'
 import { canViewOperatives } from '@/lib/permissions'
+import { editUserAccess } from '@/lib/canonical/userForms'
+import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
 
 /** The organisation id a stored `organizationId` names: an id, or a path ending `organizations/{id}` (rules `orgIdsMatch`). */
 function organizationIdOf(value: string | undefined): string {
@@ -49,6 +51,9 @@ export function isManageableOperative(target: User, openOrganizationId: string |
 export function canEditTargetUser(current: User | null, target: User): boolean {
   if (!current) return false
   if (target.isSuperAdmin && !current.isSuperAdmin) return false
+  // Rulebook 1.128.0 `editUserAccess`: the organisation's creator counts as the Super Admin even with no stored flag.
+  const creatorUserId = activeOrganizationIdentity()?.creatorUserId
+  if (!editUserAccess({ ...current }, { ...target }, { creatorUserId }).canEdit) return false
   if (canManageUsers(current)) return true
   if (!canManageOperativesOnly(current)) return false
   if (target.id === current.id) return false

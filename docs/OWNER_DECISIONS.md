@@ -2185,3 +2185,14 @@ From the Android chat's list of 16 Dec (P201–P203, P210–P213, P83).
 | 17 Dec | **P212: a time that is not on a quarter hour opens on the nearest one** (07:20 → 07:15), and is kept as stored when not touched. The iPhone opened it on 08:00 or 16:30. | rulebook (1.127.0), to confirm; iOS hand-off |
 | 17 Dec | **P202: "Existing booked" counts the person's labour and manager bookings that day** on every job. The iPhone's Book labour counted labour bookings only. | rulebook (1.127.0), to confirm; iOS hand-off |
 | 17 Dec | **P83: when some rows of an uploaded catalogue cannot be read, nothing is removed.** The website said those rows would be "left out" and then deleted the materials they named. Re-uploading an unchanged export also deleted one of two materials with the same name and product code; both now stay. | done web + rulebook (1.127.0), to confirm; iOS hand-off |
+
+## 1.128.0 judgement calls (owner to confirm)
+
+From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, P256). The iPhone's behaviour today is the answer where the apps differed.
+
+| Date | Choice | Status |
+|---|---|---|
+| 17 Dec | **P226: only the company's creator edits the creator**, even when they are not marked as Super Admin. The website let any admin edit them; the iPhone did not. | done web + rulebook (1.128.0), to confirm |
+| 17 Dec | **P222: a new small works on the website ends 7 days after its start** (it was 30), as on the iPhone. Projects stay 30. | done web + rulebook (1.128.0), to confirm |
+| 17 Dec | **P230: inviting an admin needs no trade; "Other" needs the trade typed in.** The website asked an admin for a trade and accepted an empty "Other". | done web + rulebook (1.128.0), to confirm |
+| 17 Dec | **P229: the line manager picked for an invited admin is saved on their record straight away**, as on the iPhone. The website left it off until they accepted. | done web + rulebook (1.128.0), to confirm |

@@ -254,6 +254,22 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'bookingWheelTimes',
     'homeUpNextBookerName',
     'materialCatalogueImportPlan',
+    'jobCreateDocument',
+    'jobSaveFields',
+    'jobFormRequiredProgress',
+    'jobFormDefaultEndDay',
+    'jobDurationText',
+    'jobCreatedNotices',
+    'operativeCreatedNotices',
+    'editUserAccess',
+    'invitePlaceholderUserCreateFields',
+    'inviteEmailValid',
+    'inviteDetailsError',
+    'addUserLeaveDays',
+    'addUserDefaultLineManagers',
+    'staffTradeComplete',
+    'employmentEffectiveLabel',
+    'wholesalerFields',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

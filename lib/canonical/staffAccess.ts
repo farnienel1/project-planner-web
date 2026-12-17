@@ -35,6 +35,15 @@ export function isStaffAccount(role: StaffAccountRole): boolean {
 }
 
 /**
+ * Rulebook 1.128.0 §16 (Android P256): who adds, edits and deletes wholesalers — the organisation's admins and
+ * managers, as the security rules accept (`isOrgManagerOrAdmin`). Never an operative or a person with no level.
+ */
+export function canManageWholesalers(role: StaffAccountRole | null | undefined): boolean {
+  if (!role) return false
+  return role.isSuperAdmin || role.isAdmin || (role.isManager && !role.isOperativeMode)
+}
+
+/**
  * Who sees every job (rulebook §16, §17). **1.33.0 (owner decision 6 Nov, "every manager sees every project and small
  * works"):** admins, super admins and every manager outside operative mode see every project and every small works
  * job, whatever their Projects / Small works toggles. The toggles now only govern adding jobs and changing a job's

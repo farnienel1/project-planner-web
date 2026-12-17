@@ -1,6 +1,8 @@
 import { Timestamp } from 'firebase/firestore'
 import type { Client, Project } from '@/types'
 import { jobKind } from '@/lib/canonical/staffAccess'
+import { jobCreateDocument } from '@/lib/canonical/jobForm'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 
 export type ProjectSaveInput = {
   id: string
@@ -88,6 +90,30 @@ export function buildProjectFirestorePayload(input: ProjectSaveInput): Record<st
   if (payload.latitude === undefined) delete payload.latitude
   if (payload.longitude === undefined) delete payload.longitude
 
+  return payload
+}
+
+/** Rulebook 1.128.0 `jobCreateDocument`, as the Firestore payload of a new job. Throws when the job is not complete. */
+export function newJobPayload(input: ProjectSaveInput, collection: 'projects' | 'smallWorks', timeZone: string): Record<string, unknown> {
+  const created = input.createdAt || new Date()
+  const job = jobCreateDocument(
+    {
+      ...input,
+      startDay: dayKeyInZone(input.startDate, timeZone),
+      endDay: dayKeyInZone(input.endDate, timeZone),
+      jobTypeName: input.customJobType || input.jobType,
+      managerIds: input.managerIds?.length ? input.managerIds : input.managerId ? [input.managerId] : [],
+      primaryManagerName: input.managerLegacy,
+      useMapPin: input.usesMapPinForLocation === true,
+    },
+    { organizationId: input.organizationId, collection, nowIso: created.toISOString(), timeZone }
+  )
+  if (!job.ok) throw new Error('This job is missing some details. Check the form and try again.')
+  const payload: Record<string, unknown> = { ...job.set }
+  for (const key of job.timestampFields) payload[key] = Timestamp.fromMillis(payload[key] as number)
+  // The form has already worked out the managers' account ids (`jobManagerUserIds`).
+  if (input.managerUserIds?.length) payload.managerUserIds = input.managerUserIds
+  payload.updatedAt = Timestamp.fromDate(input.updatedAt || new Date())
   return payload
 }
 

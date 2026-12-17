@@ -1,32 +1,6 @@
-import { staffTradeLabel } from '@/lib/canonical/staffTrade'
+import { STAFF_TRADE_VALUES, staffTradeLabel } from '@/lib/canonical/staffTrade'
 
-export const STAFF_TRADE_TYPES = [
-  'Electrician',
-  'Plumber',
-  'AC Engineer',
-  'Ventilation',
-  'Gas Engineer',
-  'Carpenter',
-  'Roofer',
-  'Bricklayer',
-  'Groundworker',
-  'Finance',
-  'Contract Manager',
-  'Project Manager',
-  'Site Manager',
-  'Supervisor',
-  'Installer',
-  'Commissioning Engineer',
-  'Programmer',
-  'Scaffolder',
-  'Brick & Block',
-  'Dryliner',
-  'Painter & Decorator',
-  'Demolition Operative',
-  'Steel Fixer',
-  'Plant Operator',
-  'Other',
-] as const
+export const STAFF_TRADE_TYPES = STAFF_TRADE_VALUES
 
 /** Preset trades shown in user setup / manage users (excludes the "Other" meta-option). */
 export const STAFF_TRADE_PRESETS = STAFF_TRADE_TYPES.filter((trade) => trade !== 'Other')

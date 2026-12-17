@@ -6,11 +6,8 @@ import {
   LEGACY_PLACEHOLDER_DOCUMENT_ID,
   withoutLegacyPlaceholderDocuments,
 } from './legacyPlaceholderWork.ts'
-import {
-  countFilledProjectCreateFields,
-  emptyProjectCreateIdentity,
-  PROJECT_CREATE_REQUIRED_FIELD_COUNT,
-} from './projectCreateRules.ts'
+import { emptyProjectCreateIdentity } from './projectCreateRules.ts'
+import { jobFormRequiredProgress } from '../canonical/jobForm.ts'
 
 test('the early starter project id is hidden and a real job id is kept', () => {
   assert.equal(isLegacyPlaceholderDocumentId(LEGACY_PLACEHOLDER_DOCUMENT_ID), true)
@@ -35,33 +32,12 @@ test('creating a project or small work starts blank and needs the seven real fie
   assert.equal(blank.siteName.includes('Placeholder'), false)
   assert.equal(blank.jobNumber === 'INITIAL', false)
 
-  const emptyCount = countFilledProjectCreateFields({
-    ...blank,
-    addressLine1: '',
-    townCity: '',
-    postcode: '',
-    clientId: '',
-    managerIds: [],
-    useMapPin: false,
-    latitude: '',
-    longitude: '',
+  assert.equal(jobFormRequiredProgress({ ...blank }).missing.length, 7)
+  const ready = jobFormRequiredProgress({
+    jobNumber: 'C646', siteName: 'Lancelot Place', addressLine1: '1 Example Street', townCity: 'London', postcode: 'SW1A 1AA',
+    client: { id: 'client-1' }, managerIds: ['manager-1'], startDay: '2026-12-18', endDay: '2026-12-18',
   })
-  assert.equal(emptyCount, 0)
-  assert.equal(emptyCount < PROJECT_CREATE_REQUIRED_FIELD_COUNT, true)
-
-  const ready = countFilledProjectCreateFields({
-    jobNumber: 'C646',
-    siteName: 'Lancelot Place',
-    addressLine1: '1 Example Street',
-    townCity: 'London',
-    postcode: 'SW1A 1AA',
-    clientId: 'client-1',
-    managerIds: ['manager-1'],
-    useMapPin: false,
-    latitude: '',
-    longitude: '',
-  })
-  assert.equal(ready, PROJECT_CREATE_REQUIRED_FIELD_COUNT)
+  assert.equal(ready.complete, true)
 })
 
 test('a saved project keeps the typed job number and site name', () => {

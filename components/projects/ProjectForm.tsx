@@ -8,17 +8,14 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import type { Project } from '@/types'
 import { DEFAULT_JOB_TYPES } from '@/types'
 import { collectionJobTypeForName, recoverJobTypesFromWork } from '@/lib/jobTypes/jobTypesStorage'
-import { addLondonDays, dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
+import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import type { ProjectSaveInput } from '@/lib/firebase/projectPayload'
-import {
-  countFilledProjectCreateFields,
-  emptyProjectCreateIdentity,
-} from '@/lib/projects/projectCreateRules'
+import { emptyProjectCreateIdentity } from '@/lib/projects/projectCreateRules'
 import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/components/forms/FormShell'
 import { EmptyState, ErrorBanner } from '@/components/dashboard/PageShell'
 import { canManageWorkCatalogue } from '@/lib/permissions'
 import { userCanChangeJobManagers, userCanEditJob } from '@/lib/access/bookingAccess'
-import { jobManagerRequiredError, jobManagerUserIds, jobTypeStoredFields, personIdSet } from '@/lib/canonical'
+import { JOB_FORM_INCOMPLETE_MESSAGE, jobFormDefaultEndDay, jobFormRequiredProgress, jobManagerRequiredError, jobManagerUserIds, jobTypeStoredFields, personIdSet } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { SitePinPickerSheet } from '@/components/site-map/SitePinPickerSheet'
 import { rosterDocumentsFor, useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -57,9 +54,6 @@ function defaultProjectStart(timeZone: string): string {
   return dayKey(new Date(), timeZone)
 }
 
-function defaultProjectEnd(timeZone: string): string {
-  return dayKey(addLondonDays(new Date(), 30, timeZone), timeZone)
-}
 
 export function ProjectForm({ initial, collection = 'projects', backHref, onSaved }: ProjectFormProps) {
   const { user, organization } = useAuthStore()
@@ -99,7 +93,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
     postcode: formatPostcodeForDisplay(initial?.postcode),
     clientId: initial?.client?.id || '',
     startDate: initial?.startDate ? dayKey(new Date(initial.startDate), timeZone) : defaultProjectStart(timeZone),
-    endDate: initial?.endDate ? dayKey(new Date(initial.endDate), timeZone) : defaultProjectEnd(timeZone),
+    endDate: initial?.endDate ? dayKey(new Date(initial.endDate), timeZone) : jobFormDefaultEndDay(defaultProjectStart(timeZone), collection),
     jobType: initial
       ? collectionJobTypeForName(initial.customJobType || initial.jobType || 'CAT A', collection)
       : '',
@@ -211,6 +205,25 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
     return resolved
   }
 
+  const requiredProgress = () =>
+    jobFormRequiredProgress(
+      {
+        jobNumber: form.jobNumber,
+        siteName: form.siteName,
+        addressLine1: form.addressLine1,
+        townCity: form.townCity,
+        postcode: form.postcode,
+        client: { id: form.clientId },
+        managerIds: form.managerIds,
+        startDay: form.startDate,
+        endDay: form.endDate,
+        useMapPin: form.useMapPin,
+        latitude: parseBoundedLatitude(form.latitude),
+        longitude: parseBoundedLongitude(form.longitude),
+      },
+      { collection, editing: Boolean(initial) }
+    )
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id) return
@@ -236,32 +249,15 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       setError('Map pin must be a real latitude and longitude.')
       return
     }
-    const hasAddress = Boolean(form.addressLine1.trim() && form.townCity.trim() && form.postcode.trim())
-    const hasPin = Boolean(form.useMapPin && pinLat != null && pinLng != null)
-    if (creating) {
-      const filled = countFilledProjectCreateFields(form)
-      const othersReady = Boolean(form.jobNumber.trim() && form.siteName.trim() && (hasAddress || hasPin))
-      if (!form.clientId && othersReady && form.managerIds.length > 0) {
-        setError('Please select a client')
-        return
-      }
-      if (form.managerIds.length === 0 && othersReady && form.clientId) {
-        setError('Please assign at least one manager')
+    // Rulebook 1.128.0 `jobFormRequiredProgress`: the seven required fields (a map pin stands for the address) and the
+    // one message to show.
+    const progress = requiredProgress()
+    if (progress.firstError) {
+      setError(progress.firstError)
+      if (progress.missing.length === 1 && progress.missing[0] === 'managers') {
         setManagerFieldError(true)
         scrollToFirstError()
-        return
       }
-      if (filled < 7) {
-        setError('Fill the 7 required fields to continue')
-        return
-      }
-    }
-    if (!form.clientId) {
-      setError('Please select a client')
-      return
-    }
-    if (!creating && !hasAddress && !hasPin) {
-      setError('Enter an address or drop a map pin.')
       return
     }
     // 1.31.0: a job whose client id was derived from its client name (`jobClientId`, no stored client row) keeps that
@@ -617,8 +613,8 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         submitLabel={initial ? 'Save' : collection === 'smallWorks' ? 'Create small works' : 'Create project'}
         cancelHref={backHref}
       />
-      {!initial && countFilledProjectCreateFields(form) < 7 ? (
-        <p className="muted small">Fill the 7 required fields to continue</p>
+      {!initial && requiredProgress().missing.length > 0 ? (
+        <p className="muted small">{JOB_FORM_INCOMPLETE_MESSAGE}</p>
       ) : null}
     </form>
   )

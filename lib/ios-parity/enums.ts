@@ -58,33 +58,7 @@ export const MATERIAL_REQUEST_TYPES = ['Quote', 'Order'] as const
 export const SITE_AUDIT_TYPES = ['General', 'Variations', 'Snags'] as const
 export const DEADLINE_STATUSES = ['notStarted', 'inProgress', 'blocked', 'complete'] as const
 
-export const STAFF_TRADE_TYPES = [
-  'Electrician',
-  'Plumber',
-  'AC Engineer',
-  'Ventilation',
-  'Gas Engineer',
-  'Carpenter',
-  'Roofer',
-  'Bricklayer',
-  'Groundworker',
-  'Finance',
-  'Contract Manager',
-  'Project Manager',
-  'Site Manager',
-  'Supervisor',
-  'Installer',
-  'Commissioning Engineer',
-  'Programmer',
-  'Scaffolder',
-  'Brick & Block',
-  'Dryliner',
-  'Painter & Decorator',
-  'Demolition Operative',
-  'Steel Fixer',
-  'Plant Operator',
-  'Other',
-] as const
+export { STAFF_TRADE_VALUES as STAFF_TRADE_TYPES } from '@/lib/canonical/staffTrade'
 
 import { normalizeBookingStatus } from '@/lib/canonical/bookings'
 import { bookingOccupiesDay } from '@/lib/canonical/warningRows'

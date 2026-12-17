@@ -291,16 +291,20 @@ export function applyEmploymentTypeChange(input: {
   }
 }
 
-/** Label under Employment date on Edit User. */
+/**
+ * Label under Employment date on Edit User. `now` is a Date, an ISO-8601 moment or the organisation's day
+ * (YYYY-MM-DD) — text from 1.128.0 (Android P228), so an app can pass plain JSON.
+ */
 export function employmentEffectiveLabel(
   user: EmploymentTypeUser,
-  now = new Date(),
+  now: Date | string = new Date(),
   timeZone?: string | null
 ): string {
   const effectiveAt = validDay(user.employmentTypeEffectiveAt)
   if (!effectiveAt || !user.employmentTypeTransitionFrom) return 'Effective immediately'
   const zone = zoneOrLondon(timeZone)
-  if (dayKeyInZone(now, zone) >= dayKeyInZone(effectiveAt, zone)) return 'Effective immediately'
+  const today = typeof now === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(now.trim()) ? now.trim() : dayKeyInZone(validDay(now) ?? new Date(), zone)
+  if (today >= dayKeyInZone(effectiveAt, zone)) return 'Effective immediately'
   const [year, month, day] = dayKeyInZone(effectiveAt, zone).split('-').map(Number)
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   return `${day} ${months[(month || 1) - 1]} ${year}`
