@@ -286,6 +286,7 @@ var ProjectPlannerCanonical = (() => {
     JOB_FORM_CLIENT_REQUIRED_MESSAGE: () => JOB_FORM_CLIENT_REQUIRED_MESSAGE,
     JOB_FORM_DATES_REQUIRED_MESSAGE: () => JOB_FORM_DATES_REQUIRED_MESSAGE,
     JOB_FORM_DEFAULT_LENGTH_DAYS: () => JOB_FORM_DEFAULT_LENGTH_DAYS,
+    JOB_FORM_EDIT_INCOMPLETE_MESSAGE: () => JOB_FORM_EDIT_INCOMPLETE_MESSAGE,
     JOB_FORM_END_BEFORE_START_MESSAGE: () => JOB_FORM_END_BEFORE_START_MESSAGE,
     JOB_FORM_INCOMPLETE_MESSAGE: () => JOB_FORM_INCOMPLETE_MESSAGE,
     JOB_FORM_LOCATION_REQUIRED_MESSAGE: () => JOB_FORM_LOCATION_REQUIRED_MESSAGE,
@@ -4740,7 +4741,7 @@ var ProjectPlannerCanonical = (() => {
     return { readsEveryBooking: false, queries };
   }
   var OWN_LEAVE_IDS_PER_QUERY = 6;
-  function leaveQueryValues(uid, ownIds2, email) {
+  function leaveQueryValues(uid, ownIds3, email) {
     const ids = [];
     const emails = [];
     const seen = /* @__PURE__ */ new Set();
@@ -4751,7 +4752,7 @@ var ProjectPlannerCanonical = (() => {
       list3.push(value);
     };
     add(ids, uid);
-    for (const id2 of ownIds2 ?? []) add(ids, id2);
+    for (const id2 of ownIds3 ?? []) add(ids, id2);
     const mail = typeof email === "string" ? email.trim() : "";
     if (mail.includes("@")) {
       add(emails, mail);
@@ -18976,7 +18977,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.128.0" : "",
-      sha256: true ? "82765c68911b04699ac4b081611b591a436dc1419816445d323bda56d8cf4606" : ""
+      sha256: true ? "23653d03bd6546b134b125b9d332ce289cf11a1f54b978b7b711ef16c1be21d7" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -20076,12 +20077,18 @@ var ProjectPlannerCanonical = (() => {
     const refused = (error) => ({ fields: null, contactTimestampFields: [], error });
     const name = text28(input?.name);
     if (!name) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE);
-    const kept = (input?.contacts ?? []).filter((contact) => text28(contact?.name) && text28(contact?.email) && text28(contact?.id));
+    const storedRow = (id2) => rows(storedContacts).find((row3) => normalizeDocumentId(row3.id) === normalizeDocumentId(id2));
+    const kept = (input?.contacts ?? []).filter((contact) => {
+      const [contactName, email] = [text28(contact?.name), text28(contact?.email)];
+      if (!text28(contact?.id) || !contactName && !email) return false;
+      const stored = storedRow(contact.id);
+      return contactName && email || stored !== void 0 && text28(stored.name) === contactName && text28(stored.email) === email;
+    });
     if (kept.length === 0) return refused(WHOLESALER_CONTACT_REQUIRED_MESSAGE);
     const primary = kept.find((contact) => contact.isPrimary === true) ?? kept[0];
     const now = documentInstantMs(context?.nowIso);
     const contacts = kept.map((contact) => {
-      const stored = rows(storedContacts).find((row3) => normalizeDocumentId(row3.id) === normalizeDocumentId(contact.id));
+      const stored = storedRow(contact.id);
       const { createdAtMs, idStored: _idStored, phone: storedPhone, ...base } = stored ?? {};
       const createdAt = documentInstantMs(base.createdAt) ?? documentInstantMs(createdAtMs) ?? now;
       const phone = text28(contact.phone);
@@ -20091,7 +20098,7 @@ var ProjectPlannerCanonical = (() => {
         name: text28(contact.name),
         email: text28(contact.email),
         isPrimary: contact === primary,
-        ...phone || text28(storedPhone) ? { phone } : {},
+        ...phone || text28(storedPhone) ? { phone } : stored && "phone" in stored && storedPhone !== void 0 ? { phone: storedPhone } : {},
         ...createdAt === null ? {} : { createdAt }
       };
     });
@@ -22674,8 +22681,8 @@ var ProjectPlannerCanonical = (() => {
     if (!actorIsAdmin) {
       if (!(actorRole.isManager && options?.actorManagesOperatives === true)) return "not_admin";
       const operativesRoster = options?.roster ?? null;
-      const ownIds2 = new Set(personIdSet(actor, operativesRoster).map(key4));
-      if (personIdSet(target, operativesRoster).some((id2) => ownIds2.has(key4(id2)))) return "self";
+      const ownIds3 = new Set(personIdSet(actor, operativesRoster).map(key4));
+      if (personIdSet(target, operativesRoster).some((id2) => ownIds3.has(key4(id2)))) return "self";
       const targetRole = target.role;
       const operativeOnly = !!targetRole && targetRole.isOperativeMode && !targetRole.isAdmin && !targetRole.isSuperAdmin && !targetRole.isManager;
       return operativeOnly ? null : "operatives_only";
@@ -40789,6 +40796,7 @@ var ProjectPlannerCanonical = (() => {
   ];
   var JOB_FORM_CLIENT_REQUIRED_MESSAGE = "Please select a client";
   var JOB_FORM_INCOMPLETE_MESSAGE = "Fill the 7 required fields to continue";
+  var JOB_FORM_EDIT_INCOMPLETE_MESSAGE = "Fill the required fields to continue";
   var JOB_FORM_LOCATION_REQUIRED_MESSAGE = "Enter an address or drop a map pin.";
   var JOB_FORM_DATES_REQUIRED_MESSAGE = "Choose a start and an end date.";
   var JOB_FORM_END_BEFORE_START_MESSAGE = "End date must be on or after start date.";
@@ -40856,7 +40864,7 @@ var ProjectPlannerCanonical = (() => {
     if (only(["client"])) firstError = JOB_FORM_CLIENT_REQUIRED_MESSAGE;
     else if (only(["managers"])) firstError = jobManagerRequiredError([]);
     else if (editing && only(["addressLine1", "townCity", "postcode"])) firstError = JOB_FORM_LOCATION_REQUIRED_MESSAGE;
-    else if (missing.length > 0) firstError = JOB_FORM_INCOMPLETE_MESSAGE;
+    else if (missing.length > 0) firstError = editing ? JOB_FORM_EDIT_INCOMPLETE_MESSAGE : JOB_FORM_INCOMPLETE_MESSAGE;
     else if (!dayParts2(form.startDay) || !dayParts2(form.endDay)) firstError = JOB_FORM_DATES_REQUIRED_MESSAGE;
     else if (text77(form.endDay) < text77(form.startDay)) firstError = JOB_FORM_END_BEFORE_START_MESSAGE;
     return { missing, filled: required.length - missing.length, total: required.length, firstError, complete: firstError === null };
@@ -40943,9 +40951,9 @@ var ProjectPlannerCanonical = (() => {
     if (input.jobNumber != null && text77(input.jobNumber) !== jobNumber) next.jobNumber = text77(input.jobNumber);
     if (input.siteName != null) put("siteName", text77(input.siteName));
     if (input.description != null) put("description", text77(input.description));
-    if (input.addressLine1 != null || input.townCity != null || input.postcode != null) {
-      const address = addressFields(input);
+    if (input.addressLine1 != null || input.addressLine2 != null || input.townCity != null || input.postcode != null) {
       const lines = ["addressLine1", "addressLine2", "townCity", "postcode"];
+      const address = addressFields(Object.fromEntries(lines.map((key8) => [key8, input[key8] ?? text77(stored[key8])])));
       if (lines.some((key8) => text77(stored[key8]) !== address[key8])) Object.assign(next, address);
     }
     for (const [key8, day] of [["startDate", input.startDay], ["endDate", input.endDay]]) {
@@ -40955,15 +40963,18 @@ var ProjectPlannerCanonical = (() => {
       if (at === null || dayKeyInZone(new Date(at), zone3) !== text77(day)) next[key8] = dateFromDayKeyInZone(text77(day), zone3).getTime();
     }
     if (text77(input.client?.id)) {
-      const client = clientMap(input.client);
       const was = clientMap(stored.client);
-      if (normalizeDocumentId(was.id) !== normalizeDocumentId(client.id) || was.name !== client.name || was.email !== client.email || was.phone !== client.phone)
+      const same = normalizeDocumentId(was.id) === normalizeDocumentId(input.client?.id);
+      const client = clientMap(
+        same ? { ...was, ...Object.fromEntries(Object.entries(input.client ?? {}).filter(([, value]) => value != null)) } : input.client
+      );
+      if (!same || was.name !== client.name || was.email !== client.email || was.phone !== client.phone)
         next.client = client;
     }
     if (text77(input.jobTypeName)) {
       const type = jobTypeStoredFields(input.jobTypeName, context.collection);
       const shown = (job) => jobTypeDisplayName(job, context.collection);
-      if (shown(stored) !== shown(type)) Object.assign(next, type);
+      if (shown(stored) !== shown(type) && shown(stored) !== text77(input.jobTypeName)) Object.assign(next, type);
     }
     if (input.useMapPin != null) {
       const pin = pinOf(input);
@@ -40980,12 +40991,16 @@ var ProjectPlannerCanonical = (() => {
         const account = (list3) => jobManagerUserIds({ managerIds: list3 }, context.managers, context.accounts).map(normalizeDocumentId);
         const removed = was.filter((id2) => !ids.some((kept) => normalizeDocumentId(kept) === normalizeDocumentId(id2)));
         const gone = /* @__PURE__ */ new Set([...account(removed), ...removed.map((id2) => normalizeDocumentId(id2.replace(/^user:/i, "")))]);
-        const emails = new Set(
-          (context.accounts ?? []).filter((row3) => gone.has(normalizeDocumentId(row3.id)) && text77(row3.email)).map((row3) => text77(row3.email).toLowerCase())
-        );
+        const emails = /* @__PURE__ */ new Set([
+          ...(context.accounts ?? []).filter((row3) => gone.has(normalizeDocumentId(row3.id))).map((row3) => text77(row3.email).toLowerCase()),
+          // A removed manager whose account is inactive is found through their managers row.
+          ...(context.managers ?? []).filter((row3) => removed.some((id2) => [row3.id, stableManagerId(row3.id)].some((own) => normalizeDocumentId(own) === normalizeDocumentId(id2)))).map((row3) => text77(row3.email).toLowerCase())
+        ]);
+        emails.delete("");
         for (const row3 of context.accounts ?? []) if (emails.has(text77(row3.email).toLowerCase())) gone.add(normalizeDocumentId(row3.id));
         const userIds = jobManagerUserIds({ managerIds: ids }, context.managers, context.accounts);
-        for (const id2 of idsOf(stored.managerUserIds)) {
+        const storedUserIds = idsOf(stored.managerUserIds).length > 0 ? idsOf(stored.managerUserIds) : idsOf(stored.assignedManagerUserIds);
+        for (const id2 of storedUserIds) {
           const key8 = normalizeDocumentId(id2);
           if (ids.length > 0 && !gone.has(key8) && !userIds.some((other) => normalizeDocumentId(other) === key8)) userIds.push(id2);
         }
@@ -41048,6 +41063,10 @@ var ProjectPlannerCanonical = (() => {
   var text78 = (value) => typeof value === "string" ? value.trim() : "";
   var finite6 = (value) => typeof value === "number" && Number.isFinite(value) ? value : null;
   var organizationKey = (value) => (text78(value).split("/").filter(Boolean).pop() ?? "").toLowerCase();
+  function ownIds2(person) {
+    const listed = [person.formerUserIds, person.sameEmailUserIds].flatMap((ids) => Array.isArray(ids) ? ids : []);
+    return new Set([person.id, ...listed].map(normalizeDocumentId).filter(Boolean));
+  }
   function editUserAccess(viewer, target, options) {
     const nothing = {
       canEdit: false,
@@ -41066,9 +41085,11 @@ var ProjectPlannerCanonical = (() => {
     if (!viewer || !target || !viewerId || !targetId) return nothing;
     const level = permissionLevelOf(viewer);
     const creator = normalizeDocumentId(options?.creatorUserId);
-    const superTarget = creator !== "" && creator === targetId || isSuperAdminAccount(target);
-    const self = viewerId === targetId;
-    const admin = level === "admin" || creator !== "" && creator === viewerId;
+    const viewerIds = ownIds2(viewer);
+    const targetIds = ownIds2(target);
+    const superTarget = creator !== "" && targetIds.has(creator) || isSuperAdminAccount(target);
+    const self = viewerIds.has(targetId) || targetIds.has(viewerId);
+    const admin = level === "admin" || creator !== "" && viewerIds.has(creator);
     if (!admin && level === "operative") return nothing;
     if (superTarget && !self) return nothing;
     const home = organizationKey(target.organizationId);
@@ -41080,12 +41101,12 @@ var ProjectPlannerCanonical = (() => {
     return {
       canEdit: true,
       sections: {
-        lineManagers: !superTarget && (admin || canChangeLineManager(viewer, target)),
+        lineManagers: !superTarget && !self && canChangeLineManager(viewer, target, { invitation: options?.invitation }),
         allowance: true,
         sensitive: admin && !ghost,
-        permissions: !ghost,
+        permissions: !ghost && !superTarget,
         changeUserType: admin && !ghost && !superTarget,
-        activeAction: !superTarget,
+        activeAction: !superTarget && !self,
         adminMembershipWrite: admin
       }
     };
@@ -41125,7 +41146,7 @@ var ProjectPlannerCanonical = (() => {
       for (const [key8, value] of Object.entries(row3.permissions)) if (typeof value === "boolean" && key8 !== "isSuperAdmin") permissions[key8] = value;
     }
     const stored = text78(row3.role).toLowerCase();
-    const level = ["admin", "manager", "operative"].includes(stored) ? stored : permissions.adminAccess ? "admin" : permissions.operativeMode ? "operative" : permissions.manager ? "manager" : "";
+    const level = ["admin", "manager", "operative"].includes(stored) ? stored : permissions.adminAccess ? "admin" : permissions.manager ? "manager" : permissions.operativeMode ? "operative" : "";
     const errors = [];
     if (!userId || userId.includes("/")) errors.push("missing_id");
     if (!email) errors.push("missing_email");

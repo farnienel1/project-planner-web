@@ -20,6 +20,12 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
 const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 const organizationKey = (value: unknown): string => (text(value).split('/').filter(Boolean).pop() ?? '').toLowerCase()
 
+/** Every id a person's own document lists: theirs, former ones, a second document on the same email. */
+function ownIds(person: Row): Set<string> {
+  const listed = [person.formerUserIds, person.sameEmailUserIds].flatMap((ids) => (Array.isArray(ids) ? ids : []))
+  return new Set([person.id, ...listed].map(normalizeDocumentId).filter(Boolean))
+}
+
 export type EditUserAccess = {
   /** True: "Edit profile". False: "View full profile" with "View only". */
   canEdit: boolean
@@ -41,14 +47,20 @@ export type EditUserAccess = {
  * permission edits operatives only, never someone who also carries an admin or manager flag or role (the security
  * rules refuse that save) nor, given `organizationId`, someone whose users document names another company; a viewer at
  * the operative level, and everyone else, edits nobody. `lineManagers` follows `canChangeLineManager` (an Operatives
- * manager not after sign-up) and is never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
+ * manager only on their own invitation that is not accepted yet) and, like `activeAction`, is never someone's own or
+ * the Super Admin's; `permissions` never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
  * ghost's; `changeUserType`, `activeAction` never for the Super Admin. Pay is `canChangePersonPay`, delete
  * `canDeleteUser`.
  */
 export function editUserAccess(
   viewer: Row | null | undefined,
   target: Row | null | undefined,
-  options?: { creatorUserId?: string | null; organizationId?: string | null } | null
+  options?: {
+    creatorUserId?: string | null
+    organizationId?: string | null
+    /** The target's invitation, when they have not accepted it yet (`canChangeLineManager`). */
+    invitation?: { accepted?: boolean | null; invitedBy?: string | null } | null
+  } | null
 ): EditUserAccess {
   const nothing: EditUserAccess = {
     canEdit: false,
@@ -62,9 +74,11 @@ export function editUserAccess(
   if (!viewer || !target || !viewerId || !targetId) return nothing
   const level = permissionLevelOf(viewer)
   const creator = normalizeDocumentId(options?.creatorUserId)
-  const superTarget = (creator !== '' && creator === targetId) || isSuperAdminAccount(target as LeaveSelfBookUser)
-  const self = viewerId === targetId
-  const admin = level === 'admin' || (creator !== '' && creator === viewerId)
+  const viewerIds = ownIds(viewer)
+  const targetIds = ownIds(target)
+  const superTarget = (creator !== '' && targetIds.has(creator)) || isSuperAdminAccount(target as LeaveSelfBookUser)
+  const self = viewerIds.has(targetId) || targetIds.has(viewerId)
+  const admin = level === 'admin' || (creator !== '' && viewerIds.has(creator))
   if (!admin && level === 'operative') return nothing
   if (superTarget && !self) return nothing
   const home = organizationKey(target.organizationId)
@@ -78,12 +92,12 @@ export function editUserAccess(
   return {
     canEdit: true,
     sections: {
-      lineManagers: !superTarget && (admin || canChangeLineManager(viewer, target)),
+      lineManagers: !superTarget && !self && canChangeLineManager(viewer, target, { invitation: options?.invitation }),
       allowance: true,
       sensitive: admin && !ghost,
-      permissions: !ghost,
+      permissions: !ghost && !superTarget,
       changeUserType: admin && !ghost && !superTarget,
-      activeAction: !superTarget,
+      activeAction: !superTarget && !self,
       adminMembershipWrite: admin,
     },
   }
@@ -164,7 +178,7 @@ export function invitePlaceholderUserCreateFields(
   const stored = text(row.role).toLowerCase()
   const level = ['admin', 'manager', 'operative'].includes(stored)
     ? stored
-    : permissions.adminAccess ? 'admin' : permissions.operativeMode ? 'operative' : permissions.manager ? 'manager' : ''
+    : permissions.adminAccess ? 'admin' : permissions.manager ? 'manager' : permissions.operativeMode ? 'operative' : ''
   const errors: string[] = []
   if (!userId || userId.includes('/')) errors.push('missing_id')
   if (!email) errors.push('missing_email')

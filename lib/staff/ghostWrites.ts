@@ -57,14 +57,10 @@ export async function createGhostOperative(input: {
   // The pay profile's rule checks the users document, so it follows it (as Add User's pay profile does).
   if (plan.payProfile) await setDoc(doc(db, plan.payProfile.path), withServerTimes(plan.payProfile), { merge: true })
   void (async () => {
-    const { notifyCompanyActivity } = await import('@/lib/notifications/companyActivity')
-    const name = `${input.draft.firstName ?? ''} ${input.draft.surname ?? ''}`.trim()
-    await notifyCompanyActivity({
+    const { notifyOperativeCreated } = await import('@/lib/notifications/companyActivity')
+    await notifyOperativeCreated({
       organizationId: input.organizationId,
-      type: 'operative_created',
-      title: 'Operative added',
-      message: `${name} was added as an operative with no app login.`,
-      relatedId: ghostId,
+      person: { id: ghostId, firstName: input.draft.firstName, surname: input.draft.surname },
       actor: input.actor,
       users: input.roster,
     })

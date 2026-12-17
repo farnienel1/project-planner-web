@@ -12,7 +12,7 @@ import { companyActivityRecipients } from './notificationRecipients'
 import { jobManagerRequiredError, jobTypeDisplayName, jobTypeStoredFields } from './peopleAccess'
 import { documentInstantMs } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import { JOB_MANAGER_LIST_FIELDS, jobManagerUserIds, type JobManagerAccount, type JobManagerRosterRow } from './staffAccess'
+import { JOB_MANAGER_LIST_FIELDS, jobManagerUserIds, stableManagerId, type JobManagerAccount, type JobManagerRosterRow } from './staffAccess'
 import { jobWriteFields } from './workDocumentReaders'
 
 export type JobFormCollection = 'projects' | 'smallWorks'
@@ -53,6 +53,7 @@ export const JOB_FORM_REQUIRED_FIELDS: ReadonlyArray<JobFormField> = [
 ]
 export const JOB_FORM_CLIENT_REQUIRED_MESSAGE = 'Please select a client'
 export const JOB_FORM_INCOMPLETE_MESSAGE = 'Fill the 7 required fields to continue'
+export const JOB_FORM_EDIT_INCOMPLETE_MESSAGE = 'Fill the required fields to continue'
 export const JOB_FORM_LOCATION_REQUIRED_MESSAGE = 'Enter an address or drop a map pin.'
 export const JOB_FORM_DATES_REQUIRED_MESSAGE = 'Choose a start and an end date.'
 export const JOB_FORM_END_BEFORE_START_MESSAGE = 'End date must be on or after start date.'
@@ -139,7 +140,7 @@ export function jobFormRequiredProgress(
   if (only(['client'])) firstError = JOB_FORM_CLIENT_REQUIRED_MESSAGE
   else if (only(['managers'])) firstError = jobManagerRequiredError([])
   else if (editing && only(['addressLine1', 'townCity', 'postcode'])) firstError = JOB_FORM_LOCATION_REQUIRED_MESSAGE
-  else if (missing.length > 0) firstError = JOB_FORM_INCOMPLETE_MESSAGE
+  else if (missing.length > 0) firstError = editing ? JOB_FORM_EDIT_INCOMPLETE_MESSAGE : JOB_FORM_INCOMPLETE_MESSAGE
   else if (!dayParts(form.startDay) || !dayParts(form.endDay)) firstError = JOB_FORM_DATES_REQUIRED_MESSAGE
   else if (text(form.endDay) < text(form.startDay)) firstError = JOB_FORM_END_BEFORE_START_MESSAGE
   return { missing, filled: required.length - missing.length, total: required.length, firstError, complete: firstError === null }
@@ -251,7 +252,8 @@ const idsOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(te
  * edit is not written back. A day, client, type or manager list that means the same as what is stored is left exactly
  * as stored. `mayChangeManagers` false (`canChangeJobManagers`): the manager list and its label are never written.
  * Moving from a map pin to an address removes the stored coordinates. The legacy `manager` label changes only with the
- * manager list.
+ * manager list. A field not given (null) is left as stored, an address line or a part of the same client included; send
+ * '' to clear one.
  */
 export function jobSaveFields(
   stored: Record<string, unknown> | null | undefined,
@@ -277,9 +279,9 @@ export function jobSaveFields(
   if (input.jobNumber != null && text(input.jobNumber) !== jobNumber) next.jobNumber = text(input.jobNumber)
   if (input.siteName != null) put('siteName', text(input.siteName))
   if (input.description != null) put('description', text(input.description))
-  if (input.addressLine1 != null || input.townCity != null || input.postcode != null) {
-    const address = addressFields(input)
-    const lines = ['addressLine1', 'addressLine2', 'townCity', 'postcode']
+  if (input.addressLine1 != null || input.addressLine2 != null || input.townCity != null || input.postcode != null) {
+    const lines = ['addressLine1', 'addressLine2', 'townCity', 'postcode'] as const
+    const address = addressFields(Object.fromEntries(lines.map((key) => [key, input[key] ?? text(stored[key])])))
     if (lines.some((key) => text(stored[key]) !== address[key])) Object.assign(next, address)
   }
   for (const [key, day] of [['startDate', input.startDay], ['endDate', input.endDay]] as const) {
@@ -289,15 +291,20 @@ export function jobSaveFields(
     if (at === null || dayKeyInZone(new Date(at), zone) !== text(day)) next[key] = dateFromDayKeyInZone(text(day), zone).getTime()
   }
   if (text(input.client?.id)) {
-    const client = clientMap(input.client)
     const was = clientMap(stored.client as JobFormInput['client'])
-    if (normalizeDocumentId(was.id) !== normalizeDocumentId(client.id) || was.name !== client.name || was.email !== client.email || was.phone !== client.phone)
+    const same = normalizeDocumentId(was.id) === normalizeDocumentId(input.client?.id)
+    // The same client with a part left out (name, email, phone) keeps what is stored.
+    const client = clientMap(
+      same ? { ...was, ...Object.fromEntries(Object.entries(input.client ?? {}).filter(([, value]) => value != null)) } : input.client
+    )
+    if (!same || was.name !== client.name || was.email !== client.email || was.phone !== client.phone)
       next.client = client
   }
   if (text(input.jobTypeName)) {
     const type = jobTypeStoredFields(input.jobTypeName, context.collection)
     const shown = (job: { jobType?: unknown; customJobType?: unknown }) => jobTypeDisplayName(job, context.collection)
-    if (shown(stored) !== shown(type)) Object.assign(next, type)
+    // The type as shown for the stored job, left as it is, rewrites nothing — a wrong stored type stays visible (P19 Q5).
+    if (shown(stored) !== shown(type) && shown(stored) !== text(input.jobTypeName)) Object.assign(next, type)
   }
   if (input.useMapPin != null) {
     const pin = pinOf(input)
@@ -314,13 +321,19 @@ export function jobSaveFields(
       const account = (list: string[]) => jobManagerUserIds({ managerIds: list }, context.managers, context.accounts).map(normalizeDocumentId)
       const removed = was.filter((id) => !ids.some((kept) => normalizeDocumentId(kept) === normalizeDocumentId(id)))
       const gone = new Set([...account(removed), ...removed.map((id) => normalizeDocumentId(id.replace(/^user:/i, '')))])
-      const emails = new Set(
-        (context.accounts ?? []).filter((row) => gone.has(normalizeDocumentId(row.id)) && text(row.email)).map((row) => text(row.email).toLowerCase())
-      )
+      const emails = new Set([
+        ...(context.accounts ?? []).filter((row) => gone.has(normalizeDocumentId(row.id))).map((row) => text(row.email).toLowerCase()),
+        // A removed manager whose account is inactive is found through their managers row.
+        ...(context.managers ?? [])
+          .filter((row) => removed.some((id) => [row.id, stableManagerId(row.id)].some((own) => normalizeDocumentId(own) === normalizeDocumentId(id))))
+          .map((row) => text(row.email).toLowerCase()),
+      ])
+      emails.delete('')
       for (const row of context.accounts ?? []) if (emails.has(text(row.email).toLowerCase())) gone.add(normalizeDocumentId(row.id))
       const userIds = jobManagerUserIds({ managerIds: ids }, context.managers, context.accounts)
       // A stored account id this device cannot name is kept, unless it belongs to a manager just removed.
-      for (const id of idsOf(stored.managerUserIds)) {
+      const storedUserIds = idsOf(stored.managerUserIds).length > 0 ? idsOf(stored.managerUserIds) : idsOf(stored.assignedManagerUserIds)
+      for (const id of storedUserIds) {
         const key = normalizeDocumentId(id)
         if (ids.length > 0 && !gone.has(key) && !userIds.some((other) => normalizeDocumentId(other) === key)) userIds.push(id)
       }

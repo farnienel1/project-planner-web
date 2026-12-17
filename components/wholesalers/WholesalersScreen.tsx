@@ -334,7 +334,7 @@ function WholesalerEditor({
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
   // Rulebook 1.128.0 `wholesalerFields`: the name and one contact with a name and an email.
-  const formError = wholesalerFields(draft, null, { nowIso: draft.updatedAt.toISOString() }).error
+  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString() }).error
   const canSave = formError === null
   // A new wholesaler can always be saved; an existing one only once something differs from what is stored.
   const changed = !value.name || settingsDraftIsDirty(value, draft)

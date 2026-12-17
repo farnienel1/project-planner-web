@@ -227,7 +227,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const existingRow = [...get().projects, ...get().smallWorks].find((row) => row.id === input.id)
     const collectionName = collectionOverride || existingRow?.collection || projectCollectionName(input.jobType)
     const id = input.id || newUuid()
-    const isNew = ![...get().projects, ...get().smallWorks].some((row) => row.id === id)
+    // Only the New form saves without an id. A job missing from this list (not loaded yet, refused) is still an edit:
+    // read as new, it would come back live and lose its hidden list (review of 1.128.0).
+    const isNew = !input.id
     const built = buildProjectFirestorePayload({ ...input, id })
     // Rulebook 1.10.0 §16 (`canChangeJobManagers`): a manager without the Projects / Small works toggle edits a job's
     // details but never its manager list — those fields are left as stored (`jobWriteWithoutManagerList`).

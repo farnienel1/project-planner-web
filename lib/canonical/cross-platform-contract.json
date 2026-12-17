@@ -38017,7 +38017,7 @@
           "lineManagers": false,
           "allowance": true,
           "sensitive": true,
-          "permissions": true,
+          "permissions": false,
           "changeUserType": false,
           "activeAction": false,
           "adminMembershipWrite": true

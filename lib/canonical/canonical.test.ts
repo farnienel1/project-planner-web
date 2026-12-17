@@ -23988,3 +23988,47 @@ test('1.128.0 trades, the employment date with plain text, wholesalers and the o
   assert.deepEqual([role({ isAdmin: true }), role({ isManager: true }), role({ isOperativeMode: true }), role({})].map((r) => R112.canManageWholesalers(r)), [true, true, false, false])
   for (const id of ['works.create', 'works.edit', 'wholesalers.save', 'wholesalers.delete']) assert.equal(R112.offlineAvailability(id), 'onlineOnly')
 })
+
+test('1.128.0 review: an edit never loses what the form left out, an older job keeps its managers, own profile is locked', () => {
+  const stored = {
+    jobNumber: 4521, siteName: 'S', addressLine1: '1 High St', addressLine2: 'Flat 2', townCity: 'London', postcode: 'SW1X 9HR', jobType: 'Small Works',
+    client: { id: 'C1', name: 'Acme', email: 'a@x.com', phone: '01' }, managerIds: ['U1'], assignedManagerUserIds: ['U1', 'U9'],
+  }
+  const context = { collection: 'projects' as const, managers: [{ id: 'M2', email: 'old@x.com' }], accounts: [{ id: 'U1', email: 'one@x.com', isActive: true }, { id: 'U2', email: 'old@x.com', isActive: false }, { id: 'U3', email: 'three@x.com', isActive: true }] }
+  const save = (input: object, from: object = stored) => R112.jobSaveFields(from as never, input, context)
+  assert.equal(save({ client: { id: 'c1', name: 'Acme' }, addressLine1: '1 High St', townCity: 'London', postcode: 'SW1X 9HR', jobNumber: '4521', jobTypeName: 'Small Works' }).changed, false)
+  assert.equal(save({ postcode: 'SW1X 1AA' }).set.siteAddress, '1 High St, Flat 2, London, SW1X 1AA')
+  assert.equal(save({ addressLine2: '' }).set.siteAddress, '1 High St, London, SW1X 9HR')
+  assert.deepEqual(save({ client: { id: 'C1', name: 'Acme', phone: '' } }).set.client, { id: 'C1', name: 'Acme', email: 'a@x.com', phone: '' })
+  assert.deepEqual(save({ managerIds: ['U1', 'U3'] }).set.managerUserIds, ['U1', 'U3', 'U9'])
+  assert.deepEqual(save({ managerIds: ['U3'] }, { ...stored, managerIds: ['M2', 'U3'], managerUserIds: ['U2', 'U3'] }).set.managerUserIds, ['U3'])
+  assert.equal(R112.jobFormRequiredProgress({}, { editing: true }).firstError, 'Fill the required fields to continue')
+
+  const admin = { id: 'AD', role: 'admin', adminAccess: true, sameEmailUserIds: ['CR'] }
+  const creator = { id: 'CR', role: 'admin', adminAccess: true }
+  assert.equal(R112.editUserAccess(admin, creator, { creatorUserId: 'CR' }).canEdit, true)
+  const own = R112.editUserAccess(admin, admin, { creatorUserId: 'X' }).sections
+  assert.deepEqual([own.lineManagers, own.activeAction, own.permissions], [false, false, true])
+  assert.equal(R112.editUserAccess(creator, creator, { creatorUserId: 'CR' }).sections.permissions, false)
+  const om = { id: 'OM', role: 'manager', manager: true, operatives: true }
+  const op = { id: 'OP', role: 'operative', operativeMode: true }
+  const lines = (invitation?: object) => R112.editUserAccess(om, op, { invitation }).sections.lineManagers
+  assert.deepEqual([lines(), lines({ accepted: false, invitedBy: 'OM' }), lines({ accepted: true, invitedBy: 'OM' })], [false, true, false])
+
+  // A contact already stored with only an email survives an edit of another contact's phone.
+  const at = { nowIso: '2026-12-17T10:00:00Z' }
+  const orders = { id: 'k2', name: '', email: 'orders@x.com', phone: null, createdAt: 1700000000000 }
+  const al = { id: 'k1', name: 'Al', email: 'al@x.com', createdAt: 1700000000000 }
+  const kept = R112.wholesalerFields({ name: 'City', contacts: [{ ...al, phone: '07', isPrimary: true }, orders] }, [al, orders], at)
+  assert.deepEqual((kept.fields?.contacts as object[])[1], { ...orders, isPrimary: false })
+  assert.equal(R112.wholesalerFields({ name: 'City', contacts: [{ ...orders, phone: '07' }] }, [orders], at).error, null)
+  assert.equal((R112.wholesalerFields({ name: 'City', contacts: [al, { ...al, id: 'k9', name: '' }] }, [al], at).fields?.contacts as object[]).length, 1)
+
+  // A private-pay organisation: the placeholder carries no pay, the pay profile does.
+  const invited = R112.invitePlaceholderUserCreateFields({ email: 'a@x.com', organizationId: 'org1', role: 'operative', permissions: { operativeMode: true }, payBasis: 'day', dayRate: 200 }, { userId: 'U5' })
+  assert.ok(invited.ok)
+  if (invited.ok) {
+    assert.equal('dayRate' in R112.sharedDocumentPayWrite(invited.set, { privatePay: true }), false)
+    assert.equal(R112.payProfileWriteFieldsFromProfileWrite('U5', invited.set)?.dayRate, 200)
+  }
+})
