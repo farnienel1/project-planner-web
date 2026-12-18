@@ -39432,6 +39432,96 @@
         }
       },
       "expected": null
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android below minimumAndroidBuild",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": 41
+        },
+        {
+          "minimumAndroidBuild": 42
+        }
+      ],
+      "expected": true
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android equal to minimumAndroidBuild",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": 42
+        },
+        {
+          "minimumAndroidBuild": 42
+        }
+      ],
+      "expected": false
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android above minimumAndroidBuild",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": 43
+        },
+        {
+          "minimumAndroidBuild": 42
+        }
+      ],
+      "expected": false
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android with no minimumAndroidBuild (only iOS set)",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": 1
+        },
+        {
+          "minimumIosBuild": 500
+        }
+      ],
+      "expected": false
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android minimum not a number",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": 1
+        },
+        {
+          "minimumAndroidBuild": "soon"
+        }
+      ],
+      "expected": false
+    },
+    {
+      "function": "appUpdateRequired",
+      "name": "android running build unreadable",
+      "input": null,
+      "args": [
+        {
+          "platform": "android",
+          "runningBuild": "x"
+        },
+        {
+          "minimumAndroidBuild": 42
+        }
+      ],
+      "expected": false
     }
   ],
   "worksCards": [

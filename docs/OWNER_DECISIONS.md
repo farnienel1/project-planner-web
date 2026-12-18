@@ -2197,3 +2197,9 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 17 Dec | **P230: inviting an admin needs no trade; "Other" needs the trade typed in.** The website asked an admin for a trade and accepted an empty "Other". | done web + rulebook (1.128.0), to confirm |
 | 17 Dec | **P229: the line manager picked for an invited admin is saved on their record straight away**, as on the iPhone. The website left it off until they accepted. | done web + rulebook (1.128.0), to confirm |
 | 17 Dec | **P230: an invite email with an apostrophe (sean.o'brien@…) is refused**, as on the iPhone. The website accepted it. | done web + rulebook (1.128.0), to confirm |
+
+## 18 Dec decisions (for 1.129, Android forced update)
+
+| Date | Decision | Status |
+|---|---|---|
+| 18 Dec | **P1: forced update for Android.** `platformConfig/app.minimumAndroidBuild` (Android `versionCode`), compared exactly as `minimumIosBuild`; a missing or bad value never blocks. Owner step only once Android ships: set the field in the Firebase console. Supersedes draft #541 (rulebook 1.118.0, never merged). | done rulebook (1.129.0, w1129-android-min-build, draft PR) |

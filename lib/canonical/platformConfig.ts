@@ -1,12 +1,13 @@
 /**
  * Forced app update (rulebook §18, 1.12.0). `platformConfig/app` holds the oldest build each platform may run:
  *
- *   platformConfig/app { minimumIosBuild: number, minimumWebVersion?: string }
+ *   platformConfig/app { minimumIosBuild: number, minimumWebVersion?: string, minimumAndroidBuild?: number }
  *
  * Anyone may read it (the security rules allow it signed out, so the gate runs before sign-in); only the platform
  * owner writes it. An app reads that one document and calls `appUpdateRequired` with its own running build; when it is
- * true the app shows only the update screen. A missing document, a missing field or a value that is not a number (iOS)
- * / not a dotted version (web) never blocks anyone.
+ * true the app shows only the update screen. A missing document, a missing field or a value that is not a number (iOS,
+ * Android) / not a dotted version (web) never blocks anyone. 1.129.0: Android (`minimumAndroidBuild`, its `versionCode`)
+ * is compared exactly as iOS.
  */
 
 export const PLATFORM_CONFIG_APP_PATH = 'platformConfig/app'
@@ -18,6 +19,8 @@ export type AppUpdateConfig = {
   minimumIosBuild?: unknown
   /** Web release version, dotted numbers (e.g. "1.12.0"). Versions below it must reload. */
   minimumWebVersion?: unknown
+  /** Android `versionCode` (a whole number). Builds below it must update (1.129.0). */
+  minimumAndroidBuild?: unknown
 }
 
 function finiteNumber(value: unknown): number | null {
@@ -47,7 +50,8 @@ export function compareAppVersions(a: number[], b: number[]): number {
 
 /**
  * True when the running build is older than the minimum `platformConfig/app` sets for its platform. iOS compares
- * `runningBuild` (its build number) with `minimumIosBuild`; web compares `runningBuild` (its version) with
+ * `runningBuild` (its build number) with `minimumIosBuild`; Android (1.129.0) its `versionCode` with
+ * `minimumAndroidBuild`, the same way; web compares `runningBuild` (its version) with
  * `minimumWebVersion`. Missing config, a missing or non-number minimum, an unreadable running build, or another
  * platform → false (never blocks).
  */
@@ -59,6 +63,11 @@ export function appUpdateRequired(
   const platform = String(running?.platform ?? '').trim().toLowerCase()
   if (platform === 'ios') {
     const minimum = finiteNumber((config as AppUpdateConfig).minimumIosBuild)
+    const build = finiteNumber(running?.runningBuild)
+    return minimum != null && build != null && build < minimum
+  }
+  if (platform === 'android') {
+    const minimum = finiteNumber((config as AppUpdateConfig).minimumAndroidBuild)
     const build = finiteNumber(running?.runningBuild)
     return minimum != null && build != null && build < minimum
   }
