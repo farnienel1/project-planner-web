@@ -1159,6 +1159,14 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('jobTaskLimitError', 'under the limit', ['job-1', [{ projectId: 'JOB-1' }]], jobTaskLimitError)
   // The jobs at 500 tasks are in canonical.test.ts (the rows would add 4,000 lines here).
   call1123('homeTaskLimitBanner', 'no job is full', { jobs: [{ id: 'job-1', jobNumber: 'C646' }], tasks: [{ projectId: 'job-1' }], user: homeAdmin }, homeTaskLimitBanner)
+  // 1.129.0 (P1): Android's forced update, compared as iOS.
+  const update = rule1124.appUpdateRequired
+  call1125('appUpdateRequired', 'android below minimumAndroidBuild', [{ platform: 'android', runningBuild: 41 }, { minimumAndroidBuild: 42 }], update)
+  call1125('appUpdateRequired', 'android equal to minimumAndroidBuild', [{ platform: 'android', runningBuild: 42 }, { minimumAndroidBuild: 42 }], update)
+  call1125('appUpdateRequired', 'android above minimumAndroidBuild', [{ platform: 'android', runningBuild: 43 }, { minimumAndroidBuild: 42 }], update)
+  call1125('appUpdateRequired', 'android with no minimumAndroidBuild (only iOS set)', [{ platform: 'android', runningBuild: 1 }, { minimumIosBuild: 500 }], update)
+  call1125('appUpdateRequired', 'android minimum not a number', [{ platform: 'android', runningBuild: 1 }, { minimumAndroidBuild: 'soon' }], update)
+  call1125('appUpdateRequired', 'android running build unreadable', [{ platform: 'android', runningBuild: 'x' }, { minimumAndroidBuild: 42 }], update)
   return out
 }
 

@@ -24038,3 +24038,22 @@ test('1.128.0 review: an edit never loses what the form left out, an older job k
     assert.equal(R112.payProfileWriteFieldsFromProfileWrite('U5', invited.set)?.dayRate, 200)
   }
 })
+
+test('1.129.0 appUpdateRequired: Android compares its versionCode with minimumAndroidBuild, as iOS', () => {
+  const req = R112.appUpdateRequired
+  assert.equal(req({ platform: 'android', runningBuild: 41 }, { minimumAndroidBuild: 42 }), true)
+  assert.equal(req({ platform: 'android', runningBuild: 42 }, { minimumAndroidBuild: 42 }), false)
+  assert.equal(req({ platform: 'android', runningBuild: '43' }, { minimumAndroidBuild: 42 }), false)
+  assert.equal(req({ platform: 'Android', runningBuild: 1 }, { minimumAndroidBuild: '2' }), true)
+  assert.equal(req({ platform: 'android', runningBuild: 1 }, {}), false)
+  assert.equal(req({ platform: 'android', runningBuild: 1 }, null), false)
+  assert.equal(req({ platform: 'android', runningBuild: 1 }, { minimumAndroidBuild: 'soon' }), false)
+  assert.equal(req({ platform: 'android', runningBuild: 1 }, { minimumAndroidBuild: true }), false)
+  assert.equal(req({ platform: 'android', runningBuild: 'x' }, { minimumAndroidBuild: 42 }), false)
+  assert.equal(req({ platform: 'android', runningBuild: undefined }, { minimumAndroidBuild: 42 }), false)
+  assert.equal(req({ platform: 'android', runningBuild: 1 }, { minimumIosBuild: 500 }), false)
+  // iOS and web read only their own field, as before.
+  assert.equal(req({ platform: 'ios', runningBuild: 1 }, { minimumAndroidBuild: 500 }), false)
+  assert.equal(req({ platform: 'ios', runningBuild: 119 }, { minimumIosBuild: 120, minimumAndroidBuild: 1 }), true)
+  assert.equal(req({ platform: 'web', runningBuild: '1.0.0' }, { minimumAndroidBuild: 500 }), false)
+})
