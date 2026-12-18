@@ -23708,3 +23708,110 @@ test('1.126.0 P208 / P209: the Home Tasks count and the task limit', () => {
   assert.equal(R112.homeTaskLimitBanner({ user: null, jobs, tasks }), null)
   assert.equal(R112.homeTaskLimitBanner({ user: { role: 'admin' }, jobs, tasks: tasks.slice(0, 499) }), null)
 })
+
+test('1.127.0 P201: Quick add books a person exactly as the Schedule booking wizard would', () => {
+  const users = [
+    { id: 'U1', organizationId: 'ORG', email: 'a@x.test', firstName: 'A', surname: 'One', role: 'operative', operativeMode: true },
+    { id: 'U2', organizationId: 'ORG', email: 'b@x.test', firstName: 'B', surname: 'Two', role: 'admin', adminAccess: true, formerUserIds: ['OLD2'] },
+    { id: 'U3', organizationId: 'ORG', email: 'c@x.test', firstName: 'C', surname: 'Three', role: 'manager', manager: true, isActive: false },
+    { id: 'U4', organizationId: 'ORG', email: 'd@x.test', firstName: 'D', surname: 'Four', role: 'manager', manager: true },
+  ]
+  const operatives = [{ id: 'R4', email: 'D@x.test', firstName: 'D', lastName: 'Four', isActive: true }]
+  const target = (id: string, jobCollection: 'projects' | 'smallWorks' = 'projects') =>
+    R112.scheduleQuickAddTarget({ personIds: [id], jobCollection, organizationId: 'ORG', users, operatives })
+  for (const person of R112.schedulablePeople({ users, operatives })) {
+    for (const id of person.bookingIds) {
+      assert.equal(target(id)?.collection, person.kind === 'operative' ? 'bookings' : 'managerSiteBookings', id)
+      assert.equal(target(id)?.showNotes, person.kind === 'operative')
+    }
+  }
+  assert.equal(target('u1')?.personId, 'U1')
+  assert.deepEqual([target('old2', 'smallWorks')?.personId, target('OLD2', 'smallWorks')?.locationType], ['U2', 'small_work'])
+  assert.equal(target('U4')?.collection, 'bookings', 'a manager on the Operatives list')
+  assert.equal(target('U3'), null, 'deactivated')
+  assert.equal(R112.scheduleQuickAddTarget({ personIds: [null, ''], jobCollection: 'projects', users, operatives }), null)
+})
+
+test('1.127.0 P202: the day lines add up, over labour and manager bookings, never cancelled ones', () => {
+  const policy = R112.DEFAULT_PAYROLL_POLICY
+  const base = { dayKey: '2026-12-16', workStartTime: '07:20', workEndTime: '09:00', timeSlot: 'CUSTOM_HOURS' }
+  const hours = R112.personDayHours({
+    personIds: ['u', 'r'],
+    dayKey: '2026-12-16',
+    policy,
+    bookings: [
+      { ...base, id: '1', personId: 'U' },
+      { ...base, id: '2', personId: 'R', workStartTime: '09:00', workEndTime: '10:20', status: 'Tentative' },
+      { ...base, id: '3', personId: 'U', status: 'Cancelled' },
+      { ...base, id: '4', personId: 'U', dayKey: '2026-12-17' },
+    ],
+    newBooking: { timeSlot: 'CUSTOM_HOURS', workStartTime: '13:00', workEndTime: '14:20' },
+  })
+  assert.equal(hours.existingHours, 3.08, '07:20–07:30 is at the overtime rate')
+  assert.equal(hours.totalHours, Math.round((hours.existingHours + hours.newHours) * 100) / 100)
+  assert.equal(R112.personDayHours({ personIds: ['u'], dayKey: '2026-12-16', policy, bookings: [] }).lines[2].value, '0h')
+})
+
+test('1.127.0 P210 / P211 / P212 / P213: wizard line, on site, wheels, booker', () => {
+  const day = (dayKey: string, choice: object) => ({ dayKey, choice: choice as never })
+  const custom = { timeSlot: 'custom_hours', workStartTime: '08:00', workEndTime: '12:00', isBreakRemoved: true }
+  // A Saturday whose rules take no unpaid break off has no "no break" to mention.
+  assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-19', custom)], policy: R112.DEFAULT_PAYROLL_POLICY }), '08:00–12:00')
+  assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-16', custom)], policy: R112.DEFAULT_PAYROLL_POLICY }), '08:00–12:00 · no break')
+  assert.equal(R112.bookingPersonHoursText({ days: [] }), '')
+  assert.equal(R112.bookingPersonHoursText({ days: [day('2026-12-16', { timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00' })], policy: R112.DEFAULT_PAYROLL_POLICY }), '')
+  assert.equal(R112.bookingOnSiteHours('07:00', '07:00'), null)
+  assert.equal(R112.bookingOnSiteHours('07:00', null), null)
+  for (const [time, opens] of [['07:07', '07:00'], ['07:08', '07:15'], ['00:00', '00:00'], ['23:59', '23:45'], ['24:00', '23:45'], ['nonsense', '08:00']])
+    assert.equal(R112.bookingWheelTimes(time, '16:00').start, opens, time)
+  assert.equal(R112.homeUpNextBookerName('OLD', [{ id: 'N', firstName: 'Pat', surname: 'Lee', formerUserIds: ['old'] }]), 'Pat Lee')
+  assert.equal(R112.homeUpNextBookerName(null, null), '')
+})
+
+test('1.127.0 P83: an uploaded catalogue never makes duplicates and never removes what it could not read', () => {
+  const row = (id: string, name: string, productCode = '') =>
+    ({ id, name, productCode, category: 'Other', brand: '', orderUnit: 'Each' as const, contentAmount: null, contentMeasure: null, size: '', rowNumber: 2 })
+  const item = (id: string, name: string, productCode = '') => ({ id, data: { name, productCode } })
+  const plan = (rows: ReturnType<typeof row>[], stored: ReturnType<typeof item>[], extra: object = {}) =>
+    R112.materialCatalogueImportPlan({ rows, stored, loaded: true, newIds: rows.map((_, i) => `N${i}`), ...extra })
+  // The same file again, without ids: nothing is added or removed.
+  const stored = [item('a', 'Tie', 'T1'), item('b', 'Tie', 'T2'), item('c', 'Pipe')]
+  const again = plan([row('', 'tie', 't1'), row('', 'TIE', 'T2'), row('', 'Pipe')], stored)
+  assert.deepEqual([again.added, again.remove], [0, []])
+  // Two rows with one Catalogue ID (a copied row): the second is a new material, never an overwrite.
+  const copied = plan([row('A', 'Tie', 'T1'), row('a', 'Tie 2', 'T9')], [stored[0]])
+  assert.deepEqual([copied.added, copied.write.find((w) => w.create)?.id], [1, 'N0'])
+  // Two stored materials of one name: a row without an id names both; a row with an id leaves the other out on purpose.
+  const pair = [item('c', 'Pipe'), item('d', 'pipe')]
+  assert.deepEqual(plan([row('', 'Pipe')], pair).remove, [])
+  assert.deepEqual(plan([row('C', 'Pipe')], pair).remove, ['d'])
+  // Ids that differ only in case are two items.
+  assert.deepEqual(
+    [plan([row('A', 'One'), row('a', 'Two')], [item('A', 'One'), item('a', 'Two')])].map((p) => [p.added, p.remove]),
+    [[0, []]]
+  )
+  // Through the file itself: an unchanged export changes nothing, and a cleared name never removes its material.
+  const upload = (edit: (csv: string) => string) => {
+    const items = [
+      { id: 'a', name: 'Cable Gland 20mm', brand: 'CMP', category: 'Other', orderUnit: 'Each' as const },
+      { id: 'b', name: 'Cable Gland 20mm', brand: 'Wiska', category: 'Other', orderUnit: 'Each' as const },
+      { id: 'c', name: 'Conduit', brand: '', category: 'Other', orderUnit: 'Each' as const },
+    ]
+    const parsed = R112.parseMaterialCatalogueCsv(edit(R112.materialCatalogueCsvExport(items as never)))
+    const result = plan(parsed.rows as never, items.map((entry) => ({ id: entry.id, data: R112.materialCatalogueItemFields(entry) })) as never, { unreadRows: parsed.errors.length })
+    return { errors: parsed.errors.length, remove: result.remove, write: result.write.length }
+  }
+  assert.deepEqual(upload((csv) => csv), { errors: 0, remove: [], write: 0 })
+  assert.deepEqual(upload((csv) => csv.replace('Conduit', '')), { errors: 1, remove: [], write: 0 })
+  // One of the two ids cleared, or both ids from another company: each row still finds its own material.
+  assert.deepEqual(upload((csv) => csv.replace(/(^|\n)"?b"?,/, '$1,')), { errors: 0, remove: [], write: 0 })
+  assert.deepEqual(upload((csv) => csv.replace(/(^|\n)"?a"?,/, '$1X1,').replace(/(^|\n)"?b"?,/, '$1X2,')), { errors: 0, remove: [], write: 0 })
+  // A row without an id that only repeats another row is not a second material.
+  const repeated = plan([row('c', 'Pipe'), row('', 'Pipe')], [item('c', 'Pipe')])
+  assert.deepEqual([repeated.added, repeated.remove, repeated.write.length], [0, [], 1])
+  assert.deepEqual(plan([row('', 'Pipe')], stored, { unreadRows: 2 }).remove, [])
+  assert.equal(plan([], stored).error, R112.MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE)
+  assert.deepEqual(plan([row('', 'Pipe')], [], { loaded: false }).write, [])
+  assert.equal(plan([row('../x', 'New')], []).write[0].id, 'N0', 'an id in the file never becomes a document id')
+  assert.throws(() => plan([row('', 'New')], [], { newIds: [] }))
+})

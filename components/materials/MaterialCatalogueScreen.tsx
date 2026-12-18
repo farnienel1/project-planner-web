@@ -45,7 +45,7 @@ const emptyDraft = (): Omit<MaterialCatalogItem, 'createdAt'> => ({
 export function MaterialCatalogueScreen() {
   const router = useRouter()
   const { user, organization } = useAuthStore()
-  const { items, loading, error, loadItems, saveItem, deleteItem, replaceAllItems } = useMaterialCatalogStore()
+  const { items, loading, error, loadItems, saveItem, deleteItem, importCsvRows } = useMaterialCatalogStore()
   const [search, setSearch] = useState('')
   const [editor, setEditor] = useState<ReturnType<typeof emptyDraft> | null>(null)
   const [existingId, setExistingId] = useState<string | null>(null)
@@ -344,7 +344,7 @@ export function MaterialCatalogueScreen() {
         <CsvSheet
           items={items}
           onClose={() => setCsvOpen(false)}
-          onUpdate={async (mode, file) => {
+          onUpdate={async (file) => {
             if (!organization?.id || !user) return
             // Rulebook 1.48.0 §28: .csv only, at most 2 MB, UTF-8 text with no binary data; read in the browser and
             // never uploaded. Then the rulebook parser (field caps, plain text, old and new columns).
@@ -362,66 +362,20 @@ export function MaterialCatalogueScreen() {
               const ok = window.confirm(
                 `${parsed.errors.length} row${parsed.errors.length === 1 ? '' : 's'} could not be read and will be left out:\n\n${parsed.errors
                   .slice(0, 10)
-                  .join('\n')}${parsed.errors.length > 10 ? `\n…and ${parsed.errors.length - 10} more` : ''}\n\nImport the other ${parsed.rows.length} rows?`
+                  .join('\n')}${parsed.errors.length > 10 ? `\n…and ${parsed.errors.length - 10} more` : ''}\n\nImport the other ${parsed.rows.length} rows? No material will be removed from your catalogue this time.`
               )
               if (!ok) return
             }
-            const actor = { createdByUserId: user.id, createdByName: `${user.firstName} ${user.surname}`.trim() || user.email }
-            if (parsed.rows.length === 0) {
-              window.alert('That CSV has no materials. The current catalogue was left unchanged.')
+            // Rulebook 1.127.0 §28 (`materialCatalogueImportPlan`): rows keep the id of the item they name (Catalogue ID,
+            // else name and product code); only changed items are written; items missing from the file are removed.
+            const problem = await importCsvRows(organization.id, parsed.rows, {
+              createdByUserId: user.id,
+              createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
+              unreadRows: parsed.errors.length,
+            })
+            if (problem) {
+              window.alert(problem)
               return
-            }
-            if (mode === 'replace') {
-              // Rulebook 1.8.0 `materialCatalogueWrites`: a row matching a stored item keeps its id, so only
-              // changed items are written and only items missing from the file are deleted.
-              const storedById = new Map(items.map((item) => [item.id.toLowerCase(), item]))
-              await replaceAllItems(
-                organization.id,
-                parsed.rows.map((row) => ({
-                  id:
-                    (row.id && storedById.get(row.id.toLowerCase())?.id) ||
-                    items.find((item) => duplicateKey(item.name, item.productCode) === duplicateKey(row.name, row.productCode))?.id ||
-                    newUuid(),
-                  name: row.name,
-                  brand: row.brand,
-                  productCode: row.productCode || undefined,
-                  defaultUnit: MATERIAL_ORDER_UNIT_DETAILS[row.orderUnit].legacyUnit,
-                  orderUnit: row.orderUnit,
-                  contentAmount: row.contentAmount ?? undefined,
-                  contentMeasure: row.contentMeasure ?? undefined,
-                  size: row.size || undefined,
-                  category: row.category,
-                  ...actor,
-                }))
-              )
-            } else {
-              const byId = new Map(items.map((item) => [item.id, item]))
-              const keepIds = new Set<string>()
-              for (const row of parsed.rows) {
-                const existing =
-                  (row.id && byId.get(row.id)) ||
-                  items.find((item) => duplicateKey(item.name, item.productCode) === duplicateKey(row.name, row.productCode))
-                const id = existing?.id || newUuid()
-                keepIds.add(id)
-                await saveItem(organization.id, {
-                  id,
-                  name: row.name,
-                  brand: row.brand,
-                  productCode: row.productCode || undefined,
-                  defaultUnit: MATERIAL_ORDER_UNIT_DETAILS[row.orderUnit].legacyUnit,
-                  orderUnit: row.orderUnit,
-                  contentAmount: row.contentAmount ?? undefined,
-                  contentMeasure: row.contentMeasure ?? undefined,
-                  size: row.size || undefined,
-                  category: row.category,
-                  createdAt: existing?.createdAt,
-                  createdByUserId: existing?.createdByUserId || actor.createdByUserId,
-                  createdByName: existing?.createdByName || actor.createdByName,
-                })
-              }
-              for (const item of items) {
-                if (!keepIds.has(item.id)) await deleteItem(organization.id, item.id)
-              }
             }
             setCsvOpen(false)
           }}
@@ -535,7 +489,7 @@ function CsvSheet({
 }: {
   items: MaterialCatalogItem[]
   onClose: () => void
-  onUpdate: (mode: 'update' | 'replace', file: File) => Promise<void>
+  onUpdate: (file: File) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [replacePrompt, setReplacePrompt] = useState(false)
@@ -545,11 +499,13 @@ function CsvSheet({
   const downloadBtn =
     'mt-2 flex h-11 w-full max-w-[320px] items-center justify-center rounded-xl px-4 text-[14.5px] font-semibold'
 
-  const pickFile = async (mode: 'update' | 'replace', file: File | undefined, input: HTMLInputElement | null) => {
+  const pickFile = async (file: File | undefined, input: HTMLInputElement | null) => {
     if (!file) return
     setBusy(true)
     try {
-      await onUpdate(mode, file)
+      await onUpdate(file)
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'The catalogue could not be saved. Try again.')
     } finally {
       setBusy(false)
       if (input) input.value = ''
@@ -645,7 +601,7 @@ function CsvSheet({
                 accept=".csv,text/csv"
                 className="mt-3 block w-full max-w-[320px] text-sm"
                 disabled={busy}
-                onChange={(e) => void pickFile('update', e.target.files?.[0], updateInputRef.current)}
+                onChange={(e) => void pickFile(e.target.files?.[0], updateInputRef.current)}
               />
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-(--line)" />
@@ -671,7 +627,7 @@ function CsvSheet({
                 accept=".csv,text/csv"
                 className="hidden"
                 disabled={busy}
-                onChange={(e) => void pickFile('replace', e.target.files?.[0], replaceInputRef.current)}
+                onChange={(e) => void pickFile(e.target.files?.[0], replaceInputRef.current)}
               />
             </section>
             <p className="text-(--ink3)">

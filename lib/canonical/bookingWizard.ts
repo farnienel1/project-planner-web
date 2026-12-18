@@ -4,17 +4,18 @@
  * (web `buildSchedulablePeople`, iOS `ScheduleBookablePersonBuilder` and `ScheduleOperativeView`).
  */
 
-import { bookingClock } from './bookings'
+import { bookingClock, normalizeBookingTimeSlot } from './bookings'
 import { allowedTimeSlotsOnDay } from './bookingSlots'
 import { bookingHoursCountText } from './bookingHoursText'
 import { formatOverviewHours, bookingPayrollHours } from './bookingTimes'
 import { isRoleOnlyPersonName, rosterDisplayName } from './dailyOverviewPeople'
-import { parseClockMinutes } from './engine'
+import { formatClockMinutes, parseClockMinutes } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import { ghostBadgeLabel } from './ghostOperatives'
 import { isPlaceholderOperativeRow } from './operativeQualifications'
 import { overtimeMultiplierCreateFields, overtimeMultiplierValid, OVERTIME_MULTIPLIER_MESSAGE } from './payeOvertime'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
+import { unpaidBreakAppliesOnDay } from './payrollHours'
 import { documentInstantMs } from './peopleDocuments'
 import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
 import { idKey } from './personIds'
@@ -411,4 +412,76 @@ export function scheduleBookingHoursTotals(input: {
 
 function round(value: number): number {
   return Math.round(value * 100) / 100
+}
+
+// MARK: - One person's line, on site, wheels (P210–P212, 1.127.0)
+
+/** Shown when a person's chosen days do not all read the same. */
+export const BOOKING_PERSON_HOURS_VARY_TEXT = 'Varies by day · tap to edit'
+
+/**
+ * The hours line under a person in the wizard: "FULL DAY · 07:30–16:00", "AM", "PM", or their own times with " · no break"
+ * (only on a day that takes an unpaid break off) and " · OT 2×" (a rate of the booking's own). Days that read
+ * differently give `BOOKING_PERSON_HOURS_VARY_TEXT`. '' with no day, or custom hours still missing a time.
+ */
+export function bookingPersonHoursText(input: {
+  days: ReadonlyArray<{ dayKey: string; choice: ScheduleBookingChoice }>
+  policy?: OrgPayrollTimePolicy | PayrollTimePolicyState | null
+  timeZone?: string | null
+}): string {
+  const lines = (Array.isArray(input?.days) ? input.days : []).map(({ dayKey, choice }) => {
+    const slot = normalizeBookingTimeSlot(choice?.timeSlot)
+    const rules = standardDayOn(input.policy, dayKey) as OrgPayrollTimePolicy
+    if (slot === 'AM' || slot === 'PM') return slot
+    const start = bookingClock(choice?.workStartTime)
+    const end = bookingClock(choice?.workEndTime)
+    if (slot === 'CUSTOM_HOURS' && (!start || !end)) return ''
+    if (slot !== 'CUSTOM_HOURS') return `FULL DAY · ${rules.standardDayStart}–${rules.standardDayEnd}`
+    const noBreak = choice.isBreakRemoved === true && unpaidBreakAppliesOnDay(rules, dayKey, input.timeZone)
+    const rate = overtimeMultiplierValid(choice.otMultiplierOverride) ? ` · OT ${formatOverviewHours(Number(choice.otMultiplierOverride))}×` : ''
+    return `${start}–${end}${noBreak ? ' · no break' : ''}${rate}`
+  })
+  if (lines.length === 0) return ''
+  return new Set(lines).size === 1 ? lines[0] : BOOKING_PERSON_HOURS_VARY_TEXT
+}
+
+/**
+ * Time on site: finish minus start, breaks included ("9h on site"). Null without two times, or when the finish is not
+ * after the start; `allowOvernight` (a reviewed timesheet line) reads an earlier finish as the next day.
+ */
+export function bookingOnSiteHours(
+  start: unknown,
+  end: unknown,
+  options: { allowOvernight?: boolean } = {}
+): { hours: number; text: string } | null {
+  const from = parseClockMinutes(bookingClock(start))
+  const to = parseClockMinutes(bookingClock(end))
+  if (from === null || to === null) return null
+  const span = to - from + (options.allowOvernight && to < from ? 24 * 60 : 0)
+  if (span <= 0) return null
+  const hours = round(span / 60)
+  return { hours, text: `${formatOverviewHours(hours)}h on site` }
+}
+
+/** What a start and a finish wheel show when there is no time to open on. */
+export const BOOKING_WHEEL_FALLBACK = { start: '08:00', end: '16:30' } as const
+
+/**
+ * What the quarter-hour wheels open on: the nearest quarter hour to each time (07:20 → 07:15; the later one when it is
+ * half way), never past 23:45; `BOOKING_WHEEL_FALLBACK` for a missing or unreadable time. `moved` is true for a time that
+ * is not on a quarter hour: the app keeps the stored time when that wheel is not touched.
+ */
+export function bookingWheelTimes(
+  start: unknown,
+  end: unknown
+): { start: string; end: string; startMoved: boolean; endMoved: boolean } {
+  const open = (value: unknown, fallback: string) => {
+    const minutes = parseClockMinutes(bookingClock(value))
+    if (minutes === null) return { time: fallback, moved: false }
+    const nearest = Math.min(Math.round(minutes / 15) * 15, 23 * 60 + 45)
+    return { time: formatClockMinutes(nearest), moved: nearest !== minutes }
+  }
+  const from = open(start, BOOKING_WHEEL_FALLBACK.start)
+  const to = open(end, BOOKING_WHEEL_FALLBACK.end)
+  return { start: from.time, end: to.time, startMoved: from.moved, endMoved: to.moved }
 }

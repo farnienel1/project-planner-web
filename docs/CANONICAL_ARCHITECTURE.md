@@ -441,6 +441,13 @@ Bookings differed for the same reason when a listener for company A could still 
 
 New modules: `createWrites.ts` (`managerSiteBookingCreateDocument`), `scheduleQuickSelect.ts`, `leaveOwnChanges.ts`, `profilePhoto.ts`, `writeRules.ts` (write metadata table, timings, sign-out words), `orgSession.ts` (company profile, switcher, Settings header), `accountDeletionOutcome.ts`, `jobLocation.ts` (moved from web `lib/maps/siteAddress.ts` and `lib/maps/ukPostcode.ts`, which now re-export it), `homeCards.ts`; additions to `pushTokens.ts` (`nextStoredPushTokens`, `pushTokensReplacedBy`, `pushTokensToRemoveOnSignOut`, `pushPayloadRow`), `annualLeaveAdjustments.ts` (`annualLeaveAdjustmentsCard`) and `offlinePolicy.ts`. Web callers: `lib/scheduling/scheduleUtils.ts` (date chips), `lib/firebase/storageUtils.ts` (photo path), `lib/home/*` (metrics, warnings label, Up next words). Rulebook §36.
 
+## Release 1.127.0 (Android P83, P201–P203, P210–P213)
+
+- `scheduleQuickAdd.ts`: `scheduleQuickAddTarget` (web `ProjectScheduleWeekOverview`), `personDayHours`, `scheduleEmptyDayLabel`, `preferBookableAccount` (web `lib/book-labour/candidates.ts` and the grid call it).
+- `bookingWizard.ts`: `bookingPersonHoursText`, `bookingOnSiteHours`, `bookingWheelTimes` (no web screen shows these yet; web's time lists keep a stored time that is off a quarter hour).
+- `homeCards.ts` `homeUpNextBookerName` (web `lib/home/upNext.ts`).
+- `materialCatalogueImport.ts` `materialCatalogueImportPlan` over `materialCatalogueWrites` (web `materialCatalogStore.importCsvRows`).
+
 ## Release 1.126.0 (Android P206–P209)
 
 - `homeQuickActions.ts`: the Home tiles, their gates, order and saved layout. Web `lib/home/quickActions.ts` keeps hrefs, icons and browser storage; `lib/permissions.ts` `canViewSiteAudit`, `canAccessQualificationsHub`, `canAccessTimesheetsSurface` and `operativesManagerWritesAllowed` call it. `staffAccountRoleOf` (`navigationPages.ts`, not packed) reads the role flags once.

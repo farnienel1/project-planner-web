@@ -271,13 +271,16 @@ export function parseMaterialCatalogueCsv(textValue: unknown): MaterialCatalogue
   const rows: MaterialCatalogueCsvRow[] = []
   const errors: string[] = []
   const duplicateRows: number[] = []
-  const seen = new Set<string>()
   body.forEach((cells, offset) => {
     const rowNumber = headerIndex + offset + 2
     if (!cells.some((cell) => cell.trim()) || isNoteRecord(cells)) return
     const cell = (key: string) => (index[key] >= 0 ? plainCell(cells[index[key]]) : '')
     const name = cell('name')
-    if (!name) return
+    if (!name) {
+      // 1.127.0: a row that names a stored item is not blank; dropping it silently would remove that item.
+      if (cell('id')) errors.push(`Row ${rowNumber}: Name is missing.`)
+      return
+    }
     const fields = {
       id: cell('id'),
       name,
@@ -332,12 +335,6 @@ export function parseMaterialCatalogueCsv(textValue: unknown): MaterialCatalogue
       contentAmount = model.contentAmount
       contentMeasure = model.contentMeasure
     }
-    const key = rowKey(name, fields.productCode)
-    if (seen.has(key)) {
-      duplicateRows.push(rowNumber)
-      return
-    }
-    seen.add(key)
     rows.push({
       id: fields.id,
       name,
@@ -351,7 +348,28 @@ export function parseMaterialCatalogueCsv(textValue: unknown): MaterialCatalogue
       rowNumber,
     })
   })
-  return { rows, errors, duplicateRows }
+  // The same name and product code twice is one material, unless the rows carry different Catalogue IDs: two stored
+  // materials may share a name (1.127.0; before, re-uploading an export removed the second one).
+  const groups = new Map<string, MaterialCatalogueCsvRow[]>()
+  for (const row of rows) {
+    const key = rowKey(row.name, row.productCode)
+    groups.set(key, [...(groups.get(key) ?? []), row])
+  }
+  const kept = new Set<MaterialCatalogueCsvRow>()
+  for (const group of groups.values()) {
+    const ids = new Set<string>()
+    const named = group.filter((row) => {
+      const id = row.id.toLowerCase()
+      if (!id || ids.has(id)) return false
+      ids.add(id)
+      return true
+    })
+    // One row without an id stays too: it may stand for a second stored item of that name.
+    const unnamed = group.find((row) => !row.id)
+    for (const row of unnamed ? [...named, unnamed] : named) kept.add(row)
+  }
+  for (const row of rows) if (!kept.has(row)) duplicateRows.push(row.rowNumber)
+  return { rows: rows.filter((row) => kept.has(row)), errors, duplicateRows }
 }
 
 export type MaterialCatalogueCsvItem = {

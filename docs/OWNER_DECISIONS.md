@@ -2174,3 +2174,14 @@ Settled from existing rules rather than asked. Owner: "OK to all six".
 | 16 Dec | **The banner covers small works too** (as the website; the iPhone's limit already did, its banner did not), with the website's words. | done, to confirm |
 | 16 Dec | **Home's "Tasks to do" link reads "5 pending for you"** (was "5 pending in total"), because the count is now the person's own. | done web, to confirm |
 | 16 Dec | **On the iPhone an Operatives manager no longer gets the "Manage users" tile**, following the 17 Nov decision; they keep Operatives and Add user. | rulebook, to confirm; iOS hand-off |
+
+## 1.127.0 judgement calls (owner to confirm)
+
+From the Android chat's list of 16 Dec (P201–P203, P210–P213, P83).
+
+| Date | Choice | Status |
+|---|---|---|
+| 17 Dec | **P201: tapping an empty day books a person the same way as Schedule booking on that job.** A manager who is also on the Operatives list is a labour booking, as the website and the wizard already had it; the iPhone's grid made it a manager booking. Pay is the same either way. Someone with no user level and no Operatives row can no longer be booked from the website's grid, as in the wizard (Settings → Data health lists them). | done web + rulebook (1.127.0), to confirm; iOS hand-off |
+| 17 Dec | **P212: a time that is not on a quarter hour opens on the nearest one** (07:20 → 07:15), and is kept as stored when not touched. The iPhone opened it on 08:00 or 16:30. | rulebook (1.127.0), to confirm; iOS hand-off |
+| 17 Dec | **P202: "Existing booked" counts the person's labour and manager bookings that day** on every job. The iPhone's Book labour counted labour bookings only. | rulebook (1.127.0), to confirm; iOS hand-off |
+| 17 Dec | **P83: when some rows of an uploaded catalogue cannot be read, nothing is removed.** The website said those rows would be "left out" and then deleted the materials they named. Re-uploading an unchanged export also deleted one of two materials with the same name and product code; both now stay. | done web + rulebook (1.127.0), to confirm; iOS hand-off |

@@ -577,17 +577,21 @@ export function materialCatalogueWrites(input: {
   next: ReadonlyArray<MaterialCatalogueItemInput>
   loaded: boolean
 }): { write: CatalogueItemWrite[]; remove: string[] } {
+  // Keyed by the stored id itself: two items whose ids differ only in case are two items (1.127.0).
   const storedByKey = new Map<string, { id: string; data: Record<string, unknown> }>()
+  const folded = new Map<string, string>()
   for (const entry of input?.stored || []) {
     const id = text(entry?.id)
-    if (id) storedByKey.set(normalizeDocumentId(id), { id, data: record(entry?.data) })
+    if (!id) continue
+    storedByKey.set(id, { id, data: record(entry?.data) })
+    if (!folded.has(normalizeDocumentId(id))) folded.set(normalizeDocumentId(id), id)
   }
   const nextKeys = new Set<string>()
   const write: CatalogueItemWrite[] = []
   for (const item of input?.next || []) {
     const id = text(item?.id)
     if (!id || !text(item?.name)) continue
-    const key = normalizeDocumentId(id)
+    const key = storedByKey.has(id) ? id : folded.get(normalizeDocumentId(id)) ?? normalizeDocumentId(id)
     if (nextKeys.has(key)) continue
     nextKeys.add(key)
     const stored = storedByKey.get(key)
