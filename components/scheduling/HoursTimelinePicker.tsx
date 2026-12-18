@@ -13,7 +13,7 @@ import {
   hoursBreakdownForDates,
 } from '@/lib/scheduling/bookingSlotRules'
 import { HoursBreakdownBox, HoursBreakdownSummary } from '@/components/scheduling/HoursBreakdownBox'
-import { bookingBreakText } from '@/lib/canonical'
+import { bookingBreakText, customHoursTimesError } from '@/lib/canonical'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const MINUTES = [0, 15, 30, 45]
@@ -288,7 +288,7 @@ export function HoursTimelinePicker({
             </>
           ) : null
         ) : (
-          <p className="mt-2 text-[12px] tabular-nums text-(--ink3)">Finish must be after start</p>
+          <p className="mt-2 text-[12px] tabular-nums text-(--ink3)">{customHoursTimesError(start, end)}</p>
         )}
       </div>
 

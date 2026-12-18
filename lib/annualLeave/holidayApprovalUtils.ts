@@ -156,18 +156,11 @@ export function getPendingHolidayRequests(bookings: HolidayBooking[]): HolidayBo
   return bookings.filter(isPendingHolidayRequest)
 }
 
-/** Pending leave/cancellation requests the current user should action (`leaveDecisionQueue`). */
-export function getPendingHolidayApprovalsForUser(
-  bookings: HolidayBooking[],
-  user: User | null,
-  users: User[],
-  operatives: Operative[]
-): HolidayBooking[] {
-  if (!user) return []
-  // `leaveDecisionQueue`: pending requests and cancellation requests this viewer may decide (`canDecideLeave`).
-  const queued = leaveDecisionQueue(
-    { id: user.id, role: staffAccountRole(user) },
-    getPendingHolidayRequests(bookings).map((booking) => {
+/** The arguments of `leaveDecisionQueue` for this viewer (Home's Tasks count passes them to `homePendingTasks`). */
+export function leaveDecisionInput(bookings: HolidayBooking[], user: User, users: User[]) {
+  return {
+    viewer: { id: user.id, role: staffAccountRole(user) },
+    requests: getPendingHolidayRequests(bookings).map((booking) => {
       // Rulebook 1.40.0 (13 Nov item 17): the stored ids, never an account found through a row's email.
       return {
         booking,
@@ -178,8 +171,21 @@ export function getPendingHolidayApprovalsForUser(
         cancellationRequestedByUserId: booking.cancellationRequestedByUserId ?? null,
       }
     }),
-    leaveRoster(users)
-  )
+    roster: leaveRoster(users),
+  }
+}
+
+/** Pending leave/cancellation requests the current user should action (`leaveDecisionQueue`). */
+export function getPendingHolidayApprovalsForUser(
+  bookings: HolidayBooking[],
+  user: User | null,
+  users: User[],
+  operatives: Operative[]
+): HolidayBooking[] {
+  if (!user) return []
+  // `leaveDecisionQueue`: pending requests and cancellation requests this viewer may decide (`canDecideLeave`).
+  const input = leaveDecisionInput(bookings, user, users)
+  const queued = leaveDecisionQueue(input.viewer, input.requests, input.roster)
   return queued.map((entry) => entry.booking)
 }
 

@@ -11,6 +11,7 @@ import {
   toggleSelectedDateChecked,
   slotKey,
   slotToFirestore,
+  slotsTimesError,
   sortedDateSlots,
   type ScheduleDateSlot,
 } from '@/lib/scheduling/scheduleUtils'
@@ -175,6 +176,11 @@ export function ScheduleSubcontractorForm({
     }
     if (slotsList.length === 0) {
       setError('Select at least one date.')
+      return
+    }
+    const timesError = slotsTimesError(slotsList)
+    if (timesError) {
+      setError(timesError)
       return
     }
 

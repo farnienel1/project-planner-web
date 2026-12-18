@@ -60,7 +60,13 @@ import {
   isAnnualLeaveFeatureEnabled,
   isOperativeMode,
 } from '@/lib/permissions'
-import { activeJobsCount } from '@/lib/canonical'
+import {
+  activeJobsCount,
+  homePendingTasks,
+  homeQuickActionChoices,
+  homeQuickActionRemovable,
+  homeTaskLimitBanner,
+} from '@/lib/canonical'
 import { jobAccessViewer } from '@/lib/access/bookingAccess'
 import { worksListContext } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
@@ -86,14 +92,13 @@ import {
 import { upcomingDaySections } from '@/lib/home/upNext'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import {
-  allEligibleQuickActionIds,
   loadSavedQuickActionOrder,
   quickActionHintStorageKey,
   quickActionMeta,
   saveQuickActionOrder,
 } from '@/lib/home/quickActions'
 import { IosModal } from '@/components/ios/primitives'
-import { activeOrgWarnings, generateOrgWarnings, type WarningDecisionInputs } from '@/lib/warnings/generateOrgWarnings'
+import { activeOrgWarnings, generateOrgWarnings, qualificationExpiryOperatives, type WarningDecisionInputs } from '@/lib/warnings/generateOrgWarnings'
 import { watchAcceptedBookingClashes, type AcceptedBookingClash } from '@/lib/warnings/acceptedClashStorage'
 import { watchDismissedWarnings, type DismissedWarning } from '@/lib/warnings/dismissedWarningStorage'
 import { watchResolvedWarningKeys } from '@/lib/warnings/warningResolutionStorage'
@@ -116,7 +121,7 @@ import { filterTasksForView, getTaskDetailHref, resolveProjectName } from '@/lib
 import { useVisibleTasksState } from '@/lib/tasks/useVisibleTasks'
 import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
 import { teamLeaveBookings, teamLeaveDecisionQueue, teamLeavePeople, teamLeaveTab } from '@/lib/annualLeave/teamLeaveQueue'
-import { getPendingHolidayApprovalsForUser, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
+import { getPendingHolidayApprovalsForUser, leaveDecisionInput, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getOperativeModeUsers, matchesRosterSegment } from '@/lib/staff/userRosterUtils'
 import { countUsersForTab, type ManageUsersTab } from '@/lib/staff/manageUsersUtils'
 import { payePaydayBanner } from '@/lib/canonical'
@@ -141,7 +146,7 @@ export function HomeScreen() {
   const { user, organization } = useAuthStore()
   const { projects, smallWorks, loadProjects, loadSmallWorks, projectsLoadedOrgId, smallWorksLoadedOrgId } =
     useProjectStore()
-  const { operatives, managers, loadOperatives, loadManagers, operativesLoadedOrgId, error: operativesError } = useOperativeStore()
+  const { operatives, managers, loadOperatives, loadManagers, operativesLoadedOrgId, managersLoadedOrgId, error: operativesError } = useOperativeStore()
   const { users, userIdAliases, loadUsers, rosterLoadedOrgId, claimedEmails, error: usersError } = useOrgUserStore()
   const { bookings, loadBookings, loading: bookingsLoading, ready: bookingsReady, error: bookingsError } = useBookingStore()
   const {
@@ -327,7 +332,7 @@ export function HomeScreen() {
     if (!user) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this person's saved Home layout from localStorage
     setMetricIds(loadSavedOverviewMetrics(user.id))
-    setActionIds(loadSavedQuickActionOrder(user.id, displayUser || user, users))
+    setActionIds(loadSavedQuickActionOrder(user.id, displayUser || user))
     try {
       setHint(!localStorage.getItem(quickActionHintStorageKey(user.id)))
     } catch {
@@ -470,12 +475,46 @@ export function HomeScreen() {
       ? metricIds
       : ['tasksDueTodayPersonal', 'tasksDueWeekPersonal', 'outstandingTasksAllUsers']
 
-  const pendingTasks = operative ? metrics.tasksOverdue + metrics.tasksDueToday : metrics.outstandingTasksAllUsers
+  // Rulebook 1.126.0 §23 (owner 16 Dec, the iPhone's count): own open tasks, plus an operative's expiring qualifications
+  // or the leave requests an admin or manager may decide.
+  const pendingTasks = useMemo(
+    () =>
+      homePendingTasks({
+        user: displayUser,
+        viewer: { id: displayUser?.id, email: displayUser?.email },
+        roster: (displayUser && !users.some((row) => row.id === displayUser.id) ? [displayUser, ...users] : users).map((row) => ({
+          id: row.id,
+          email: row.email,
+          formerUserIds: row.formerUserIds ?? [],
+        })),
+        operatives,
+        managers: managers ?? [],
+        tasks,
+        leave: displayUser ? leaveDecisionInput(holidays, displayUser, users) : null,
+        qualifications: {
+          referenceIso: now.toISOString(),
+          timeZone: homeTimeZone,
+          operatives: qualificationExpiryOperatives(operatives),
+        },
+      }).count,
+    [displayUser, users, operatives, managers, tasks, holidays, now, homeTimeZone]
+  )
+  const pendingReady =
+    tasksReady &&
+    operativesLoadedOrgId === orgId &&
+    managersLoadedOrgId === orgId &&
+    rosterLoadedOrgId === orgId &&
+    (operative || holidaysLoadedOrgId === orgId)
+  // Rulebook 1.126.0 §34 (owner 16 Dec): admins are told when a job holds 500 tasks.
+  const taskLimitBanner = useMemo(
+    () => (tasksReady && projectsReady ? homeTaskLimitBanner({ user: displayUser, jobs: merged, tasks }) : null),
+    [tasksReady, projectsReady, displayUser, merged, tasks]
+  )
   const warningCount = shownHomeCount(liveWarningCount, remembered('warnings'))
   const projectCount = shownHomeCount(projectsReady ? liveCount : null, remembered('projects'))
   const tasksToday = shownHomeCount(tasksReady ? metrics.tasksDueToday : null, remembered('tasksToday'))
   const tasksWeek = shownHomeCount(tasksReady ? metrics.tasksDueThisWeek : null, remembered('tasksWeek'))
-  const tasksPending = shownHomeCount(tasksReady ? pendingTasks : null, remembered('tasksPending'))
+  const tasksPending = shownHomeCount(pendingReady ? pendingTasks : null, remembered('tasksPending'))
 
   useEffect(() => {
     if (!orgId || liveWarningCount == null) return
@@ -491,8 +530,12 @@ export function HomeScreen() {
     if (!orgId || !tasksReady) return
     writeRememberedHomeCount(countStorage, 'tasksToday', orgId, metrics.tasksDueToday)
     writeRememberedHomeCount(countStorage, 'tasksWeek', orgId, metrics.tasksDueThisWeek)
+  }, [orgId, tasksReady, metrics.tasksDueToday, metrics.tasksDueThisWeek, countStorage])
+
+  useEffect(() => {
+    if (!orgId || !pendingReady) return
     writeRememberedHomeCount(countStorage, 'tasksPending', orgId, pendingTasks)
-  }, [orgId, tasksReady, metrics.tasksDueToday, metrics.tasksDueThisWeek, pendingTasks, countStorage])
+  }, [orgId, pendingReady, pendingTasks, countStorage])
 
   const metricDisplay = (id: HomeOverviewMetricID) => {
     if (id === 'warnings') return warningCount == null ? '…' : warningCount
@@ -520,13 +563,6 @@ export function HomeScreen() {
       }),
     [now, homeTimeZone, displayUser, userIdAliases, operatives, bookings, managerSiteBookings, merged, users, orgDetails, orgId]
   )
-
-  const taskLimitProjects = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const t of tasks) counts.set(t.projectId, (counts.get(t.projectId) || 0) + 1)
-    return merged.filter((p) => (counts.get(p.id) || 0) >= 500)
-  }, [tasks, merged])
-
 
   // ---- Team panels (admins): Daily Overview's own model for today (owner decisions 3, 5, 7, 10). ----
   const todayStart = useMemo(() => dateFromDayKey(homeDayKey, homeTimeZone), [homeDayKey, homeTimeZone])
@@ -824,7 +860,8 @@ export function HomeScreen() {
 
   if (!displayUser || !user) return null
 
-  const eligibleAdd = allEligibleQuickActionIds(displayUser, false, users).filter((id) => !actionIds.includes(id))
+  // Rulebook 1.126.0 §38: the tiles this person may add.
+  const eligibleAdd = homeQuickActionChoices(displayUser).filter((id) => !actionIds.includes(id))
 
   const persistActions = (ids: string[]) => {
     setActionIds(ids)
@@ -870,7 +907,7 @@ export function HomeScreen() {
   const quickActions = actionIds
     .map((id) => quickActionMeta(id, organization?.settings))
     .filter((m): m is NonNullable<typeof m> => Boolean(m))
-    .map((meta) => ({ id: meta.id, title: meta.title.replace(/\n/g, ' '), href: meta.href, icon: meta.icon }))
+    .map((meta) => ({ id: meta.id, title: meta.title.replace(/\n/g, ' '), href: meta.href, icon: meta.icon, removable: homeQuickActionRemovable(meta.id, displayUser) }))
 
   const banner = bannerViewer ? <UnbookedBanner count={unbookedCount} standalone={!teamPanels} /> : null
   const hoursLabel = shownToday
@@ -897,19 +934,15 @@ export function HomeScreen() {
         </div>
       ) : null}
 
-      {admin && taskLimitProjects.length > 0 ? (
+      {taskLimitBanner ? (
         <div className="dash-alert" role="alert">
           <ExclamationTriangleIcon aria-hidden />
           <div>
-            <b>Task limit reached</b>
-            {taskLimitProjects.slice(0, 3).map((p) => (
-              <p key={p.id}>{p.jobNumber}: Delete first 50 completed tasks to clear some space</p>
+            <b>{taskLimitBanner.title}</b>
+            {taskLimitBanner.rows.map((row) => (
+              <p key={row.jobId}>{row.text}</p>
             ))}
-            {taskLimitProjects.length > 3 ? (
-              <p>
-                And {taskLimitProjects.length - 3} more project{taskLimitProjects.length - 3 === 1 ? '' : 's'}...
-              </p>
-            ) : null}
+            {taskLimitBanner.moreText ? <p>{taskLimitBanner.moreText}</p> : null}
           </div>
         </div>
       ) : null}

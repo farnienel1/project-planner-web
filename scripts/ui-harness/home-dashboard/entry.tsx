@@ -235,7 +235,7 @@ function Home() {
 
       <div className="dash-row bottom">
         <QuickActionsCard
-          actions={quickActions}
+          actions={quickActions.map((action) => ({ ...action, removable: true }))}
           customise={customise}
           showHint={hint}
           onToggleCustomise={() => {

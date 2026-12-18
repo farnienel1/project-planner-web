@@ -17,6 +17,10 @@ import {
   canManageMaterialCatalogue as canonicalCanManageMaterialCatalogue,
   canScheduleOperatives,
   canManageOperatives as canonicalCanManageOperatives,
+  canOpenQualificationsHub,
+  canOpenSiteAudit,
+  canOpenTimesheets,
+  operativesManagerWritesAccepted,
   navigationPages,
   type NavigationPageKey,
 } from '@/lib/canonical'
@@ -168,11 +172,9 @@ export function canManageOrganisationQualifications(user: PermissionUser): boole
   return user.isSuperAdmin === true || flag(user, 'qualifications')
 }
 
-/** iOS QualificationsAccessPolicy.canOpenQualificationsHub. The manage toggle hides the catalogue, not My Qualifications. */
+/** Rulebook 1.126.0 §38 `canOpenQualificationsHub`. The manage toggle hides the catalogue, not the page. */
 export function canAccessQualificationsHub(user: PermissionUser): boolean {
-  if (!user || isOperativeMode(user)) return false
-  if (hasAdminAccess(user)) return true
-  return flag(user, 'manager') || flag(user, 'qualifications')
+  return canOpenQualificationsHub(user)
 }
 
 export function canManageQualifications(user: PermissionUser): boolean {
@@ -190,10 +192,10 @@ export function canViewMaterials(user: PermissionUser): boolean {
   return true
 }
 
+/** Rulebook 1.126.0 §38 `canOpenSiteAudit`. */
 export function canViewSiteAudit(user: PermissionUser, profileLoading = false): boolean {
   if (!user) return profileLoading
-  if (isOperativeMode(user)) return flag(user, 'siteAudit')
-  return true
+  return canOpenSiteAudit(user)
 }
 
 export function canEditProjects(user: PermissionUser): boolean {
@@ -323,10 +325,6 @@ export function canManageSiteAuditOperativeVisibility(user: PermissionUser): boo
   return user.isSuperAdmin || flag(user, 'adminAccess') || flag(user, 'manager')
 }
 
-function sameOrganizationId(a: string | undefined, b: string | undefined): boolean {
-  return Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase())
-}
-
 /**
  * The caller side of firestore.rules `managerMayManageOperative` (an Operatives manager's write on an operative's
  * users document, delete plan and email claim; the rules' invitation and booking-delete paths read the same flags):
@@ -334,18 +332,13 @@ function sameOrganizationId(a: string | undefined, b: string | undefined): boole
  *     not — a flag stored only in the `permissions` map does not count (`User.storedTopLevelFlags`);
  *   - the caller's home users document names the organisation being worked in — an Operatives manager working in
  *     another company through a membership is refused (`homeOrganizationId` set and different).
+ * Rulebook 1.126.0 §38 `operativesManagerWritesAccepted`.
  * A user built without `storedTopLevelFlags` (not read through `parseAppUserDocument`, e.g. a test fixture) falls back
  * to the parsed toggles.
  */
 export function operativesManagerWritesAllowed(user: PermissionUser): boolean {
   if (!user) return false
-  const top = user.storedTopLevelFlags
-  const flagsOk = top
-    ? top.manager && top.operatives && !top.operativeMode
-    : user.permissions?.manager === true && user.permissions?.operatives === true && user.permissions?.operativeMode !== true
-  if (!flagsOk) return false
-  if (user.homeOrganizationId && !sameOrganizationId(user.homeOrganizationId, user.organizationId)) return false
-  return true
+  return operativesManagerWritesAccepted({ ...user, storedTopLevelFlags: user.storedTopLevelFlags ?? user.permissions })
 }
 
 /**
@@ -512,17 +505,13 @@ export function shouldShowTimesheetsDisabledMessage(
   return isTimesheetEligibleRole(user)
 }
 
-/** UserStore.canAccessTimesheetsSurface ~L608 */
+/** Rulebook 1.126.0 §38 `canOpenTimesheets`. Everyone who may open User Timesheets has a level, so is included. */
 export function canAccessTimesheetsSurface(
   user: PermissionUser,
-  profileLoading = false,
-  orgUsers: Array<NonNullable<PermissionUser>> = []
+  _profileLoading = false,
+  _orgUsers: Array<NonNullable<PermissionUser>> = []
 ): boolean {
-  return (
-    canAccessMyTimesheets(user) ||
-    canAccessOperativeTimesheets(user, profileLoading, orgUsers) ||
-    shouldShowTimesheetsDisabledMessage(user)
-  )
+  return canOpenTimesheets(user)
 }
 
 /** Existing web name — maps to timesheets surface. */

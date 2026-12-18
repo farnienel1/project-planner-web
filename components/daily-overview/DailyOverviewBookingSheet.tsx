@@ -45,7 +45,7 @@ import type { OverviewPersonRow } from '@/lib/daily-overview/buildDailyOverview'
 import type { Project } from '@/types'
 import { hasAdminAccess } from '@/lib/permissions'
 import { userBookingRemoveAction } from '@/lib/access/bookingAccess'
-import { canBookOtherLocationsFor, normalizeDocumentId, organizationOvertimeMultiplier, overtimeMultiplierMoveFields } from '@/lib/canonical'
+import { canBookOtherLocationsFor, customHoursTimesError, normalizeDocumentId, organizationOvertimeMultiplier, overtimeMultiplierMoveFields } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { webJobAccessViewer } from '@/lib/access/readPlan'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -249,15 +249,11 @@ export function DailyOverviewBookingSheet({
     return matchedUser ? findOperativeForUser(matchedUser, operatives) : undefined
   }, [row.operativeId, resolvedUserId, operatives, users])
 
-  const timesValid = useMemo(() => {
-    const start = workStartTime.split(':').map(Number)
-    const end = workEndTime.split(':').map(Number)
-    const startMin = (start[0] || 0) * 60 + (start[1] || 0)
-    const endMin = (end[0] || 0) * 60 + (end[1] || 0)
-    return endMin > startMin
-  }, [workStartTime, workEndTime])
-  // Only custom hours need a start before the finish; a named slot carries no clock times.
-  const hoursValid = slot !== 'CUSTOM' || timesValid
+  // Rulebook 1.126.0 `customHoursTimesError`. Only custom hours need it; a named slot carries no clock times.
+  // A stored overnight booking whose times are not changed still saves.
+  const timesChanged = !row.bookingId || workStartTime !== row.workStartTime || workEndTime !== row.workEndTime
+  const timesError = slot === 'CUSTOM' && timesChanged ? customHoursTimesError(workStartTime, workEndTime) : null
+  const hoursValid = timesError === null
   const slotOptions = sheetSlotOptions(day, payroll, storedSlot)
 
   // The slot fields for the collection the booking is written to (labour `FULL DAY`, manager site `FULL_DAY`).
@@ -597,7 +593,6 @@ export function DailyOverviewBookingSheet({
               setBreakRemoved(value)
             }}
           />
-          {!hoursValid ? <p className="muted small">Finish needs to be after the start.</p> : null}
           {row.kind === 'operative' || row.kind === 'manager' ? (
             <OvertimeRateField
               dayKey={bookingDayKey(day)}

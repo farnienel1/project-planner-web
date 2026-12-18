@@ -57,6 +57,17 @@ function inOrder(keys: Iterable<NavigationPageKey>): NavigationPageKey[] {
   return NAVIGATION_PAGE_KEYS.filter((key) => set.has(key))
 }
 
+/** The account flags the staff rules work from (`StaffAccountRole`), read from the users document. */
+export function staffAccountRoleOf(user: object): StaffAccountRole {
+  const level = permissionLevelOf(user)
+  return {
+    isSuperAdmin: isSuperAdminAccount(user as Parameters<typeof isSuperAdminAccount>[0]),
+    isAdmin: level === 'admin',
+    isManager: effectivePermissions(user, level).manager === true || roleToken(user) === 'manager',
+    isOperativeMode: level === 'operative',
+  }
+}
+
 /**
  * The pages this person gets, in `NAVIGATION_PAGE_KEYS` order. `user` is the users document (or a roster row or
  * the same fields: `role`, `isSuperAdmin`, `organizationSuperAdmin`, the permission flags at the top level or in
@@ -70,13 +81,8 @@ export function navigationPages(user: unknown, options?: NavigationPagesOptions 
   if (level === 'operative') return inOrder(EVERYONE)
 
   const flags = effectivePermissions(user, level)
-  const superAdmin = isSuperAdminAccount(user as Parameters<typeof isSuperAdminAccount>[0])
-  const role: StaffAccountRole = {
-    isSuperAdmin: superAdmin,
-    isAdmin: level === 'admin',
-    isManager: flags.manager === true || roleToken(user) === 'manager',
-    isOperativeMode: false,
-  }
+  const role = staffAccountRoleOf(user)
+  const superAdmin = role.isSuperAdmin
   const staff = isStaffAccount(role)
 
   const pages: NavigationPageKey[] = [...EVERYONE, 'help']

@@ -33,7 +33,7 @@ const QUICK_ACTION_IDS = [
   'staff-add-user',
   'staff-manage-users',
   'staff-help',
-  'staff-general-app',
+
   'staff-tasks',
   'staff-invoicing',
 ]

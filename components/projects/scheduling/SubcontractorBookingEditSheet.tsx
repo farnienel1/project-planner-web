@@ -8,6 +8,7 @@ import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import type { Subcontractor } from '@/types'
+import { customHoursTimesError } from '@/lib/canonical'
 import { customHoursPrefillForDate, hoursBreakdownForDates } from '@/lib/scheduling/bookingSlotRules'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 
@@ -61,11 +62,9 @@ export function SubcontractorBookingEditSheet({
     [workStartTime, workEndTime, payroll, booking.date]
   )
 
-  const hoursValid = useMemo(() => {
-    const start = workStartTime.split(':').map(Number)
-    const end = workEndTime.split(':').map(Number)
-    return (end[0] || 0) * 60 + (end[1] || 0) > (start[0] || 0) * 60 + (start[1] || 0)
-  }, [workStartTime, workEndTime])
+  // Rulebook 1.126.0 `customHoursTimesError` (the picker shows the message). Unchanged overnight times still save.
+  const timesChanged = workStartTime !== booking.workStartTime || workEndTime !== booking.workEndTime
+  const hoursValid = !timesChanged || customHoursTimesError(workStartTime, workEndTime) === null
 
   const toggleContact = (id: string) => {
     setSelectedIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
@@ -188,7 +187,6 @@ export function SubcontractorBookingEditSheet({
               onEnd={setWorkEndTime}
               onBreak={() => {}}
             />
-            {!hoursValid ? <p className="mt-2 text-xs text-slate-500">Finish needs to be after the start.</p> : null}
           </div>
           <HoursBreakdownCard breakdown={breakdown} />
         </div>

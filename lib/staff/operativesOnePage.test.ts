@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import type { User, UserPermissions } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
 import { getDashboardNavItems } from '../navigation/dashboardNavigation.ts'
-import { isQuickActionEligible } from '../home/quickActions.ts'
+import { homeQuickActionEligible } from '../canonical/homeQuickActions.ts'
 import {
   getAddUserLabel,
   isActingManagerOperativeManagementOnly,
@@ -115,10 +115,10 @@ test('one Operatives page: an Operatives manager has Operatives and no Manage us
   assert.ok(!ids(plainManager).includes('dashboard_operatives'))
   assert.ok(!ids(plainManager).includes('dashboard_manage_users'))
   // Home quick actions follow the sidebar.
-  assert.equal(isQuickActionEligible('staff-operatives', opsManager), true)
-  assert.equal(isQuickActionEligible('staff-manage-users', opsManager), false)
-  assert.equal(isQuickActionEligible('staff-add-user', opsManager), true)
-  assert.equal(isQuickActionEligible('staff-manage-users', admin), true)
+  assert.equal(homeQuickActionEligible('staff-operatives', opsManager), true)
+  assert.equal(homeQuickActionEligible('staff-manage-users', opsManager), false)
+  assert.equal(homeQuickActionEligible('staff-add-user', { ...opsManager, storedTopLevelFlags: { manager: true, operatives: true, operativeMode: false } }), true)
+  assert.equal(homeQuickActionEligible('staff-manage-users', admin), true)
 })
 
 test('Manage users sends an Operatives manager to the Operatives page; admins stay', () => {

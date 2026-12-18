@@ -1,6 +1,6 @@
 /**
  * Quick actions: the user's saved actions in their saved order (`loadSavedQuickActionOrder`), each its existing
- * link. Customise keeps its behaviour — × removes an action, Add opens the existing chooser — through the handlers
+ * link. Customise: × removes an action (never an operative's standard tiles, rulebook §38 `homeQuickActionRemovable`), Add opens the existing chooser — through the handlers
  * passed in. Presentational.
  */
 
@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/solid'
 import { QuickActionIcon } from '@/components/home/QuickActionIcon'
 
-export type QuickActionView = { id: string; title: string; href: string; icon: string }
+export type QuickActionView = { id: string; title: string; href: string; icon: string; removable: boolean }
 
 export function QuickActionsCard(props: {
   actions: QuickActionView[]
@@ -45,7 +45,7 @@ export function QuickActionsCard(props: {
               </span>
               <span>{action.title}</span>
             </Link>
-            {customise ? (
+            {customise && action.removable ? (
               <button type="button" className="rm" aria-label={`Remove ${action.title}`} onClick={() => onRemove(action.id)}>
                 <XMarkIcon aria-hidden />
               </button>

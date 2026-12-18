@@ -19,7 +19,7 @@ import { slotToFirestore, type ScheduleSlotChoice } from '@/lib/scheduling/sched
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
-import { formatClockMinutes, halfDayWindows } from '@/lib/canonical'
+import { customHoursTimesError, formatClockMinutes, halfDayWindows } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 
@@ -115,6 +115,11 @@ export function QuickAddBookingSheet({
 
   const handleSave = async () => {
     setError(null)
+    const timesError = slot === 'CUSTOM' ? customHoursTimesError(workStartTime, workEndTime) : null
+    if (timesError) {
+      setError(timesError)
+      return
+    }
     // 1.13.0 lunch warning (`customHoursBreakWarning`).
     if (
       slot === 'CUSTOM' &&
