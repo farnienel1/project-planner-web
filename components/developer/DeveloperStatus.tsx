@@ -253,6 +253,8 @@ export function DeveloperStatusScreen() {
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                   <dt className="text-(--ink3)">Oldest iPhone build</dt>
                   <dd>{data.platformConfig.config.minimumIosBuild ?? 'Not set'}</dd>
+                  <dt className="text-(--ink3)">Oldest Android build</dt>
+                  <dd>{data.platformConfig.config.minimumAndroidBuild ?? 'Not set'}</dd>
                   <dt className="text-(--ink3)">Oldest web version</dt>
                   <dd>{data.platformConfig.config.minimumWebVersion ?? 'Not set'}</dd>
                   {data.platformConfig.config.switches.map((row) => (

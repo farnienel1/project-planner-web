@@ -144,6 +144,8 @@ const SWITCHES: ReadonlyArray<{ field: string; listField: string | null; label: 
 
 export type PlatformConfigStatus = {
   minimumIosBuild: number | null
+  /** Rulebook 1.129.0: Android `versionCode`. */
+  minimumAndroidBuild: number | null
   minimumWebVersion: string | null
   switches: SwitchRow[]
 }
@@ -156,8 +158,10 @@ export function platformConfigStatus(config: Record<string, unknown> | null): Pl
   const data = config || {}
   const ios = data.minimumIosBuild
   const web = data.minimumWebVersion
+  const android = data.minimumAndroidBuild
   return {
     minimumIosBuild: typeof ios === 'number' && Number.isFinite(ios) ? ios : null,
+    minimumAndroidBuild: typeof android === 'number' && Number.isFinite(android) ? android : null,
     minimumWebVersion: typeof web === 'string' && web.trim() ? web.trim() : null,
     switches: SWITCHES.map((entry) => {
       const list = entry.listField && Array.isArray(data[entry.listField]) ? (data[entry.listField] as unknown[]) : []
