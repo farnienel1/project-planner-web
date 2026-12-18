@@ -2212,3 +2212,13 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 18 Dec | **A cached membership is used at any age** (marked stale, replaced when the live read answers); it is never refused after the 4-second read time, because the security rules still decide every read and write. | done rulebook (1.130.0) |
 | 18 Dec | **Home-only fields left off in another company:** pay basis and rates, employment type and dates, employment start date, the annual-leave allowance fields and `timesheetsEnabled`. Notification preferences are kept (they are the person's own, §13), although the Android prompt listed them. | done rulebook (1.130.0) |
 
+
+## 1.131.0 judgement calls (Android P272, P274, P275, P280, P281; owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 18 Dec | A cancellation asked with only `cancellationRequestedByUserId` (no time) now reads as asked everywhere: the reader used the time only, the decision queue either. Guardrail 3: such a record now shows "Cancellation pending" on My leave and loses "Request cancellation", and (review of 1.131.0) now reaches web deciders too (web's store dropped it before it reached the queue, so it could get stuck). | done, owner to confirm |
+| 18 Dec | A self-booker's My leave row offers Remove on any of their records, rejected included (as web has always offered); everyone else gets "Request cancellation" on approved leave with no request yet. | done, owner to confirm |
+| 18 Dec | Decision notices and adjustment form words follow web's wording, except the adjustment save error, which reads "That adjustment could not be saved." (the brief's words; web said "Could not save the adjustment. Check your connection and try again."), and the "below zero" line uses a minus sign ("−1 day"). | done, owner to confirm |
+| 18 Dec | Adjustment notices get fixed ids (`annualLeaveAdjusted|{adjustmentId}|{admin}`), so a retry never writes two; web wrote random ids. | done |
+| 18 Dec | Web keeps writing `approvedAt` with the browser's clock on a decision; the rule names it a server-time field (`HOLIDAY_DECISION_SERVER_TIME_FIELDS`). | follow-up (web holiday store) |

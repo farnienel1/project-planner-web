@@ -1,5 +1,6 @@
 'use client'
 
+import { holidayCancellationRequested } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import { format, isSameDay, startOfDay } from 'date-fns'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -652,8 +653,8 @@ export function OperativeAnnualLeaveCalendar({
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-slate-900">{fmtRange(booking)}</p>
                   <p className="mt-0.5 text-xs text-slate-500">{booking.timeSlot}</p>
-                  <p className={`mt-0.5 text-xs font-semibold ${booking.status === 'pending' || booking.cancellationRequestedAt ? 'text-amber-700' : 'text-emerald-600'}`}>
-                    {booking.cancellationRequestedAt
+                  <p className={`mt-0.5 text-xs font-semibold ${booking.status === 'pending' || holidayCancellationRequested(booking) ? 'text-amber-700' : 'text-emerald-600'}`}>
+                    {holidayCancellationRequested(booking)
                       ? 'Cancellation pending'
                       : booking.status === 'pending'
                         ? 'Awaiting approval'

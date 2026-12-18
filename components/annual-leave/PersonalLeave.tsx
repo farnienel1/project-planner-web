@@ -5,7 +5,7 @@ import { format, isSameDay, startOfDay } from 'date-fns'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayRequestRanges, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
@@ -229,7 +229,7 @@ export function PersonalLeave({
     adjustments,
   })
   const allowance = balance.allowanceBeforeAdjustments - balance.carriedForward
-  const awaiting = myBookings.filter((booking) => booking.status === 'pending' || booking.cancellationRequestedAt)
+  const awaiting = myBookings.filter((booking) => booking.status === 'pending' || holidayCancellationRequested(booking))
   // 1.40.0: with an allowance, the leave that comes out of it (PAYE days only) — the rulebook's shown sums.
   const taken = balance.shownTaken
   const pending = balance.shownPending
@@ -536,7 +536,7 @@ export function PersonalLeave({
                   key={booking.id}
                   booking={booking}
                   onCancel={
-                    mode === 'operative' && booking.status === 'approved' && !booking.cancellationRequestedAt && requestCancellation
+                    mode === 'operative' && ownLeaveRowAction(booking, { selfBooks: false }) === 'requestCancellation' && requestCancellation
                       ? () =>
                           setConfirm({
                             title: 'Request cancellation?',
@@ -651,7 +651,7 @@ function BookingCard({
   onCancel?: () => void
   onDelete?: () => void
 }) {
-  const cancelling = booking.cancellationRequestedAt != null
+  const cancelling = holidayCancellationRequested(booking)
   const label = cancelling ? 'Cancellation pending' : booking.status === 'approved' ? 'Approved' : booking.status === 'pending' ? 'Awaiting approval' : 'Declined'
   return (
     <div className="card pad">

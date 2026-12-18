@@ -10,7 +10,7 @@
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination } from '@/lib/canonical'
+import { holidayCancellationRequested, holidayDecisionNotice, holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HolidayBooking, Operative, User } from '@/types'
 import { normalizeDocumentId } from '@/lib/canonical'
@@ -153,26 +153,25 @@ export function buildHolidayRequestDecisionNotification(input: {
   const approved = input.approved === true
   const type = approved ? HOLIDAY_REQUEST_APPROVED : HOLIDAY_REQUEST_DECLINED
   const note = trimmed(input.reason) || trimmed(input.booking.decisionNote)
-  const dateText = annualLeaveDecisionDateText(input.booking)
+  // Rulebook 1.131.0 `holidayDecisionNotice`: the title and message every app writes (organisation-zone dates).
+  const timeZone = currentOrganizationTimeZone()
+  const notice = holidayDecisionNotice({
+    kind: input.cancellation ? (approved ? 'cancellationApproved' : 'cancellationDeclined') : approved ? 'approved' : 'declined',
+    holidayId: input.booking.id,
+    recipientUserId: userId,
+    decidedByName: input.decidedByName,
+    startDayKey: zoneDayKey(input.booking.startDate, timeZone),
+    endDayKey: zoneDayKey(input.booking.endDate, timeZone),
+    timeSlot: input.booking.timeSlot,
+    reason: note,
+  })
+  if (!notice) return null
 
   return {
     organizationId,
     type,
-    title: input.cancellation
-      ? approved
-        ? 'Annual Leave Cancelled'
-        : 'Leave Cancellation Declined'
-      : approved
-        ? 'Annual Leave Approved'
-        : 'Annual Leave Declined',
-    message: input.cancellation
-      ? holidayCancellationDecisionMessage({ accepted: approved, decidedByName: input.decidedByName, dateText })
-      : holidayRequestDecisionMessage({
-          approved,
-          decidedByName: input.decidedByName,
-          dateText,
-          reason: note,
-        }),
+    title: notice.title,
+    message: notice.message,
     userId,
     relatedId: input.booking.id,
     requiresPermission: null,
@@ -227,7 +226,7 @@ export function buildLeaveDecisionPeerNotifications(input: {
   const actorName = trimmed(input.decidedByName) || 'Manager'
   const verb = input.approved === true ? 'approved' : 'declined'
   const name = `${requesterUser.firstName ?? ''} ${requesterUser.surname ?? ''}`.trim() || trimmed(requesterUser.email)
-  const subject = input.booking.cancellationRequestedAt ? 'annual leave cancellation' : 'annual leave request'
+  const subject = holidayCancellationRequested(input.booking) ? 'annual leave cancellation' : 'annual leave request'
   const dates = annualLeaveDecisionDateText(input.booking)
   return peers.map((peerId) => ({
     dedupeKey: `lmPeer|${actorName}|${dates}|${peerId}|${verb}`,

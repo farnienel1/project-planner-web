@@ -10,14 +10,15 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where, type Unsubscribe } from 'firebase/firestore'
 import {
   ANNUAL_LEAVE_ADJUSTMENTS_COLLECTION,
-  annualLeaveAdjustedNoticeText,
+  annualLeaveAdjustedNotices,
   annualLeaveAdjustmentCreateFields,
   parseAnnualLeaveAdjustmentDocument,
   writeMetadataFields,
   type AnnualLeaveAdjustment,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
-import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
+import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
 /** Live adjustments filed under one person's users id (the only query the rules allow a non-admin). */
@@ -105,18 +106,25 @@ export async function addAnnualLeaveAdjustment(input: {
     updatedAt: serverTimestamp(),
   })
   const personName = `${input.subject.firstName ?? ''} ${input.subject.surname ?? ''}`.trim() || input.subject.email || ''
-  const text = annualLeaveAdjustedNoticeText({ personName, actorName, days: fields.days, reason: fields.reason })
+  // Rulebook 1.131.0 `annualLeaveAdjustedNotices`: one row per admin with a fixed id, so a retry never writes two.
+  const rows = annualLeaveAdjustedNotices({
+    adjustmentId: ref.id,
+    personId: input.subject.id,
+    days: fields.days,
+    reason: fields.reason,
+    personName,
+    actorName,
+    organizationId: input.organizationId,
+    actorUserId: input.actor.id,
+    actorEmail: input.actor.email,
+    roster: rulebookRoster(input.users),
+  })
   try {
-    await notifyCompanyActivity({
-      organizationId: input.organizationId,
-      type: 'annual_leave_adjusted',
-      title: text.title,
-      message: text.message,
-      detail: text.detail,
-      relatedId: input.subject.id,
-      actor: input.actor,
-      users: input.users,
-    })
+    await Promise.all(
+      rows.map(({ id, type, title, message, detail, userId, relatedId, organizationId }) =>
+        saveInboxNotification({ id, organizationId, type, title, message, detail, userId, relatedId })
+      )
+    )
   } catch {
     // The adjustment is saved; a notice that fails to write never undoes it.
   }
