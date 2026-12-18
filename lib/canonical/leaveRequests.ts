@@ -606,10 +606,22 @@ export type LeaveQueueRequest = {
   cancellationRequestedByUserId?: unknown
 }
 
+/**
+ * 1.131.0 (Android P272): one test for "a cancellation of this approved leave has been asked for", used by the reader
+ * (`parseHolidayDocument` `cancellationRequested`), the decision queue and the row actions: `cancellationRequestedAt`
+ * set (any instant shape; not blank, `false` or null) or `cancellationRequestedByUserId` set. Before 1.131.0 the reader
+ * looked at the time only and the queue at either.
+ */
+export function holidayCancellationRequested(
+  request: { cancellationRequestedAt?: unknown; cancellationRequestedByUserId?: unknown } | null | undefined
+): boolean {
+  const at = request?.cancellationRequestedAt
+  if (at != null && at !== false && !(typeof at === 'string' && at.trim() === '')) return true
+  return text(request?.cancellationRequestedByUserId) !== ''
+}
+
 function cancellationRequested(request: LeaveQueueRequest): boolean {
-  const at = request.cancellationRequestedAt
-  if (at != null && at !== '' && at !== false) return true
-  return text(request.cancellationRequestedByUserId) !== ''
+  return holidayCancellationRequested(request)
 }
 
 /**

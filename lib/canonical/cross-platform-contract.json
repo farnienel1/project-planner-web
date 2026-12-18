@@ -40308,6 +40308,375 @@
           "hasNoLineManager": false
         }
       }
+    },
+    {
+      "function": "ownLeaveRowAction",
+      "name": "approved, not a self-booker: request cancellation",
+      "input": null,
+      "args": [
+        {
+          "status": "approved"
+        },
+        {
+          "selfBooks": false
+        }
+      ],
+      "expected": "requestCancellation"
+    },
+    {
+      "function": "ownLeaveRowAction",
+      "name": "cancellation already asked (by user id only)",
+      "input": null,
+      "args": [
+        {
+          "status": "approved",
+          "cancellationRequestedByUserId": "OP"
+        },
+        {
+          "selfBooks": false
+        }
+      ],
+      "expected": "none"
+    },
+    {
+      "function": "ownLeaveRowAction",
+      "name": "self-booker: remove",
+      "input": null,
+      "args": [
+        {
+          "status": "pending"
+        },
+        {
+          "selfBooks": true
+        }
+      ],
+      "expected": "remove"
+    },
+    {
+      "function": "leaveDecisionActions",
+      "name": "line manager, pending request",
+      "input": null,
+      "args": [
+        {
+          "id": "LM",
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": false,
+            "isManager": true,
+            "isOperativeMode": false
+          }
+        },
+        {
+          "userId": "OP",
+          "status": "pending"
+        },
+        [
+          {
+            "id": "A",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "LM",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "OP",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "LM"
+            ]
+          }
+        ]
+      ],
+      "expected": [
+        "approve",
+        "decline"
+      ]
+    },
+    {
+      "function": "leaveDecisionActions",
+      "name": "admin, cancellation asked",
+      "input": null,
+      "args": [
+        {
+          "id": "A",
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": true,
+            "isManager": false,
+            "isOperativeMode": false
+          }
+        },
+        {
+          "userId": "OP",
+          "status": "approved",
+          "cancellationRequestedAt": "2026-12-01T09:00:00Z"
+        },
+        [
+          {
+            "id": "A",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "LM",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "OP",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "LM"
+            ]
+          }
+        ]
+      ],
+      "expected": [
+        "approveCancellation",
+        "keepBooking"
+      ]
+    },
+    {
+      "function": "leaveDecisionActions",
+      "name": "the requester themself: nothing",
+      "input": null,
+      "args": [
+        {
+          "id": "OP",
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": false,
+            "isManager": false,
+            "isOperativeMode": true
+          }
+        },
+        {
+          "userId": "OP",
+          "status": "pending"
+        },
+        [
+          {
+            "id": "A",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "LM",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "OP",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "LM"
+            ]
+          }
+        ]
+      ],
+      "expected": []
+    },
+    {
+      "function": "holidayDecisionNotice",
+      "name": "declined with a reason",
+      "input": {
+        "kind": "declined",
+        "holidayId": "H1",
+        "recipientUserId": "OP",
+        "decidedByName": "Pat Lee",
+        "startDayKey": "2026-12-08",
+        "endDayKey": "2026-12-10",
+        "timeSlot": "AM",
+        "reason": "Busy week"
+      },
+      "expected": {
+        "id": "02E3CD33-8729-414C-8713-6BD3ED2396C4",
+        "type": "holiday_request_declined",
+        "title": "Annual Leave Declined",
+        "message": "Pat Lee declined your annual leave request for 8 Dec 2026 – 10 Dec 2026 (AM). Busy week",
+        "userId": "OP",
+        "relatedId": "H1"
+      }
+    },
+    {
+      "function": "holidayDecisionNotice",
+      "name": "cancellation approved",
+      "input": {
+        "kind": "cancellationApproved",
+        "holidayId": "H1",
+        "recipientUserId": "OP",
+        "decidedByName": "Pat Lee",
+        "startDayKey": "2026-12-08"
+      },
+      "expected": {
+        "id": "8C84FCE0-93F3-4D0C-B2E9-EFC8B5959409",
+        "type": "holiday_request_approved",
+        "title": "Annual Leave Cancelled",
+        "message": "Pat Lee accepted your request to cancel annual leave for 8 Dec 2026 (FULL DAY).",
+        "userId": "OP",
+        "relatedId": "H1"
+      }
+    },
+    {
+      "function": "holidayDecisionNotice",
+      "name": "cancellation declined",
+      "input": {
+        "kind": "cancellationDeclined",
+        "holidayId": "H1",
+        "recipientUserId": "OP",
+        "startDayKey": "2026-12-08"
+      },
+      "expected": {
+        "id": "E4C3C8D1-A603-4F75-94C4-888F5E40C6D0",
+        "type": "holiday_request_declined",
+        "title": "Leave Cancellation Declined",
+        "message": "Manager declined your request to cancel annual leave for 8 Dec 2026 (FULL DAY). Your leave still stands.",
+        "userId": "OP",
+        "relatedId": "H1"
+      }
+    },
+    {
+      "function": "holidayCancellationRefusalWriteFields",
+      "name": "keep booking",
+      "input": null,
+      "args": [],
+      "expected": {
+        "set": {
+          "cancellationRequestedAt": null,
+          "cancellationRequestedByUserId": null
+        },
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "offlineAvailability",
+      "name": "leave adjustment is online only",
+      "input": "annual_leave.adjust",
+      "expected": "onlineOnly"
+    },
+    {
+      "function": "annualLeaveAdjustmentPreview",
+      "name": "below zero",
+      "input": {
+        "remaining": 1,
+        "days": -2
+      },
+      "expected": {
+        "after": -1,
+        "belowZero": true,
+        "text": "Remaining becomes −1 day — below zero."
+      }
+    },
+    {
+      "function": "annualLeaveAdjustedNotices",
+      "name": "one row per other admin",
+      "input": {
+        "adjustmentId": "ADJ-1",
+        "personId": "OP",
+        "days": 1.5,
+        "reason": "Long service",
+        "personName": "Joe",
+        "actorName": "Ann",
+        "organizationId": "org1",
+        "actorUserId": "A",
+        "roster": [
+          {
+            "id": "A",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "LM",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "OP",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "LM"
+            ]
+          },
+          {
+            "id": "A2",
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "5466A8AA-D23F-4008-97C8-6E07FBCB427B",
+          "type": "annual_leave_adjusted",
+          "title": "Annual leave adjusted",
+          "message": "Ann adjusted Joe's annual leave by +1.5 days this leave year.",
+          "userId": "A2",
+          "actorUserId": "A",
+          "organizationId": "org1",
+          "relatedId": "OP",
+          "catalogue": null,
+          "detail": "Reason: Long service"
+        }
+      ]
     }
   ],
   "worksCards": [

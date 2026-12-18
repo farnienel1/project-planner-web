@@ -1,3 +1,4 @@
+import { holidayCancellationRequested } from '@/lib/canonical'
 import { lineManagerOptions } from '@/lib/canonical/lineManagers'
 import type { HolidayBooking, Operative, User } from '@/types'
 import { staffAccountRole } from '@/lib/permissions'
@@ -190,7 +191,7 @@ export function getPendingHolidayApprovalsForUser(
 }
 
 export function isCancellationRequest(booking: HolidayBooking): boolean {
-  return booking.cancellationRequestedAt != null
+  return holidayCancellationRequested(booking)
 }
 
 /** Accepted leave that still has a day after today. Past and today-only bookings stay on the calendar. */

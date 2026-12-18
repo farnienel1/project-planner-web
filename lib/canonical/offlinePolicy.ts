@@ -48,6 +48,8 @@ export const OFFLINE_ACTIONS = {
   // leave between full day and half day, stay online only (the allowance check needs fresh figures).
   'annual_leave.cancel_request': 'onlineOnly',
   'annual_leave.change_slot': 'onlineOnly',
+  // 1.131.0 (Android P280): adding or taking off annual leave days (`annualLeaveAdjustments`) is online only (§4.4).
+  'annual_leave.adjust': 'onlineOnly',
   // Online only: bookings (1.33.0: subcontractor bookings are deleted online only)
   'booking.delete_subcontractor': 'onlineOnly',
   // 1.125.0 (Android P188): named, not changed — an unlisted id was already online only, and iOS already refuses

@@ -1183,6 +1183,26 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('organizationOpenDecision', 'read answered, not a member', { ...openBase, membershipRead: 'loaded' }, openDecision)
   call1123('organizationSessionUser', 'membership Super Admin flag is not the Super Admin', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: { role: 'admin', isSuperAdmin: true, accountActive: true }, creatorUserId: 'X' }, sessionUser)
   call1123('organizationSessionUser', 'deactivated membership', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: { role: 'manager', accountActive: false }, creatorUserId: 'X' }, sessionUser)
+  // 1.131.0 leave (Android P272, P274, P275, P280, P281)
+  const leaveRole = (r: Record<string, boolean>) => ({ isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false, ...r })
+  const leaveRoster = [
+    { id: 'A', role: leaveRole({ isAdmin: true }) },
+    { id: 'LM', role: leaveRole({ isManager: true }) },
+    { id: 'OP', role: leaveRole({ isOperativeMode: true }), assignedManagerUserIds: ['LM'] },
+  ]
+  call1125('ownLeaveRowAction', 'approved, not a self-booker: request cancellation', [{ status: 'approved' }, { selfBooks: false }], rule1124.ownLeaveRowAction)
+  call1125('ownLeaveRowAction', 'cancellation already asked (by user id only)', [{ status: 'approved', cancellationRequestedByUserId: 'OP' }, { selfBooks: false }], rule1124.ownLeaveRowAction)
+  call1125('ownLeaveRowAction', 'self-booker: remove', [{ status: 'pending' }, { selfBooks: true }], rule1124.ownLeaveRowAction)
+  call1125('leaveDecisionActions', 'line manager, pending request', [{ id: 'LM', role: leaveRoster[1].role }, { userId: 'OP', status: 'pending' }, leaveRoster], rule1124.leaveDecisionActions)
+  call1125('leaveDecisionActions', 'admin, cancellation asked', [{ id: 'A', role: leaveRoster[0].role }, { userId: 'OP', status: 'approved', cancellationRequestedAt: '2026-12-01T09:00:00Z' }, leaveRoster], rule1124.leaveDecisionActions)
+  call1125('leaveDecisionActions', 'the requester themself: nothing', [{ id: 'OP', role: leaveRoster[2].role }, { userId: 'OP', status: 'pending' }, leaveRoster], rule1124.leaveDecisionActions)
+  call1123('holidayDecisionNotice', 'declined with a reason', { kind: 'declined', holidayId: 'H1', recipientUserId: 'OP', decidedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM', reason: 'Busy week' }, rule1124.holidayDecisionNotice)
+  call1123('holidayDecisionNotice', 'cancellation approved', { kind: 'cancellationApproved', holidayId: 'H1', recipientUserId: 'OP', decidedByName: 'Pat Lee', startDayKey: '2026-12-08' }, rule1124.holidayDecisionNotice)
+  call1123('holidayDecisionNotice', 'cancellation declined', { kind: 'cancellationDeclined', holidayId: 'H1', recipientUserId: 'OP', startDayKey: '2026-12-08' }, rule1124.holidayDecisionNotice)
+  call1125('holidayCancellationRefusalWriteFields', 'keep booking', [], rule1124.holidayCancellationRefusalWriteFields)
+  call1123('offlineAvailability', 'leave adjustment is online only', 'annual_leave.adjust', rule1124.offlineAvailability)
+  call1123('annualLeaveAdjustmentPreview', 'below zero', { remaining: 1, days: -2 }, rule1124.annualLeaveAdjustmentPreview)
+  call1123('annualLeaveAdjustedNotices', 'one row per other admin', { adjustmentId: 'ADJ-1', personId: 'OP', days: 1.5, reason: 'Long service', personName: 'Joe', actorName: 'Ann', organizationId: 'org1', actorUserId: 'A', roster: [...leaveRoster, { id: 'A2', role: leaveRole({ isAdmin: true }) }] }, rule1124.annualLeaveAdjustedNotices)
   return out
 }
 

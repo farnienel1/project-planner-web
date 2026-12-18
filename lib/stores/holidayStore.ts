@@ -1,5 +1,6 @@
 'use client'
 
+import { holidayCancellationRequested } from '@/lib/canonical'
 import { create } from 'zustand'
 import {
   deleteDoc,
@@ -134,7 +135,7 @@ interface HolidayState {
 
 export function isPendingHolidayRequest(booking: HolidayBooking): boolean {
   return (
-    (booking.status === 'pending' || booking.cancellationRequestedAt != null) &&
+    (booking.status === 'pending' || holidayCancellationRequested(booking)) &&
     (booking.operativeId != null || booking.userId != null)
   )
 }

@@ -33,6 +33,7 @@
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import {
+  holidayCancellationRequested,
   normalizeHolidayStatus,
   normalizeHolidayTimeSlot,
   parseHolidayDecisionNote,
@@ -150,12 +151,6 @@ function firstDayKey(row: Record<string, unknown>, keys: readonly string[], zone
   return ''
 }
 
-function hasValue(value: unknown): boolean {
-  if (value == null || value === false || value === '') return false
-  if (typeof value === 'string') return value.trim() !== ''
-  return true
-}
-
 /**
  * Read one `holidayBookings` document. Null when it has no readable start date (or no document id).
  * Never throws.
@@ -194,7 +189,7 @@ export function parseHolidayDocument(
     status,
     approved: status === 'approved',
     approvedByUserId: firstText(row, HOLIDAY_DOCUMENT_KEYS.approvedByUserId) || null,
-    cancellationRequested: hasValue(row.cancellationRequestedAt),
+    cancellationRequested: holidayCancellationRequested(row),
     cancellationRequestedByUserId: cancellationRequestedByUserId || null,
     decisionNote: parseHolidayDecisionNote(firstText(row, HOLIDAY_DOCUMENT_KEYS.decisionNote)),
   }

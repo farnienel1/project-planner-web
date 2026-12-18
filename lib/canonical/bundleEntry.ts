@@ -2560,3 +2560,22 @@ export {
 export { STAFF_TRADE_TYPES, staffTradeComplete } from './staffTrade'
 export { WHOLESALER_CONTACT_REQUIRED_MESSAGE, WHOLESALER_NAME_REQUIRED_MESSAGE, wholesalerFields } from './operationsDocuments'
 export { canManageWholesalers } from './staffAccess'
+
+// 1.131.0 leave decisions, row actions and adjustments (Android P272, P274, P275, P281)
+export {
+  ownLeaveRowAction,
+  leaveDecisionActions,
+  HOLIDAY_DECISION_NOTICE_TITLES,
+  holidayDecisionDateText,
+  holidayDecisionNotice,
+  HOLIDAY_DECISION_SERVER_TIME_FIELDS,
+  holidayCancellationRefusalWriteFields,
+  ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS,
+  ANNUAL_LEAVE_ADJUSTMENT_MIN_DAYS,
+  ANNUAL_LEAVE_ADJUSTMENT_COPY,
+  annualLeaveAdjustmentTitle,
+  annualLeaveAdjustmentSuccessMessage,
+  annualLeaveAdjustmentPreview,
+  annualLeaveAdjustedNotices,
+  holidayCancellationRequested,
+} from './leaveDecisions'

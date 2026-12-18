@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 43) // 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 44) // 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
@@ -24121,4 +24121,78 @@ test('1.130.0 organizationSessionUser: a membership never makes the Super Admin 
   const creator = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: null, creatorUserId: 'U-1' })
   assert.equal(creator.user.isSuperAdmin, true)
   assert.equal(creator.user.organizationSuperAdmin, true)
+})
+
+test('1.131.0 leave row actions, decisions and notices (P272, P274, P275)', () => {
+  // One cancellation test for the reader and the queue.
+  assert.equal(R112.holidayCancellationRequested({ cancellationRequestedByUserId: 'U1' }), true)
+  assert.equal(R112.holidayCancellationRequested({ cancellationRequestedAt: '   ' }), false)
+  assert.equal(R112.holidayCancellationRequested({ cancellationRequestedAt: { seconds: 1 } }), true)
+  assert.equal(R112.holidayCancellationRequested({ cancellationRequestedAt: null, cancellationRequestedByUserId: null }), false)
+  const doc = R112.parseHolidayDocument('H1', { userId: 'U1', startDate: '2026-12-08', status: 'approved', cancellationRequestedByUserId: 'U1' }, 'Europe/London')
+  assert.equal(doc?.cancellationRequested, true)
+
+  assert.equal(R112.ownLeaveRowAction({ status: 'approved' }, { selfBooks: false }), 'requestCancellation')
+  assert.equal(R112.ownLeaveRowAction({ status: 'approved', cancellationRequestedAt: '2026-12-01' }, { selfBooks: false }), 'none')
+  assert.equal(R112.ownLeaveRowAction({ status: 'pending' }, { selfBooks: false }), 'none')
+  assert.equal(R112.ownLeaveRowAction({ status: 'pending' }, { selfBooks: true }), 'remove')
+  assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: true }), 'remove')
+  assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: false }), 'none')
+
+  const role = (r: Partial<{ isAdmin: boolean; isSuperAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
+    isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false, ...r,
+  })
+  const roster = [
+    { id: 'A', role: role({ isAdmin: true }) },
+    { id: 'LM', role: role({ isManager: true }) },
+    { id: 'M2', role: role({ isManager: true }) },
+    { id: 'OP', role: role({ isOperativeMode: true }), assignedManagerUserIds: ['LM'] },
+  ]
+  const viewer = (id: string) => ({ id, role: roster.find((m) => m.id === id)!.role })
+  assert.deepEqual(R112.leaveDecisionActions(viewer('LM'), { userId: 'OP', status: 'pending' }, roster), ['approve', 'decline'])
+  assert.deepEqual(R112.leaveDecisionActions(viewer('A'), { userId: 'op', status: 'approved', cancellationRequestedByUserId: 'OP' }, roster), ['approveCancellation', 'keepBooking'])
+  assert.deepEqual(R112.leaveDecisionActions(viewer('M2'), { userId: 'OP', status: 'pending' }, roster), [])
+  assert.deepEqual(R112.leaveDecisionActions(viewer('OP'), { userId: 'OP', status: 'pending' }, roster), [])
+  assert.deepEqual(R112.leaveDecisionActions(viewer('A'), { userId: 'OP', status: 'approved' }, roster), [])
+
+  assert.equal(R112.holidayDecisionDateText({ startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'AM' }), '8 Dec 2026 (AM)')
+  assert.equal(R112.holidayDecisionDateText({ startDayKey: '2026-12-08', endDayKey: '2026-12-10' }), '8 Dec 2026 – 10 Dec 2026 (FULL DAY)')
+  const declined = R112.holidayDecisionNotice({ kind: 'declined', holidayId: 'H1', recipientUserId: 'OP', decidedByName: 'Pat Lee', startDayKey: '2026-12-08', reason: 'Busy week' })!
+  assert.equal(declined.message, 'Pat Lee declined your annual leave request for 8 Dec 2026 (FULL DAY). Busy week')
+  assert.equal(declined.type, 'holiday_request_declined')
+  assert.equal(declined.id, R112.notificationDocumentId('holidayDecision|H1|OP|false'))
+  const kept = R112.holidayDecisionNotice({ kind: 'cancellationDeclined', holidayId: 'H1', recipientUserId: 'OP', startDayKey: '2026-12-08' })!
+  assert.equal(kept.title, 'Leave Cancellation Declined')
+  assert.equal(kept.message, 'Manager declined your request to cancel annual leave for 8 Dec 2026 (FULL DAY). Your leave still stands.')
+  assert.equal(kept.id, R112.notificationDocumentId('holidayDecision|H1|OP|false|cancellation'))
+  assert.equal(R112.holidayDecisionNotice({ kind: 'approved', holidayId: '', recipientUserId: 'OP', startDayKey: '2026-12-08' }), null)
+
+  assert.deepEqual(R112.holidayCancellationRefusalWriteFields().set, { cancellationRequestedAt: null, cancellationRequestedByUserId: null })
+  assert.deepEqual([...R112.HOLIDAY_DECISION_SERVER_TIME_FIELDS], ['approvedAt'])
+})
+
+test('1.131.0 leave adjustments: online only, preview, notices (P280, P281)', () => {
+  assert.equal(R112.offlineAvailability('annual_leave.adjust'), 'onlineOnly')
+  assert.equal(R112.annualLeaveAdjustmentPreview({ remaining: 22, days: 1.5 })!.text, 'Remaining becomes 23.5 days.')
+  assert.deepEqual(R112.annualLeaveAdjustmentPreview({ remaining: 1, days: -2 }), { after: -1, belowZero: true, text: 'Remaining becomes −1 day — below zero.' })
+  assert.equal(R112.annualLeaveAdjustmentPreview({ remaining: 'x', days: 1 }), null)
+  assert.equal(R112.annualLeaveAdjustmentPreview({ remaining: null, days: 1 }), null)
+  assert.equal(R112.annualLeaveAdjustmentPreview({ remaining: '', days: 1 }), null)
+  assert.equal(R112.annualLeaveAdjustmentPreview({ remaining: 1, days: -1.5 })!.text, 'Remaining becomes −0.5 days — below zero.')
+  assert.equal(R112.holidayDecisionNotice({ kind: 'toString' as never, holidayId: 'H1', recipientUserId: 'OP', startDayKey: '2026-12-08' }), null)
+  assert.equal(R112.annualLeaveAdjustmentTitle('Jo'), "Adjust Jo's leave")
+  assert.equal(R112.annualLeaveAdjustmentSuccessMessage('Jo'), 'Annual leave adjusted for Jo.')
+  const roster = [
+    { id: 'A1', email: 'a1@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } },
+    { id: 'A2', email: 'a2@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } },
+  ]
+  const rows = R112.annualLeaveAdjustedNotices({ adjustmentId: 'ADJ-1', personId: 'OP', days: -1, reason: 'Unpaid day', personName: 'Joe', actorName: 'Ann', organizationId: 'org1', actorUserId: 'A1', roster })
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].userId, 'A2')
+  assert.equal(rows[0].relatedId, 'OP')
+  assert.equal(rows[0].type, 'annual_leave_adjusted')
+  assert.equal(rows[0].detail, 'Reason: Unpaid day')
+  assert.equal(rows[0].id, R112.notificationDocumentId('annualLeaveAdjusted|ADJ-1|A2'))
+  assert.equal(rows[0].message, "Ann adjusted Joe's annual leave by −1 day this leave year.")
+  assert.deepEqual(R112.annualLeaveAdjustedNotices({ adjustmentId: 'ADJ-1', personId: 'OP', days: 0, reason: '', personName: '', actorName: '', organizationId: 'org1', actorUserId: 'A1', roster }), [])
 })

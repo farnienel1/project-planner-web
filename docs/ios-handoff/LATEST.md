@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.130.1
+# iOS follow-on — rulebook 1.131.0
 
 Generated 2026-12-18 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.130.0 → 1.130.1
-Packed hash: 9c9623c85c0331539a5838319f6245eb2835a540250d0e5b811d5545d95c0594
-Rulebook sha256: 92babbe61ad52de7d411b38c5015c494356579e81436821ff8a3612279c85828
+Rulebook version: 1.130.1 → 1.131.0
+Packed hash: af4df9bf1594944810562588b6f9a5ef5ea64bc48fc889b4aabeb80771cada44
+Rulebook sha256: c8dfc57a81a4506d38fbf5dd2a60bcf29efec09295cfd7f5edcea51b4bd02a63
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,34 +19,37 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 9290110b2c787b694e09848bf23585b110523ab53170a604150d87e527eb7ed9
+Contract sha256: 867fe135bedfbf233e6fffc46f0f94f45c2a03ecd65fca07d80e5e6e88095590
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: ORGANIZATION_NOT_MEMBER_MESSAGE
+Exports added: ANNUAL_LEAVE_ADJUSTMENT_COPY, ANNUAL_LEAVE_ADJUSTMENT_MIN_DAYS, ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS, HOLIDAY_DECISION_NOTICE_TITLES, HOLIDAY_DECISION_SERVER_TIME_FIELDS, annualLeaveAdjustedNotices, annualLeaveAdjustmentPreview, annualLeaveAdjustmentSuccessMessage, annualLeaveAdjustmentTitle, holidayCancellationRefusalWriteFields, holidayCancellationRequested, holidayDecisionDateText, holidayDecisionNotice, leaveDecisionActions, ownLeaveRowAction
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/orgSession.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/holidayDocument.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/leaveRequests.ts, lib/canonical/offlinePolicy.ts
 Done when:
-- [ ] Packed hash in iOS equals 9c9623c85c0331539a5838319f6245eb2835a540250d0e5b811d5545d95c0594
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 92babbe61ad52de7d411b38c5015c494356579e81436821ff8a3612279c85828)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.130.1)
+- [ ] Packed hash in iOS equals af4df9bf1594944810562588b6f9a5ef5ea64bc48fc889b4aabeb80771cada44
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 c8dfc57a81a4506d38fbf5dd2a60bcf29efec09295cfd7f5edcea51b4bd02a63)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.131.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.130.1
+## What changed in 1.131.0
 
-- **Review of #571 (1.130.0 was not shipped; a patch).** Only the company's creator is the Super Admin in that company (a membership's `isSuperAdmin` never counts; `organizationSuperAdmin` written with it); the creator opens as `creator`; a read that answered with no membership refuses with `ORGANIZATION_NOT_MEMBER_MESSAGE`; the pay wording says "while private pay is on".
+- **Leave rules for every app** (§9, §4.4, §2, §13; Android P272, P274, P275, P280, P281; `lib/canonical/leaveDecisions.ts`): `holidayCancellationRequested` (one test; the reader now also reads a request stored with only `cancellationRequestedByUserId`), `ownLeaveRowAction`, `leaveDecisionActions`, `holidayDecisionNotice` / `holidayDecisionDateText` / `HOLIDAY_DECISION_NOTICE_TITLES` (web's words and de-dupe key), `holidayCancellationRefusalWriteFields`, `HOLIDAY_DECISION_SERVER_TIME_FIELDS`, `annual_leave.adjust` online only, `annualLeaveAdjustedNotices` (fixed ids), `annualLeaveAdjustmentPreview` and the adjustment form words. Web's My leave, leave calendars, decision queue and notices, and the adjustment form switch to them in this release; iOS follows (hand-off).
 
-## iOS work for 1.130.1
+## iOS work for 1.131.0
 
-Review of #571 (1.130.0 not shipped):
-- `organizationSessionUser`: a membership's `isSuperAdmin` never makes the person the Super Admin in that company; only its creator is. The result now also sets `organizationSuperAdmin`. Do not copy the home company's `organizationSuperAdmin` into another company.
-- `organizationOpenDecision`: the creator opens as `source: 'creator'` (checked before a membership). A read that answered (`loaded`) with no membership and no `members` entry refuses with the new `ORGANIZATION_NOT_MEMBER_MESSAGE` ("You're not a member of this company."), not the connection message. `open` does not mean active: check `organizationSessionUser(...).profile.isActive` and show the deactivated screen when it is false.
+Leave rules (Android P272, P274, P275, P280, P281), `lib/canonical/leaveDecisions.ts`:
+- My leave rows: call `ownLeaveRowAction(record, { selfBooks })` for Remove / Request cancellation (no own test).
+- Decisions: `leaveDecisionActions(viewer, record, roster)` for Approve / Decline / Approve cancellation / Keep booking; "Keep booking" writes `holidayCancellationRefusalWriteFields()` (both request fields null + write metadata); stamp `HOLIDAY_DECISION_SERVER_TIME_FIELDS` (`approvedAt`) with the server time.
+- The requester's notice: `holidayDecisionNotice(...)` (title, message, type and id); recipient still `holidayDecisionRecipients`.
+- A cancellation asked with only `cancellationRequestedByUserId` now reads as asked everywhere (`holidayCancellationRequested`).
+- Adjustments: online only (`annual_leave.adjust`); form words `ANNUAL_LEAVE_ADJUSTMENT_COPY`, `annualLeaveAdjustmentTitle`, `annualLeaveAdjustmentSuccessMessage`, `annualLeaveAdjustmentPreview`; admins' rows `annualLeaveAdjustedNotices(...)` (fixed ids — replaces random ids).
 
 ## New rulebook sections
 
-- 1.130.1 — 2026-12-18
+- 1.131.0 — 2026-12-18
 
 ## Workflow for the iOS agent
 

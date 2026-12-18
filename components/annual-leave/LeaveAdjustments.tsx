@@ -12,6 +12,12 @@
 import { useState } from 'react'
 import { format } from 'date-fns'
 import {
+  ANNUAL_LEAVE_ADJUSTMENT_COPY,
+  ANNUAL_LEAVE_ADJUSTMENT_MAX_DAYS,
+  ANNUAL_LEAVE_ADJUSTMENT_MIN_DAYS,
+  ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS,
+  annualLeaveAdjustmentPreview,
+  annualLeaveAdjustmentTitle,
   ANNUAL_LEAVE_ADJUSTMENT_NOTE,
   ANNUAL_LEAVE_ADJUSTMENT_REASON_MAX,
   annualLeaveAdjustmentAuthorName,
@@ -85,7 +91,7 @@ export function LeaveAdjustmentForm({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const signed = direction === 'add' ? days : -days
-  const after = remaining == null ? null : remaining + signed
+  const preview = remaining == null ? null : annualLeaveAdjustmentPreview({ remaining, days: signed })
 
   if (!open) {
     return (
@@ -94,7 +100,7 @@ export function LeaveAdjustmentForm({
         onClick={() => setOpen(true)}
         className="w-full rounded-2xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
       >
-        Adjust leave for this year
+        {ANNUAL_LEAVE_ADJUSTMENT_COPY.heading}
       </button>
     )
   }
@@ -114,7 +120,7 @@ export function LeaveAdjustmentForm({
       setDays(1)
       setDirection('add')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not save the adjustment. Check your connection and try again.')
+      setError(err instanceof Error ? err.message : ANNUAL_LEAVE_ADJUSTMENT_COPY.failed)
     } finally {
       setSaving(false)
     }
@@ -122,7 +128,7 @@ export function LeaveAdjustmentForm({
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-(--card) p-4 shadow-xs">
-      <p className="text-sm font-bold text-slate-900">Adjust {personName}&apos;s leave</p>
+      <p className="text-sm font-bold text-slate-900">{annualLeaveAdjustmentTitle(personName)}</p>
       <p className="mt-0.5 text-xs text-slate-500">{ANNUAL_LEAVE_ADJUSTMENT_NOTE}</p>
       <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Add or take off">
         {(['add', 'remove'] as const).map((value) => (
@@ -136,7 +142,7 @@ export function LeaveAdjustmentForm({
               direction === value ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600'
             }`}
           >
-            {value === 'add' ? 'Add days' : 'Take off days'}
+            {value === 'add' ? ANNUAL_LEAVE_ADJUSTMENT_COPY.addDays : ANNUAL_LEAVE_ADJUSTMENT_COPY.takeOffDays}
           </button>
         ))}
       </div>
@@ -145,7 +151,7 @@ export function LeaveAdjustmentForm({
           type="button"
           aria-label="Half a day less"
           className="h-9 w-9 rounded-lg border border-slate-200 text-lg font-bold"
-          onClick={() => setDays((value) => Math.max(0.5, value - 0.5))}
+          onClick={() => setDays((value) => Math.max(ANNUAL_LEAVE_ADJUSTMENT_MIN_DAYS, value - ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS))}
         >
           −
         </button>
@@ -154,13 +160,13 @@ export function LeaveAdjustmentForm({
           type="button"
           aria-label="Half a day more"
           className="h-9 w-9 rounded-lg border border-slate-200 text-lg font-bold"
-          onClick={() => setDays((value) => Math.min(365, value + 0.5))}
+          onClick={() => setDays((value) => Math.min(ANNUAL_LEAVE_ADJUSTMENT_MAX_DAYS, value + ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS))}
         >
           +
         </button>
       </div>
       <label className="mt-3 block text-[11px] font-bold uppercase tracking-widest text-slate-400" htmlFor="leave-adjust-reason">
-        Reason (required)
+        {ANNUAL_LEAVE_ADJUSTMENT_COPY.reasonLabel}
       </label>
       <textarea
         id="leave-adjust-reason"
@@ -171,11 +177,8 @@ export function LeaveAdjustmentForm({
         placeholder="For example: long service day, or unpaid day off"
         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
       />
-      {after != null ? (
-        <p className={`mt-2 text-xs ${after < 0 ? 'font-semibold text-(--red)' : 'text-slate-500'}`}>
-          Remaining becomes {after} {Math.abs(after) === 1 ? 'day' : 'days'}
-          {after < 0 ? ' — below zero' : ''}.
-        </p>
+      {preview ? (
+        <p className={`mt-2 text-xs ${preview.belowZero ? 'font-semibold text-(--red)' : 'text-slate-500'}`}>{preview.text}</p>
       ) : null}
       {error ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -188,7 +191,7 @@ export function LeaveAdjustmentForm({
           onClick={() => void save()}
           className="rounded-xl bg-blue-600 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
         >
-          {saving ? 'Saving…' : 'Save adjustment'}
+          {saving ? ANNUAL_LEAVE_ADJUSTMENT_COPY.saving : ANNUAL_LEAVE_ADJUSTMENT_COPY.save}
         </button>
       </div>
     </section>
