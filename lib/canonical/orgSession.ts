@@ -243,8 +243,9 @@ export function settingsHeaderText(input: {
 /**
  * Fields of `users/{uid}` that belong to the person's home company only and are never carried into another company
  * (§8 pay is per company through `payProfiles`, §4.4 the allowance falls back to that company's `annualLeaveDefaults`).
- * Left off the session user for any other company; the app lays this company's pay profile over it as usual
- * (`overlayPayProfile`). `notificationPreferences` are the person's own (§13) and are kept.
+ * Left off the session user for any other company; while private pay is on the app lays this company's pay profile
+ * over it as usual (`overlayPayProfile`). While it is off the person reads with no stored pay there (the users reader
+ * then defaults the type to self-employed): their pay in that company is set there. `notificationPreferences` are the person's own (§13) and are kept.
  */
 export const HOME_COMPANY_ONLY_USER_FIELDS = [
   'payBasis',
@@ -301,7 +302,9 @@ export function organizationSessionUser(input: {
   if (profile.home) return { profile, user: { ...stored, ...nameFields } }
   const user: Record<string, unknown> = { ...stored }
   for (const key of HOME_COMPANY_ONLY_USER_FIELDS) delete user[key]
-  const flags = levelFlags(profile.level, profile.isSuperAdmin)
+  // A membership never makes anyone the Super Admin (§8, `organizationSelfManageFlags`; rules `callerIsSuperAdminOf`):
+  // only the company's creator is it here.
+  const flags = levelFlags(profile.level, profile.isSuperAdmin && profile.source === 'creator')
   const permissions: Record<string, boolean> = { ...profile.permissions }
   permissions.adminAccess = flags.adminAccess
   permissions.operativeMode = flags.operativeMode
@@ -314,6 +317,7 @@ export function organizationSessionUser(input: {
     homeOrganizationId: documentOrganizationId(stored.organizationId) ?? null,
     role: flags.role,
     isSuperAdmin: flags.isSuperAdmin,
+    organizationSuperAdmin: flags.isSuperAdmin,
     isActive: profile.isActive,
     permissions,
     assignedManagerUserIds: profile.assignedManagerUserIds,
@@ -328,19 +332,26 @@ export type OrganizationMembershipRead = 'loaded' | 'cached' | 'pending' | 'fail
 export const ORGANIZATION_OPEN_REFUSED_MESSAGE =
   "Couldn't load your account in this company. Check the connection and try again."
 
+/** The membership read answered and the person is not a member of the company (not a connection problem). */
+export const ORGANIZATION_NOT_MEMBER_MESSAGE = "You're not a member of this company."
+
 /**
  * P265: what a person may open in a company that is not their home company, by how its membership read went. Rulebook
  * §14 (a role belongs to its organisation) decides: another company's rights are never used here, so the iPhone and
  * web fallback to the home company's rights is not followed. In order:
  *   - home company: `open` from the users document;
+ *   - the company's creator: `open` (`source: 'creator'`, as `organizationSessionProfile`);
  *   - a membership document (read now, `loaded`, or the device's cached copy, `cached`): `open` from it — a cached
- *     copy is used at any age (`stale: true`) and replaced when the live read answers; it is never refused after
+ *     copy is used at any age (`stale: true` until the read is `loaded`) and replaced when the live read answers; it is never refused after
  *     `WRITE_TIMINGS.membershipReadSeconds`, because the security rules still decide every read and write;
- *   - no membership but the company's `members` map lists the person, or they created it: `open` at that level
- *     (`organizationSessionProfile` `source: 'members'` / `'creator'`, `stale` while the read is pending);
+ *   - no membership but the company's `members` map lists the person: `open` at that level
+ *     (`organizationSessionProfile` `source: 'members'`, `stale` until the read is `loaded`);
  *   - nothing yet and the read still `pending`: `wait` (a loading screen, at most `membershipReadSeconds`, then the
  *     app asks again with `failed`);
- *   - nothing and the read `failed`: `refuse` with `ORGANIZATION_OPEN_REFUSED_MESSAGE` and Retry.
+ *   - nothing and the read `failed`: `refuse` with `ORGANIZATION_OPEN_REFUSED_MESSAGE` and Retry;
+ *   - nothing and the read `loaded` (or `cached` with no copy): `refuse` with `ORGANIZATION_NOT_MEMBER_MESSAGE`.
+ * `open` says only that the company may be opened: a person deactivated there (`organizationSessionUser().profile
+ * .isActive` false) still sees the deactivated screen (§14).
  */
 export function organizationOpenDecision(input: {
   organizationId: string
@@ -364,15 +375,16 @@ export function organizationOpenDecision(input: {
     return { decision: 'open', source: 'users', stale: false, message: null }
   }
   const membership = input?.membership && typeof input.membership === 'object' ? input.membership : null
-  if (membership) {
-    return { decision: 'open', source: 'membership', stale: read !== 'loaded', message: null }
-  }
   if (userId && text(input?.creatorUserId) === userId) {
     return { decision: 'open', source: 'creator', stale: read !== 'loaded', message: null }
+  }
+  if (membership) {
+    return { decision: 'open', source: 'membership', stale: read !== 'loaded', message: null }
   }
   if (text(input?.membersRole)) {
     return { decision: 'open', source: 'members', stale: read !== 'loaded', message: null }
   }
   if (read === 'pending') return { decision: 'wait', source: null, stale: false, message: null }
-  return { decision: 'refuse', source: null, stale: false, message: ORGANIZATION_OPEN_REFUSED_MESSAGE }
+  if (read === 'failed') return { decision: 'refuse', source: null, stale: false, message: ORGANIZATION_OPEN_REFUSED_MESSAGE }
+  return { decision: 'refuse', source: null, stale: false, message: ORGANIZATION_NOT_MEMBER_MESSAGE }
 }

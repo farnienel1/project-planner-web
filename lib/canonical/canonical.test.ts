@@ -24104,5 +24104,21 @@ test('1.130.0 organizationOpenDecision (P265): never the home company rights; ca
   assert.equal(decide({ ...base, membershipRead: 'failed', creatorUserId: 'U-1' }).source, 'creator')
   assert.deepEqual(decide({ ...base, membershipRead: 'pending' }), { decision: 'wait', source: null, stale: false, message: null })
   assert.deepEqual(decide({ ...base, membershipRead: 'failed' }), { decision: 'refuse', source: null, stale: false, message: R112.ORGANIZATION_OPEN_REFUSED_MESSAGE })
-  assert.equal(decide({ ...base, membershipRead: 'loaded' }).decision, 'refuse')
+  assert.deepEqual(decide({ ...base, membershipRead: 'loaded' }), { decision: 'refuse', source: null, stale: false, message: R112.ORGANIZATION_NOT_MEMBER_MESSAGE })
+  // Review of #571: a creator reads `creator` even with a membership, as `organizationSessionProfile`.
+  assert.equal(decide({ ...base, membershipRead: 'loaded', membership: { role: 'admin' }, creatorUserId: 'U-1' }).source, 'creator')
+})
+
+test('1.130.0 organizationSessionUser: a membership never makes the Super Admin (review of #571)', () => {
+  const user = { id: 'U-1', organizationId: 'ORG-A', role: 'admin', adminAccess: true, isSuperAdmin: true, organizationSuperAdmin: true }
+  const viaMembership = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: { role: 'admin', isSuperAdmin: true }, creatorUserId: 'X' })
+  assert.equal(viaMembership.profile.level, 'admin')
+  assert.equal(viaMembership.user.isSuperAdmin, false)
+  assert.equal(viaMembership.user.organizationSuperAdmin, false)
+  assert.equal(R112.permissionLevelOf(viaMembership.user), 'admin')
+  assert.equal(R112.taskViewerRole(viaMembership.user).isSuperAdmin, false)
+  assert.equal(R112.effectivePermissions(viaMembership.user).annualLeaveSelfBook, false)
+  const creator = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: null, creatorUserId: 'U-1' })
+  assert.equal(creator.user.isSuperAdmin, true)
+  assert.equal(creator.user.organizationSuperAdmin, true)
 })

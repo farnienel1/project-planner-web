@@ -3045,6 +3045,7 @@ export {
   HOME_COMPANY_ONLY_USER_FIELDS,
   organizationOpenDecision,
   ORGANIZATION_OPEN_REFUSED_MESSAGE,
+  ORGANIZATION_NOT_MEMBER_MESSAGE,
   organizationRoleDisplayName,
   ORGANIZATION_SWITCHER_TEXT,
   organizationSwitcherRows,

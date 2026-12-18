@@ -39631,6 +39631,7 @@
           "weeklyReports": false,
           "dailyOverview": true,
           "homeOrganizationId": "ORG-A",
+          "organizationSuperAdmin": false,
           "isActive": true,
           "permissions": {
             "adminAccess": false,
@@ -39746,6 +39747,7 @@
           "weeklyReports": false,
           "dailyOverview": true,
           "homeOrganizationId": "ORG-A",
+          "organizationSuperAdmin": false,
           "isActive": true,
           "permissions": {
             "adminAccess": false,
@@ -40033,6 +40035,278 @@
         "source": null,
         "stale": false,
         "message": "Couldn't load your account in this company. Check the connection and try again."
+      }
+    },
+    {
+      "function": "organizationOpenDecision",
+      "name": "read answered, not a member",
+      "input": {
+        "organizationId": "ORG-B",
+        "userId": "U-1",
+        "user": {
+          "id": "U-1",
+          "email": "jo@x.test",
+          "firstName": "Jo",
+          "surname": "Bloggs",
+          "organizationId": "ORG-A",
+          "role": "admin",
+          "adminAccess": true,
+          "isSuperAdmin": true,
+          "dayRate": 250,
+          "payBasis": "day",
+          "employmentType": "paye",
+          "annualLeaveDaysPerYear": 30,
+          "notificationPreferences": {
+            "tasks": false
+          },
+          "assignedManagerUserIds": [
+            "M-A"
+          ]
+        },
+        "membershipRead": "loaded"
+      },
+      "expected": {
+        "decision": "refuse",
+        "source": null,
+        "stale": false,
+        "message": "You're not a member of this company."
+      }
+    },
+    {
+      "function": "organizationSessionUser",
+      "name": "membership Super Admin flag is not the Super Admin",
+      "input": {
+        "organizationId": "ORG-B",
+        "userId": "U-1",
+        "user": {
+          "id": "U-1",
+          "email": "jo@x.test",
+          "firstName": "Jo",
+          "surname": "Bloggs",
+          "organizationId": "ORG-A",
+          "role": "admin",
+          "adminAccess": true,
+          "isSuperAdmin": true,
+          "dayRate": 250,
+          "payBasis": "day",
+          "employmentType": "paye",
+          "annualLeaveDaysPerYear": 30,
+          "notificationPreferences": {
+            "tasks": false
+          },
+          "assignedManagerUserIds": [
+            "M-A"
+          ]
+        },
+        "membership": {
+          "role": "admin",
+          "isSuperAdmin": true,
+          "accountActive": true
+        },
+        "creatorUserId": "X"
+      },
+      "expected": {
+        "profile": {
+          "organizationId": "ORG-B",
+          "home": false,
+          "level": "admin",
+          "isSuperAdmin": true,
+          "isActive": true,
+          "source": "membership",
+          "permissions": {
+            "adminAccess": false,
+            "manager": false,
+            "operatives": false,
+            "skills": false,
+            "qualifications": false,
+            "materials": true,
+            "projects": false,
+            "smallWorks": false,
+            "operativeMode": false,
+            "siteAudit": true,
+            "subContractors": false,
+            "wholesalersOrderHistory": true,
+            "annualLeaveSelfBook": false,
+            "timesheetSelfSign": false,
+            "weeklyReports": false,
+            "dailyOverview": true
+          },
+          "annualLeaveSelfBook": false,
+          "timesheetSelfSign": false,
+          "assignedManagerUserIds": [],
+          "assignedManagerUserId": null,
+          "hasNoLineManager": false
+        },
+        "user": {
+          "id": "U-1",
+          "email": "jo@x.test",
+          "firstName": "Jo",
+          "surname": "Bloggs",
+          "organizationId": "ORG-B",
+          "role": "admin",
+          "adminAccess": true,
+          "isSuperAdmin": false,
+          "notificationPreferences": {
+            "tasks": false
+          },
+          "assignedManagerUserIds": [],
+          "manager": false,
+          "operatives": false,
+          "skills": false,
+          "qualifications": false,
+          "materials": true,
+          "projects": false,
+          "smallWorks": false,
+          "operativeMode": false,
+          "siteAudit": true,
+          "subContractors": false,
+          "wholesalersOrderHistory": true,
+          "annualLeaveSelfBook": false,
+          "timesheetSelfSign": false,
+          "weeklyReports": false,
+          "dailyOverview": true,
+          "homeOrganizationId": "ORG-A",
+          "organizationSuperAdmin": false,
+          "isActive": true,
+          "permissions": {
+            "adminAccess": true,
+            "manager": false,
+            "operatives": false,
+            "skills": false,
+            "qualifications": false,
+            "materials": true,
+            "projects": false,
+            "smallWorks": false,
+            "operativeMode": false,
+            "siteAudit": true,
+            "subContractors": false,
+            "wholesalersOrderHistory": true,
+            "annualLeaveSelfBook": false,
+            "timesheetSelfSign": false,
+            "weeklyReports": false,
+            "dailyOverview": true
+          },
+          "assignedManagerUserId": null,
+          "hasNoLineManager": false
+        }
+      }
+    },
+    {
+      "function": "organizationSessionUser",
+      "name": "deactivated membership",
+      "input": {
+        "organizationId": "ORG-B",
+        "userId": "U-1",
+        "user": {
+          "id": "U-1",
+          "email": "jo@x.test",
+          "firstName": "Jo",
+          "surname": "Bloggs",
+          "organizationId": "ORG-A",
+          "role": "admin",
+          "adminAccess": true,
+          "isSuperAdmin": true,
+          "dayRate": 250,
+          "payBasis": "day",
+          "employmentType": "paye",
+          "annualLeaveDaysPerYear": 30,
+          "notificationPreferences": {
+            "tasks": false
+          },
+          "assignedManagerUserIds": [
+            "M-A"
+          ]
+        },
+        "membership": {
+          "role": "manager",
+          "accountActive": false
+        },
+        "creatorUserId": "X"
+      },
+      "expected": {
+        "profile": {
+          "organizationId": "ORG-B",
+          "home": false,
+          "level": "manager",
+          "isSuperAdmin": false,
+          "isActive": false,
+          "source": "membership",
+          "permissions": {
+            "adminAccess": false,
+            "manager": false,
+            "operatives": false,
+            "skills": false,
+            "qualifications": false,
+            "materials": true,
+            "projects": false,
+            "smallWorks": false,
+            "operativeMode": false,
+            "siteAudit": true,
+            "subContractors": false,
+            "wholesalersOrderHistory": true,
+            "annualLeaveSelfBook": false,
+            "timesheetSelfSign": false,
+            "weeklyReports": false,
+            "dailyOverview": true
+          },
+          "annualLeaveSelfBook": false,
+          "timesheetSelfSign": false,
+          "assignedManagerUserIds": [],
+          "assignedManagerUserId": null,
+          "hasNoLineManager": false
+        },
+        "user": {
+          "id": "U-1",
+          "email": "jo@x.test",
+          "firstName": "Jo",
+          "surname": "Bloggs",
+          "organizationId": "ORG-B",
+          "role": "manager",
+          "adminAccess": false,
+          "isSuperAdmin": false,
+          "notificationPreferences": {
+            "tasks": false
+          },
+          "assignedManagerUserIds": [],
+          "manager": false,
+          "operatives": false,
+          "skills": false,
+          "qualifications": false,
+          "materials": true,
+          "projects": false,
+          "smallWorks": false,
+          "operativeMode": false,
+          "siteAudit": true,
+          "subContractors": false,
+          "wholesalersOrderHistory": true,
+          "annualLeaveSelfBook": false,
+          "timesheetSelfSign": false,
+          "weeklyReports": false,
+          "dailyOverview": true,
+          "homeOrganizationId": "ORG-A",
+          "organizationSuperAdmin": false,
+          "isActive": false,
+          "permissions": {
+            "adminAccess": false,
+            "manager": false,
+            "operatives": false,
+            "skills": false,
+            "qualifications": false,
+            "materials": true,
+            "projects": false,
+            "smallWorks": false,
+            "operativeMode": false,
+            "siteAudit": true,
+            "subContractors": false,
+            "wholesalersOrderHistory": true,
+            "annualLeaveSelfBook": false,
+            "timesheetSelfSign": false,
+            "weeklyReports": false,
+            "dailyOverview": true
+          },
+          "assignedManagerUserId": null,
+          "hasNoLineManager": false
+        }
       }
     }
   ],

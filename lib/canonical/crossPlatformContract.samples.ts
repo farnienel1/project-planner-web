@@ -1180,6 +1180,9 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('organizationOpenDecision', 'no membership, listed in the members map', { ...openBase, membershipRead: 'failed', membersRole: 'operative' }, openDecision)
   call1123('organizationOpenDecision', 'nothing yet, read pending', { ...openBase, membershipRead: 'pending' }, openDecision)
   call1123('organizationOpenDecision', 'nothing, read failed: refused', { ...openBase, membershipRead: 'failed' }, openDecision)
+  call1123('organizationOpenDecision', 'read answered, not a member', { ...openBase, membershipRead: 'loaded' }, openDecision)
+  call1123('organizationSessionUser', 'membership Super Admin flag is not the Super Admin', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: { role: 'admin', isSuperAdmin: true, accountActive: true }, creatorUserId: 'X' }, sessionUser)
+  call1123('organizationSessionUser', 'deactivated membership', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: { role: 'manager', accountActive: false }, creatorUserId: 'X' }, sessionUser)
   return out
 }
 
