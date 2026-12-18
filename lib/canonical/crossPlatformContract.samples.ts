@@ -1167,6 +1167,19 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('appUpdateRequired', 'android with no minimumAndroidBuild (only iOS set)', [{ platform: 'android', runningBuild: 1 }, { minimumIosBuild: 500 }], update)
   call1125('appUpdateRequired', 'android minimum not a number', [{ platform: 'android', runningBuild: 1 }, { minimumAndroidBuild: 'soon' }], update)
   call1125('appUpdateRequired', 'android running build unreadable', [{ platform: 'android', runningBuild: 'x' }, { minimumAndroidBuild: 42 }], update)
+  // 1.130.0 (P264, P265): opening a company that is not the person's home company.
+  const homeUser = { id: 'U-1', email: 'jo@x.test', firstName: 'Jo', surname: 'Bloggs', organizationId: 'ORG-A', role: 'admin', adminAccess: true, isSuperAdmin: true, dayRate: 250, payBasis: 'day', employmentType: 'paye', annualLeaveDaysPerYear: 30, notificationPreferences: { tasks: false }, assignedManagerUserIds: ['M-A'] }
+  const sessionUser = rule1124.organizationSessionUser
+  call1123('organizationSessionUser', 'operative in another company: home pay, leave and admin level not carried', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: { role: 'operative', permissions: { operativeMode: true, siteAudit: true }, accountActive: true }, membersRole: 'operative', creatorUserId: 'X', lineManagerRecord: { assignedManagerUserIds: ['M-B'], assignedManagerUserId: 'M-B' } }, sessionUser)
+  call1123('organizationSessionUser', 'manager known only through the members map', { organizationId: 'ORG-B', userId: 'U-1', user: homeUser, membership: null, membersRole: 'manager', creatorUserId: 'X' }, sessionUser)
+  call1123('organizationSessionUser', 'home company: the users document as stored', { organizationId: 'ORG-A', userId: 'U-1', user: homeUser }, sessionUser)
+  const openDecision = rule1124.organizationOpenDecision
+  const openBase = { organizationId: 'ORG-B', userId: 'U-1', user: homeUser }
+  call1123('organizationOpenDecision', 'membership read now', { ...openBase, membershipRead: 'loaded', membership: { role: 'manager' } }, openDecision)
+  call1123('organizationOpenDecision', 'cached membership, live read failed', { ...openBase, membershipRead: 'cached', membership: { role: 'manager' } }, openDecision)
+  call1123('organizationOpenDecision', 'no membership, listed in the members map', { ...openBase, membershipRead: 'failed', membersRole: 'operative' }, openDecision)
+  call1123('organizationOpenDecision', 'nothing yet, read pending', { ...openBase, membershipRead: 'pending' }, openDecision)
+  call1123('organizationOpenDecision', 'nothing, read failed: refused', { ...openBase, membershipRead: 'failed' }, openDecision)
   return out
 }
 

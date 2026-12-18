@@ -259,6 +259,7 @@ var ProjectPlannerCanonical = (() => {
     HOLIDAY_STATUSES: () => HOLIDAY_STATUSES,
     HOLIDAY_STATUS_SYNONYMS: () => HOLIDAY_STATUS_SYNONYMS,
     HOLIDAY_TIME_SLOTS: () => HOLIDAY_TIME_SLOTS,
+    HOME_COMPANY_ONLY_USER_FIELDS: () => HOME_COMPANY_ONLY_USER_FIELDS,
     HOME_OVERVIEW_CATALOG_TITLES: () => HOME_OVERVIEW_CATALOG_TITLES,
     HOME_OVERVIEW_METRICS_MAX: () => HOME_OVERVIEW_METRICS_MAX,
     HOME_OVERVIEW_METRIC_IDS: () => HOME_OVERVIEW_METRIC_IDS,
@@ -462,6 +463,7 @@ var ProjectPlannerCanonical = (() => {
     ORGANIZATION_DELETE_SUPER_ADMIN_ONLY_MESSAGE: () => ORGANIZATION_DELETE_SUPER_ADMIN_ONLY_MESSAGE,
     ORGANIZATION_DELETE_TITLE: () => ORGANIZATION_DELETE_TITLE,
     ORGANIZATION_DOCUMENT_FIELDS: () => ORGANIZATION_DOCUMENT_FIELDS,
+    ORGANIZATION_OPEN_REFUSED_MESSAGE: () => ORGANIZATION_OPEN_REFUSED_MESSAGE,
     ORGANIZATION_RESTORED_MESSAGE: () => ORGANIZATION_RESTORED_MESSAGE,
     ORGANIZATION_SWITCHER_TEXT: () => ORGANIZATION_SWITCHER_TEXT,
     ORG_COMPLIANCE_AUDIT_COLLECTION: () => ORG_COMPLIANCE_AUDIT_COLLECTION,
@@ -1887,11 +1889,13 @@ var ProjectPlannerCanonical = (() => {
     organizationMemberActive: () => organizationMemberActive,
     organizationNameToFirestore: () => organizationNameToFirestore,
     organizationNameWriteFields: () => organizationNameWriteFields,
+    organizationOpenDecision: () => organizationOpenDecision,
     organizationOvertimeMultiplier: () => organizationOvertimeMultiplier,
     organizationRoleDisplayName: () => organizationRoleDisplayName,
     organizationScopedKey: () => organizationScopedKey,
     organizationSelfManageFlags: () => organizationSelfManageFlags,
     organizationSessionProfile: () => organizationSessionProfile,
+    organizationSessionUser: () => organizationSessionUser,
     organizationSwitcherRows: () => organizationSwitcherRows,
     organizationTimeZone: () => organizationTimeZone,
     organizationWeekDayKeys: () => organizationWeekDayKeys,
@@ -4037,17 +4041,17 @@ var ProjectPlannerCanonical = (() => {
     }
     const permissions = accountTypeWritePermissions(kind, person, input.permissions ?? null);
     const storedMap = person.permissions && typeof person.permissions === "object" ? person.permissions : {};
-    const levelFlags = /* @__PURE__ */ new Set(["adminAccess", "operativeMode", "manager"]);
+    const levelFlags2 = /* @__PURE__ */ new Set(["adminAccess", "operativeMode", "manager"]);
     const fields = { role: kind };
     for (const key8 of USER_PERMISSION_FIELDS) {
-      if (levelFlags.has(key8) || bool(person[key8]) !== permissions[key8]) fields[key8] = permissions[key8];
-      if (levelFlags.has(key8) || bool(storedMap[key8]) !== permissions[key8]) fields[`permissions.${key8}`] = permissions[key8];
+      if (levelFlags2.has(key8) || bool(person[key8]) !== permissions[key8]) fields[key8] = permissions[key8];
+      if (levelFlags2.has(key8) || bool(storedMap[key8]) !== permissions[key8]) fields[`permissions.${key8}`] = permissions[key8];
     }
     fields.isSuperAdmin = kind === "admin" && storedPermissionFlag(person, "isSuperAdmin") === true;
     if (kind !== "admin" && person.hasNoLineManager === true) fields.hasNoLineManager = false;
     const writes = otherCompany ? [] : [{ path: `users/${uid}`, kind: "userProfile", fields }];
     const levelOnly = { role: kind, isSuperAdmin: false };
-    for (const key8 of levelFlags) {
+    for (const key8 of levelFlags2) {
       levelOnly[key8] = permissions[key8];
       levelOnly[`permissions.${key8}`] = permissions[key8];
     }
@@ -18976,8 +18980,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.129.0" : "",
-      sha256: true ? "f98a72149d586c06999a65124d442365bdb14afafcd39e3722415c8102f66d85" : ""
+      version: true ? "1.130.0" : "",
+      sha256: true ? "b702d08c6385570515d040510499957a66c2469adffd919f96c80ab03768f00f" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -39695,6 +39699,84 @@ var ProjectPlannerCanonical = (() => {
       roleBadge,
       initials: nameInitials(displayName2)
     };
+  }
+  var HOME_COMPANY_ONLY_USER_FIELDS = [
+    "payBasis",
+    "dayRate",
+    "hourlyRate",
+    "employmentType",
+    "employmentTypeTransitionFrom",
+    "employmentTypeEffectiveAt",
+    "employmentStartDate",
+    "annualLeaveEnabled",
+    "annualLeaveDaysPerYear",
+    "annualLeaveYearStartMonth",
+    "annualLeaveYearEndMonth",
+    "annualLeaveCarriesOver",
+    "annualLeaveYearAllowance",
+    "annualLeaveYearAllowanceKey",
+    "timesheetsEnabled"
+  ];
+  function levelFlags(level, isSuperAdmin) {
+    return {
+      role: level,
+      isSuperAdmin: level === "admin" && isSuperAdmin,
+      adminAccess: level === "admin",
+      manager: level !== "operative",
+      operativeMode: level === "operative"
+    };
+  }
+  function organizationSessionUser(input) {
+    const profile = organizationSessionProfile(input);
+    const stored = input?.user && typeof input.user === "object" ? input.user : {};
+    const name = input?.memberName && typeof input.memberName === "object" ? input.memberName : null;
+    const first = text73(name?.firstName);
+    const nameFields2 = first ? { firstName: first, surname: text73(name?.surname), displayName: `${first} ${text73(name?.surname)}`.trim() } : {};
+    if (profile.home) return { profile, user: { ...stored, ...nameFields2 } };
+    const user = { ...stored };
+    for (const key8 of HOME_COMPANY_ONLY_USER_FIELDS) delete user[key8];
+    const flags2 = levelFlags(profile.level, profile.isSuperAdmin);
+    const permissions = { ...profile.permissions };
+    permissions.adminAccess = flags2.adminAccess;
+    permissions.operativeMode = flags2.operativeMode;
+    if (flags2.operativeMode) permissions.manager = false;
+    permissions.annualLeaveSelfBook = profile.annualLeaveSelfBook;
+    permissions.timesheetSelfSign = profile.timesheetSelfSign;
+    Object.assign(user, permissions, nameFields2, {
+      id: text73(input?.userId) || stored.id,
+      organizationId: profile.organizationId,
+      homeOrganizationId: documentOrganizationId(stored.organizationId) ?? null,
+      role: flags2.role,
+      isSuperAdmin: flags2.isSuperAdmin,
+      isActive: profile.isActive,
+      permissions,
+      assignedManagerUserIds: profile.assignedManagerUserIds,
+      assignedManagerUserId: profile.assignedManagerUserId,
+      hasNoLineManager: profile.hasNoLineManager
+    });
+    return { profile, user };
+  }
+  var ORGANIZATION_OPEN_REFUSED_MESSAGE = "Couldn't load your account in this company. Check the connection and try again.";
+  function organizationOpenDecision(input) {
+    const organizationId = text73(input?.organizationId).toLowerCase();
+    const userId = text73(input?.userId);
+    const user = input?.user && typeof input.user === "object" ? input.user : null;
+    const read = input?.membershipRead;
+    if (user && organizationId && (documentOrganizationId(user.organizationId) ?? "").toLowerCase() === organizationId) {
+      return { decision: "open", source: "users", stale: false, message: null };
+    }
+    const membership = input?.membership && typeof input.membership === "object" ? input.membership : null;
+    if (membership) {
+      return { decision: "open", source: "membership", stale: read !== "loaded", message: null };
+    }
+    if (userId && text73(input?.creatorUserId) === userId) {
+      return { decision: "open", source: "creator", stale: read !== "loaded", message: null };
+    }
+    if (text73(input?.membersRole)) {
+      return { decision: "open", source: "members", stale: read !== "loaded", message: null };
+    }
+    if (read === "pending") return { decision: "wait", source: null, stale: false, message: null };
+    return { decision: "refuse", source: null, stale: false, message: ORGANIZATION_OPEN_REFUSED_MESSAGE };
   }
 
   // lib/canonical/accountDeletionOutcome.ts

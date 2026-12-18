@@ -3041,6 +3041,10 @@ export {
 } from './writeRules'
 export {
   organizationSessionProfile,
+  organizationSessionUser,
+  HOME_COMPANY_ONLY_USER_FIELDS,
+  organizationOpenDecision,
+  ORGANIZATION_OPEN_REFUSED_MESSAGE,
   organizationRoleDisplayName,
   ORGANIZATION_SWITCHER_TEXT,
   organizationSwitcherRows,
@@ -3097,7 +3101,7 @@ export {
 } from './homeCards'
 export { annualLeaveAdjustmentsCard } from './annualLeaveAdjustments'
 export type { ManagerSiteBookingCreateInput } from './createWrites'
-export type { OrganizationSessionProfile, OrganizationSwitcherRow } from './orgSession'
+export type { OrganizationMembershipRead, OrganizationSessionProfile, OrganizationSwitcherRow } from './orgSession'
 export type { AccountDeletionOutcome } from './accountDeletionOutcome'
 export type { JobLocationInput } from './jobLocation'
 export type { HomeOverviewMetricId, HomeOverviewFigures, HomeOverviewPill } from './homeCards'
