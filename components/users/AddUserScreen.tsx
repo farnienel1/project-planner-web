@@ -45,6 +45,7 @@ import {
   sameNamePersonContactLabel,
   type GhostDraft,
   type SameNamePerson,
+  inviteDetailsError,
 } from '@/lib/canonical'
 import { Modal } from '@/components/ui/overlays'
 import { addUserNameCheck } from '@/lib/users/addUserNameCheck'
@@ -445,16 +446,13 @@ export function AddUserScreen() {
       return
     }
 
-    if (!firstName || !surname) {
-      setError('First name and surname are required.')
-      return
-    }
-    if (!email.includes('@') || !email.includes('.')) {
-      setError('Enter a valid email address.')
-      return
-    }
-    if ((accountType === 'operative' || accountType === 'manager' || accountType === 'admin') && !form.tradeTypePreset.trim()) {
-      setError('Trade is required.')
+    // Rulebook 1.128.0 `inviteDetailsError`: names, the email's shape, the trade ("Other" needs its own words).
+    const detailsError = inviteDetailsError({
+      firstName, surname, email, level: accountType,
+      tradeTypePreset: form.tradeTypePreset, tradeTypeCustom: form.tradeTypeCustom,
+    })
+    if (detailsError) {
+      setError(detailsError)
       return
     }
     if (mayHaveNoLineManager && !form.hasNoLineManager && form.assignedManagerUserIds.length === 0) {

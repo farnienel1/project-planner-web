@@ -853,6 +853,79 @@ export function wholesalerWriteFields(
   return documentWriteFields(before, next, { together: [WHOLESALER_CONTACTS_WRITE_GROUP], createOnly: CREATE_ONLY })
 }
 
+export const WHOLESALER_NAME_REQUIRED_MESSAGE = 'Add the wholesaler’s name.'
+export const WHOLESALER_CONTACT_REQUIRED_MESSAGE = 'Add at least one contact with name and email.'
+
+export type WholesalerContactInput = {
+  id?: string | null
+  name?: string | null
+  email?: string | null
+  phone?: string | null
+  isPrimary?: boolean | null
+}
+
+/**
+ * The fields of a wholesaler save (1.128.0, Android P68 a), for `wholesalerWriteFields`. Text is trimmed; a blank
+ * address, trade or account number is null (removed). A contact needs an id (the app makes one), a name and an email,
+ * else it is dropped — except one already stored without a name or an email, which stays until the person removes it. The primary is the first ticked contact that is kept, else the first. Each contact is laid over its stored row
+ * (`storedContacts`, ids without case), so its id, `createdAt` and any field this app does not know stay; a new
+ * contact's `createdAt` is `nowIso` in epoch milliseconds, like every `createdAt` here (`contactTimestampFields`: the
+ * app turns it into its own timestamp). A phone that was stored and is now blank is ''. `error` is the one message to
+ * show, with no fields.
+ */
+export function wholesalerFields(
+  input: {
+    name?: string | null
+    address?: string | null
+    trade?: string | null
+    accountNumber?: string | null
+    contacts?: ReadonlyArray<WholesalerContactInput> | null
+  } | null | undefined,
+  storedContacts: ReadonlyArray<Record<string, unknown>> | null | undefined,
+  context: { nowIso: string }
+): { fields: Record<string, unknown> | null; contactTimestampFields: string[]; error: string | null } {
+  const refused = (error: string) => ({ fields: null, contactTimestampFields: [], error })
+  const name = text(input?.name)
+  if (!name) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE)
+  const storedRow = (id: unknown) => rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id))
+  const kept = (input?.contacts ?? []).filter((contact) => {
+    const [contactName, email] = [text(contact?.name), text(contact?.email)]
+    if (!text(contact?.id) || (!contactName && !email)) return false
+    const stored = storedRow(contact.id)
+    return (contactName && email) || (stored !== undefined && !(text(stored.name) && text(stored.email)))
+  })
+  if (kept.length === 0) return refused(WHOLESALER_CONTACT_REQUIRED_MESSAGE)
+  const primary = kept.find((contact) => contact.isPrimary === true) ?? kept[0]
+  const now = documentInstantMs(context?.nowIso)
+  const contacts = kept.map((contact) => {
+    const stored = storedRow(contact.id)
+    const { createdAtMs, idStored: _idStored, phone: storedPhone, ...base } = stored ?? ({} as Record<string, unknown>)
+    const createdAt = documentInstantMs(base.createdAt) ?? documentInstantMs(createdAtMs) ?? now
+    const phone = text(contact.phone)
+    return {
+      ...base,
+      id: text(stored?.id) || text(contact.id),
+      name: text(contact.name),
+      email: text(contact.email),
+      isPrimary: contact === primary,
+      ...(phone || text(storedPhone) ? { phone } : stored && 'phone' in stored && storedPhone !== undefined ? { phone: storedPhone } : {}),
+      ...(createdAt === null ? {} : { createdAt }),
+    }
+  })
+  return {
+    fields: {
+      name,
+      address: optionalText(input?.address),
+      trade: optionalText(input?.trade),
+      accountNumber: optionalText(input?.accountNumber),
+      contacts,
+      primaryContactId: contacts.find((contact) => contact.isPrimary)!.id,
+    },
+    contactTimestampFields: ['createdAt'],
+    error: null,
+  }
+}
+
 // MARK: - Site audits
 
 export type SiteAuditItemDocument = {

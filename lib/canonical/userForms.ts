@@ -1,0 +1,246 @@
+/**
+ * Rulebook 1.128.0 §11 (Android P226, P229–P231): Edit user's access and the Add user invite. Before 1.128.0 each app
+ * decided these in its own screen or save code.
+ */
+import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
+import { invitePlaceholderUserWriteFields } from './inviteEmailClaim'
+import { isSuperAdminAccount, type LeaveSelfBookUser } from './leaveRequests'
+import { canChangeLineManager } from './peopleAccess'
+import { defaultTimesheetsEnabled } from './peopleDocuments'
+import { readStoredRates } from './payRate'
+import { canManageOperatives, permissionLevelOf, userPermissionFlag } from './permissionLevels'
+import { normalizeDocumentId } from './scheduleSources'
+import { staffTradeComplete } from './staffTrade'
+import { normalizeEmploymentType } from './userProfile'
+import { isGhostUser } from './userRosterSegment'
+
+type Row = Record<string, unknown>
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const finite = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const organizationKey = (value: unknown): string => (text(value).split('/').filter(Boolean).pop() ?? '').toLowerCase()
+
+/** Every id a person's own document lists: theirs, former ones, a second document on the same email. */
+function ownIds(person: Row): Set<string> {
+  const listed = [person.formerUserIds, person.sameEmailUserIds].flatMap((ids) => (Array.isArray(ids) ? ids : []))
+  return new Set([person.id, ...listed].map(normalizeDocumentId).filter(Boolean))
+}
+
+export type EditUserAccess = {
+  /** True: "Edit profile". False: "View full profile" with "View only". */
+  canEdit: boolean
+  /** Each true = this viewer may change it here. */
+  sections: {
+    lineManagers: boolean
+    allowance: boolean
+    sensitive: boolean
+    permissions: boolean
+    changeUserType: boolean
+    activeAction: boolean
+    adminMembershipWrite: boolean
+  }
+}
+
+/**
+ * Who may edit whom on Edit user, and which parts. The Super Admin — the organisation's creator counts even when
+ * `isSuperAdmin` is not stored — is edited only by themself; an admin edits anyone else; a manager with the Operatives
+ * permission edits operatives only, never someone who also carries an admin or manager flag or role (the security
+ * rules refuse that save) nor, given `organizationId`, someone whose users document names another company; a viewer at
+ * the operative level, and everyone else, edits nobody. `lineManagers` follows `canChangeLineManager` (an Operatives
+ * manager only on their own invitation that is not accepted yet) and, like `activeAction`, is never someone's own or
+ * the Super Admin's; `permissions` never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
+ * ghost's; `changeUserType`, `activeAction` never for the Super Admin. Pay is `canChangePersonPay`, delete
+ * `canDeleteUser`.
+ */
+export function editUserAccess(
+  viewer: Row | null | undefined,
+  target: Row | null | undefined,
+  options?: {
+    creatorUserId?: string | null
+    organizationId?: string | null
+    /** The target's invitation, when they have not accepted it yet (`canChangeLineManager`). */
+    invitation?: { accepted?: boolean | null; invitedBy?: string | null } | null
+  } | null
+): EditUserAccess {
+  const nothing: EditUserAccess = {
+    canEdit: false,
+    sections: {
+      lineManagers: false, allowance: false, sensitive: false, permissions: false,
+      changeUserType: false, activeAction: false, adminMembershipWrite: false,
+    },
+  }
+  const viewerId = normalizeDocumentId(viewer?.id)
+  const targetId = normalizeDocumentId(target?.id)
+  if (!viewer || !target || !viewerId || !targetId) return nothing
+  const level = permissionLevelOf(viewer)
+  const creator = normalizeDocumentId(options?.creatorUserId)
+  const viewerIds = ownIds(viewer)
+  const targetIds = ownIds(target)
+  const superTarget = (creator !== '' && targetIds.has(creator)) || isSuperAdminAccount(target as LeaveSelfBookUser)
+  const email = text(viewer.email).toLowerCase()
+  // Two users documents on one email are one person (§8).
+  const self = viewerIds.has(targetId) || targetIds.has(viewerId) || (email !== '' && email === text(target.email).toLowerCase())
+  const admin = level === 'admin' || (creator !== '' && viewerIds.has(creator))
+  if (!admin && level === 'operative') return nothing
+  if (superTarget && !self) return nothing
+  const home = organizationKey(target.organizationId)
+  const open = organizationKey(options?.organizationId)
+  const role = text(target.role).toLowerCase()
+  const managesOperative =
+    !admin && !self && canManageOperatives(viewer) && permissionLevelOf(target) === 'operative' &&
+    !userPermissionFlag(target, 'manager') && role !== 'manager' && (!open || !home || open === home)
+  if (!admin && !managesOperative) return nothing
+  const ghost = isGhostUser(target)
+  return {
+    canEdit: true,
+    sections: {
+      lineManagers: !superTarget && !self && canChangeLineManager(viewer, target, { invitation: options?.invitation }),
+      allowance: true,
+      sensitive: admin && !ghost,
+      permissions: !ghost && !superTarget,
+      changeUserType: admin && !ghost && !superTarget,
+      activeAction: !superTarget && !self,
+      adminMembershipWrite: admin,
+    },
+  }
+}
+
+/** The iPhone's email check: a name, "@", a domain and a 2–64 letter ending. */
+export const INVITE_EMAIL_PATTERN = '[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}'
+const INVITE_EMAIL = new RegExp(`^${INVITE_EMAIL_PATTERN}$`)
+
+/** Spaces around the address are ignored (it is saved trimmed and in lower case). */
+export function inviteEmailValid(email: unknown): boolean {
+  return INVITE_EMAIL.test(text(email))
+}
+
+export const INVITE_NAMES_REQUIRED_MESSAGE = 'First name and surname are required.'
+export const INVITE_EMAIL_INVALID_MESSAGE = 'Enter a valid email address.'
+export const INVITE_TRADE_REQUIRED_MESSAGE = 'Trade is required.'
+
+/** What stops Add user going past the person's details, or null. A trade is needed for an operative or a manager. */
+export function inviteDetailsError(
+  draft: {
+    firstName?: string | null
+    surname?: string | null
+    email?: string | null
+    level?: 'admin' | 'manager' | 'operative' | null
+    tradeTypePreset?: string | null
+    tradeTypeCustom?: string | null
+  } | null | undefined
+): string | null {
+  if (!text(draft?.firstName) || !text(draft?.surname)) return INVITE_NAMES_REQUIRED_MESSAGE
+  if (!inviteEmailValid(draft?.email)) return INVITE_EMAIL_INVALID_MESSAGE
+  if (draft?.level !== 'admin' && !staffTradeComplete(draft?.tradeTypePreset, draft?.tradeTypeCustom)) return INVITE_TRADE_REQUIRED_MESSAGE
+  return null
+}
+
+/** The most annual leave days a person can be given. */
+export const ADD_USER_LEAVE_DAYS_MAX = 366
+
+/** The leave days to store: what was typed (a comma reads as a decimal point), at most 366; blank, 0 or words = the organisation's default. */
+export function addUserLeaveDays(typed: string | number | null | undefined, orgDefaults: { daysPerYear?: number | null } | null | undefined): number {
+  const value = typeof typed === 'number' ? typed : text(typed) ? Number(text(typed).replace(/,/g, '.')) : NaN
+  if (!Number.isFinite(value) || value <= 0) return finite(orgDefaults?.daysPerYear) ?? 25
+  return Math.min(ADD_USER_LEAVE_DAYS_MAX, value)
+}
+
+/** The line managers Add user starts with: a manager adding an operative (a ghost included) starts with themself. */
+export function addUserDefaultLineManagers(
+  viewer: Row | null | undefined,
+  options: { level?: 'admin' | 'manager' | 'operative' | null; ghost?: boolean | null } | null | undefined
+): string[] {
+  const id = text(viewer?.id)
+  if (!id || permissionLevelOf(viewer) !== 'manager') return []
+  return options?.ghost === true || options?.level === 'operative' ? [id] : []
+}
+
+export type InvitePlaceholderCreate =
+  | { ok: true; path: string; documentId: string; set: Row; serverTimeFields: string[]; withWriteMetadata: true }
+  | { ok: false; errors: string[] }
+
+/**
+ * The whole placeholder `users/{userId}` of an invite, from the invitation as stored (`invitationCreateFields`), so
+ * every app writes the same person. Pay is split afterwards as before (`sharedDocumentPayWrite`,
+ * `payProfileWriteFieldsFromProfileWrite`). Line managers are written for every level; `timesheetsEnabled` is the
+ * invitation's, else `defaultTimesheetsEnabled`; leave days are kept inside 0–366 and left out when the invitation has
+ * none (readers use the organisation's defaults, §8). Refused without an id, email, organisation or level.
+ */
+export function invitePlaceholderUserCreateFields(
+  invitation: Row | null | undefined,
+  options: { userId: string }
+): InvitePlaceholderCreate {
+  const row = invitation ?? {}
+  const userId = text(options?.userId)
+  const email = text(row.email).toLowerCase()
+  const organizationId = text(row.organizationId)
+  const permissions: Record<string, boolean> = {}
+  if (row.permissions && typeof row.permissions === 'object')
+    for (const [key, value] of Object.entries(row.permissions)) if (typeof value === 'boolean' && key !== 'isSuperAdmin') permissions[key] = value
+  const stored = text(row.role).toLowerCase()
+  const level = ['admin', 'manager', 'operative'].includes(stored)
+    ? stored
+    : permissions.adminAccess ? 'admin' : permissions.manager ? 'manager' : permissions.operativeMode ? 'operative' : ''
+  const errors: string[] = []
+  if (!userId || userId.includes('/')) errors.push('missing_id')
+  if (!email) errors.push('missing_email')
+  if (!organizationId) errors.push('missing_organization')
+  if (!level) errors.push('missing_level')
+  if (errors.length > 0) return { ok: false, errors }
+  const employmentType = normalizeEmploymentType(row.employmentType)
+  const set: Row = {
+    email,
+    organizationId,
+    role: level,
+    firstName: text(row.firstName),
+    surname: text(row.surname),
+    ...invitePlaceholderUserWriteFields(),
+    employmentType,
+    permissions,
+    ...permissions,
+    timesheetsEnabled:
+      typeof row.timesheetsEnabled === 'boolean'
+        ? row.timesheetsEnabled
+        : defaultTimesheetsEnabled({ operativeMode: permissions.operativeMode === true, employmentType }),
+  }
+  for (const key of ['mobileNumber', 'tradeTypePreset', 'tradeTypeCustom', 'annualLeaveYearAllowanceKey']) if (text(row[key])) set[key] = text(row[key])
+  const listed = (Array.isArray(row.assignedManagerUserIds) ? row.assignedManagerUserIds : []).map(text).filter(Boolean)
+  const managers = listed.length > 0 ? listed : [text(row.assignedManagerUserId)].filter(Boolean)
+  if (row.hasNoLineManager === true) set.hasNoLineManager = true
+  else if (managers.length > 0) Object.assign(set, { assignedManagerUserIds: managers, assignedManagerUserId: managers[0], hasNoLineManager: false })
+  const rates = readStoredRates({ payBasis: row.payBasis as never, dayRate: row.dayRate as never, hourlyRate: row.hourlyRate as never })
+  if (rates.payBasis === 'hourly' && rates.hourlyRate != null) Object.assign(set, { payBasis: 'hourly', hourlyRate: rates.hourlyRate })
+  else if (rates.payBasis === 'day' && rates.dayRate != null) Object.assign(set, { payBasis: 'day', dayRate: rates.dayRate })
+  if (typeof row.annualLeaveEnabled === 'boolean') set.annualLeaveEnabled = row.annualLeaveEnabled
+  if (typeof row.annualLeaveCarriesOver === 'boolean') set.annualLeaveCarriesOver = row.annualLeaveCarriesOver
+  const days = finite(row.annualLeaveDaysPerYear)
+  if (days !== null) set.annualLeaveDaysPerYear = Math.min(ADD_USER_LEAVE_DAYS_MAX, Math.max(0, days))
+  for (const key of ['annualLeaveYearStartMonth', 'annualLeaveYearEndMonth']) {
+    const month = finite(row[key])
+    if (month !== null) set[key] = Math.min(12, Math.max(1, Math.round(month)))
+  }
+  const allowance = finite(row.annualLeaveYearAllowance)
+  if (allowance !== null) set.annualLeaveYearAllowance = allowance
+  return { ok: true, path: `users/${userId}`, documentId: userId, set, serverTimeFields: ['createdAt', 'updatedAt'], withWriteMetadata: true }
+}
+
+/** "Operative added" to the admins once an operative (by invite or a ghost) is saved, in the iPhone's words; never the person who added them. */
+export function operativeCreatedNotices(
+  person: { id: string; firstName?: string | null; surname?: string | null; email?: string | null },
+  context: { actorUserId: string; actorEmail?: string | null; organizationId: string; roster: Parameters<typeof companyActivityNoticeRows>[0]['roster'] }
+): CompanyActivityNoticeRow[] {
+  const id = text(person?.id)
+  if (!id) return []
+  const name = [text(person.firstName), text(person.surname)].filter(Boolean).join(' ') || text(person.email) || 'Someone'
+  return companyActivityNoticeRows({
+    type: 'operative_created',
+    title: 'Operative added',
+    message: `${name} was added as an operative.`,
+    key: `operativeInvited|${id}`,
+    relatedId: id,
+    organizationId: context?.organizationId,
+    actorUserId: context?.actorUserId,
+    actorEmail: context?.actorEmail,
+    roster: context?.roster,
+  })
+}

@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 39) // 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 43) // 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
@@ -23814,4 +23814,227 @@ test('1.127.0 P83: an uploaded catalogue never makes duplicates and never remove
   assert.deepEqual(plan([row('', 'Pipe')], [], { loaded: false }).write, [])
   assert.equal(plan([row('../x', 'New')], []).write[0].id, 'N0', 'an id in the file never becomes a document id')
   assert.throws(() => plan([row('', 'New')], [], { newIds: [] }))
+})
+
+// MARK: - Rulebook 1.128.0 (Android P68 a, P71, P222–P231, P255, P256)
+
+const JOB_1128 = {
+  id: 'JOB-1', jobNumber: ' C646 ', siteName: ' Lancelot Place ', addressLine1: ' 1 High St ', addressLine2: '', townCity: 'London',
+  postcode: 'sw1x9hr', client: { id: 'c1', name: 'Acme' }, startDay: '2026-07-01', endDay: '2026-07-31', jobTypeName: 'CAT A',
+  managerIds: ['M1', 'm1', 'M2'], primaryManagerName: 'Custom', description: '  ',
+}
+const JOB_CONTEXT_1128 = {
+  organizationId: 'org1', collection: 'projects' as const, nowIso: '2026-06-30T09:00:00Z', timeZone: 'Europe/London',
+  managers: [{ id: 'M1', email: 'jo@x.com' }], accounts: [{ id: 'U1', email: 'Jo@x.com', isActive: true }],
+}
+
+test('1.128.0 jobCreateDocument: the whole new job, trimmed, on the organisation day, with no pin fields', () => {
+  const job = R112.jobCreateDocument(JOB_1128, JOB_CONTEXT_1128)
+  assert.ok(job.ok)
+  assert.deepEqual(job.ok && job.set, {
+    organizationId: 'org1', jobNumber: 'C646', siteName: 'Lancelot Place', addressLine1: '1 High St', addressLine2: '', townCity: 'London',
+    postcode: 'SW1X 9HR', siteAddress: '1 High St, London, SW1X 9HR', client: { id: 'c1', name: 'Acme', email: '', phone: '' },
+    startDate: Date.parse('2026-06-30T23:00:00Z'), endDate: Date.parse('2026-07-30T23:00:00Z'), jobType: 'CAT A',
+    managerIds: ['M1', 'M2'], managerId: 'M1', managerUserIds: ['U1'], isLive: true, description: '',
+    hiddenOperativeUserIds: [], usesMapPinForLocation: false, createdAt: Date.parse('2026-06-30T09:00:00Z'),
+  })
+  const pinned = R112.jobCreateDocument({ ...JOB_1128, addressLine1: '', townCity: '', postcode: '', useMapPin: true, latitude: 51.5, longitude: -0.1, jobTypeName: 'Heritage', primaryManagerName: 'Jo Bloggs' }, { ...JOB_CONTEXT_1128, collection: 'smallWorks' })
+  assert.ok(pinned.ok)
+  if (pinned.ok) assert.deepEqual([pinned.set.latitude, pinned.set.usesMapPinForLocation, pinned.set.jobType, pinned.set.customJobType, pinned.set.manager, pinned.set.siteAddress], [51.5, true, 'Small Works', 'Heritage', 'Jo Bloggs', ''])
+  assert.deepEqual(R112.jobCreateDocument({ ...JOB_1128, id: '', client: null, managerIds: [] }, JOB_CONTEXT_1128), { ok: false, errors: ['missing_id', 'missing_client', 'missing_managers'] })
+  assert.deepEqual(R112.jobCreateDocument({ ...JOB_1128, endDay: '2026-06-01' }, JOB_CONTEXT_1128), { ok: false, errors: ['invalid_dates'] })
+})
+
+test('1.128.0 jobSaveFields: only what changed; an untouched form writes nothing', () => {
+  const job = R112.jobCreateDocument({ ...JOB_1128, primaryManagerName: 'Jo Bloggs' }, JOB_CONTEXT_1128)
+  assert.ok(job.ok)
+  const stored = job.ok ? { ...job.set, startDate: { seconds: Date.parse('2026-07-01T07:30:00Z') / 1000, nanoseconds: 0 } } : {}
+  const context = { collection: 'projects' as const, timeZone: 'Europe/London' }
+  const form = { ...JOB_1128, jobNumber: 'C646', siteName: 'Lancelot Place', addressLine1: '1 High St', postcode: 'SW1X 9HR', description: '', managerIds: ['M1', 'M2'], useMapPin: false }
+  assert.equal(R112.jobSaveFields(stored, form, context).changed, false)
+  const moved = R112.jobSaveFields(stored, { ...form, startDay: '2026-07-02', siteName: 'Lancelot' }, context)
+  assert.deepEqual(moved, { set: { siteName: 'Lancelot', startDate: Date.parse('2026-07-01T23:00:00Z') }, remove: [], timestampFields: ['startDate'], serverTimeFields: ['updatedAt'], changed: true })
+  const town = R112.jobSaveFields(stored, { ...form, townCity: 'Leeds' }, context)
+  assert.deepEqual(Object.keys(town.set).sort(), ['addressLine1', 'addressLine2', 'postcode', 'siteAddress', 'townCity'])
+  // Two managers stored, one removed: the list, the primary and the account ids together, the stored id of the removed one gone.
+  const fewer = R112.jobSaveFields({ ...stored, managerUserIds: ['M1', 'M2', 'U9'] }, { ...form, managerIds: ['M2'], primaryManagerName: 'Al Smith' }, context)
+  assert.deepEqual([fewer.set.managerIds, fewer.set.managerId, fewer.set.managerUserIds, fewer.set.manager], [['M2'], 'M2', ['M2', 'U9'], 'Al Smith'])
+  assert.equal(R112.jobSaveFields(stored, { ...form, managerIds: ['M2'] }, { ...context, mayChangeManagers: false }).changed, false)
+  // From a pin to an address: the coordinates go.
+  const pinStored = { ...stored, latitude: 51.5, longitude: -0.1, usesMapPinForLocation: true }
+  const address = R112.jobSaveFields(pinStored, form, context)
+  assert.deepEqual([address.set, address.remove.sort()], [{ usesMapPinForLocation: false }, ['latitude', 'longitude']])
+  assert.equal(R112.jobSaveFields(pinStored, { ...form, useMapPin: undefined }, context).changed, false)
+  // A custom type switched back to the default is cleared; the same type in other letter case writes nothing.
+  assert.deepEqual(R112.jobSaveFields({ ...stored, customJobType: 'Heritage' }, form, context).remove, ['customJobType'])
+})
+
+test('1.128.0 the job form: required fields in screen order, one message, the default end day, the length in words', () => {
+  const full = { ...JOB_1128 }
+  assert.deepEqual(R112.jobFormRequiredProgress({}).missing, ['jobNumber', 'siteName', 'client', 'managers', 'addressLine1', 'townCity', 'postcode'])
+  assert.equal(R112.jobFormRequiredProgress({}).firstError, 'Fill the 7 required fields to continue')
+  assert.equal(R112.jobFormRequiredProgress({ ...full, client: null }).firstError, 'Please select a client')
+  assert.equal(R112.jobFormRequiredProgress({ ...full, managerIds: [] }).firstError, 'Please assign at least one manager')
+  assert.equal(R112.jobFormRequiredProgress({ ...full, endDay: '2026-06-30' }).firstError, 'End date must be on or after start date.')
+  assert.equal(R112.jobFormRequiredProgress({ ...full, addressLine1: '', townCity: '', postcode: '', useMapPin: true, latitude: 51, longitude: 0 }).complete, true)
+  assert.equal(R112.jobFormRequiredProgress({ ...full, townCity: '', managerIds: [] }, { editing: true }).firstError, 'Enter an address or drop a map pin.')
+  assert.deepEqual([R112.jobFormDefaultEndDay('2026-12-10', 'projects'), R112.jobFormDefaultEndDay('2026-12-28', 'smallWorks'), R112.jobFormDefaultEndDay('2026-02-30', 'projects')], ['2027-01-09', '2027-01-04', ''])
+  assert.deepEqual(
+    [['2026-12-10', '2027-01-09'], ['2026-01-31', '2026-02-28'], ['2026-01-31', '2026-03-01'], ['2026-12-10', '2026-12-10'], ['2026-12-10', '2026-12-09']].map(([a, b]) => R112.jobDurationText(a, b)),
+    ['0 months, 30 days', '1 months, 0 days', '1 months, 1 days', '0 months, 0 days', '']
+  )
+})
+
+test('1.128.0 jobCreatedNotices / operativeCreatedNotices: one row per admin, never the person who did it', () => {
+  const roster = [
+    { id: 'A1', email: 'a1@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } },
+    { id: 'A2', email: 'a2@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } },
+  ]
+  const rows = R112.jobCreatedNotices({ id: 'JOB-1', jobNumber: 'C646', siteName: 'Lancelot' }, { collection: 'smallWorks', organizationId: 'org1', actorUserId: 'A1', actorName: 'Jo', roster })
+  assert.deepEqual(rows.map((row) => [row.userId, row.type, row.title, row.message, row.relatedId, row.catalogue]), [['A2', 'small_works_created', 'New Small Works', 'Jo added new small works: C646 · Lancelot', 'JOB-1', 'smallWorks']])
+  const added = R112.operativeCreatedNotices({ id: 'U5', firstName: 'Sam', surname: 'Lee' }, { actorUserId: 'M9', organizationId: 'org1', roster })
+  assert.deepEqual(added.map((row) => [row.userId, row.message]), [['A1', 'Sam Lee was added as an operative.'], ['A2', 'Sam Lee was added as an operative.']])
+  assert.notEqual(added[0].id, added[1].id)
+})
+
+test('1.128.0 editUserAccess: the Super Admin and the creator only by themself, Operatives managers operatives only', () => {
+  const admin = { id: 'AD', role: 'admin', adminAccess: true }
+  const manager = { id: 'MG', role: 'manager', manager: true }
+  const operatives = { id: 'OM', role: 'manager', manager: true, operatives: true }
+  const operative = { id: 'OP', role: 'operative', operativeMode: true }
+  const options = { creatorUserId: 'boss' }
+  const can = (viewer: Record<string, unknown>, target: Record<string, unknown>) => R112.editUserAccess(viewer, target, options).canEdit
+  assert.equal(can(admin, manager), true)
+  assert.equal(can(admin, { id: 'BOSS', role: 'admin', adminAccess: true }), false)
+  assert.equal(can({ id: 'BOSS', role: 'admin', adminAccess: true }, { id: 'boss', role: 'admin', adminAccess: true }), true)
+  assert.equal(can(admin, { id: 'SA', isSuperAdmin: true }), false)
+  assert.equal(can(operatives, operative), true)
+  assert.equal(can(operatives, manager), false)
+  assert.equal(can(operatives, { ...operative, manager: true }), false)
+  assert.equal(can(operatives, operatives), false)
+  assert.equal(can(manager, operative), false)
+  assert.equal(can(operative, operative), false)
+  assert.equal(R112.editUserAccess(operatives, { ...operative, organizationId: 'other' }, { ...options, organizationId: 'org1' }).canEdit, false)
+  assert.equal(R112.editUserAccess(admin, { ...operative, ghost: true }, options).sections.changeUserType, false)
+  assert.deepEqual(R112.editUserAccess(operatives, operative, options).sections, {
+    lineManagers: false, allowance: true, sensitive: false, permissions: true, changeUserType: false, activeAction: true, adminMembershipWrite: false,
+  })
+  const own = R112.editUserAccess({ id: 'boss', role: 'admin', adminAccess: true }, { id: 'boss', role: 'admin', adminAccess: true }, options).sections
+  assert.deepEqual([own.lineManagers, own.changeUserType, own.activeAction, own.sensitive], [false, false, false, true])
+})
+
+test('1.128.0 invites: the details check, the placeholder document, leave days, the starting line manager', () => {
+  assert.equal(R112.inviteEmailValid('a@b'), false)
+  assert.equal(R112.inviteEmailValid(' a@b.co '), true)
+  assert.equal(R112.inviteEmailValid('a b@c.com'), false)
+  const draft = { firstName: 'Sam', surname: 'Lee', email: 'sam@x.com', level: 'operative' as const, tradeTypePreset: 'Other', tradeTypeCustom: '' }
+  assert.equal(R112.inviteDetailsError({ ...draft, firstName: ' ' }), 'First name and surname are required.')
+  assert.equal(R112.inviteDetailsError({ ...draft, email: 'a@b' }), 'Enter a valid email address.')
+  assert.equal(R112.inviteDetailsError(draft), 'Trade is required.')
+  assert.equal(R112.inviteDetailsError({ ...draft, tradeTypeCustom: 'Signwriter' }), null)
+  assert.equal(R112.inviteDetailsError({ ...draft, level: 'admin', tradeTypePreset: '' }), null)
+  assert.deepEqual(['', '0', '40', '400', '27,5', 'abc'].map((typed) => R112.addUserLeaveDays(typed, { daysPerYear: 25 })), [25, 25, 40, 366, 27.5, 25])
+  const manager = { id: 'OM', role: 'manager', manager: true, operatives: true }
+  assert.deepEqual(R112.addUserDefaultLineManagers(manager, { level: 'operative' }), ['OM'])
+  assert.deepEqual(R112.addUserDefaultLineManagers(manager, { ghost: true }), ['OM'])
+  assert.deepEqual(R112.addUserDefaultLineManagers({ id: 'AD', adminAccess: true }, { level: 'manager' }), [])
+
+  const invitation = R112.invitationCreateFields({
+    email: 'Sam@X.com', organizationId: 'org1', invitedBy: 'AD', firstName: 'Sam', surname: 'Lee', employmentType: 'self_employed', createdAt: 1,
+    permissions: { operativeMode: true, materials: true, siteAudit: false }, role: 'operative', assignedManagerUserIds: ['OM'], payBasis: 'day', dayRate: 200,
+    tradeTypePreset: 'Plumber', timesheetsEnabled: true, annualLeaveEnabled: false, annualLeaveDaysPerYear: 400,
+  })
+  const person = R112.invitePlaceholderUserCreateFields(invitation, { userId: 'U5' })
+  assert.deepEqual(person, {
+    ok: true, path: 'users/U5', documentId: 'U5', serverTimeFields: ['createdAt', 'updatedAt'], withWriteMetadata: true,
+    set: {
+      email: 'sam@x.com', organizationId: 'org1', role: 'operative', firstName: 'Sam', surname: 'Lee', passwordSet: false, isActive: true, isSuperAdmin: false,
+      policyAccepted: false, employmentType: 'self_employed', permissions: { operativeMode: true, materials: true, siteAudit: false }, operativeMode: true, materials: true,
+      siteAudit: false, timesheetsEnabled: true, tradeTypePreset: 'Plumber', assignedManagerUserIds: ['OM'], assignedManagerUserId: 'OM', hasNoLineManager: false,
+      payBasis: 'day', dayRate: 200, annualLeaveEnabled: false, annualLeaveDaysPerYear: 366,
+    },
+  })
+  const admin = R112.invitePlaceholderUserCreateFields({ email: 'a@x.com', organizationId: 'org1', permissions: { adminAccess: true, isSuperAdmin: true }, hasNoLineManager: true, employmentType: 'paye' }, { userId: 'U6' })
+  assert.ok(admin.ok)
+  if (admin.ok) assert.deepEqual([admin.set.role, admin.set.hasNoLineManager, admin.set.assignedManagerUserIds, admin.set.timesheetsEnabled, admin.set.isSuperAdmin, 'payBasis' in admin.set], ['admin', true, undefined, false, false, false])
+  assert.deepEqual(R112.invitePlaceholderUserCreateFields({}, { userId: '' }), { ok: false, errors: ['missing_id', 'missing_email', 'missing_organization', 'missing_level'] })
+})
+
+test('1.128.0 trades, the employment date with plain text, wholesalers and the offline list', () => {
+  assert.equal(R112.STAFF_TRADE_TYPES.length, 25)
+  assert.deepEqual([R112.STAFF_TRADE_TYPES[0], R112.STAFF_TRADE_TYPES[24]], [{ value: 'Electrician', label: 'Electrician' }, { value: 'Other', label: 'Other' }])
+  assert.deepEqual([R112.staffTradeComplete('Plumber'), R112.staffTradeComplete('Other', ' '), R112.staffTradeComplete('Other', 'Signs'), R112.staffTradeComplete('')], [true, false, true, false])
+  const change = { employmentType: 'paye' as const, employmentTypeTransitionFrom: 'self_employed' as const, employmentTypeEffectiveAt: '2026-06-30T23:00:00Z' } as never
+  assert.deepEqual(
+    ['2026-06-30', '2026-07-01', '2026-07-02', '2026-06-30T22:59:00Z', '2026-06-30T23:00:00Z'].map((now) => R112.employmentEffectiveLabel(change, now, 'Europe/London')),
+    ['1 Jul 2026', 'Effective immediately', 'Effective immediately', '1 Jul 2026', 'Effective immediately']
+  )
+  const now = { nowIso: '2026-12-17T10:00:00Z' }
+  assert.equal(R112.wholesalerFields({ name: ' ' }, [], now).error, 'Add the wholesaler’s name.')
+  assert.equal(R112.wholesalerFields({ name: 'City', contacts: [{ id: 'k1', name: 'Al', email: ' ' }] }, [], now).error, 'Add at least one contact with name and email.')
+  const saved = R112.wholesalerFields(
+    { name: ' City ', trade: '', contacts: [{ id: 'K1', name: 'Al', email: 'al@x.com', phone: '' }, { id: 'k2', name: 'Bo', email: 'bo@x.com', isPrimary: true, phone: '07' }, { id: 'k3', name: 'Cy', email: 'cy@x.com', isPrimary: true }, { id: 'k4', name: '', email: 'd@x.com' }] },
+    [{ id: 'k1', name: 'Old', email: 'o@x.com', phone: '01', createdAt: 1700000000000, note: 'keep' }], now
+  )
+  assert.deepEqual(saved.fields, {
+    name: 'City', address: null, trade: null, accountNumber: null, primaryContactId: 'k2',
+    contacts: [
+      { createdAt: 1700000000000, note: 'keep', id: 'k1', name: 'Al', email: 'al@x.com', isPrimary: false, phone: '' },
+      { id: 'k2', name: 'Bo', email: 'bo@x.com', isPrimary: true, phone: '07', createdAt: Date.parse(now.nowIso) },
+      { id: 'k3', name: 'Cy', email: 'cy@x.com', isPrimary: false, createdAt: Date.parse(now.nowIso) },
+    ],
+  })
+  const role = (extra: object) => ({ isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false, ...extra })
+  assert.deepEqual([role({ isAdmin: true }), role({ isManager: true }), role({ isOperativeMode: true }), role({})].map((r) => R112.canManageWholesalers(r)), [true, true, false, false])
+  for (const id of ['works.create', 'works.edit', 'wholesalers.save', 'wholesalers.delete']) assert.equal(R112.offlineAvailability(id), 'onlineOnly')
+})
+
+test('1.128.0 review: an edit never loses what the form left out, an older job keeps its managers, own profile is locked', () => {
+  const stored = {
+    jobNumber: 4521, siteName: 'S', addressLine1: '1 High St', addressLine2: 'Flat 2', townCity: 'London', postcode: 'SW1X 9HR', jobType: 'Small Works',
+    client: { id: 'C1', name: 'Acme', email: 'a@x.com', phone: '01' }, managerIds: ['U1'], assignedManagerUserIds: ['U1', 'U9'],
+  }
+  const context = { collection: 'projects' as const, managers: [{ id: 'M2', email: 'old@x.com' }], accounts: [{ id: 'U1', email: 'one@x.com', isActive: true }, { id: 'U2', email: 'old@x.com', isActive: false }, { id: 'U3', email: 'three@x.com', isActive: true }] }
+  const save = (input: object, from: object = stored) => R112.jobSaveFields(from as never, input, context)
+  assert.equal(save({ client: { id: 'c1', name: 'Acme' }, addressLine1: '1 High St', townCity: 'London', postcode: 'SW1X 9HR', jobNumber: '4521', jobTypeName: 'Small Works' }).changed, false)
+  assert.equal(save({ postcode: 'SW1X 1AA' }).set.siteAddress, '1 High St, Flat 2, London, SW1X 1AA')
+  assert.equal(save({ addressLine2: '' }).set.siteAddress, '1 High St, London, SW1X 9HR')
+  assert.deepEqual(save({ client: { id: 'C1', name: 'Acme', phone: '' } }).set.client, { id: 'C1', name: 'Acme', email: 'a@x.com', phone: '' })
+  assert.deepEqual(save({ managerIds: ['U1', 'U3'] }).set.managerUserIds, ['U1', 'U3', 'U9'])
+  assert.deepEqual(save({ managerIds: ['U3'] }, { ...stored, managerIds: ['M2', 'U3'], managerUserIds: ['U2', 'U3'] }).set.managerUserIds, ['U3'])
+  assert.equal(R112.jobFormRequiredProgress({}, { editing: true }).firstError, 'Fill the required fields to continue')
+
+  const admin = { id: 'AD', role: 'admin', adminAccess: true, sameEmailUserIds: ['CR'] }
+  const creator = { id: 'CR', role: 'admin', adminAccess: true }
+  assert.equal(R112.editUserAccess(admin, creator, { creatorUserId: 'CR' }).canEdit, true)
+  const own = R112.editUserAccess(admin, admin, { creatorUserId: 'X' }).sections
+  assert.deepEqual([own.lineManagers, own.activeAction, own.permissions], [false, false, true])
+  assert.equal(R112.editUserAccess(creator, creator, { creatorUserId: 'CR' }).sections.permissions, false)
+  const om = { id: 'OM', role: 'manager', manager: true, operatives: true }
+  const op = { id: 'OP', role: 'operative', operativeMode: true }
+  const lines = (invitation?: object) => R112.editUserAccess(om, op, { invitation }).sections.lineManagers
+  assert.deepEqual([lines(), lines({ accepted: false, invitedBy: 'OM' }), lines({ accepted: true, invitedBy: 'OM' })], [false, true, false])
+
+  // A contact already stored with only an email survives an edit of another contact's phone.
+  const at = { nowIso: '2026-12-17T10:00:00Z' }
+  const orders = { id: 'k2', name: '', email: 'orders@x.com', phone: null, createdAt: 1700000000000 }
+  const al = { id: 'k1', name: 'Al', email: 'al@x.com', createdAt: 1700000000000 }
+  const kept = R112.wholesalerFields({ name: 'City', contacts: [{ ...al, phone: '07', isPrimary: true }, orders] }, [al, orders], at)
+  assert.deepEqual((kept.fields?.contacts as object[])[1], { ...orders, isPrimary: false })
+  assert.equal(R112.wholesalerFields({ name: 'City', contacts: [{ ...orders, phone: '07' }] }, [orders], at).error, null)
+  assert.equal((R112.wholesalerFields({ name: 'City', contacts: [al, { ...al, id: 'k9', name: '' }] }, [al], at).fields?.contacts as object[]).length, 1)
+
+  assert.equal((R112.wholesalerFields({ name: 'City', contacts: [al, { ...orders, email: 'new@x.com' }] }, [al, orders], at).fields?.contacts as object[]).length, 2)
+  const twin = { id: 'CR', email: 'Boss@x.com', isActive: true, role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } }
+  const told = (actorEmail?: string) => R112.operativeCreatedNotices({ id: 'U5', firstName: 'Sam' }, { actorUserId: 'AD', actorEmail, organizationId: 'org1', roster: [twin] }).length
+  assert.deepEqual([told('boss@x.com'), told('else@x.com')], [0, 1])
+  assert.equal(R112.editUserAccess({ id: 'AD', email: 'boss@x.com', adminAccess: true }, { ...creator, email: 'Boss@x.com' }, { creatorUserId: 'CR' }).canEdit, true)
+
+  // A private-pay organisation: the placeholder carries no pay, the pay profile does.
+  const invited = R112.invitePlaceholderUserCreateFields({ email: 'a@x.com', organizationId: 'org1', role: 'operative', permissions: { operativeMode: true }, payBasis: 'day', dayRate: 200 }, { userId: 'U5' })
+  assert.ok(invited.ok)
+  if (invited.ok) {
+    assert.equal('dayRate' in R112.sharedDocumentPayWrite(invited.set, { privatePay: true }), false)
+    assert.equal(R112.payProfileWriteFieldsFromProfileWrite('U5', invited.set)?.dayRate, 200)
+  }
 })

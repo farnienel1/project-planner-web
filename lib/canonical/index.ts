@@ -3198,3 +3198,42 @@ export {
 } from './materialCatalogueImport'
 export type { PersonDayBooking, PersonDayHours, ScheduleQuickAddTarget } from './scheduleQuickAdd'
 export type { MaterialCatalogueImportPlan } from './materialCatalogueImport'
+
+// Rulebook 1.128.0 (Android P68 a, P71, P222–P231, P255, P256): the job form and document, Edit user's access, the
+// Add user invite, the trade list, saving a wholesaler.
+export {
+  JOB_FORM_CLIENT_REQUIRED_MESSAGE,
+  JOB_FORM_DATES_REQUIRED_MESSAGE,
+  JOB_FORM_DEFAULT_LENGTH_DAYS,
+  JOB_FORM_EDIT_INCOMPLETE_MESSAGE,
+  JOB_FORM_END_BEFORE_START_MESSAGE,
+  JOB_FORM_INCOMPLETE_MESSAGE,
+  JOB_FORM_LOCATION_REQUIRED_MESSAGE,
+  JOB_FORM_REQUIRED_FIELDS,
+  jobCreateDocument,
+  jobCreatedNotices,
+  jobDurationText,
+  jobFormDefaultEndDay,
+  jobFormRequiredProgress,
+  jobSaveFields,
+} from './jobForm'
+export {
+  ADD_USER_LEAVE_DAYS_MAX,
+  INVITE_EMAIL_INVALID_MESSAGE,
+  INVITE_EMAIL_PATTERN,
+  INVITE_NAMES_REQUIRED_MESSAGE,
+  INVITE_TRADE_REQUIRED_MESSAGE,
+  addUserDefaultLineManagers,
+  addUserLeaveDays,
+  editUserAccess,
+  inviteDetailsError,
+  inviteEmailValid,
+  invitePlaceholderUserCreateFields,
+  operativeCreatedNotices,
+} from './userForms'
+export { STAFF_TRADE_TYPES, staffTradeComplete } from './staffTrade'
+export { WHOLESALER_CONTACT_REQUIRED_MESSAGE, WHOLESALER_NAME_REQUIRED_MESSAGE, wholesalerFields } from './operationsDocuments'
+export { canManageWholesalers } from './staffAccess'
+export type { CompanyActivityNoticeRow, JobFormCollection, JobFormField, JobFormInput, JobSaveFields } from './jobForm'
+export type { EditUserAccess, InvitePlaceholderCreate } from './userForms'
+export type { WholesalerContactInput } from './operationsDocuments'

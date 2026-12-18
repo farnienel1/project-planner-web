@@ -25,11 +25,14 @@ import { bookingClashRowText, bookingSaveOutcome } from './bookingSaveText'
 import { homePendingTasks, homeTaskLimitBanner, jobTaskLimitError } from './homeTasks'
 import { homeQuickActionChoices, homeQuickActionDefaults, homeQuickActionLayout, homeQuickActionRemovable } from './homeQuickActions'
 import { materialCatalogueImportPlan } from './materialCatalogueImport'
-import { materialCatalogueItemFields } from './operationsDocuments'
+import { materialCatalogueItemFields, wholesalerFields } from './operationsDocuments'
+import { jobCreateDocument, jobCreatedNotices, jobDurationText, jobFormDefaultEndDay, jobFormRequiredProgress, jobSaveFields } from './jobForm'
+import { addUserDefaultLineManagers, addUserLeaveDays, editUserAccess, inviteDetailsError, inviteEmailValid, invitePlaceholderUserCreateFields, operativeCreatedNotices } from './userForms'
 import { personDayHours, scheduleEmptyDayLabel, scheduleQuickAddTarget } from './scheduleQuickAdd'
 import { homeUpNextBookerName } from './homeCards'
 import { bookingOnSiteHours, bookingPersonHoursText, bookingWheelTimes, canBookStandardDayWindow, customHoursBookingFields, customHoursTimesError, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
-import { staffTradeLabel } from './staffTrade'
+import { employmentEffectiveLabel } from './userProfile'
+import { staffTradeComplete, staffTradeLabel } from './staffTrade'
 import { leavePicksSummary } from './leaveRequestCheck'
 import { timesheetRowFigures } from './timesheetTotals'
 import { bookingPayrollHours, formatOverviewHours } from './bookingTimes'
@@ -1047,6 +1050,72 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('materialCatalogueImportPlan', 'a Catalogue ID wins over the name', { ...catalogue, rows: [csvRow('', 'Cable Tie', 'CT1'), csvRow('m1', 'Cable Tie Long', 'CT1')] }, materialCatalogueImportPlan as never)
   call1123('materialCatalogueImportPlan', 'a row could not be read: nothing removed', { ...catalogue, unreadRows: 1, rows: [csvRow('M1', 'Cable Tie', 'CT1')] }, materialCatalogueImportPlan as never)
   call1123('materialCatalogueImportPlan', 'the catalogue could not be read: nothing written', { ...catalogue, loaded: false, stored: [], rows: [csvRow('', 'Conduit', '')] }, materialCatalogueImportPlan as never)
+  // 1.128.0 (P68 a, P222–P231, P256).
+  const jobForm = {
+    id: 'JOB-1', jobNumber: ' C646 ', siteName: 'Lancelot Place', addressLine1: '1 High St', addressLine2: '', townCity: 'London', postcode: 'sw1x9hr',
+    client: { id: 'C1', name: 'Acme' }, startDay: '2026-07-01', endDay: '2026-07-31', jobTypeName: 'CAT A', managerIds: ['M1', 'M2'], primaryManagerName: 'Jo Bloggs', description: '',
+  }
+  const jobPeople = { managers: [{ id: 'M1', email: 'jo@x.test' }], accounts: [{ id: 'U1', email: 'jo@x.test', isActive: true }] }
+  const jobContext = { organizationId: 'ORG', collection: 'projects' as const, nowIso: '2026-06-30T09:00:00Z', timeZone: 'Europe/London', ...jobPeople }
+  const jobMade = jobCreateDocument(jobForm, jobContext)
+  const jobStored = jobMade.ok ? jobMade.set : {}
+  call1125('jobCreateDocument', 'a project with two managers, in summer time', [jobForm, jobContext], jobCreateDocument)
+  call1125('jobCreateDocument', 'small works on a map pin with its own type', [{ ...jobForm, addressLine1: '', townCity: '', postcode: '', useMapPin: true, latitude: 51.5, longitude: -0.1, jobTypeName: 'Heritage', managerIds: ['M1'] }, { ...jobContext, collection: 'smallWorks' as const }], jobCreateDocument)
+  call1125('jobCreateDocument', 'no client and no managers', [{ ...jobForm, client: null, managerIds: [] }, jobContext], jobCreateDocument)
+  call1125('jobSaveFields', 'nothing changed', [jobStored, { ...jobForm, jobNumber: 'C646', useMapPin: false }, { collection: 'projects', timeZone: 'Europe/London', ...jobPeople }], jobSaveFields)
+  call1125('jobSaveFields', 'the name and the start day', [jobStored, { ...jobForm, siteName: 'Lancelot', startDay: '2026-07-02' }, { collection: 'projects', timeZone: 'Europe/London', ...jobPeople }], jobSaveFields)
+  call1125('jobSaveFields', 'from a map pin to the address', [{ ...jobStored, latitude: 51.5, longitude: -0.1, usesMapPinForLocation: true }, { ...jobForm, useMapPin: false }, { collection: 'projects', timeZone: 'Europe/London', ...jobPeople }], jobSaveFields)
+  call1125('jobSaveFields', 'a manager removed', [jobStored, { ...jobForm, managerIds: ['M2'], primaryManagerName: 'Al Smith' }, { collection: 'projects', timeZone: 'Europe/London', ...jobPeople }], jobSaveFields)
+  call1125('jobSaveFields', 'a viewer who may not change managers', [jobStored, { ...jobForm, managerIds: ['M2'] }, { collection: 'projects', timeZone: 'Europe/London', mayChangeManagers: false }], jobSaveFields)
+  for (const [name, form] of [['complete', jobForm], ['only the client missing', { ...jobForm, client: null }], ['only the managers missing', { ...jobForm, managerIds: [] }], ['nothing filled', {}], ['end before start', { ...jobForm, endDay: '2026-06-30' }]] as const)
+    call1125('jobFormRequiredProgress', name, [form, { collection: 'projects' }], jobFormRequiredProgress as never)
+  call1125('jobFormDefaultEndDay', 'a project', ['2026-12-10', 'projects'], jobFormDefaultEndDay)
+  call1125('jobFormDefaultEndDay', 'small works', ['2026-12-28', 'smallWorks'], jobFormDefaultEndDay)
+  for (const [from, to] of [['2026-12-10', '2027-01-09'], ['2026-01-31', '2026-02-28'], ['2026-01-31', '2026-03-01']]) call1125('jobDurationText', `${from} to ${to}`, [from, to], jobDurationText)
+  const adminRole = { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false }
+  const companyAdmins = [{ id: 'A1', email: 'a1@x.test', isActive: true, role: adminRole }, { id: 'A2', email: 'a2@x.test', isActive: true, role: adminRole }]
+  call1125('jobCreatedNotices', 'a project, told to the other admin', [{ id: 'JOB-1', jobNumber: 'C646', siteName: 'Lancelot Place' }, { collection: 'projects', organizationId: 'ORG', actorUserId: 'A1', actorName: 'Jo Bloggs', roster: companyAdmins }], jobCreatedNotices)
+  call1125('operativeCreatedNotices', 'added by an admin', [{ id: 'U5', firstName: 'Sam', surname: 'Lee' }, { organizationId: 'ORG', actorUserId: 'A1', roster: companyAdmins }], operativeCreatedNotices)
+  call1125('operativeCreatedNotices', 'added by an Operatives manager', [{ id: 'U5', firstName: 'Sam', surname: 'Lee' }, { organizationId: 'ORG', actorUserId: 'OM', roster: companyAdmins }], operativeCreatedNotices)
+  const editAdmin = { id: 'AD', role: 'admin', adminAccess: true }
+  const editManager = { id: 'MG', role: 'manager', manager: true }
+  const editOperativesManager = { id: 'OM', role: 'manager', manager: true, operatives: true }
+  const editOperative = { id: 'OP', role: 'operative', operativeMode: true }
+  const editCreator = { id: 'CR', role: 'admin', adminAccess: true }
+  for (const [name, viewer, target] of [
+    ['an admin and a manager', editAdmin, editManager],
+    ['an admin and the creator with no stored flag', editAdmin, editCreator],
+    ['the creator and themself', editCreator, editCreator],
+    ['an Operatives manager and an operative', editOperativesManager, editOperative],
+    ['an Operatives manager and a manager', editOperativesManager, editManager],
+    ['a viewer in operative mode', editOperative, editManager],
+    ['an admin and a ghost', editAdmin, { ...editOperative, ghost: true }],
+  ] as const)
+    call1125('editUserAccess', name, [viewer, target, { creatorUserId: 'CR' }], editUserAccess as never)
+  const inviteBase = { email: 'sam@x.test', organizationId: 'ORG', firstName: 'Sam', surname: 'Lee', employmentType: 'self_employed', timesheetsEnabled: true, annualLeaveEnabled: true, annualLeaveDaysPerYear: 25 }
+  for (const [name, invitation] of [
+    ['an operative on a day rate', { ...inviteBase, role: 'operative', permissions: { operativeMode: true, materials: true }, assignedManagerUserIds: ['OM'], payBasis: 'day', dayRate: 200, tradeTypePreset: 'Plumber' }],
+    ['a manager on an hourly rate, leave off', { ...inviteBase, role: 'manager', permissions: { manager: true, projects: true }, assignedManagerUserId: 'AD', payBasis: 'hourly', hourlyRate: 25, annualLeaveEnabled: false }],
+    ['a PAYE admin with no line manager and no rate', { email: 'ad@x.test', organizationId: 'ORG', firstName: 'Ada', surname: 'Min', role: 'admin', permissions: { adminAccess: true }, employmentType: 'paye', hasNoLineManager: true }],
+    ['no level', { email: 'x@x.test', organizationId: 'ORG', permissions: {} }],
+  ] as const)
+    call1125('invitePlaceholderUserCreateFields', name, [invitation, { userId: 'U5' }], invitePlaceholderUserCreateFields as never)
+  for (const email of ['a@b', 'a@b.co', ' sam@x.test ']) call1125('inviteEmailValid', `"${email}"`, [email], inviteEmailValid)
+  call1125('inviteDetailsError', 'blank names', [{ firstName: ' ', surname: '', email: 'a@b.co', level: 'operative' }], inviteDetailsError as never)
+  call1125('inviteDetailsError', '"Other" with no words', [{ firstName: 'Sam', surname: 'Lee', email: 'a@b.co', level: 'operative', tradeTypePreset: 'Other' }], inviteDetailsError as never)
+  call1125('inviteDetailsError', 'an admin needs no trade', [{ firstName: 'Sam', surname: 'Lee', email: 'a@b.co', level: 'admin' }], inviteDetailsError as never)
+  for (const typed of ['', '0', '40', '400']) call1125('addUserLeaveDays', `"${typed}"`, [typed, { daysPerYear: 25 }], addUserLeaveDays)
+  call1125('addUserDefaultLineManagers', 'a manager adding an operative', [editOperativesManager, { level: 'operative' }], addUserDefaultLineManagers as never)
+  call1125('addUserDefaultLineManagers', 'an admin adding a manager', [editAdmin, { level: 'manager' }], addUserDefaultLineManagers as never)
+  call1125('staffTradeComplete', '"Other" with its own words', ['Other', 'Signwriter'], staffTradeComplete)
+  call1125('staffTradeComplete', '"Other" without', ['Other', ''], staffTradeComplete)
+  for (const day of ['2026-06-30', '2026-07-01', '2026-07-02'])
+    call1125('employmentEffectiveLabel', day, [{ employmentType: 'paye', employmentTypeTransitionFrom: 'self_employed', employmentTypeEffectiveAt: '2026-06-30T23:00:00Z' }, day, 'Europe/London'], employmentEffectiveLabel as never)
+  call1125('wholesalerFields', 'one contact dropped, the first ticked is the primary, a phone cleared', [
+    { name: ' City ', trade: '', contacts: [{ id: 'K1', name: 'Al', email: 'al@x.test', phone: '' }, { id: 'K2', name: 'Bo', email: 'bo@x.test', isPrimary: true }, { id: 'K3', name: 'Cy', email: 'cy@x.test', isPrimary: true }, { id: 'K4', name: '', email: 'd@x.test' }] },
+    [{ id: 'K1', name: 'Al', email: 'al@x.test', phone: '01', createdAt: 1700000000000 }], { nowIso: '2026-12-17T10:00:00Z' },
+  ], wholesalerFields)
+  call1125('wholesalerFields', 'no usable contact', [{ name: 'City', contacts: [{ id: 'K1', name: 'Al', email: '' }] }, [], { nowIso: '2026-12-17T10:00:00Z' }], wholesalerFields)
   // 1.126.0 (P206–P209).
   call1125('customHoursTimesError', 'a finish after the start', ['7:30', '16:00'], customHoursTimesError)
   call1125('customHoursTimesError', 'finish before start', ['16:00', '07:30'], customHoursTimesError)

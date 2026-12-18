@@ -13,6 +13,7 @@ import { auth, db } from '@/lib/firebase/config'
 import type { Project, Client } from '@/types'
 import {
   buildProjectFirestorePayload,
+  newJobPayload,
   projectToSaveInput,
   projectCollectionName,
   type ProjectSaveInput,
@@ -23,6 +24,7 @@ import { jobPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { userCanChangeJobManagers } from '@/lib/access/bookingAccess'
 import { jobWriteWithoutManagerList } from '@/lib/canonical'
+import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { markRowsRemoved, retainScopedRows } from '@/lib/staff/rosterRetain'
 import { trackEvent } from '@/lib/analytics/trackEvent'
@@ -225,14 +227,18 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const existingRow = [...get().projects, ...get().smallWorks].find((row) => row.id === input.id)
     const collectionName = collectionOverride || existingRow?.collection || projectCollectionName(input.jobType)
     const id = input.id || newUuid()
-    const isNew = ![...get().projects, ...get().smallWorks].some((row) => row.id === id)
+    // Only the New form saves without an id. A job missing from this list (not loaded yet, refused) is still an edit:
+    // read as new, it would come back live and lose its hidden list (review of 1.128.0).
+    const isNew = !input.id
     const built = buildProjectFirestorePayload({ ...input, id })
     // Rulebook 1.10.0 §16 (`canChangeJobManagers`): a manager without the Projects / Small works toggle edits a job's
     // details but never its manager list — those fields are left as stored (`jobWriteWithoutManagerList`).
     const kind = collectionName === 'smallWorks' ? 'smallWorks' : 'projects'
     const mayChangeManagers = userCanChangeJobManagers(useAuthStore.getState().user, kind)
-    const payload: Record<string, unknown> = mayChangeManagers ? built : jobWriteWithoutManagerList(built)
+    let payload: Record<string, unknown> = mayChangeManagers ? built : jobWriteWithoutManagerList(built)
     if (!mayChangeManagers) delete payload.manager
+    // Rulebook 1.128.0 §21: a new job is the shared whole document (`jobCreateDocument`).
+    if (isNew) payload = newJobPayload({ ...input, id }, kind, currentOrganizationTimeZone())
     // The job as the editor opened it (else the store copy): the save writes what this editor changed, never a stale
     // field over another device's edit.
     const opened = isNew ? null : options?.base ?? existingRow ?? null

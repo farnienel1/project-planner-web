@@ -54,6 +54,11 @@ export const OFFLINE_ACTIONS = {
   // leave for someone else offline. Creating (or editing) a subcontractor booking; booking leave for another person.
   'booking.create_subcontractor': 'onlineOnly',
   'annual_leave.book_for_other': 'onlineOnly',
+  // Online only: jobs and wholesalers (1.128.0, Android P225, P71, P255; as the iPhone)
+  'works.create': 'onlineOnly',
+  'works.edit': 'onlineOnly',
+  'wholesalers.save': 'onlineOnly',
+  'wholesalers.delete': 'onlineOnly',
   // Online only: organisation settings
   'settings.company_details': 'onlineOnly',
   'settings.currency': 'onlineOnly',

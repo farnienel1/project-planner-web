@@ -441,6 +441,12 @@ Bookings differed for the same reason when a listener for company A could still 
 
 New modules: `createWrites.ts` (`managerSiteBookingCreateDocument`), `scheduleQuickSelect.ts`, `leaveOwnChanges.ts`, `profilePhoto.ts`, `writeRules.ts` (write metadata table, timings, sign-out words), `orgSession.ts` (company profile, switcher, Settings header), `accountDeletionOutcome.ts`, `jobLocation.ts` (moved from web `lib/maps/siteAddress.ts` and `lib/maps/ukPostcode.ts`, which now re-export it), `homeCards.ts`; additions to `pushTokens.ts` (`nextStoredPushTokens`, `pushTokensReplacedBy`, `pushTokensToRemoveOnSignOut`, `pushPayloadRow`), `annualLeaveAdjustments.ts` (`annualLeaveAdjustmentsCard`) and `offlinePolicy.ts`. Web callers: `lib/scheduling/scheduleUtils.ts` (date chips), `lib/firebase/storageUtils.ts` (photo path), `lib/home/*` (metrics, warnings label, Up next words). Rulebook §36.
 
+## Release 1.128.0 (Android P68 a, P71, P222–P231, P255, P256)
+
+- `jobForm.ts`: the job form check, `jobCreateDocument` (web `projectStore.saveProject` for a new job through `newJobPayload`), `jobSaveFields`, `jobDurationText`, `jobCreatedNotices`. Web's edit still builds its own before and after (`projectPayload.ts`) over `jobWriteFields`; guided setup's first job has no address yet and keeps its own payload.
+- `userForms.ts`: `editUserAccess` (web `canEditTargetUser`), `invitePlaceholderUserCreateFields` (web `inviteUserCore`; `buildInvitedUserPayload` is removed), `inviteDetailsError` (web `AddUserScreen`), `addUserLeaveDays`, `addUserDefaultLineManagers`, `operativeCreatedNotices`.
+- `staffTrade.ts` `STAFF_TRADE_VALUES` / `STAFF_TRADE_TYPES`, `staffTradeComplete` (both web lists re-export it). `operationsDocuments.ts` `wholesalerFields` (web `wholesalerStore`, `WholesalersScreen`). `staffAccess.ts` `canManageWholesalers`.
+
 ## Release 1.127.0 (Android P83, P201–P203, P210–P213)
 
 - `scheduleQuickAdd.ts`: `scheduleQuickAddTarget` (web `ProjectScheduleWeekOverview`), `personDayHours`, `scheduleEmptyDayLabel`, `preferBookableAccount` (web `lib/book-labour/candidates.ts` and the grid call it).

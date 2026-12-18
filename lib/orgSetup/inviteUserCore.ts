@@ -1,7 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
-import { buildInvitedUserPayload, normalizeLineManagerIds, permissionsToFirestoreMap } from '@/lib/firebase/userPayload'
-import { payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
+import { normalizeLineManagerIds, permissionsToFirestoreMap } from '@/lib/firebase/userPayload'
+import { invitePlaceholderUserCreateFields, payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { invitationCreateFields } from '@/lib/canonical/createDocuments'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -214,32 +214,12 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   })
   if (!invitationData) throw new Error('An invitation needs an email and an organisation.')
 
-  const placeholder = buildInvitedUserPayload({
-      userId,
-      email: emailLower,
-      organizationId: input.organizationId,
-      firstName: input.firstName,
-      surname: input.surname,
-      permissions: input.permissions,
-      mobileNumber: input.mobileNumber,
-      assignedManagerUserId: input.assignedManagerUserId,
-      assignedManagerUserIds: input.assignedManagerUserIds,
-      dayRate: input.dayRate,
-      hourlyRate: input.hourlyRate,
-      payBasis: input.payBasis,
-      tradeTypePreset: input.tradeTypePreset,
-      tradeTypeCustom: input.tradeTypeCustom,
-      employmentType: input.employmentType,
-      timesheetsEnabled: input.timesheetsEnabled,
-      annualLeaveEnabled: input.annualLeaveEnabled,
-      annualLeaveDaysPerYear: input.annualLeaveDaysPerYear,
-      annualLeaveYearStartMonth: input.annualLeaveYearStartMonth,
-      annualLeaveYearEndMonth: input.annualLeaveYearEndMonth,
-      annualLeaveCarriesOver: input.annualLeaveCarriesOver,
-      annualLeaveYearAllowance: input.annualLeaveYearAllowance,
-      annualLeaveYearAllowanceKey: input.annualLeaveYearAllowanceKey,
-      hasNoLineManager: input.hasNoLineManager,
-    })
+  // Rulebook 1.128.0 `invitePlaceholderUserCreateFields`: the whole placeholder, from the invitation as stored.
+  const created = invitePlaceholderUserCreateFields(invitationData, { userId })
+  if (!created.ok) throw new Error('This person could not be invited. Check their details and try again.')
+  const now = Timestamp.now()
+  const placeholder: Record<string, unknown> = { ...created.set }
+  for (const key of created.serverTimeFields) placeholder[key] = now
   // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, the placeholder users document carries no pay;
   // the invited pay goes to the placeholder's pay profile (written after the placeholder exists, so the rules can
   // check who may change its pay). The invitation itself still stores the pay it will apply.
@@ -250,8 +230,7 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   // profile and the tax ids follow: their rules check the placeholder that this batch creates.
   const batch = writeBatch(db)
   batch.set(doc(db, 'invitations', invitationId), invitationData)
-  // A create: `deleteField()` markers from the payload builder (e.g. an admin with "No line manager") are left out.
-  batch.set(doc(db, 'users', userId), createWritePayload(sharedDocumentPayWrite(placeholder, { privatePay })))
+  batch.set(doc(db, 'users', userId), sharedDocumentPayWrite(placeholder, { privatePay }))
   batch.set(doc(db, 'organizations', input.organizationId, 'userEmails', emailLower), { userId })
   await batch.commit()
   const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null

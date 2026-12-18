@@ -36842,6 +36842,1856 @@
       }
     },
     {
+      "function": "jobCreateDocument",
+      "name": "a project with two managers, in summer time",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "organizationId": "ORG",
+          "collection": "projects",
+          "nowIso": "2026-06-30T09:00:00Z",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "documentId": "JOB-1",
+        "set": {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": false,
+          "createdAt": 1782810000000
+        },
+        "timestampFields": [
+          "startDate",
+          "endDate",
+          "createdAt"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "jobCreateDocument",
+      "name": "small works on a map pin with its own type",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "",
+          "addressLine2": "",
+          "townCity": "",
+          "postcode": "",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "Heritage",
+          "managerIds": [
+            "M1"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": "",
+          "useMapPin": true,
+          "latitude": 51.5,
+          "longitude": -0.1
+        },
+        {
+          "organizationId": "ORG",
+          "collection": "smallWorks",
+          "nowIso": "2026-06-30T09:00:00Z",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "documentId": "JOB-1",
+        "set": {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "",
+          "addressLine2": "",
+          "townCity": "",
+          "postcode": "",
+          "siteAddress": "",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "Small Works",
+          "customJobType": "Heritage",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": true,
+          "latitude": 51.5,
+          "longitude": -0.1,
+          "createdAt": 1782810000000
+        },
+        "timestampFields": [
+          "startDate",
+          "endDate",
+          "createdAt"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "jobCreateDocument",
+      "name": "no client and no managers",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": null,
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "organizationId": "ORG",
+          "collection": "projects",
+          "nowIso": "2026-06-30T09:00:00Z",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "errors": [
+          "missing_client",
+          "missing_managers"
+        ]
+      }
+    },
+    {
+      "function": "jobSaveFields",
+      "name": "nothing changed",
+      "input": null,
+      "args": [
+        {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": false,
+          "createdAt": 1782810000000
+        },
+        {
+          "id": "JOB-1",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": "",
+          "useMapPin": false
+        },
+        {
+          "collection": "projects",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "set": {},
+        "remove": [],
+        "timestampFields": [],
+        "serverTimeFields": [],
+        "changed": false
+      }
+    },
+    {
+      "function": "jobSaveFields",
+      "name": "the name and the start day",
+      "input": null,
+      "args": [
+        {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": false,
+          "createdAt": 1782810000000
+        },
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-02",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "set": {
+          "siteName": "Lancelot",
+          "startDate": 1782946800000
+        },
+        "remove": [],
+        "timestampFields": [
+          "startDate"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "jobSaveFields",
+      "name": "from a map pin to the address",
+      "input": null,
+      "args": [
+        {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": true,
+          "createdAt": 1782810000000,
+          "latitude": 51.5,
+          "longitude": -0.1
+        },
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": "",
+          "useMapPin": false
+        },
+        {
+          "collection": "projects",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "set": {
+          "usesMapPinForLocation": false
+        },
+        "remove": [
+          "latitude",
+          "longitude"
+        ],
+        "timestampFields": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "jobSaveFields",
+      "name": "a manager removed",
+      "input": null,
+      "args": [
+        {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": false,
+          "createdAt": 1782810000000
+        },
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M2"
+          ],
+          "primaryManagerName": "Al Smith",
+          "description": ""
+        },
+        {
+          "collection": "projects",
+          "timeZone": "Europe/London",
+          "managers": [
+            {
+              "id": "M1",
+              "email": "jo@x.test"
+            }
+          ],
+          "accounts": [
+            {
+              "id": "U1",
+              "email": "jo@x.test",
+              "isActive": true
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "set": {
+          "managerIds": [
+            "M2"
+          ],
+          "managerId": "M2",
+          "manager": "Al Smith"
+        },
+        "remove": [
+          "managerUserIds"
+        ],
+        "timestampFields": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "jobSaveFields",
+      "name": "a viewer who may not change managers",
+      "input": null,
+      "args": [
+        {
+          "organizationId": "ORG",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "SW1X 9HR",
+          "siteAddress": "1 High St, London, SW1X 9HR",
+          "client": {
+            "id": "C1",
+            "name": "Acme",
+            "email": "",
+            "phone": ""
+          },
+          "startDate": 1782860400000,
+          "endDate": 1785452400000,
+          "jobType": "CAT A",
+          "manager": "Jo Bloggs",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "managerId": "M1",
+          "managerUserIds": [
+            "U1"
+          ],
+          "isLive": true,
+          "description": "",
+          "hiddenOperativeUserIds": [],
+          "usesMapPinForLocation": false,
+          "createdAt": 1782810000000
+        },
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects",
+          "timeZone": "Europe/London",
+          "mayChangeManagers": false
+        }
+      ],
+      "expected": {
+        "set": {},
+        "remove": [],
+        "timestampFields": [],
+        "serverTimeFields": [],
+        "changed": false
+      }
+    },
+    {
+      "function": "jobFormRequiredProgress",
+      "name": "complete",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects"
+        }
+      ],
+      "expected": {
+        "missing": [],
+        "filled": 7,
+        "total": 7,
+        "firstError": null,
+        "complete": true
+      }
+    },
+    {
+      "function": "jobFormRequiredProgress",
+      "name": "only the client missing",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": null,
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects"
+        }
+      ],
+      "expected": {
+        "missing": [
+          "client"
+        ],
+        "filled": 6,
+        "total": 7,
+        "firstError": "Please select a client",
+        "complete": false
+      }
+    },
+    {
+      "function": "jobFormRequiredProgress",
+      "name": "only the managers missing",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-07-31",
+          "jobTypeName": "CAT A",
+          "managerIds": [],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects"
+        }
+      ],
+      "expected": {
+        "missing": [
+          "managers"
+        ],
+        "filled": 6,
+        "total": 7,
+        "firstError": "Please assign at least one manager",
+        "complete": false
+      }
+    },
+    {
+      "function": "jobFormRequiredProgress",
+      "name": "nothing filled",
+      "input": null,
+      "args": [
+        {},
+        {
+          "collection": "projects"
+        }
+      ],
+      "expected": {
+        "missing": [
+          "jobNumber",
+          "siteName",
+          "client",
+          "managers",
+          "addressLine1",
+          "townCity",
+          "postcode"
+        ],
+        "filled": 0,
+        "total": 7,
+        "firstError": "Fill the 7 required fields to continue",
+        "complete": false
+      }
+    },
+    {
+      "function": "jobFormRequiredProgress",
+      "name": "end before start",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": " C646 ",
+          "siteName": "Lancelot Place",
+          "addressLine1": "1 High St",
+          "addressLine2": "",
+          "townCity": "London",
+          "postcode": "sw1x9hr",
+          "client": {
+            "id": "C1",
+            "name": "Acme"
+          },
+          "startDay": "2026-07-01",
+          "endDay": "2026-06-30",
+          "jobTypeName": "CAT A",
+          "managerIds": [
+            "M1",
+            "M2"
+          ],
+          "primaryManagerName": "Jo Bloggs",
+          "description": ""
+        },
+        {
+          "collection": "projects"
+        }
+      ],
+      "expected": {
+        "missing": [],
+        "filled": 7,
+        "total": 7,
+        "firstError": "End date must be on or after start date.",
+        "complete": false
+      }
+    },
+    {
+      "function": "jobFormDefaultEndDay",
+      "name": "a project",
+      "input": null,
+      "args": [
+        "2026-12-10",
+        "projects"
+      ],
+      "expected": "2027-01-09"
+    },
+    {
+      "function": "jobFormDefaultEndDay",
+      "name": "small works",
+      "input": null,
+      "args": [
+        "2026-12-28",
+        "smallWorks"
+      ],
+      "expected": "2027-01-04"
+    },
+    {
+      "function": "jobDurationText",
+      "name": "2026-12-10 to 2027-01-09",
+      "input": null,
+      "args": [
+        "2026-12-10",
+        "2027-01-09"
+      ],
+      "expected": "0 months, 30 days"
+    },
+    {
+      "function": "jobDurationText",
+      "name": "2026-01-31 to 2026-02-28",
+      "input": null,
+      "args": [
+        "2026-01-31",
+        "2026-02-28"
+      ],
+      "expected": "1 months, 0 days"
+    },
+    {
+      "function": "jobDurationText",
+      "name": "2026-01-31 to 2026-03-01",
+      "input": null,
+      "args": [
+        "2026-01-31",
+        "2026-03-01"
+      ],
+      "expected": "1 months, 1 days"
+    },
+    {
+      "function": "jobCreatedNotices",
+      "name": "a project, told to the other admin",
+      "input": null,
+      "args": [
+        {
+          "id": "JOB-1",
+          "jobNumber": "C646",
+          "siteName": "Lancelot Place"
+        },
+        {
+          "collection": "projects",
+          "organizationId": "ORG",
+          "actorUserId": "A1",
+          "actorName": "Jo Bloggs",
+          "roster": [
+            {
+              "id": "A1",
+              "email": "a1@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            },
+            {
+              "id": "A2",
+              "email": "a2@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "9C9DEAEB-848D-4A63-BAC1-4C140AA41CC0",
+          "type": "project_created",
+          "title": "New Project",
+          "message": "Jo Bloggs added a new project: C646 · Lancelot Place",
+          "userId": "A2",
+          "actorUserId": "A1",
+          "organizationId": "ORG",
+          "relatedId": "JOB-1",
+          "catalogue": "projects"
+        }
+      ]
+    },
+    {
+      "function": "operativeCreatedNotices",
+      "name": "added by an admin",
+      "input": null,
+      "args": [
+        {
+          "id": "U5",
+          "firstName": "Sam",
+          "surname": "Lee"
+        },
+        {
+          "organizationId": "ORG",
+          "actorUserId": "A1",
+          "roster": [
+            {
+              "id": "A1",
+              "email": "a1@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            },
+            {
+              "id": "A2",
+              "email": "a2@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "7921CC57-8BA2-4C8B-8F99-AEFA6A67C9A2",
+          "type": "operative_created",
+          "title": "Operative added",
+          "message": "Sam Lee was added as an operative.",
+          "userId": "A2",
+          "actorUserId": "A1",
+          "organizationId": "ORG",
+          "relatedId": "U5",
+          "catalogue": null
+        }
+      ]
+    },
+    {
+      "function": "operativeCreatedNotices",
+      "name": "added by an Operatives manager",
+      "input": null,
+      "args": [
+        {
+          "id": "U5",
+          "firstName": "Sam",
+          "surname": "Lee"
+        },
+        {
+          "organizationId": "ORG",
+          "actorUserId": "OM",
+          "roster": [
+            {
+              "id": "A1",
+              "email": "a1@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            },
+            {
+              "id": "A2",
+              "email": "a2@x.test",
+              "isActive": true,
+              "role": {
+                "isSuperAdmin": false,
+                "isAdmin": true,
+                "isManager": false,
+                "isOperativeMode": false
+              }
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "EC7A695A-B697-4784-B715-8CD5E025052C",
+          "type": "operative_created",
+          "title": "Operative added",
+          "message": "Sam Lee was added as an operative.",
+          "userId": "A1",
+          "actorUserId": "OM",
+          "organizationId": "ORG",
+          "relatedId": "U5",
+          "catalogue": null
+        },
+        {
+          "id": "7921CC57-8BA2-4C8B-8F99-AEFA6A67C9A2",
+          "type": "operative_created",
+          "title": "Operative added",
+          "message": "Sam Lee was added as an operative.",
+          "userId": "A2",
+          "actorUserId": "OM",
+          "organizationId": "ORG",
+          "relatedId": "U5",
+          "catalogue": null
+        }
+      ]
+    },
+    {
+      "function": "editUserAccess",
+      "name": "an admin and a manager",
+      "input": null,
+      "args": [
+        {
+          "id": "AD",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "id": "MG",
+          "role": "manager",
+          "manager": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": true,
+        "sections": {
+          "lineManagers": true,
+          "allowance": true,
+          "sensitive": true,
+          "permissions": true,
+          "changeUserType": true,
+          "activeAction": true,
+          "adminMembershipWrite": true
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "an admin and the creator with no stored flag",
+      "input": null,
+      "args": [
+        {
+          "id": "AD",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "id": "CR",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": false,
+        "sections": {
+          "lineManagers": false,
+          "allowance": false,
+          "sensitive": false,
+          "permissions": false,
+          "changeUserType": false,
+          "activeAction": false,
+          "adminMembershipWrite": false
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "the creator and themself",
+      "input": null,
+      "args": [
+        {
+          "id": "CR",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "id": "CR",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": true,
+        "sections": {
+          "lineManagers": false,
+          "allowance": true,
+          "sensitive": true,
+          "permissions": false,
+          "changeUserType": false,
+          "activeAction": false,
+          "adminMembershipWrite": true
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "an Operatives manager and an operative",
+      "input": null,
+      "args": [
+        {
+          "id": "OM",
+          "role": "manager",
+          "manager": true,
+          "operatives": true
+        },
+        {
+          "id": "OP",
+          "role": "operative",
+          "operativeMode": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": true,
+        "sections": {
+          "lineManagers": false,
+          "allowance": true,
+          "sensitive": false,
+          "permissions": true,
+          "changeUserType": false,
+          "activeAction": true,
+          "adminMembershipWrite": false
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "an Operatives manager and a manager",
+      "input": null,
+      "args": [
+        {
+          "id": "OM",
+          "role": "manager",
+          "manager": true,
+          "operatives": true
+        },
+        {
+          "id": "MG",
+          "role": "manager",
+          "manager": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": false,
+        "sections": {
+          "lineManagers": false,
+          "allowance": false,
+          "sensitive": false,
+          "permissions": false,
+          "changeUserType": false,
+          "activeAction": false,
+          "adminMembershipWrite": false
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "a viewer in operative mode",
+      "input": null,
+      "args": [
+        {
+          "id": "OP",
+          "role": "operative",
+          "operativeMode": true
+        },
+        {
+          "id": "MG",
+          "role": "manager",
+          "manager": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": false,
+        "sections": {
+          "lineManagers": false,
+          "allowance": false,
+          "sensitive": false,
+          "permissions": false,
+          "changeUserType": false,
+          "activeAction": false,
+          "adminMembershipWrite": false
+        }
+      }
+    },
+    {
+      "function": "editUserAccess",
+      "name": "an admin and a ghost",
+      "input": null,
+      "args": [
+        {
+          "id": "AD",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "id": "OP",
+          "role": "operative",
+          "operativeMode": true,
+          "ghost": true
+        },
+        {
+          "creatorUserId": "CR"
+        }
+      ],
+      "expected": {
+        "canEdit": true,
+        "sections": {
+          "lineManagers": true,
+          "allowance": true,
+          "sensitive": false,
+          "permissions": false,
+          "changeUserType": false,
+          "activeAction": true,
+          "adminMembershipWrite": true
+        }
+      }
+    },
+    {
+      "function": "invitePlaceholderUserCreateFields",
+      "name": "an operative on a day rate",
+      "input": null,
+      "args": [
+        {
+          "email": "sam@x.test",
+          "organizationId": "ORG",
+          "firstName": "Sam",
+          "surname": "Lee",
+          "employmentType": "self_employed",
+          "timesheetsEnabled": true,
+          "annualLeaveEnabled": true,
+          "annualLeaveDaysPerYear": 25,
+          "role": "operative",
+          "permissions": {
+            "operativeMode": true,
+            "materials": true
+          },
+          "assignedManagerUserIds": [
+            "OM"
+          ],
+          "payBasis": "day",
+          "dayRate": 200,
+          "tradeTypePreset": "Plumber"
+        },
+        {
+          "userId": "U5"
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "path": "users/U5",
+        "documentId": "U5",
+        "set": {
+          "email": "sam@x.test",
+          "organizationId": "ORG",
+          "role": "operative",
+          "firstName": "Sam",
+          "surname": "Lee",
+          "passwordSet": false,
+          "isActive": true,
+          "isSuperAdmin": false,
+          "policyAccepted": false,
+          "employmentType": "self_employed",
+          "permissions": {
+            "operativeMode": true,
+            "materials": true
+          },
+          "operativeMode": true,
+          "materials": true,
+          "timesheetsEnabled": true,
+          "tradeTypePreset": "Plumber",
+          "assignedManagerUserIds": [
+            "OM"
+          ],
+          "assignedManagerUserId": "OM",
+          "hasNoLineManager": false,
+          "payBasis": "day",
+          "dayRate": 200,
+          "annualLeaveEnabled": true,
+          "annualLeaveDaysPerYear": 25
+        },
+        "serverTimeFields": [
+          "createdAt",
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "invitePlaceholderUserCreateFields",
+      "name": "a manager on an hourly rate, leave off",
+      "input": null,
+      "args": [
+        {
+          "email": "sam@x.test",
+          "organizationId": "ORG",
+          "firstName": "Sam",
+          "surname": "Lee",
+          "employmentType": "self_employed",
+          "timesheetsEnabled": true,
+          "annualLeaveEnabled": false,
+          "annualLeaveDaysPerYear": 25,
+          "role": "manager",
+          "permissions": {
+            "manager": true,
+            "projects": true
+          },
+          "assignedManagerUserId": "AD",
+          "payBasis": "hourly",
+          "hourlyRate": 25
+        },
+        {
+          "userId": "U5"
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "path": "users/U5",
+        "documentId": "U5",
+        "set": {
+          "email": "sam@x.test",
+          "organizationId": "ORG",
+          "role": "manager",
+          "firstName": "Sam",
+          "surname": "Lee",
+          "passwordSet": false,
+          "isActive": true,
+          "isSuperAdmin": false,
+          "policyAccepted": false,
+          "employmentType": "self_employed",
+          "permissions": {
+            "manager": true,
+            "projects": true
+          },
+          "manager": true,
+          "projects": true,
+          "timesheetsEnabled": true,
+          "assignedManagerUserIds": [
+            "AD"
+          ],
+          "assignedManagerUserId": "AD",
+          "hasNoLineManager": false,
+          "payBasis": "hourly",
+          "hourlyRate": 25,
+          "annualLeaveEnabled": false,
+          "annualLeaveDaysPerYear": 25
+        },
+        "serverTimeFields": [
+          "createdAt",
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "invitePlaceholderUserCreateFields",
+      "name": "a PAYE admin with no line manager and no rate",
+      "input": null,
+      "args": [
+        {
+          "email": "ad@x.test",
+          "organizationId": "ORG",
+          "firstName": "Ada",
+          "surname": "Min",
+          "role": "admin",
+          "permissions": {
+            "adminAccess": true
+          },
+          "employmentType": "paye",
+          "hasNoLineManager": true
+        },
+        {
+          "userId": "U5"
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "path": "users/U5",
+        "documentId": "U5",
+        "set": {
+          "email": "ad@x.test",
+          "organizationId": "ORG",
+          "role": "admin",
+          "firstName": "Ada",
+          "surname": "Min",
+          "passwordSet": false,
+          "isActive": true,
+          "isSuperAdmin": false,
+          "policyAccepted": false,
+          "employmentType": "paye",
+          "permissions": {
+            "adminAccess": true
+          },
+          "adminAccess": true,
+          "timesheetsEnabled": false,
+          "hasNoLineManager": true
+        },
+        "serverTimeFields": [
+          "createdAt",
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "invitePlaceholderUserCreateFields",
+      "name": "no level",
+      "input": null,
+      "args": [
+        {
+          "email": "x@x.test",
+          "organizationId": "ORG",
+          "permissions": {}
+        },
+        {
+          "userId": "U5"
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "errors": [
+          "missing_level"
+        ]
+      }
+    },
+    {
+      "function": "inviteEmailValid",
+      "name": "\"a@b\"",
+      "input": null,
+      "args": [
+        "a@b"
+      ],
+      "expected": false
+    },
+    {
+      "function": "inviteEmailValid",
+      "name": "\"a@b.co\"",
+      "input": null,
+      "args": [
+        "a@b.co"
+      ],
+      "expected": true
+    },
+    {
+      "function": "inviteEmailValid",
+      "name": "\" sam@x.test \"",
+      "input": null,
+      "args": [
+        " sam@x.test "
+      ],
+      "expected": true
+    },
+    {
+      "function": "inviteDetailsError",
+      "name": "blank names",
+      "input": null,
+      "args": [
+        {
+          "firstName": " ",
+          "surname": "",
+          "email": "a@b.co",
+          "level": "operative"
+        }
+      ],
+      "expected": "First name and surname are required."
+    },
+    {
+      "function": "inviteDetailsError",
+      "name": "\"Other\" with no words",
+      "input": null,
+      "args": [
+        {
+          "firstName": "Sam",
+          "surname": "Lee",
+          "email": "a@b.co",
+          "level": "operative",
+          "tradeTypePreset": "Other"
+        }
+      ],
+      "expected": "Trade is required."
+    },
+    {
+      "function": "inviteDetailsError",
+      "name": "an admin needs no trade",
+      "input": null,
+      "args": [
+        {
+          "firstName": "Sam",
+          "surname": "Lee",
+          "email": "a@b.co",
+          "level": "admin"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "function": "addUserLeaveDays",
+      "name": "\"\"",
+      "input": null,
+      "args": [
+        "",
+        {
+          "daysPerYear": 25
+        }
+      ],
+      "expected": 25
+    },
+    {
+      "function": "addUserLeaveDays",
+      "name": "\"0\"",
+      "input": null,
+      "args": [
+        "0",
+        {
+          "daysPerYear": 25
+        }
+      ],
+      "expected": 25
+    },
+    {
+      "function": "addUserLeaveDays",
+      "name": "\"40\"",
+      "input": null,
+      "args": [
+        "40",
+        {
+          "daysPerYear": 25
+        }
+      ],
+      "expected": 40
+    },
+    {
+      "function": "addUserLeaveDays",
+      "name": "\"400\"",
+      "input": null,
+      "args": [
+        "400",
+        {
+          "daysPerYear": 25
+        }
+      ],
+      "expected": 366
+    },
+    {
+      "function": "addUserDefaultLineManagers",
+      "name": "a manager adding an operative",
+      "input": null,
+      "args": [
+        {
+          "id": "OM",
+          "role": "manager",
+          "manager": true,
+          "operatives": true
+        },
+        {
+          "level": "operative"
+        }
+      ],
+      "expected": [
+        "OM"
+      ]
+    },
+    {
+      "function": "addUserDefaultLineManagers",
+      "name": "an admin adding a manager",
+      "input": null,
+      "args": [
+        {
+          "id": "AD",
+          "role": "admin",
+          "adminAccess": true
+        },
+        {
+          "level": "manager"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "function": "staffTradeComplete",
+      "name": "\"Other\" with its own words",
+      "input": null,
+      "args": [
+        "Other",
+        "Signwriter"
+      ],
+      "expected": true
+    },
+    {
+      "function": "staffTradeComplete",
+      "name": "\"Other\" without",
+      "input": null,
+      "args": [
+        "Other",
+        ""
+      ],
+      "expected": false
+    },
+    {
+      "function": "employmentEffectiveLabel",
+      "name": "2026-06-30",
+      "input": null,
+      "args": [
+        {
+          "employmentType": "paye",
+          "employmentTypeTransitionFrom": "self_employed",
+          "employmentTypeEffectiveAt": "2026-06-30T23:00:00Z"
+        },
+        "2026-06-30",
+        "Europe/London"
+      ],
+      "expected": "1 Jul 2026"
+    },
+    {
+      "function": "employmentEffectiveLabel",
+      "name": "2026-07-01",
+      "input": null,
+      "args": [
+        {
+          "employmentType": "paye",
+          "employmentTypeTransitionFrom": "self_employed",
+          "employmentTypeEffectiveAt": "2026-06-30T23:00:00Z"
+        },
+        "2026-07-01",
+        "Europe/London"
+      ],
+      "expected": "Effective immediately"
+    },
+    {
+      "function": "employmentEffectiveLabel",
+      "name": "2026-07-02",
+      "input": null,
+      "args": [
+        {
+          "employmentType": "paye",
+          "employmentTypeTransitionFrom": "self_employed",
+          "employmentTypeEffectiveAt": "2026-06-30T23:00:00Z"
+        },
+        "2026-07-02",
+        "Europe/London"
+      ],
+      "expected": "Effective immediately"
+    },
+    {
+      "function": "wholesalerFields",
+      "name": "one contact dropped, the first ticked is the primary, a phone cleared",
+      "input": null,
+      "args": [
+        {
+          "name": " City ",
+          "trade": "",
+          "contacts": [
+            {
+              "id": "K1",
+              "name": "Al",
+              "email": "al@x.test",
+              "phone": ""
+            },
+            {
+              "id": "K2",
+              "name": "Bo",
+              "email": "bo@x.test",
+              "isPrimary": true
+            },
+            {
+              "id": "K3",
+              "name": "Cy",
+              "email": "cy@x.test",
+              "isPrimary": true
+            },
+            {
+              "id": "K4",
+              "name": "",
+              "email": "d@x.test"
+            }
+          ]
+        },
+        [
+          {
+            "id": "K1",
+            "name": "Al",
+            "email": "al@x.test",
+            "phone": "01",
+            "createdAt": 1700000000000
+          }
+        ],
+        {
+          "nowIso": "2026-12-17T10:00:00Z"
+        }
+      ],
+      "expected": {
+        "fields": {
+          "name": "City",
+          "address": null,
+          "trade": null,
+          "accountNumber": null,
+          "contacts": [
+            {
+              "id": "K1",
+              "name": "Al",
+              "email": "al@x.test",
+              "createdAt": 1700000000000,
+              "isPrimary": false,
+              "phone": ""
+            },
+            {
+              "id": "K2",
+              "name": "Bo",
+              "email": "bo@x.test",
+              "isPrimary": true,
+              "createdAt": 1797501600000
+            },
+            {
+              "id": "K3",
+              "name": "Cy",
+              "email": "cy@x.test",
+              "isPrimary": false,
+              "createdAt": 1797501600000
+            }
+          ],
+          "primaryContactId": "K2"
+        },
+        "contactTimestampFields": [
+          "createdAt"
+        ],
+        "error": null
+      }
+    },
+    {
+      "function": "wholesalerFields",
+      "name": "no usable contact",
+      "input": null,
+      "args": [
+        {
+          "name": "City",
+          "contacts": [
+            {
+              "id": "K1",
+              "name": "Al",
+              "email": ""
+            }
+          ]
+        },
+        [],
+        {
+          "nowIso": "2026-12-17T10:00:00Z"
+        }
+      ],
+      "expected": {
+        "fields": null,
+        "contactTimestampFields": [],
+        "error": "Add at least one contact with name and email."
+      }
+    },
+    {
       "function": "customHoursTimesError",
       "name": "a finish after the start",
       "input": null,

@@ -89,3 +89,21 @@ test('1.42.0 adding a third manager and removing one writes the manager group, n
   assert.equal(removed.set.managerId, 'M2')
   assert.deepEqual(removed.remove, [])
 })
+
+test('1.128.0 newJobPayload: a new job on the web is the same document as before the shared rule', async () => {
+  const { newJobPayload } = await import('./projectPayload.ts')
+  const at = new Date('2026-12-17T10:00:00Z')
+  const client = { id: 'c1', name: 'Acme', email: 'a@acme.com', createdAt: at, updatedAt: at }
+  for (const extra of [
+    { customJobType: 'Heritage', usesMapPinForLocation: true, latitude: 51.5, longitude: -0.1, addressLine1: '', townCity: '', postcode: '' },
+    { managerLegacy: 'Jo Bloggs', description: ' Text ' },
+  ]) {
+    const input: ProjectSaveInput = {
+      id: 'JOB', organizationId: 'ORG', jobNumber: ' C1 ', siteName: 'Site', addressLine1: '1 High St', addressLine2: 'Flat 2', townCity: 'London', postcode: 'SW1A 1AA',
+      client, startDate: new Date('2026-07-01T00:00:00+01:00'), endDate: new Date('2026-07-31T00:00:00+01:00'), jobType: 'CAT A', managerId: 'M1', managerIds: ['M1', 'M2'],
+      managerUserIds: ['U1'], isLive: true, createdAt: at, updatedAt: at, ...extra,
+    }
+    const before = Object.fromEntries(Object.entries(buildProjectFirestorePayload(input)).filter(([, value]) => value !== null && value !== undefined))
+    assert.deepEqual(newJobPayload(input, 'projects', 'Europe/London'), { ...before, hiddenOperativeUserIds: [] })
+  }
+})

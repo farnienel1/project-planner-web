@@ -5,7 +5,7 @@
 'use client'
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { dayKeyInOrganizationZone, materialBrandStored, materialSendLineText } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, materialBrandStored, materialSendLineText, wholesalerFields } from '@/lib/canonical'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BuildingOffice2Icon, PlusIcon } from '@heroicons/react/24/solid'
@@ -333,9 +333,9 @@ function WholesalerEditor({
 }) {
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
-  const canSave =
-    draft.name.trim().length > 0 &&
-    draft.contacts.some((contact) => contact.name.trim() && contact.email.trim())
+  // Rulebook 1.128.0 `wholesalerFields`: the name and one contact with a name and an email.
+  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString() }).error
+  const canSave = formError === null
   // A new wholesaler can always be saved; an existing one only once something differs from what is stored.
   const changed = !value.name || settingsDraftIsDirty(value, draft)
 
@@ -344,8 +344,7 @@ function WholesalerEditor({
     if (!canSave || !changed) return
     setSaving(true)
     try {
-      const contacts = draft.contacts.filter((contact) => contact.name.trim() && contact.email.trim())
-      await onSave({ ...draft, contacts, name: draft.name.trim(), updatedAt: new Date() })
+      await onSave({ ...draft, updatedAt: new Date() })
     } finally {
       setSaving(false)
     }
@@ -371,7 +370,7 @@ function WholesalerEditor({
         <p className="pt-2 text-[11px] font-semibold uppercase tracking-wide text-(--ink3)">
           Staff / contacts · {draft.contacts.length}
         </p>
-        {!canSave ? <p className="text-sm text-red-600">Add at least one contact with name and email.</p> : null}
+        {!canSave ? <p className="text-sm text-red-600">{formError}</p> : null}
         {draft.contacts.map((contact, index) => (
           <div key={contact.id} className="rounded-xl bg-(--soft) p-3">
             <Field

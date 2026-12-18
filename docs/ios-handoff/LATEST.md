@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.127.0
+# iOS follow-on — rulebook 1.128.0
 
 Generated 2026-12-17 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.126.0 → 1.127.0
-Packed hash: a4021e8dce657a4623cb90ff1e4ecbdd5af40c58125a9d8e30132cc66971724e
-Rulebook sha256: 2a280abd0ba3171d5ceb86862bce4418de743cc51f4a292f4335b44bc8d0f81d
+Rulebook version: 1.127.0 → 1.128.0
+Packed hash: 4dd4910f9fd9c7cf4e6f45ca05c0de75b7e8f16e54f00a70056eaa97622e98a4
+Rulebook sha256: 23653d03bd6546b134b125b9d332ce289cf11a1f54b978b7b711ef16c1be21d7
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,51 +19,56 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 681ef9c6e67c1c0cd650afe4a2e08f94307d5ad8a7712c4f8c178c5019377df7
+Contract sha256: 8cc5f127110e5166221d852544eaae0c4451aa05ba7c0cdf162118cfd063cc74
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: BOOKING_PERSON_HOURS_VARY_TEXT, BOOKING_WHEEL_FALLBACK, MATERIAL_CATALOGUE_IMPORT_EMPTY_MESSAGE, MATERIAL_CATALOGUE_IMPORT_NOT_LOADED_MESSAGE, bookingOnSiteHours, bookingPersonHoursText, bookingWheelTimes, homeUpNextBookerName, materialCatalogueImportPlan, materialIdentityKey, personDayHours, preferBookableAccount, scheduleEmptyDayLabel, scheduleQuickAddTarget
+Exports added: ADD_USER_LEAVE_DAYS_MAX, INVITE_EMAIL_INVALID_MESSAGE, INVITE_EMAIL_PATTERN, INVITE_NAMES_REQUIRED_MESSAGE, INVITE_TRADE_REQUIRED_MESSAGE, JOB_FORM_CLIENT_REQUIRED_MESSAGE, JOB_FORM_DATES_REQUIRED_MESSAGE, JOB_FORM_DEFAULT_LENGTH_DAYS, JOB_FORM_EDIT_INCOMPLETE_MESSAGE, JOB_FORM_END_BEFORE_START_MESSAGE, JOB_FORM_INCOMPLETE_MESSAGE, JOB_FORM_LOCATION_REQUIRED_MESSAGE, JOB_FORM_REQUIRED_FIELDS, STAFF_TRADE_TYPES, WHOLESALER_CONTACT_REQUIRED_MESSAGE, WHOLESALER_NAME_REQUIRED_MESSAGE, addUserDefaultLineManagers, addUserLeaveDays, canManageWholesalers, editUserAccess, inviteDetailsError, inviteEmailValid, invitePlaceholderUserCreateFields, jobCreateDocument, jobCreatedNotices, jobDurationText, jobFormDefaultEndDay, jobFormRequiredProgress, jobSaveFields, operativeCreatedNotices, staffTradeComplete, wholesalerFields
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingWizard.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/homeCards.ts, lib/canonical/index.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/materialCatalogueImport.ts, lib/canonical/operationsDocuments.ts, lib/canonical/scheduleQuickAdd.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/jobForm.ts, lib/canonical/offlinePolicy.ts, lib/canonical/operationsDocuments.ts, lib/canonical/staffAccess.ts, lib/canonical/staffTrade.ts, lib/canonical/userForms.ts, lib/canonical/userProfile.ts
 Done when:
-- [ ] Packed hash in iOS equals a4021e8dce657a4623cb90ff1e4ecbdd5af40c58125a9d8e30132cc66971724e
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 2a280abd0ba3171d5ceb86862bce4418de743cc51f4a292f4335b44bc8d0f81d)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.127.0)
+- [ ] Packed hash in iOS equals 4dd4910f9fd9c7cf4e6f45ca05c0de75b7e8f16e54f00a70056eaa97622e98a4
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 23653d03bd6546b134b125b9d332ce289cf11a1f54b978b7b711ef16c1be21d7)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.128.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.127.0
+## What changed in 1.128.0
 
-- **Quick add on a job's week grid** (§21, P201–P203): `scheduleQuickAddTarget`, `personDayHours`, `scheduleEmptyDayLabel`, `preferBookableAccount` (moved from web). Web decided from the booking on the row, so a manager's row could book either way; both apps now book as the Schedule booking wizard does.
-- **Booking wizard** (§37, P210–P212): `bookingPersonHoursText`, `bookingOnSiteHours`, `bookingWheelTimes`.
-- **Up next** (§23, P213): `homeUpNextBookerName`.
-- **Catalogue upload** (§28, P83): `materialCatalogueImportPlan`, `materialIdentityKey`. Web no longer removes a material whose row could not be read or that shares its name and product code with another, or writes anything when the stored catalogue could not be read.
+- **Jobs** (§21, P222–P224): `jobCreateDocument`, `jobSaveFields`, `jobFormRequiredProgress`, `jobFormDefaultEndDay`, `jobDurationText`, `jobCreatedNotices`. Web creates a job with it; a new small works on web now ends 7 days after its start, as on the iPhone (was 30).
+- **Edit user** (§11, P226): `editUserAccess`. On web an admin can no longer edit the organisation's creator when `isSuperAdmin` is not stored on them.
+- **Invites** (§11, P227–P231): `invitePlaceholderUserCreateFields`, `inviteDetailsError`, `inviteEmailValid`, `INVITE_EMAIL_PATTERN`, `STAFF_TRADE_TYPES`, `staffTradeComplete`, `addUserLeaveDays`, `addUserDefaultLineManagers`, `operativeCreatedNotices`. Web writes an invited admin's chosen line manager onto their placeholder (it was left off), asks an admin for no trade, refuses "Other" with no words, and accepts only the emails the iPhone does (no apostrophe). A ghost's "Operative added" notice on web has the iPhone's words.
+- `employmentEffectiveLabel` also takes `now` as an ISO moment or a day key (P228).
+- **Wholesalers** (§28, P68 a, P256): `wholesalerFields`, `canManageWholesalers`.
+- **Offline** (§2, P71, P225, P255): `works.create`, `works.edit`, `wholesalers.save`, `wholesalers.delete` are online only, as they already were.
 
-## iOS work for 1.127.0
+## iOS work for 1.128.0
 
-Checked against iOS 9ca3b11. Do the hand-offs from 1.123.0 to 1.126.0 first. Each row: the new export → the Swift it replaces.
+Checked against iOS 9ca3b11. Do the hand-offs from 1.123.0 to 1.127.0 first. Each row: the new export → the Swift it replaces.
 
 | Export | Replace in iOS |
 |---|---|
-| `scheduleQuickAddTarget` | `ScheduleWeekGrid.saveTarget`, `savesAsOperativeBooking`, `saveOperativeId`, `saveUserId`, `bookable` (`Core/ScheduleWeekGrid.swift` ~181, ~364–405); `commitQuickAdd` in `Views/ProjectDetailView.swift` ~1773 writes to `collection` under `personId`; `showsNotes` (~308) is `showNotes`. Pass `people` = one `schedulablePeople` call for the grid |
-| `preferBookableAccount` | `BookablePeople.preferBookableAccount` (`Core/Rulebook+BookablePeople.swift` ~110) |
-| `personDayHours` | `ScheduleWeekGrid.paidHours` and `coverageRows`, the three `breakdownLine`s in `Views/ScheduleQuickAddSheet.swift` ~247; `existingPaidHoursForOperative`, `existingCoverageRowsForOperative` and the Breakdown card in `Views/BookLabourFlowView.swift` ~1365, ~1598. Pass labour **and** manager bookings |
-| `scheduleEmptyDayLabel` | the `.empty` case of `accessibilityText` in `Views/ProjectSchedulingV2Support.swift` ~167, with its person and date |
-| `bookingPersonHoursText` | `operativeHoursSubtitle` and `operativeLineForChoice` in `Views/ScheduleOperativeView.swift` ~746–782 |
-| `bookingOnSiteHours` | `onSiteHours` in `Views/BookingHoursEditSheet.swift` ~889 (`allowOvernight: allowsOvernight`; hide the line when nil), and ~1184 in `ScheduleOperativeView.swift` |
-| `bookingWheelTimes` | `BookingHMTimePickerSupport.clampToQuarterHour` and every caller in `BookingHoursEditSheet.swift` (~742–749, ~1319–1336). On Save send the stored time when `startMoved` / `endMoved` and that wheel was not touched |
-| `homeUpNextBookerName` | `displayName(forUserId:users:)` in `Views/HomeUpNextSupport.swift` |
-| `materialCatalogueImportPlan`, `materialIdentityKey` | `makeImportPlan`, `hasCatalogueFieldChanges`, `duplicateKey` in `Core/MaterialCatalogStore.swift` ~211–400. Read the whole catalogue from the server first, pass `newIds` (one per row) and `unreadRows`, then write `write` and delete `remove`. Both buttons use it |
+| `jobCreateDocument`, `jobSaveFields` | `FirebaseBackend.jobDocumentPayload` (~2455) and the save code of the create and edit job screens. Pass `managers` (id, email) and `accounts` (id, email, isActive) so `managerUserIds` is written; pass the stored document as the editor opened it to `jobSaveFields`, and `mayChangeManagers`. Turn each `timestampFields` value (epoch milliseconds) into a Timestamp. An edit with `changed` false writes nothing |
+| `jobFormRequiredProgress`, `jobFormDefaultEndDay`, `jobDurationText` | the required-field count, messages and default end date in `CreateProjectView`, `CreateSmallWorksView`; "Project duration: …" in `EditProjectView` |
+| `jobCreatedNotices`, `operativeCreatedNotices` | `NotificationService` ~701–757 (title, message, key, recipients). Pass `actorEmail` too. Pass each row to `notificationCreateDocument`. The row id is the one iOS already makes for a project, small works and an operative added by id |
+| `editUserAccess` | `UserStore.canOpenEditProfile` (~2266), `canEditTargetUserPermissions` (~2276), `canManageThisOperative`, and the section conditions in `ManageUsersView` (~4012, ~4033). Pass `creatorUserId`, `organizationId` and, for someone who has not accepted, `invitation`. An admin no longer gets the line manager row or Deactivate on their own profile (rulebook §8; the security rules refuse it) |
+| `invitePlaceholderUserCreateFields` | the `AppUser(...)` placeholder in `FirebaseBackend` ~7982–8036. Write `serverTimeFields` as server time; split pay after it as today |
+| `inviteDetailsError`, `inviteEmailValid` | `AddUserView` ~1385–1395 and `isValidEmail` (~1702, and the copy in `ManageUsersView` ~2145) |
+| `addUserLeaveDays`, `addUserDefaultLineManagers` | `parseAnnualLeaveDaysForInvite` (~1029) and the `.managerAddingOperative` start (~331) in `AddUserView` |
+| `STAFF_TRADE_TYPES`, `staffTradeComplete` | `StaffTradeType` and `StaffTradeTypeFormSection.isValid` |
+| `employmentEffectiveLabel` | `CanonicalBusinessEngine.swift` ~1903 may pass `now` as text instead of building `new Date(…)` |
+| `wholesalerFields`, `canManageWholesalers` | pass the stored contacts as they are in Firestore to keep unknown fields. Replaces `FirebaseBackend.wholesalerPayload` (~10939) and the editor's save check in `WholesalersRevampViews` |
 
-What people will notice on the iPhone: a manager who is also on the Operatives list is booked as labour from the grid; a time such as 07:20 opens on 07:15, not 08:00; the wizard says "07:30–16:00" where it said "Standard · 07:30–16:00"; "Existing booked" in Book labour includes manager bookings; "Replace entire catalogue" keeps the id of a renamed material that has its Catalogue ID; nothing is removed when a row could not be read.
+Two bugs to fix on the iPhone with this hand-off:
+- Job start and end dates are saved at the phone's midnight. They must be the organisation's day (`jobCreateDocument` does it).
+- `writeOperationsDocument` saves an edited wholesaler with `setData`, so one deleted on another device comes back. Use an update that fails when the document is missing, and show `EDIT_OF_MISSING_DOCUMENT_MESSAGE` (rulebook §1).
 
-Also seen: `Views/MaterialsCatalogueFlow.swift` ~1078 says "Max 5MB · 5,000 items"; the rule is 2 MB and 10,000 (`MATERIAL_CATALOGUE_CSV_MAX_BYTES`, `MATERIAL_CATALOGUE_CSV_MAX_ROWS`).
+Edits while offline: `works.create`, `works.edit`, `wholesalers.save` and `wholesalers.delete` are now in `OFFLINE_ACTIONS` (online only, as today).
 
 ## New rulebook sections
 
-- 1.127.0 — 2026-12-17
+- 1.128.0 — 2026-12-17
 
 ## Workflow for the iOS agent
 

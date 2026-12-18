@@ -54,18 +54,14 @@ export const useInviteStore = create<InviteState>(() => ({
     const operative = input.role === 'operative' || (input.role == null && input.permissions.operativeMode === true)
     if (operative && result.inviteType === 'new_user') {
       void (async () => {
-        const [{ notifyCompanyActivity }, { useAuthStore }, { useOrgUserStore }] = await Promise.all([
+        const [{ notifyOperativeCreated }, { useAuthStore }, { useOrgUserStore }] = await Promise.all([
           import('@/lib/notifications/companyActivity'),
           import('@/lib/stores/authStore'),
           import('@/lib/stores/siteAuditStore'),
         ])
-        const name = `${input.firstName} ${input.surname}`.trim() || input.email
-        await notifyCompanyActivity({
+        await notifyOperativeCreated({
           organizationId: input.organizationId,
-          type: 'operative_created',
-          title: 'Operative added',
-          message: `${name} was added as an operative.`,
-          relatedId: result.userId,
+          person: { id: result.userId, firstName: input.firstName, surname: input.surname, email: input.email },
           actor: useAuthStore.getState().user,
           users: useOrgUserStore.getState().users,
         })

@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
-import { parseWholesalerDocument, wholesalerWriteFields } from '@/lib/canonical'
+import { parseWholesalerDocument, wholesalerFields, wholesalerWriteFields } from '@/lib/canonical'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { db } from '@/lib/firebase/config'
@@ -40,21 +40,20 @@ function mapWholesaler(docId: string, data: Record<string, unknown>): Wholesaler
   }
 }
 
-function wholesalerPayload(wholesaler: Wholesaler): Record<string, unknown> {
+/** Rulebook 1.128.0 `wholesalerFields`: the form check, the kept contacts and the primary contact. Throws its message. */
+function wholesalerPayload(wholesaler: Wholesaler, stored: Wholesaler | null): Record<string, unknown> {
+  const { fields, contactTimestampFields, error } = wholesalerFields(
+    wholesaler,
+    (stored?.contacts ?? []).map((contact) => ({ ...contact })),
+    { nowIso: new Date().toISOString() }
+  )
+  if (!fields) throw new Error(error ?? 'This wholesaler could not be saved.')
   return {
     id: wholesaler.id,
-    name: wholesaler.name.trim(),
-    address: wholesaler.address?.trim() || null,
-    trade: wholesaler.trade?.trim() || null,
-    accountNumber: wholesaler.accountNumber?.trim() || null,
-    primaryContactId: wholesaler.primaryContactId || null,
-    contacts: wholesaler.contacts.map((contact) => ({
-      id: contact.id,
-      name: contact.name.trim(),
-      email: contact.email.trim(),
-      isPrimary: contact.isPrimary,
-      phone: contact.phone?.trim() || null,
-      createdAt: Timestamp.fromDate(contact.createdAt),
+    ...fields,
+    contacts: (fields.contacts as Record<string, unknown>[]).map((contact) => ({
+      ...contact,
+      ...Object.fromEntries(contactTimestampFields.filter((key) => typeof contact[key] === 'number').map((key) => [key, Timestamp.fromMillis(contact[key] as number)])),
     })),
     createdAt: Timestamp.fromDate(wholesaler.createdAt),
   }
@@ -100,7 +99,7 @@ export const useWholesalerStore = create<WholesalerState>((set, get) => ({
 
   saveWholesaler: async (organizationId, wholesaler) => {
     const id = wholesaler.id || newUuid()
-    const payload = wholesalerPayload({ ...wholesaler, id })
+    const payload = wholesalerPayload({ ...wholesaler, id }, get().wholesalers.find((row) => row.id === id) ?? null)
     // Rulebook 1.8.0 §1: partial update (`wholesalerWriteFields`; contacts with the primary contact together).
     await savePartialDocument(doc(db, 'organizations', organizationId, 'wholesalers', id), payload, wholesalerWriteFields, {
       userId: useAuthStore.getState().user?.id,
