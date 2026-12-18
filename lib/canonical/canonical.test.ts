@@ -24057,3 +24057,68 @@ test('1.129.0 appUpdateRequired: Android compares its versionCode with minimumAn
   assert.equal(req({ platform: 'ios', runningBuild: 119 }, { minimumIosBuild: 120, minimumAndroidBuild: 1 }), true)
   assert.equal(req({ platform: 'web', runningBuild: '1.0.0' }, { minimumAndroidBuild: 500 }), false)
 })
+
+test('1.130.0 organizationSessionUser (P264): another company never gets the home pay, leave or level', () => {
+  const user = {
+    id: 'U-1', email: 'jo@x.test', firstName: 'Jo', surname: 'Bloggs', organizationId: 'ORG-A',
+    role: 'admin', adminAccess: true, isSuperAdmin: true, dayRate: 250, payBasis: 'day', employmentType: 'paye',
+    annualLeaveDaysPerYear: 30, annualLeaveEnabled: true, timesheetsEnabled: true, employmentStartDate: '2026-01-05',
+    notificationPreferences: { tasks: false }, assignedManagerUserIds: ['M-A'],
+  }
+  const membership = { role: 'operative', permissions: { operativeMode: true, siteAudit: true }, accountActive: true }
+  const { profile, user: here } = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership, membersRole: 'operative', creatorUserId: 'X', memberName: { firstName: 'Joe', surname: 'B' } })
+  assert.equal(profile.home, false)
+  assert.equal(profile.level, 'operative')
+  assert.equal(R112.permissionLevelOf(here), 'operative')
+  assert.equal(R112.taskViewerRole(here)?.isOperativeMode, true)
+  for (const key of R112.HOME_COMPANY_ONLY_USER_FIELDS) assert.equal(key in here, false, key)
+  assert.deepEqual(here.notificationPreferences, { tasks: false })
+  assert.equal(here.organizationId, 'ORG-B')
+  assert.equal(here.homeOrganizationId, 'ORG-A')
+  assert.equal(here.isSuperAdmin, false)
+  assert.equal(here.adminAccess, false)
+  assert.deepEqual(here.assignedManagerUserIds, [])
+  assert.equal(here.firstName, 'Joe')
+  // A manager here through the members map only.
+  const mgr = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: null, membersRole: 'manager', creatorUserId: 'X' })
+  assert.equal(R112.permissionLevelOf(mgr.user), 'manager')
+  assert.equal(R112.taskViewerRole(mgr.user)?.isManager, true)
+  // An admin here keeps admin level; the home company returns the users document as stored.
+  const adm = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user: { ...user, role: 'operative', adminAccess: false, isSuperAdmin: false, operativeMode: true }, membership: { role: 'admin', permissions: { adminAccess: true } } })
+  assert.equal(R112.permissionLevelOf(adm.user), 'admin')
+  const home = R112.organizationSessionUser({ organizationId: 'org-a', userId: 'U-1', user })
+  assert.equal(home.profile.home, true)
+  assert.equal(home.user.dayRate, 250)
+  assert.equal(home.user.annualLeaveDaysPerYear, 30)
+})
+
+test('1.130.0 organizationOpenDecision (P265): never the home company rights; cached membership used', () => {
+  const user = { id: 'U-1', organizationId: 'ORG-A', role: 'admin', adminAccess: true }
+  const base = { organizationId: 'ORG-B', userId: 'U-1', user }
+  const decide = R112.organizationOpenDecision
+  assert.deepEqual(decide({ ...base, organizationId: 'org-a', membershipRead: 'failed' }), { decision: 'open', source: 'users', stale: false, message: null })
+  assert.deepEqual(decide({ ...base, membershipRead: 'loaded', membership: { role: 'manager' } }), { decision: 'open', source: 'membership', stale: false, message: null })
+  assert.deepEqual(decide({ ...base, membershipRead: 'cached', membership: { role: 'manager' } }), { decision: 'open', source: 'membership', stale: true, message: null })
+  assert.equal(decide({ ...base, membershipRead: 'failed', membersRole: 'operative' }).decision, 'open')
+  assert.equal(decide({ ...base, membershipRead: 'failed', membersRole: 'operative' }).source, 'members')
+  assert.equal(decide({ ...base, membershipRead: 'failed', creatorUserId: 'U-1' }).source, 'creator')
+  assert.deepEqual(decide({ ...base, membershipRead: 'pending' }), { decision: 'wait', source: null, stale: false, message: null })
+  assert.deepEqual(decide({ ...base, membershipRead: 'failed' }), { decision: 'refuse', source: null, stale: false, message: R112.ORGANIZATION_OPEN_REFUSED_MESSAGE })
+  assert.deepEqual(decide({ ...base, membershipRead: 'loaded' }), { decision: 'refuse', source: null, stale: false, message: R112.ORGANIZATION_NOT_MEMBER_MESSAGE })
+  // Review of #571: a creator reads `creator` even with a membership, as `organizationSessionProfile`.
+  assert.equal(decide({ ...base, membershipRead: 'loaded', membership: { role: 'admin' }, creatorUserId: 'U-1' }).source, 'creator')
+})
+
+test('1.130.0 organizationSessionUser: a membership never makes the Super Admin (review of #571)', () => {
+  const user = { id: 'U-1', organizationId: 'ORG-A', role: 'admin', adminAccess: true, isSuperAdmin: true, organizationSuperAdmin: true }
+  const viaMembership = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: { role: 'admin', isSuperAdmin: true }, creatorUserId: 'X' })
+  assert.equal(viaMembership.profile.level, 'admin')
+  assert.equal(viaMembership.user.isSuperAdmin, false)
+  assert.equal(viaMembership.user.organizationSuperAdmin, false)
+  assert.equal(R112.permissionLevelOf(viaMembership.user), 'admin')
+  assert.equal(R112.taskViewerRole(viaMembership.user).isSuperAdmin, false)
+  assert.equal(R112.effectivePermissions(viaMembership.user).annualLeaveSelfBook, false)
+  const creator = R112.organizationSessionUser({ organizationId: 'ORG-B', userId: 'U-1', user, membership: null, creatorUserId: 'U-1' })
+  assert.equal(creator.user.isSuperAdmin, true)
+  assert.equal(creator.user.organizationSuperAdmin, true)
+})

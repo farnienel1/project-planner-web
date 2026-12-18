@@ -237,3 +237,154 @@ export function settingsHeaderText(input: {
     initials: nameInitials(displayName),
   }
 }
+
+// MARK: - Opening a company that is not the person's home company (1.130.0, Android P264, P265)
+
+/**
+ * Fields of `users/{uid}` that belong to the person's home company only and are never carried into another company
+ * (§8 pay is per company through `payProfiles`, §4.4 the allowance falls back to that company's `annualLeaveDefaults`).
+ * Left off the session user for any other company; while private pay is on the app lays this company's pay profile
+ * over it as usual (`overlayPayProfile`). While it is off the person reads with no stored pay there (the users reader
+ * then defaults the type to self-employed): their pay in that company is set there. `notificationPreferences` are the person's own (§13) and are kept.
+ */
+export const HOME_COMPANY_ONLY_USER_FIELDS = [
+  'payBasis',
+  'dayRate',
+  'hourlyRate',
+  'employmentType',
+  'employmentTypeTransitionFrom',
+  'employmentTypeEffectiveAt',
+  'employmentStartDate',
+  'annualLeaveEnabled',
+  'annualLeaveDaysPerYear',
+  'annualLeaveYearStartMonth',
+  'annualLeaveYearEndMonth',
+  'annualLeaveCarriesOver',
+  'annualLeaveYearAllowance',
+  'annualLeaveYearAllowanceKey',
+  'timesheetsEnabled',
+] as const
+
+/** The level flags and role word written for a level, so `permissionLevelOf` of the result is that level. */
+function levelFlags(level: PermissionLevel, isSuperAdmin: boolean) {
+  return {
+    role: level,
+    isSuperAdmin: level === 'admin' && isSuperAdmin,
+    adminAccess: level === 'admin',
+    manager: level !== 'operative',
+    operativeMode: level === 'operative',
+  }
+}
+
+/**
+ * P264: the session's users document for company `organizationId` (iOS `loadDeviceSessionProfile`). For the home
+ * company (the users document names it) the users document as stored. For any other company: the users document
+ * without `HOME_COMPANY_ONLY_USER_FIELDS`, with `organizationId` the open company and `homeOrganizationId` the users
+ * document's own, and the level, toggles (flat and in `permissions`), self-manage toggles, active flag and line manager
+ * of `organizationSessionProfile` — so `permissionLevelOf` / `taskViewerRole` of the result is the profile's level. A
+ * name the company keeps for the person is laid over (`memberName`, §11). Plain JSON in and out.
+ */
+export function organizationSessionUser(input: {
+  organizationId: string
+  userId: string
+  user?: Record<string, unknown> | null
+  membership?: Record<string, unknown> | null
+  membersRole?: unknown
+  creatorUserId?: string | null
+  lineManagerRecord?: Record<string, unknown> | null
+  memberName?: { firstName?: unknown; surname?: unknown } | null
+}): { profile: OrganizationSessionProfile; user: Record<string, unknown> } {
+  const profile = organizationSessionProfile(input)
+  const stored = input?.user && typeof input.user === 'object' ? input.user : {}
+  const name = input?.memberName && typeof input.memberName === 'object' ? input.memberName : null
+  const first = text(name?.firstName)
+  const nameFields = first ? { firstName: first, surname: text(name?.surname), displayName: `${first} ${text(name?.surname)}`.trim() } : {}
+  if (profile.home) return { profile, user: { ...stored, ...nameFields } }
+  const user: Record<string, unknown> = { ...stored }
+  for (const key of HOME_COMPANY_ONLY_USER_FIELDS) delete user[key]
+  // A membership never makes anyone the Super Admin (§8, `organizationSelfManageFlags`; rules `callerIsSuperAdminOf`):
+  // only the company's creator is it here.
+  const flags = levelFlags(profile.level, profile.isSuperAdmin && profile.source === 'creator')
+  const permissions: Record<string, boolean> = { ...profile.permissions }
+  permissions.adminAccess = flags.adminAccess
+  permissions.operativeMode = flags.operativeMode
+  if (flags.operativeMode) permissions.manager = false
+  permissions.annualLeaveSelfBook = profile.annualLeaveSelfBook
+  permissions.timesheetSelfSign = profile.timesheetSelfSign
+  Object.assign(user, permissions, nameFields, {
+    id: text(input?.userId) || stored.id,
+    organizationId: profile.organizationId,
+    homeOrganizationId: documentOrganizationId(stored.organizationId) ?? null,
+    role: flags.role,
+    isSuperAdmin: flags.isSuperAdmin,
+    organizationSuperAdmin: flags.isSuperAdmin,
+    isActive: profile.isActive,
+    permissions,
+    assignedManagerUserIds: profile.assignedManagerUserIds,
+    assignedManagerUserId: profile.assignedManagerUserId,
+    hasNoLineManager: profile.hasNoLineManager,
+  })
+  return { profile, user }
+}
+
+export type OrganizationMembershipRead = 'loaded' | 'cached' | 'pending' | 'failed'
+
+export const ORGANIZATION_OPEN_REFUSED_MESSAGE =
+  "Couldn't load your account in this company. Check the connection and try again."
+
+/** The membership read answered and the person is not a member of the company (not a connection problem). */
+export const ORGANIZATION_NOT_MEMBER_MESSAGE = "You're not a member of this company."
+
+/**
+ * P265: what a person may open in a company that is not their home company, by how its membership read went. Rulebook
+ * §14 (a role belongs to its organisation) decides: another company's rights are never used here, so the iPhone and
+ * web fallback to the home company's rights is not followed. In order:
+ *   - home company: `open` from the users document;
+ *   - the company's creator: `open` (`source: 'creator'`, as `organizationSessionProfile`);
+ *   - a membership document (read now, `loaded`, or the device's cached copy, `cached`): `open` from it — a cached
+ *     copy is used at any age (`stale: true` until the read is `loaded`) and replaced when the live read answers; it is never refused after
+ *     `WRITE_TIMINGS.membershipReadSeconds`, because the security rules still decide every read and write;
+ *   - no membership but the company's `members` map lists the person: `open` at that level
+ *     (`organizationSessionProfile` `source: 'members'`, `stale` until the read is `loaded`);
+ *   - nothing yet and the read still `pending`: `wait` (a loading screen, at most `membershipReadSeconds`, then the
+ *     app asks again with `failed`);
+ *   - nothing and the read `failed`: `refuse` with `ORGANIZATION_OPEN_REFUSED_MESSAGE` and Retry;
+ *   - nothing and the read `loaded` (or `cached` with no copy): `refuse` with `ORGANIZATION_NOT_MEMBER_MESSAGE`.
+ * `open` says only that the company may be opened: a person deactivated there (`organizationSessionUser().profile
+ * .isActive` false) still sees the deactivated screen (§14).
+ */
+export function organizationOpenDecision(input: {
+  organizationId: string
+  userId: string
+  user?: Record<string, unknown> | null
+  membershipRead: OrganizationMembershipRead
+  membership?: Record<string, unknown> | null
+  membersRole?: unknown
+  creatorUserId?: string | null
+}): {
+  decision: 'open' | 'wait' | 'refuse'
+  source: 'users' | 'membership' | 'members' | 'creator' | null
+  stale: boolean
+  message: string | null
+} {
+  const organizationId = text(input?.organizationId).toLowerCase()
+  const userId = text(input?.userId)
+  const user = input?.user && typeof input.user === 'object' ? input.user : null
+  const read = input?.membershipRead
+  if (user && organizationId && (documentOrganizationId(user.organizationId) ?? '').toLowerCase() === organizationId) {
+    return { decision: 'open', source: 'users', stale: false, message: null }
+  }
+  const membership = input?.membership && typeof input.membership === 'object' ? input.membership : null
+  if (userId && text(input?.creatorUserId) === userId) {
+    return { decision: 'open', source: 'creator', stale: read !== 'loaded', message: null }
+  }
+  if (membership) {
+    return { decision: 'open', source: 'membership', stale: read !== 'loaded', message: null }
+  }
+  if (text(input?.membersRole)) {
+    return { decision: 'open', source: 'members', stale: read !== 'loaded', message: null }
+  }
+  if (read === 'pending') return { decision: 'wait', source: null, stale: false, message: null }
+  if (read === 'failed') return { decision: 'refuse', source: null, stale: false, message: ORGANIZATION_OPEN_REFUSED_MESSAGE }
+  return { decision: 'refuse', source: null, stale: false, message: ORGANIZATION_NOT_MEMBER_MESSAGE }
+}

@@ -2203,3 +2203,12 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | Date | Decision | Status |
 |---|---|---|
 | 18 Dec | **P1: forced update for Android.** `platformConfig/app.minimumAndroidBuild` (Android `versionCode`), compared exactly as `minimumIosBuild`; a missing or bad value never blocks. Owner step only once Android ships: set the field in the Firebase console. Supersedes draft #541 (rulebook 1.118.0, never merged). | done rulebook (1.129.0, w1129-android-min-build, draft PR) |
+
+## 1.130.0 judgement calls (Android P264, P265; owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 18 Dec | **No home-company rights in another company.** When a person's membership in another company cannot be read and that company's `members` map does not list them, opening it is refused ("Couldn't load your account in this company. Check the connection and try again.") rather than using the home company's rights, as the iPhone and web do today. Rulebook §14 (a role belongs to its organisation) decides it. A `members` entry or a membership (also a cached copy) still opens it. | done rulebook (1.130.0); web and iOS follow-up |
+| 18 Dec | **A cached membership is used at any age** (marked stale, replaced when the live read answers); it is never refused after the 4-second read time, because the security rules still decide every read and write. | done rulebook (1.130.0) |
+| 18 Dec | **Home-only fields left off in another company:** pay basis and rates, employment type and dates, employment start date, the annual-leave allowance fields and `timesheetsEnabled`. Notification preferences are kept (they are the person's own, §13), although the Android prompt listed them. | done rulebook (1.130.0) |
+
