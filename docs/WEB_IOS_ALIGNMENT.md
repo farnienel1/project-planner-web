@@ -24,7 +24,7 @@ Only claims that survived both are below; the second pass's corrections are fold
 
 ## Owner decision status
 
-**Rows decided so far: rows 1 and 2 (iPhone way) row 3 (web wording) and row 4 (iPhone words), 20 Dec; see `docs/OWNER_DECISIONS.md` "20 Dec decisions").** The other rows are not decided yet. The owner will go through the table row by row in the new chat. The "Suggested" column is only a starting point.
+**Rows decided so far: rows 1 and 2 (iPhone way) row 3 (web wording) row 4 (iPhone words) and row 5 (mixed), 20 Dec; see `docs/OWNER_DECISIONS.md` "20 Dec decisions").** The other rows are not decided yet. The owner will go through the table row by row in the new chat. The "Suggested" column is only a starting point.
 
 The 14 Dec ruling: where web and iPhone differ, follow the iPhone, except that dates always use the organisation's zone. Where one app is plainly wrong, use the better rule.
 
