@@ -6,7 +6,7 @@
 - **Web main** b77b56c: rulebook **1.131.0**. The last merges were #569 (1.128), #570 (1.129), #571 (1.130.1) and #572 (1.131.0 leave rules).
 - **iOS main** 9ca3b11: its rulebook copy is **1.122.3**, nine versions behind web. The hand-offs `docs/ios-handoff/notes/v1.123.0.md`…`v1.131.0.md` are not applied.
 - **Web and iPhone disagree on 18 rules.** These are proven by two independent rounds of code reading, with file:line on both sides. There are also 2 iPhone-only bugs and 3 bugs both apps share. See `docs/WEB_IOS_ALIGNMENT.md`. The owner wants them aligned in the rulebook: small app changes, no big rewrites, and nothing may break.
-- **No winners decided.** The owner will go through the table **row by row** in the new chat. A "Go with your recommended winners" click on 20 Dec was an accident; the owner said not to act on it.
+- **Every row is decided (20 Dec, row by row)** — see `docs/OWNER_DECISIONS.md` "20 Dec decisions". That covers all 18 differences, the 2 iPhone-only bugs and the 3 shared bugs. Nothing is built yet. Two build details still need the owner's OK when built: the menu-label approach for row 4, and offline "Pending sync" wording for row 9.
 - **32 owner questions from the Android launch list are unanswered:** Q54–Q67, P159, Q147, Q8, Q138, Q45, P165, Q86, P155, P29, P116, Q6, Q7, P241, Q104, P79, P24, P77, P144/P145, Q144/P156. Several are the same items as the table rows, so ask them while going row by row.
 - **P232** (timesheet payroll lines into the rulebook) is not started on any pushed branch. The findings are at the end of `docs/WEB_IOS_ALIGNMENT.md`.
 - Nothing to deploy.
@@ -15,13 +15,13 @@
 - It should have **write access to both repos** (`farnienel1/project-planner-web` and `farnienel1/project-planner-ios`), so each fix lands in the rulebook, web and iPhone together.
 - Order:
   1. Bring the iOS rulebook copy to web's version.
-  2. Go row by row with the owner.
+  2. Build the decided rows (all decided 20 Dec).
   3. Build the release groups in `docs/WEB_IOS_ALIGNMENT.md` "Plan".
   4. Tell the Android chat which versions to pick up.
 - Merge nothing without the owner's OK.
 
 ## Start message for the new chat
-"Read docs/HANDOVER.md (20 Dec section) and docs/WEB_IOS_ALIGNMENT.md in project-planner-web. You have write access to project-planner-web and project-planner-ios. First bring the iOS rulebook copy up to web's version. Then go through the alignment table with me row by row; I pick the winner for each row. Don't build anything for a row until I've decided it."
+"Read docs/HANDOVER.md (20 Dec section) and docs/WEB_IOS_ALIGNMENT.md in project-planner-web. You have write access to project-planner-web and project-planner-ios. First bring the iOS rulebook copy up to web's version. Every row is already decided (docs/OWNER_DECISIONS.md, "20 Dec decisions"). Build them in the release groups in docs/WEB_IOS_ALIGNMENT.md "Plan": rulebook + web + iPhone together, version bump and hand-off each, independent review, and merge only with my OK."
 
 ---
 

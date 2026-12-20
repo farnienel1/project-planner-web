@@ -24,7 +24,7 @@ Only claims that survived both are below; the second pass's corrections are fold
 
 ## Owner decision status
 
-**Rows decided so far: rows 1 and 2 (iPhone way) row 3 (web wording) row 4 (iPhone words) row 5 (mixed) row 6 (iPhone) row 7 (web) row 8 (web) row 9 (web, offline kept) row 10 (iPhone) row 11 (iPhone) row 12 (mixed) row 13 (each its own) row 14 (iPhone) row 15 (web) row 16 (web) and row 17 (web), 20 Dec; see `docs/OWNER_DECISIONS.md` "20 Dec decisions").** The other rows are not decided yet. The owner will go through the table row by row in the new chat. The "Suggested" column is only a starting point.
+**All 18 rows, the 2 iPhone-only bugs and the 3 shared bugs were decided by the owner on 20 Dec, row by row.** Each decision is a row in `docs/OWNER_DECISIONS.md` ("20 Dec decisions"); where it differs from the "Suggested" column below, the decisions file wins. Nothing is built yet. The owner will go through the table row by row in the new chat. The "Suggested" column is only a starting point.
 
 The 14 Dec ruling: where web and iPhone differ, follow the iPhone, except that dates always use the organisation's zone. Where one app is plainly wrong, use the better rule.
 
