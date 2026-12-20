@@ -302,7 +302,8 @@ export function DailyOverviewBookingSheet({
     if (!personId) return {}
     // Guardrail 1 (rulebook 1.101.0): a labour booking may be filed under the login account or an Operatives row;
     // the person is resolved under every id they go by.
-    const resolved = operativeId ? leaveCheck.personForBooking(operativeId, row.name) : null
+    // Rulebook 1.133.0 (row 6 / P76): an account row with no Operatives row is resolved too, so a row linked to it counts.
+    const resolved = leaveCheck.personForBooking(personId, row.name)
     const rows = leaveCheck.checkFor(
       {
         id: personId,

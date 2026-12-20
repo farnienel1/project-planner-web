@@ -24296,6 +24296,25 @@ test('1.133.0 P76: a row linked by its stored link is the account for the leave 
   assert.equal(R112.resolveBookingPerson('R', input).accountId, null)
 })
 
+test('1.133.0 P76 review: a stale link to another account is not trusted', () => {
+  const accounts = [
+    { id: 'A', email: 'a@x.com' },
+    { id: 'B', email: 'b@x.com' },
+    { id: 'C', email: 'c@x.com' },
+    { id: 'U', email: 'u@y.com' },
+  ]
+  const operatives = [
+    { id: 'RA', email: 'a@x.com', linkedUserId: 'B' },
+    { id: 'RB', email: 'b@x.com' },
+    { id: 'RC', email: 'c@x.com', linkedUserId: 'a' },
+    { id: 'R', email: 'r@x.com', linkedUserId: 'U' },
+  ]
+  const a = R112.leaveCheckPersonForBooking('A', { accounts, operatives })
+  assert.deepEqual(a.operativeIds, ['A', 'RA']) // never B, RB or RC
+  assert.deepEqual(R112.leaveCheckPersonForBooking('R', { accounts, operatives }).operativeIds, ['R', 'U'])
+  assert.deepEqual(R112.leaveCheckPersonForBooking('U', { accounts, operatives }).operativeIds, ['U', 'R'])
+})
+
 test('1.133.0 P29: the report starts at the earliest of the start date and any leave record', () => {
   assert.equal(R112.leaveReportFirstDayKey({ employmentStartDayKey: '2025-03-01', records: [{ startDayKey: '2024-06-02' }], todayDayKey: '2026-12-20' }), '2024-06-02')
   assert.equal(R112.leaveReportFirstDayKey({ employmentStartDayKey: '2023-01-09', records: [{ startDayKey: '2024-06-02' }], todayDayKey: '2026-12-20' }), '2023-01-09')

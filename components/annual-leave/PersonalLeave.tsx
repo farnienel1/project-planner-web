@@ -5,7 +5,7 @@ import { format, isSameDay, startOfDay } from 'date-fns'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, leaveDecisionNoteText, OWN_LEAVE_REMOVE_COPY, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, leaveDecisionNoteText, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
@@ -185,6 +185,7 @@ export function PersonalLeave({
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{
     title: string
     body: string
@@ -572,8 +573,15 @@ export function PersonalLeave({
                             confirmLabel: OWN_LEAVE_REMOVE_COPY.confirmLabel,
                             run: async () => {
                               if (!organization?.id) return
-                              await deleteBooking(organization.id, booking.id)
-                              flash(OWN_LEAVE_REMOVE_COPY.removed)
+                              setRemoveError(null)
+                              // Review of #575: "removed" only after it worked; a refusal says so (rulebook 1.133.0).
+                              try {
+                                await deleteBooking(organization.id, booking.id)
+                              } catch {
+                                setRemoveError(ownLeaveRemoveOutcomeText('failed'))
+                                return
+                              }
+                              flash(ownLeaveRemoveOutcomeText('removed'))
                             },
                           })
                       : undefined
@@ -607,6 +615,12 @@ export function PersonalLeave({
         </section>
       ) : null}
 
+      {removeError ? (
+        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          {removeError}
+        </div>
+      ) : null}
+
       {toast ? (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
           {toast}
@@ -620,7 +634,7 @@ export function PersonalLeave({
             <p className="mt-1 text-sm text-slate-600">{confirm.body}</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold" onClick={() => setConfirm(null)}>
-                {OWN_LEAVE_REMOVE_COPY.keepLabel}
+                Keep it
               </button>
               <button
                 type="button"

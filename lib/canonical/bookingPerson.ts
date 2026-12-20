@@ -362,13 +362,22 @@ export function leaveCheckPersonForBooking(
   let userId = person.accountId
   let email = person.email
   const accountByKey = (key: string) => input.accounts.find((account) => accountIdKeys(account).includes(key)) ?? null
+  // A row's stored link counts only when no OTHER account owns the row's email (rulebook 1.101.0: a link that
+  // disagrees with the email is not used). A row with no email, or whose email no account has, or whose email is
+  // the linked account's own, keeps its link. Review of #575: a stale link must never pull in someone else's leave.
+  const linkAgrees = (row: LeaveCheckOperative, account: BookingPersonAccount): boolean => {
+    const rowEmail = emailKey(row.email)
+    if (!rowEmail) return true
+    const owners = input.accounts.filter((candidate) => emailKey(candidate.email) === rowEmail)
+    return owners.length === 0 || owners.includes(account)
+  }
   const linkedAccounts: BookingPersonAccount[] = []
   // Rows the person goes by whose stored link names an account: that account is the person too.
   for (const row of input.operatives) {
     if (!seen.has(idKey(row.id))) continue
     const link = idKey(storedRowLink(row))
     const account = link ? accountByKey(link) : null
-    if (account && !linkedAccounts.includes(account)) linkedAccounts.push(account)
+    if (account && linkAgrees(row, account) && !linkedAccounts.includes(account)) linkedAccounts.push(account)
   }
   for (const account of linkedAccounts) {
     for (const id of bookingIdsForAccount(account, input.operatives)) add(id)
@@ -382,7 +391,9 @@ export function leaveCheckPersonForBooking(
   if (userId) accountKeys.add(idKey(userId))
   for (const row of input.operatives) {
     const link = idKey(storedRowLink(row))
-    if (link && accountKeys.has(link)) add(row.id)
+    if (!link || !accountKeys.has(link)) continue
+    const account = accountByKey(link)
+    if (account && linkAgrees(row, account)) add(row.id)
   }
   return { id: first, userId, operativeIds: ids, email }
 }

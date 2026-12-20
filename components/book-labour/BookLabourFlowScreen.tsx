@@ -642,7 +642,7 @@ export function BookLabourFlowScreen({
               {
                 id: person.user.id,
                 userId: person.user.id,
-                operativeIds: [person.bookingOperativeId],
+                operativeIds: Array.from(new Set([person.bookingOperativeId, ...(leaveCheck.personForBooking(person.bookingOperativeId, person.displayName).operativeIds ?? [])])),
                 email: person.user.email ?? null,
                 name: person.displayName,
               },
@@ -658,7 +658,8 @@ export function BookLabourFlowScreen({
           people.map((person) => ({
             id: person.user.id,
             userId: person.user.id,
-            operativeIds: [person.bookingOperativeId],
+            // Rulebook 1.133.0 `leaveCheckPersonForBooking` (row 6 / P76): a row linked to the account counts too.
+            operativeIds: Array.from(new Set([person.bookingOperativeId, ...(leaveCheck.personForBooking(person.bookingOperativeId, person.displayName).operativeIds ?? [])])),
             email: person.user.email ?? null,
             name: person.displayName,
           })),

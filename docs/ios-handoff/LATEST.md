@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.132.0 → 1.133.0
-Packed hash: 20545cd57fcbeb0ac28415c5a070d28f6e0bd3b62ccfa59b23ea822706f63541
-Rulebook sha256: 75b76d6ed0a7ee989adcd23e5ad0feadf5a29e49902a11eb0c8e01e0baa692c9
+Packed hash: d715ea020fb8d227db892f4c76c22103439629a8861c7f4afff9968d5211b435
+Rulebook sha256: 0a5efa0ae3c000fbd512ffe05cfa11decdf77b7136fd5d7c4791174eec1146a9
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,10 +24,10 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: LEAVE_DECISION_NOTE_LABEL, MENU_ITEM_LABELS, NAVIGATION_PAGE_LABELS, OWN_LEAVE_REMOVE_COPY, OWN_LEAVE_REMOVE_FAILED_MESSAGE, leaveCheckPersonForBooking, leaveDecisionNoteText, leaveReportFirstDayKey, menuItemLabel, ownLeaveRemoveOutcomeText
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingPerson.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/leaveReport.ts, lib/canonical/offlinePolicy.ts, lib/canonical/menuLabels.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingPerson.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/leaveReport.ts, lib/canonical/menuLabels.ts, lib/canonical/offlinePolicy.ts
 Done when:
-- [ ] Packed hash in iOS equals 20545cd57fcbeb0ac28415c5a070d28f6e0bd3b62ccfa59b23ea822706f63541
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 75b76d6ed0a7ee989adcd23e5ad0feadf5a29e49902a11eb0c8e01e0baa692c9)
+- [ ] Packed hash in iOS equals d715ea020fb8d227db892f4c76c22103439629a8861c7f4afff9968d5211b435
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0a5efa0ae3c000fbd512ffe05cfa11decdf77b7136fd5d7c4791174eec1146a9)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.133.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
