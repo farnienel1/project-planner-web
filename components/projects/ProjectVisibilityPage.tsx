@@ -15,6 +15,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { projectToSaveInput } from '@/lib/firebase/projectPayload'
+import { hiddenOperativeIdsAfterToggle, jobHiddenFromPerson } from '@/lib/canonical/worksLists'
 import {
   getVisibilityOperativeUsers,
   matchesRosterSegment,
@@ -88,15 +89,15 @@ export function ProjectVisibilityPage({
     })
   }, [roster, search])
 
-  const isHidden = (userId: string) => hiddenOperatives.has(userId)
+  // Rulebook 1.132.0 (P31): the tick and the toggle read `jobHiddenFromPerson` / `hiddenOperativeIdsAfterToggle`, the
+  // same id test `visibleJobs` uses (no case, no `user:` prefix), so the tick always matches what is hidden.
+  const isHidden = (userId: string) => jobHiddenFromPerson(Array.from(hiddenOperatives), userId)
 
   const toggleHidden = (user: User) => {
     setSaved(false)
     setError(null)
-    const next = new Set(hiddenOperatives)
-    if (next.has(user.id)) next.delete(user.id)
-    else next.add(user.id)
-    setHiddenOperatives(next)
+    const list = Array.from(hiddenOperatives)
+    setHiddenOperatives(new Set(hiddenOperativeIdsAfterToggle(list, user.id, !jobHiddenFromPerson(list, user.id))))
   }
 
   const saveVisibility = async () => {

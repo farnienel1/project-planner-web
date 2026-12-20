@@ -613,8 +613,13 @@ export type LeaveQueueRequest = {
  * looked at the time only and the queue at either.
  */
 export function holidayCancellationRequested(
-  request: { cancellationRequestedAt?: unknown; cancellationRequestedByUserId?: unknown } | null | undefined
+  request:
+    | { cancellationRequestedAt?: unknown; cancellationRequestedByUserId?: unknown; cancellationRequested?: unknown }
+    | null
+    | undefined
 ): boolean {
+  // 1.132.0 (P299): a record already read by `parseHolidayDocument` carries the answer as `cancellationRequested`.
+  if (request?.cancellationRequested === true) return true
   const at = request?.cancellationRequestedAt
   if (at != null && at !== false && !(typeof at === 'string' && at.trim() === '')) return true
   return text(request?.cancellationRequestedByUserId) !== ''

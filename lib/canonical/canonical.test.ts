@@ -5517,8 +5517,15 @@ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePo
   const swiftUrl = new URL('../../../project-planner-ios/Project Planner/Core/Offline/OfflinePolicy.swift', import.meta.url)
   if (existsSync(swiftUrl)) {
     const swift = readFileSync(swiftUrl, 'utf8')
+    // 1.132.0: every web row has a Swift id somewhere in the file (`OfflineAction` or `UnlistedOfflineAction`, which
+    // keeps a few ids iOS handles apart), and every `OfflineAction` id is a web row.
     const swiftIds = [...swift.matchAll(/case \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1])
-    if (swiftIds.length > 0) assert.deepEqual([...swiftIds].sort(), [...ids].sort())
+    const listedBlock = swift.split('enum OfflineAction:')[1]?.split('\n}')[0] ?? ''
+    const listedIds = [...listedBlock.matchAll(/case \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1])
+    if (swiftIds.length > 0) {
+      assert.deepEqual(ids.filter((id) => !swiftIds.includes(id)), [])
+      assert.deepEqual(listedIds.filter((id) => !ids.includes(id)), [])
+    }
   }
 
   // Tombstones carry only their own fields (no write metadata).
@@ -24195,4 +24202,52 @@ test('1.131.0 leave adjustments: online only, preview, notices (P280, P281)', ()
   assert.equal(rows[0].id, R112.notificationDocumentId('annualLeaveAdjusted|ADJ-1|A2'))
   assert.equal(rows[0].message, "Ann adjusted Joe's annual leave by −1 day this leave year.")
   assert.deepEqual(R112.annualLeaveAdjustedNotices({ adjustmentId: 'ADJ-1', personId: 'OP', days: 0, reason: '', personName: '', actorName: '', organizationId: 'org1', actorUserId: 'A1', roster }), [])
+})
+
+test('1.132.0 group 1: P299, P31, rows 1, 3, 5 and the trial test', () => {
+  // P299: a parsed record keeps the time and still reads as a cancellation request.
+  const parsed = R112.parseHolidayDocument('H1', {
+    userId: 'OP', startDate: '2026-12-08', status: 'approved', cancellationRequestedAt: '2026-12-01T09:00:00Z',
+  }, 'Europe/London')!
+  assert.equal(parsed.cancellationRequested, true)
+  assert.equal(parsed.cancellationRequestedAt, Date.parse('2026-12-01T09:00:00Z'))
+  assert.equal(R112.holidayCancellationRequested({ cancellationRequested: true }), true)
+  assert.equal('cancellationRequestedAt' in R112.parseHolidayDocument('H2', { userId: 'OP', startDate: '2026-12-08' }, 'Europe/London')!, false)
+  assert.deepEqual(R112.ownLeaveRowAction({ ...parsed, cancellationRequestedAt: undefined, cancellationRequestedByUserId: null }, { selfBooks: false }), 'none')
+
+  // P31: the tick and the toggle use the rule's id test.
+  assert.equal(R112.jobHiddenFromPerson(['user:ABC123'], 'abc123'), true)
+  assert.equal(R112.jobHiddenFromPerson(['X'], 'abc123'), false)
+  assert.equal(R112.jobHiddenFromPerson([], ''), false)
+  assert.deepEqual(R112.hiddenOperativeIdsAfterToggle(['X', 'user:ABC123', 'abc123'], 'abc123', false), ['X'])
+  assert.deepEqual(R112.hiddenOperativeIdsAfterToggle(['X'], ' abc123 ', true), ['X', 'abc123'])
+  assert.deepEqual(R112.hiddenOperativeIdsAfterToggle(['user:abc123'], 'ABC123', true), ['user:abc123'])
+
+  // Row 1: admins seed themselves too (owner 20 Dec); never for a manager or admin being added.
+  assert.deepEqual(R112.addUserDefaultLineManagers({ id: 'AD', adminAccess: true }, { level: 'operative' }), ['AD'])
+  assert.deepEqual(R112.addUserDefaultLineManagers({ id: 'AD', adminAccess: true }, { ghost: true }), ['AD'])
+  assert.deepEqual(R112.addUserDefaultLineManagers({ id: 'AD', adminAccess: true }, { level: 'admin' }), [])
+  assert.deepEqual(R112.addUserDefaultLineManagers({ id: 'OP', role: 'operative', operativeMode: true }, { level: 'operative' }), [])
+
+  // Row 3: one limit text, matching the limits enforced.
+  assert.equal(R112.MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, 'max 2 MB · 10,000 items')
+  assert.equal(R112.MATERIAL_CATALOGUE_CSV_MAX_BYTES, 2 * 1024 * 1024)
+  assert.equal(R112.MATERIAL_CATALOGUE_CSV_MAX_ROWS, 10000)
+
+  // Row 5: no members map flags nobody; the entry is found under a same-email id.
+  const admin = { id: 'U1', organizationId: 'O1', role: 'admin', adminAccess: true }
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: null }).inSync, true)
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: undefined }).inSync, true)
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: {} }).repair, 'admin')
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: { OTHER: 'manager' } }).inSync, false)
+  assert.equal(R112.accountTypeSyncState({ person: { ...admin, sameEmailUserIds: ['U2'] }, organizationId: 'O1', members: { u2: 'admin' } }).inSync, true)
+  assert.equal(R112.accountTypeSyncState({ person: { ...admin, sameEmailUserIds: ['U2'] }, organizationId: 'O1', members: { U2: 'manager' } }).repair, 'admin')
+
+  // Trial test: trimmed and without case.
+  assert.equal(R112.organizationIsTrial({ subscriptionStatus: ' Trial ' }), true)
+  assert.equal(R112.organizationIsTrial({ billingStatus: 'TRIAL' }), true)
+  assert.equal(R112.organizationIsTrial({ subscriptionStatus: 'active' }), false)
+  assert.equal(R112.organizationAccessBlocked({ accessBlocked: true }), true)
+  const rows = R112.organizationSwitcherRows({ userId: 'U1', organizations: [{ organizationId: 'O1', data: { name: 'A', subscriptionStatus: ' Trial ' } }] })
+  assert.equal(rows[0].isTrial, true)
 })

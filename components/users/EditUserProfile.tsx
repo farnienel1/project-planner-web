@@ -110,7 +110,7 @@ import {
   type PersonAccessChange,
 } from '@/lib/canonical'
 import { PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
-import { userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
+import { subjectIsSuperAdmin, userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { accountTypeSubject } from '@/lib/staff/accountTypeChange'
 import {
@@ -418,7 +418,11 @@ export function EditUserProfile({
   // Rulebook 1.12.2 `accountTypeSyncState`: the type differs between this profile and `members.{uid}`.
   const accountTypeRepair =
     target && liveMembers
-      ? accountTypeSyncState({ person: accountTypeSubject(target), organizationId: organization?.id || '', members: liveMembers }).repair
+      ? accountTypeSyncState({
+          person: accountTypeSubject(target, Array.from(samePersonIds(target.id, users, userIdAliases))),
+          organizationId: organization?.id || '',
+          members: liveMembers,
+        }).repair
       : null
 
   // Rulebook 1.9.0 §1: pay history is live while this profile is open (a rate change on iOS shows here).
@@ -661,6 +665,10 @@ export function EditUserProfile({
       : MEMBER_NAME_REFUSED_MESSAGE
     : undefined
   const canEditMatrix = target ? canEditPermissionsMatrix(currentUser, target) : false
+  // Rulebook 1.132.0 (row 2 / P282, owner 20 Dec, the iPhone way): the company's creator is its Super Admin even with
+  // no `isSuperAdmin` stored (`isOrganizationSuperAdmin`), so the founder gets the Super Admin card and is never
+  // demoted here by accident. Passing it on stays Change Super Admin.
+  const targetIsSuperAdmin = subjectIsSuperAdmin(target, organization)
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -748,7 +756,7 @@ export function EditUserProfile({
     canEditMatrix &&
     (target.permissions.operativeMode || target.permissions.manager) &&
     !target.permissions.adminAccess &&
-    !target.isSuperAdmin
+    !targetIsSuperAdmin
 
   // Review of #385: VAT / UTR follow the rulebook (`canViewSensitiveProfile`, §12) — the person and admins — for every
   // level, the Super Admin and admins included; before, they sat inside the operative / manager-only block above.
@@ -816,7 +824,7 @@ export function EditUserProfile({
     : false
 
   const updatePermissions = (patch: Partial<UserPermissions>) => {
-    if (!target || target.isSuperAdmin) return
+    if (!target || targetIsSuperAdmin) return
     if (patch.adminAccess != null && currentAccountType(target) === 'manager') {
       setLockedNotice(ADMIN_ACCESS_LOCKED_MESSAGE)
       return
@@ -1300,7 +1308,7 @@ export function EditUserProfile({
   }
 
   const handleToggleActive = async () => {
-    if (!target || !(canAdminTools || mayManageAsOperativesManager) || activeSaving || target.isSuperAdmin) return
+    if (!target || !(canAdminTools || mayManageAsOperativesManager) || activeSaving || targetIsSuperAdmin) return
     if (serverWaitRef.current != null) return
     const previous = target
     const next = !target.isActive
@@ -1625,7 +1633,7 @@ export function EditUserProfile({
         eyebrow={pageTitle}
         name={`${target.firstName} ${target.surname}`}
         chips={[
-          { label: roleLabel(target), tone: target.isSuperAdmin ? 'super' : undefined },
+          { label: roleLabel(target), tone: targetIsSuperAdmin ? 'super' : undefined },
           target.passwordSet ? { label: 'Verified', dot: 'green' } : { label: 'Pending', dot: 'amber', tone: 'warn' },
           { label: status, dot: status === 'Active' ? 'blue' : 'slate' },
         ]}
@@ -1767,7 +1775,7 @@ export function EditUserProfile({
         <FormSection
           title={setupSectionTitle(target)}
           icon={setupSectionIcon(target)}
-          tone={target.isSuperAdmin ? 'blue' : 'purple'}
+          tone={targetIsSuperAdmin ? 'blue' : 'purple'}
         >
           <FieldGrid>
               {(target.permissions.operativeMode || target.permissions.manager || target.permissions.adminAccess) && (
@@ -2147,7 +2155,7 @@ export function EditUserProfile({
         </FormSection>
       )}
 
-      {target.isSuperAdmin ? (
+      {targetIsSuperAdmin ? (
         <FormSection title="Permissions" icon="shield" tone="blue">
           <div className="up-lockcard">
             <span className="up-atile amber" aria-hidden="true">
@@ -2168,7 +2176,7 @@ export function EditUserProfile({
                 variant="profile"
                 rows={editUserPermissionRows(target, effectiveAccountType, effectivePermissions, currentUser?.id, users)}
                 onChange={updatePermissions}
-                disabled={!canEdit || target.isSuperAdmin}
+                disabled={!canEdit || targetIsSuperAdmin}
                 excludeFields={suppressAdminAccessToggle ? ['adminAccess'] : undefined}
                 lockedMessage={lockedPermissionMessage(effectiveAccountType)}
                 onLocked={setLockedNotice}
@@ -2337,7 +2345,7 @@ export function EditUserProfile({
                 onClick={() => setShowTransfer(true)}
               />
             ) : null}
-            {target.isSuperAdmin || ghostTarget ? null : (
+            {targetIsSuperAdmin || ghostTarget ? null : (
               <ActionButton
                 title="Change user type"
                 subtitle="Switch between operative, manager, or administrator"
@@ -2346,7 +2354,7 @@ export function EditUserProfile({
                 onClick={() => setShowChangeType(true)}
               />
             )}
-            {target.isSuperAdmin ? null : (
+            {targetIsSuperAdmin ? null : (
               <ActionButton
                 title={target.isActive ? 'Deactivate user' : 'Reactivate user'}
                 subtitle={target.isActive ? 'Suspend access, keep history' : 'Restore sign-in access'}

@@ -145,13 +145,18 @@ export function addUserLeaveDays(typed: string | number | null | undefined, orgD
   return Math.min(ADD_USER_LEAVE_DAYS_MAX, value)
 }
 
-/** The line managers Add user starts with: a manager adding an operative (a ghost included) starts with themself. */
+/**
+ * The line managers Add user starts with: an admin or manager adding an operative (a ghost included) starts with
+ * themself (1.132.0, row 1 / P284, owner 20 Dec: admins too, the iPhone way; before, managers only). They can change it
+ * before saving.
+ */
 export function addUserDefaultLineManagers(
   viewer: Row | null | undefined,
   options: { level?: 'admin' | 'manager' | 'operative' | null; ghost?: boolean | null } | null | undefined
 ): string[] {
   const id = text(viewer?.id)
-  if (!id || permissionLevelOf(viewer) !== 'manager') return []
+  const level = viewer ? permissionLevelOf(viewer) : null
+  if (!id || (level !== 'manager' && level !== 'admin')) return []
   return options?.ghost === true || options?.level === 'operative' ? [id] : []
 }
 

@@ -1761,6 +1761,9 @@ export {
   myWorksPicksWriteFields,
   myWorksTabLabel,
   parseMyWorksPicks,
+  // 1.132.0 (P31): the hide-from-operatives tick.
+  hiddenOperativeIdsAfterToggle,
+  jobHiddenFromPerson,
 } from './worksLists'
 export type {
   WorksListBooking,
@@ -2194,6 +2197,7 @@ export {
   MATERIAL_CATALOGUE_CSV_LEGACY_HEADER,
   MATERIAL_CATALOGUE_CSV_MAX_BYTES,
   MATERIAL_CATALOGUE_CSV_MAX_ROWS,
+  MATERIAL_CATALOGUE_CSV_LIMIT_TEXT,
   MATERIAL_CATALOGUE_CSV_NOT_CSV_MESSAGE,
   MATERIAL_CATALOGUE_CSV_TOO_BIG_MESSAGE,
   MATERIAL_CATALOGUE_CSV_TOO_MANY_ROWS_MESSAGE,
@@ -3049,6 +3053,8 @@ export {
   organizationRoleDisplayName,
   ORGANIZATION_SWITCHER_TEXT,
   organizationSwitcherRows,
+  organizationIsTrial,
+  organizationAccessBlocked,
   nameInitials,
   settingsHeaderText,
 } from './orgSession'

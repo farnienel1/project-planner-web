@@ -8,7 +8,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CubeIcon } from '@heroicons/react/24/solid'
 import type { MaterialCatalogItem } from '@/types'
-import { MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText } from '@/lib/canonical'
+import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
@@ -635,7 +635,7 @@ function CsvSheet({
               rows.
             </p>
             <p className="text-(--ink3)">
-              .csv files only (UTF-8) · max 2 MB · 10,000 items. The file is read on this device and never uploaded.
+              .csv files only (UTF-8) · {MATERIAL_CATALOGUE_CSV_LIMIT_TEXT}. The file is read on this device and never uploaded.
               Columns: Order unit is Each, Box, Pack, Drum, Reel, Coil, Pallet, Length or Metre; Contents amount and
               Contents measure (m, mm or pcs) say what is in one. Older files with Default Type and Length still work.
             </p>

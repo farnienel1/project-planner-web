@@ -148,7 +148,7 @@ const VIEWER_NAMES = new Set([
   'currentuser', 'viewer', 'actor', 'me', 'signedinuser', 'authuser', 'sessionuser', 'writer', 'acting', 'actinguser',
   'current', 'currentperson', 'loggedinuser', 'viewinguser', 'saver',
 ])
-const SUPER_ADMIN_FUNCTIONS = 'isOrganizationSuperAdmin|userIsOrganizationSuperAdmin|isSuperAdminAccount|isProtectedSuperAdmin'
+const SUPER_ADMIN_FUNCTIONS = 'isOrganizationSuperAdmin|userIsOrganizationSuperAdmin|subjectIsSuperAdmin|isSuperAdminAccount|isProtectedSuperAdmin'
 const DECLARATION_START = /^\s*(?:export\s+)?(?:const|let)\s+(\w+)\s*=/
 const FUNCTION_START = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+(\w+)|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\()/
 

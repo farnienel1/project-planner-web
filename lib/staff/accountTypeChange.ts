@@ -33,9 +33,14 @@ export function storedPermissionSubject(user: User): Record<string, unknown> {
 }
 
 /** The users document as `accountTypeSyncState` / `permissionLevelOf` read it. */
-export function accountTypeSubject(user: User): Record<string, unknown> & { id: string } {
+export function accountTypeSubject(
+  user: User,
+  /** Rulebook 1.132.0 (row 5): the person's other users-document ids on the same email (`samePersonIds` less their own). */
+  sameEmailUserIds: readonly string[] = []
+): Record<string, unknown> & { id: string } {
   return {
     id: user.id,
+    sameEmailUserIds: sameEmailUserIds.filter((id) => id && id !== user.id),
     organizationId: user.organizationId,
     role: user.role,
     isSuperAdmin: user.isSuperAdmin,

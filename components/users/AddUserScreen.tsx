@@ -1,6 +1,7 @@
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { addUserDefaultLineManagers } from '@/lib/canonical/userForms'
 import { arrayUnion, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { useFormerPeople } from '@/lib/people/formerPeople'
@@ -338,12 +339,31 @@ export function AddUserScreen() {
           // 1.27.0: the invite draft as `person`, as `lineManagerCandidates` gets it (iOS the same).
           inviteDraftLineManagerSubject({ email: prev.email, level: next })
         )
-        return { ...prev, assignedManagerUserIds: kept.lineManagerIds, hasNoLineManager: kept.hasNoLineManager }
+        const ids = kept.lineManagerIds.length || kept.hasNoLineManager ? kept.lineManagerIds : defaultLineManagerIds(next, false)
+        return { ...prev, assignedManagerUserIds: ids, hasNoLineManager: kept.hasNoLineManager }
       })
     }
     setAccountType(next)
     setPermissions(addUserPermissionDefaults(next) as UserPermissions)
   }
+
+  // Rulebook 1.132.0 `addUserDefaultLineManagers` (row 1 / P284, owner 20 Dec, the iPhone way): an admin or manager
+  // adding an operative (a ghost included) starts with themself as line manager, only when they are on the picker list.
+  // They can change it before saving.
+  function defaultLineManagerIds(level: AccountType, asGhost: boolean): string[] {
+    const offered = new Set(lineManagers.map((candidate) => candidate.id))
+    return addUserDefaultLineManagers(user as never, { level, ghost: asGhost }).filter((id) => offered.has(id))
+  }
+  // An Operatives manager's Add operative opens on the operative level: seed once, as soon as the picker list loads.
+  const seededDefaultLineManager = useRef(false)
+  useEffect(() => {
+    if (seededDefaultLineManager.current || permissionLevel !== 'operative' || lineManagers.length === 0) return
+    seededDefaultLineManager.current = true
+    const ids = defaultLineManagerIds('operative', ghostOn)
+    if (ids.length === 0) return
+    setForm((prev) => (prev.assignedManagerUserIds.length || prev.hasNoLineManager ? prev : { ...prev, assignedManagerUserIds: ids }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [permissionLevel, lineManagers])
 
   function updatePermission(row: RulebookPermissionRow, checked: boolean) {
     if (!row.editable) return
