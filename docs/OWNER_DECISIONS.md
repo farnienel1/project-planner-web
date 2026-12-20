@@ -2222,3 +2222,9 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 18 Dec | Decision notices and adjustment form words follow web's wording, except the adjustment save error, which reads "That adjustment could not be saved." (the brief's words; web said "Could not save the adjustment. Check your connection and try again."), and the "below zero" line uses a minus sign ("−1 day"). | done, owner to confirm |
 | 18 Dec | Adjustment notices get fixed ids (`annualLeaveAdjusted|{adjustmentId}|{admin}`), so a retry never writes two; web wrote random ids. | done |
 | 18 Dec | Web keeps writing `approvedAt` with the browser's clock on a decision; the rule names it a server-time field (`HOLIDAY_DECISION_SERVER_TIME_FIELDS`). | follow-up (web holiday store) |
+
+## 20 Dec decisions (web/iPhone alignment, row by row — `docs/WEB_IOS_ALIGNMENT.md`)
+
+| Date | Decision | Status |
+|---|---|---|
+| 20 Dec | **Row 1 (P284): adding an operative (a ghost included) starts with the person adding them as line manager, admins as well as managers** — the iPhone way. Owner: "at least they have someone by default … a line manager won't be missed." They can still change it before saving. The rule `addUserDefaultLineManagers` today returns the adder for managers only, so it widens to admins, and web Add user calls it (today web starts with nobody). | decided 20 Dec; to build (rulebook + web; iPhone check) |
