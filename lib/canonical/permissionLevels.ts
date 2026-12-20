@@ -709,7 +709,7 @@ export function accountTypeSyncState(input: {
   // 1.132.0 (row 5 / P165, owner 20 Dec): a company with no `members` map flags nobody — before, the iPhone read a
   // missing map as empty and flagged every admin. A stored empty map is still a map (an admin missing from it is
   // out of sync).
-  if (!input.members || typeof input.members !== 'object') return { inSync: true, level: null, membersRole: null, repair: null }
+  if (!input.members || typeof input.members !== 'object' || Array.isArray(input.members)) return { inSync: true, level: null, membersRole: null, repair: null }
   const members = input.members
   const level = permissionLevelOf(person)
   // 1.132.0: the members entry is read under the person's id, else under one of their same-email account ids

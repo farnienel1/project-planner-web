@@ -9,7 +9,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.131.0 → 1.132.0
-Packed hash: 08a3d99fd90e6d3f8a4f4d626ebe299ea53080e235815b70d81e3edb5e7199fe
+Packed hash: 6351e6e0517bc902da8d905ce8042582754ee20afcc5b2b54a24d9db5d1f8e20
 Rulebook sha256: 763082f4c5c700abd1dabdc3b3e8391e323dbc0f247fae87e3b335628f255540
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
@@ -26,7 +26,7 @@ Exports added: MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, hiddenOperativeIdsAfterToggle,
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/holidayDocument.ts, lib/canonical/index.ts, lib/canonical/leaveRequests.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/orgSession.ts, lib/canonical/permissionLevels.ts, lib/canonical/userForms.ts, lib/canonical/worksLists.ts
 Done when:
-- [ ] Packed hash in iOS equals 08a3d99fd90e6d3f8a4f4d626ebe299ea53080e235815b70d81e3edb5e7199fe
+- [ ] Packed hash in iOS equals 6351e6e0517bc902da8d905ce8042582754ee20afcc5b2b54a24d9db5d1f8e20
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 763082f4c5c700abd1dabdc3b3e8391e323dbc0f247fae87e3b335628f255540)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.132.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine

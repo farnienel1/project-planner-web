@@ -669,6 +669,8 @@ export function EditUserProfile({
   // no `isSuperAdmin` stored (`isOrganizationSuperAdmin`), so the founder gets the Super Admin card and is never
   // demoted here by accident. Passing it on stays Change Super Admin.
   const targetIsSuperAdmin = subjectIsSuperAdmin(target, organization)
+  // The viewer passes Super Admin on (Change Super Admin) by the same answer, so a creator with no flag stored can.
+  const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser, organization)
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -806,7 +808,7 @@ export function EditUserProfile({
       currentUser &&
       canChangeLineManager(
         { ...currentUser.permissions, id: currentUser.id, formerUserIds: currentUser.formerUserIds ?? [], role: currentUser.role, isSuperAdmin: currentUser.isSuperAdmin },
-        { ...target.permissions, role: target.role, isSuperAdmin: target.isSuperAdmin },
+        { ...target.permissions, role: target.role, isSuperAdmin: targetIsSuperAdmin },
         { invitation: sentInvitation }
       )
   )
@@ -1465,7 +1467,7 @@ export function EditUserProfile({
   }
 
   const handleTransfer = async (nextUserId: string) => {
-    if (!currentUser?.isSuperAdmin || !target || target.id !== currentUser.id || !organization?.id || transferring) return
+    if (!viewerIsSuperAdmin || !target || !currentUser || target.id !== currentUser.id || !organization?.id || transferring) return
     setTransferring(true)
     setError(null)
     try {
@@ -1633,7 +1635,7 @@ export function EditUserProfile({
         eyebrow={pageTitle}
         name={`${target.firstName} ${target.surname}`}
         chips={[
-          { label: roleLabel(target), tone: targetIsSuperAdmin ? 'super' : undefined },
+          { label: roleLabel(target, targetIsSuperAdmin), tone: targetIsSuperAdmin ? 'super' : undefined },
           target.passwordSet ? { label: 'Verified', dot: 'green' } : { label: 'Pending', dot: 'amber', tone: 'warn' },
           { label: status, dot: status === 'Active' ? 'blue' : 'slate' },
         ]}
@@ -1773,7 +1775,7 @@ export function EditUserProfile({
 
       {showSetupCard && (
         <FormSection
-          title={setupSectionTitle(target)}
+          title={setupSectionTitle(target, targetIsSuperAdmin)}
           icon={setupSectionIcon(target)}
           tone={targetIsSuperAdmin ? 'blue' : 'purple'}
         >
@@ -2336,7 +2338,7 @@ export function EditUserProfile({
               </div>
             )}
 
-            {currentUser?.isSuperAdmin && target.id === currentUser.id ? (
+            {viewerIsSuperAdmin && currentUser && target.id === currentUser.id ? (
               <ActionButton
                 title="Change Super Admin"
                 subtitle="Pass super admin to another administrator"
@@ -2431,7 +2433,7 @@ export function EditUserProfile({
         </div>
       )}
 
-      {showTransfer && target && currentUser?.isSuperAdmin && target.id === currentUser.id && (
+      {showTransfer && target && currentUser && viewerIsSuperAdmin && target.id === currentUser.id && (
         <div
           className="up-dialog-wrap"
           onClick={() => setShowTransfer(false)}

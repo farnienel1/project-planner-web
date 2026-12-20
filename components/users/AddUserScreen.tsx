@@ -358,9 +358,11 @@ export function AddUserScreen() {
   const seededDefaultLineManager = useRef(false)
   useEffect(() => {
     if (seededDefaultLineManager.current || permissionLevel !== 'operative' || lineManagers.length === 0) return
-    seededDefaultLineManager.current = true
+    // Review of #574: marked done only once the adder's own row is on the list, so a list that loads in two steps
+    // still seeds.
     const ids = defaultLineManagerIds('operative', ghostOn)
     if (ids.length === 0) return
+    seededDefaultLineManager.current = true
     setForm((prev) => (prev.assignedManagerUserIds.length || prev.hasNoLineManager ? prev : { ...prev, assignedManagerUserIds: ids }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionLevel, lineManagers])

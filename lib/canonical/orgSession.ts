@@ -143,13 +143,6 @@ export const ORGANIZATION_SWITCHER_TEXT = {
 } as const
 
 /**
- * The company switcher rows (iOS `SwitchOrganisationView`): one per organisation the person belongs to
- * (`sessionMembershipIds`), the open one first, then by name without case. Role: the `members` entry, else "admin"
- * for the creator, else the membership's role, else "member" (`organizationRoleDisplayName`). Name:
- * `displayOrganizationName(parseOrganizationName(doc))`. A company can be entered when its trial is not blocked and its
- * subscription is open (`hasAccess`). `nowMs` is the time `hasAccess` judges billing at.
- */
-/**
  * 1.132.0 (shared bug, owner 20 Dec): whether a company is on a trial — `isTrial`, or `subscriptionStatus` /
  * `billingStatus` "trial" read trimmed and without case. Before, the rule trimmed but kept case and both apps lowered
  * the case but did not trim; both apps now call this.
@@ -166,6 +159,13 @@ export function organizationAccessBlocked(data: Record<string, unknown> | null |
   return data.trialAccessBlocked === true || data.accessBlocked === true
 }
 
+/**
+ * The company switcher rows (iOS `SwitchOrganisationView`): one per organisation the person belongs to
+ * (`sessionMembershipIds`), the open one first, then by name without case. Role: the `members` entry, else "admin"
+ * for the creator, else the membership's role, else "member" (`organizationRoleDisplayName`). Name:
+ * `displayOrganizationName(parseOrganizationName(doc))`. A company can be entered when its trial is not blocked and its
+ * subscription is open (`hasAccess`). `nowMs` is the time `hasAccess` judges billing at.
+ */
 export function organizationSwitcherRows(input: {
   userId: string
   openOrganizationId?: string | null

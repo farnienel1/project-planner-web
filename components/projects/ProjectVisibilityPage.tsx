@@ -16,6 +16,7 @@ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { projectToSaveInput } from '@/lib/firebase/projectPayload'
 import { hiddenOperativeIdsAfterToggle, jobHiddenFromPerson } from '@/lib/canonical/worksLists'
+import { samePersonIds } from '@/lib/staff/userRosterUtils'
 import {
   getVisibilityOperativeUsers,
   matchesRosterSegment,
@@ -48,7 +49,7 @@ export function ProjectVisibilityPage({
   collection: 'projects' | 'smallWorks'
 }) {
   const { organization } = useAuthStore()
-  const { users, claimedEmails, loadUsers } = useOrgUserStore()
+  const { users, claimedEmails, loadUsers, userIdAliases } = useOrgUserStore()
   const { saveProject } = useProjectStore()
   const [segment, setSegment] = useState<VisibilitySegment>('active')
   const [showSearch, setShowSearch] = useState(false)
@@ -91,13 +92,17 @@ export function ProjectVisibilityPage({
 
   // Rulebook 1.132.0 (P31): the tick and the toggle read `jobHiddenFromPerson` / `hiddenOperativeIdsAfterToggle`, the
   // same id test `visibleJobs` uses (no case, no `user:` prefix), so the tick always matches what is hidden.
-  const isHidden = (userId: string) => jobHiddenFromPerson(Array.from(hiddenOperatives), userId)
+  // Every id the person goes by (own id first, then same-email accounts and the roster's former ids), as `visibleJobs`
+  // reads them, so an entry stored under an older id still shows ticked (review of #574).
+  const personIds = (userId: string) => Array.from(samePersonIds(userId, users, userIdAliases))
+  const isHidden = (userId: string) => jobHiddenFromPerson(Array.from(hiddenOperatives), personIds(userId))
 
   const toggleHidden = (user: User) => {
     setSaved(false)
     setError(null)
     const list = Array.from(hiddenOperatives)
-    setHiddenOperatives(new Set(hiddenOperativeIdsAfterToggle(list, user.id, !jobHiddenFromPerson(list, user.id))))
+    const ids = personIds(user.id)
+    setHiddenOperatives(new Set(hiddenOperativeIdsAfterToggle(list, ids, !jobHiddenFromPerson(list, ids))))
   }
 
   const saveVisibility = async () => {

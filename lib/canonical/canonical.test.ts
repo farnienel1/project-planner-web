@@ -5517,14 +5517,20 @@ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePo
   const swiftUrl = new URL('../../../project-planner-ios/Project Planner/Core/Offline/OfflinePolicy.swift', import.meta.url)
   if (existsSync(swiftUrl)) {
     const swift = readFileSync(swiftUrl, 'utf8')
-    // 1.132.0: every web row has a Swift id somewhere in the file (`OfflineAction` or `UnlistedOfflineAction`, which
-    // keeps a few ids iOS handles apart), and every `OfflineAction` id is a web row.
-    const swiftIds = [...swift.matchAll(/case \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1])
-    const listedBlock = swift.split('enum OfflineAction:')[1]?.split('\n}')[0] ?? ''
-    const listedIds = [...listedBlock.matchAll(/case \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1])
-    if (swiftIds.length > 0) {
-      assert.deepEqual(ids.filter((id) => !swiftIds.includes(id)), [])
+    // 1.132.0 (review of #574): both ways. Every `OfflineAction` id is a web row; every web row is an `OfflineAction`
+    // id, except the ids iOS deliberately keeps in `UnlistedOfflineAction` (handled by their own offline path), which
+    // must be on this list. Ids are read from each enum on its own.
+    const enumIds = (name: string) => {
+      const block = swift.split(`enum ${name}:`)[1]?.split('\n}')[0] ?? ''
+      return [...block.matchAll(/case \w+ = "([a-z_]+\.[a-z_]+)"/g)].map((match) => match[1])
+    }
+    const listedIds = enumIds('OfflineAction')
+    const unlistedIds = enumIds('UnlistedOfflineAction')
+    const webRowsKeptUnlisted = ['health_safety.sign_toolbox_talk']
+    if (listedIds.length > 0) {
       assert.deepEqual(listedIds.filter((id) => !ids.includes(id)), [])
+      assert.deepEqual(ids.filter((id) => !listedIds.includes(id)).sort(), webRowsKeptUnlisted.filter((id) => ids.includes(id)).sort())
+      for (const id of webRowsKeptUnlisted) if (ids.includes(id)) assert.ok(unlistedIds.includes(id), id)
     }
   }
 
