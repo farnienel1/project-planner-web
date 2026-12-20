@@ -5,7 +5,7 @@ import { format, isSameDay, startOfDay } from 'date-fns'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, leaveDecisionNoteText, OWN_LEAVE_REMOVE_COPY, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
@@ -564,16 +564,16 @@ export function PersonalLeave({
                       : undefined
                   }
                   onDelete={
-                    mode === 'manager' && deleteBooking
+                    ownLeaveRowAction(booking, { selfBooks: mode === 'manager' }) === 'remove' && deleteBooking
                       ? () =>
                           setConfirm({
-                            title: 'Remove this booking?',
+                            title: OWN_LEAVE_REMOVE_COPY.confirmTitle,
                             body: formatLeaveRange(booking),
-                            confirmLabel: 'Remove',
+                            confirmLabel: OWN_LEAVE_REMOVE_COPY.confirmLabel,
                             run: async () => {
                               if (!organization?.id) return
                               await deleteBooking(organization.id, booking.id)
-                              flash('Annual leave removed.')
+                              flash(OWN_LEAVE_REMOVE_COPY.removed)
                             },
                           })
                       : undefined
@@ -620,7 +620,7 @@ export function PersonalLeave({
             <p className="mt-1 text-sm text-slate-600">{confirm.body}</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold" onClick={() => setConfirm(null)}>
-                Keep it
+                {OWN_LEAVE_REMOVE_COPY.keepLabel}
               </button>
               <button
                 type="button"
@@ -670,8 +670,8 @@ function BookingCard({
           >
             {label}
           </p>
-          {booking.decisionNote ? (
-            <p className="mt-1 text-xs text-slate-600">Manager note: {booking.decisionNote}</p>
+          {leaveDecisionNoteText(booking.decisionNote) ? (
+            <p className="mt-1 text-xs text-slate-600">{leaveDecisionNoteText(booking.decisionNote)}</p>
           ) : null}
         </div>
         {onCancel ? (

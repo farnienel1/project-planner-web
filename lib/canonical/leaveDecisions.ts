@@ -11,6 +11,7 @@ import {
 } from './annualLeaveAdjustments'
 import { notificationDocumentId } from './bookingLeaveNotices'
 import { englishDayKeyText } from './englishText'
+import { PENDING_SYNC_MESSAGE } from './writeRules'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
   canDecideLeave,
@@ -34,6 +35,8 @@ type LeaveRecordLike = {
   status?: unknown
   cancellationRequestedAt?: unknown
   cancellationRequestedByUserId?: unknown
+  /** 1.133.0: the record's last leave day ("YYYY-MM-DD", organisation zone), when the caller has it. */
+  endDayKey?: string | null
 }
 
 // MARK: - P272 the person's own leave row
@@ -41,17 +44,60 @@ type LeaveRecordLike = {
 export type OwnLeaveRowAction = 'remove' | 'requestCancellation' | 'none'
 
 /**
- * P272: what the person's own leave row offers (web My leave, iOS / Android My leave). A self-booker
- * (`canSelfBookAnnualLeave`) removes any of their records (as web's My leave has always offered); anyone else may ask to cancel approved leave
- * that has no cancellation request yet (`holidayCancellationRequested`); otherwise nothing (a pending request is
- * edited or withdrawn through its own flow, a rejected one is history).
+ * P272: what the person's own leave row offers (web My leave, iOS / Android My leave). 1.133.0 (P300, owner decision
+ * 20 Dec, web's behaviour): a self-booker (`canSelfBookAnnualLeave`) removes their own upcoming leave that is not
+ * rejected — a rejected record is history, and with `todayDayKey` a record whose `endDayKey` is before today is past
+ * (before 1.133.0 every record of a self-booker offered remove). Anyone else may ask to cancel approved leave that
+ * has no cancellation request yet (`holidayCancellationRequested`); otherwise nothing (a pending request is edited or
+ * withdrawn through its own flow).
  */
-export function ownLeaveRowAction(record: LeaveRecordLike | null | undefined, options: { selfBooks: boolean }): OwnLeaveRowAction {
+export function ownLeaveRowAction(
+  record: LeaveRecordLike | null | undefined,
+  options: { selfBooks: boolean; todayDayKey?: string | null }
+): OwnLeaveRowAction {
   if (!record) return 'none'
   const status = normalizeHolidayStatus(record.status)
-  if (options?.selfBooks) return 'remove'
+  if (options?.selfBooks) {
+    if (status === 'rejected') return 'none'
+    const today = text(options.todayDayKey)
+    const end = text(record.endDayKey)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(today) && /^\d{4}-\d{2}-\d{2}$/.test(end) && end < today) return 'none'
+    return 'remove'
+  }
   if (status === 'approved' && !holidayCancellationRequested(record)) return 'requestCancellation'
   return 'none'
+}
+
+/** 1.133.0 (P300): the words of removing your own leave, the same on every app (web's words). */
+export const OWN_LEAVE_REMOVE_COPY = Object.freeze({
+  confirmTitle: 'Remove this booking?',
+  confirmLabel: 'Remove',
+  keepLabel: 'Keep it',
+  removed: 'Annual leave removed.',
+})
+
+export type OwnLeaveRemoveOutcome = 'removed' | 'pendingSync' | 'failed'
+
+/**
+ * 1.133.0 (P300): what the app says after a removal of your own leave. `removed` only once the server has confirmed
+ * it (`OWN_LEAVE_REMOVE_COPY.removed`); queued offline on iOS / Android it is `pendingSync` (`PENDING_SYNC_MESSAGE`,
+ * the row shows `OFFLINE_PENDING_SYNC_LABEL`), never "removed"; refused or failed, `failed` — nothing claims it went.
+ */
+export function ownLeaveRemoveOutcomeText(outcome: OwnLeaveRemoveOutcome): string {
+  if (outcome === 'removed') return OWN_LEAVE_REMOVE_COPY.removed
+  if (outcome === 'pendingSync') return PENDING_SYNC_MESSAGE
+  return OWN_LEAVE_REMOVE_FAILED_MESSAGE
+}
+
+export const OWN_LEAVE_REMOVE_FAILED_MESSAGE = 'That annual leave could not be removed. Check the connection and try again.'
+
+/** 1.133.0 (P159, owner decision 20 Dec): the label before a decision note, web's words, on every app. */
+export const LEAVE_DECISION_NOTE_LABEL = 'Manager note'
+
+/** 1.133.0 (P159): "Manager note: Crew covered" for any status; '' when the note is blank. */
+export function leaveDecisionNoteText(note: unknown): string {
+  const value = text(note)
+  return value ? `${LEAVE_DECISION_NOTE_LABEL}: ${value}` : ''
 }
 
 // MARK: - P274 decisions

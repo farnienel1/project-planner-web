@@ -7,7 +7,7 @@
  * on the same page counts (rulebook 1.54.0 `annualLeaveReportYearMonths`, via `userLeaveReportYearMonths`), the
  * person's ids and the region's bank holidays. No figure is worked out here.
  */
-import { leaveReportRows, leaveReportYears, type LeaveReport, type LeaveReportRecord } from '@/lib/canonical'
+import { leaveReportFirstDayKey, leaveReportRows, leaveReportYears, type LeaveReport, type LeaveReportRecord } from '@/lib/canonical'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { HolidayBooking } from '@/types'
@@ -62,11 +62,11 @@ export function annualLeaveReportYears(input: {
   timeZone?: string | null
 }): AnnualLeaveReportYear[] {
   const zone = organizationZoneOr(input.timeZone)
-  const candidates = [
-    String(input.employmentStartDayKey || '').trim(),
-    ...input.bookings.map((booking) => holidayBookingDayKeys(booking, zone).startDayKey),
-  ].filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key))
-  const firstDayKey = candidates.length > 0 ? [...candidates].sort()[0] : input.todayDayKey
+  const firstDayKey = leaveReportFirstDayKey({
+    employmentStartDayKey: input.employmentStartDayKey,
+    records: input.bookings.map((booking) => ({ startDayKey: holidayBookingDayKeys(booking, zone).startDayKey })),
+    todayDayKey: input.todayDayKey,
+  })
   return leaveReportYears({ firstDayKey, todayDayKey: input.todayDayKey, startMonth: input.startMonth ?? 1 })
 }
 

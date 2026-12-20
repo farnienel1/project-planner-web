@@ -35,6 +35,9 @@ export const OFFLINE_ACTIONS = {
   // queued as one item and replayed through `offlineReplaceReplayDecision`. Online only from 1.41.0 to 1.85.
   'booking.replace': 'allowedOffline',
   'annual_leave.request': 'allowedOffline',
+  // 1.133.0 (P300, owner decision 20 Dec): a self-booker removing their own leave on iOS / Android is queued; the row
+  // shows `OFFLINE_PENDING_SYNC_LABEL`, never "removed", until the server confirms (`ownLeaveRemoveOutcomeText`).
+  'annual_leave.remove_own': 'allowedOffline',
   'profile.own_fields': 'allowedOffline',
   'notifications.own_toggles': 'allowedOffline',
   // 1.96.0 (owner 26 Nov): signing a toolbox talk or RAMS on iOS / Android is queued (`healthSafetySignatureWriteFields`

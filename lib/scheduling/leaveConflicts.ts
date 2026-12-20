@@ -4,13 +4,11 @@
  * organisation's standard day from its payroll policy, the roster through `rulebookRoster`).
  */
 import {
-  bookingIdsForPerson,
   bookingLeaveConflicts,
-  resolveBookingPerson,
+  leaveCheckPersonForBooking,
   type BookingLeaveConflict,
   type PayrollTimePolicyState,
 } from '@/lib/canonical'
-import { bookingPersonInput } from '@/lib/bookings/bookingPeople'
 import { holidayBookingLabourInput } from '@/lib/annualLeave/holidayDayKeys'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
@@ -65,23 +63,29 @@ export function leaveConflictDetail(row: Pick<BookingLeaveConflict, 'label' | 'l
 }
 
 /**
- * Guardrail 1 (rulebook 1.101.0): the leave-check person for a stored booking person id. A booking is filed under the
- * person's login account (1.101.0) or, for older bookings, one of their `operatives` rows; their leave may be filed
- * under either. So the person is resolved by the rulebook (`resolveBookingPerson`) and every id they go by
- * (`bookingIdsForPerson`) is passed, never the one stored id.
+ * Guardrail 1 (rulebook 1.101.0, 1.133.0): the leave-check person for a stored booking person id. A booking is filed
+ * under the person's login account (1.101.0) or, for older bookings, one of their `operatives` rows; their leave may be
+ * filed under either, and a row may be tied to the account by its stored link only (`linkedUserId`, P76). The rulebook's
+ * `leaveCheckPersonForBooking` gives every id they go by, never the one stored id.
  */
 export function leaveCheckPersonForBookingId(
   storedId: string,
   name: string,
   users: ReadonlyArray<Pick<User, 'id' | 'email' | 'formerUserIds'>>,
-  operatives: ReadonlyArray<Pick<Operative, 'id' | 'email'>>
+  operatives: ReadonlyArray<Pick<Operative, 'id' | 'email'> & { linkedUserId?: string | null }>
 ): LeaveConflictPerson & { name: string } {
-  const input = bookingPersonInput(users, operatives)
-  const person = resolveBookingPerson(storedId, input)
+  const person = leaveCheckPersonForBooking(storedId, {
+    accounts: users.map((user) => ({ id: user.id, email: user.email, formerIds: user.formerUserIds ?? [] })),
+    operatives: operatives.map((operative) => ({
+      id: operative.id,
+      email: operative.email,
+      linkedUserId: operative.linkedUserId ?? null,
+    })),
+  })
   return {
     id: storedId,
-    userId: person.accountId,
-    operativeIds: bookingIdsForPerson(storedId, input),
+    userId: person.userId,
+    operativeIds: person.operativeIds,
     email: person.email,
     name,
   }

@@ -5492,9 +5492,9 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 44) // 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 45) // 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
-  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
+  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
   assert.equal(rulebook.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
   assert.equal(rulebook.offlineAvailability('booking.replace'), 'allowedOffline')
@@ -5529,7 +5529,12 @@ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePo
     const webRowsKeptUnlisted = ['health_safety.sign_toolbox_talk']
     if (listedIds.length > 0) {
       assert.deepEqual(listedIds.filter((id) => !ids.includes(id)), [])
-      assert.deepEqual(ids.filter((id) => !listedIds.includes(id)).sort(), webRowsKeptUnlisted.filter((id) => ids.includes(id)).sort())
+      // 1.133.0: the iOS 1.133 PR adds `annual_leave.remove_own`; until that checkout has it, it is not a mismatch.
+      const awaitingIos = ['annual_leave.remove_own'].filter((id) => !listedIds.includes(id))
+      assert.deepEqual(
+        ids.filter((id) => !listedIds.includes(id) && !awaitingIos.includes(id)).sort(),
+        webRowsKeptUnlisted.filter((id) => ids.includes(id)).sort()
+      )
       for (const id of webRowsKeptUnlisted) if (ids.includes(id)) assert.ok(unlistedIds.includes(id), id)
     }
   }
@@ -24149,7 +24154,7 @@ test('1.131.0 leave row actions, decisions and notices (P272, P274, P275)', () =
   assert.equal(R112.ownLeaveRowAction({ status: 'approved', cancellationRequestedAt: '2026-12-01' }, { selfBooks: false }), 'none')
   assert.equal(R112.ownLeaveRowAction({ status: 'pending' }, { selfBooks: false }), 'none')
   assert.equal(R112.ownLeaveRowAction({ status: 'pending' }, { selfBooks: true }), 'remove')
-  assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: true }), 'remove')
+  assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: true }), 'none') // 1.133.0 P300
   assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: false }), 'none')
 
   const role = (r: Partial<{ isAdmin: boolean; isSuperAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
@@ -24256,4 +24261,56 @@ test('1.132.0 group 1: P299, P31, rows 1, 3, 5 and the trial test', () => {
   assert.equal(R112.organizationAccessBlocked({ accessBlocked: true }), true)
   const rows = R112.organizationSwitcherRows({ userId: 'U1', organizations: [{ organizationId: 'O1', data: { name: 'A', subscriptionStatus: ' Trial ' } }] })
   assert.equal(rows[0].isTrial, true)
+})
+
+// 1.133.0 web/iPhone alignment group 2.
+test('1.133.0 P155: menu words are the iPhone words, never a stored label', () => {
+  assert.equal(R112.menuItemLabel('dashboard_small_works', 'x'), 'Small works')
+  assert.equal(R112.menuItemLabel('dashboard_operatives', 'x'), 'Operatives')
+  assert.equal(R112.menuItemLabel('dashboard_sub_contractors', 'x'), 'Sub contractors')
+  assert.equal(R112.menuItemLabel('dashboard_help', 'x'), 'Help & support')
+  assert.equal(R112.menuItemLabel('unknown_key', 'Fallback'), 'Fallback')
+  assert.deepEqual(Object.keys(R112.NAVIGATION_PAGE_LABELS), [...R112.NAVIGATION_PAGE_KEYS])
+  assert.equal(R112.NAVIGATION_PAGE_LABELS.subContractors, 'Sub contractors')
+})
+
+test('1.133.0 P76: a row linked by its stored link is the account for the leave check', () => {
+  const input = {
+    accounts: [{ id: 'U', email: 'u@y.com' }],
+    operatives: [{ id: 'R', email: 'r@x.com', linkedUserId: 'u' }, { id: 'OTHER', email: 'o@x.com' }],
+  }
+  const fromRow = R112.leaveCheckPersonForBooking('R', input)
+  assert.equal(fromRow.userId, 'U')
+  assert.equal(fromRow.email, 'r@x.com')
+  assert.ok(fromRow.operativeIds.includes('U') && fromRow.operativeIds.includes('R'))
+  assert.ok(!fromRow.operativeIds.includes('OTHER'))
+  const fromAccount = R112.leaveCheckPersonForBooking('U', input)
+  assert.equal(fromAccount.userId, 'U')
+  assert.ok(fromAccount.operativeIds.includes('R'))
+  // Never fewer: without a link it is exactly bookingIdsForPerson.
+  const plain = R112.leaveCheckPersonForBooking('OTHER', input)
+  assert.deepEqual(plain.operativeIds, R112.bookingIdsForPerson('OTHER', input))
+  assert.equal(plain.userId, null)
+  assert.deepEqual(R112.leaveCheckPersonForBooking('', input), { id: '', userId: null, operativeIds: [], email: null })
+  // Bookings still resolve by email only.
+  assert.equal(R112.resolveBookingPerson('R', input).accountId, null)
+})
+
+test('1.133.0 P29: the report starts at the earliest of the start date and any leave record', () => {
+  assert.equal(R112.leaveReportFirstDayKey({ employmentStartDayKey: '2025-03-01', records: [{ startDayKey: '2024-06-02' }], todayDayKey: '2026-12-20' }), '2024-06-02')
+  assert.equal(R112.leaveReportFirstDayKey({ employmentStartDayKey: '2023-01-09', records: [{ startDayKey: '2024-06-02' }], todayDayKey: '2026-12-20' }), '2023-01-09')
+  assert.equal(R112.leaveReportFirstDayKey({ employmentStartDayKey: 'junk', records: [{ startDayKey: '' }], todayDayKey: '2026-12-20' }), '2026-12-20')
+})
+
+test('1.133.0 P159 / P300: decision note and own-leave removal', () => {
+  assert.equal(R112.leaveDecisionNoteText(' Crew covered '), 'Manager note: Crew covered')
+  assert.equal(R112.leaveDecisionNoteText('  '), '')
+  assert.equal(R112.ownLeaveRowAction({ status: 'rejected' }, { selfBooks: true }), 'none')
+  assert.equal(R112.ownLeaveRowAction({ status: 'approved', endDayKey: '2026-12-19' }, { selfBooks: true, todayDayKey: '2026-12-20' }), 'none')
+  assert.equal(R112.ownLeaveRowAction({ status: 'approved', endDayKey: '2026-12-20' }, { selfBooks: true, todayDayKey: '2026-12-20' }), 'remove')
+  assert.equal(R112.ownLeaveRowAction({ status: 'pending' }, { selfBooks: true }), 'remove')
+  assert.equal(R112.ownLeaveRemoveOutcomeText('removed'), 'Annual leave removed.')
+  assert.equal(R112.ownLeaveRemoveOutcomeText('pendingSync'), R112.PENDING_SYNC_MESSAGE)
+  assert.notEqual(R112.ownLeaveRemoveOutcomeText('failed'), 'Annual leave removed.')
+  assert.equal(R112.offlineAvailability('annual_leave.remove_own'), 'allowedOffline')
 })

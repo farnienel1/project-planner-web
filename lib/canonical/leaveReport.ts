@@ -130,3 +130,22 @@ export function leaveReportYears(input: { firstDayKey?: string | null; todayDayK
 }
 
 export { leaveRecordDayKeys }
+
+/**
+ * Rulebook 1.133.0 §9 (P29 pt 3, owner decision 20 Dec): the day the Annual leave report's year list starts from —
+ * the earliest of the person's start date (`employmentStartDate`) and the start of each of their leave records (any
+ * status), so all their leave can be reached; `todayDayKey` when there is neither. Values that are not "YYYY-MM-DD"
+ * are ignored. Pass the result as `firstDayKey` to `leaveReportYears`. (Web's rule before 1.133.0, moved unchanged;
+ * the iPhone used the Operatives row's start date, else the account's creation date.)
+ */
+export function leaveReportFirstDayKey(input: {
+  employmentStartDayKey?: string | null
+  records?: ReadonlyArray<{ startDayKey?: string | null }> | null
+  todayDayKey: string
+}): string {
+  const candidates = [
+    String(input.employmentStartDayKey ?? '').trim(),
+    ...(input.records ?? []).map((record) => String(record?.startDayKey ?? '').trim()),
+  ].filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key))
+  return candidates.length > 0 ? [...candidates].sort()[0] : input.todayDayKey
+}
