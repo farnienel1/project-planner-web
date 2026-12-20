@@ -807,7 +807,7 @@ export function EditUserProfile({
     target &&
       currentUser &&
       canChangeLineManager(
-        { ...currentUser.permissions, id: currentUser.id, formerUserIds: currentUser.formerUserIds ?? [], role: currentUser.role, isSuperAdmin: currentUser.isSuperAdmin },
+        { ...currentUser.permissions, id: currentUser.id, formerUserIds: currentUser.formerUserIds ?? [], role: currentUser.role, isSuperAdmin: viewerIsSuperAdmin },
         { ...target.permissions, role: target.role, isSuperAdmin: targetIsSuperAdmin },
         { invitation: sentInvitation }
       )
