@@ -363,6 +363,7 @@ export function AddUserScreen() {
     const ids = defaultLineManagerIds('operative', ghostOn)
     if (ids.length === 0) return
     seededDefaultLineManager.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- seeds once when the line manager list arrives from the store (loaded after mount)
     setForm((prev) => (prev.assignedManagerUserIds.length || prev.hasNoLineManager ? prev : { ...prev, assignedManagerUserIds: ids }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [permissionLevel, lineManagers])
