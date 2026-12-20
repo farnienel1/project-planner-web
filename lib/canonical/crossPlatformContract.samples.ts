@@ -1203,6 +1203,15 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('offlineAvailability', 'leave adjustment is online only', 'annual_leave.adjust', rule1124.offlineAvailability)
   call1123('annualLeaveAdjustmentPreview', 'below zero', { remaining: 1, days: -2 }, rule1124.annualLeaveAdjustmentPreview)
   call1123('annualLeaveAdjustedNotices', 'one row per other admin', { adjustmentId: 'ADJ-1', personId: 'OP', days: 1.5, reason: 'Long service', personName: 'Joe', actorName: 'Ann', organizationId: 'org1', actorUserId: 'A', roster: [...leaveRoster, { id: 'A2', role: leaveRole({ isAdmin: true }) }] }, rule1124.annualLeaveAdjustedNotices)
+  // 1.132.0, alignment group 1.
+  call1125('parseHolidayDocument', 'cancellation time kept', ['H9', { userId: 'OP', status: 'approved', startDate: '2026-12-08', endDate: '2026-12-08', cancellationRequestedAt: '2026-12-01T09:00:00Z' }, 'Europe/London'], rule1124.parseHolidayDocument)
+  call1125('jobHiddenFromPerson', 'other case and user: prefix', [['user:OP-1'], ['op-1']], rule1124.jobHiddenFromPerson)
+  call1125('hiddenOperativeIdsAfterToggle', 'unhide removes every spelling', [['OP-1', 'user:op-1', 'X'], ['op-1'], false], rule1124.hiddenOperativeIdsAfterToggle)
+  call1125('hiddenOperativeIdsAfterToggle', 'hide adds the first id once', [['X'], [' OP-2 ', 'op2-old'], true], rule1124.hiddenOperativeIdsAfterToggle)
+  call1125('addUserDefaultLineManagers', 'admin adding an operative', [{ id: 'A', role: 'admin', adminAccess: true }, { level: 'operative' }], rule1124.addUserDefaultLineManagers)
+  call1125('accountTypeSyncState', 'no members map flags nobody', [{ person: { id: 'U', organizationId: 'org1', role: 'admin', adminAccess: true }, organizationId: 'org1' }], rule1124.accountTypeSyncState)
+  call1125('accountTypeSyncState', 'same-email entry, out of sync', [{ person: { id: 'U', organizationId: 'org1', role: 'manager', manager: true, sameEmailUserIds: ['U2'] }, organizationId: 'org1', members: { U2: 'admin' } }], rule1124.accountTypeSyncState)
+  call1125('organizationIsTrial', 'status trimmed, any case', [{ subscriptionStatus: ' Trial ' }], rule1124.organizationIsTrial)
   return out
 }
 

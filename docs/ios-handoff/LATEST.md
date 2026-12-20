@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.131.0
+# iOS follow-on — rulebook 1.132.0
 
-Generated 2026-12-18 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-20 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.130.1 → 1.131.0
-Packed hash: af4df9bf1594944810562588b6f9a5ef5ea64bc48fc889b4aabeb80771cada44
-Rulebook sha256: c8dfc57a81a4506d38fbf5dd2a60bcf29efec09295cfd7f5edcea51b4bd02a63
+Rulebook version: 1.131.0 → 1.132.0
+Packed hash: 6351e6e0517bc902da8d905ce8042582754ee20afcc5b2b54a24d9db5d1f8e20
+Rulebook sha256: 763082f4c5c700abd1dabdc3b3e8391e323dbc0f247fae87e3b335628f255540
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,37 +19,28 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 867fe135bedfbf233e6fffc46f0f94f45c2a03ecd65fca07d80e5e6e88095590
+Contract sha256: 21ec0a7fd43235f5c4f9311d14e806bce7eab9b5da5a9fd973ea99ce5377cc07
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: ANNUAL_LEAVE_ADJUSTMENT_COPY, ANNUAL_LEAVE_ADJUSTMENT_MIN_DAYS, ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS, HOLIDAY_DECISION_NOTICE_TITLES, HOLIDAY_DECISION_SERVER_TIME_FIELDS, annualLeaveAdjustedNotices, annualLeaveAdjustmentPreview, annualLeaveAdjustmentSuccessMessage, annualLeaveAdjustmentTitle, holidayCancellationRefusalWriteFields, holidayCancellationRequested, holidayDecisionDateText, holidayDecisionNotice, leaveDecisionActions, ownLeaveRowAction
+Exports added: MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, hiddenOperativeIdsAfterToggle, jobHiddenFromPerson, organizationAccessBlocked, organizationIsTrial
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/holidayDocument.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/leaveRequests.ts, lib/canonical/offlinePolicy.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/holidayDocument.ts, lib/canonical/index.ts, lib/canonical/leaveRequests.ts, lib/canonical/materialCatalogueCsv.ts, lib/canonical/orgSession.ts, lib/canonical/permissionLevels.ts, lib/canonical/userForms.ts, lib/canonical/worksLists.ts
 Done when:
-- [ ] Packed hash in iOS equals af4df9bf1594944810562588b6f9a5ef5ea64bc48fc889b4aabeb80771cada44
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 c8dfc57a81a4506d38fbf5dd2a60bcf29efec09295cfd7f5edcea51b4bd02a63)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.131.0)
+- [ ] Packed hash in iOS equals 6351e6e0517bc902da8d905ce8042582754ee20afcc5b2b54a24d9db5d1f8e20
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 763082f4c5c700abd1dabdc3b3e8391e323dbc0f247fae87e3b335628f255540)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.132.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.131.0
+## What changed in 1.132.0
 
-- **Leave rules for every app** (§9, §4.4, §2, §13; Android P272, P274, P275, P280, P281; `lib/canonical/leaveDecisions.ts`): `holidayCancellationRequested` (one test; the reader now also reads a request stored with only `cancellationRequestedByUserId`), `ownLeaveRowAction`, `leaveDecisionActions`, `holidayDecisionNotice` / `holidayDecisionDateText` / `HOLIDAY_DECISION_NOTICE_TITLES` (web's words and de-dupe key), `holidayCancellationRefusalWriteFields`, `HOLIDAY_DECISION_SERVER_TIME_FIELDS`, `annual_leave.adjust` online only, `annualLeaveAdjustedNotices` (fixed ids), `annualLeaveAdjustmentPreview` and the adjustment form words. Web's My leave, leave calendars, decision queue and notices, and the adjustment form switch to them in this release; iOS follows (hand-off).
-
-## iOS work for 1.131.0
-
-Leave rules (Android P272, P274, P275, P280, P281), `lib/canonical/leaveDecisions.ts`:
-- My leave rows: call `ownLeaveRowAction(record, { selfBooks })` for Remove / Request cancellation (no own test).
-- Decisions: `leaveDecisionActions(viewer, record, roster)` for Approve / Decline / Approve cancellation / Keep booking; "Keep booking" writes `holidayCancellationRefusalWriteFields()` (both request fields null + write metadata); stamp `HOLIDAY_DECISION_SERVER_TIME_FIELDS` (`approvedAt`) with the server time.
-- The requester's notice: `holidayDecisionNotice(...)` (title, message, type and id); recipient still `holidayDecisionRecipients`.
-- A cancellation asked with only `cancellationRequestedByUserId` now reads as asked everywhere (`holidayCancellationRequested`).
-- Adjustments: online only (`annual_leave.adjust`); form words `ANNUAL_LEAVE_ADJUSTMENT_COPY`, `annualLeaveAdjustmentTitle`, `annualLeaveAdjustmentSuccessMessage`, `annualLeaveAdjustmentPreview`; admins' rows `annualLeaveAdjustedNotices(...)` (fixed ids — replaces random ids).
+- **Web / iPhone alignment, group 1** (owner decisions 20 Dec, `docs/WEB_IOS_ALIGNMENT.md`). P299: `parseHolidayDocument` returns `cancellationRequestedAt`. P31: `jobHiddenFromPerson`, `hiddenOperativeIdsAfterToggle` (web's job View page used exact ids). Row 1: `addUserDefaultLineManagers` seeds the adder for admins too; web Add user calls it. Row 2: web Edit user shows the Super Admin card for the organisation's creator (`isOrganizationSuperAdmin`). Row 3: `MATERIAL_CATALOGUE_CSV_LIMIT_TEXT`. Row 5: `accountTypeSyncState` flags nobody without a `members` map and finds a same-email account's entry. Switcher: `organizationIsTrial`, `organizationAccessBlocked` (trimmed, without case).
 
 ## New rulebook sections
 
-- 1.131.0 — 2026-12-18
+- 1.132.0 — 2026-12-20
 
 ## Workflow for the iOS agent
 

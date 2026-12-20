@@ -24,6 +24,7 @@ import {
   getManagersRosterUsers,
   getOperativeModeUsers,
   matchesRosterSegment,
+  samePersonIds,
   type RosterSegment,
 } from '@/lib/staff/userRosterUtils'
 import { displayTradeType } from '@/lib/staff/staffTradeTypes'
@@ -177,7 +178,7 @@ function PeopleNotice({
 export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope } = {}) {
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user: currentUser, organization } = useAuthStore()
-  const { users, error: rosterError, rosterLoadedOrgId, claimedEmails, loadUsers } = useOrgUserStore()
+  const { users, userIdAliases, error: rosterError, rosterLoadedOrgId, claimedEmails, loadUsers } = useOrgUserStore()
   const { sendPasswordReset } = useUserStore()
   const operativesScope = scope === 'operatives'
   const managersScope = scope === 'managers'
@@ -334,10 +335,14 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
         ? users.filter(
             (user) =>
               matchesRosterSegment(user, 'active') &&
-              !accountTypeSyncState({ person: accountTypeSubject(user), organizationId: syncOrganizationId, members: liveMembers }).inSync
+              !accountTypeSyncState({
+                person: accountTypeSubject(user, Array.from(samePersonIds(user.id, users, userIdAliases))),
+                organizationId: syncOrganizationId,
+                members: liveMembers,
+              }).inSync
           )
         : [],
-    [isAdminViewer, liveMembers, syncOrganizationId, users]
+    [isAdminViewer, liveMembers, syncOrganizationId, users, userIdAliases]
   )
   const missingLineManager = useMemo(
     () =>

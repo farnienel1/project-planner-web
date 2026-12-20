@@ -92,16 +92,17 @@ export function canEditIdentityDetails(current: User | null, target: User): bool
   return canEditTargetUser(current, target)
 }
 
-export function roleLabel(user: User): string {
-  if (user.isSuperAdmin) return 'Super Admin'
+/** `superAdmin`: the caller's own Super Admin answer (rulebook 1.132.0: the organisation's creator counts with no flag stored). */
+export function roleLabel(user: User, superAdmin?: boolean): string {
+  if (superAdmin ?? user.isSuperAdmin) return 'Super Admin'
   if (user.permissions.adminAccess || user.role === 'admin') return 'Administrator'
   if (user.permissions.operativeMode) return 'Operative'
   if (user.permissions.manager) return 'Manager'
   return 'User'
 }
 
-export function setupSectionTitle(user: User): string {
-  if (user.isSuperAdmin) return 'Super Admin setup'
+export function setupSectionTitle(user: User, superAdmin?: boolean): string {
+  if (superAdmin ?? user.isSuperAdmin) return 'Super Admin setup'
   if (user.permissions.adminAccess || user.role === 'admin') return 'Administrator setup'
   if (user.permissions.operativeMode) return 'Operative setup'
   if (user.permissions.manager) return 'Manager setup'

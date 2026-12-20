@@ -32,6 +32,7 @@
 
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
+import { documentInstantMs } from './peopleDocuments'
 import {
   holidayCancellationRequested,
   normalizeHolidayStatus,
@@ -69,6 +70,11 @@ export type HolidayDocument = {
   approvedByUserId: string | null
   cancellationRequested: boolean
   cancellationRequestedByUserId: string | null
+  /**
+   * 1.132.0 (P299): when the cancellation was asked for, epoch ms — present only when stored, so a record that has
+   * only the time still reads as asked (`holidayCancellationRequested` also reads `cancellationRequested`).
+   */
+  cancellationRequestedAt?: number
   decisionNote: string | null
   /** Stored `organizationId`, when the document has one. */
   organizationId?: string
@@ -194,6 +200,8 @@ export function parseHolidayDocument(
     decisionNote: parseHolidayDecisionNote(firstText(row, HOLIDAY_DOCUMENT_KEYS.decisionNote)),
   }
   if (organizationId) parsed.organizationId = organizationId
+  const cancellationRequestedAt = documentInstantMs(row.cancellationRequestedAt)
+  if (cancellationRequestedAt != null) parsed.cancellationRequestedAt = cancellationRequestedAt
   return parsed
 }
 

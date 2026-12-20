@@ -691,7 +691,8 @@ export const ACCOUNT_TYPE_OUT_OF_SYNC_MESSAGE =
  *   - a membership is given and its `role` is `admin` / `manager` / `operative` and differs from the profile's level.
  * A `member` entry (older data, any non-admin level) only counts for the admin test. A profile of another company is
  * never judged (its level here is the members entry, `organizationLevelFor`). `repair` is the level to re-apply with
- * `accountTypeChangeWrites`, else null.
+ * `accountTypeChangeWrites`, else null. 1.132.0: no `members` map (missing, not an object) → in sync; the entry is found under the
+ * person's id, else under a `sameEmailUserIds` id.
  */
 export function accountTypeSyncState(input: {
   person: Record<string, unknown> & { id: string }
@@ -705,9 +706,24 @@ export function accountTypeSyncState(input: {
   if (!person || !uid || !org || !sameOrg(person.organizationId, org)) {
     return { inSync: true, level: null, membersRole: null, repair: null }
   }
+  // 1.132.0 (row 5 / P165, owner 20 Dec): a company with no `members` map flags nobody — before, the iPhone read a
+  // missing map as empty and flagged every admin. A stored empty map is still a map (an admin missing from it is
+  // out of sync).
+  if (!input.members || typeof input.members !== 'object' || Array.isArray(input.members)) return { inSync: true, level: null, membersRole: null, repair: null }
+  const members = input.members
   const level = permissionLevelOf(person)
-  const members = input.members && typeof input.members === 'object' ? input.members : {}
-  const rawEntry = Object.entries(members).find(([key]) => key.trim().toLowerCase() === uid.toLowerCase())?.[1]
+  // 1.132.0: the members entry is read under the person's id, else under one of their same-email account ids
+  // (`sameEmailUserIds`) — the roster fold may keep a same-email document whose id is not the members key.
+  const entryFor = (candidate: string) =>
+    Object.entries(members).find(([key]) => key.trim().toLowerCase() === candidate.toLowerCase())
+  const sameEmail = Array.isArray(person.sameEmailUserIds) ? person.sameEmailUserIds : []
+  let found = entryFor(uid)
+  for (const alias of sameEmail) {
+    if (found) break
+    const id = typeof alias === 'string' ? alias.trim() : ''
+    if (id) found = entryFor(id)
+  }
+  const rawEntry = found?.[1]
   const membersRole = typeof rawEntry === 'string' && rawEntry.trim() ? rawEntry.trim().toLowerCase() : null
   const explicit = (role: string | null) => role === 'admin' || role === 'manager' || role === 'operative'
   let inSync = (membersRole === 'admin') === (level === 'admin')

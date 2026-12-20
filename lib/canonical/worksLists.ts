@@ -522,3 +522,35 @@ export function myWorksPicksWriteFields<TTime>(
   const list = (pickList([...(ids || [])]) ?? []).slice(-MY_WORKS_PICKS_MAX)
   return kind === 'smallWorks' ? { smallWorks: list, updatedAt } : { projects: list, updatedAt }
 }
+
+/**
+ * 1.132.0 (P31): whether a job's "hide from these operatives" list hides this person — the same test `visibleJobs`
+ * uses (`hiddenFrom`: ids without case or the `user:` prefix). Both apps' tick and toggle read it, so the tick always
+ * matches what is hidden.
+ */
+export function jobHiddenFromPerson(
+  hiddenOperativeUserIds: ReadonlyArray<string> | null | undefined,
+  personIds: ReadonlyArray<string> | string | null | undefined
+): boolean {
+  const ids = new Set((typeof personIds === 'string' ? [personIds] : personIds || []).map(idKey).filter(Boolean))
+  return ids.size > 0 && hiddenFrom(hiddenOperativeUserIds, ids)
+}
+
+/**
+ * 1.132.0 (P31): the hide list after ticking (`hide` true) or unticking a person. Hiding adds the person's first id
+ * when no entry names them yet; unhiding removes every entry that names them (any case, with or without `user:`), so
+ * a stored "user:abc123" is removed for user "abc123". Every other entry is kept exactly as stored.
+ */
+export function hiddenOperativeIdsAfterToggle(
+  hiddenOperativeUserIds: ReadonlyArray<string> | null | undefined,
+  personIds: ReadonlyArray<string> | string | null | undefined,
+  hide: boolean
+): string[] {
+  const list = (hiddenOperativeUserIds || []).filter((id) => typeof id === 'string')
+  const raw = (typeof personIds === 'string' ? [personIds] : personIds || []).filter((id) => typeof id === 'string' && id.trim())
+  const ids = new Set(raw.map(idKey).filter(Boolean))
+  if (ids.size === 0) return [...list]
+  if (!hide) return list.filter((id) => !ids.has(idKey(id)))
+  if (hiddenFrom(list, ids)) return [...list]
+  return [...list, raw[0].trim()]
+}

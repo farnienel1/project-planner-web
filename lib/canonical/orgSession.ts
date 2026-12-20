@@ -143,6 +143,23 @@ export const ORGANIZATION_SWITCHER_TEXT = {
 } as const
 
 /**
+ * 1.132.0 (shared bug, owner 20 Dec): whether a company is on a trial — `isTrial`, or `subscriptionStatus` /
+ * `billingStatus` "trial" read trimmed and without case. Before, the rule trimmed but kept case and both apps lowered
+ * the case but did not trim; both apps now call this.
+ */
+export function organizationIsTrial(data: Record<string, unknown> | null | undefined): boolean {
+  if (!data || typeof data !== 'object') return false
+  if (data.isTrial === true) return true
+  return text(data.subscriptionStatus).toLowerCase() === 'trial' || text(data.billingStatus).toLowerCase() === 'trial'
+}
+
+/** 1.132.0: whether opening a company is blocked by the platform (`trialAccessBlocked` or `accessBlocked` true). */
+export function organizationAccessBlocked(data: Record<string, unknown> | null | undefined): boolean {
+  if (!data || typeof data !== 'object') return false
+  return data.trialAccessBlocked === true || data.accessBlocked === true
+}
+
+/**
  * The company switcher rows (iOS `SwitchOrganisationView`): one per organisation the person belongs to
  * (`sessionMembershipIds`), the open one first, then by name without case. Role: the `members` entry, else "admin"
  * for the creator, else the membership's role, else "member" (`organizationRoleDisplayName`). Name:
@@ -169,8 +186,8 @@ export function organizationSwitcherRows(input: {
     const members = data.members && typeof data.members === 'object' ? (data.members as Record<string, unknown>) : {}
     const membershipRole = org.membership && typeof org.membership === 'object' ? text((org.membership as Record<string, unknown>).role) : ''
     const role = text(members[uid]) || (uid && text(data.creatorUserId) === uid ? 'admin' : '') || membershipRole || 'member'
-    const isTrial = data.isTrial === true || text(data.subscriptionStatus) === 'trial' || text(data.billingStatus) === 'trial'
-    const trialAccessBlocked = data.trialAccessBlocked === true || data.accessBlocked === true
+    const isTrial = organizationIsTrial(data)
+    const trialAccessBlocked = organizationAccessBlocked(data)
     const billing = data.billing && typeof data.billing === 'object' ? (data.billing as OrgBillingAccessInput) : null
     const subscriptionHasAccess = hasAccess(billing, input?.nowMs ?? Date.now())
     const canEnter = !trialAccessBlocked && subscriptionHasAccess

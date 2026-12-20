@@ -54,6 +54,11 @@ export const MATERIAL_CATALOGUE_CSV_LEGACY_HEADER =
 
 export const MATERIAL_CATALOGUE_CSV_MAX_BYTES = 2 * 1024 * 1024
 export const MATERIAL_CATALOGUE_CSV_MAX_ROWS = 10000
+/**
+ * 1.132.0 (row 3 / P82, owner 20 Dec): the limit both apps show beside the CSV upload, from the limits above (the
+ * iPhone said "Max 5MB · 5,000 items", which it never allowed).
+ */
+export const MATERIAL_CATALOGUE_CSV_LIMIT_TEXT = 'max 2 MB · 10,000 items'
 
 /** Longest text kept per field; a longer cell refuses that row with a message. */
 export const MATERIAL_CATALOGUE_CSV_FIELD_MAX = {

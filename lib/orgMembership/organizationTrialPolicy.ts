@@ -1,3 +1,4 @@
+import { organizationAccessBlocked, organizationIsTrial } from '../canonical/orgSession'
 /**
  * iOS parity source: Core/OrganizationMembershipSupport.swift
  * Spec: docs/ios-parity/sections/26-switch-organisation.md
@@ -33,15 +34,14 @@ export function roleDisplayName(roleInOrg: string): string {
   }
 }
 
+/** Rulebook 1.132.0 `organizationIsTrial` (trimmed, without case). */
 export function isTrialOrganization(data: Record<string, unknown>): boolean {
-  if (data.isTrial === true) return true
-  if (String(data.subscriptionStatus || '').toLowerCase() === 'trial') return true
-  if (String(data.billingStatus || '').toLowerCase() === 'trial') return true
-  return false
+  return organizationIsTrial(data)
 }
 
+/** Rulebook 1.132.0 `organizationAccessBlocked`. */
 export function isAccessBlocked(data: Record<string, unknown>): boolean {
-  return data.trialAccessBlocked === true || data.accessBlocked === true
+  return organizationAccessBlocked(data)
 }
 
 export function blockedMessage(data: Record<string, unknown>): string {
