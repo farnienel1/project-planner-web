@@ -7,7 +7,7 @@
 - **iOS main** 9ca3b11: its rulebook copy is **1.122.3**, nine versions behind web. The hand-offs `docs/ios-handoff/notes/v1.123.0.md`…`v1.131.0.md` are not applied.
 - **Web and iPhone disagree on 18 rules.** These are proven by two independent rounds of code reading, with file:line on both sides. There are also 2 iPhone-only bugs and 3 bugs both apps share. See `docs/WEB_IOS_ALIGNMENT.md`. The owner wants them aligned in the rulebook: small app changes, no big rewrites, and nothing may break.
 - **Every row is decided (20 Dec, row by row)** — see `docs/OWNER_DECISIONS.md` "20 Dec decisions". That covers all 18 differences, the 2 iPhone-only bugs and the 3 shared bugs. Nothing is built yet. Two build details still need the owner's OK when built: the menu-label approach for row 4, and offline "Pending sync" wording for row 9.
-- **32 owner questions from the Android launch list are unanswered:** Q54–Q67, P159, Q147, Q8, Q138, Q45, P165, Q86, P155, P29, P116, Q6, Q7, P241, Q104, P79, P24, P77, P144/P145, Q144/P156. Several are the same items as the table rows, so ask them while going row by row.
+- **Android launch questions:** these are now answered by the 20 Dec rows: Q55, Q56, Q57, Q59–Q63, Q66, Q67, P159, Q8, P165, P155, P29 (pt 3) and P241. Still open: Q54, Q58, Q64, Q65, Q147, Q138, Q45, Q86, P116, Q6, Q7, Q104, P79, P24, P77, P144/P145, Q144/P156 (see `docs/android-launch/WEB_PROMPT_LAUNCH.md`).
 - **P232** (timesheet payroll lines into the rulebook) is not started on any pushed branch. The findings are at the end of `docs/WEB_IOS_ALIGNMENT.md`.
 - Nothing to deploy.
 
