@@ -64,3 +64,21 @@ test('listPreviousPayPeriods can walk 120 prior runs like iOS My Timesheets', ()
   assert.equal(periods.length, 120)
   assert.equal(dayKey(periods[0].start), '2026-09-01')
 })
+
+// Rulebook 1.134.0 (row 15): web's period line moved into the rulebook unchanged (`paymentRunPeriodText`). These are
+// the texts `formatPaymentPeriodLine` printed before the move.
+test('1.134.0 formatPaymentPeriodLine prints exactly what it printed before (organisation zone)', async () => {
+  const { formatPaymentPeriodLine } = await import('./paymentRunCopy.ts')
+  const { dateFromDayKeyInZone } = await import('../orgTime/zoneTime.ts')
+  const cases: Array<[string, string, string, string]> = [
+    ['2026-12-01', '2026-12-15', 'Europe/London', '1 – 15 December 2026'],
+    ['2026-11-16', '2026-12-15', 'Europe/London', '16 November – 15 December 2026'],
+    ['2026-12-16', '2027-01-15', 'Europe/London', '16 December 2026 – 15 January 2027'],
+    ['2026-12-01', '2026-12-15', 'Pacific/Auckland', '1 – 15 December 2026'],
+    ['2026-12-01', '2026-12-15', 'America/New_York', '1 – 15 December 2026'],
+    ['2026-09-01', '2026-09-15', 'Europe/London', '1 – 15 September 2026'],
+  ]
+  for (const [start, end, zone, expected] of cases) {
+    assert.equal(formatPaymentPeriodLine(dateFromDayKeyInZone(start, zone), dateFromDayKeyInZone(end, zone), zone), expected)
+  }
+})

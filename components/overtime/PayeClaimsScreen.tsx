@@ -59,6 +59,7 @@ import {
   PRICE_WORK_JOB_NUMBER_MAX,
   priceWorkValidationError,
   timesheetClaimRows,
+  PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE,
   type PayeClaimEvidence,
   type PayeClaimItem,
   type PayeClaimKind,
@@ -365,7 +366,14 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
         rangeEnd: range.end,
         items: inRange,
       })
-      await downloadClaimReport(snapshot, orgLogo(props.orgDoc), setNotice)
+      // Rulebook 1.134.0 (row 13): the report is saved; if its PDF cannot be made, say so in the shared words.
+      try {
+        await downloadClaimReport(snapshot, orgLogo(props.orgDoc), setNotice)
+      } catch {
+        setNotice(PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE)
+        feedback('actionRefused')
+        return
+      }
       feedback('timesheetSaved')
     } catch (e: unknown) {
       setNotice(e instanceof Error ? e.message : 'The report could not be made.')
@@ -506,7 +514,7 @@ function SavedClaimReports({ kind, organizationId, subjectId, logoUrl }: { kind:
           key={report.id}
           title={`${formatPayePayrunDay(report.rangeStart)} – ${formatPayePayrunDay(report.rangeEnd)} · ${formatMoney(report.totals.amount, report.currency)}`}
           subtitle={`${report.totals.itemCount} item(s)${report.generatedAtMs ? ` · made ${new Date(report.generatedAtMs).toLocaleDateString('en-GB')}` : ''} · download again`}
-          onClick={() => void downloadClaimReport(report, logoUrl, setNotice).catch((e: unknown) => setNotice(e instanceof Error ? e.message : 'The report could not be made.'))}
+          onClick={() => void downloadClaimReport(report, logoUrl, setNotice).catch(() => setNotice(PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE))}
         />
       ))}
       {notice ? <p className="pu-sub">{notice}</p> : null}

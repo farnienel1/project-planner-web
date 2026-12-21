@@ -10,6 +10,7 @@
  * (`parseTimesheetEntries`) reads evidence without importing the PAYE module.
  */
 
+import { englishInstantStampText } from './englishText'
 import { fileDeletePermission, storedFileKind, storedFileObjectName } from './storedFiles'
 
 function text(value: unknown): string {
@@ -242,4 +243,56 @@ export function claimEvidenceListError(
     }
   }
   return null
+}
+
+/**
+ * Rulebook 1.134.0 (§26, owner decision 20 Dec, row 12): a claim evidence photo (expenses and price work, PAYE and
+ * timesheet entries) is the iPhone's larger size with web's date-and-time stamp, on both apps. The photo is drawn on
+ * white (no EXIF / GPS) at most `maxLongEdge` px on its long edge, the stamp (`claimEvidencePhotoStampText`) drawn in a
+ * dark bar along the bottom, then encoded as JPEG trying `claimEvidencePhotoEncodeAttempts` in order: the first that is
+ * at most `targetBytes` is used; if none is, the smallest, unless it is over the upload cap (then refused). The stamp's
+ * font, padding and bar scale with the photo: their size at `stampReferenceLongEdge` (web's 1280 px photo, 14 px text)
+ * times longEdge ÷ stampReferenceLongEdge (never smaller). Site audit photos are not changed by this.
+ */
+export const CLAIM_EVIDENCE_PHOTO_SPEC = {
+  maxLongEdge: 2560,
+  targetBytes: 2_621_440,
+  firstQuality: 0.85,
+  lowerQualities: [0.6, 0.45, 0.3, 0.2, 0.12] as ReadonlyArray<number>,
+  firstShrinkFactor: 0.75,
+  shrinkFactor: 0.7,
+  shrinkSteps: 6,
+  minLongEdge: 480,
+  stampReferenceLongEdge: 1280,
+} as const
+
+/** The stamp drawn on a claim evidence photo: "21 Dec 2026, 14:05", the instant's day and clock in the organisation zone. */
+export function claimEvidencePhotoStampText(atMs: number, timeZone: string): string {
+  return englishInstantStampText(new Date(Number(atMs)), timeZone)
+}
+
+/**
+ * The JPEG encodings to try, in order, for a photo of `width` × `height` px: the photo at min(long edge, 2560) at
+ * each quality (0.85, then 0.6 … 0.12), then up to six smaller sizes (75% of that, then 70% of the previous each step,
+ * stopping below 480 px) each at every quality. `longEdge` is whole pixels.
+ */
+export function claimEvidencePhotoEncodeAttempts(width: number, height: number): Array<{ longEdge: number; quality: number }> {
+  const spec = CLAIM_EVIDENCE_PHOTO_SPEC
+  const longest = Math.max(1, Math.round(Number(width) || 0), Math.round(Number(height) || 0))
+  const first = Math.min(longest, spec.maxLongEdge)
+  const qualities = [spec.firstQuality, ...spec.lowerQualities]
+  const attempts = qualities.map((quality) => ({ longEdge: first, quality }))
+  let dimension = first * spec.firstShrinkFactor
+  for (let step = 0; step < spec.shrinkSteps; step += 1) {
+    if (dimension < spec.minLongEdge) break
+    const longEdge = Math.round(dimension)
+    for (const quality of qualities) attempts.push({ longEdge, quality })
+    dimension *= spec.shrinkFactor
+  }
+  return attempts
+}
+
+/** The stamp's scale on a photo whose long edge is `longEdge` px (1 at or below `stampReferenceLongEdge`). */
+export function claimEvidencePhotoStampScale(longEdge: number): number {
+  return Math.max(1, (Number(longEdge) || 0) / CLAIM_EVIDENCE_PHOTO_SPEC.stampReferenceLongEdge)
 }

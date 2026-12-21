@@ -30,7 +30,8 @@ import {
   storedFileUrl,
   uploadClaimEvidence,
 } from '@/lib/payeClaims/payeClaimsData'
-import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
+import { prepareClaimEvidencePhoto } from '@/lib/claims/prepareClaimEvidencePhoto'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
 
@@ -169,8 +170,9 @@ export function ClaimEvidencePicker({
       let file: File = original
       if (isImage) {
         try {
-          // Every photo becomes a JPEG so the report and invoice can draw it full size.
-          file = (await prepareAuditPhoto(original)).file
+          // Every photo becomes a JPEG so the report and invoice can draw it full size; rulebook 1.134.0 (row 12):
+          // the larger size (2560 px, about 2.5 MB) with the date-and-time stamp in the organisation zone.
+          file = await prepareClaimEvidencePhoto(original, organizationZoneOr())
         } catch (error) {
           // Too large to prepare (over 40 MB or 50 megapixels): say so; anything else keeps the original.
           if (error instanceof Error && error.name === 'UploadRefusedError') {

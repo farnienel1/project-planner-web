@@ -37,6 +37,9 @@ import {
   resolveTimesheetPeriod,
   weekdayPaidHours,
   timesheetExportOwnSheetNotice,
+  TIMESHEET_EXPORT_PAY_LOADING_MESSAGE,
+  timesheetExportEmailBatches,
+  timesheetExportPayWait,
 } from '@/lib/canonical'
 import { isOperativeMode, staffAccountRole } from '@/lib/permissions'
 import { loadTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
@@ -535,6 +538,8 @@ export function TimesheetsScreen({
     payInputsRef.current = payInputs
   })
   const payUnknownFor = (member: User): boolean => payStatusFor(member) !== 'ready'
+  // Rulebook 1.134.0 (row 11): Export waits while anyone listed still has pay details loading.
+  const exportPayWait = timesheetExportPayWait(visible.map((row) => payStatusFor(row.member)))
 
   /**
    * Rulebook 1.43.0 (review r318): one sheet of an export, prepared without writing anything — re-read fresh (the
@@ -766,15 +771,19 @@ export function TimesheetsScreen({
       setExportMessage(payInputs.message)
       return
     }
+    // Rulebook 1.134.0 (row 11, the iPhone's way): while anyone's pay details are still loading, nobody is exported.
+    const payWait = timesheetExportPayWait(visible.map((row) => payStatusFor(row.member)))
+    if (payWait.wait) {
+      setExportMessage(payWait.message)
+      return
+    }
     // Rulebook 1.54.1 (§16): the export email goes to the signed-in sign-in (Firebase Auth) address — the one the
     // route sends to — never the profile copy, which can differ while an email change waits for verification.
     const recipientEmail = (auth?.currentUser?.email || user.email)?.trim()
     setExporting(true)
     setExportMessage(null)
-    // 17 Nov follow-up: the export can hold several pay runs; the email names each one (the route caps the text).
+    // 1.134.0 (row 10): the export can hold several pay runs; one email goes for each run.
     const exportRuns = Array.from(new Map(visible.map((row) => [payRunKey(row.period, timeZone), row.period])).values())
-    const stamp = exportRuns.map((run) => paymentRunDateStamp(run.start, run.end, timeZone)).join(', ')
-    const periodLine = exportRuns.map((run) => formatPaymentPeriodLine(run.start, run.end, timeZone)).join('; ')
     const downloadLinks: Array<{ fileName: string; url: string }> = []
     const pdfAttachments: Array<{ fileName: string; content: string }> = []
     const backupSkipped: string[] = []
@@ -790,10 +799,6 @@ export function TimesheetsScreen({
     const payUnknownSkipped = visible
       .filter((row) => payStatusFor(row.member) === 'failed')
       .map((row) => displayName(row.member))
-    // Re-review #342 item 5: pay still loading — skipped as "still loading" (export again), never exported stripped.
-    for (const row of visible) {
-      if (payStatusFor(row.member) === 'loading') inputsSkippedRef.current.push(displayName(row.member))
-    }
     const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'unknown error')
     // 17 Nov (owner: "Sending timesheets…" stayed on long after the export was done): the button finishes as soon as
     // the sheets are stamped exported; the PDFs, backups and the email go on in the background, each PDF built and
@@ -862,36 +867,44 @@ export function TimesheetsScreen({
             return
           }
           if (pdfAttachments.length === 0) return
-          // Review of #368: the email names only the pay runs whose sheets were actually exported.
-          const sentRuns = Array.from(
-            new Map(rows.map((row) => [payRunKey(row.sheet.period, timeZone), row.sheet.period])).values()
-          ).sort((a, b) => a.start.getTime() - b.start.getTime())
-          const sentStamp = sentRuns.map((run) => paymentRunDateStamp(run.start, run.end, timeZone)).join(', ')
-          const sentPeriodLine = sentRuns.map((run) => formatPaymentPeriodLine(run.start, run.end, timeZone)).join('; ')
-          try {
-            const response = await fetch('/api/timesheets/export-email', {
-              method: 'POST',
-              headers: await jsonAuthHeaders(),
-              body: JSON.stringify({
-                organizationId: organization.id,
-                recipientEmail,
-                recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
-                organizationName: organization.name || 'Organisation',
-                weekTitle: sentPeriodLine || periodLine,
-                paymentRunStamp: sentStamp || stamp,
-                timesheetCount: pdfAttachments.length,
-                attachmentNames: pdfAttachments.map((attachment) => attachment.fileName),
-                downloadLinks,
-                pdfAttachments,
-              }),
-            })
-            if (!response.ok) {
-              const payload = (await response.json().catch(() => ({}))) as { error?: string }
-              emailProblem = payload.error || 'email delivery failed'
+          // Rulebook 1.134.0 (row 10, the iPhone's way): ONE email per pay run, oldest run first, each naming only its
+          // own run and carrying only its own PDFs (review of #368: only runs whose sheets were actually exported).
+          const batches = timesheetExportEmailBatches(
+            rows.map((row) => ({ startDayKey: dayKey(row.sheet.period.start, timeZone), endDayKey: dayKey(row.sheet.period.end, timeZone) }))
+          )
+          const problems: string[] = []
+          for (const batch of batches) {
+            const runBuilt = batch.indexes.map((index) => built[index])
+            const runAttachments = runBuilt.flatMap((result) => (result.attachment ? [result.attachment] : []))
+            if (runAttachments.length === 0) continue
+            const runLinks = runBuilt.flatMap((result) => (result.link ? [result.link] : []))
+            const runPeriod = rows[batch.indexes[0]].sheet.period
+            try {
+              const response = await fetch('/api/timesheets/export-email', {
+                method: 'POST',
+                headers: await jsonAuthHeaders(),
+                body: JSON.stringify({
+                  organizationId: organization.id,
+                  recipientEmail,
+                  recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                  organizationName: organization.name || 'Organisation',
+                  weekTitle: batch.periodText,
+                  paymentRunStamp: paymentRunDateStamp(runPeriod.start, runPeriod.end, timeZone),
+                  timesheetCount: runAttachments.length,
+                  attachmentNames: runAttachments.map((attachment) => attachment.fileName),
+                  downloadLinks: runLinks,
+                  pdfAttachments: runAttachments,
+                }),
+              })
+              if (!response.ok) {
+                const payload = (await response.json().catch(() => ({}))) as { error?: string }
+                problems.push(`${batch.periodText}: ${payload.error || 'email delivery failed'}`)
+              }
+            } catch (error) {
+              problems.push(`${batch.periodText}: ${reasonOf(error)}`)
             }
-          } catch (error) {
-            emailProblem = reasonOf(error)
           }
+          if (problems.length > 0) emailProblem = problems.join('; ')
         },
       })
       if (run.stopped?.reason === 'gate') {
@@ -1080,8 +1093,14 @@ export function TimesheetsScreen({
             </label>
           ) : null}
           <PayInputsBanner inputs={payInputs} />
-          <PuButton variant="primary" block disabled={exporting || deliveryPending || !payInputs.ready} onClick={() => void exportSigned()}>
-            {exporting ? 'Exporting timesheets…' : deliveryPending ? 'Sending the last export…' : `Email and export ${visible.length} timesheet${visible.length === 1 ? '' : 's'}`}
+          <PuButton variant="primary" block disabled={exporting || deliveryPending || !payInputs.ready || exportPayWait.wait} onClick={() => void exportSigned()}>
+            {exporting
+              ? 'Exporting timesheets…'
+              : deliveryPending
+                ? 'Sending the last export…'
+                : exportPayWait.wait
+                  ? TIMESHEET_EXPORT_PAY_LOADING_MESSAGE
+                  : `Email and export ${visible.length} timesheet${visible.length === 1 ? '' : 's'}`}
           </PuButton>
           {ownSheetNotice ? <Note tone="amber">{ownSheetNotice}</Note> : null}
           {exportMessage ? <span className="pu-sub">{exportMessage}</span> : null}

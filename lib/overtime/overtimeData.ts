@@ -19,6 +19,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import {
+  noticePersonName,
   BOOKING_HOURS_CHANGED_BY_OWNER_TYPE,
   BOOKING_TOMBSTONE_COLLECTION,
   OVERTIME_REQUEST_REVIEWED_TYPE,
@@ -212,7 +213,8 @@ export async function sendOvertimeRequest(input: {
   batch.set(ref, { ...fields, createdAt: serverTimestamp(), ...metadata() })
   await batch.commit()
   const recipients = overtimeRequestRecipients(rulebookPerson(input.requester, input.users), rulebookRoster(input.users))
-  const name = [input.requester.firstName, input.requester.surname].filter(Boolean).join(' ') || 'Someone'
+  // Rulebook 1.134.0 (row 14): a person with no name saved is named by their email, never "Someone".
+  const name = noticePersonName(input.requester)
   const notice = overtimeRequestSubmittedMessage({ requesterName: name, rangeStart: input.rangeStart, rangeEnd: input.rangeEnd })
   await Promise.all(
     recipients.map((userId) =>
@@ -461,7 +463,8 @@ export async function applyDirectOvertime(input: {
       input.job ? jobManagerIds(input.job as unknown as Record<string, unknown>) : [],
       rulebookRoster(input.users)
     )
-    const name = [input.person.firstName, input.person.surname].filter(Boolean).join(' ') || 'Someone'
+    // Rulebook 1.134.0 (row 14): a person with no name saved is named by their email, never "Someone".
+    const name = noticePersonName(input.person)
     await Promise.all(
       recipients.map((userId) =>
         saveInboxNotification({
