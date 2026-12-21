@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 45) // 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 46) // 1.135.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
@@ -22628,11 +22628,16 @@ test('1.117.0: operative / manager clashes and unbooked labour are unchanged on 
   assert.equal(manager.length, 68)
   assert.equal(personDays.length, 362)
   assert.equal(unbooked.length, 4435)
+  // 1.135.0 (P380): every row now carries its `severity`; the rest is unchanged, so the hashes are taken without it.
+  assert.ok(operative.every((row) => row.severity === 'high'))
+  assert.ok(manager.every((row) => row.severity === 'medium'))
+  assert.ok(unbooked.every((row) => row.severity === 'high'))
+  const unsevered = <T extends { severity?: unknown }>(rows: T[]) => rows.map(({ severity: _severity, ...rest }) => rest)
   // sha256 of JSON.stringify of each output as computed by the 1.115.1 code (before the indexed lookup) on this fixture.
-  assert.equal(sha(operative), '7821c21aa1257efc2e100c572de1f34e03f2df179522c2e5018abee405a3645a')
-  assert.equal(sha(manager), '0ce1a4f4f6ec150d6698aae31ea156367a32708b5d59a6d0501e310d467a0e99')
+  assert.equal(sha(unsevered(operative)), '7821c21aa1257efc2e100c572de1f34e03f2df179522c2e5018abee405a3645a')
+  assert.equal(sha(unsevered(manager)), '0ce1a4f4f6ec150d6698aae31ea156367a32708b5d59a6d0501e310d467a0e99')
   assert.equal(sha(personDays), 'd923f9882a01680478cfb59737f01ed264d7dd06ff61eee5cba3316346e81f4d')
-  assert.equal(sha(unbooked), 'b53b58e3ea793a59547f719778136c019100b71d0bc10709bdbf697cd6f11308')
+  assert.equal(sha(unsevered(unbooked)), 'b53b58e3ea793a59547f719778136c019100b71d0bc10709bdbf697cd6f11308')
   assert.equal(sha(f.storedIds.map((id) => R112.resolveBookingPerson(id, people))), '2ca8d8fbd943cc55bb17fa63ff23f75e0e3c5b577fb43bd81e6826e18afdf8fb')
   assert.equal(sha(f.storedIds.map((id) => R112.bookingPersonKey(id, people))), '3599f1b8c4319819a4bbc91f807c58d8c8b4e12e3764eb284d17f87d799edf65')
 })
@@ -24388,4 +24393,213 @@ test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, 
   assert.equal(R112.noticePersonName({ displayName: 'Jo B', email: 'jo@x.com' }), 'Jo B')
   assert.equal(R112.noticePersonName({ email: '' }), 'Someone')
   assert.equal(R112.noticePersonName(null), 'Someone')
+})
+
+// MARK: - 1.135.0 the Android six (P380, P381, P370, P330, P410, P411)
+
+const R135_ROLE = (over: Partial<{ isSuperAdmin: boolean; isAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
+  isSuperAdmin: false,
+  isAdmin: false,
+  isManager: false,
+  isOperativeMode: false,
+  ...over,
+})
+
+test('1.135.0 P380: every warning row carries the iPhone priority; counts; legend words', () => {
+  const groups = R112.operativeClashGroups({
+    people: { accounts: [{ id: 'U1', email: 'u1@x.com' }], operatives: [] },
+    operativeBookings: [
+      { id: 'b1', operativeId: 'U1', dayKey: '2026-12-21', timeSlot: 'FULL DAY' },
+      { id: 'b2', operativeId: 'U1', dayKey: '2026-12-21', timeSlot: 'AM' },
+    ],
+  })
+  assert.equal(groups[0].severity, 'high')
+  const mgr = R112.managerClashGroups({
+    managerIds: ['M1'],
+    people: { accounts: [{ id: 'M1', email: 'm@x.com' }], operatives: [] },
+    managerBookings: [
+      { id: 'MB1', userId: 'M1', dayKey: '2026-12-21', timeSlot: 'AM' },
+      { id: 'MB2', userId: 'M1', dayKey: '2026-12-21', timeSlot: 'FULL_DAY' },
+    ],
+    operativeBookings: [],
+  })
+  assert.equal(mgr[0].severity, 'medium')
+  const unverified = R112.unverifiedOperativeRows({
+    referenceIso: '2026-09-18T11:00:00.000Z',
+    operatives: [{ id: 'OP', email: 'p@x.com', name: 'Pat' }],
+    people: [{ email: 'p@x.com', passwordSet: false, createdAtIso: '2026-09-16T11:00:00.000Z', isOperativeMode: true }],
+  })
+  assert.equal(unverified[0].severity, 'low')
+  const unbooked = R112.unbookedLabourRows({
+    timeZone: 'Europe/London',
+    startDayKey: '2026-12-21',
+    endDayKey: '2026-12-21',
+    includeWeekends: false,
+    excludedUserIds: [],
+    standardPaidHours: 8,
+    people: [{ id: 'U9', email: 'u9@x.com', name: 'Una', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false }],
+    operatives: [],
+    bookings: [],
+    holidays: [],
+  })
+  assert.equal(unbooked.length, 1)
+  assert.equal(unbooked[0].severity, 'high')
+
+  const counts = R112.warningSeverityCounts([
+    { severity: 'high', resolutionKey: 'b1|b2' },
+    { severity: 'high', resolutionKey: 'B1|B2' }, // the same key in another case: once
+    { severity: 'medium' },
+    { severity: 'medium' },
+    { severity: 'low' },
+    { severity: 'unknown' },
+    null,
+  ])
+  assert.deepEqual(counts, { high: 1, medium: 2, low: 1, total: 4 })
+  assert.deepEqual(R112.warningSeverityCounts(null), { high: 0, medium: 0, low: 0, total: 0 })
+  assert.equal(
+    R112.WARNINGS_PRIORITY_LEGEND_TEXT,
+    'High: operative booking clashes, unbooked labour, and bookings during annual leave (approve clashes for the weekly report) · Medium: manager/admin overlaps and half-day unbooked · Low: materials and qualifications'
+  )
+  assert.equal(
+    R112.WARNINGS_EMPTY_PRIORITY_TEXT,
+    'High: operative booking clashes and unbooked labour. Medium: manager/admin overlaps (tick for weekly report). Low: materials and qualifications.'
+  )
+})
+
+test('1.135.0 P381: More sheet row details, the iPhone counts and words', () => {
+  const admin = { role: R135_ROLE({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' }
+  const jobs = [
+    { id: 'P1', collection: 'projects', startDayKey: '2026-12-01', endDayKey: '2027-01-31' },
+    { id: 'P2', collection: 'projects', startDayKey: '2027-02-01', endDayKey: '2027-03-01' },
+    { id: 'S1', collection: 'smallWorks', startDayKey: '2026-12-20', endDayKey: '2026-12-22' },
+  ]
+  const details = R112.mainMenuRowDetails({
+    clients: [{}, {}],
+    jobs,
+    people: {
+      operatives: [
+        { id: 'O1', email: 'o1@x.com', isActive: true },
+        { id: 'O2', email: 'o2@x.com', isActive: false },
+        { id: 'O3', email: 'placeholder@x.com', isActive: true, isPlaceholder: true },
+      ],
+      managers: [
+        { id: 'M1', email: 'm1@x.com', isActive: false },
+        { id: 'M2', email: 'm2@x.com', isActive: true },
+      ],
+    },
+    qualifications: [
+      { id: 'O1', isActive: true, name: 'Oli', expiries: [{ qualificationId: 'q1', name: 'CSCS', expiryIso: '2026-12-30T00:00:00.000Z' }] },
+    ],
+    viewer: admin,
+    referenceIso: '2026-12-21T09:00:00.000Z',
+    timeZone: 'Europe/London',
+  })
+  assert.deepEqual(details, {
+    clients: '2 on file',
+    projects: '1 in progress',
+    small_works: '1 open',
+    operatives: '1 team members',
+    managers: '2 active',
+    qualifications: '1 expiring',
+  })
+  const none = R112.mainMenuRowDetails({ referenceIso: '2026-12-21T09:00:00.000Z', timeZone: 'Europe/London', jobs, viewer: null })
+  assert.equal(none.projects, '0 in progress')
+  assert.equal(none.clients, '0 on file')
+  assert.equal(none.qualifications, null)
+})
+
+test('1.135.0 P370: "Another booking this day" asks only when the day holds a non-clashing booking of theirs', () => {
+  const request = { requestId: 'r', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'PM', locationType: 'office' }
+  const am = { id: 'MB1', collection: 'managerSiteBookings', personId: 'u1', dayKey: '2026-12-21', timeSlot: 'AM', locationType: 'project', locationId: 'job-1' }
+  const prompt = R112.secondBookingPrompt({ existing: [am], request, places: [{ id: 'JOB-1', jobNumber: 'C123', siteName: 'Station Rd' }] })
+  assert.deepEqual(prompt, {
+    ask: true,
+    title: 'Another booking this day',
+    message: 'You already have:\n• AM — C123 Station Rd\n\nAdd: PM?',
+  })
+  // Custom hours with the break removed, a custom place and an unknown job.
+  const two = R112.secondBookingPrompt({
+    existing: [
+      { id: 'MB2', collection: 'managerSiteBookings', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '09:00', isBreakRemoved: true, locationType: 'custom', customLocationName: ' Depot ' },
+      { id: 'MB3', collection: 'managerSiteBookings', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '18:00', locationType: 'project', locationId: 'gone' },
+    ],
+    request: { ...request, timeSlot: 'CUSTOM_HOURS', workStartTime: '10:00', workEndTime: '12:00', locationType: 'working_from_home' },
+  })
+  assert.equal(two?.message, 'You already have:\n• 07:00–09:00 · no break — Depot\n• 17:00–18:00 — Site\n\nAdd: 10:00–12:00?')
+  // Nothing else that day; an overlap (orange row instead); an exact repeat; a labour booking only.
+  assert.equal(R112.secondBookingPrompt({ existing: [], request })?.ask, false)
+  assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, timeSlot: 'FULL_DAY' }], request })?.ask, false)
+  assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, timeSlot: 'PM', locationType: 'office', locationId: null }], request })?.ask, false)
+  assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, collection: 'bookings' }], request })?.ask, false)
+  // The booking being edited is left out.
+  assert.equal(R112.secondBookingPrompt({ existing: [am], request, editingBookingId: 'mb1' })?.ask, false)
+  assert.equal(R112.secondBookingPrompt({ existing: [am], request: { ...request, personId: '' } }), null)
+  assert.equal(R112.secondBookingPlaceLabel({ locationType: 'site_survey' }), 'Site Survey')
+  assert.equal(R112.secondBookingTimeLabel({ timeSlot: 'FULL DAY' }), 'FULL DAY')
+})
+
+test('1.135.0 P330: an operative not matched to a row, by §21 (every id and email, never by name)', () => {
+  const operative = { role: R135_ROLE({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
+  // The email matches a row in another case: matched.
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O1', email: 'pat@x.com' }], jobCount: 3 }), false)
+  // No row and jobs: not matched.
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O2', email: 'other@x.com' }], jobCount: 3 }), true)
+  // No jobs of the kind: not shown.
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [], jobCount: 0 }), false)
+  // A manager: never.
+  const manager = { role: R135_ROLE({ isManager: true }), ids: ['M1'], email: 'm@x.com' }
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: manager, operatives: [], jobCount: 3 }), false)
+  // A row whose id is one of the person's ids is theirs (a converted ghost's row has no email); a placeholder is not.
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: { ...operative, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }), false)
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O9', email: 'pat@x.com', isPlaceholder: true }], jobCount: 1 }), true)
+  // An inactive row still matches; a row with the same name only never does.
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O1', email: 'pat@x.com', isActive: false } as never], jobCount: 1 }), false)
+  assert.equal(R112.WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, 'Jobs couldn’t be matched to you')
+})
+
+test('1.135.0 P410 / P411: leave booked or removed for someone; the row of an account; removal words', () => {
+  const booked = R112.holidayBookedForYouNotice({
+    holidayId: 'h-1',
+    recipientUserId: 'U1',
+    bookedByName: 'Pat Lee',
+    startDayKey: '2026-12-08',
+    endDayKey: '2026-12-08',
+    timeSlot: 'FULL DAY',
+  })
+  assert.deepEqual(booked, {
+    id: R112.notificationDocumentId('annualLeaveBooked|H-1|U1'),
+    type: 'holiday_booked_for_you',
+    title: 'Annual Leave Booking Confirmation',
+    message: 'Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave.',
+    userId: 'U1',
+    relatedId: 'h-1',
+  })
+  const removed = R112.holidayCancelledByManagerNotice({
+    holidayId: 'H-2',
+    recipientUserId: 'U1',
+    managerName: ' ',
+    startDayKey: '2026-12-08',
+    endDayKey: '2026-12-10',
+    timeSlot: 'AM',
+  })
+  assert.equal(removed?.message, 'Manager has cancelled your annual leave request for 8 Dec 2026 – 10 Dec 2026 (AM).')
+  assert.equal(removed?.id, R112.notificationDocumentId('annualLeaveCancelled|H-2|U1'))
+  assert.equal(removed?.type, 'holiday_cancelled_by_manager')
+  assert.equal(R112.holidayBookedForYouNotice({ holidayId: 'h', recipientUserId: 'U1', startDayKey: '2026-12-08', person: { ghost: true } }), null)
+  assert.equal(R112.holidayBookedForYouNotice({ holidayId: 'h', recipientUserId: '', startDayKey: '2026-12-08' }), null)
+  assert.equal(R112.holidayBookedForYouNotice({ holidayId: 'h', recipientUserId: 'U', startDayKey: '2026-12-08' })?.message.startsWith('Your manager booked'), true)
+
+  const operatives = [
+    { id: 'P', email: 'placeholder@x.com', isPlaceholder: true },
+    { id: 'O1', email: ' Jo@X.com' },
+    { id: 'O2', email: 'jo@x.com' },
+    { id: 'GHOST-ID', email: '' },
+  ]
+  assert.equal(R112.leaveOperativeRowIdForAccount({ account: { id: 'U', email: 'jo@x.com' }, operatives }), 'O1')
+  assert.equal(R112.leaveOperativeRowIdForAccount({ account: { id: 'ghost-id', email: '' }, operatives }), 'GHOST-ID')
+  assert.equal(R112.leaveOperativeRowIdForAccount({ account: { id: 'U', email: 'nobody@x.com' }, operatives }), null)
+
+  assert.equal(R112.offlineAvailability('annual_leave.remove_for_other'), 'onlineOnly')
+  assert.equal(R112.OTHER_LEAVE_REMOVE_COPY.confirmTitle, 'Remove annual leave?')
+  assert.equal(R112.OTHER_LEAVE_REMOVE_COPY.removed, 'Annual leave deleted.')
 })

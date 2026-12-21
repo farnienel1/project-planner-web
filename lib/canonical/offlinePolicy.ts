@@ -82,6 +82,8 @@ export const OFFLINE_ACTIONS = {
   'users.invites': 'onlineOnly',
   // Online only: approvals
   'approvals.annual_leave': 'onlineOnly',
+  // 1.135.0 (Android P411): a manager or admin removing someone else's approved leave (`OTHER_LEAVE_REMOVE_COPY`).
+  'annual_leave.remove_for_other': 'onlineOnly',
   'approvals.timesheet_signing': 'onlineOnly',
   'approvals.clash': 'onlineOnly',
   // Online only: account actions

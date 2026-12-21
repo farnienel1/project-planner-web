@@ -11,6 +11,7 @@ import {
 } from './annualLeaveAdjustments'
 import { notificationDocumentId } from './bookingLeaveNotices'
 import { englishDayKeyText } from './englishText'
+import { isGhostUser } from './userRosterSegment'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
@@ -297,3 +298,117 @@ export function annualLeaveAdjustedNotices(input: {
     roster: input.roster,
   }).map((row) => ({ ...row, detail: words.detail }))
 }
+
+// MARK: - 1.135.0 (Android P410, P411) leave booked, changed or removed by a manager or admin
+
+export type LeaveChangedForPersonNotice = { id: string; type: string; title: string; message: string; userId: string; relatedId: string }
+
+export const HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE = 'Annual Leave Booking Confirmation'
+export const HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE = 'Annual Leave Cancelled'
+
+type LeaveChangedNoticeInput = {
+  holidayId: string
+  /** `holidayDecisionRecipients(person, actor, roster)[0]`; blank → null (nobody, e.g. the person did it themself). */
+  recipientUserId: string
+  startDayKey: unknown
+  endDayKey?: unknown
+  timeSlot?: unknown
+  /** The person whose leave it is: a ghost operative (`isGhostUser`) is never told (`ghostLeaveBooking.notify`). */
+  person?: { ghost?: unknown } | null
+}
+
+function leaveChangedNotice(
+  input: LeaveChangedNoticeInput,
+  shape: { prefix: string; type: string; title: string; message: (who: string, when: string) => string },
+  who: string
+): LeaveChangedForPersonNotice | null {
+  const holidayId = text(input?.holidayId)
+  const userId = text(input?.recipientUserId)
+  if (!holidayId || !userId || isGhostUser(input?.person)) return null
+  const dates = holidayDecisionDateText(input)
+  return {
+    // The iPhone's key: the leave record's id upper case (its `uuidString`), as `holidayRequestNotice` (1.123.0).
+    id: notificationDocumentId(`${shape.prefix}|${holidayId.toUpperCase()}|${userId}`),
+    type: shape.type,
+    title: shape.title,
+    message: shape.message(who, dates ? ` for ${dates}` : ''),
+    userId,
+    relatedId: holidayId,
+  }
+}
+
+/**
+ * P410 (a): the inbox row when a manager or admin books approved leave for someone, or changes its slot
+ * (`holiday_booked_for_you`), in the iPhone's words: "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to
+ * view your annual leave." Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
+ * blank name reads "Your manager". De-dupe key `annualLeaveBooked|{LEAVE ID}|{recipient}`. Null for a ghost.
+ */
+export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown }): LeaveChangedForPersonNotice | null {
+  return leaveChangedNotice(
+    input,
+    {
+      prefix: 'annualLeaveBooked',
+      type: 'holiday_booked_for_you',
+      title: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
+      message: (who, when) => `${who} booked your annual leave${when}. Tap to view your annual leave.`,
+    },
+    text(input?.bookedByName) || 'Your manager'
+  )
+}
+
+/**
+ * P410 (a): the inbox row when a manager or admin removes someone's approved leave (`holiday_cancelled_by_manager`),
+ * the iPhone's words: "Pat Lee has cancelled your annual leave request for 8 Dec 2026 (FULL DAY)." A blank name reads
+ * "Manager". De-dupe key `annualLeaveCancelled|{LEAVE ID}|{recipient}`. Null for a ghost.
+ */
+export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput & { managerName?: unknown }): LeaveChangedForPersonNotice | null {
+  return leaveChangedNotice(
+    input,
+    {
+      prefix: 'annualLeaveCancelled',
+      type: 'holiday_cancelled_by_manager',
+      title: HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
+      message: (who, when) => `${who} has cancelled your annual leave request${when}.`,
+    },
+    text(input?.managerName) || 'Manager'
+  )
+}
+
+/**
+ * P410 (b): the `operatives` row that belongs to an account, so leave booked for someone carries the same `operativeId`
+ * on every app (the iPhone's `AnnualLeavePersonBuilder.candidateRows`): the first row (in the order given) whose email
+ * is the account's (trimmed, without case); for an account with no email (a ghost, or a converted ghost) the first row
+ * whose id is the account's id (without case). Placeholder rows (`isPlaceholder`) are skipped. The row id as stored, or
+ * null.
+ */
+export function leaveOperativeRowIdForAccount(input: {
+  account?: { id?: string | null; email?: string | null } | null
+  operatives?: ReadonlyArray<{ id: string; email?: string | null; isPlaceholder?: boolean | null } | null> | null
+}): string | null {
+  const rows = (Array.isArray(input?.operatives) ? input.operatives : []).filter(
+    (row): row is { id: string; email?: string | null } => Boolean(row && text(row.id)) && row?.isPlaceholder !== true
+  )
+  const email = text(input?.account?.email).toLowerCase()
+  if (email) {
+    const row = rows.find((candidate) => text(candidate.email).toLowerCase() === email)
+    return row ? text(row.id) : null
+  }
+  const id = text(input?.account?.id).toLowerCase()
+  if (!id) return null
+  const row = rows.find((candidate) => text(candidate.id).toLowerCase() === id)
+  return row ? text(row.id) : null
+}
+
+/**
+ * P411: the words of removing someone else's approved leave (a manager or admin, `canDecideLeave`), the iPhone's
+ * (`OperativeAnnualLeaveCalendarView`, `AnnualLeaveRemoveBookingConfirm`). Online only (`annual_leave.remove_for_other`).
+ */
+export const OTHER_LEAVE_REMOVE_COPY = Object.freeze({
+  buttonLabel: 'Remove this annual leave day',
+  confirmTitle: 'Remove annual leave?',
+  confirmMessage: "Are you sure you want to remove this user's annual leave booking? It has already been approved and booked in.",
+  confirmLabel: 'Remove',
+  keepLabel: 'Keep it',
+  removed: 'Annual leave deleted.',
+  successTitle: 'Success',
+})

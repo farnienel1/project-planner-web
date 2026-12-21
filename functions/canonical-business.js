@@ -256,7 +256,9 @@ var ProjectPlannerCanonical = (() => {
     HEALTH_SAFETY_ARRAY_FIELDS: () => HEALTH_SAFETY_ARRAY_FIELDS,
     HEALTH_SAFETY_FILE_FIELDS: () => HEALTH_SAFETY_FILE_FIELDS,
     HEALTH_SAFETY_SIGNED_OFFLINE_LABEL: () => HEALTH_SAFETY_SIGNED_OFFLINE_LABEL,
+    HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE: () => HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
     HOLIDAY_CANCELLATION_NOTICE_TITLE: () => HOLIDAY_CANCELLATION_NOTICE_TITLE,
+    HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE: () => HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
     HOLIDAY_DECISION_NOTICE_TITLES: () => HOLIDAY_DECISION_NOTICE_TITLES,
     HOLIDAY_DECISION_SERVER_TIME_FIELDS: () => HOLIDAY_DECISION_SERVER_TIME_FIELDS,
     HOLIDAY_DOCUMENT_KEYS: () => HOLIDAY_DOCUMENT_KEYS,
@@ -350,6 +352,7 @@ var ProjectPlannerCanonical = (() => {
     LINK_BOOKING_PERSON_PAY_WARNING: () => LINK_BOOKING_PERSON_PAY_WARNING,
     LINK_BOOKING_PERSON_SELF_NOTE: () => LINK_BOOKING_PERSON_SELF_NOTE,
     LIVE_COLLECTIONS: () => LIVE_COLLECTIONS,
+    MAIN_MENU_DETAIL_ROW_IDS: () => MAIN_MENU_DETAIL_ROW_IDS,
     MANAGER_LOCATION_TYPES: () => MANAGER_LOCATION_TYPES,
     MANAGER_LOCKED_ON_PERMISSION_FIELDS: () => MANAGER_LOCKED_ON_PERMISSION_FIELDS,
     MANAGER_PERMISSION_TOGGLES: () => MANAGER_PERMISSION_TOGGLES,
@@ -513,6 +516,7 @@ var ProjectPlannerCanonical = (() => {
     ORG_MEMBERSHIP_PERMISSION_KEYS: () => ORG_MEMBERSHIP_PERMISSION_KEYS,
     ORG_MEMBERSHIP_SELF_FIELDS: () => ORG_MEMBERSHIP_SELF_FIELDS,
     ORPHAN_BOOKING_LABEL: () => ORPHAN_BOOKING_LABEL,
+    OTHER_LEAVE_REMOVE_COPY: () => OTHER_LEAVE_REMOVE_COPY,
     OVERLAPPING_BOOKING_NOTE: () => OVERLAPPING_BOOKING_NOTE,
     OVERLAPPING_BOOKING_REVIEWER_NOTE: () => OVERLAPPING_BOOKING_REVIEWER_NOTE,
     OVERTIME_APPROVE_LABEL: () => OVERTIME_APPROVE_LABEL,
@@ -701,6 +705,9 @@ var ProjectPlannerCanonical = (() => {
     ROSTER_NAME_WRITE_GROUP: () => ROSTER_NAME_WRITE_GROUP,
     SCHEDULED_NOTIFICATION_TYPES: () => SCHEDULED_NOTIFICATION_TYPES,
     SCHEDULE_QUICK_SELECT_OPTIONS: () => SCHEDULE_QUICK_SELECT_OPTIONS,
+    SECOND_BOOKING_ADD_LABEL: () => SECOND_BOOKING_ADD_LABEL,
+    SECOND_BOOKING_CANCEL_LABEL: () => SECOND_BOOKING_CANCEL_LABEL,
+    SECOND_BOOKING_TITLE: () => SECOND_BOOKING_TITLE,
     SECURITY_SWITCHES: () => SECURITY_SWITCHES,
     SECURITY_SWITCH_ORGANIZATION_FIELDS: () => SECURITY_SWITCH_ORGANIZATION_FIELDS,
     SELF_EMAIL_INVALID_MESSAGE: () => SELF_EMAIL_INVALID_MESSAGE,
@@ -1011,6 +1018,9 @@ var ProjectPlannerCanonical = (() => {
     VARIATION_TRACKER_ORDER_LOCK_FIELDS: () => VARIATION_TRACKER_ORDER_LOCK_FIELDS,
     VARIATION_TRADES_DOCUMENT_ID: () => VARIATION_TRADES_DOCUMENT_ID,
     VARIATION_UNLOCK_ORDER_BUTTON_LABEL: () => VARIATION_UNLOCK_ORDER_BUTTON_LABEL,
+    WARNINGS_EMPTY_PRIORITY_TEXT: () => WARNINGS_EMPTY_PRIORITY_TEXT,
+    WARNINGS_EMPTY_TITLE: () => WARNINGS_EMPTY_TITLE,
+    WARNINGS_PRIORITY_LEGEND_TEXT: () => WARNINGS_PRIORITY_LEGEND_TEXT,
     WARNING_RESOLUTION_STATUSES: () => WARNING_RESOLUTION_STATUSES,
     WARNING_SCOPE_ALL: () => WARNING_SCOPE_ALL,
     WEB_SESSION_ORGANIZATION_STORAGE_PREFIX: () => WEB_SESSION_ORGANIZATION_STORAGE_PREFIX,
@@ -1032,6 +1042,9 @@ var ProjectPlannerCanonical = (() => {
     WHOLESALER_NAME_REQUIRED_MESSAGE: () => WHOLESALER_NAME_REQUIRED_MESSAGE,
     WORKING_WEEK: () => WORKING_WEEK,
     WORKS_CARD_SOON_DAYS: () => WORKS_CARD_SOON_DAYS,
+    WORKS_LIST_RETRY_LABEL: () => WORKS_LIST_RETRY_LABEL,
+    WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE: () => WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE,
+    WORKS_LIST_UNMATCHED_OPERATIVE_TITLE: () => WORKS_LIST_UNMATCHED_OPERATIVE_TITLE,
     WORKS_TABS: () => WORKS_TABS,
     WRITE_METADATA_BY_BUILDER: () => WRITE_METADATA_BY_BUILDER,
     WRITE_PLATFORMS: () => WRITE_PLATFORMS,
@@ -1437,9 +1450,11 @@ var ProjectPlannerCanonical = (() => {
     hiddenOperativeIdsAfterToggle: () => hiddenOperativeIdsAfterToggle,
     historyPayRowOnDay: () => historyPayRowOnDay,
     historyRowBasis: () => historyRowBasis,
+    holidayBookedForYouNotice: () => holidayBookedForYouNotice,
     holidayCancellationRefusalWriteFields: () => holidayCancellationRefusalWriteFields,
     holidayCancellationRequestWriteFields: () => holidayCancellationRequestWriteFields,
     holidayCancellationRequested: () => holidayCancellationRequested,
+    holidayCancelledByManagerNotice: () => holidayCancelledByManagerNotice,
     holidayDecisionDateText: () => holidayDecisionDateText,
     holidayDecisionNotice: () => holidayDecisionNotice,
     holidayDecisionRecipients: () => holidayDecisionRecipients,
@@ -1617,6 +1632,7 @@ var ProjectPlannerCanonical = (() => {
     leaveHalfDayLabel: () => leaveHalfDayLabel,
     leaveHalfDayWindows: () => leaveHalfDayWindows,
     leaveLegacyKeyFindings: () => leaveLegacyKeyFindings,
+    leaveOperativeRowIdForAccount: () => leaveOperativeRowIdForAccount,
     leavePicksSummary: () => leavePicksSummary,
     leaveQueryPlan: () => leaveQueryPlan,
     leaveQueryValues: () => leaveQueryValues,
@@ -1671,6 +1687,7 @@ var ProjectPlannerCanonical = (() => {
     liveDayRateOvertimeText: () => liveDayRateOvertimeText,
     livePayRate: () => livePayRate,
     lockedPermissionFields: () => lockedPermissionFields,
+    mainMenuRowDetails: () => mainMenuRowDetails,
     managerBookingJobId: () => managerBookingJobId,
     managerClashGroups: () => managerClashGroups,
     managerCoverageHours: () => managerCoverageHours,
@@ -2320,6 +2337,9 @@ var ProjectPlannerCanonical = (() => {
     scheduleQuickSelectDays: () => scheduleQuickSelectDays,
     scheduleRowPerson: () => scheduleRowPerson,
     screenMustListen: () => screenMustListen,
+    secondBookingPlaceLabel: () => secondBookingPlaceLabel,
+    secondBookingPrompt: () => secondBookingPrompt,
+    secondBookingTimeLabel: () => secondBookingTimeLabel,
     securitySwitchOn: () => securitySwitchOn,
     securitySwitches: () => securitySwitches,
     seesEveryJob: () => seesEveryJob,
@@ -2748,6 +2768,7 @@ var ProjectPlannerCanonical = (() => {
     warningResolutionRecords: () => warningResolutionRecords,
     warningResolutionWriteFields: () => warningResolutionWriteFields,
     warningScopeFor: () => warningScopeFor,
+    warningSeverityCounts: () => warningSeverityCounts,
     webSessionOrganizationStorageKey: () => webSessionOrganizationStorageKey,
     weekdayDayRateNote: () => weekdayDayRateNote,
     weekdayOffsetBefore: () => weekdayOffsetBefore,
@@ -2798,6 +2819,7 @@ var ProjectPlannerCanonical = (() => {
     worksListMembership: () => worksListMembership,
     worksListPersonIds: () => worksListPersonIds,
     worksListSearch: () => worksListSearch,
+    worksListUnmatchedOperative: () => worksListUnmatchedOperative,
     worksTab: () => worksTab,
     worksTabCounts: () => worksTabCounts,
     wrapSiteAuditReportText: () => wrapSiteAuditReportText,
@@ -3070,8 +3092,8 @@ var ProjectPlannerCanonical = (() => {
     if (typeof value === "number") {
       return Number.isFinite(value) && value >= 0 && value <= 24 * 60 ? Math.round(value) : null;
     }
-    const text80 = String(value ?? "").trim();
-    const match = /^(\d{1,2}):(\d{2})$/.exec(text80);
+    const text81 = String(value ?? "").trim();
+    const match = /^(\d{1,2}):(\d{2})$/.exec(text81);
     if (!match) return null;
     const hours2 = Number(match[1]);
     const minutes = Number(match[2]);
@@ -6419,15 +6441,15 @@ var ProjectPlannerCanonical = (() => {
   }
   var COVERAGE_CLOCK_RE = /^\d{1,2}:\d{2}$/;
   function clockMinutesOf(value) {
-    const text80 = coverageClock(value);
-    if (!text80) return null;
-    const [h4, m] = text80.split(":").map(Number);
+    const text81 = coverageClock(value);
+    if (!text81) return null;
+    const [h4, m] = text81.split(":").map(Number);
     return h4 * 60 + m;
   }
   function coverageClock(value) {
-    const text80 = typeof value === "string" ? value.trim() : "";
-    if (!COVERAGE_CLOCK_RE.test(text80)) return null;
-    const [h4, m] = text80.split(":").map(Number);
+    const text81 = typeof value === "string" ? value.trim() : "";
+    if (!COVERAGE_CLOCK_RE.test(text81)) return null;
+    const [h4, m] = text81.split(":").map(Number);
     return h4 >= 0 && h4 < 24 && m >= 0 && m < 60 ? `${String(h4).padStart(2, "0")}:${String(m).padStart(2, "0")}` : null;
   }
   function parseWeekendCoverage(value, includeWeekends) {
@@ -6767,8 +6789,8 @@ var ProjectPlannerCanonical = (() => {
     const total = plainHoursText(Math.max(0, clock7 * n - brk));
     return roundHundredths(brk) > 0 ? `${multiplied} \u2212 ${plainHoursText(brk)} break = ${total}` : `${multiplied} = ${total}`;
   }
-  function parseMultipliedHoursText(text80) {
-    const match = /(\d+(?:\.\d+)?)h × (\d+(?:\.\d+)?)(?: − (\d+(?:\.\d+)?)h break)? = \d+(?:\.\d+)?h/.exec(String(text80 ?? ""));
+  function parseMultipliedHoursText(text81) {
+    const match = /(\d+(?:\.\d+)?)h × (\d+(?:\.\d+)?)(?: − (\d+(?:\.\d+)?)h break)? = \d+(?:\.\d+)?h/.exec(String(text81 ?? ""));
     if (!match) return null;
     const clockHours = Number(match[1]);
     const multiplier = Number(match[2]);
@@ -6814,9 +6836,9 @@ var ProjectPlannerCanonical = (() => {
     return { standard, overtime, standardText: standard.join(" + "), overtimeText: overtime.join(" + ") };
   }
   function timesheetLineClockText(details) {
-    const text80 = String(details ?? "").trim();
-    const cut = text80.indexOf(" \xB7 OT ");
-    return cut >= 0 ? text80.slice(0, cut).trim() : text80;
+    const text81 = String(details ?? "").trim();
+    const cut = text81.indexOf(" \xB7 OT ");
+    return cut >= 0 ? text81.slice(0, cut).trim() : text81;
   }
   function result(segments, outsideMultiplier) {
     let total = 0;
@@ -7691,7 +7713,8 @@ var ProjectPlannerCanonical = (() => {
         operativeName,
         email,
         title: "Unverified operative",
-        message: `${operativeName} has not verified their account`
+        message: `${operativeName} has not verified their account`,
+        severity: "low"
       });
     }
     return rows3;
@@ -7937,7 +7960,8 @@ var ProjectPlannerCanonical = (() => {
           personKey: args.personKey,
           dayKey,
           missingHours,
-          message: `${args.name} is missing ${label}h on ${dayLabel ?? (dayLabel = formatUnbookedDay(dayKey, timeZone))}.`
+          message: `${args.name} is missing ${label}h on ${dayLabel ?? (dayLabel = formatUnbookedDay(dayKey, timeZone))}.`,
+          severity: "high"
         });
       };
       for (const person of operativeUsers) {
@@ -8066,8 +8090,8 @@ var ProjectPlannerCanonical = (() => {
   }
   function formatHours(hours2) {
     const rounded = Math.round(hours2 * 4) / 4;
-    const text80 = Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/0+$/, "");
-    return `${text80} hour${rounded === 1 ? "" : "s"}`;
+    const text81 = Number.isInteger(rounded) ? String(rounded) : String(rounded).replace(/0+$/, "");
+    return `${text81} hour${rounded === 1 ? "" : "s"}`;
   }
   function joinRanges(intervals) {
     const labels = intervals.map(rangeLabel);
@@ -12937,8 +12961,8 @@ var ProjectPlannerCanonical = (() => {
     return typeof value === "string" ? value.trim().toLowerCase() : "";
   }
   function dayKeyText(value) {
-    const text80 = typeof value === "string" ? value.trim() : "";
-    return DAY_KEY2.test(text80) ? text80 : null;
+    const text81 = typeof value === "string" ? value.trim() : "";
+    return DAY_KEY2.test(text81) ? text81 : null;
   }
   function compareText(a, b) {
     if (a === b) return 0;
@@ -13066,8 +13090,8 @@ var ProjectPlannerCanonical = (() => {
   function personDayItems(input) {
     const managerIdByKey = /* @__PURE__ */ new Map();
     for (const id2 of input?.managerIds || []) {
-      const text80 = idText2(id2);
-      if (text80) managerIdByKey.set(text80.toLowerCase(), text80);
+      const text81 = idText2(id2);
+      if (text81) managerIdByKey.set(text81.toLowerCase(), text81);
     }
     const people = input?.people || { accounts: [], operatives: [] };
     const managerIdByEmail = /* @__PURE__ */ new Map();
@@ -13156,7 +13180,8 @@ var ProjectPlannerCanonical = (() => {
           pairKey,
           bookingAId: items[0].bookingId,
           bookingBId: items[1].bookingId,
-          resolutionKey: `mgr-clash-${personDay.userId}-${personDay.dayKey}-${clusterIndex}`
+          resolutionKey: `mgr-clash-${personDay.userId}-${personDay.dayKey}-${clusterIndex}`,
+          severity: "medium"
         });
       });
     }
@@ -13169,9 +13194,9 @@ var ProjectPlannerCanonical = (() => {
     return [idText2(bookingAId), idText2(bookingBId)].sort(compareText).join("|");
   }
   function comparableKey(key8) {
-    const text80 = normalizeDocumentId(key8);
-    const parts3 = text80.split("|");
-    return parts3.length === 2 && parts3[0] && parts3[1] ? [...parts3].sort(compareText).join("|") : text80;
+    const text81 = normalizeDocumentId(key8);
+    const parts3 = text81.split("|");
+    return parts3.length === 2 && parts3[0] && parts3[1] ? [...parts3].sort(compareText).join("|") : text81;
   }
   function isClashAccepted(bookingAId, bookingBId, accepted) {
     const a = idKey7(bookingAId);
@@ -13428,7 +13453,8 @@ var ProjectPlannerCanonical = (() => {
           bookingAId: bookingIds[0],
           bookingBId: bookingIds[1],
           resolutionKey: clashResolutionKey({ bookingAId: bookingIds[0], bookingBId: bookingIds[1] }),
-          pairs
+          pairs,
+          severity: "high"
         });
       }
     }
@@ -15172,9 +15198,9 @@ var ProjectPlannerCanonical = (() => {
     return "apply";
   }
   function offlineDeleteRefusalDecision(code) {
-    const text80 = errorCodeText(code);
-    if (text80 === "not-found" || text80 === "5") return "alreadyGone";
-    if (text80 === "permission-denied" || text80 === "7") return "refusePermission";
+    const text81 = errorCodeText(code);
+    if (text81 === "not-found" || text81 === "5") return "alreadyGone";
+    if (text81 === "permission-denied" || text81 === "7") return "refusePermission";
     return "retry";
   }
   function bookingDeleteSignedTimesheetWarning(dayKey, sheets) {
@@ -17321,8 +17347,8 @@ var ProjectPlannerCanonical = (() => {
     return Math.round(value * 1e4) / 1e4;
   }
   function basisOf(value) {
-    const text80 = String(value ?? "").trim().toLowerCase();
-    return text80 === "hourly" || text80 === "hour" ? "hourly" : "day";
+    const text81 = String(value ?? "").trim().toLowerCase();
+    return text81 === "hourly" || text81 === "hour" ? "hourly" : "day";
   }
   var PAYROLL_LINE_EDIT_TIMES_MESSAGE = "Enter a start and a finish time that are different.";
   function clockMinutes(value) {
@@ -19130,8 +19156,8 @@ var ProjectPlannerCanonical = (() => {
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.134.0" : "",
-      sha256: true ? "0e93b88d114cb84c33dbb9816344617faabfab85be4e68177186682e15911610" : ""
+      version: true ? "1.135.0" : "",
+      sha256: true ? "c84428f77953cb04823d39b3682cf47385c3b39a91e0a419791162d9def401a3" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -20783,6 +20809,8 @@ var ProjectPlannerCanonical = (() => {
     "users.invites": "onlineOnly",
     // Online only: approvals
     "approvals.annual_leave": "onlineOnly",
+    // 1.135.0 (Android P411): a manager or admin removing someone else's approved leave (`OTHER_LEAVE_REMOVE_COPY`).
+    "annual_leave.remove_for_other": "onlineOnly",
     "approvals.timesheet_signing": "onlineOnly",
     "approvals.clash": "onlineOnly",
     // Online only: account actions
@@ -24487,10 +24515,10 @@ var ProjectPlannerCanonical = (() => {
   var WEEKEND_TIME_SLOTS = ["CUSTOM"];
   function isoWeekdayOf(day, timeZone) {
     if (typeof day === "number") return day;
-    const text80 = String(day || "").trim().toLowerCase();
-    if (text80 === "saturday") return 6;
-    if (text80 === "sunday") return 7;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text80)) return isoWeekdayOfDayKey(text80, zoneOrLondon(timeZone));
+    const text81 = String(day || "").trim().toLowerCase();
+    if (text81 === "saturday") return 6;
+    if (text81 === "sunday") return 7;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text81)) return isoWeekdayOfDayKey(text81, zoneOrLondon(timeZone));
     return 0;
   }
   function isWeekendDayKey(dayKey, timeZone) {
@@ -24883,8 +24911,8 @@ var ProjectPlannerCanonical = (() => {
         return "Full day";
     }
   }
-  function spoken(text80) {
-    return text80.replace(/–/g, " to ").replace(/ − /g, " less ").replace(/×(\d+(?:\.\d+)?)/g, "$1 times").replace(/(\d+(?:\.\d+)?)h\b/g, (_, n) => `${n} ${n === "1" ? "hour" : "hours"}`);
+  function spoken(text81) {
+    return text81.replace(/–/g, " to ").replace(/ − /g, " less ").replace(/×(\d+(?:\.\d+)?)/g, "$1 times").replace(/(\d+(?:\.\d+)?)h\b/g, (_, n) => `${n} ${n === "1" ? "hour" : "hours"}`);
   }
   function row2(kind, label, details, hours2) {
     const value = h2(hours2);
@@ -25051,8 +25079,8 @@ var ProjectPlannerCanonical = (() => {
     return round5(brk) > 0 ? `${h3(clock7)} OT \xD7 ${round5(n)} \u2212 ${h3(brk)} break = ${total}` : `${h3(clock7)} OT \xD7 ${round5(n)} = ${total}`;
   }
   function overtimeIncludedText(input) {
-    const text80 = overtimeTotalText(input);
-    return text80 ? `incl. ${text80}` : "";
+    const text81 = overtimeTotalText(input);
+    return text81 ? `incl. ${text81}` : "";
   }
   function bookedWithOvertimeText(input) {
     const booked = `${h3(Math.max(0, Number(input?.bookedHours) || 0))} booked`;
@@ -25890,6 +25918,20 @@ var ProjectPlannerCanonical = (() => {
       }
     }
     return out;
+  }
+  var WORKS_LIST_UNMATCHED_OPERATIVE_TITLE = "Jobs couldn\u2019t be matched to you";
+  var WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE = "Your account isn\u2019t matched to an operative record yet, so assigned jobs can\u2019t be listed. Pull to refresh, or ask an admin to check the email on your operative profile.";
+  var WORKS_LIST_RETRY_LABEL = "Retry";
+  function worksListUnmatchedOperative(input) {
+    const viewer = input?.viewer;
+    if (!viewer?.role?.isOperativeMode) return false;
+    const jobCount = Number(input?.jobCount);
+    if (!Number.isFinite(jobCount) || jobCount <= 0) return false;
+    const rows3 = (Array.isArray(input?.operatives) ? input.operatives : []).filter(
+      (row3) => Boolean(row3 && typeof row3.id === "string" && row3.id.trim()) && row3?.isPlaceholder !== true
+    );
+    const theirs = new Set(worksListPersonIds(viewer, { operatives: rows3 }).map(idKey8));
+    return !rows3.some((row3) => theirs.has(idKey8(row3.id)));
   }
   function taskAssigneeIds(task) {
     return [
@@ -27637,13 +27679,13 @@ var ProjectPlannerCanonical = (() => {
     if (startsWith(bytes, [208, 207, 17, 224, 161, 177, 26, 225])) return "application/x-ole-storage";
     if (startsWith(bytes, [66, 77])) return "image/bmp";
     if (startsWith(bytes, [73, 73, 42, 0]) || startsWith(bytes, [77, 77, 0, 42])) return "image/tiff";
-    const text80 = ascii(bytes, 0, bytes.length);
-    const lead = text80.replace(/^(\uFEFF|\xEF\xBB\xBF)/, "").trimStart().toLowerCase();
+    const text81 = ascii(bytes, 0, bytes.length);
+    const lead = text81.replace(/^(\uFEFF|\xEF\xBB\xBF)/, "").trimStart().toLowerCase();
     if (lead.startsWith("<")) {
       return lead.includes("<svg") ? "image/svg+xml" : "text/html";
     }
-    const pdfAt = text80.indexOf("%PDF-");
-    if (pdfAt >= 0 && !text80.slice(0, pdfAt).includes("<")) return "application/pdf";
+    const pdfAt = text81.indexOf("%PDF-");
+    if (pdfAt >= 0 && !text81.slice(0, pdfAt).includes("<")) return "application/pdf";
     if (!bytes.includes(0)) {
       if (lead.includes("<svg")) return "image/svg+xml";
       if (lead.includes("<html") || lead.includes("<script")) return "text/html";
@@ -29517,7 +29559,7 @@ var ProjectPlannerCanonical = (() => {
         size,
         lineHeight,
         width: round6(nameW),
-        lines: lines.map((text80, index) => ({ text: text80, baseline: round6(firstCentre + index * lineHeight + capHalf) }))
+        lines: lines.map((text81, index) => ({ text: text81, baseline: round6(firstCentre + index * lineHeight + capHalf) }))
       },
       nameRest
     };
@@ -29533,9 +29575,9 @@ var ProjectPlannerCanonical = (() => {
   var SQUARE = { width: 1280, height: 1280 };
   var PANORAMA = { width: 4e3, height: 600 };
   var AT = Date.UTC(2026, 10, 17, 9, 30);
-  var repeat = (text80, length) => {
+  var repeat = (text81, length) => {
     let out = "";
-    while (out.length < length) out += text80;
+    while (out.length < length) out += text81;
     return out.slice(0, length);
   };
   var SITE_AUDIT_REPORT_FIXTURE_INPUTS = [
@@ -29766,7 +29808,7 @@ var ProjectPlannerCanonical = (() => {
   var EXTRA_LATIN = { \u0142: "l", \u0141: "L", \u0111: "d", \u0110: "D", \u0127: "h", \u0126: "H", \u0131: "i", \u00F8: "\xF8", \u00D8: "\xD8" };
   function siteAuditReportText(value) {
     const table = widthTable(false);
-    const drawable = (text80) => text80.length > 0 && Array.from(text80).every((c) => table.has(c.codePointAt(0) ?? 0));
+    const drawable = (text81) => text81.length > 0 && Array.from(text81).every((c) => table.has(c.codePointAt(0) ?? 0));
     const source = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
     let out = "";
     for (const cluster of siteAuditGraphemes(source)) {
@@ -29809,23 +29851,23 @@ var ProjectPlannerCanonical = (() => {
     return out;
   }
   function siteAuditReportFitLine(value, size, maxWidth, bold = false) {
-    const text80 = siteAuditReportText(value).replace(/\n/g, " ");
-    if (siteAuditReportTextWidth(text80, size, bold) <= maxWidth + 0.01) return text80;
-    const chars = Array.from(text80);
+    const text81 = siteAuditReportText(value).replace(/\n/g, " ");
+    if (siteAuditReportTextWidth(text81, size, bold) <= maxWidth + 0.01) return text81;
+    const chars = Array.from(text81);
     while (chars.length > 0 && siteAuditReportTextWidth(chars.join("") + "\u2026", size, bold) > maxWidth + 0.01) chars.pop();
     return chars.join("").trimEnd() + "\u2026";
   }
-  function siteAuditReportTextWidth(text80, size, bold = false) {
+  function siteAuditReportTextWidth(text81, size, bold = false) {
     const table = widthTable(bold);
     let units = 0;
-    for (const ch of Array.from(text80)) units += table.get(ch.codePointAt(0) ?? 0) ?? 556;
+    for (const ch of Array.from(text81)) units += table.get(ch.codePointAt(0) ?? 0) ?? 556;
     return units * size / 1e3;
   }
   function wrapSiteAuditReportText(value, size, maxWidth, bold = false) {
-    const text80 = siteAuditReportText(value);
+    const text81 = siteAuditReportText(value);
     const fits = (line) => siteAuditReportTextWidth(line, size, bold) <= maxWidth + 0.01;
     const lines = [];
-    for (const paragraph of text80.split("\n")) {
+    for (const paragraph of text81.split("\n")) {
       const words2 = paragraph.split(" ");
       let line = "";
       for (const word of words2) {
@@ -29932,9 +29974,9 @@ var ProjectPlannerCanonical = (() => {
     });
     return top + lines.length * lineHeight;
   }
-  function flowLine(b, text80, x, size, lineHeight, bold, color) {
+  function flowLine(b, text81, x, size, lineHeight, bold, color) {
     if (b.y + lineHeight > BODY_BOTTOM) b.newPage();
-    textOps(b.ops, [text80], x, b.y, size, lineHeight, bold, color);
+    textOps(b.ops, [text81], x, b.y, size, lineHeight, bold, color);
     b.y += lineHeight;
   }
   var SITE_AUDIT_REPORT_LOGO_PADDING = 6;
@@ -29971,10 +30013,10 @@ var ProjectPlannerCanonical = (() => {
     const headerTextW = contentW;
     const subtitle = `${jobNumber} \xB7 ${str(input.siteAddress) || str(audit.projectName)}`;
     const leftLines = [];
-    wrapSiteAuditReportText(type, 22, headerTextW, true).forEach((text80, i) => leftLines.push({ text: text80, size: 22, lh: 26, bold: true, color: C.white, gap: i === 0 ? 2 : 0 }));
-    wrapSiteAuditReportText(subtitle, 12, headerTextW).forEach((text80, i) => leftLines.push({ text: text80, size: 12, lh: 15, bold: false, color: C.whiteSoft, gap: i === 0 ? 4 : 0 }));
+    wrapSiteAuditReportText(type, 22, headerTextW, true).forEach((text81, i) => leftLines.push({ text: text81, size: 22, lh: 26, bold: true, color: C.white, gap: i === 0 ? 2 : 0 }));
+    wrapSiteAuditReportText(subtitle, 12, headerTextW).forEach((text81, i) => leftLines.push({ text: text81, size: 12, lh: 15, bold: false, color: C.whiteSoft, gap: i === 0 ? 4 : 0 }));
     if (str(audit.customTitle)) {
-      wrapSiteAuditReportText(str(audit.customTitle), 10.5, headerTextW).forEach((text80) => leftLines.push({ text: text80, size: 10.5, lh: 13, bold: false, color: C.whiteSoft, gap: 0 }));
+      wrapSiteAuditReportText(str(audit.customTitle), 10.5, headerTextW).forEach((text81) => leftLines.push({ text: text81, size: 10.5, lh: 13, bold: false, color: C.whiteSoft, gap: 0 }));
     }
     const linesTop = 24 + brand.height + 10;
     const leftHeight = linesTop + leftLines.reduce((sum, line) => sum + line.gap + line.lh, 0) + 20;
@@ -31973,10 +32015,10 @@ var ProjectPlannerCanonical = (() => {
     if (!isPlainMap(perms)) return false;
     return truthy(get(perms, kind, get(m, kind, false)));
   }
-  function utf8Bytes2(text80) {
+  function utf8Bytes2(text81) {
     let bytes = 0;
-    for (let i = 0; i < text80.length; i += 1) {
-      const code = text80.charCodeAt(i);
+    for (let i = 0; i < text81.length; i += 1) {
+      const code = text81.charCodeAt(i);
       if (code < 128) bytes += 1;
       else if (code < 2048) bytes += 2;
       else if (code >= 55296 && code <= 56319) {
@@ -36481,15 +36523,15 @@ var ProjectPlannerCanonical = (() => {
   };
   function clientErrorMessageKey(message) {
     if (typeof message !== "string") return CLIENT_ERROR_OTHER_MESSAGE_KEY;
-    const text80 = message.trim();
-    for (const [key8, known2] of Object.entries(CLIENT_ERROR_KNOWN_MESSAGES)) if (known2 === text80) return key8;
+    const text81 = message.trim();
+    for (const [key8, known2] of Object.entries(CLIENT_ERROR_KNOWN_MESSAGES)) if (known2 === text81) return key8;
     return CLIENT_ERROR_OTHER_MESSAGE_KEY;
   }
-  function redactClientErrorTokens(text80) {
-    return text80.replace(/[A-Za-z0-9]{16,}/g, "*");
+  function redactClientErrorTokens(text81) {
+    return text81.replace(/[A-Za-z0-9]{16,}/g, "*");
   }
-  function cap(text80, max) {
-    return text80.length <= max ? text80 : text80.slice(0, max);
+  function cap(text81, max) {
+    return text81.length <= max ? text81 : text81.slice(0, max);
   }
   function clientErrorKind(name, code) {
     const t = typeof name === "string" ? name.trim() : "";
@@ -36613,18 +36655,18 @@ var ProjectPlannerCanonical = (() => {
   }
   function parseClientErrorDocument(id2, data) {
     const d = data || {};
-    const text80 = (key8) => typeof d[key8] === "string" ? d[key8] : "";
+    const text81 = (key8) => typeof d[key8] === "string" ? d[key8] : "";
     return {
       id: id2,
-      platform: text80("platform"),
-      source: text80("source"),
-      kind: text80("kind"),
-      where: text80("where"),
-      route: text80("route"),
-      build: text80("build"),
-      messageKey: text80("messageKey") || CLIENT_ERROR_OTHER_MESSAGE_KEY,
-      messageHash: text80("messageHash"),
-      organizationId: text80("organizationId"),
+      platform: text81("platform"),
+      source: text81("source"),
+      kind: text81("kind"),
+      where: text81("where"),
+      route: text81("route"),
+      build: text81("build"),
+      messageKey: text81("messageKey") || CLIENT_ERROR_OTHER_MESSAGE_KEY,
+      messageHash: text81("messageHash"),
+      organizationId: text81("organizationId"),
       createdAtMs: instantMs6(d.createdAt)
     };
   }
@@ -38246,8 +38288,8 @@ var ProjectPlannerCanonical = (() => {
       const multiplied = payrollMultipliedHours(priced);
       if (multiplied && multiplied.clockHours > 0.05) {
         const standard = Math.max(0, priced.totalPaidHours - multiplied.paidHours);
-        const text80 = standard > 5e-3 ? `${formatOverviewHours(standard)}h + ${multiplied.text}` : multiplied.text;
-        return `${range} \xB7 ${text80}`;
+        const text81 = standard > 5e-3 ? `${formatOverviewHours(standard)}h + ${multiplied.text}` : multiplied.text;
+        return `${range} \xB7 ${text81}`;
       }
       return booking.isBreakRemoved === true && unpaidBreakAppliesOnDay(policy, dayKey, timeZone) ? `${range} \xB7 break removed` : range;
     }
@@ -39339,12 +39381,12 @@ var ProjectPlannerCanonical = (() => {
     3204031479,
     3329325298
   ]);
-  function utf8Bytes3(text80) {
+  function utf8Bytes3(text81) {
     const out = [];
-    for (let i = 0; i < text80.length; i += 1) {
-      let code = text80.charCodeAt(i);
+    for (let i = 0; i < text81.length; i += 1) {
+      let code = text81.charCodeAt(i);
       if (code >= 55296 && code <= 57343) {
-        const next = i + 1 < text80.length ? text80.charCodeAt(i + 1) : 0;
+        const next = i + 1 < text81.length ? text81.charCodeAt(i + 1) : 0;
         if (code <= 56319 && next >= 56320 && next <= 57343) {
           code = 65536 + (code - 55296 << 10) + (next - 56320);
           i += 1;
@@ -39419,8 +39461,8 @@ var ProjectPlannerCanonical = (() => {
     for (let i = 0; i < 8; i += 1) out.push(h4[i] >>> 24 & 255, h4[i] >>> 16 & 255, h4[i] >>> 8 & 255, h4[i] & 255);
     return out;
   }
-  function sha256Hex(text80) {
-    return sha256Bytes(utf8Bytes3(String(text80 ?? ""))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  function sha256Hex(text81) {
+    return sha256Bytes(utf8Bytes3(String(text81 ?? ""))).map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
   // lib/canonical/bookingLeaveNotices.ts
@@ -40048,9 +40090,9 @@ var ProjectPlannerCanonical = (() => {
     return UK_POSTCODE_WHOLE.test(postcodeLookalikesToX(value).replace(/\s+/g, ""));
   }
   function formatPostcodeForDisplay(value) {
-    const text80 = postcodeLookalikesToX(String(value ?? "")).trim();
-    if (!text80) return "";
-    return isUkPostcode(text80) ? formatUkPostcode(text80) : text80;
+    const text81 = postcodeLookalikesToX(String(value ?? "")).trim();
+    if (!text81) return "";
+    return isUkPostcode(text81) ? formatUkPostcode(text81) : text81;
   }
   function formatPostcodeForSave(value) {
     return formatPostcodeForDisplay(value);
@@ -40059,8 +40101,8 @@ var ProjectPlannerCanonical = (() => {
     return postcodeLookalikesToX(value).toUpperCase();
   }
   var UK_POSTCODE_IN_TEXT = /(^|[^A-Za-z0-9×✕✖⨯хХ])([A-Za-z×✕✖⨯хХ]{1,2}\d[A-Za-z\d×✕✖⨯хХ]?\s*\d[A-Za-z×✕✖⨯хХ]{2})(?=$|[^A-Za-z0-9×✕✖⨯хХ])/g;
-  function tidyUkPostcodesInText(text80) {
-    return text80.replace(UK_POSTCODE_IN_TEXT, (_m, before, code) => `${before}${formatUkPostcode(code)}`);
+  function tidyUkPostcodesInText(text81) {
+    return text81.replace(UK_POSTCODE_IN_TEXT, (_m, before, code) => `${before}${formatUkPostcode(code)}`);
   }
   var UNMAPPABLE = ["site location not available", "n/a", "tbc", "tba"];
   function scheduleBookingClientLine(project) {
@@ -41626,6 +41668,70 @@ var ProjectPlannerCanonical = (() => {
       roster: input.roster
     }).map((row3) => ({ ...row3, detail: words2.detail }));
   }
+  var HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE = "Annual Leave Booking Confirmation";
+  var HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE = "Annual Leave Cancelled";
+  function leaveChangedNotice(input, shape, who) {
+    const holidayId = text79(input?.holidayId);
+    const userId = text79(input?.recipientUserId);
+    if (!holidayId || !userId || isGhostUser(input?.person)) return null;
+    const dates = holidayDecisionDateText(input);
+    return {
+      // The iPhone's key: the leave record's id upper case (its `uuidString`), as `holidayRequestNotice` (1.123.0).
+      id: notificationDocumentId(`${shape.prefix}|${holidayId.toUpperCase()}|${userId}`),
+      type: shape.type,
+      title: shape.title,
+      message: shape.message(who, dates ? ` for ${dates}` : ""),
+      userId,
+      relatedId: holidayId
+    };
+  }
+  function holidayBookedForYouNotice(input) {
+    return leaveChangedNotice(
+      input,
+      {
+        prefix: "annualLeaveBooked",
+        type: "holiday_booked_for_you",
+        title: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
+        message: (who, when) => `${who} booked your annual leave${when}. Tap to view your annual leave.`
+      },
+      text79(input?.bookedByName) || "Your manager"
+    );
+  }
+  function holidayCancelledByManagerNotice(input) {
+    return leaveChangedNotice(
+      input,
+      {
+        prefix: "annualLeaveCancelled",
+        type: "holiday_cancelled_by_manager",
+        title: HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
+        message: (who, when) => `${who} has cancelled your annual leave request${when}.`
+      },
+      text79(input?.managerName) || "Manager"
+    );
+  }
+  function leaveOperativeRowIdForAccount(input) {
+    const rows3 = (Array.isArray(input?.operatives) ? input.operatives : []).filter(
+      (row4) => Boolean(row4 && text79(row4.id)) && row4?.isPlaceholder !== true
+    );
+    const email = text79(input?.account?.email).toLowerCase();
+    if (email) {
+      const row4 = rows3.find((candidate) => text79(candidate.email).toLowerCase() === email);
+      return row4 ? text79(row4.id) : null;
+    }
+    const id2 = text79(input?.account?.id).toLowerCase();
+    if (!id2) return null;
+    const row3 = rows3.find((candidate) => text79(candidate.id).toLowerCase() === id2);
+    return row3 ? text79(row3.id) : null;
+  }
+  var OTHER_LEAVE_REMOVE_COPY = Object.freeze({
+    buttonLabel: "Remove this annual leave day",
+    confirmTitle: "Remove annual leave?",
+    confirmMessage: "Are you sure you want to remove this user's annual leave booking? It has already been approved and booked in.",
+    confirmLabel: "Remove",
+    keepLabel: "Keep it",
+    removed: "Annual leave deleted.",
+    successTitle: "Success"
+  });
 
   // lib/canonical/menuLabels.ts
   var MENU_ITEM_LABELS = Object.freeze({
@@ -41708,6 +41814,124 @@ var ProjectPlannerCanonical = (() => {
   function timesheetExportPayWait(statuses) {
     const wait = (statuses ?? []).some((status) => status === "loading");
     return { wait, message: wait ? TIMESHEET_EXPORT_PAY_LOADING_MESSAGE : null };
+  }
+
+  // lib/canonical/warningSeverity.ts
+  function warningSeverityCounts(rows3) {
+    const counts = { high: 0, medium: 0, low: 0, total: 0 };
+    const seen = /* @__PURE__ */ new Set();
+    for (const row3 of Array.isArray(rows3) ? rows3 : []) {
+      if (!row3) continue;
+      const severity = typeof row3.severity === "string" ? row3.severity.trim().toLowerCase() : "";
+      if (severity !== "high" && severity !== "medium" && severity !== "low") continue;
+      const key8 = idKey(row3.resolutionKey);
+      if (key8) {
+        if (seen.has(key8)) continue;
+        seen.add(key8);
+      }
+      counts[severity] += 1;
+      counts.total += 1;
+    }
+    return counts;
+  }
+  var WARNINGS_PRIORITY_LEGEND_TEXT = `High: operative booking clashes, unbooked labour, and bookings during annual leave (approve clashes for the weekly report) \xB7 Medium: manager/admin overlaps and ${LEAVE_COVER_WARNING_TITLE.toLowerCase()} \xB7 Low: materials and qualifications`;
+  var WARNINGS_EMPTY_PRIORITY_TEXT = "High: operative booking clashes and unbooked labour. Medium: manager/admin overlaps (tick for weekly report). Low: materials and qualifications.";
+  var WARNINGS_EMPTY_TITLE = "No active warnings";
+
+  // lib/canonical/mainMenuRows.ts
+  var MAIN_MENU_DETAIL_ROW_IDS = ["clients", "projects", "small_works", "operatives", "managers", "qualifications"];
+  function notPlaceholder(rows3) {
+    return (Array.isArray(rows3) ? rows3 : []).filter((row3) => Boolean(row3) && row3.isPlaceholder !== true);
+  }
+  function mainMenuRowDetails(input) {
+    const timeZone = zoneOrLondon(input?.timeZone);
+    const now = input?.referenceIso;
+    const operatives = notPlaceholder(input?.people?.operatives);
+    const managers = notPlaceholder(input?.people?.managers);
+    const context = {
+      operatives: operatives.map((row3) => ({ id: row3.id, email: row3.email ?? "" })),
+      managers: managers.map((row3) => ({ id: row3.id, email: row3.email ?? "" }))
+    };
+    const active = (kind) => worksTabCounts(visibleJobs(worksListMembership(input?.jobs || [], kind), input?.viewer ?? null, context), now, timeZone).active;
+    const expiring = qualificationExpiryCount({
+      referenceIso: String(now ?? ""),
+      timeZone,
+      operatives: notPlaceholder(input?.qualifications)
+    }).total;
+    const clients = Array.isArray(input?.clients) ? input.clients.length : 0;
+    return {
+      clients: `${clients} on file`,
+      projects: `${active("projects")} in progress`,
+      small_works: `${active("smallWorks")} open`,
+      operatives: `${operatives.filter((row3) => row3.isActive !== false).length} team members`,
+      managers: `${managers.length} active`,
+      qualifications: expiring > 0 ? `${expiring} expiring` : null
+    };
+  }
+
+  // lib/canonical/secondBooking.ts
+  var SECOND_BOOKING_TITLE = "Another booking this day";
+  var SECOND_BOOKING_ADD_LABEL = "Add booking";
+  var SECOND_BOOKING_CANCEL_LABEL = "Cancel";
+  function text80(value) {
+    return typeof value === "string" ? value.trim() : "";
+  }
+  function secondBookingTimeLabel(booking) {
+    const start = bookingClock(booking?.workStartTime);
+    const end = bookingClock(booking?.workEndTime);
+    if (start && end) return `${start}\u2013${end}${booking?.isBreakRemoved === true ? " \xB7 no break" : ""}`;
+    switch (namedSlotKind(booking?.timeSlot)) {
+      case "AM":
+        return "AM";
+      case "PM":
+        return "PM";
+      case "FULL_DAY":
+        return "FULL DAY";
+      case "CUSTOM":
+        return "Custom";
+    }
+    return text80(booking?.timeSlot) || "Custom";
+  }
+  function secondBookingPlaceLabel(booking, places) {
+    switch (text80(booking?.locationType)) {
+      case "office":
+        return "Office";
+      case "working_from_home":
+        return "Working From Home";
+      case "site_survey":
+        return "Site Survey";
+      case "custom":
+        return text80(booking?.customLocationName) || "Custom";
+    }
+    const key8 = idKey(booking?.locationId);
+    const job = key8 ? (Array.isArray(places) ? places : []).find((place) => place && idKey(place.id) === key8) : null;
+    return job ? `${text80(job.jobNumber)} ${text80(job.siteName)}` : "Site";
+  }
+  function secondBookingPrompt(input) {
+    const request = input?.request;
+    if (!request || !text80(request.personId) || !text80(request.dayKey)) return null;
+    const requestId = text80(request.requestId) || "second-booking";
+    const editing = idKey(input?.editingBookingId);
+    const existing = (Array.isArray(input?.existing) ? input.existing : []).filter(
+      (row3) => row3 && text80(row3.id) && idKey(row3.id) !== editing
+    );
+    const keys = new Set([request.personId, ...request.personIds || []].map(idKey).filter(Boolean));
+    const sameDay = existing.filter(
+      (row3) => keys.has(idKey(row3.personId)) && text80(row3.dayKey) === text80(request.dayKey) && text80(row3.collection) !== "bookings" && (!text80(row3.status) || bookingOccupiesDay(row3.status))
+    );
+    const none = { ask: false, title: SECOND_BOOKING_TITLE, message: "" };
+    if (sameDay.length === 0) return none;
+    const plan = bookingSavePlan({ requests: [{ ...request, requestId }], existing, day: input?.day });
+    if (plan.skipSame.length > 0 || plan.rows.some((row3) => row3.clashBookingIds.length > 0)) return none;
+    const lines = sameDay.map((row3) => `\u2022 ${secondBookingTimeLabel(row3)} \u2014 ${secondBookingPlaceLabel(row3, input?.places)}`);
+    return {
+      ask: true,
+      title: SECOND_BOOKING_TITLE,
+      message: `You already have:
+${lines.join("\n")}
+
+Add: ${secondBookingTimeLabel(request)}?`
+    };
   }
   return __toCommonJS(bundleEntry_exports);
 })();

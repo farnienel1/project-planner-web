@@ -3293,3 +3293,23 @@ export {
 } from './timesheetExportDelivery'
 export type { TimesheetExportEmailSheet, TimesheetExportEmailBatch, TimesheetExportPayStatus } from './timesheetExportDelivery'
 export { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'
+
+// 1.135.0 the Android six (P380, P381, P370, P330, P410, P411)
+export * from './warningSeverity'
+export * from './mainMenuRows'
+export * from './secondBooking'
+export {
+  WORKS_LIST_UNMATCHED_OPERATIVE_TITLE,
+  WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE,
+  WORKS_LIST_RETRY_LABEL,
+  worksListUnmatchedOperative,
+} from './worksLists'
+export {
+  HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
+  HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
+  holidayBookedForYouNotice,
+  holidayCancelledByManagerNotice,
+  leaveOperativeRowIdForAccount,
+  OTHER_LEAVE_REMOVE_COPY,
+} from './leaveDecisions'
+export type { LeaveChangedForPersonNotice } from './leaveDecisions'
