@@ -366,6 +366,8 @@ export type ManagerClashGroup = {
   bookingBId: string
   /** `mgr-clash-{userId}-{dayKey}-{group index on that day}`. */
   resolutionKey: string
+  /** 1.137.0 (Android P380): a manager / admin overlap is Medium, as the iPhone's `Warning.severity`. */
+  severity: 'medium'
 }
 
 /**
@@ -423,6 +425,7 @@ export function managerClashGroups(
         bookingAId: items[0].bookingId,
         bookingBId: items[1].bookingId,
         resolutionKey: `mgr-clash-${personDay.userId}-${personDay.dayKey}-${clusterIndex}`,
+        severity: 'medium',
       })
     })
   }
@@ -825,6 +828,8 @@ export type OperativeClashGroup = {
   resolutionKey: string
   /** One row per pair of bookings in the cluster whose intervals overlap, in booking-id order. */
   pairs: OperativeClashPair[]
+  /** 1.137.0 (Android P380): an operative booking clash is High, as the iPhone's `Warning.severity`. */
+  severity: 'high'
 }
 
 /**
@@ -939,6 +944,7 @@ export function operativeClashGroups(input: OperativeClashGroupsInput): Operativ
         bookingBId: bookingIds[1],
         resolutionKey: clashResolutionKey({ bookingAId: bookingIds[0], bookingBId: bookingIds[1] }),
         pairs,
+        severity: 'high',
       })
     }
   }

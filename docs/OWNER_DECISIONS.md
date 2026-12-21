@@ -2258,3 +2258,12 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 21 Dec | Judgement call: a late extra added to the signed copy with no date of its own is dated at the approval instant (web used the device's clock at save). | done, owner to confirm |
 | 21 Dec | Judgement call: when the lines cannot be worked out the rule returns no lines and `calculationFailed` (all or nothing); web shows "The timesheet lines could not be worked out." The iPhone keeps the lines that worked. | done, owner to confirm |
 | 21 Dec | **Questions (iPhone differs from the rule; nothing changes until the iPhone calls it):** (1) PAYE-day bookings are £0 lines on the iPhone, left off in the rule; (2) the iPhone's live-rate fallback uses the first Operatives row on the email, the rule the preferred row; (3) the iPhone keeps partial lines on a failed calculation. Recommendation: follow the rule (web) for all three. Full list in `docs/ios-handoff/notes/v1.136.0.md`. | question |
+
+## 21 Dec decisions (Android six, for 1.137)
+
+| Date | Decision | Status |
+|---|---|---|
+| 21 Dec | **P370: keep as iPhone** — only the person's own manager-schedule (office / working from home / site survey / custom / job manager) bookings trigger "Another booking this day"; a labour booking that day never asks or stops it. | done rulebook (`secondBookingPrompt`, PR #580) |
+| 21 Dec | **P330: also match by the person's other ids** — "Jobs couldn't be matched to you" checks Operatives rows on the person's email and on any id they go by (§21), not email only as the iPhone. | done rulebook (`worksListUnmatchedOperative`, PR #580); iOS changes |
+| 21 Dec | **P410: fill the blank name** — a manager with no name saved reads "Your manager" (booked) / "Manager" (cancelled); the iPhone printed nothing. | done rulebook (`holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, PR #580); iOS changes |
+| 21 Dec | **P411: online only** — removing someone else's annual leave needs a connection; the iPhone queued it offline. | done rulebook (`annual_leave.remove_for_other`, PR #580); iOS changes |

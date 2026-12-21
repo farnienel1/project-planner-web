@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.136.0
+# iOS follow-on — rulebook 1.137.0
 
 Generated 2026-12-21 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.135.0 → 1.136.0
-Packed hash: 55cd63292a9cd45ffd3b50ef66a3cc2763ac4921db190599051a875cdbf5e6cb
-Rulebook sha256: 19959ba63c98e5ac7fdf871e7dd1356638ecf84ead90ad1444dda8573ace8d1d
+Rulebook version: 1.136.0 → 1.137.0
+Packed hash: 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
+Rulebook sha256: efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,44 +19,58 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 041626c596f939037fa076436a6b5795e85a0f2ad3ae069dc3a903c59f8c1490
+Contract sha256: f967638a53bb9a6b67f3606eee503c6334fc2e62f5904071da4b41f399200b0a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, MATERIAL_ORDER_ONE_WHOLESALER_TITLE, MATERIAL_RESEND_REVIEW_COPY, materialOrderWholesalerCheck, partitionMaterialsForResend, resendHeadline, resendSubheadline
+Exports added: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE, HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE, MAIN_MENU_DETAIL_ROW_IDS, OTHER_LEAVE_REMOVE_COPY, SECOND_BOOKING_ADD_LABEL, SECOND_BOOKING_CANCEL_LABEL, SECOND_BOOKING_TITLE, WARNINGS_EMPTY_PRIORITY_TEXT, WARNINGS_EMPTY_TITLE, WARNINGS_PRIORITY_LEGEND_TEXT, WORKS_LIST_RETRY_LABEL, WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE, WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, holidayBookedForYouNotice, holidayCancelledByManagerNotice, isPlaceholderManagerRosterRow, isPlaceholderOperativeRosterRow, leaveOperativeRowIdForAccount, mainMenuRowDetails, secondBookingPlaceLabel, secondBookingPrompt, secondBookingTimeLabel, warningSeverityCounts, worksListUnmatchedOperative
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/materialDelivery.ts, lib/canonical/materialSendReview.ts, lib/canonical/timesheetPayrollLines.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/offlinePolicy.ts, lib/canonical/parity-fixture.json, lib/canonical/rosterPlaceholders.ts, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts
 Done when:
-- [ ] Packed hash in iOS equals 55cd63292a9cd45ffd3b50ef66a3cc2763ac4921db190599051a875cdbf5e6cb
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 19959ba63c98e5ac7fdf871e7dd1356638ecf84ead90ad1444dda8573ace8d1d)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.136.0)
+- [ ] Packed hash in iOS equals 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.137.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.136.0
+## What changed in 1.137.0
 
-- **A timesheet's labour lines, its change state for one pay run and its signed snapshot move into the rulebook** (§8; P232, Android launch item 9). New: `timesheetPayrollLines`, `timesheetPayrollLinesOrThrow`, `TimesheetPayrollLinesError`, `TIMESHEET_LINES_FAILED_MESSAGE`, `signedTimesheetChangeForPeriod`, `timesheetSignedSnapshot`, `timesheetSignedCopyStoredFields`, `timesheetBookingDocuments`, `timesheetSignedLiveLines`, `timesheetLinkedOperative`, `TIMESHEET_CHANGE_SCAN_RUNS` (6); moved from web unchanged: `personRateHistoryIds`, `timesheetScheduleLabel`, `formatTimesheetHours`, `TIMESHEET_OVERTIME_LINE_MIN_HOURS`. Web `collectTimesheetPayroll`, `periodBookingChanges` and `applyWeeklyReportOverride` are thin wrappers; web output locked by golden tests recorded before the move (`lib/timesheets/p232Golden.test.ts`). No figure changes. Where the iPhone's own collector differs, listed in the iOS hand-off as owner questions.
+- **The Android six** (owner 21 Dec: keep the iPhone's behaviour; web's own pages unchanged). P380: `severity` on every `operativeClashGroups` (high), `managerClashGroups` (medium), `unbookedLabourRows` / `unbookedLabourRowsOnDay` (high) and `unverifiedOperativeRows` (low) row; `warningSeverityCounts`, `WARNINGS_PRIORITY_LEGEND_TEXT`, `WARNINGS_EMPTY_PRIORITY_TEXT`, `WARNINGS_EMPTY_TITLE` (the 1.117.0 sha test now hashes the rows without `severity`; the parity fixture's clash and unbooked rows gain it). P381: `mainMenuRowDetails`, `MAIN_MENU_DETAIL_ROW_IDS`. P370: `secondBookingPrompt`, `secondBookingTimeLabel`, `secondBookingPlaceLabel`, `SECOND_BOOKING_TITLE`, `SECOND_BOOKING_ADD_LABEL`, `SECOND_BOOKING_CANCEL_LABEL`. P330: `worksListUnmatchedOperative`, `WORKS_LIST_UNMATCHED_OPERATIVE_TITLE`, `WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE`, `WORKS_LIST_RETRY_LABEL` (§21 match: a row on one of the person's ids counts too, where the iPhone matched by email only). P410: `holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, `HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE`, `HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE`, `leaveOperativeRowIdForAccount` (dates in the organisation zone, where the iPhone's booked notice used the phone's format). P411: `OFFLINE_ACTIONS` `annual_leave.remove_for_other` online only (the iPhone queued it), `OTHER_LEAVE_REMOVE_COPY`. Review of the six (same version): `isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow` (the iPhone's placeholder tests, used by `mainMenuRowDetails`, `worksListUnmatchedOperative`, `leaveOperativeRowIdForAccount`; a stored `isPlaceholder` is no longer read); `warningSeverityCounts` keys on `resolutionKey` else `id`, compared exactly; `secondBookingPrompt` drops labour bookings before `bookingSavePlan`; `secondBookingTimeLabel` prints stored clock text as it is and an unknown slot as Custom; job number and site as stored; leave notices always print "for " and upper-case `relatedId`. Owner answers 21 Dec: P370 keep as iPhone, P330 also other ids, P410 fill the blank name, P411 online only.
 
-## iOS work for 1.136.0
+## iOS work for 1.137.0
 
-Timesheet lines, change state and signed snapshot (P232, Android launch item 9), `lib/canonical/timesheetPayrollLines.ts`. A move from web; no web figure changed. Nothing on iOS has to change now: the iPhone keeps `TimesheetPayrollCollector` and `TimesheetWeeklyReportOverrideBuilder` until it chooses to call these through `CanonicalBusinessEngine`.
-- Lines: `timesheetPayrollLines({ person, payProfile?, aliasUserIds?, bookings, managerSiteBookings, operatives, jobs, payRateHistory, policyState, period: { startDayKey, endDayKey }, timeZone })` → `{ lines, shiftCount, totalHours, overtimeHours, baseAmount, overtimeAmount, calculationFailed }` (instants as ISO or epoch ms; lines carry `dateMs` and `dayKey`).
-- Change state for one pay run: `signedTimesheetChangeForPeriod({ sheet, ...inputs, liveLoaded, payLoaded, selfSigned })`; lists check `TIMESHEET_CHANGE_SCAN_RUNS` (6) recent runs. It throws `TimesheetPayrollLinesError` when the bookings have loaded but the lines cannot be worked out; show the error, never "changed".
-- Signed snapshot: `timesheetSignedSnapshot({ sheet, lines, approver, person, approvedAtMs, selfSigned, policyState, timeZone, rebuildSnapshot?, refreshSignedMoney? })` → `{ override, timestampFields, signedCopy, unchanged }` or null; write each path in `timestampFields` as a Firestore Timestamp.
+## iOS work (keep the iPhone's behaviour; call the rulebook)
 
-Where the iPhone's collector differs from the rule today (owner questions; nothing changes until the iPhone calls the rule):
-1. PAYE days: the iPhone puts a PAYE-day booking on the sheet as a £0 line and adds its hours to the sheet's total hours; the rule (web) leaves PAYE days off the sheet (§8 1.11.0). Consequence once the iPhone calls the rule: a person who switched between PAYE and self-employed inside a pay run sees fewer lines and fewer hours on the iPhone, matching web.
-2. A line's date: the iPhone dates each line at midnight of its day; the rule keeps the booking's stored instant (sort order within a day can differ when two bookings start the same day).
-3. The live-rate fallback row: with several `operatives` rows on one email the iPhone uses the first matching row; the rule uses the preferred row (active, most qualifications, newest). Consequence: only for someone with no rate history and two rows with different live rates, the iPhone could price at the other row's rate.
-4. Overlap flags: with no organisation document passed the iPhone reads named slots under one policy, not each day's working hours.
-5. A failed script call: the iPhone keeps the lines that did work and marks the summary failed; the rule gives no lines at all when it fails.
-6. Display fields: the iPhone sets `otClockHours` on every overtime line and calls the base rate `otBaseDayRate`; the rule sets `otClockHours` only when an unpaid break came off and names the base rate `otBaseRate` (display only, amounts equal). A line built with a paid day below 1 hour divides by 0.01 on the iPhone and pays 0 in the rule (§8 1.12.0).
-7. Snapshot: the iPhone refuses to write the snapshot when the writer is not a reviewer of a sheet that needs a counter-signature, and repairs an empty snapshot only once its inputs are ready; web decides those before calling the rule (the rule does not check who writes).
+1. **P380 Warnings priorities:** read `severity` from the rulebook rows and `warningSeverityCounts` for the High / Medium / Low tiles; show `WARNINGS_PRIORITY_LEGEND_TEXT` under the list and `WARNINGS_EMPTY_TITLE` / `WARNINGS_EMPTY_PRIORITY_TEXT` when empty. Same words as today.
+2. **P381 More sheet detail lines:** `mainMenuRowDetails` replaces `MainMenuCatalog` detail counts (clients, projects, small works, operatives, managers, qualifications).
+3. **P370 My Schedule second booking:** `secondBookingPrompt` decides whether to ask "Another booking this day"; same words and buttons.
+4. **P330 Projects / Small works:** `worksListUnmatchedOperative` decides when to show "Jobs couldn’t be matched to you" with Retry. The rulebook also counts an Operatives row whose id is one of the person's ids (§21), where the iPhone matched by email only: a few more people find their row; nobody loses it.
+5. **P410 leave notices:** `holidayBookedForYouNotice` / `holidayCancelledByManagerNotice` build the notice (title, message, id); dates are the company's days ("8 Dec 2026 (FULL DAY)"), where the booked notice used the phone's date format. `leaveOperativeRowIdForAccount` picks the row id written on leave booked for someone.
+6. **P411 remove someone else's leave:** online only (`annual_leave.remove_for_other`); the iPhone queued it offline and said "deleted" — it now needs a connection. Words from `OTHER_LEAVE_REMOVE_COPY`.
+
+## Owner answers (21 Dec)
+
+- P370: keep as iPhone — only manager-schedule bookings trigger the question. Pass the person's own manager-schedule bookings of the day before, the day and the day after (as `wouldClashProbe` does); labour bookings are dropped by the rule.
+- P330: also match by the person's other ids (§21) — a few more people find their row; nobody loses one.
+- P410: fill the blank name — "Your manager" (booked) / "Manager" (cancelled). Note: the iOS slot-change notice (`OperativeAnnualLeaveViews.swift`, about line 1605) falls back to "Manager"; the rulebook's booked / slot-changed notice says "Your manager" — iOS changes to the rulebook's word.
+- P411: online only — iOS stops queuing the removal offline.
+
+## Other differences the iPhone takes from the rulebook
+
+- `warningSeverityCounts` drops repeats exactly as `uniqueActive`: key = `resolutionKey`, else `id`, compared exactly.
+- Placeholder rows are decided in the rulebook with the iPhone's own tests (operatives: "placeholder" in name or email, "initial operative" in the name, or id `INITIAL-PLACEHOLDER`; managers: "placeholder" only): `isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow`. Pass rows with their names and emails; a stored `isPlaceholder` flag is not read.
+- `leaveOperativeRowIdForAccount` returns the row id as stored (iOS writes the upper-case `uuidString`) and trims the emails it compares (iOS does not trim).
+- Leave notices always write "for " before the dates and use the leave id upper case as `relatedId` and in the key.
+- `secondBookingTimeLabel` prints the stored clock text as it is, and an unknown slot word as "Custom"; job number and site name are printed as stored.
+
+## Web pages not changed (owner: keep web as it is)
+
+- Web Warnings legend and empty text use their own wording; web has no More sheet; web My Schedule does not ask about a second booking; web Projects has no "couldn’t be matched" message; web's remove-leave words are "Delete annual leave" / "Annual leave removed."
 
 ## New rulebook sections
 
-- 1.136.0 — 2026-12-21
+- 1.137.0 — 2026-12-21
 
 ## Workflow for the iOS agent
 

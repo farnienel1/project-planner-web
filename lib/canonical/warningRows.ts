@@ -108,6 +108,8 @@ export type UnverifiedOperativeRow = {
   email: string
   title: 'Unverified operative'
   message: string
+  /** 1.137.0 (Android P380): Low, under Qualifications, as the iPhone's `Warning.severity`. */
+  severity: 'low'
 }
 
 export type LabourPerson = {
@@ -225,6 +227,8 @@ export type UnbookedLabourRow = {
   dayKey: string
   missingHours: number
   message: string
+  /** 1.137.0 (Android P380): unbooked labour is High, as the iPhone's `Warning.severity`. */
+  severity: 'high'
 }
 
 const zoneOf = zoneOrLondon
@@ -355,6 +359,7 @@ function unverifiedOperativeRowsUnscoped(input: UnverifiedOperativeInput): Unver
       email,
       title: 'Unverified operative',
       message: `${operativeName} has not verified their account`,
+      severity: 'low',
     })
   }
   return rows
@@ -699,6 +704,7 @@ function unbookedLabourRowsUnscoped(input: UnbookedLabourInput): UnbookedLabourR
         dayKey,
         missingHours,
         message: `${args.name} is missing ${label}h on ${(dayLabel ??= formatUnbookedDay(dayKey, timeZone))}.`,
+        severity: 'high',
       })
     }
 
