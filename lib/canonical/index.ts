@@ -350,6 +350,22 @@ export {
   materialOrderIncludesDeliveryRequired,
 } from './materialDelivery'
 
+export {
+  MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
+  MATERIAL_ORDER_ONE_WHOLESALER_TITLE,
+  MATERIAL_RESEND_REVIEW_COPY,
+  materialOrderWholesalerCheck,
+  partitionMaterialsForResend,
+  resendHeadline,
+  resendSubheadline,
+} from './materialSendReview'
+
+export type {
+  MaterialOrderWholesalerCheck,
+  MaterialResendPartition,
+  MaterialSendRequestKind,
+} from './materialSendReview'
+
 export type { MaterialSendKind } from './materialDelivery'
 
 export {

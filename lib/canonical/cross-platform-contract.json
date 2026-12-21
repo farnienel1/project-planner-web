@@ -41274,6 +41274,288 @@
       "expected": "jo@x.com"
     },
     {
+      "function": "materialOrderWholesalerCheck",
+      "name": "order to two wholesalers: refused",
+      "input": {
+        "requestType": "order",
+        "wholesalerIds": [
+          "w1",
+          "w2"
+        ]
+      },
+      "expected": {
+        "ok": false,
+        "message": "Orders can only go to one wholesaler at a time."
+      }
+    },
+    {
+      "function": "materialOrderWholesalerCheck",
+      "name": "order to one wholesaler",
+      "input": {
+        "requestType": "order",
+        "wholesalerIds": [
+          "w1",
+          "W1"
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "message": null
+      }
+    },
+    {
+      "function": "materialOrderWholesalerCheck",
+      "name": "quote to two wholesalers",
+      "input": {
+        "requestType": "quote",
+        "wholesalerIds": [
+          "w1",
+          "w2"
+        ]
+      },
+      "expected": {
+        "ok": true,
+        "message": null
+      }
+    },
+    {
+      "function": "materialOrderWholesalerCheck",
+      "name": "order to one-off addresses only",
+      "input": {
+        "requestType": "order",
+        "wholesalerIds": []
+      },
+      "expected": {
+        "ok": true,
+        "message": null
+      }
+    },
+    {
+      "function": "partitionMaterialsForResend",
+      "name": "quote with a quoted line: review",
+      "input": null,
+      "args": [
+        [
+          {
+            "id": "a",
+            "status": "draft"
+          },
+          {
+            "id": "b",
+            "status": "Sent for quote"
+          },
+          {
+            "id": "c",
+            "status": "order_placed"
+          },
+          {
+            "id": "d",
+            "status": "weird"
+          }
+        ],
+        "quote"
+      ],
+      "expected": {
+        "alreadyQuoted": [
+          "b"
+        ],
+        "alreadyOrdered": [
+          "c"
+        ],
+        "fresh": [
+          "a",
+          "d"
+        ],
+        "needsDialog": true
+      }
+    },
+    {
+      "function": "partitionMaterialsForResend",
+      "name": "quote with only ordered lines: no review",
+      "input": null,
+      "args": [
+        [
+          {
+            "id": "a",
+            "status": "draft"
+          },
+          {
+            "id": "c",
+            "status": "order_placed"
+          }
+        ],
+        "quote"
+      ],
+      "expected": {
+        "alreadyQuoted": [],
+        "alreadyOrdered": [
+          "c"
+        ],
+        "fresh": [
+          "a"
+        ],
+        "needsDialog": false
+      }
+    },
+    {
+      "function": "partitionMaterialsForResend",
+      "name": "order with an ordered line: review",
+      "input": null,
+      "args": [
+        [
+          {
+            "id": "a",
+            "status": "draft"
+          },
+          {
+            "id": "c",
+            "status": "order_placed"
+          }
+        ],
+        "order"
+      ],
+      "expected": {
+        "alreadyQuoted": [],
+        "alreadyOrdered": [
+          "c"
+        ],
+        "fresh": [
+          "a"
+        ],
+        "needsDialog": true
+      }
+    },
+    {
+      "function": "partitionMaterialsForResend",
+      "name": "all draft: no review",
+      "input": null,
+      "args": [
+        [
+          {
+            "id": "a",
+            "status": "draft"
+          },
+          {
+            "id": "d",
+            "status": "weird"
+          }
+        ],
+        "order"
+      ],
+      "expected": {
+        "alreadyQuoted": [],
+        "alreadyOrdered": [],
+        "fresh": [
+          "a",
+          "d"
+        ],
+        "needsDialog": false
+      }
+    },
+    {
+      "function": "resendHeadline",
+      "name": "quoted and ordered",
+      "input": null,
+      "args": [
+        1,
+        2
+      ],
+      "expected": "Some items have been quoted and some have been ordered"
+    },
+    {
+      "function": "resendHeadline",
+      "name": "ordered only",
+      "input": null,
+      "args": [
+        0,
+        2
+      ],
+      "expected": "Some items on this list have already been ordered"
+    },
+    {
+      "function": "resendHeadline",
+      "name": "quoted only",
+      "input": null,
+      "args": [
+        1,
+        0
+      ],
+      "expected": "Some items on this list have already been sent for quote"
+    },
+    {
+      "function": "resendSubheadline",
+      "name": "quote",
+      "input": null,
+      "args": [
+        "quote"
+      ],
+      "expected": "Choose which previously sent items to include in this quote request."
+    },
+    {
+      "function": "resendSubheadline",
+      "name": "order",
+      "input": null,
+      "args": [
+        "order"
+      ],
+      "expected": "Choose which previously sent items to include in this order."
+    },
+    {
+      "function": "materialDeliveryInstant",
+      "name": "London spring forward, 09:00",
+      "input": null,
+      "args": [
+        "2026-03-29",
+        540,
+        "Europe/London"
+      ],
+      "expected": "2026-03-29T08:00:00.000Z"
+    },
+    {
+      "function": "materialDeliveryInstant",
+      "name": "London spring forward, 16:00",
+      "input": null,
+      "args": [
+        "2026-03-29",
+        960,
+        "Europe/London"
+      ],
+      "expected": "2026-03-29T15:00:00.000Z"
+    },
+    {
+      "function": "materialDeliveryInstant",
+      "name": "London fall back, 09:00",
+      "input": null,
+      "args": [
+        "2026-10-25",
+        540,
+        "Europe/London"
+      ],
+      "expected": "2026-10-25T09:00:00.000Z"
+    },
+    {
+      "function": "materialDeliveryInstant",
+      "name": "London fall back, 16:00",
+      "input": null,
+      "args": [
+        "2026-10-25",
+        960,
+        "Europe/London"
+      ],
+      "expected": "2026-10-25T16:00:00.000Z"
+    },
+    {
+      "function": "materialDeliveryInstant",
+      "name": "London ordinary day, 08:00",
+      "input": null,
+      "args": [
+        "2026-01-15",
+        480,
+        "Europe/London"
+      ],
+      "expected": "2026-01-15T08:00:00.000Z"
+    },
+    {
       "function": "noticePersonName",
       "name": "nothing at all",
       "input": {},

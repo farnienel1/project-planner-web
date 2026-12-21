@@ -3,7 +3,14 @@
  * Spec: docs/ios-parity/sections/16-job-tiles.md
  */
 
-import { materialQuantityWriteFields } from '@/lib/canonical'
+import {
+  MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
+  materialOrderWholesalerCheck,
+  materialQuantityWriteFields,
+  partitionMaterialsForResend as rulebookPartitionMaterialsForResend,
+  resendHeadline,
+  resendSubheadline,
+} from '@/lib/canonical'
 import type { ProjectMaterialLine, Wholesaler } from '@/types'
 
 export type MaterialSendRequestType = 'quote' | 'order'
@@ -24,20 +31,6 @@ export type SendListContact = {
   wholesalerName?: string
 }
 
-export function isQuotedStatus(status: string): boolean {
-  const raw = status.trim().toLowerCase()
-  return raw === 'sentforquote' || raw === 'sent for quote' || raw === 'quote'
-}
-
-export function isOrderedStatus(status: string): boolean {
-  const raw = status.trim().toLowerCase()
-  return raw === 'ordered' || raw === 'order'
-}
-
-export function isDraftStatus(status: string): boolean {
-  return status.trim().toLowerCase().includes('draft') || (!isQuotedStatus(status) && !isOrderedStatus(status))
-}
-
 export function wholesalerIdsForSelectedContacts(
   wholesalers: Pick<Wholesaler, 'id' | 'contacts'>[],
   selectedContactIds: Set<string> | string[]
@@ -52,41 +45,40 @@ export function wholesalerIdsForSelectedContacts(
   return ids
 }
 
+/** Rulebook 1.135.0 P400 `materialOrderWholesalerCheck`: an order goes to one wholesaler; a quote may go to several. */
 export function orderBlockedForMultipleWholesalers(
   requestType: MaterialSendRequestType,
   wholesalers: Pick<Wholesaler, 'id' | 'contacts'>[],
   selectedContactIds: Set<string> | string[]
 ): boolean {
-  if (requestType !== 'order') return false
-  return wholesalerIdsForSelectedContacts(wholesalers, selectedContactIds).length > 1
+  return !materialOrderWholesalerCheck({
+    requestType,
+    wholesalerIds: wholesalerIdsForSelectedContacts(wholesalers, selectedContactIds),
+  }).ok
 }
 
+/**
+ * Rulebook 1.135.0 P401 `partitionMaterialsForResend`, returning the lines themselves (the rulebook returns their ids)
+ * in the order given.
+ */
 export function partitionMaterialsForResend<T extends Pick<ProjectMaterialLine, 'id' | 'status'>>(
   materials: T[],
   requestType: MaterialSendRequestType
 ) {
-  const alreadyQuoted = materials.filter((item) => isQuotedStatus(item.status))
-  const alreadyOrdered = materials.filter((item) => isOrderedStatus(item.status))
-  const fresh = materials.filter((item) => !isQuotedStatus(item.status) && !isOrderedStatus(item.status))
-  const needsDialog =
-    requestType === 'quote' ? alreadyQuoted.length > 0 : alreadyQuoted.length > 0 || alreadyOrdered.length > 0
-  return { alreadyQuoted, alreadyOrdered, fresh, needsDialog }
-}
-
-export function resendHeadline(alreadyQuotedCount: number, alreadyOrderedCount: number): string {
-  const hasQuotes = alreadyQuotedCount > 0
-  const hasOrders = alreadyOrderedCount > 0
-  if (hasQuotes && hasOrders) return 'Some items have been quoted and some have been ordered'
-  if (hasOrders) return 'Some items on this list have already been ordered'
-  return 'Some items on this list have already been sent for quote'
-}
-
-export function resendSubheadline(requestType: MaterialSendRequestType): string {
-  if (requestType === 'quote') {
-    return 'Choose which previously sent items to include in this quote request.'
+  const split = rulebookPartitionMaterialsForResend(materials, requestType)
+  const byId = (ids: string[]) => {
+    const wanted = new Set(ids)
+    return materials.filter((item) => wanted.has(String(item.id)))
   }
-  return 'Choose which previously sent items to include in this order.'
+  return {
+    alreadyQuoted: byId(split.alreadyQuoted),
+    alreadyOrdered: byId(split.alreadyOrdered),
+    fresh: byId(split.fresh),
+    needsDialog: split.needsDialog,
+  }
 }
+
+export { resendHeadline, resendSubheadline }
 
 export function parseOneOffRecipient(name: string, email: string, phone?: string): OneOffRecipient | null {
   const trimmedName = name.trim()
@@ -139,7 +131,8 @@ export function supplierGreeting(contactName: string, sendAsPlainText: boolean):
   return trimmed.split(/\s+/)[0] || trimmed
 }
 
-export const MULTIPLE_WHOLESALER_ORDER_MESSAGE = 'Orders can only go to one wholesaler at a time.'
+/** Rulebook 1.135.0 P400 words. */
+export const MULTIPLE_WHOLESALER_ORDER_MESSAGE = MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE
 
 /**
  * Rulebook 1.48.0 §28: the quantity fields a send carries for one line — the order unit and what is in one (for

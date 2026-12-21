@@ -10,10 +10,10 @@
 
 import {
   addDaysInZone,
-  dateFromDayKeyInZone,
   dayKeyInZone,
   isoWeekdayInZone,
   partsInZone,
+  wallTimeInZone,
 } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { englishInstantDayText } from './englishText'
@@ -47,15 +47,20 @@ export function defaultMaterialDeliveryDayKey(referenceIso: string, timeZone?: s
   return dayKeyInZone(addDaysInZone(now, daysAhead, zone), zone)
 }
 
+/**
+ * The instant the wall clock in the organisation zone reads `clockMinutes` (minutes after midnight, 0–1440) on `dayKey`.
+ * Rulebook 1.135.0 (P440): built from the wall-clock time with `wallTimeInZone`, as the booking clock rules are, never
+ * "midnight + N minutes", so on a clock-change day 09:00 is still 09:00 local (before 1.135.0, 29 Mar 2026 09:00 in
+ * Europe/London came out as 10:00 BST and 25 Oct 2026 09:00 as 08:00 GMT). 1440 is midnight at the end of the day.
+ */
 export function materialDeliveryInstant(
   dayKey: string,
   clockMinutes: number,
   timeZone?: string | null
 ): Date {
   const zone = zoneOrLondon(timeZone)
-  const midnight = dateFromDayKeyInZone(dayKey, zone)
   const clamped = Math.max(0, Math.min(Math.round(clockMinutes), 24 * 60))
-  return new Date(midnight.getTime() + clamped * 60_000)
+  return wallTimeInZone(dayKey, Math.floor(clamped / 60), clamped % 60, zone)
 }
 
 export function defaultMaterialDeliveryRequiredAt(referenceIso: string, timeZone?: string | null): Date {
