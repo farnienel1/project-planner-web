@@ -41560,6 +41560,1702 @@
       "name": "nothing at all",
       "input": {},
       "expected": "Someone"
+    },
+    {
+      "function": "timesheetPayrollLines",
+      "name": "labour, a row id, own rate, rate change, working from home",
+      "input": {
+        "person": {
+          "id": "U-1",
+          "email": "sam@x.com",
+          "employmentType": "self_employed",
+          "payBasis": "day",
+          "dayRate": 255
+        },
+        "aliasUserIds": [
+          "U-1"
+        ],
+        "bookings": [
+          {
+            "id": "B-1",
+            "operativeId": "u-1",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed",
+            "createdAt": "2026-10-30T09:00:00.000Z"
+          },
+          {
+            "id": "B-2",
+            "operativeId": "R-1",
+            "projectId": "job-1",
+            "date": 1793664000000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "19:00",
+            "otMultiplierOverride": 2,
+            "status": "Confirmed"
+          },
+          {
+            "id": "B-3",
+            "operativeId": "U-2",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed"
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "M-1",
+            "userId": "U-1",
+            "date": "2026-11-04T00:00:00.000Z",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Sam@x.com",
+            "isActive": true
+          }
+        ],
+        "jobs": [
+          {
+            "id": "job-1",
+            "jobNumber": "J-1",
+            "siteName": "Station Rd"
+          }
+        ],
+        "payRateHistory": [
+          {
+            "id": "h-1",
+            "userId": "U-1",
+            "dayRate": 270,
+            "payBasis": "day",
+            "effectiveAt": "2026-11-03T00:00:00.000Z",
+            "createdAt": "2026-11-01T00:00:00.000Z"
+          }
+        ],
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "period": {
+          "startDayKey": "2026-11-01",
+          "endDayKey": "2026-11-15"
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": {
+        "lines": [
+          {
+            "id": "op-B-1-normal",
+            "dateMs": 1793577600000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 255,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 255,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-1",
+            "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+            "bookingCollection": "bookings",
+            "bookingCreatedAtMs": 1793350800000,
+            "dayKey": "2026-11-02",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          },
+          {
+            "id": "op-B-2-normal",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "07:30–16:00",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 14,
+            "bookingOvertimeHours": 3,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "op-B-2-ot",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd (Overtime)",
+            "details": "16:00–19:00",
+            "paidHours": 3,
+            "payrollBasis": "dayRate",
+            "dayRate": 540,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "otMultiplier": 2,
+            "otBaseRate": 270,
+            "amount": 202.5,
+            "isPayeDay": false,
+            "isOvertimeLine": true,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "mgr-M-1-normal",
+            "dateMs": 1793750400000,
+            "jobNumber": "—",
+            "projectName": "Working from home",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "mgr-M-1",
+            "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+            "bookingCollection": "managerSiteBookings",
+            "dayKey": "2026-11-04",
+            "locationType": "working_from_home",
+            "scheduleOptionPlace": true,
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          }
+        ],
+        "shiftCount": 3,
+        "totalHours": 30,
+        "overtimeHours": 3,
+        "baseAmount": 795,
+        "overtimeAmount": 202.5,
+        "calculationFailed": false
+      }
+    },
+    {
+      "function": "timesheetSignedSnapshot",
+      "name": "first sign-off, overtime declined, an expense",
+      "input": {
+        "lines": [
+          {
+            "id": "op-B-1-normal",
+            "dateMs": 1793577600000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 255,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 255,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-1",
+            "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+            "bookingCollection": "bookings",
+            "bookingCreatedAtMs": 1793350800000,
+            "dayKey": "2026-11-02",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          },
+          {
+            "id": "op-B-2-normal",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "07:30–16:00",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 14,
+            "bookingOvertimeHours": 3,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "op-B-2-ot",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd (Overtime)",
+            "details": "16:00–19:00",
+            "paidHours": 3,
+            "payrollBasis": "dayRate",
+            "dayRate": 540,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "otMultiplier": 2,
+            "otBaseRate": 270,
+            "amount": 202.5,
+            "isPayeDay": false,
+            "isOvertimeLine": true,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "mgr-M-1-normal",
+            "dateMs": 1793750400000,
+            "jobNumber": "—",
+            "projectName": "Working from home",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "mgr-M-1",
+            "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+            "bookingCollection": "managerSiteBookings",
+            "dayKey": "2026-11-04",
+            "locationType": "working_from_home",
+            "scheduleOptionPlace": true,
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          }
+        ],
+        "approver": {
+          "userId": "M-9",
+          "name": "Pat Lee"
+        },
+        "person": {
+          "id": "U-1",
+          "name": "Sam Lee"
+        },
+        "approvedAtMs": 1794823200000,
+        "selfSigned": false,
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "timeZone": "Europe/London",
+        "sheet": {
+          "operativeSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedByName": "Sam Lee",
+          "managerSignedAt": "2026-11-16T10:00:00.000Z",
+          "managerSignedByName": "Pat Lee",
+          "managerSignedByUserId": "M-9",
+          "payrollLineReviews": {
+            "op-B-2-ot": {
+              "decision": "declined"
+            }
+          },
+          "extraEntryReviews": {},
+          "priceWorkEntries": [],
+          "expenseEntries": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-11-03T00:00:00.000Z",
+              "amount": 12,
+              "managerDecision": "approved"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "override": {
+          "approvedAt": 1794823200000,
+          "approvedByUserId": "M-9",
+          "approvedByName": "Pat Lee",
+          "selfSigned": false,
+          "lines": [
+            {
+              "id": "op-B-1-normal",
+              "date": 1793577600000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd",
+              "locationKind": "project",
+              "details": "FULL DAY",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 255,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "B-1",
+              "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+              "bookingHadOvertimeLine": false,
+              "appliedReviewKey": ""
+            },
+            {
+              "id": "op-B-2-normal",
+              "date": 1793664000000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd",
+              "locationKind": "project",
+              "details": "07:30–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 270,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "B-2",
+              "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "bookingHadOvertimeLine": true,
+              "appliedReviewKey": ""
+            },
+            {
+              "id": "op-B-2-ot",
+              "date": 1793664000000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd (Overtime)",
+              "locationKind": "project",
+              "details": "16:00–19:00",
+              "paidHours": 3,
+              "days": 0,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": true,
+              "otMultiplier": 2,
+              "otBaseDayRate": 270,
+              "otDayRateHours": 8,
+              "decision": "declined",
+              "bookingId": "B-2",
+              "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "bookingHadOvertimeLine": true,
+              "appliedReviewKey": "declined||||||||"
+            },
+            {
+              "id": "mgr-M-1-normal",
+              "date": 1793750400000,
+              "jobNumber": "—",
+              "projectName": "Working from home",
+              "locationKind": "working_from_home",
+              "details": "FULL DAY",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 270,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "M-1",
+              "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+              "bookingHadOvertimeLine": false,
+              "appliedReviewKey": ""
+            }
+          ],
+          "priceWork": [],
+          "expenses": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": 1793664000000,
+              "amount": 12,
+              "decision": "approved"
+            }
+          ]
+        },
+        "timestampFields": [
+          "approvedAt",
+          "lines.0.date",
+          "lines.1.date",
+          "lines.2.date",
+          "lines.3.date",
+          "expenses.0.date"
+        ],
+        "signedCopy": {
+          "approvedAtMs": 1794823200000,
+          "approvedByUserId": "M-9",
+          "approvedByName": "Pat Lee",
+          "selfSigned": false,
+          "lines": [
+            {
+              "id": "op-B-1-normal",
+              "dateMs": 1793577600000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd",
+              "locationKind": "project",
+              "details": "FULL DAY",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 255,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "otMultiplier": null,
+              "decision": "approved",
+              "bookingId": "B-1",
+              "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+              "bookingHadOvertimeLine": false,
+              "appliedReviewKey": ""
+            },
+            {
+              "id": "op-B-2-normal",
+              "dateMs": 1793664000000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd",
+              "locationKind": "project",
+              "details": "07:30–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 270,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "otMultiplier": null,
+              "decision": "approved",
+              "bookingId": "B-2",
+              "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "bookingHadOvertimeLine": true,
+              "appliedReviewKey": ""
+            },
+            {
+              "id": "op-B-2-ot",
+              "dateMs": 1793664000000,
+              "jobNumber": "J-1",
+              "projectName": "Station Rd (Overtime)",
+              "locationKind": "project",
+              "details": "16:00–19:00",
+              "paidHours": 3,
+              "days": 0,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": true,
+              "otMultiplier": 2,
+              "otBaseDayRate": 270,
+              "otDayRateHours": 8,
+              "decision": "declined",
+              "bookingId": "B-2",
+              "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "bookingHadOvertimeLine": true,
+              "appliedReviewKey": "declined||||||||"
+            },
+            {
+              "id": "mgr-M-1-normal",
+              "dateMs": 1793750400000,
+              "jobNumber": "—",
+              "projectName": "Working from home",
+              "locationKind": "working_from_home",
+              "details": "FULL DAY",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 270,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "otMultiplier": null,
+              "decision": "approved",
+              "bookingId": "M-1",
+              "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+              "bookingHadOvertimeLine": false,
+              "appliedReviewKey": ""
+            }
+          ],
+          "priceWork": [],
+          "expenses": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "dateMs": 1793664000000,
+              "amount": 12,
+              "decision": "approved"
+            }
+          ]
+        },
+        "unchanged": false
+      }
+    },
+    {
+      "function": "timesheetSignedSnapshot",
+      "name": "not counter-signed: null",
+      "input": {
+        "lines": [
+          {
+            "id": "op-B-1-normal",
+            "dateMs": 1793577600000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 255,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 255,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-1",
+            "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+            "bookingCollection": "bookings",
+            "bookingCreatedAtMs": 1793350800000,
+            "dayKey": "2026-11-02",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          },
+          {
+            "id": "op-B-2-normal",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd",
+            "details": "07:30–16:00",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 14,
+            "bookingOvertimeHours": 3,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "op-B-2-ot",
+            "dateMs": 1793664000000,
+            "jobNumber": "J-1",
+            "projectName": "Station Rd (Overtime)",
+            "details": "16:00–19:00",
+            "paidHours": 3,
+            "payrollBasis": "dayRate",
+            "dayRate": 540,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "otMultiplier": 2,
+            "otBaseRate": 270,
+            "amount": 202.5,
+            "isPayeDay": false,
+            "isOvertimeLine": true,
+            "hasRate": true,
+            "bookingId": "op-B-2",
+            "bookingStartTime": "07:30",
+            "bookingEndTime": "19:00",
+            "bookingBreakRemoved": false,
+            "bookingOtMultiplierOverride": 2,
+            "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+            "bookingCollection": "bookings",
+            "dayKey": "2026-11-03",
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": true
+          },
+          {
+            "id": "mgr-M-1-normal",
+            "dateMs": 1793750400000,
+            "jobNumber": "—",
+            "projectName": "Working from home",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 270,
+            "hourlyRate": null,
+            "standardDayHours": 8,
+            "bookingPaidHours": 8,
+            "bookingOvertimeHours": 0,
+            "amount": 270,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true,
+            "bookingId": "mgr-M-1",
+            "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+            "bookingCollection": "managerSiteBookings",
+            "dayKey": "2026-11-04",
+            "locationType": "working_from_home",
+            "scheduleOptionPlace": true,
+            "isOverlapping": false,
+            "bookingHasOvertimeLine": false
+          }
+        ],
+        "approver": {
+          "userId": "M-9",
+          "name": "Pat Lee"
+        },
+        "person": {
+          "id": "U-1",
+          "name": "Sam Lee"
+        },
+        "approvedAtMs": 1794823200000,
+        "selfSigned": false,
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "timeZone": "Europe/London",
+        "sheet": {
+          "operativeSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedByName": "Sam Lee",
+          "managerSignedAt": null,
+          "managerSignedByName": "",
+          "managerSignedByUserId": "",
+          "payrollLineReviews": {
+            "op-B-2-ot": {
+              "decision": "declined"
+            }
+          },
+          "extraEntryReviews": {},
+          "priceWorkEntries": [],
+          "expenseEntries": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-11-03T00:00:00.000Z",
+              "amount": 12,
+              "managerDecision": "approved"
+            }
+          ]
+        }
+      },
+      "expected": null
+    },
+    {
+      "function": "signedTimesheetChangeForPeriod",
+      "name": "signed, nothing changed",
+      "input": {
+        "person": {
+          "id": "U-1",
+          "email": "sam@x.com",
+          "employmentType": "self_employed",
+          "payBasis": "day",
+          "dayRate": 255
+        },
+        "aliasUserIds": [
+          "U-1"
+        ],
+        "bookings": [
+          {
+            "id": "B-1",
+            "operativeId": "u-1",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed",
+            "createdAt": "2026-10-30T09:00:00.000Z"
+          },
+          {
+            "id": "B-2",
+            "operativeId": "R-1",
+            "projectId": "job-1",
+            "date": 1793664000000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "19:00",
+            "otMultiplierOverride": 2,
+            "status": "Confirmed"
+          },
+          {
+            "id": "B-3",
+            "operativeId": "U-2",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed"
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "M-1",
+            "userId": "U-1",
+            "date": "2026-11-04T00:00:00.000Z",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Sam@x.com",
+            "isActive": true
+          }
+        ],
+        "jobs": [
+          {
+            "id": "job-1",
+            "jobNumber": "J-1",
+            "siteName": "Station Rd"
+          }
+        ],
+        "payRateHistory": [
+          {
+            "id": "h-1",
+            "userId": "U-1",
+            "dayRate": 270,
+            "payBasis": "day",
+            "effectiveAt": "2026-11-03T00:00:00.000Z",
+            "createdAt": "2026-11-01T00:00:00.000Z"
+          }
+        ],
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "period": {
+          "startDayKey": "2026-11-01",
+          "endDayKey": "2026-11-15"
+        },
+        "timeZone": "Europe/London",
+        "sheet": {
+          "operativeSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedByName": "Sam Lee",
+          "managerSignedAt": "2026-11-16T10:00:00.000Z",
+          "managerSignedByName": "Pat Lee",
+          "managerSignedByUserId": "M-9",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {},
+          "priceWorkEntries": [],
+          "expenseEntries": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-11-03T00:00:00.000Z",
+              "amount": 12,
+              "managerDecision": "approved"
+            }
+          ],
+          "operativeSignedBookings": [
+            {
+              "bookingId": "B-1",
+              "collection": "bookings",
+              "fingerprint": "2026-11-02|FULL DAY|||||confirmed",
+              "personId": "u-1",
+              "place": "job|job-1",
+              "amountPence": 25500
+            },
+            {
+              "bookingId": "B-2",
+              "collection": "bookings",
+              "fingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "personId": "R-1",
+              "place": "job|job-1",
+              "amountPence": 47250
+            },
+            {
+              "bookingId": "M-1",
+              "collection": "managerSiteBookings",
+              "fingerprint": "2026-11-04|FULL DAY|||||confirmed",
+              "personId": "U-1",
+              "place": "working_from_home||",
+              "amountPence": 27000
+            }
+          ],
+          "operativeSignedBookingsSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedBookingsAt": "2026-11-16T09:00:00.000Z",
+          "weeklyReportOverride": {
+            "approvedAtMs": 1794823200000,
+            "approvedByUserId": "M-9",
+            "approvedByName": "Pat Lee",
+            "selfSigned": false,
+            "lines": [
+              {
+                "id": "op-B-1-normal",
+                "dateMs": 1793577600000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 255,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-1",
+                "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-normal",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "07:30–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-ot",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd (Overtime)",
+                "locationKind": "project",
+                "details": "16:00–19:00",
+                "paidHours": 3,
+                "days": 0,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": true,
+                "otMultiplier": 2,
+                "otBaseDayRate": 270,
+                "otDayRateHours": 8,
+                "decision": "declined",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": "declined||||||||"
+              },
+              {
+                "id": "mgr-M-1-normal",
+                "dateMs": 1793750400000,
+                "jobNumber": "—",
+                "projectName": "Working from home",
+                "locationKind": "working_from_home",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "M-1",
+                "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              }
+            ],
+            "priceWork": [],
+            "expenses": [
+              {
+                "id": "E-1",
+                "title": "Parking",
+                "details": "",
+                "jobNumber": "J-1",
+                "dateMs": 1793664000000,
+                "amount": 12,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "liveLoaded": true,
+        "selfSigned": false
+      },
+      "expected": {
+        "changed": false,
+        "exported": false,
+        "reopened": false,
+        "waitingFor": null,
+        "basis": "none",
+        "changedBookingIds": [],
+        "addedBookingIds": [],
+        "removedBookingIds": [],
+        "message": null,
+        "reviewerMessage": null,
+        "snapshotGapBookingIds": [],
+        "snapshotGapOnly": false,
+        "payChangedBookingIds": [],
+        "lateExtrasWaiting": false,
+        "bookingsChanged": false,
+        "signedEntriesChanged": false
+      }
+    },
+    {
+      "function": "signedTimesheetChangeForPeriod",
+      "name": "a booking moved: back with the person",
+      "input": {
+        "person": {
+          "id": "U-1",
+          "email": "sam@x.com",
+          "employmentType": "self_employed",
+          "payBasis": "day",
+          "dayRate": 255
+        },
+        "aliasUserIds": [
+          "U-1"
+        ],
+        "bookings": [
+          {
+            "id": "B-1",
+            "operativeId": "u-1",
+            "projectId": "job-1",
+            "date": "2026-11-06T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed",
+            "createdAt": "2026-10-30T09:00:00.000Z"
+          },
+          {
+            "id": "B-2",
+            "operativeId": "R-1",
+            "projectId": "job-1",
+            "date": 1793664000000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "19:00",
+            "otMultiplierOverride": 2,
+            "status": "Confirmed"
+          },
+          {
+            "id": "B-3",
+            "operativeId": "U-2",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed"
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "M-1",
+            "userId": "U-1",
+            "date": "2026-11-04T00:00:00.000Z",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Sam@x.com",
+            "isActive": true
+          }
+        ],
+        "jobs": [
+          {
+            "id": "job-1",
+            "jobNumber": "J-1",
+            "siteName": "Station Rd"
+          }
+        ],
+        "payRateHistory": [
+          {
+            "id": "h-1",
+            "userId": "U-1",
+            "dayRate": 270,
+            "payBasis": "day",
+            "effectiveAt": "2026-11-03T00:00:00.000Z",
+            "createdAt": "2026-11-01T00:00:00.000Z"
+          }
+        ],
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "period": {
+          "startDayKey": "2026-11-01",
+          "endDayKey": "2026-11-15"
+        },
+        "timeZone": "Europe/London",
+        "sheet": {
+          "operativeSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedByName": "Sam Lee",
+          "managerSignedAt": "2026-11-16T10:00:00.000Z",
+          "managerSignedByName": "Pat Lee",
+          "managerSignedByUserId": "M-9",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {},
+          "priceWorkEntries": [],
+          "expenseEntries": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-11-03T00:00:00.000Z",
+              "amount": 12,
+              "managerDecision": "approved"
+            }
+          ],
+          "operativeSignedBookings": [
+            {
+              "bookingId": "B-1",
+              "collection": "bookings",
+              "fingerprint": "2026-11-02|FULL DAY|||||confirmed",
+              "personId": "u-1",
+              "place": "job|job-1",
+              "amountPence": 25500
+            },
+            {
+              "bookingId": "B-2",
+              "collection": "bookings",
+              "fingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "personId": "R-1",
+              "place": "job|job-1",
+              "amountPence": 47250
+            },
+            {
+              "bookingId": "M-1",
+              "collection": "managerSiteBookings",
+              "fingerprint": "2026-11-04|FULL DAY|||||confirmed",
+              "personId": "U-1",
+              "place": "working_from_home||",
+              "amountPence": 27000
+            }
+          ],
+          "operativeSignedBookingsSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedBookingsAt": "2026-11-16T09:00:00.000Z",
+          "weeklyReportOverride": {
+            "approvedAtMs": 1794823200000,
+            "approvedByUserId": "M-9",
+            "approvedByName": "Pat Lee",
+            "selfSigned": false,
+            "lines": [
+              {
+                "id": "op-B-1-normal",
+                "dateMs": 1793577600000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 255,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-1",
+                "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-normal",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "07:30–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-ot",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd (Overtime)",
+                "locationKind": "project",
+                "details": "16:00–19:00",
+                "paidHours": 3,
+                "days": 0,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": true,
+                "otMultiplier": 2,
+                "otBaseDayRate": 270,
+                "otDayRateHours": 8,
+                "decision": "declined",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": "declined||||||||"
+              },
+              {
+                "id": "mgr-M-1-normal",
+                "dateMs": 1793750400000,
+                "jobNumber": "—",
+                "projectName": "Working from home",
+                "locationKind": "working_from_home",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "M-1",
+                "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              }
+            ],
+            "priceWork": [],
+            "expenses": [
+              {
+                "id": "E-1",
+                "title": "Parking",
+                "details": "",
+                "jobNumber": "J-1",
+                "dateMs": 1793664000000,
+                "amount": 12,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "liveLoaded": true,
+        "selfSigned": false
+      },
+      "expected": {
+        "changed": true,
+        "exported": false,
+        "reopened": true,
+        "waitingFor": "person",
+        "basis": "fingerprint",
+        "changedBookingIds": [
+          "B-1"
+        ],
+        "addedBookingIds": [],
+        "removedBookingIds": [],
+        "message": "One or more bookings have changed since you signed your timesheet. Please review and sign again, or speak to your line manager if something isn't correct.",
+        "reviewerMessage": "Bookings have changed since this timesheet was signed. It is back with the person to review and sign again; you can counter-sign once they have.",
+        "snapshotGapBookingIds": [],
+        "snapshotGapOnly": false,
+        "payChangedBookingIds": [],
+        "lateExtrasWaiting": false,
+        "bookingsChanged": true,
+        "signedEntriesChanged": false
+      }
+    },
+    {
+      "function": "signedTimesheetChangeForPeriod",
+      "name": "bookings not loaded: late extras and the marker only",
+      "input": {
+        "person": {
+          "id": "U-1",
+          "email": "sam@x.com",
+          "employmentType": "self_employed",
+          "payBasis": "day",
+          "dayRate": 255
+        },
+        "aliasUserIds": [
+          "U-1"
+        ],
+        "bookings": [
+          {
+            "id": "B-1",
+            "operativeId": "u-1",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed",
+            "createdAt": "2026-10-30T09:00:00.000Z"
+          },
+          {
+            "id": "B-2",
+            "operativeId": "R-1",
+            "projectId": "job-1",
+            "date": 1793664000000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "07:30",
+            "workEndTime": "19:00",
+            "otMultiplierOverride": 2,
+            "status": "Confirmed"
+          },
+          {
+            "id": "B-3",
+            "operativeId": "U-2",
+            "projectId": "job-1",
+            "date": "2026-11-02T00:00:00.000Z",
+            "timeSlot": "FULL DAY",
+            "status": "Confirmed"
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "M-1",
+            "userId": "U-1",
+            "date": "2026-11-04T00:00:00.000Z",
+            "timeSlot": "FULL_DAY",
+            "locationType": "working_from_home"
+          }
+        ],
+        "operatives": [
+          {
+            "id": "R-1",
+            "email": "Sam@x.com",
+            "isActive": true
+          }
+        ],
+        "jobs": [
+          {
+            "id": "job-1",
+            "jobNumber": "J-1",
+            "siteName": "Station Rd"
+          }
+        ],
+        "payRateHistory": [
+          {
+            "id": "h-1",
+            "userId": "U-1",
+            "dayRate": 270,
+            "payBasis": "day",
+            "effectiveAt": "2026-11-03T00:00:00.000Z",
+            "createdAt": "2026-11-01T00:00:00.000Z"
+          }
+        ],
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "period": {
+          "startDayKey": "2026-11-01",
+          "endDayKey": "2026-11-15"
+        },
+        "timeZone": "Europe/London",
+        "sheet": {
+          "operativeSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedByName": "Sam Lee",
+          "managerSignedAt": "2026-11-16T10:00:00.000Z",
+          "managerSignedByName": "Pat Lee",
+          "managerSignedByUserId": "M-9",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {},
+          "priceWorkEntries": [],
+          "expenseEntries": [
+            {
+              "id": "E-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-11-03T00:00:00.000Z",
+              "amount": 12,
+              "managerDecision": "approved"
+            }
+          ],
+          "operativeSignedBookings": [
+            {
+              "bookingId": "B-1",
+              "collection": "bookings",
+              "fingerprint": "2026-11-02|FULL DAY|||||confirmed",
+              "personId": "u-1",
+              "place": "job|job-1",
+              "amountPence": 25500
+            },
+            {
+              "bookingId": "B-2",
+              "collection": "bookings",
+              "fingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+              "personId": "R-1",
+              "place": "job|job-1",
+              "amountPence": 47250
+            },
+            {
+              "bookingId": "M-1",
+              "collection": "managerSiteBookings",
+              "fingerprint": "2026-11-04|FULL DAY|||||confirmed",
+              "personId": "U-1",
+              "place": "working_from_home||",
+              "amountPence": 27000
+            }
+          ],
+          "operativeSignedBookingsSignedAt": "2026-11-16T09:00:00.000Z",
+          "operativeSignedBookingsAt": "2026-11-16T09:00:00.000Z",
+          "weeklyReportOverride": {
+            "approvedAtMs": 1794823200000,
+            "approvedByUserId": "M-9",
+            "approvedByName": "Pat Lee",
+            "selfSigned": false,
+            "lines": [
+              {
+                "id": "op-B-1-normal",
+                "dateMs": 1793577600000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 255,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-1",
+                "bookingFingerprint": "2026-11-02|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-normal",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd",
+                "locationKind": "project",
+                "details": "07:30–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": ""
+              },
+              {
+                "id": "op-B-2-ot",
+                "dateMs": 1793664000000,
+                "jobNumber": "J-1",
+                "projectName": "Station Rd (Overtime)",
+                "locationKind": "project",
+                "details": "16:00–19:00",
+                "paidHours": 3,
+                "days": 0,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": true,
+                "otMultiplier": 2,
+                "otBaseDayRate": 270,
+                "otDayRateHours": 8,
+                "decision": "declined",
+                "bookingId": "B-2",
+                "bookingFingerprint": "2026-11-03|CUSTOM HOURS|07:30|19:00|2||confirmed",
+                "bookingHadOvertimeLine": true,
+                "appliedReviewKey": "declined||||||||"
+              },
+              {
+                "id": "mgr-M-1-normal",
+                "dateMs": 1793750400000,
+                "jobNumber": "—",
+                "projectName": "Working from home",
+                "locationKind": "working_from_home",
+                "details": "FULL DAY",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 270,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "otMultiplier": null,
+                "decision": "approved",
+                "bookingId": "M-1",
+                "bookingFingerprint": "2026-11-04|FULL DAY|||||confirmed",
+                "bookingHadOvertimeLine": false,
+                "appliedReviewKey": ""
+              }
+            ],
+            "priceWork": [],
+            "expenses": [
+              {
+                "id": "E-1",
+                "title": "Parking",
+                "details": "",
+                "jobNumber": "J-1",
+                "dateMs": 1793664000000,
+                "amount": 12,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "liveLoaded": false,
+        "selfSigned": false
+      },
+      "expected": null
     }
   ],
   "worksCards": [

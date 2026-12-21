@@ -10,18 +10,8 @@ import { payrollMultipliedHours, payrollOutsideMultiplier, type PayrollHoursResu
 import { londonIsoWeekday } from '@/lib/ios-parity/londonTime'
 import { bookingPayrollHours } from '@/lib/scheduling/paidHours'
 
-export function scheduleLabel(
-  timeSlot: string,
-  workStartTime?: string,
-  workEndTime?: string,
-  isBreakRemoved?: boolean
-): string {
-  if (workStartTime && workEndTime) {
-    return isBreakRemoved ? `${workStartTime}–${workEndTime} · no break` : `${workStartTime}–${workEndTime}`
-  }
-  const slot = String(timeSlot || '').replace(/_/g, ' ')
-  return slot || 'Booking'
-}
+/** Rulebook 1.136.0 (P232): the line text and hours wording moved into `lib/canonical/timesheetPayrollLines.ts`. */
+export { timesheetScheduleLabel as scheduleLabel, formatTimesheetHours } from '@/lib/canonical/timesheetPayrollLines'
 
 /** The full rulebook result for one booking on its day. */
 export function bookingHoursOnDay(
@@ -90,10 +80,4 @@ export function overtimeHoursText(
 /** Multiplier for outside hours on that day (`payrollOutsideMultiplier`). */
 export function weekdayOtMultiplier(date: Date, payrollPolicy: OrgPayrollTimePolicy): number {
   return payrollOutsideMultiplier({}, londonIsoWeekday(date), payrollPolicy)
-}
-
-export function formatTimesheetHours(value: number): string {
-  const rounded = Math.round(value * 100) / 100
-  if (Math.abs(rounded - Math.round(rounded)) < 0.001) return String(Math.round(rounded))
-  return rounded.toFixed(2)
 }
