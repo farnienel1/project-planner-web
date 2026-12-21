@@ -3,12 +3,12 @@
  * the signed snapshot. The golden file (`p232Golden.json`) records what web produced BEFORE the move into
  * `lib/canonical`; the move must reproduce it exactly. Test-only.
  */
-import type { Booking, Operative, Project, User } from '../../types/index.ts'
-import type { ManagerSiteBooking } from '../scheduling/managerSiteBookingUtils.ts'
-import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
-import type { PayrollTimePolicyState } from '../canonical/index.ts'
-import type { OperativeDayRateHistoryCollection } from './dayRateHistoryStorage.ts'
-import type { TimesheetDraft } from './timesheetDraft.ts'
+import type { Booking, Operative, Project, User } from '../../types/index'
+import type { ManagerSiteBooking } from '../scheduling/managerSiteBookingUtils'
+import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings'
+import type { PayrollTimePolicyState } from '../canonical'
+import type { OperativeDayRateHistoryCollection } from './dayRateHistoryStorage'
+import type { TimesheetDraft } from './timesheetDraft'
 
 export const FIXED = new Date('2026-09-01T09:00:00Z')
 
@@ -271,7 +271,7 @@ export function collectorScenarios(): CollectorScenario[] {
   ]
 }
 
-export const lineManager = user({ id: 'mgr1', email: 'pat@x.com', firstName: 'Pat', surname: 'Lee', role: 'manager', permissions: { ...user({ id: 'x' }).permissions, manager: true, operativeMode: false } })
+export const lineManager = user({ id: 'mgr1', email: 'pat@x.com', firstName: 'Pat', surname: 'Lee', role: 'manager' as never, permissions: { ...user({ id: 'x' }).permissions, manager: true, operativeMode: false } })
 export const roster: User[] = [
   user({ id: 'u1', formerUserIds: ['u-former'], dayRate: 220, assignedManagerUserIds: ['mgr1'] } as never),
   user({ id: 'U-ALIAS', dayRate: 220 }),

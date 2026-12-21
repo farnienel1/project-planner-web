@@ -5,6 +5,7 @@
  * shapes the web roster and sheets into its input, maps the rows back, and keeps the recent-pay-run window the background
  * snapshot repair and the booking-change check use.
  */
+import { TIMESHEET_CHANGE_SCAN_RUNS } from '@/lib/canonical/timesheetPayrollLines'
 import { listSelectablePayPeriods, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
@@ -31,7 +32,8 @@ import type { User } from '@/types'
 export const TIMESHEETS_LOAD_FAILED_MESSAGE = 'Timesheets did not finish loading. Check the connection and try again.'
 
 /** How many pay runs (the current one included) the hub and User Timesheets look back over. */
-export const RECENT_PAY_RUN_COUNT = 6
+/** Rulebook 1.135.0 (P232): `TIMESHEET_CHANGE_SCAN_RUNS`, the window lists check for booking changes. */
+export const RECENT_PAY_RUN_COUNT = TIMESHEET_CHANGE_SCAN_RUNS
 
 export type PayRun = { start: Date; end: Date }
 

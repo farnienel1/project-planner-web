@@ -1240,6 +1240,49 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('claimEvidencePhotoStampScale', '2560 px photo', [2560], rule1124.claimEvidencePhotoStampScale)
   call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
   call1123('noticePersonName', 'nothing at all', {}, rule1124.noticePersonName)
+  // 1.135.0 (P232): a timesheet's labour lines, its change state for one pay run, and its signed snapshot.
+  const p232State = { current: POLICY_1200, prior: null, effectiveFrom: null, scheduled: null }
+  const p232 = {
+    person: { id: 'U-1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 255 },
+    aliasUserIds: ['U-1'],
+    bookings: [
+      { id: 'B-1', operativeId: 'u-1', projectId: 'job-1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed', createdAt: '2026-10-30T09:00:00.000Z' },
+      { id: 'B-2', operativeId: 'R-1', projectId: 'job-1', date: Date.UTC(2026, 10, 3), timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '19:00', otMultiplierOverride: 2, status: 'Confirmed' },
+      { id: 'B-3', operativeId: 'U-2', projectId: 'job-1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+    ],
+    managerSiteBookings: [{ id: 'M-1', userId: 'U-1', date: '2026-11-04T00:00:00.000Z', timeSlot: 'FULL_DAY', locationType: 'working_from_home' }],
+    operatives: [{ id: 'R-1', email: 'Sam@x.com', isActive: true }],
+    jobs: [{ id: 'job-1', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: [{ id: 'h-1', userId: 'U-1', dayRate: 270, payBasis: 'day', effectiveAt: '2026-11-03T00:00:00.000Z', createdAt: '2026-11-01T00:00:00.000Z' }],
+    policyState: p232State,
+    period: { startDayKey: '2026-11-01', endDayKey: '2026-11-15' },
+    timeZone: 'Europe/London',
+  }
+  call1123('timesheetPayrollLines', 'labour, a row id, own rate, rate change, working from home', p232, rule1124.timesheetPayrollLines)
+  const p232Lines = rule1124.timesheetPayrollLines(p232 as never).lines
+  const p232Signed = {
+    operativeSignedAt: '2026-11-16T09:00:00.000Z',
+    operativeSignedByName: 'Sam Lee',
+    managerSignedAt: '2026-11-16T10:00:00.000Z',
+    managerSignedByName: 'Pat Lee',
+    managerSignedByUserId: 'M-9',
+    payrollLineReviews: { 'op-B-2-ot': { decision: 'declined' } },
+    extraEntryReviews: {},
+    priceWorkEntries: [],
+    expenseEntries: [{ id: 'E-1', title: 'Parking', details: '', jobNumber: 'J-1', date: '2026-11-03T00:00:00.000Z', amount: 12, managerDecision: 'approved' }],
+  }
+  const p232Snapshot = { lines: p232Lines, approver: { userId: 'M-9', name: 'Pat Lee' }, person: { id: 'U-1', name: 'Sam Lee' }, approvedAtMs: Date.UTC(2026, 10, 16, 10), selfSigned: false, policyState: p232State, timeZone: 'Europe/London' }
+  call1123('timesheetSignedSnapshot', 'first sign-off, overtime declined, an expense', { ...p232Snapshot, sheet: p232Signed }, rule1124.timesheetSignedSnapshot)
+  call1123('timesheetSignedSnapshot', 'not counter-signed: null', { ...p232Snapshot, sheet: { ...p232Signed, managerSignedAt: null, managerSignedByName: '', managerSignedByUserId: '' } }, rule1124.timesheetSignedSnapshot)
+  const p232Copy = rule1124.timesheetSignedSnapshot({ ...p232Snapshot, sheet: p232Signed } as never)?.signedCopy
+  const p232Record = rule1124.signedTimesheetBookingRecord(
+    rule1124.timesheetSignedLiveLines(p232Lines),
+    rule1124.timesheetBookingDocuments(p232.bookings as never, p232.managerSiteBookings as never, 'Europe/London')
+  )
+  const p232Sheet = { ...p232Signed, payrollLineReviews: {}, operativeSignedBookings: p232Record, operativeSignedBookingsSignedAt: p232Signed.operativeSignedAt, operativeSignedBookingsAt: p232Signed.operativeSignedAt, weeklyReportOverride: p232Copy }
+  call1123('signedTimesheetChangeForPeriod', 'signed, nothing changed', { ...p232, sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  call1123('signedTimesheetChangeForPeriod', 'a booking moved: back with the person', { ...p232, bookings: p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row)), sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  call1123('signedTimesheetChangeForPeriod', 'bookings not loaded: late extras and the marker only', { ...p232, sheet: p232Sheet, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
   return out
 }
 

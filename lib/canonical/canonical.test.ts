@@ -24389,3 +24389,122 @@ test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, 
   assert.equal(R112.noticePersonName({ email: '' }), 'Someone')
   assert.equal(R112.noticePersonName(null), 'Someone')
 })
+
+test('1.135.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and timesheetSignedSnapshot take plain JSON', () => {
+  const policy = parsePolicy112({
+    standardDayStart: '07:00',
+    standardDayEnd: '16:00',
+    unpaidBreakMinutes: 30,
+    breakWindowStart: '12:00',
+    breakWindowEnd: '12:30',
+    weekdayOvertimeMultiplier: 1.5,
+  })
+  const base = {
+    person: { id: 'u1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 255 },
+    aliasUserIds: ['u1'],
+    bookings: [
+      // Monday 2 Nov 2026, a full day, and Tuesday 07:00–19:00 (3h overtime at ×1.5), stored as ISO and epoch ms.
+      { id: 'b1', operativeId: 'u1', projectId: 'p1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+      { id: 'b2', operativeId: 'U1', projectId: 'p1', date: Date.UTC(2026, 10, 3), timeSlot: 'CUSTOM', workStartTime: '07:00', workEndTime: '19:00', status: 'Confirmed' },
+      // Someone else's and a cancelled booking never count.
+      { id: 'b3', operativeId: 'u2', projectId: 'p1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+      { id: 'b4', operativeId: 'u1', projectId: 'p1', date: '2026-11-04T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Cancelled' },
+    ],
+    managerSiteBookings: [{ id: 'm1', userId: 'u1', date: '2026-11-05T00:00:00.000Z', timeSlot: 'FULL_DAY', locationType: 'office' }],
+    operatives: [],
+    jobs: [{ id: 'p1', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: [],
+    policyState: { current: policy, prior: null, effectiveFrom: null, scheduled: null },
+    period: { startDayKey: '2026-11-01', endDayKey: '2026-11-15' },
+    timeZone: 'Europe/London',
+  }
+  const result = R112.timesheetPayrollLines(base)
+  assert.equal(result.calculationFailed, false)
+  assert.deepEqual(
+    result.lines.map((line) => [line.id, line.dayKey, line.paidHours, line.amount]),
+    [
+      ['op-b1-normal', '2026-11-02', 8.5, 255],
+      ['op-b2-normal', '2026-11-03', 8.5, 255],
+      ['op-b2-ot', '2026-11-03', 3, 135],
+      ['mgr-m1-normal', '2026-11-05', 8.5, 255],
+    ]
+  )
+  assert.equal(result.shiftCount, 3)
+  assert.equal(result.baseAmount + result.overtimeAmount, 900)
+  const office = result.lines.find((line) => line.id === 'mgr-m1-normal')
+  assert.equal(office?.scheduleOptionPlace, true)
+  assert.equal(office?.locationType, 'office')
+  assert.equal(result.lines[0].jobNumber, 'J-1')
+  assert.equal(typeof result.lines[0].dateMs, 'number')
+  assert.equal(R112.TIMESHEET_CHANGE_SCAN_RUNS, 6)
+
+  // A PAYE person has no lines (PAYE days produce no timesheet line).
+  assert.equal(R112.timesheetPayrollLines({ ...base, person: { ...base.person, employmentType: 'paye' } }).lines.length, 0)
+  // A throw inside the rules is reported, never zero pay.
+  const failed = R112.timesheetPayrollLines({ ...base, policyState: null as never })
+  assert.equal(failed.calculationFailed, true)
+  assert.equal(failed.lines.length, 0)
+
+  // (c) The snapshot of a fully approved sheet; null before the counter-signature.
+  const unsigned = { operativeSignedAt: null, payrollLineReviews: {}, extraEntryReviews: {}, priceWorkEntries: [], expenseEntries: [] }
+  const snapInput = {
+    lines: result.lines,
+    approver: { userId: 'mgr', name: 'Pat Lee' },
+    person: { id: 'u1', name: 'Sam Lee' },
+    approvedAtMs: Date.UTC(2026, 10, 16, 9),
+    selfSigned: false,
+    policyState: base.policyState,
+    timeZone: 'Europe/London',
+  }
+  assert.equal(R112.timesheetSignedSnapshot({ ...snapInput, sheet: unsigned }), null)
+  const signedAt = '2026-11-16T09:00:00.000Z'
+  const sheet = {
+    ...unsigned,
+    operativeSignedAt: signedAt,
+    operativeSignedByName: 'Sam Lee',
+    managerSignedAt: '2026-11-16T10:00:00.000Z',
+    managerSignedByName: 'Pat Lee',
+    managerSignedByUserId: 'mgr',
+    payrollLineReviews: { 'op-b2-ot': { decision: 'declined' } },
+  }
+  const snapshot = R112.timesheetSignedSnapshot({ ...snapInput, sheet })
+  assert.ok(snapshot)
+  assert.equal(snapshot.unchanged, false)
+  assert.equal(snapshot.override.approvedAt, Date.parse('2026-11-16T10:00:00.000Z'))
+  assert.equal(snapshot.override.approvedByName, 'Pat Lee')
+  const stored = snapshot.override.lines as Array<Record<string, unknown>>
+  assert.deepEqual(stored.map((line) => [line.id, line.decision, line.amount]), [
+    ['op-b1-normal', 'approved', 255],
+    ['op-b2-normal', 'approved', 255],
+    ['op-b2-ot', 'declined', 0],
+    ['mgr-m1-normal', 'approved', 255],
+  ])
+  assert.equal(stored[3].locationKind, 'office')
+  assert.deepEqual(snapshot.timestampFields.slice(0, 2), ['approvedAt', 'lines.0.date'])
+
+  // (b) Signed and nothing changed: not reopened; the booking moved: reopened for the person.
+  const record = R112.signedTimesheetBookingRecord(
+    R112.timesheetSignedLiveLines(result.lines),
+    R112.timesheetBookingDocuments(base.bookings, base.managerSiteBookings, 'Europe/London')
+  )
+  const signedSheet = {
+    ...sheet,
+    payrollLineReviews: {},
+    operativeSignedBookings: record,
+    operativeSignedBookingsSignedAt: signedAt,
+    operativeSignedBookingsAt: signedAt,
+    weeklyReportOverride: snapshot.signedCopy,
+  }
+  assert.equal(R112.signedTimesheetChangeForPeriod({ ...base, sheet: null, liveLoaded: true, selfSigned: false }), null)
+  const same = R112.signedTimesheetChangeForPeriod({ ...base, sheet: signedSheet, liveLoaded: true, selfSigned: false })
+  assert.equal(same?.reopened, false)
+  const moved = R112.signedTimesheetChangeForPeriod({
+    ...base,
+    bookings: base.bookings.map((booking) => (booking.id === 'b1' ? { ...booking, date: '2026-11-06T00:00:00.000Z' } : booking)),
+    sheet: signedSheet,
+    liveLoaded: true,
+    selfSigned: false,
+  })
+  assert.equal(moved?.reopened, true)
+  assert.equal(moved?.waitingFor, 'person')
+})

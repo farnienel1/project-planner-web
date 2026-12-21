@@ -4,41 +4,23 @@
 import type { PayrollTimePolicyScheduledChange, PayrollTimePolicyState } from '@/lib/canonical'
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { managerSiteBookingDisplayTitle } from '@/lib/scheduling/managerSiteBookingUtils'
+import { DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+import { formatMoney, timesheetLineClockText } from '@/lib/canonical'
 import {
-  DEFAULT_PAYROLL_POLICY,
-  orgPayrollPolicyForDay,
-  type MyScheduleOptions,
-  type OrgPayrollTimePolicy,
-} from '@/lib/settings/organizationSettings'
-import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
-import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
-import {
-  bookingIdsForAccount,
-  bookingOccupiesDay,
-  formatMoney,
-  overlappingBookingIds,
-  overtimeBookingFingerprint,
-  payrollLineClockRanges,
-  payrollMultipliedHours,
-  timesheetLineClockText,
-  weekdayPaidHours,
-} from '@/lib/canonical'
-import { employmentTypeOnDay } from '@/lib/ios-parity/employmentType'
+  TIMESHEET_OVERTIME_LINE_MIN_HOURS,
+  timesheetPayrollLines,
+  type TimesheetPayrollBooking,
+  type TimesheetPayrollLine,
+  type TimesheetPayrollManagerBooking,
+  type TimesheetPayrollOperative,
+  type TimesheetPayrollPerson,
+  type TimesheetPayrollLinesInput,
+} from '@/lib/canonical/timesheetPayrollLines'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
-import {
-  overtimeDisplayRates,
-  payForHours,
-  payrollRateHasValue,
-  resolveForTimesheetDay,
-  type PayrollRateBasis,
-} from '@/lib/timesheets/payrollRateResolver'
+import type { PayrollRateBasis } from '@/lib/timesheets/payrollRateResolver'
 import { isClockSpanLabel, orgDayHours, payLineDisplay, quantityText } from '@/lib/timesheets/payBasis'
-import { bookingHoursOnDay, formatTimesheetHours, scheduleLabel } from '@/lib/timesheets/timesheetHours'
 import { dayKey } from '@/lib/ios-parity/londonTime'
-import { timesheetDaysForPerson } from '@/lib/canonical/peopleDocuments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { normalizeDocumentId } from '@/lib/canonical'
 
 export type { PayrollRateBasis }
 
@@ -119,11 +101,8 @@ export type TimesheetPayrollLineItem = {
   isOverlapping?: boolean
 }
 
-/**
- * Overtime a booking needs before it gets its own overtime line (web and iOS collectors). Kept as it is in 1.46.0:
- * whether to keep, drop or apply it everywhere is an owner question (the weekly report has no cut-off).
- */
-export const TIMESHEET_OVERTIME_LINE_MIN_HOURS = 0.05
+/** Rulebook: overtime a booking needs before it gets its own overtime line (moved to `lib/canonical`, 1.135.0). */
+export { TIMESHEET_OVERTIME_LINE_MIN_HOURS }
 
 export type TimesheetPayrollSummary = {
   totalHours: number
@@ -133,35 +112,6 @@ export type TimesheetPayrollSummary = {
   overtimeAmount: number
   lineItems: TimesheetPayrollLineItem[]
   workAmount: number
-}
-
-function isDateInPeriod(date: Date, start: Date, end: Date, timeZone?: string): boolean {
-  const key = dayKey(date, timeZone)
-  return key >= dayKey(start, timeZone) && key <= dayKey(end, timeZone)
-}
-
-function projectLabel(
-  projectId: string | undefined,
-  projects: Project[],
-  smallWorks: Project[]
-): { jobNumber: string; siteName: string } {
-  if (!projectId) return { jobNumber: '—', siteName: 'Unknown Project' }
-  const match = projects.find((row) => row.id === projectId) || smallWorks.find((row) => row.id === projectId)
-  if (!match) return { jobNumber: '—', siteName: 'Unknown Project' }
-  return { jobNumber: match.jobNumber || '—', siteName: match.siteName || 'Site' }
-}
-
-function managerLabels(
-  booking: ManagerSiteBooking,
-  projects: Project[],
-  smallWorks: Project[]
-): { jobNumber: string; siteName: string } {
-  if (booking.locationType === 'project' || booking.locationType === 'small_work') {
-    return projectLabel(booking.locationId, projects, smallWorks)
-  }
-  const map = new Map<string, string>()
-  for (const project of [...projects, ...smallWorks]) map.set(project.id, project.siteName)
-  return { jobNumber: '—', siteName: managerSiteBookingDisplayTitle(booking, map) }
 }
 
 export function timesheetRateAnnotation(line: TimesheetPayrollLineItem, currencyCode?: string): string {
@@ -201,20 +151,35 @@ export function timesheetLabourDetails(line: TimesheetPayrollLineItem, currencyC
   return equation
 }
 
-function toDateOrNull(value: unknown): Date | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
-  if (typeof value === 'number' || typeof value === 'string') {
-    const date = new Date(value)
-    return Number.isNaN(date.getTime()) ? null : date
-  }
-  if (value && typeof value === 'object' && typeof (value as { toDate?: unknown }).toDate === 'function') {
-    const date = (value as { toDate: () => Date }).toDate()
-    return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null
-  }
-  return null
+/**
+ * Rulebook 1.135.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
+ * `lib/canonical/timesheetPayrollLines.ts` unchanged. Web keeps its input and output shapes (Dates on the lines).
+ */
+export type CollectTimesheetPayrollInput = {
+  user: User
+  bookings: Booking[]
+  managerSiteBookings: ManagerSiteBooking[]
+  operatives: Operative[]
+  projects: Project[]
+  smallWorks: Project[]
+  periodStart: Date
+  periodEnd: Date
+  payrollPolicy: OrgPayrollTimePolicy
+  payrollPolicyPrior?: OrgPayrollTimePolicy | null
+  payrollPolicyEffectiveFrom?: string | null
+  /** A pending working-hours change; counts from its effectiveFrom day (`effectivePayrollTimePolicy`). */
+  payrollPolicyScheduled?: PayrollTimePolicyScheduledChange | null
+  /** Rulebook 1.19.0: the organisation's whole working-hours state; each day priced under the policy in effect on it. */
+  payrollPolicyState?: PayrollTimePolicyState | null
+  timeZone?: string
+  history?: OperativeDayRateHistoryCollection
+  /** Rulebook 1.54.0: no longer read (switched-off schedule places are paid). Kept so callers and memo keys need not change. */
+  scheduleOptions?: MyScheduleOptions
+  aliasUserIds?: string[]
 }
 
-export function collectTimesheetPayroll({
+/** Web's collector input in the rulebook's plain shape (`timesheetPayrollLines`). The zone: given, else the open organisation's. */
+export function rulebookPayrollLinesInput({
   user,
   bookings,
   managerSiteBookings,
@@ -231,295 +196,55 @@ export function collectTimesheetPayroll({
   timeZone,
   history = emptyDayRateHistory(),
   aliasUserIds = [],
-}: {
-  user: User
-  bookings: Booking[]
-  managerSiteBookings: ManagerSiteBooking[]
-  operatives: Operative[]
-  projects: Project[]
-  smallWorks: Project[]
-  periodStart: Date
-  periodEnd: Date
-  payrollPolicy: OrgPayrollTimePolicy
-  payrollPolicyPrior?: OrgPayrollTimePolicy | null
-  payrollPolicyEffectiveFrom?: string | null
-  /** A pending working-hours change; counts from its effectiveFrom day (`effectivePayrollTimePolicy`). */
-  payrollPolicyScheduled?: PayrollTimePolicyScheduledChange | null
-  /**
-   * Rulebook 1.19.0: the organisation's whole working-hours state (`OrganizationDetails.payrollTimePolicyState`:
-   * history, prior, current and the pending change). When given, each day is priced under the policy in effect on it
-   * (`payrollTimePolicyForDayFromState`) and the loose prior / effectiveFrom / scheduled fields are not used.
-   */
-  payrollPolicyState?: PayrollTimePolicyState | null
-  timeZone?: string
-  history?: OperativeDayRateHistoryCollection
-  /**
-   * Rulebook 1.54.0 (owner decision 16 Nov): no longer read. Office, Working from home, Site survey and custom-item
-   * bookings are paid whether or not that option is switched on in Schedule options (§4.8 only hides it from pickers).
-   * Kept on the input so callers and memo keys need not change.
-   */
-  scheduleOptions?: MyScheduleOptions
-  aliasUserIds?: string[]
-}): TimesheetPayrollSummary {
-  const currentPolicy = payrollPolicy || DEFAULT_PAYROLL_POLICY
-  const matched = operatives.filter(
-    (operative) => operative.email.trim().toLowerCase() === user.email.trim().toLowerCase()
-  )
-  const linked = findOperativeForUser(user, operatives)
-  // Catalogue rows on this email, the account id, former invite ids and same-email aliases (web #189).
-  const operativeIds = new Set(
-    bookingIdsForAccount(
-      { id: user.id, email: user.email, formerIds: user.formerUserIds ?? [], aliasIds: aliasUserIds },
-      operatives
-    ).map((id) => id.toLowerCase())
-  )
-  if (linked) operativeIds.add(linked.id.toLowerCase())
-  const rateHistoryOperativeIds = personRateHistoryIds(user, operatives, { aliasUserIds }).operativeIds
-  // Rulebook 1.11.0 `timesheetDaysForPerson`: only the days the person is self-employed count. A PAYE day never
-  // produces a timesheet line (it stays a booking for warnings, Daily Overview and Weekly Report hours).
+}: CollectTimesheetPayrollInput): TimesheetPayrollLinesInput {
   const zone = timeZone || organizationZoneOr()
-  const countedDays = new Set(
-    timesheetDaysForPerson(
-      {
-        employmentType: user.employmentType,
-        employmentTypeTransitionFrom: user.employmentTypeTransitionFrom,
-        employmentTypeEffectiveAt: user.employmentTypeEffectiveAt,
-      },
-      { startDayKey: dayKey(periodStart, zone), endDayKey: dayKey(periodEnd, zone) },
-      zone
-    )
-  )
-  const lineItems: TimesheetPayrollLineItem[] = []
-  let shiftCount = 0
-  let totalHours = 0
-  let overtimeHours = 0
-  let baseAmount = 0
-  let overtimeAmount = 0
-  const paidBookings: Array<{
-    id: string
-    dayKey: string
-    timeSlot: string
-    workStartTime?: string
-    workEndTime?: string
-  }> = []
-
-  const pushBooking = (
-    idPrefix: string,
-    bookingId: string,
-    date: Date,
-    timeSlot: string,
-    workStartTime: string | undefined,
-    workEndTime: string | undefined,
-    isBreakRemoved: boolean | undefined,
-    labels: { jobNumber: string; siteName: string },
-    operative?: Operative | null,
-    otMultiplierOverride?: number | null,
-    bookingCreatedAt?: Date | null,
-    bookingUpdatedAt?: Date | null
-  ) => {
-    if (!isDateInPeriod(date, periodStart, periodEnd, timeZone)) return
-    if (!countedDays.has(dayKey(date, zone))) return
-    const policy = orgPayrollPolicyForDay(
-      date,
-      currentPolicy,
-      payrollPolicyPrior,
-      payrollPolicyEffectiveFrom,
-      timeZone,
-      payrollPolicyScheduled,
-      payrollPolicyState
-    )
-    // 1.20.0: a day rate divides by the weekday paid day in effect that day (`weekdayPaidHours`).
-    const standardDayHours = orgDayHours(weekdayPaidHours(policy))
-    // One rulebook result (`payrollHoursResult`), the same figures the iOS collector uses.
-    const hours = bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, policy, isBreakRemoved, otMultiplierOverride, zone)
-    // 1.49.0 §8 (`payrollDayRateHours`, on the result): the standard part divides by its own day — a set-window
-    // Saturday or Sunday's "counts as" hours, so a full window is one day rate; the overtime part by the weekday day.
-    const standardPartDayHours = orgDayHours(hours.standardPartDayHours ?? standardDayHours)
-    const overtimePartDayHours = orgDayHours(hours.overtimePartDayHours ?? standardDayHours)
-    const paidHours = hours.totalPaidHours
-    const otHours = hours.outsideHours
-    const normalHours = Math.max(0, hours.standardHours)
-    const otMultiplier = hours.outsideMultiplier
-    const resolved = resolveForTimesheetDay({
-      user,
-      operative: operative || linked || matched[0],
-      day: date,
-      history,
-      timeZone,
-      aliasUserIds,
-      // 1.36.0 (FU-5): rate history filed under any of the person's `operatives` rows, not only one.
-      operativeIds: rateHistoryOperativeIds,
-    })
-    const hasRate = payrollRateHasValue(resolved)
-    // 1.20.3: hours at the multiplier as clock hours, with any unpaid break as plain hours (display only).
-    const multiplied = payrollMultipliedHours(hours)
-    // 1.43.0 (owner rule, `payrollLineClockRanges`): a booking with clock times shows the standard-window times on its
-    // standard line and the overtime times on its overtime line. Wording only; a booking with no standard part keeps
-    // its own times, and a named slot (FULL DAY, AM, PM) keeps its name.
-    const clockRanges = workStartTime && workEndTime ? payrollLineClockRanges(hours) : null
-    const standardDetails = clockRanges?.standardText
-      ? isBreakRemoved
-        ? `${clockRanges.standardText} · no break`
-        : clockRanges.standardText
-      : scheduleLabel(timeSlot, workStartTime, workEndTime, isBreakRemoved)
-    const multipliedText = multiplied && multiplied.breakHours > 0 ? `OT ${multiplied.text}` : null
-    const overtimeDetails = clockRanges?.overtimeText
-      ? multipliedText
-        ? `${clockRanges.overtimeText} · ${multipliedText}`
-        : clockRanges.overtimeText
-      : multipliedText ?? `OT ${formatTimesheetHours(multiplied ? multiplied.clockHours : otHours)}h`
-    shiftCount += 1
-    totalHours += paidHours
-    overtimeHours += multiplied ? multiplied.clockHours : otHours
-    const isPaye = employmentTypeOnDay(user, date, timeZone) === 'paye'
-    const lineBookingId = `${idPrefix}-${bookingId}`
-    const lineDayKey = dayKey(date, timeZone)
-    const bookingFingerprint = overtimeBookingFingerprint({
-      id: bookingId,
-      personId: '',
-      dayKey: lineDayKey,
-      timeSlot,
-      workStartTime,
-      workEndTime,
-      isBreakRemoved: isBreakRemoved === true,
-      otMultiplierOverride: otMultiplierOverride ?? null,
-    })
-    paidBookings.push({ id: lineBookingId, dayKey: lineDayKey, timeSlot, workStartTime, workEndTime })
-    const normalAmount = payForHours(resolved, normalHours, standardPartDayHours)
-    baseAmount += normalAmount
-    lineItems.push({
-      id: `${idPrefix}-${bookingId}-normal`,
-      date,
-      jobNumber: labels.jobNumber,
-      projectName: labels.siteName,
-      details: standardDetails,
-      paidHours: normalHours,
-      payrollBasis: resolved.basis,
-      dayRate: resolved.dayRate ?? 0,
-      hourlyRate: resolved.hourlyRate,
-      standardDayHours: standardPartDayHours,
-      bookingPaidHours: paidHours,
-      bookingOvertimeHours: multiplied ? multiplied.clockHours : otHours,
-      amount: normalAmount,
-      isPayeDay: isPaye,
-      isOvertimeLine: false,
-      hasRate,
-      bookingId: lineBookingId,
-      ...(workStartTime && workEndTime ? { bookingStartTime: workStartTime, bookingEndTime: workEndTime, bookingBreakRemoved: isBreakRemoved === true } : {}),
-      ...(otMultiplierOverride != null ? { bookingOtMultiplierOverride: otMultiplierOverride } : {}),
-        bookingFingerprint,
-        bookingCollection: idPrefix === 'mgr' ? 'managerSiteBookings' : 'bookings',
-      ...(bookingCreatedAt instanceof Date && !Number.isNaN(bookingCreatedAt.getTime()) ? { bookingCreatedAt } : {}),
-      ...(bookingUpdatedAt instanceof Date && !Number.isNaN(bookingUpdatedAt.getTime()) ? { bookingUpdatedAt } : {}),
-      dayKey: lineDayKey,
-    })
-    if (otHours > TIMESHEET_OVERTIME_LINE_MIN_HOURS) {
-      const otAmount = payForHours(resolved, otHours, overtimePartDayHours, otMultiplier)
-      overtimeAmount += otAmount
-      const otRates = overtimeDisplayRates(resolved, otMultiplier)
-      lineItems.push({
-        id: `${idPrefix}-${bookingId}-ot`,
-        date,
-        jobNumber: labels.jobNumber,
-        projectName: `${labels.siteName} (Overtime)`,
-        details: overtimeDetails,
-        paidHours: otHours,
-        ...(multiplied && multiplied.breakHours > 0 ? { otClockHours: multiplied.clockHours, otBreakHours: multiplied.breakHours } : {}),
-        payrollBasis: resolved.basis,
-        dayRate: otRates.dayRate,
-        hourlyRate: otRates.hourlyRate,
-        standardDayHours: overtimePartDayHours,
-        otMultiplier,
-        ...(resolved.basis !== 'hourly' && Number(resolved.dayRate) > 0 ? { otBaseRate: Number(resolved.dayRate) } : {}),
-        amount: otAmount,
-        isPayeDay: isPaye,
-        isOvertimeLine: true,
-        hasRate,
-        bookingId: lineBookingId,
-        ...(workStartTime && workEndTime ? { bookingStartTime: workStartTime, bookingEndTime: workEndTime, bookingBreakRemoved: isBreakRemoved === true } : {}),
-        ...(otMultiplierOverride != null ? { bookingOtMultiplierOverride: otMultiplierOverride } : {}),
-        bookingFingerprint,
-        bookingCollection: idPrefix === 'mgr' ? 'managerSiteBookings' : 'bookings',
-        ...(bookingCreatedAt instanceof Date && !Number.isNaN(bookingCreatedAt.getTime()) ? { bookingCreatedAt } : {}),
-        ...(bookingUpdatedAt instanceof Date && !Number.isNaN(bookingUpdatedAt.getTime()) ? { bookingUpdatedAt } : {}),
-        dayKey: lineDayKey,
-      })
-    }
-  }
-
-  for (const booking of bookings) {
-    if (!bookingOccupiesDay(booking.status)) continue
-    if (!booking.operativeId || !operativeIds.has(booking.operativeId.toLowerCase())) continue
-    const matchedOperative = matched.find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(booking.operativeId)) || linked
-    pushBooking(
-      'op',
-      booking.id,
-      new Date(booking.date),
-      String(booking.timeSlot),
-      booking.workStartTime,
-      booking.workEndTime,
-      booking.isBreakRemoved,
-      projectLabel(booking.projectId, projects, smallWorks),
-      matchedOperative,
-      booking.otMultiplierOverride,
-      toDateOrNull(booking.createdAt),
-      toDateOrNull(booking.updatedAt)
-    )
-  }
-
-  // Rulebook 1.53.0 (B11): ids compare without case (`normalizeDocumentId`), as for labour bookings above.
-  const managerUserIds = new Set([user.id, ...aliasUserIds, ...(user.formerUserIds ?? [])].map((id) => normalizeDocumentId(id)).filter(Boolean))
-  for (const booking of managerSiteBookings) {
-    if (!managerUserIds.has(normalizeDocumentId(booking.userId))) continue
-    // Rulebook 1.54.0: every manager site booking is paid — a switched-off schedule option never takes it off the sheet.
-    const firstLine = lineItems.length
-    pushBooking(
-      'mgr',
-      booking.id,
-      new Date(booking.date),
-      String(booking.timeSlot),
-      booking.workStartTime,
-      booking.workEndTime,
-      booking.isBreakRemoved,
-      managerLabels(booking, projects, smallWorks),
-      linked || matched[0],
-      // Rulebook 1.29.0: a manager site booking's own overtime rate prices its overtime part too.
-      booking.otMultiplierOverride,
-      toDateOrNull(booking.createdAt),
-      toDateOrNull(booking.updatedAt)
-    )
-    if (booking.locationType !== 'project' && booking.locationType !== 'small_work') {
-      for (let index = firstLine; index < lineItems.length; index += 1) lineItems[index].scheduleOptionPlace = true
-    }
-  }
-
-  // Every booking is paid; overlapping ones are only flagged (`overlappingBookingIds`).
-  // 1.23.0: each booking's named slot under the working hours in effect on its own day (as pay, 1.19.0).
-  const overlapState: PayrollTimePolicyState = payrollPolicyState ?? {
-    current: currentPolicy,
+  const policyState: PayrollTimePolicyState = payrollPolicyState ?? {
+    current: payrollPolicy || DEFAULT_PAYROLL_POLICY,
     prior: payrollPolicyPrior,
     effectiveFrom: payrollPolicyEffectiveFrom,
     scheduled: payrollPolicyScheduled,
   }
-  const overlapping = new Set(overlappingBookingIds(paidBookings, overlapState))
-  for (const line of lineItems) line.isOverlapping = Boolean(line.bookingId && overlapping.has(line.bookingId))
-  // 1.46.0: a standard-line Edit hours review that carries overtime is stale once the booking has its own overtime line.
-  const bookingsWithOvertime = new Set(lineItems.filter((line) => line.isOvertimeLine && line.bookingId).map((line) => line.bookingId))
-  for (const line of lineItems) line.bookingHasOvertimeLine = Boolean(line.bookingId && bookingsWithOvertime.has(line.bookingId))
-
-  lineItems.sort((a, b) => {
-    if (a.date.getTime() !== b.date.getTime()) return a.date.getTime() - b.date.getTime()
-    if (a.isOvertimeLine !== b.isOvertimeLine) return a.isOvertimeLine ? 1 : -1
-    return a.jobNumber.localeCompare(b.jobNumber)
-  })
-
   return {
-    totalHours,
-    overtimeHours,
-    shiftCount,
-    baseAmount,
-    overtimeAmount,
+    person: user as unknown as TimesheetPayrollPerson,
+    aliasUserIds,
+    bookings: bookings as unknown as TimesheetPayrollBooking[],
+    managerSiteBookings: managerSiteBookings as unknown as TimesheetPayrollManagerBooking[],
+    operatives: operatives as unknown as TimesheetPayrollOperative[],
+    jobs: [...projects, ...smallWorks],
+    payRateHistory: [...Object.values(history.byUserId).flat(), ...Object.values(history.byOperativeId).flat()],
+    policyState,
+    period: { startDayKey: dayKey(periodStart, zone), endDayKey: dayKey(periodEnd, zone) },
+    timeZone: zone,
+  }
+}
+
+/**
+ * Rulebook 1.135.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
+ * `lib/canonical/timesheetPayrollLines.ts` unchanged. Web keeps its input and output shapes (Dates on the lines).
+ */
+export function collectTimesheetPayroll(input: CollectTimesheetPayrollInput): TimesheetPayrollSummary {
+  const result = timesheetPayrollLines(rulebookPayrollLinesInput(input))
+  if (result.calculationFailed) throw new Error('The timesheet lines could not be worked out.')
+  const lineItems: TimesheetPayrollLineItem[] = result.lines.map((line) => timesheetLineItemFromRulebook(line))
+  return {
+    totalHours: result.totalHours,
+    overtimeHours: result.overtimeHours,
+    shiftCount: result.shiftCount,
+    baseAmount: result.baseAmount,
+    overtimeAmount: result.overtimeAmount,
     lineItems,
-    workAmount: baseAmount + overtimeAmount,
+    workAmount: result.baseAmount + result.overtimeAmount,
+  }
+}
+
+/** A rulebook line in web's line-item shape (Dates for the stored instants; the place kind left off). */
+export function timesheetLineItemFromRulebook(line: TimesheetPayrollLine): TimesheetPayrollLineItem {
+  const { dateMs, bookingCreatedAtMs, bookingUpdatedAtMs, locationType: _locationType, ...rest } = line
+  void _locationType
+  return {
+    ...rest,
+    date: new Date(dateMs),
+    ...(bookingCreatedAtMs != null ? { bookingCreatedAt: new Date(bookingCreatedAtMs) } : {}),
+    ...(bookingUpdatedAtMs != null ? { bookingUpdatedAt: new Date(bookingUpdatedAtMs) } : {}),
   }
 }
