@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.135.0 → 1.137.0
+Rulebook version: 1.136.0 → 1.137.0
 Packed hash: 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
 Rulebook sha256: efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: f967638a53bb9a6b67f3606eee503c6334fc2e62f5904071da4b41f399200b0a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, MATERIAL_ORDER_ONE_WHOLESALER_TITLE, MATERIAL_RESEND_REVIEW_COPY, TIMESHEET_CHANGE_SCAN_RUNS, TIMESHEET_LINES_FAILED_MESSAGE, TIMESHEET_OVERTIME_LINE_MIN_HOURS, TimesheetPayrollLinesError, formatTimesheetHours, materialOrderWholesalerCheck, partitionMaterialsForResend, personRateHistoryIds, resendHeadline, resendSubheadline, signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetLinkedOperative, timesheetPayrollLines, timesheetPayrollLinesOrThrow, timesheetScheduleLabel, timesheetSignedCopyStoredFields, timesheetSignedLiveLines, timesheetSignedSnapshot
+Exports added: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE, HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE, MAIN_MENU_DETAIL_ROW_IDS, OTHER_LEAVE_REMOVE_COPY, SECOND_BOOKING_ADD_LABEL, SECOND_BOOKING_CANCEL_LABEL, SECOND_BOOKING_TITLE, WARNINGS_EMPTY_PRIORITY_TEXT, WARNINGS_EMPTY_TITLE, WARNINGS_PRIORITY_LEGEND_TEXT, WORKS_LIST_RETRY_LABEL, WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE, WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, holidayBookedForYouNotice, holidayCancelledByManagerNotice, isPlaceholderManagerRosterRow, isPlaceholderOperativeRosterRow, leaveOperativeRowIdForAccount, mainMenuRowDetails, secondBookingPlaceLabel, secondBookingPrompt, secondBookingTimeLabel, warningSeverityCounts, worksListUnmatchedOperative
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/materialDelivery.ts, lib/canonical/materialSendReview.ts, lib/canonical/offlinePolicy.ts, lib/canonical/rosterPlaceholders.ts, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/timesheetPayrollLines.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/offlinePolicy.ts, lib/canonical/parity-fixture.json, lib/canonical/rosterPlaceholders.ts, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts
 Done when:
 - [ ] Packed hash in iOS equals 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28)
@@ -71,7 +71,6 @@ Done when:
 ## New rulebook sections
 
 - 1.137.0 — 2026-12-21
-- 1.136.0 — 2026-12-21
 
 ## Workflow for the iOS agent
 

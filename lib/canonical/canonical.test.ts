@@ -24627,6 +24627,8 @@ test('1.135.0 P440 materialDeliveryInstant keeps the wall-clock time on clock-ch
   assert.equal(R.defaultMaterialDeliveryRequiredAt('2026-10-24T10:00:00Z', 'Europe/London').toISOString(), '2026-10-26T08:00:00.000Z')
   // Another zone: New York, 8 Mar 2026 (spring forward).
   assert.equal(at('2026-03-08', 9 * 60, 'America/New_York'), '2026-03-08T13:00:00.000Z')
+})
+
 // MARK: - 1.137.0 the Android six (P380, P381, P370, P330, P410, P411)
 
 const R137_ROLE = (over: Partial<{ isSuperAdmin: boolean; isAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
