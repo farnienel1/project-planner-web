@@ -84,7 +84,7 @@ export function editUserHrefForOperative(
   return `/dashboard/operatives/${operativeId}/edit`
 }
 
-/** The `operatives` row shown as this login's own: the rulebook's `timesheetLinkedOperative` (1.135.0, P232). */
+/** The `operatives` row shown as this login's own: the rulebook's `timesheetLinkedOperative` (1.136.0, P232). */
 export function findOperativeForUser(user: User, operatives: Operative[]): Operative | undefined {
   return timesheetLinkedOperative(user, operatives as unknown as TimesheetPayrollOperative[]) as unknown as Operative | undefined
 }

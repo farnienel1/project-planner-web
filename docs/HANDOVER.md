@@ -1,3 +1,31 @@
+# Handover — 21 Dec 2026 — READ THIS FIRST
+
+> Read this, then `docs/OWNER_DECISIONS.md` (the "20 Dec" and "21 Dec" rows), `docs/WEB_IOS_ALIGNMENT.md` and `docs/agent-rules/owner-working-style.md`. The owner's launch list for today is `docs/android-launch/WEB_PROMPT_LAUNCH_21DEC.md` with its addendum `WEB_ADDENDUM_21DEC_CORE.md` (both added with this handover).
+
+## Where things stand [Certain, 21 Dec ~10:00 UTC]
+- **Web main** 9e8e5f6: rulebook **1.134.0** (group 3, #576). Groups 1 (#574, 1.132.0) and 2 (#575, 1.133.0) are merged too.
+- **iOS main** 570827c: mirror **1.134.0** (#371). The iPhone is level with web.
+- **Alignment rows 1–15 and the shared bugs (P31, P299, trial test) are built on both apps.** Still to build from `docs/WEB_IOS_ALIGNMENT.md`: row 16 (iPhone: clash-card delete deletes only that booking), row 17 (weekly report export follows web, best done with P236), row 18 (web deadlines save like the iPhone), and the two iPhone-only bugs (P220 sub contractor Custom times, P26 item 36 operative jobs under `enforcedReads`).
+- **Nothing to deploy** from groups 1–3 except an optional `sendEmail` redeploy listed in Release 1's PR.
+
+## Open PRs (merge in version order; each is renumbered at merge to the next free version)
+| Order | PR | What | State |
+|---|---|---|---|
+| 1 | web **#578** `w-release1-orders` | Release 1 (P400 one wholesaler per order, P401 resend review words, P440 delivery time on clock-change days) | Built as 1.135.0; independent review running. Branch starts from group 3: merge `origin/main` in first. No owner questions; 4 judgement calls in the PR. |
+| 2 | web **#577** `w1135-p232` | P232: timesheet lines, change state and signed snapshot into the rulebook (no web behaviour change; golden test a6fb0aee) | Built as 1.135.0 → will be **1.136.0** after #578. Reviewed: no blockers; one should-fix (failed calculation must not read as a change state) sent back to the builder. 7 iPhone differences recorded as owner questions in OWNER_DECISIONS (recommend web for the first three). |
+| 3 | web `w-android-six` (no PR yet) | Android six: P330, P370, P380, P381, P410, P411 (rulebook + hand-off; iPhone behaviour kept) | Builder was running when this was written; check the branch. Spec: `docs/android-launch/ANDROID_SIX_21DEC.md`. |
+
+## Order of work after that (owner addendum, 21 Dec)
+1. **P234** (the person's own timesheet: sign and money entry; say what `timesheetOwnerWriteFields` / `timesheetSignOffWriteFields` already cover), then **P233** (a reviewer's edited amount). Both build on P232. **Deadline 24 Dec**: if either cannot make it, tell the owner straight away so Android hides timesheet signing for launch.
+2. Then Release 1b (P143–P145, website pages), Release 2 (P35, P111b, P36, P301, P430), P235, P236, then the rest of the launch list.
+3. After each merge, tell the owner the version so he can type "rulebook <version> merged" in the Android chat.
+4. Launch-list items are rulebook (+ web move) + hand-off; iOS and Android repos read-only. Where web differs from the iPhone, ask the owner one plain question per difference.
+
+## Start message for the new chat
+"Read docs/HANDOVER.md (21 Dec section) in project-planner-web. You have write access to project-planner-web and project-planner-ios. Finish the open PRs in the order given (Release 1 #578, P232 #577, the Android six), then P234 and P233 by 24 Dec, then the rest of the launch list. Independent review for each, version bump and hand-off, and merge only with my OK."
+
+---
+
 # Handover — 20 Dec 2026 — READ THIS FIRST
 
 > Read this, then `docs/WEB_IOS_ALIGNMENT.md` (the verified web/iPhone difference table), then `docs/android-launch/WEB_PROMPT_LAUNCH.md` (the Android team's launch list; Google Play submission Sun 27 Dec 2026). Then read `docs/OWNER_DECISIONS.md` and `docs/agent-rules/owner-working-style.md`.

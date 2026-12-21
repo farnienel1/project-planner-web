@@ -101,7 +101,7 @@ export type TimesheetPayrollLineItem = {
   isOverlapping?: boolean
 }
 
-/** Rulebook: overtime a booking needs before it gets its own overtime line (moved to `lib/canonical`, 1.135.0). */
+/** Rulebook: overtime a booking needs before it gets its own overtime line (moved to `lib/canonical`, 1.136.0). */
 export { TIMESHEET_OVERTIME_LINE_MIN_HOURS }
 
 export type TimesheetPayrollSummary = {
@@ -152,7 +152,7 @@ export function timesheetLabourDetails(line: TimesheetPayrollLineItem, currencyC
 }
 
 /**
- * Rulebook 1.135.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
+ * Rulebook 1.136.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
  * `lib/canonical/timesheetPayrollLines.ts` unchanged. Web keeps its input and output shapes (Dates on the lines).
  */
 export type CollectTimesheetPayrollInput = {
@@ -219,7 +219,7 @@ export function rulebookPayrollLinesInput({
 }
 
 /**
- * Rulebook 1.135.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
+ * Rulebook 1.136.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into
  * `lib/canonical/timesheetPayrollLines.ts` unchanged. Web keeps its input and output shapes (Dates on the lines).
  */
 export function collectTimesheetPayroll(input: CollectTimesheetPayrollInput): TimesheetPayrollSummary {

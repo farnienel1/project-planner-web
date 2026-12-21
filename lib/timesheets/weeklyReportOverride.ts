@@ -121,7 +121,7 @@ function webOverride(copy: TimesheetSignedCopy): WeeklyReportOverride {
 }
 
 /**
- * Write or clear `weeklyReportOverride`. Rulebook 1.135.0 (P232): a thin wrapper over the rulebook's
+ * Write or clear `weeklyReportOverride`. Rulebook 1.136.0 (P232): a thin wrapper over the rulebook's
  * `timesheetSignedSnapshot` (moved from here unchanged). Existing labour lines are not rebuilt from bookings (1.47.0:
  * unless re-signed after a booking change, `rebuildSnapshot`; 1.43.0: a snapshot frozen empty is repaired).
  */

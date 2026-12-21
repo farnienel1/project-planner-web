@@ -1,5 +1,5 @@
 /**
- * P232 (rulebook 1.135.0) golden fixtures: realistic inputs for web's timesheet collector, the period change fold and
+ * P232 (rulebook 1.136.0) golden fixtures: realistic inputs for web's timesheet collector, the period change fold and
  * the signed snapshot. The golden file (`p232Golden.json`) records what web produced BEFORE the move into
  * `lib/canonical`; the move must reproduce it exactly. Test-only.
  */

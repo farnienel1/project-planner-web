@@ -1239,8 +1239,28 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('claimEvidencePhotoStampText', 'New Zealand: next day', [Date.UTC(2026, 11, 21, 14, 5), 'Pacific/Auckland'], rule1124.claimEvidencePhotoStampText)
   call1125('claimEvidencePhotoStampScale', '2560 px photo', [2560], rule1124.claimEvidencePhotoStampScale)
   call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
+  // 1.135.0, Release 1: material order emails (P400, P401, P440).
+  call1123('materialOrderWholesalerCheck', 'order to two wholesalers: refused', { requestType: 'order', wholesalerIds: ['w1', 'w2'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'order to one wholesaler', { requestType: 'order', wholesalerIds: ['w1', 'W1'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'quote to two wholesalers', { requestType: 'quote', wholesalerIds: ['w1', 'w2'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'order to one-off addresses only', { requestType: 'order', wholesalerIds: [] }, rule1124.materialOrderWholesalerCheck)
+  const resendLines = [{ id: 'a', status: 'draft' }, { id: 'b', status: 'Sent for quote' }, { id: 'c', status: 'order_placed' }, { id: 'd', status: 'weird' }]
+  call1125('partitionMaterialsForResend', 'quote with a quoted line: review', [resendLines, 'quote'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'quote with only ordered lines: no review', [[resendLines[0], resendLines[2]], 'quote'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'order with an ordered line: review', [[resendLines[0], resendLines[2]], 'order'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'all draft: no review', [[resendLines[0], resendLines[3]], 'order'], rule1124.partitionMaterialsForResend)
+  call1125('resendHeadline', 'quoted and ordered', [1, 2], rule1124.resendHeadline)
+  call1125('resendHeadline', 'ordered only', [0, 2], rule1124.resendHeadline)
+  call1125('resendHeadline', 'quoted only', [1, 0], rule1124.resendHeadline)
+  call1125('resendSubheadline', 'quote', ['quote'], rule1124.resendSubheadline)
+  call1125('resendSubheadline', 'order', ['order'], rule1124.resendSubheadline)
+  call1125('materialDeliveryInstant', 'London spring forward, 09:00', ['2026-03-29', 540, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London spring forward, 16:00', ['2026-03-29', 960, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London fall back, 09:00', ['2026-10-25', 540, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London fall back, 16:00', ['2026-10-25', 960, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London ordinary day, 08:00', ['2026-01-15', 480, 'Europe/London'], rule1124.materialDeliveryInstant)
   call1123('noticePersonName', 'nothing at all', {}, rule1124.noticePersonName)
-  // 1.135.0 (P232): a timesheet's labour lines, its change state for one pay run, and its signed snapshot.
+  // 1.136.0 (P232): a timesheet's labour lines, its change state for one pay run, and its signed snapshot.
   const p232State = { current: POLICY_1200, prior: null, effectiveFrom: null, scheduled: null }
   const p232 = {
     person: { id: 'U-1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 255 },

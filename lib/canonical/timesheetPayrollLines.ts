@@ -1,5 +1,5 @@
 /**
- * Rulebook 1.135.0 §8 (P232, Android launch list item 9): a timesheet's labour lines, its "changed since signed" state
+ * Rulebook 1.136.0 §8 (P232, Android launch list item 9): a timesheet's labour lines, its "changed since signed" state
  * for one pay run, and its signed snapshot (`weeklyReportOverride`), in the rulebook so Android (and later iOS) call
  * them instead of keeping their own collector.
  *
@@ -64,7 +64,7 @@ import { bookingOccupiesDay } from './warningRows'
 export const TIMESHEET_OVERTIME_LINE_MIN_HOURS = 0.05
 
 /**
- * Rulebook 1.135.0: how many recent pay runs a list, count or hub entry checks for booking changes (the window the
+ * Rulebook 1.136.0: how many recent pay runs a list, count or hub entry checks for booking changes (the window the
  * Timesheets hub has used since 1.47.0; web `RECENT_PAY_RUN_COUNT`). Older runs read their late extras only.
  */
 export const TIMESHEET_CHANGE_SCAN_RUNS = 6
@@ -201,7 +201,7 @@ function dedupeIds(ids: ReadonlyArray<string>): string[] {
  * Rulebook §8 / §10 (1.36.0, FU-5): the ids a person's pay-rate history rows may be filed under — `personIdSet` for the
  * users ids and `bookingIdsForAccount` for the `operatives` rows, so no app picks ONE catalogue row on the email. Ids
  * keep their stored case and are de-duplicated without case. `extraOperativeIds` (a booking's own row) are kept first.
- * Moved from web `lib/pay/personRateHistoryIds.ts` (1.135.0).
+ * Moved from web `lib/pay/personRateHistoryIds.ts` (1.136.0).
  */
 export function personRateHistoryIds(
   person: (PersonIdsInput & { id: string }) | null | undefined,
@@ -668,7 +668,7 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
 }
 
 /**
- * Rulebook 1.135.0 §8 (P232 a): a person's timesheet labour lines for one pay run — one standard line per booking on a
+ * Rulebook 1.136.0 §8 (P232 a): a person's timesheet labour lines for one pay run — one standard line per booking on a
  * day they are self-employed (`timesheetDaysForPerson`), plus an overtime line when the booking has more than
  * `TIMESHEET_OVERTIME_LINE_MIN_HOURS` at the multiplier. Labour bookings are theirs under every id they go by
  * (`bookingIdsForAccount`), manager site bookings under their users, same-email and former ids, without case. Each day
@@ -824,11 +824,11 @@ export type SignedTimesheetChangeForPeriodInput = TimesheetPayrollLinesInput & {
 }
 
 /**
- * Rulebook 1.135.0 §8 (P232 b): one answer for a signed sheet in one pay run, as web's lists fold it —
+ * Rulebook 1.136.0 §8 (P232 b): one answer for a signed sheet in one pay run, as web's lists fold it —
  * `signedTimesheetBookingChanges` (1.47.0, with the pay-change marker, 1.99.0) folded with the late extras
  * (`timesheetChangesWithLateExtras`, 1.54.0). Null for a sheet nobody has signed. Before the bookings load only the late
  * extras and the server's pay-change marker count (`signedTimesheetChangesWithPayMarker`). When the bookings have
- * loaded but the lines cannot be worked out it throws (`TimesheetPayrollLinesError`), as web did before 1.135.0: no
+ * loaded but the lines cannot be worked out it throws (`TimesheetPayrollLinesError`), as web did before 1.136.0: no
  * lines must never read as "every signed booking was removed".
  */
 export function signedTimesheetChangeForPeriod(input: SignedTimesheetChangeForPeriodInput) {
@@ -1328,7 +1328,7 @@ export function timesheetSignedCopyStoredFields(copy: TimesheetSignedCopy): { ov
 }
 
 /**
- * Rulebook 1.135.0 §8 (P232 c): the signed snapshot (`weeklyReportOverride`) of a fully approved sheet — null when the
+ * Rulebook 1.136.0 §8 (P232 c): the signed snapshot (`weeklyReportOverride`) of a fully approved sheet — null when the
  * sheet is not fully approved (the caller clears a stored one). The first approval snapshots the live labour lines with
  * the line reviews applied (`payrollLineReview`, Edit hours parts `payrollLineReviewSnapshotParts`) and the decided
  * price work, expenses and approved late extras. Later saves keep the signed lines and re-apply reviews against the

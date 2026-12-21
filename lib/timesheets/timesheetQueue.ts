@@ -32,7 +32,7 @@ import type { User } from '@/types'
 export const TIMESHEETS_LOAD_FAILED_MESSAGE = 'Timesheets did not finish loading. Check the connection and try again.'
 
 /** How many pay runs (the current one included) the hub and User Timesheets look back over. */
-/** Rulebook 1.135.0 (P232): `TIMESHEET_CHANGE_SCAN_RUNS`, the window lists check for booking changes. */
+/** Rulebook 1.136.0 (P232): `TIMESHEET_CHANGE_SCAN_RUNS`, the window lists check for booking changes. */
 export const RECENT_PAY_RUN_COUNT = TIMESHEET_CHANGE_SCAN_RUNS
 
 export type PayRun = { start: Date; end: Date }

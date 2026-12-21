@@ -368,7 +368,7 @@ export function periodBookingChanges(
   byDraft.set(draft, memo)
   const cached = memo.get(key)
   if (cached !== undefined) return cached
-  // Rulebook 1.135.0 (P232): the collector and the fold run in the rulebook (`signedTimesheetChangeForPeriod`).
+  // Rulebook 1.136.0 (P232): the collector and the fold run in the rulebook (`signedTimesheetChangeForPeriod`).
   const change = signedTimesheetChangeForPeriod({
     ...rulebookPayrollLinesInput({ ...collector, user, periodStart: period.start, periodEnd: period.end, aliasUserIds: userIdsSharingEmail(user, [...users]) }),
     sheet: draft as unknown as Record<string, unknown>,

@@ -1,5 +1,5 @@
 /**
- * P232 (rulebook 1.135.0): golden tests of web's timesheet collector, period change fold and signed snapshot. The file
+ * P232 (rulebook 1.136.0): golden tests of web's timesheet collector, period change fold and signed snapshot. The file
  * `p232Golden.json` was recorded from web's code BEFORE the move into `lib/canonical` and must never change because of
  * the move. Regenerate only for a deliberate behaviour change: `P232_GOLDEN_WRITE=1 npx tsx --test lib/timesheets/p232Golden.test.ts`.
  */

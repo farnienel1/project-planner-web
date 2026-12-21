@@ -24390,7 +24390,7 @@ test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, 
   assert.equal(R112.noticePersonName(null), 'Someone')
 })
 
-test('1.135.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and timesheetSignedSnapshot take plain JSON', () => {
+test('1.136.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and timesheetSignedSnapshot take plain JSON', () => {
   const policy = parsePolicy112({
     standardDayStart: '07:00',
     standardDayEnd: '16:00',
@@ -24519,4 +24519,107 @@ test('1.135.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and ti
   assert.throws(() => R112.timesheetPayrollLinesOrThrow({ ...base, policyState: null as never }), R112.TimesheetPayrollLinesError)
   // Before the bookings load the lines are not worked out, so there is nothing to fail.
   assert.doesNotThrow(() => R112.signedTimesheetChangeForPeriod({ ...base, policyState: null as never, sheet: signedSheet, liveLoaded: false, selfSigned: false }))
+})
+
+// Rulebook 1.135.0, Release 1: material order emails (P400, P401, P440).
+test('1.135.0 P400 materialOrderWholesalerCheck: an order goes to one wholesaler, a quote to any', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const refused = R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['w1', 'w2'] })
+  assert.deepEqual(refused, { ok: false, message: 'Orders can only go to one wholesaler at a time.' })
+  assert.equal(R.MATERIAL_ORDER_ONE_WHOLESALER_TITLE, 'Multiple wholesalers')
+  assert.equal(R.MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, 'Orders can only go to one wholesaler at a time.')
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['w1'] }), { ok: true, message: null })
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'quote', wholesalerIds: ['w1', 'w2'] }), { ok: true, message: null })
+  // One-off addresses only: no wholesaler at all.
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: [] }), { ok: true, message: null })
+  // The same wholesaler twice, or in another letter case, is one wholesaler; blanks are ignored.
+  assert.equal(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['W1', 'w1', ' ', ''] }).ok, true)
+})
+
+test('1.135.0 P401 partitionMaterialsForResend: when the resend review shows', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const lines = [
+    { id: 'a', status: 'draft' },
+    { id: 'b', status: 'sentForQuote' },
+    { id: 'c', status: 'ordered' },
+  ]
+  // A quote with a quoted line: review.
+  assert.deepEqual(R.partitionMaterialsForResend(lines.slice(0, 2), 'quote'), {
+    alreadyQuoted: ['b'], alreadyOrdered: [], fresh: ['a'], needsDialog: true,
+  })
+  // A quote with only ordered lines: no review.
+  assert.equal(R.partitionMaterialsForResend([lines[0], lines[2]], 'quote').needsDialog, false)
+  // An order with an ordered line: review.
+  assert.deepEqual(R.partitionMaterialsForResend([lines[0], lines[2]], 'order'), {
+    alreadyQuoted: [], alreadyOrdered: ['c'], fresh: ['a'], needsDialog: true,
+  })
+  // An order with a quoted line: review.
+  assert.equal(R.partitionMaterialsForResend(lines.slice(0, 2), 'order').needsDialog, true)
+  // All draft: no review either way.
+  for (const type of ['quote', 'order']) {
+    assert.equal(R.partitionMaterialsForResend([{ id: 'x', status: 'draft' }, { id: 'y' }], type).needsDialog, false)
+  }
+  // Status synonyms through normalizeMaterialWorkflowStatus; unknown words are draft; order is kept.
+  assert.deepEqual(
+    R.partitionMaterialsForResend(
+      [
+        { id: '1', status: 'Sent for quote' },
+        { id: '2', status: 'quoted' },
+        { id: '3', status: 'order_placed' },
+        { id: '4', status: 'ORDER' },
+        { id: '5', status: 'weird' },
+        { id: '6', status: 'sent' },
+        { id: '', status: 'ordered' },
+      ],
+      'order'
+    ),
+    { alreadyQuoted: ['1', '2', '6'], alreadyOrdered: ['3', '4'], fresh: ['5'], needsDialog: true }
+  )
+})
+
+test('1.135.0 P401 resend review words are the iPhone sheet words', () => {
+  const R = R112 as unknown as typeof import('./index')
+  assert.equal(R.resendHeadline(1, 1), 'Some items have been quoted and some have been ordered')
+  assert.equal(R.resendHeadline(0, 2), 'Some items on this list have already been ordered')
+  assert.equal(R.resendHeadline(3, 0), 'Some items on this list have already been sent for quote')
+  assert.equal(R.resendSubheadline('quote'), 'Choose which previously sent items to include in this quote request.')
+  assert.equal(R.resendSubheadline('order'), 'Choose which previously sent items to include in this order.')
+  assert.deepEqual({ ...R.MATERIAL_RESEND_REVIEW_COPY }, {
+    title: 'Review materials',
+    alreadyQuotedTitle: 'Already sent for quote',
+    alreadyOrderedTitle: 'Already ordered',
+    newItemsTitle: 'New items',
+    excludeHint: 'Tap the red × to exclude an item from this send.',
+    cancelLabel: 'Cancel',
+    continueLabel: 'Continue',
+  })
+})
+
+test('1.135.0 P440 materialDeliveryInstant keeps the wall-clock time on clock-change days', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const at = (dayKey: string, minutes: number, zone = 'Europe/London') => R.materialDeliveryInstant(dayKey, minutes, zone).toISOString()
+  // 29 Mar 2026: clocks go forward at 01:00 GMT; 09:00 BST is 08:00 UTC (was 09:00 UTC = 10:00 BST).
+  assert.equal(at('2026-03-29', 9 * 60), '2026-03-29T08:00:00.000Z')
+  assert.equal(at('2026-03-29', 16 * 60), '2026-03-29T15:00:00.000Z')
+  // 25 Oct 2026: clocks go back at 02:00 BST; 09:00 GMT is 09:00 UTC (was 08:00 UTC).
+  assert.equal(at('2026-10-25', 9 * 60), '2026-10-25T09:00:00.000Z')
+  assert.equal(at('2026-10-25', 16 * 60), '2026-10-25T16:00:00.000Z')
+  // Ordinary days unchanged.
+  assert.equal(at('2026-03-30', 9 * 60), '2026-03-30T08:00:00.000Z')
+  assert.equal(at('2026-01-15', 16 * 60), '2026-01-15T16:00:00.000Z')
+  assert.equal(at('2026-07-01', 8 * 60), '2026-07-01T07:00:00.000Z')
+  assert.equal(at('2026-07-01', 24 * 60), '2026-07-01T23:00:00.000Z')
+  assert.equal(at('2026-07-01', -5), '2026-06-30T23:00:00.000Z')
+  // The round trip and the text read 09:00 on the change day.
+  const spring = R.materialDeliveryInstant('2026-03-29', 9 * 60, 'Europe/London')
+  assert.equal(R.clockMinutesFromDeliveryInstant(spring, 'Europe/London'), 9 * 60)
+  assert.equal(R.formatMaterialDeliveryRequired(spring, 'Europe/London'), 'Sunday 29 March at 09:00')
+  const autumn = R.materialDeliveryInstant('2026-10-25', 16 * 60, 'Europe/London')
+  assert.equal(R.formatMaterialDeliveryRequired(autumn, 'Europe/London'), 'Sunday 25 October at 16:00')
+  // The default (next working day 08:00) inherits it: Saturday 28 Mar opens on Monday 30 Mar, Sunday 29 Mar on 30 Mar.
+  assert.equal(R.defaultMaterialDeliveryRequiredAt('2026-03-28T10:00:00Z', 'Europe/London').toISOString(), '2026-03-30T07:00:00.000Z')
+  // Friday 23 Oct opens on Saturday 24 Oct 08:00 BST; Saturday 24 Oct opens on Monday 26 Oct 08:00 GMT.
+  assert.equal(R.defaultMaterialDeliveryRequiredAt('2026-10-24T10:00:00Z', 'Europe/London').toISOString(), '2026-10-26T08:00:00.000Z')
+  // Another zone: New York, 8 Mar 2026 (spring forward).
+  assert.equal(at('2026-03-08', 9 * 60, 'America/New_York'), '2026-03-08T13:00:00.000Z')
 })

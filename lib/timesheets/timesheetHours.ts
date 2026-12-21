@@ -10,7 +10,7 @@ import { payrollMultipliedHours, payrollOutsideMultiplier, type PayrollHoursResu
 import { londonIsoWeekday } from '@/lib/ios-parity/londonTime'
 import { bookingPayrollHours } from '@/lib/scheduling/paidHours'
 
-/** Rulebook 1.135.0 (P232): the line text and hours wording moved into `lib/canonical/timesheetPayrollLines.ts`. */
+/** Rulebook 1.136.0 (P232): the line text and hours wording moved into `lib/canonical/timesheetPayrollLines.ts`. */
 export { timesheetScheduleLabel as scheduleLabel, formatTimesheetHours } from '@/lib/canonical/timesheetPayrollLines'
 
 /** The full rulebook result for one booking on its day. */
