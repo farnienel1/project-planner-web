@@ -1103,3 +1103,10 @@ export function payeClaimReportsOfKind<T extends Pick<PayeClaimReportSnapshot, '
     .filter((row) => row.kind === kind)
     .sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0) || b.rangeEnd.localeCompare(a.rangeEnd))
 }
+
+/**
+ * Rulebook 1.134.0 (§26, owner decision 20 Dec, row 13): the one sentence both apps show when a claim report was saved
+ * but its PDF could not be made (each app keeps its own first words on success: web "Report downloaded.", iPhone
+ * "Report ready.").
+ */
+export const PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE = 'The report was saved but the PDF could not be made.'

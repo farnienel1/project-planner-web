@@ -6,7 +6,7 @@
  *     older task the one active account with the stored `createdBy` name), without the person who completed it.
  * relatedId is the task id (`notificationRelatedIdFor`); each row has a deterministic id so a re-save never repeats it.
  */
-import { excludeActor, taskCompletedRecipients } from '@/lib/canonical'
+import { excludeActor, noticePersonName, taskCompletedRecipients } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -90,7 +90,8 @@ export async function notifyTaskCompleted(input: {
     actor,
     roster
   )
-  const by = input.task.completedBy || (input.actor ? `${input.actor.firstName} ${input.actor.surname}`.trim() : 'Someone')
+  // Rulebook 1.134.0 (row 14): the actor's name, else their email, never "Someone" when there is an email.
+  const by = input.task.completedBy || noticePersonName(input.actor)
   await Promise.all(
     recipients.map((userId) =>
       write({

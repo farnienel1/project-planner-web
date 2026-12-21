@@ -12,13 +12,12 @@ import {
   dateFromDayKey,
   dayKey,
   daysInLondonMonth,
-  londonDateParts,
   londonIsoWeekday,
   londonMidnight,
   formatLongDay,
 } from '@/lib/ios-parity/londonTime'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
-import { selectableTimesheetPaymentRunPeriods } from '@/lib/canonical'
+import { paymentRunPeriodText, selectableTimesheetPaymentRunPeriods } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 export type PaymentRunCardCopy = {
@@ -56,16 +55,9 @@ export function recurringRunDisplaySummary(invoicing: OrgInvoicingSettings): str
   return `In arrears: ${capitalizeDay(invoicing.recurringRunStartDay)} to ${capitalizeDay(invoicing.recurringRunEndDay)} (of the previous week)`
 }
 
+/** Rulebook 1.134.0 (row 15): "1 – 15 December 2026" — `paymentRunPeriodText` of the run's organisation-zone days. */
 export function formatPaymentPeriodLine(start: Date, end: Date, timeZone: string = organizationZoneOr()): string {
-  const startParts = londonDateParts(start, timeZone)
-  const endParts = londonDateParts(end, timeZone)
-  if (startParts.year === endParts.year && startParts.month === endParts.month) {
-    return `${startParts.day} – ${endParts.day} ${endParts.monthName} ${endParts.year}`
-  }
-  if (startParts.year === endParts.year) {
-    return `${startParts.day} ${startParts.monthName} – ${endParts.day} ${endParts.monthName} ${endParts.year}`
-  }
-  return `${formatLongDay(start, timeZone)} – ${formatLongDay(end, timeZone)}`
+  return paymentRunPeriodText(dayKey(start, timeZone), dayKey(end, timeZone))
 }
 
 export function formatLondonLongDay(date: Date, timeZone: string = organizationZoneOr()): string {

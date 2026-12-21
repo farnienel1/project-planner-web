@@ -539,3 +539,22 @@ export function notificationCatalogRow(type: string): NotificationCatalogRow | n
   const key = idText(type)
   return NOTIFICATION_CATALOG.find((entry) => entry.type === key) ?? null
 }
+
+/** The word a notice uses only when a person has neither a name nor an email. */
+export const NOTICE_PERSON_UNKNOWN_NAME = 'Someone'
+
+/**
+ * Rulebook 1.134.0 (§13, owner decision 20 Dec, row 14): the name a notice gives a person — first name and surname
+ * (else a stored `displayName` or `name`), else their email, and "Someone" only when there is no email either. Never
+ * "Someone" for a person who has an email.
+ */
+export function noticePersonName(
+  person:
+    | { firstName?: unknown; surname?: unknown; lastName?: unknown; displayName?: unknown; name?: unknown; email?: unknown }
+    | null
+    | undefined
+): string {
+  const part = (value: unknown) => (value == null ? '' : String(value).trim())
+  const full = [part(person?.firstName), part(person?.surname) || part(person?.lastName)].filter(Boolean).join(' ')
+  return full || part(person?.displayName) || part(person?.name) || part(person?.email) || NOTICE_PERSON_UNKNOWN_NAME
+}

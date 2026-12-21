@@ -5529,10 +5529,8 @@ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePo
     const webRowsKeptUnlisted = ['health_safety.sign_toolbox_talk']
     if (listedIds.length > 0) {
       assert.deepEqual(listedIds.filter((id) => !ids.includes(id)), [])
-      // 1.133.0: the iOS 1.133 PR adds `annual_leave.remove_own`; until that checkout has it, it is not a mismatch.
-      const awaitingIos = ['annual_leave.remove_own'].filter((id) => !listedIds.includes(id))
       assert.deepEqual(
-        ids.filter((id) => !listedIds.includes(id) && !awaitingIos.includes(id)).sort(),
+        ids.filter((id) => !listedIds.includes(id)).sort(),
         webRowsKeptUnlisted.filter((id) => ids.includes(id)).sort()
       )
       for (const id of webRowsKeptUnlisted) if (ids.includes(id)) assert.ok(unlistedIds.includes(id), id)
@@ -24332,4 +24330,62 @@ test('1.133.0 P159 / P300: decision note and own-leave removal', () => {
   assert.equal(R112.ownLeaveRemoveOutcomeText('pendingSync'), R112.PENDING_SYNC_MESSAGE)
   assert.notEqual(R112.ownLeaveRemoveOutcomeText('failed'), 'Annual leave removed.')
   assert.equal(R112.offlineAvailability('annual_leave.remove_own'), 'allowedOffline')
+})
+
+test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, claim photo, report failure, notice names', () => {
+  // Row 15: web's period line, unchanged (locked before the move in lib/timesheets/paymentRunCopy.test.ts).
+  assert.equal(R112.paymentRunPeriodText('2026-12-01', '2026-12-15'), '1 – 15 December 2026')
+  assert.equal(R112.paymentRunPeriodText('2026-11-16', '2026-12-15'), '16 November – 15 December 2026')
+  assert.equal(R112.paymentRunPeriodText('2026-12-16', '2027-01-15'), '16 December 2026 – 15 January 2027')
+  assert.equal(R112.paymentRunPeriodText('2026-09-01', '2026-09-15'), '1 – 15 September 2026')
+  assert.equal(R112.paymentRunPeriodText('2026-12-1', '2026-12-15'), '')
+  assert.equal(R112.paymentRunPeriodText('', ''), '')
+
+  // Row 10: one email per pay run, oldest first, sheets kept in input order.
+  const batches = R112.timesheetExportEmailBatches([
+    { startDayKey: '2026-12-16', endDayKey: '2026-12-31' },
+    { startDayKey: '2026-12-01', endDayKey: '2026-12-15' },
+    { startDayKey: '2026-12-16', endDayKey: '2026-12-31' },
+    { startDayKey: 'junk', endDayKey: '2026-12-31' },
+  ])
+  assert.deepEqual(batches, [
+    { startDayKey: '2026-12-01', endDayKey: '2026-12-15', periodText: '1 – 15 December 2026', indexes: [1] },
+    { startDayKey: '2026-12-16', endDayKey: '2026-12-31', periodText: '16 – 31 December 2026', indexes: [0, 2] },
+  ])
+  assert.deepEqual(R112.timesheetExportEmailBatches([]), [])
+
+  // Row 11: anyone loading holds everyone; a failed read does not.
+  assert.deepEqual(R112.timesheetExportPayWait(['ready', 'loading']), { wait: true, message: 'Loading pay details…' })
+  assert.deepEqual(R112.timesheetExportPayWait(['ready', 'failed']), { wait: false, message: null })
+  assert.deepEqual(R112.timesheetExportPayWait([]), { wait: false, message: null })
+  assert.equal(R112.TIMESHEET_EXPORT_PAY_LOADING_MESSAGE, 'Loading pay details…')
+
+  // Row 12: the iPhone's size and qualities, web's stamp in the organisation zone.
+  assert.equal(R112.CLAIM_EVIDENCE_PHOTO_SPEC.maxLongEdge, 2560)
+  assert.equal(R112.CLAIM_EVIDENCE_PHOTO_SPEC.targetBytes, 2_621_440)
+  const attempts = R112.claimEvidencePhotoEncodeAttempts(4032, 3024)
+  assert.deepEqual(attempts.slice(0, 6), [0.85, 0.6, 0.45, 0.3, 0.2, 0.12].map((quality) => ({ longEdge: 2560, quality })))
+  assert.deepEqual(
+    [...new Set(attempts.map((attempt) => attempt.longEdge))],
+    [2560, 1920, 1344, 941, 659]
+  )
+  assert.equal(attempts.length, 30)
+  assert.deepEqual([...new Set(R112.claimEvidencePhotoEncodeAttempts(800, 600).map((a) => a.longEdge))], [800, 600])
+  assert.equal(R112.claimEvidencePhotoStampText(Date.UTC(2026, 11, 21, 14, 5), 'Europe/London'), '21 Dec 2026, 14:05')
+  assert.equal(R112.claimEvidencePhotoStampText(Date.UTC(2026, 11, 21, 14, 5), 'Pacific/Auckland'), '22 Dec 2026, 03:05')
+  assert.equal(R112.claimEvidencePhotoStampText(Date.UTC(2026, 8, 3, 9, 0), 'Europe/London'), '3 Sept 2026, 10:00')
+  assert.equal(R112.claimEvidencePhotoStampScale(1280), 1)
+  assert.equal(R112.claimEvidencePhotoStampScale(640), 1)
+  assert.equal(R112.claimEvidencePhotoStampScale(2560), 2)
+
+  // Row 13: the shared failure sentence.
+  assert.equal(R112.PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE, 'The report was saved but the PDF could not be made.')
+
+  // Row 14: a person with no name is named by their email, never "Someone".
+  assert.equal(R112.noticePersonName({ firstName: 'Jo', surname: 'Bloggs', email: 'jo@x.com' }), 'Jo Bloggs')
+  assert.equal(R112.noticePersonName({ firstName: ' ', surname: '', email: 'jo@x.com' }), 'jo@x.com')
+  assert.equal(R112.noticePersonName({ firstName: 'Jo', email: 'jo@x.com' }), 'Jo')
+  assert.equal(R112.noticePersonName({ displayName: 'Jo B', email: 'jo@x.com' }), 'Jo B')
+  assert.equal(R112.noticePersonName({ email: '' }), 'Someone')
+  assert.equal(R112.noticePersonName(null), 'Someone')
 })

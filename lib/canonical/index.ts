@@ -3282,3 +3282,14 @@ export {
   leaveDecisionNoteText,
 } from './leaveDecisions'
 export type { OwnLeaveRemoveOutcome } from './leaveDecisions'
+
+// 1.134.0 web/iPhone alignment group 3 (Q66, Q57, Q62, Q63, Q55, Q56); claim photo spec and report failure text are
+// in './claimEvidence' and './payeClaims' (star exports above).
+export {
+  paymentRunPeriodText,
+  timesheetExportEmailBatches,
+  TIMESHEET_EXPORT_PAY_LOADING_MESSAGE,
+  timesheetExportPayWait,
+} from './timesheetExportDelivery'
+export type { TimesheetExportEmailSheet, TimesheetExportEmailBatch, TimesheetExportPayStatus } from './timesheetExportDelivery'
+export { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'

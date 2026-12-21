@@ -33,12 +33,11 @@ import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitive
 import { WorkCard } from '@/components/projects/WorkCard'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
+import { noticePersonName } from '@/lib/canonical'
 
+// Rulebook 1.134.0 (row 14): a notice names the person by `noticePersonName` — the full email when no name is saved.
 function creatorName(): string {
-  const { user } = useAuthStore.getState()
-  if (!user) return 'Someone'
-  const full = `${user.firstName || ''} ${user.surname || ''}`.trim()
-  return full || user.email.split('@')[0] || user.email
+  return noticePersonName(useAuthStore.getState().user)
 }
 
 function Field({

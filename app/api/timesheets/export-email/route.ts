@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { bearerToken, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { safeExternalUrl } from '@/lib/canonical'
 import { timesheetExportRecipientCheck } from '@/lib/timesheets/exportEmailRecipients'
+import { EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS } from '@/lib/timesheets/exportEmailSend'
 import { sendProjectPlannerEmail, type ProjectPlannerEmailAttachment } from '@/lib/email/resendClient'
 import { managerExportEmailHTML } from '@/lib/timesheets/timesheetExport'
 import {
@@ -57,7 +58,8 @@ function parsePdfAttachments(raw: PdfAttachment[] | undefined): ProjectPlannerEm
 }
 
 export async function POST(request: NextRequest) {
-  const limited = enforceRateLimit(request, 'timesheet-export-email', 12, 10 * 60 * 1000)
+  // 1.134.0 (review of #576): one Export sends one email per pay run, so the limit fits a large backlog.
+  const limited = enforceRateLimit(request, 'timesheet-export-email', EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS)
   if (limited) return limited
 
   const body = await readJsonBody<ExportBody>(request, 8_000_000)

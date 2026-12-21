@@ -1227,6 +1227,19 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('ownLeaveRemoveOutcomeText', 'queued offline', 'pendingSync', rule1124.ownLeaveRemoveOutcomeText)
   call1123('ownLeaveRemoveOutcomeText', 'removed', 'removed', rule1124.ownLeaveRemoveOutcomeText)
   call1123('offlineAvailability', 'removing own leave is allowed offline', 'annual_leave.remove_own', rule1124.offlineAvailability)
+  // 1.134.0, alignment group 3.
+  call1125('paymentRunPeriodText', 'same month', ['2026-12-01', '2026-12-15'], rule1124.paymentRunPeriodText)
+  call1125('paymentRunPeriodText', 'two months', ['2026-11-16', '2026-12-15'], rule1124.paymentRunPeriodText)
+  call1125('paymentRunPeriodText', 'two years', ['2026-12-16', '2027-01-15'], rule1124.paymentRunPeriodText)
+  call1123('timesheetExportEmailBatches', 'two runs: one email each, oldest first', [{ startDayKey: '2026-12-16', endDayKey: '2026-12-31' }, { startDayKey: '2026-12-01', endDayKey: '2026-12-15' }, { startDayKey: '2026-12-16', endDayKey: '2026-12-31' }], rule1124.timesheetExportEmailBatches)
+  call1123('timesheetExportPayWait', 'one person loading: nobody exported', ['ready', 'loading'], rule1124.timesheetExportPayWait)
+  call1123('timesheetExportPayWait', 'one failed read does not hold the others', ['ready', 'failed'], rule1124.timesheetExportPayWait)
+  call1125('claimEvidencePhotoEncodeAttempts', '4032 x 3024 phone photo', [4032, 3024], rule1124.claimEvidencePhotoEncodeAttempts)
+  call1125('claimEvidencePhotoStampText', 'London, winter', [Date.UTC(2026, 11, 21, 14, 5), 'Europe/London'], rule1124.claimEvidencePhotoStampText)
+  call1125('claimEvidencePhotoStampText', 'New Zealand: next day', [Date.UTC(2026, 11, 21, 14, 5), 'Pacific/Auckland'], rule1124.claimEvidencePhotoStampText)
+  call1125('claimEvidencePhotoStampScale', '2560 px photo', [2560], rule1124.claimEvidencePhotoStampScale)
+  call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
+  call1123('noticePersonName', 'nothing at all', {}, rule1124.noticePersonName)
   return out
 }
 
