@@ -366,7 +366,7 @@ export type ManagerClashGroup = {
   bookingBId: string
   /** `mgr-clash-{userId}-{dayKey}-{group index on that day}`. */
   resolutionKey: string
-  /** 1.135.0 (Android P380): a manager / admin overlap is Medium, as the iPhone's `Warning.severity`. */
+  /** 1.137.0 (Android P380): a manager / admin overlap is Medium, as the iPhone's `Warning.severity`. */
   severity: 'medium'
 }
 
@@ -828,7 +828,7 @@ export type OperativeClashGroup = {
   resolutionKey: string
   /** One row per pair of bookings in the cluster whose intervals overlap, in booking-id order. */
   pairs: OperativeClashPair[]
-  /** 1.135.0 (Android P380): an operative booking clash is High, as the iPhone's `Warning.severity`. */
+  /** 1.137.0 (Android P380): an operative booking clash is High, as the iPhone's `Warning.severity`. */
   severity: 'high'
 }
 

@@ -240,12 +240,6 @@
     "reason": "FU-2: londonTime.ts helpers default to the open organisation's zone (organizationZoneOr, rulebook §1 since 1.9.0) despite the London name; rename to org-zone names is a follow-up, not a behaviour change."
   },
   {
-    "path": "lib/timesheets/timesheetPayrollCollector.ts",
-    "pattern": "findOperativeForUser",
-    "count": 1,
-    "reason": "Booking ids already come from bookingIdsForAccount; the one-row lookup is only the fallback catalogue row for a booking filed under the account id. FU-5 removes it."
-  },
-  {
     "path": "lib/timesheets/timesheetPayrollPolicy.ts",
     "pattern": "londonMidnight",
     "count": 2,
@@ -328,5 +322,11 @@
     "pattern": "europe-london-literal",
     "count": 1,
     "reason": "P16 golden test fixture (never shipped): the golden days are recorded for an organisation in Europe/London, named as data; the builder under test reads the zone it is given."
+  },
+  {
+    "path": "lib/timesheets/p232Golden.fixtures.ts",
+    "pattern": "europe-london-literal",
+    "count": 1,
+    "reason": "P232 golden test fixture (never shipped): the fixtures are recorded for an organisation in Europe/London, named as data; the rule under test reads the zone it is given."
   }
 ]

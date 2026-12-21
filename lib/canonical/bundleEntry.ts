@@ -218,6 +218,16 @@ export {
   materialOrderIncludesDeliveryRequired,
 } from './materialDelivery'
 
+export {
+  MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
+  MATERIAL_ORDER_ONE_WHOLESALER_TITLE,
+  MATERIAL_RESEND_REVIEW_COPY,
+  materialOrderWholesalerCheck,
+  partitionMaterialsForResend,
+  resendHeadline,
+  resendSubheadline,
+} from './materialSendReview'
+
 export { MATERIAL_WHATSAPP_ITEM_LIMIT, materialQuantityLabel, materialWhatsAppRows } from './materialWhatsApp'
 
 export { materialOrderRecipients } from './materialOrderRecipients'
@@ -2611,7 +2621,43 @@ export {
 export type { TimesheetExportEmailSheet, TimesheetExportEmailBatch, TimesheetExportPayStatus } from './timesheetExportDelivery'
 export { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'
 
-// 1.135.0 the Android six (P380, P381, P370, P330, P410, P411)
+// 1.136.0 (P232): a timesheet's labour lines, its "changed since signed" state for one pay run, and its signed snapshot.
+export {
+  TIMESHEET_CHANGE_SCAN_RUNS,
+  TIMESHEET_OVERTIME_LINE_MIN_HOURS,
+  formatTimesheetHours,
+  personRateHistoryIds,
+  signedTimesheetChangeForPeriod,
+  timesheetBookingDocuments,
+  timesheetLinkedOperative,
+  timesheetPayrollLines,
+  timesheetPayrollLinesOrThrow,
+  TimesheetPayrollLinesError,
+  TIMESHEET_LINES_FAILED_MESSAGE,
+  timesheetScheduleLabel,
+  timesheetSignedCopyStoredFields,
+  timesheetSignedLiveLines,
+  timesheetSignedSnapshot,
+} from './timesheetPayrollLines'
+export type {
+  PersonRateHistoryIds,
+  SignedTimesheetChangeForPeriodInput,
+  TimesheetPayRateHistoryRow,
+  TimesheetPayrollBooking,
+  TimesheetPayrollJob,
+  TimesheetPayrollLine,
+  TimesheetPayrollLines,
+  TimesheetPayrollLinesInput,
+  TimesheetPayrollManagerBooking,
+  TimesheetPayrollOperative,
+  TimesheetPayrollPerson,
+  TimesheetSignedCopy,
+  TimesheetSignedSnapshot,
+  TimesheetSignedSnapshotInput,
+  TimesheetSnapshotLabourLine,
+  TimesheetSnapshotMoneyLine,
+} from './timesheetPayrollLines'
+// 1.137.0 the Android six (P380, P381, P370, P330, P410, P411)
 export * from './warningSeverity'
 export * from './mainMenuRows'
 export * from './secondBooking'

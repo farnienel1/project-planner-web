@@ -31,6 +31,9 @@ import { FeatureCard, StatusPill, materialStatusTone } from '@/components/projec
 import { useToast } from '@/components/ui/ToastProvider'
 import {
   CANONICAL_TIME_ZONE,
+  MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
+  MATERIAL_ORDER_ONE_WHOLESALER_TITLE,
+  MATERIAL_RESEND_REVIEW_COPY,
   clockMinutesFromDeliveryInstant,
   defaultMaterialDeliveryRequiredAt,
   formatClockMinutes,
@@ -44,7 +47,6 @@ import {
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import {
-  MULTIPLE_WHOLESALER_ORDER_MESSAGE,
   buildRecipientSnapshots,
   orderBlockedForMultipleWholesalers,
   parseOneOffRecipient,
@@ -459,16 +461,16 @@ export function MaterialsSendListSheet({
         <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
           <header className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <button type="button" className="text-sm font-medium text-(--blue)" onClick={() => setReviewType(null)}>
-              Cancel
+              {MATERIAL_RESEND_REVIEW_COPY.cancelLabel}
             </button>
-            <p className="text-sm font-semibold text-slate-900">Review materials</p>
+            <p className="text-sm font-semibold text-slate-900">{MATERIAL_RESEND_REVIEW_COPY.title}</p>
             <button
               type="button"
               disabled={continueIds.length === 0 || isSending}
               className="text-sm font-semibold text-(--blue) disabled:opacity-40"
               onClick={() => void proceedSend(reviewType, continueIds)}
             >
-              Continue
+              {MATERIAL_RESEND_REVIEW_COPY.continueLabel}
             </button>
           </header>
           <div className="space-y-4 overflow-y-auto p-5">
@@ -478,7 +480,7 @@ export function MaterialsSendListSheet({
             <p className="text-sm text-slate-500">{resendSubheadline(reviewType)}</p>
             {partitioned.alreadyQuoted.length > 0 && (
               <ReviewSection
-                title="Already sent for quote"
+                title={MATERIAL_RESEND_REVIEW_COPY.alreadyQuotedTitle}
                 items={partitioned.alreadyQuoted}
                 excluded={excludedMaterialIds}
                 onToggle={(id) =>
@@ -493,7 +495,7 @@ export function MaterialsSendListSheet({
             )}
             {partitioned.alreadyOrdered.length > 0 && (
               <ReviewSection
-                title="Already ordered"
+                title={MATERIAL_RESEND_REVIEW_COPY.alreadyOrderedTitle}
                 items={partitioned.alreadyOrdered}
                 excluded={excludedMaterialIds}
                 onToggle={(id) =>
@@ -508,7 +510,7 @@ export function MaterialsSendListSheet({
             )}
             {partitioned.fresh.length > 0 && (
               <div>
-                <p className="text-sm font-semibold text-slate-800">New items</p>
+                <p className="text-sm font-semibold text-slate-800">{MATERIAL_RESEND_REVIEW_COPY.newItemsTitle}</p>
                 <div className="mt-2 space-y-2">
                   {partitioned.fresh.map((item) => (
                     <div key={item.id} className="rounded-xl bg-slate-50 p-3">
@@ -836,8 +838,8 @@ export function MaterialsSendListSheet({
       {multiWholesalerAlert && (
         <div className="absolute inset-0 z-80 flex items-center justify-center bg-black/30 p-6">
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-center shadow-xl">
-            <p className="text-base font-semibold text-slate-900">Multiple wholesalers</p>
-            <p className="mt-2 text-sm text-slate-600">{MULTIPLE_WHOLESALER_ORDER_MESSAGE}</p>
+            <p className="text-base font-semibold text-slate-900">{MATERIAL_ORDER_ONE_WHOLESALER_TITLE}</p>
+            <p className="mt-2 text-sm text-slate-600">{MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE}</p>
             <button
               type="button"
               onClick={() => setMultiWholesalerAlert(false)}
@@ -998,7 +1000,7 @@ function ReviewSection({
   return (
     <div>
       <p className="text-sm font-semibold text-slate-800">{title}</p>
-      <p className="mt-1 text-xs text-slate-500">Tap the red × to exclude an item from this send.</p>
+      <p className="mt-1 text-xs text-slate-500">{MATERIAL_RESEND_REVIEW_COPY.excludeHint}</p>
       <div className="mt-2 space-y-2">
         {items.map((item) => {
           const isExcluded = excluded.has(item.id)

@@ -1,5 +1,5 @@
 /**
- * Rulebook 1.135.0 (review of the Android six): which `operatives` and `managers` rows are legacy placeholders, worked
+ * Rulebook 1.137.0 (review of the Android six): which `operatives` and `managers` rows are legacy placeholders, worked
  * out here with the iPhone's own tests (`OperativeStore.allOperatives` / `isPlaceholderManager`), so no app leaves it to
  * a stored flag. A row's name is "first last", else its stored `name` / `fullName`.
  */

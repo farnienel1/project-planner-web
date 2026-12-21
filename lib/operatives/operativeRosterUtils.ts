@@ -1,6 +1,7 @@
 import type { Operative, User } from '@/types'
 import { isAnonymisedDeletedProfile } from '@/lib/canonical/userRosterSegment'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
+import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
 
 export { getOperativeModeUsers }
@@ -83,12 +84,9 @@ export function editUserHrefForOperative(
   return `/dashboard/operatives/${operativeId}/edit`
 }
 
+/** The `operatives` row shown as this login's own: the rulebook's `timesheetLinkedOperative` (1.136.0, P232). */
 export function findOperativeForUser(user: User, operatives: Operative[]): Operative | undefined {
-  const email = normalizeEmail(user.email)
-  if (!email) return operatives.find((operative) => operative.id.toLowerCase() === user.id.toLowerCase())
-  return dedupeOperativesByEmail(operatives).find(
-    (operative) => normalizeEmail(operative.email) === email
-  )
+  return timesheetLinkedOperative(user, operatives as unknown as TimesheetPayrollOperative[]) as unknown as Operative | undefined
 }
 
 /**

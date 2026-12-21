@@ -25,7 +25,8 @@ import {
 import type { Booking, Operative, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
-import { collectTimesheetPayroll, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
+import { collectTimesheetPayroll, rulebookPayrollLinesInput, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
+import { signedTimesheetChangeForPeriod } from '@/lib/canonical/timesheetPayrollLines'
 import { userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
 import { userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import { draftEntryFingerprints, draftStoredExported, timesheetSheetFields } from '@/lib/timesheets/timesheetAdjustments'
@@ -367,24 +368,16 @@ export function periodBookingChanges(
   byDraft.set(draft, memo)
   const cached = memo.get(key)
   if (cached !== undefined) return cached
-  const payroll = collectTimesheetPayroll({
-    ...collector,
-    user,
-    periodStart: period.start,
-    periodEnd: period.end,
-    aliasUserIds: userIdsSharingEmail(user, [...users]),
-  })
-  const change = draftBookingChanges({
-    draft,
-    lines: payroll.lineItems,
-    bookings: collector.bookings,
-    managerSiteBookings: collector.managerSiteBookings,
-    timeZone: collector.timeZone,
-    personIds: timesheetPersonIds(user, users, collector.operatives),
+  // Rulebook 1.136.0 (P232): the collector and the fold run in the rulebook (`signedTimesheetChangeForPeriod`).
+  const change = signedTimesheetChangeForPeriod({
+    ...rulebookPayrollLinesInput({ ...collector, user, periodStart: period.start, periodEnd: period.end, aliasUserIds: userIdsSharingEmail(user, [...users]) }),
+    sheet: draft as unknown as Record<string, unknown>,
     liveLoaded,
-    selfSigned: userTimesheetSelfSigned(user, [...users]),
     payLoaded: options.payLoaded === true,
-  })
+    selfSigned: userTimesheetSelfSigned(user, [...users]),
+    entryFingerprints: draftEntryFingerprints(draft),
+    exportedAtStored: draftStoredExported(draft),
+  }) as TimesheetChanges | null
   memo.set(key, change)
   return change
 }

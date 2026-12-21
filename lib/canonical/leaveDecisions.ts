@@ -300,7 +300,7 @@ export function annualLeaveAdjustedNotices(input: {
   }).map((row) => ({ ...row, detail: words.detail }))
 }
 
-// MARK: - 1.135.0 (Android P410, P411) leave booked, changed or removed by a manager or admin
+// MARK: - 1.137.0 (Android P410, P411) leave booked, changed or removed by a manager or admin
 
 export type LeaveChangedForPersonNotice = { id: string; type: string; title: string; message: string; userId: string; relatedId: string }
 

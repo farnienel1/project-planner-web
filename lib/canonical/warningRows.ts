@@ -108,7 +108,7 @@ export type UnverifiedOperativeRow = {
   email: string
   title: 'Unverified operative'
   message: string
-  /** 1.135.0 (Android P380): Low, under Qualifications, as the iPhone's `Warning.severity`. */
+  /** 1.137.0 (Android P380): Low, under Qualifications, as the iPhone's `Warning.severity`. */
   severity: 'low'
 }
 
@@ -227,7 +227,7 @@ export type UnbookedLabourRow = {
   dayKey: string
   missingHours: number
   message: string
-  /** 1.135.0 (Android P380): unbooked labour is High, as the iPhone's `Warning.severity`. */
+  /** 1.137.0 (Android P380): unbooked labour is High, as the iPhone's `Warning.severity`. */
   severity: 'high'
 }
 

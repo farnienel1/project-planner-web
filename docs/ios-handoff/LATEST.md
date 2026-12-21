@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.135.0
+# iOS follow-on — rulebook 1.137.0
 
 Generated 2026-12-21 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.134.0 → 1.135.0
-Packed hash: f4d272a035618f52fc1320eee2b64716902c90b0a6dc8452f6828e28486e31e6
-Rulebook sha256: be7ff3137ff96a605a1c194ce5283e43b76281b6c182546b8fcdb63f4cb860ff
+Rulebook version: 1.135.0 → 1.137.0
+Packed hash: 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
+Rulebook sha256: efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,26 +19,26 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 0a8e712c4e6c36594087f6657191603cd248d2566892f6ae963707a2d37bf648
+Contract sha256: f967638a53bb9a6b67f3606eee503c6334fc2e62f5904071da4b41f399200b0a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE, HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE, MAIN_MENU_DETAIL_ROW_IDS, OTHER_LEAVE_REMOVE_COPY, SECOND_BOOKING_ADD_LABEL, SECOND_BOOKING_CANCEL_LABEL, SECOND_BOOKING_TITLE, WARNINGS_EMPTY_PRIORITY_TEXT, WARNINGS_EMPTY_TITLE, WARNINGS_PRIORITY_LEGEND_TEXT, WORKS_LIST_RETRY_LABEL, WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE, WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, holidayBookedForYouNotice, holidayCancelledByManagerNotice, isPlaceholderManagerRosterRow, isPlaceholderOperativeRosterRow, leaveOperativeRowIdForAccount, mainMenuRowDetails, secondBookingPlaceLabel, secondBookingPrompt, secondBookingTimeLabel, warningSeverityCounts, worksListUnmatchedOperative
+Exports added: MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, MATERIAL_ORDER_ONE_WHOLESALER_TITLE, MATERIAL_RESEND_REVIEW_COPY, TIMESHEET_CHANGE_SCAN_RUNS, TIMESHEET_LINES_FAILED_MESSAGE, TIMESHEET_OVERTIME_LINE_MIN_HOURS, TimesheetPayrollLinesError, formatTimesheetHours, materialOrderWholesalerCheck, partitionMaterialsForResend, personRateHistoryIds, resendHeadline, resendSubheadline, signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetLinkedOperative, timesheetPayrollLines, timesheetPayrollLinesOrThrow, timesheetScheduleLabel, timesheetSignedCopyStoredFields, timesheetSignedLiveLines, timesheetSignedSnapshot
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/offlinePolicy.ts, lib/canonical/parity-fixture.json, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts, lib/canonical/rosterPlaceholders.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/materialDelivery.ts, lib/canonical/materialSendReview.ts, lib/canonical/offlinePolicy.ts, lib/canonical/rosterPlaceholders.ts, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/timesheetPayrollLines.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts
 Done when:
-- [ ] Packed hash in iOS equals f4d272a035618f52fc1320eee2b64716902c90b0a6dc8452f6828e28486e31e6
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 be7ff3137ff96a605a1c194ce5283e43b76281b6c182546b8fcdb63f4cb860ff)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.135.0)
+- [ ] Packed hash in iOS equals 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.137.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.135.0
+## What changed in 1.137.0
 
 - **The Android six** (owner 21 Dec: keep the iPhone's behaviour; web's own pages unchanged). P380: `severity` on every `operativeClashGroups` (high), `managerClashGroups` (medium), `unbookedLabourRows` / `unbookedLabourRowsOnDay` (high) and `unverifiedOperativeRows` (low) row; `warningSeverityCounts`, `WARNINGS_PRIORITY_LEGEND_TEXT`, `WARNINGS_EMPTY_PRIORITY_TEXT`, `WARNINGS_EMPTY_TITLE` (the 1.117.0 sha test now hashes the rows without `severity`; the parity fixture's clash and unbooked rows gain it). P381: `mainMenuRowDetails`, `MAIN_MENU_DETAIL_ROW_IDS`. P370: `secondBookingPrompt`, `secondBookingTimeLabel`, `secondBookingPlaceLabel`, `SECOND_BOOKING_TITLE`, `SECOND_BOOKING_ADD_LABEL`, `SECOND_BOOKING_CANCEL_LABEL`. P330: `worksListUnmatchedOperative`, `WORKS_LIST_UNMATCHED_OPERATIVE_TITLE`, `WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE`, `WORKS_LIST_RETRY_LABEL` (§21 match: a row on one of the person's ids counts too, where the iPhone matched by email only). P410: `holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, `HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE`, `HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE`, `leaveOperativeRowIdForAccount` (dates in the organisation zone, where the iPhone's booked notice used the phone's format). P411: `OFFLINE_ACTIONS` `annual_leave.remove_for_other` online only (the iPhone queued it), `OTHER_LEAVE_REMOVE_COPY`. Review of the six (same version): `isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow` (the iPhone's placeholder tests, used by `mainMenuRowDetails`, `worksListUnmatchedOperative`, `leaveOperativeRowIdForAccount`; a stored `isPlaceholder` is no longer read); `warningSeverityCounts` keys on `resolutionKey` else `id`, compared exactly; `secondBookingPrompt` drops labour bookings before `bookingSavePlan`; `secondBookingTimeLabel` prints stored clock text as it is and an unknown slot as Custom; job number and site as stored; leave notices always print "for " and upper-case `relatedId`. Owner answers 21 Dec: P370 keep as iPhone, P330 also other ids, P410 fill the blank name, P411 online only.
 
-## iOS work for 1.135.0
+## iOS work for 1.137.0
 
 ## iOS work (keep the iPhone's behaviour; call the rulebook)
 
@@ -70,7 +70,8 @@ Done when:
 
 ## New rulebook sections
 
-- 1.135.0 — 2026-12-21
+- 1.137.0 — 2026-12-21
+- 1.136.0 — 2026-12-21
 
 ## Workflow for the iOS agent
 

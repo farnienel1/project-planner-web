@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 46) // 1.135.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 46) // 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
@@ -22628,7 +22628,7 @@ test('1.117.0: operative / manager clashes and unbooked labour are unchanged on 
   assert.equal(manager.length, 68)
   assert.equal(personDays.length, 362)
   assert.equal(unbooked.length, 4435)
-  // 1.135.0 (P380): every row now carries its `severity`; the rest is unchanged, so the hashes are taken without it.
+  // 1.137.0 (P380): every row now carries its `severity`; the rest is unchanged, so the hashes are taken without it.
   assert.ok(operative.every((row) => row.severity === 'high'))
   assert.ok(manager.every((row) => row.severity === 'medium'))
   assert.ok(unbooked.every((row) => row.severity === 'high'))
@@ -24395,9 +24395,241 @@ test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, 
   assert.equal(R112.noticePersonName(null), 'Someone')
 })
 
-// MARK: - 1.135.0 the Android six (P380, P381, P370, P330, P410, P411)
+test('1.136.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and timesheetSignedSnapshot take plain JSON', () => {
+  const policy = parsePolicy112({
+    standardDayStart: '07:00',
+    standardDayEnd: '16:00',
+    unpaidBreakMinutes: 30,
+    breakWindowStart: '12:00',
+    breakWindowEnd: '12:30',
+    weekdayOvertimeMultiplier: 1.5,
+  })
+  const base = {
+    person: { id: 'u1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 255 },
+    aliasUserIds: ['u1'],
+    bookings: [
+      // Monday 2 Nov 2026, a full day, and Tuesday 07:00–19:00 (3h overtime at ×1.5), stored as ISO and epoch ms.
+      { id: 'b1', operativeId: 'u1', projectId: 'p1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+      { id: 'b2', operativeId: 'U1', projectId: 'p1', date: Date.UTC(2026, 10, 3), timeSlot: 'CUSTOM', workStartTime: '07:00', workEndTime: '19:00', status: 'Confirmed' },
+      // Someone else's and a cancelled booking never count.
+      { id: 'b3', operativeId: 'u2', projectId: 'p1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+      { id: 'b4', operativeId: 'u1', projectId: 'p1', date: '2026-11-04T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Cancelled' },
+    ],
+    managerSiteBookings: [{ id: 'm1', userId: 'u1', date: '2026-11-05T00:00:00.000Z', timeSlot: 'FULL_DAY', locationType: 'office' }],
+    operatives: [],
+    jobs: [{ id: 'p1', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: [],
+    policyState: { current: policy, prior: null, effectiveFrom: null, scheduled: null },
+    period: { startDayKey: '2026-11-01', endDayKey: '2026-11-15' },
+    timeZone: 'Europe/London',
+  }
+  const result = R112.timesheetPayrollLines(base)
+  assert.equal(result.calculationFailed, false)
+  assert.deepEqual(
+    result.lines.map((line) => [line.id, line.dayKey, line.paidHours, line.amount]),
+    [
+      ['op-b1-normal', '2026-11-02', 8.5, 255],
+      ['op-b2-normal', '2026-11-03', 8.5, 255],
+      ['op-b2-ot', '2026-11-03', 3, 135],
+      ['mgr-m1-normal', '2026-11-05', 8.5, 255],
+    ]
+  )
+  assert.equal(result.shiftCount, 3)
+  assert.equal(result.baseAmount + result.overtimeAmount, 900)
+  const office = result.lines.find((line) => line.id === 'mgr-m1-normal')
+  assert.equal(office?.scheduleOptionPlace, true)
+  assert.equal(office?.locationType, 'office')
+  assert.equal(result.lines[0].jobNumber, 'J-1')
+  assert.equal(typeof result.lines[0].dateMs, 'number')
+  assert.equal(R112.TIMESHEET_CHANGE_SCAN_RUNS, 6)
 
-const R135_ROLE = (over: Partial<{ isSuperAdmin: boolean; isAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
+  // A PAYE person has no lines (PAYE days produce no timesheet line).
+  assert.equal(R112.timesheetPayrollLines({ ...base, person: { ...base.person, employmentType: 'paye' } }).lines.length, 0)
+  // A throw inside the rules is reported, never zero pay.
+  const failed = R112.timesheetPayrollLines({ ...base, policyState: null as never })
+  assert.equal(failed.calculationFailed, true)
+  assert.equal(failed.lines.length, 0)
+
+  // (c) The snapshot of a fully approved sheet; null before the counter-signature.
+  const unsigned = { operativeSignedAt: null, payrollLineReviews: {}, extraEntryReviews: {}, priceWorkEntries: [], expenseEntries: [] }
+  const snapInput = {
+    lines: result.lines,
+    approver: { userId: 'mgr', name: 'Pat Lee' },
+    person: { id: 'u1', name: 'Sam Lee' },
+    approvedAtMs: Date.UTC(2026, 10, 16, 9),
+    selfSigned: false,
+    policyState: base.policyState,
+    timeZone: 'Europe/London',
+  }
+  assert.equal(R112.timesheetSignedSnapshot({ ...snapInput, sheet: unsigned }), null)
+  const signedAt = '2026-11-16T09:00:00.000Z'
+  const sheet = {
+    ...unsigned,
+    operativeSignedAt: signedAt,
+    operativeSignedByName: 'Sam Lee',
+    managerSignedAt: '2026-11-16T10:00:00.000Z',
+    managerSignedByName: 'Pat Lee',
+    managerSignedByUserId: 'mgr',
+    payrollLineReviews: { 'op-b2-ot': { decision: 'declined' } },
+  }
+  const snapshot = R112.timesheetSignedSnapshot({ ...snapInput, sheet })
+  assert.ok(snapshot)
+  assert.equal(snapshot.unchanged, false)
+  assert.equal(snapshot.override.approvedAt, Date.parse('2026-11-16T10:00:00.000Z'))
+  assert.equal(snapshot.override.approvedByName, 'Pat Lee')
+  const stored = snapshot.override.lines as Array<Record<string, unknown>>
+  assert.deepEqual(stored.map((line) => [line.id, line.decision, line.amount]), [
+    ['op-b1-normal', 'approved', 255],
+    ['op-b2-normal', 'approved', 255],
+    ['op-b2-ot', 'declined', 0],
+    ['mgr-m1-normal', 'approved', 255],
+  ])
+  assert.equal(stored[3].locationKind, 'office')
+  assert.deepEqual(snapshot.timestampFields.slice(0, 2), ['approvedAt', 'lines.0.date'])
+
+  // (b) Signed and nothing changed: not reopened; the booking moved: reopened for the person.
+  const record = R112.signedTimesheetBookingRecord(
+    R112.timesheetSignedLiveLines(result.lines),
+    R112.timesheetBookingDocuments(base.bookings, base.managerSiteBookings, 'Europe/London')
+  )
+  const signedSheet = {
+    ...sheet,
+    payrollLineReviews: {},
+    operativeSignedBookings: record,
+    operativeSignedBookingsSignedAt: signedAt,
+    operativeSignedBookingsAt: signedAt,
+    weeklyReportOverride: snapshot.signedCopy,
+  }
+  assert.equal(R112.signedTimesheetChangeForPeriod({ ...base, sheet: null, liveLoaded: true, selfSigned: false }), null)
+  const same = R112.signedTimesheetChangeForPeriod({ ...base, sheet: signedSheet, liveLoaded: true, selfSigned: false })
+  assert.equal(same?.reopened, false)
+  const moved = R112.signedTimesheetChangeForPeriod({
+    ...base,
+    bookings: base.bookings.map((booking) => (booking.id === 'b1' ? { ...booking, date: '2026-11-06T00:00:00.000Z' } : booking)),
+    sheet: signedSheet,
+    liveLoaded: true,
+    selfSigned: false,
+  })
+  assert.equal(moved?.reopened, true)
+  assert.equal(moved?.waitingFor, 'person')
+
+  // A line calculation that fails never reads as every signed booking removed: it throws, with the original as cause.
+  assert.throws(
+    () => R112.signedTimesheetChangeForPeriod({ ...base, policyState: null as never, sheet: signedSheet, liveLoaded: true, selfSigned: false }),
+    (error: unknown) =>
+      error instanceof R112.TimesheetPayrollLinesError &&
+      error.message === R112.TIMESHEET_LINES_FAILED_MESSAGE &&
+      error.cause instanceof Error
+  )
+  assert.throws(() => R112.timesheetPayrollLinesOrThrow({ ...base, policyState: null as never }), R112.TimesheetPayrollLinesError)
+  // Before the bookings load the lines are not worked out, so there is nothing to fail.
+  assert.doesNotThrow(() => R112.signedTimesheetChangeForPeriod({ ...base, policyState: null as never, sheet: signedSheet, liveLoaded: false, selfSigned: false }))
+})
+
+// Rulebook 1.135.0, Release 1: material order emails (P400, P401, P440).
+test('1.135.0 P400 materialOrderWholesalerCheck: an order goes to one wholesaler, a quote to any', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const refused = R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['w1', 'w2'] })
+  assert.deepEqual(refused, { ok: false, message: 'Orders can only go to one wholesaler at a time.' })
+  assert.equal(R.MATERIAL_ORDER_ONE_WHOLESALER_TITLE, 'Multiple wholesalers')
+  assert.equal(R.MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, 'Orders can only go to one wholesaler at a time.')
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['w1'] }), { ok: true, message: null })
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'quote', wholesalerIds: ['w1', 'w2'] }), { ok: true, message: null })
+  // One-off addresses only: no wholesaler at all.
+  assert.deepEqual(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: [] }), { ok: true, message: null })
+  // The same wholesaler twice, or in another letter case, is one wholesaler; blanks are ignored.
+  assert.equal(R.materialOrderWholesalerCheck({ requestType: 'order', wholesalerIds: ['W1', 'w1', ' ', ''] }).ok, true)
+})
+
+test('1.135.0 P401 partitionMaterialsForResend: when the resend review shows', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const lines = [
+    { id: 'a', status: 'draft' },
+    { id: 'b', status: 'sentForQuote' },
+    { id: 'c', status: 'ordered' },
+  ]
+  // A quote with a quoted line: review.
+  assert.deepEqual(R.partitionMaterialsForResend(lines.slice(0, 2), 'quote'), {
+    alreadyQuoted: ['b'], alreadyOrdered: [], fresh: ['a'], needsDialog: true,
+  })
+  // A quote with only ordered lines: no review.
+  assert.equal(R.partitionMaterialsForResend([lines[0], lines[2]], 'quote').needsDialog, false)
+  // An order with an ordered line: review.
+  assert.deepEqual(R.partitionMaterialsForResend([lines[0], lines[2]], 'order'), {
+    alreadyQuoted: [], alreadyOrdered: ['c'], fresh: ['a'], needsDialog: true,
+  })
+  // An order with a quoted line: review.
+  assert.equal(R.partitionMaterialsForResend(lines.slice(0, 2), 'order').needsDialog, true)
+  // All draft: no review either way.
+  for (const type of ['quote', 'order']) {
+    assert.equal(R.partitionMaterialsForResend([{ id: 'x', status: 'draft' }, { id: 'y' }], type).needsDialog, false)
+  }
+  // Status synonyms through normalizeMaterialWorkflowStatus; unknown words are draft; order is kept.
+  assert.deepEqual(
+    R.partitionMaterialsForResend(
+      [
+        { id: '1', status: 'Sent for quote' },
+        { id: '2', status: 'quoted' },
+        { id: '3', status: 'order_placed' },
+        { id: '4', status: 'ORDER' },
+        { id: '5', status: 'weird' },
+        { id: '6', status: 'sent' },
+        { id: '', status: 'ordered' },
+      ],
+      'order'
+    ),
+    { alreadyQuoted: ['1', '2', '6'], alreadyOrdered: ['3', '4'], fresh: ['5'], needsDialog: true }
+  )
+})
+
+test('1.135.0 P401 resend review words are the iPhone sheet words', () => {
+  const R = R112 as unknown as typeof import('./index')
+  assert.equal(R.resendHeadline(1, 1), 'Some items have been quoted and some have been ordered')
+  assert.equal(R.resendHeadline(0, 2), 'Some items on this list have already been ordered')
+  assert.equal(R.resendHeadline(3, 0), 'Some items on this list have already been sent for quote')
+  assert.equal(R.resendSubheadline('quote'), 'Choose which previously sent items to include in this quote request.')
+  assert.equal(R.resendSubheadline('order'), 'Choose which previously sent items to include in this order.')
+  assert.deepEqual({ ...R.MATERIAL_RESEND_REVIEW_COPY }, {
+    title: 'Review materials',
+    alreadyQuotedTitle: 'Already sent for quote',
+    alreadyOrderedTitle: 'Already ordered',
+    newItemsTitle: 'New items',
+    excludeHint: 'Tap the red × to exclude an item from this send.',
+    cancelLabel: 'Cancel',
+    continueLabel: 'Continue',
+  })
+})
+
+test('1.135.0 P440 materialDeliveryInstant keeps the wall-clock time on clock-change days', () => {
+  const R = R112 as unknown as typeof import('./index')
+  const at = (dayKey: string, minutes: number, zone = 'Europe/London') => R.materialDeliveryInstant(dayKey, minutes, zone).toISOString()
+  // 29 Mar 2026: clocks go forward at 01:00 GMT; 09:00 BST is 08:00 UTC (was 09:00 UTC = 10:00 BST).
+  assert.equal(at('2026-03-29', 9 * 60), '2026-03-29T08:00:00.000Z')
+  assert.equal(at('2026-03-29', 16 * 60), '2026-03-29T15:00:00.000Z')
+  // 25 Oct 2026: clocks go back at 02:00 BST; 09:00 GMT is 09:00 UTC (was 08:00 UTC).
+  assert.equal(at('2026-10-25', 9 * 60), '2026-10-25T09:00:00.000Z')
+  assert.equal(at('2026-10-25', 16 * 60), '2026-10-25T16:00:00.000Z')
+  // Ordinary days unchanged.
+  assert.equal(at('2026-03-30', 9 * 60), '2026-03-30T08:00:00.000Z')
+  assert.equal(at('2026-01-15', 16 * 60), '2026-01-15T16:00:00.000Z')
+  assert.equal(at('2026-07-01', 8 * 60), '2026-07-01T07:00:00.000Z')
+  assert.equal(at('2026-07-01', 24 * 60), '2026-07-01T23:00:00.000Z')
+  assert.equal(at('2026-07-01', -5), '2026-06-30T23:00:00.000Z')
+  // The round trip and the text read 09:00 on the change day.
+  const spring = R.materialDeliveryInstant('2026-03-29', 9 * 60, 'Europe/London')
+  assert.equal(R.clockMinutesFromDeliveryInstant(spring, 'Europe/London'), 9 * 60)
+  assert.equal(R.formatMaterialDeliveryRequired(spring, 'Europe/London'), 'Sunday 29 March at 09:00')
+  const autumn = R.materialDeliveryInstant('2026-10-25', 16 * 60, 'Europe/London')
+  assert.equal(R.formatMaterialDeliveryRequired(autumn, 'Europe/London'), 'Sunday 25 October at 16:00')
+  // The default (next working day 08:00) inherits it: Saturday 28 Mar opens on Monday 30 Mar, Sunday 29 Mar on 30 Mar.
+  assert.equal(R.defaultMaterialDeliveryRequiredAt('2026-03-28T10:00:00Z', 'Europe/London').toISOString(), '2026-03-30T07:00:00.000Z')
+  // Friday 23 Oct opens on Saturday 24 Oct 08:00 BST; Saturday 24 Oct opens on Monday 26 Oct 08:00 GMT.
+  assert.equal(R.defaultMaterialDeliveryRequiredAt('2026-10-24T10:00:00Z', 'Europe/London').toISOString(), '2026-10-26T08:00:00.000Z')
+  // Another zone: New York, 8 Mar 2026 (spring forward).
+  assert.equal(at('2026-03-08', 9 * 60, 'America/New_York'), '2026-03-08T13:00:00.000Z')
+// MARK: - 1.137.0 the Android six (P380, P381, P370, P330, P410, P411)
+
+const R137_ROLE = (over: Partial<{ isSuperAdmin: boolean; isAdmin: boolean; isManager: boolean; isOperativeMode: boolean }>) => ({
   isSuperAdmin: false,
   isAdmin: false,
   isManager: false,
@@ -24405,7 +24637,7 @@ const R135_ROLE = (over: Partial<{ isSuperAdmin: boolean; isAdmin: boolean; isMa
   ...over,
 })
 
-test('1.135.0 P380: every warning row carries the iPhone priority; counts; legend words', () => {
+test('1.137.0 P380: every warning row carries the iPhone priority; counts; legend words', () => {
   const groups = R112.operativeClashGroups({
     people: { accounts: [{ id: 'U1', email: 'u1@x.com' }], operatives: [] },
     operativeBookings: [
@@ -24468,8 +24700,8 @@ test('1.135.0 P380: every warning row carries the iPhone priority; counts; legen
   )
 })
 
-test('1.135.0 P381: More sheet row details, the iPhone counts and words', () => {
-  const admin = { role: R135_ROLE({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' }
+test('1.137.0 P381: More sheet row details, the iPhone counts and words', () => {
+  const admin = { role: R137_ROLE({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' }
   const jobs = [
     { id: 'P1', collection: 'projects', startDayKey: '2026-12-01', endDayKey: '2027-01-31' },
     { id: 'P2', collection: 'projects', startDayKey: '2027-02-01', endDayKey: '2027-03-01' },
@@ -24514,7 +24746,7 @@ test('1.135.0 P381: More sheet row details, the iPhone counts and words', () => 
   assert.equal(none.qualifications, null)
 })
 
-test('1.135.0 P370: "Another booking this day" asks only when the day holds a non-clashing booking of theirs', () => {
+test('1.137.0 P370: "Another booking this day" asks only when the day holds a non-clashing booking of theirs', () => {
   const request = { requestId: 'r', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'PM', locationType: 'office' }
   const am = { id: 'MB1', collection: 'managerSiteBookings', personId: 'u1', dayKey: '2026-12-21', timeSlot: 'AM', locationType: 'project', locationId: 'job-1' }
   const prompt = R112.secondBookingPrompt({ existing: [am], request, places: [{ id: 'JOB-1', jobNumber: 'C123', siteName: 'Station Rd' }] })
@@ -24553,8 +24785,8 @@ test('1.135.0 P370: "Another booking this day" asks only when the day holds a no
   assert.equal(R112.secondBookingTimeLabel({ timeSlot: 'FULL DAY' }), 'FULL DAY')
 })
 
-test('1.135.0 P330: an operative not matched to a row, by §21 (every id and email, never by name)', () => {
-  const operative = { role: R135_ROLE({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
+test('1.137.0 P330: an operative not matched to a row, by §21 (every id and email, never by name)', () => {
+  const operative = { role: R137_ROLE({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
   // The email matches a row in another case: matched.
   assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O1', email: 'pat@x.com' }], jobCount: 3 }), false)
   // No row and jobs: not matched.
@@ -24562,7 +24794,7 @@ test('1.135.0 P330: an operative not matched to a row, by §21 (every id and ema
   // No jobs of the kind: not shown.
   assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [], jobCount: 0 }), false)
   // A manager: never.
-  const manager = { role: R135_ROLE({ isManager: true }), ids: ['M1'], email: 'm@x.com' }
+  const manager = { role: R137_ROLE({ isManager: true }), ids: ['M1'], email: 'm@x.com' }
   assert.equal(R112.worksListUnmatchedOperative({ viewer: manager, operatives: [], jobCount: 3 }), false)
   // A row whose id is one of the person's ids is theirs (a converted ghost's row has no email); a placeholder is not.
   assert.equal(R112.worksListUnmatchedOperative({ viewer: { ...operative, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }), false)
@@ -24572,7 +24804,7 @@ test('1.135.0 P330: an operative not matched to a row, by §21 (every id and ema
   assert.equal(R112.WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, 'Jobs couldn’t be matched to you')
 })
 
-test('1.135.0 P410 / P411: leave booked or removed for someone; the row of an account; removal words', () => {
+test('1.137.0 P410 / P411: leave booked or removed for someone; the row of an account; removal words', () => {
   const booked = R112.holidayBookedForYouNotice({
     holidayId: 'h-1',
     recipientUserId: 'U1',

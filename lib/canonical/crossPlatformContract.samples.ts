@@ -1239,8 +1239,71 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('claimEvidencePhotoStampText', 'New Zealand: next day', [Date.UTC(2026, 11, 21, 14, 5), 'Pacific/Auckland'], rule1124.claimEvidencePhotoStampText)
   call1125('claimEvidencePhotoStampScale', '2560 px photo', [2560], rule1124.claimEvidencePhotoStampScale)
   call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
+  // 1.135.0, Release 1: material order emails (P400, P401, P440).
+  call1123('materialOrderWholesalerCheck', 'order to two wholesalers: refused', { requestType: 'order', wholesalerIds: ['w1', 'w2'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'order to one wholesaler', { requestType: 'order', wholesalerIds: ['w1', 'W1'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'quote to two wholesalers', { requestType: 'quote', wholesalerIds: ['w1', 'w2'] }, rule1124.materialOrderWholesalerCheck)
+  call1123('materialOrderWholesalerCheck', 'order to one-off addresses only', { requestType: 'order', wholesalerIds: [] }, rule1124.materialOrderWholesalerCheck)
+  const resendLines = [{ id: 'a', status: 'draft' }, { id: 'b', status: 'Sent for quote' }, { id: 'c', status: 'order_placed' }, { id: 'd', status: 'weird' }]
+  call1125('partitionMaterialsForResend', 'quote with a quoted line: review', [resendLines, 'quote'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'quote with only ordered lines: no review', [[resendLines[0], resendLines[2]], 'quote'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'order with an ordered line: review', [[resendLines[0], resendLines[2]], 'order'], rule1124.partitionMaterialsForResend)
+  call1125('partitionMaterialsForResend', 'all draft: no review', [[resendLines[0], resendLines[3]], 'order'], rule1124.partitionMaterialsForResend)
+  call1125('resendHeadline', 'quoted and ordered', [1, 2], rule1124.resendHeadline)
+  call1125('resendHeadline', 'ordered only', [0, 2], rule1124.resendHeadline)
+  call1125('resendHeadline', 'quoted only', [1, 0], rule1124.resendHeadline)
+  call1125('resendSubheadline', 'quote', ['quote'], rule1124.resendSubheadline)
+  call1125('resendSubheadline', 'order', ['order'], rule1124.resendSubheadline)
+  call1125('materialDeliveryInstant', 'London spring forward, 09:00', ['2026-03-29', 540, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London spring forward, 16:00', ['2026-03-29', 960, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London fall back, 09:00', ['2026-10-25', 540, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London fall back, 16:00', ['2026-10-25', 960, 'Europe/London'], rule1124.materialDeliveryInstant)
+  call1125('materialDeliveryInstant', 'London ordinary day, 08:00', ['2026-01-15', 480, 'Europe/London'], rule1124.materialDeliveryInstant)
   call1123('noticePersonName', 'nothing at all', {}, rule1124.noticePersonName)
-  // 1.135.0, the Android six (P380, P381, P370, P330, P410, P411).
+  // 1.136.0 (P232): a timesheet's labour lines, its change state for one pay run, and its signed snapshot.
+  const p232State = { current: POLICY_1200, prior: null, effectiveFrom: null, scheduled: null }
+  const p232 = {
+    person: { id: 'U-1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 255 },
+    aliasUserIds: ['U-1'],
+    bookings: [
+      { id: 'B-1', operativeId: 'u-1', projectId: 'job-1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed', createdAt: '2026-10-30T09:00:00.000Z' },
+      { id: 'B-2', operativeId: 'R-1', projectId: 'job-1', date: Date.UTC(2026, 10, 3), timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '19:00', otMultiplierOverride: 2, status: 'Confirmed' },
+      { id: 'B-3', operativeId: 'U-2', projectId: 'job-1', date: '2026-11-02T00:00:00.000Z', timeSlot: 'FULL DAY', status: 'Confirmed' },
+    ],
+    managerSiteBookings: [{ id: 'M-1', userId: 'U-1', date: '2026-11-04T00:00:00.000Z', timeSlot: 'FULL_DAY', locationType: 'working_from_home' }],
+    operatives: [{ id: 'R-1', email: 'Sam@x.com', isActive: true }],
+    jobs: [{ id: 'job-1', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: [{ id: 'h-1', userId: 'U-1', dayRate: 270, payBasis: 'day', effectiveAt: '2026-11-03T00:00:00.000Z', createdAt: '2026-11-01T00:00:00.000Z' }],
+    policyState: p232State,
+    period: { startDayKey: '2026-11-01', endDayKey: '2026-11-15' },
+    timeZone: 'Europe/London',
+  }
+  call1123('timesheetPayrollLines', 'labour, a row id, own rate, rate change, working from home', p232, rule1124.timesheetPayrollLines)
+  const p232Lines = rule1124.timesheetPayrollLines(p232 as never).lines
+  const p232Signed = {
+    operativeSignedAt: '2026-11-16T09:00:00.000Z',
+    operativeSignedByName: 'Sam Lee',
+    managerSignedAt: '2026-11-16T10:00:00.000Z',
+    managerSignedByName: 'Pat Lee',
+    managerSignedByUserId: 'M-9',
+    payrollLineReviews: { 'op-B-2-ot': { decision: 'declined' } },
+    extraEntryReviews: {},
+    priceWorkEntries: [],
+    expenseEntries: [{ id: 'E-1', title: 'Parking', details: '', jobNumber: 'J-1', date: '2026-11-03T00:00:00.000Z', amount: 12, managerDecision: 'approved' }],
+  }
+  const p232Snapshot = { lines: p232Lines, approver: { userId: 'M-9', name: 'Pat Lee' }, person: { id: 'U-1', name: 'Sam Lee' }, approvedAtMs: Date.UTC(2026, 10, 16, 10), selfSigned: false, policyState: p232State, timeZone: 'Europe/London' }
+  call1123('timesheetSignedSnapshot', 'first sign-off, overtime declined, an expense', { ...p232Snapshot, sheet: p232Signed }, rule1124.timesheetSignedSnapshot)
+  call1123('timesheetSignedSnapshot', 'not counter-signed: null', { ...p232Snapshot, sheet: { ...p232Signed, managerSignedAt: null, managerSignedByName: '', managerSignedByUserId: '' } }, rule1124.timesheetSignedSnapshot)
+  const p232Copy = rule1124.timesheetSignedSnapshot({ ...p232Snapshot, sheet: p232Signed } as never)?.signedCopy
+  const p232Record = rule1124.signedTimesheetBookingRecord(
+    rule1124.timesheetSignedLiveLines(p232Lines),
+    rule1124.timesheetBookingDocuments(p232.bookings as never, p232.managerSiteBookings as never, 'Europe/London')
+  )
+  const p232Sheet = { ...p232Signed, payrollLineReviews: {}, operativeSignedBookings: p232Record, operativeSignedBookingsSignedAt: p232Signed.operativeSignedAt, operativeSignedBookingsAt: p232Signed.operativeSignedAt, weeklyReportOverride: p232Copy }
+  call1123('signedTimesheetChangeForPeriod', 'signed, nothing changed', { ...p232, sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  call1123('signedTimesheetChangeForPeriod', 'a booking moved: back with the person', { ...p232, bookings: p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row)), sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  call1123('signedTimesheetChangeForPeriod', 'bookings not loaded: late extras and the marker only', { ...p232, sheet: p232Sheet, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  // 1.137.0, the Android six (P380, P381, P370, P330, P410, P411).
   call1123('warningSeverityCounts', 'one row per key (resolution key, else id), compared exactly; unknown severities skipped', [
     { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'B1|B2' },
     { severity: 'medium', id: 'w1' }, { severity: 'medium', id: 'w1' }, { severity: 'low' }, { severity: 'other' },
@@ -1250,7 +1313,7 @@ export function ruleCallCases(): RuleCallCase[] {
     operatives: [{ id: 'OP', email: 'p@x.com', name: 'Pat' }],
     people: [{ email: 'p@x.com', passwordSet: false, createdAtIso: '2026-09-16T11:00:00.000Z', isOperativeMode: true }],
   }, rule1124.unverifiedOperativeRows)
-  const role135 = (over: Record<string, boolean>) => ({ isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false, ...over })
+  const role137 = (over: Record<string, boolean>) => ({ isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false, ...over })
   call1123('mainMenuRowDetails', 'an admin: counts and words', {
     clients: [{}, {}],
     jobs: [
@@ -1263,38 +1326,38 @@ export function ruleCallCases(): RuleCallCase[] {
       managers: [{ id: 'M1', email: 'm1@x.com', isActive: false }, { id: 'M2', email: 'm2@x.com' }, { id: 'M3', name: 'Placeholder', email: 'm3@x.com' }, { id: 'M4', name: 'Initial Operative', email: 'm4@x.com' }],
     },
     qualifications: [{ id: 'O1', isActive: true, name: 'Oli', expiries: [{ qualificationId: 'q1', name: 'CSCS', expiryIso: '2026-12-30T00:00:00.000Z' }] }],
-    viewer: { role: role135({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' },
+    viewer: { role: role137({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' },
     referenceIso: '2026-12-21T09:00:00.000Z',
     timeZone: 'Europe/London',
   }, rule1124.mainMenuRowDetails)
   call1123('mainMenuRowDetails', 'no viewer, nothing loaded', { referenceIso: '2026-12-21T09:00:00.000Z', timeZone: 'Europe/London' }, rule1124.mainMenuRowDetails)
-  const am135 = { id: 'MB1', collection: 'managerSiteBookings', personId: 'u1', dayKey: '2026-12-21', timeSlot: 'AM', locationType: 'project', locationId: 'job-1' }
-  const pm135 = { requestId: 'r', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'PM', locationType: 'office' }
-  call1123('secondBookingPrompt', 'AM at a job, adding PM: asks', { existing: [am135], request: pm135, places: [{ id: 'JOB-1', jobNumber: 'C123', siteName: 'Station Rd' }] }, rule1124.secondBookingPrompt)
+  const am137 = { id: 'MB1', collection: 'managerSiteBookings', personId: 'u1', dayKey: '2026-12-21', timeSlot: 'AM', locationType: 'project', locationId: 'job-1' }
+  const pm137 = { requestId: 'r', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'PM', locationType: 'office' }
+  call1123('secondBookingPrompt', 'AM at a job, adding PM: asks', { existing: [am137], request: pm137, places: [{ id: 'JOB-1', jobNumber: 'C123', siteName: 'Station Rd' }] }, rule1124.secondBookingPrompt)
   call1123('secondBookingPrompt', 'custom hours, no break, custom place, unknown job', {
     existing: [
       { id: 'MB2', collection: 'managerSiteBookings', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:00', workEndTime: '09:00', isBreakRemoved: true, locationType: 'custom', customLocationName: 'Depot' },
       { id: 'MB3', collection: 'managerSiteBookings', personId: 'U1', dayKey: '2026-12-21', timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '18:00', locationType: 'project', locationId: 'gone' },
     ],
-    request: { ...pm135, timeSlot: 'CUSTOM_HOURS', workStartTime: '10:00', workEndTime: '12:00', locationType: 'working_from_home' },
+    request: { ...pm137, timeSlot: 'CUSTOM_HOURS', workStartTime: '10:00', workEndTime: '12:00', locationType: 'working_from_home' },
   }, rule1124.secondBookingPrompt)
-  call1123('secondBookingPrompt', 'an overlap: the orange row instead', { existing: [{ ...am135, timeSlot: 'FULL_DAY' }], request: pm135 }, rule1124.secondBookingPrompt)
-  call1123('secondBookingPrompt', 'only a labour booking that day: no question', { existing: [{ ...am135, collection: 'bookings' }], request: pm135 }, rule1124.secondBookingPrompt)
-  call1123('secondBookingPrompt', 'an overlapping labour booking never stops the question', { existing: [am135, { ...am135, id: 'L1', collection: 'bookings', timeSlot: 'FULL_DAY' }], request: pm135 }, rule1124.secondBookingPrompt)
+  call1123('secondBookingPrompt', 'an overlap: the orange row instead', { existing: [{ ...am137, timeSlot: 'FULL_DAY' }], request: pm137 }, rule1124.secondBookingPrompt)
+  call1123('secondBookingPrompt', 'only a labour booking that day: no question', { existing: [{ ...am137, collection: 'bookings' }], request: pm137 }, rule1124.secondBookingPrompt)
+  call1123('secondBookingPrompt', 'an overlapping labour booking never stops the question', { existing: [am137, { ...am137, id: 'L1', collection: 'bookings', timeSlot: 'FULL_DAY' }], request: pm137 }, rule1124.secondBookingPrompt)
   call1123('secondBookingTimeLabel', 'stored clock text as it is', { workStartTime: '7:30 AM', workEndTime: '4:00 PM' }, rule1124.secondBookingTimeLabel)
   call1123('secondBookingTimeLabel', 'an unknown slot word', { timeSlot: 'EVENING' }, rule1124.secondBookingTimeLabel)
-  const op135 = { role: role135({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
-  call1123('worksListUnmatchedOperative', 'email matches a row in another case', { viewer: op135, operatives: [{ id: 'O1', email: 'pat@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
-  call1123('worksListUnmatchedOperative', 'no row, jobs exist', { viewer: op135, operatives: [{ id: 'O2', email: 'other@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
-  call1123('worksListUnmatchedOperative', 'no jobs of the kind', { viewer: op135, operatives: [], jobCount: 0 }, rule1124.worksListUnmatchedOperative)
-  call1123('worksListUnmatchedOperative', 'a manager', { viewer: { role: role135({ isManager: true }), ids: ['M1'], email: 'm@x.com' }, operatives: [], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
-  call1123('worksListUnmatchedOperative', 'a row on one of their ids (converted ghost)', { viewer: { ...op135, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }, rule1124.worksListUnmatchedOperative)
+  const op137 = { role: role137({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
+  call1123('worksListUnmatchedOperative', 'email matches a row in another case', { viewer: op137, operatives: [{ id: 'O1', email: 'pat@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
+  call1123('worksListUnmatchedOperative', 'no row, jobs exist', { viewer: op137, operatives: [{ id: 'O2', email: 'other@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
+  call1123('worksListUnmatchedOperative', 'no jobs of the kind', { viewer: op137, operatives: [], jobCount: 0 }, rule1124.worksListUnmatchedOperative)
+  call1123('worksListUnmatchedOperative', 'a manager', { viewer: { role: role137({ isManager: true }), ids: ['M1'], email: 'm@x.com' }, operatives: [], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
+  call1123('worksListUnmatchedOperative', 'a row on one of their ids (converted ghost)', { viewer: { ...op137, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }, rule1124.worksListUnmatchedOperative)
   call1123('holidayBookedForYouNotice', 'one day, full day', { holidayId: 'h-1', recipientUserId: 'U1', bookedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY' }, rule1124.holidayBookedForYouNotice)
   call1123('holidayBookedForYouNotice', 'a ghost: nobody', { holidayId: 'h-1', recipientUserId: 'U1', startDayKey: '2026-12-08', person: { ghost: true } }, rule1124.holidayBookedForYouNotice)
   call1123('holidayCancelledByManagerNotice', 'a range, AM, no name', { holidayId: 'H-2', recipientUserId: 'U1', managerName: '', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM' }, rule1124.holidayCancelledByManagerNotice)
-  const rows135 = [{ id: 'P', email: 'jo@x.com', name: 'Initial Operative' }, { id: 'O1', email: ' Jo@X.com' }, { id: 'O2', email: 'jo@x.com' }, { id: 'GHOST-ID', email: '' }]
-  call1123('leaveOperativeRowIdForAccount', 'by email, first row', { account: { id: 'U', email: 'jo@x.com' }, operatives: rows135 }, rule1124.leaveOperativeRowIdForAccount)
-  call1123('leaveOperativeRowIdForAccount', 'no email: the row on its id', { account: { id: 'ghost-id', email: '' }, operatives: rows135 }, rule1124.leaveOperativeRowIdForAccount)
+  const rows137 = [{ id: 'P', email: 'jo@x.com', name: 'Initial Operative' }, { id: 'O1', email: ' Jo@X.com' }, { id: 'O2', email: 'jo@x.com' }, { id: 'GHOST-ID', email: '' }]
+  call1123('leaveOperativeRowIdForAccount', 'by email, first row', { account: { id: 'U', email: 'jo@x.com' }, operatives: rows137 }, rule1124.leaveOperativeRowIdForAccount)
+  call1123('leaveOperativeRowIdForAccount', 'no email: the row on its id', { account: { id: 'ghost-id', email: '' }, operatives: rows137 }, rule1124.leaveOperativeRowIdForAccount)
   call1123('offlineAvailability', 'removing someone else\'s leave is online only', 'annual_leave.remove_for_other', rule1124.offlineAvailability)
   return out
 }

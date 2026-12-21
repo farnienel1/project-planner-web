@@ -2249,7 +2249,17 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 20 Dec | **Fix the two iPhone-only bugs** (owner: "Fix this"). P220: a sub contractor Custom booking gets start and finish times, as on web. P26 item 36: with `enforcedReads` on, an operative's jobs also include the jobs reached through their tasks, deadlines and manager site bookings, as rulebook §21 says. | decided 20 Dec; to build (iPhone) |
 | 20 Dec | **Fix the three bugs both apps share** (owner: "Fix this"). P31: the "hide this job" tick and toggle read the rulebook (ids without case or the `user:` prefix), so the tick always matches what is hidden. P299: `parseHolidayDocument` keeps `cancellationRequestedAt`, so a cancellation request never reads as not requested. `organizationSwitcherRows` trims and lower-cases, and both apps call it. | P31, P299 and the trial test done rulebook + web (1.132.0); iPhone in the 1.132 iOS PR |
 
-## 21 Dec decisions (Android six, for 1.135)
+## 21 Dec: P232 (1.136.0), timesheet lines, change state and signed snapshot moved into the rulebook
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 21 Dec | **P232: a timesheet's labour lines, its change state and its signed snapshot are one rulebook rule** (`timesheetPayrollLines`, `signedTimesheetChangeForPeriod`, `timesheetSignedSnapshot`), moved from web unchanged so Android (and later iOS) call it. Web's figures are locked by golden tests recorded before the move. | done web + rulebook (1.136.0, branch `w1135-p232`, draft PR); iOS unchanged (hand-off v1.136.0) |
+| 21 Dec | Judgement call: leave lines are not part of `timesheetPayrollLines` (they stay `timesheetLeaveLines`, as web had them). | done, owner to confirm |
+| 21 Dec | Judgement call: a late extra added to the signed copy with no date of its own is dated at the approval instant (web used the device's clock at save). | done, owner to confirm |
+| 21 Dec | Judgement call: when the lines cannot be worked out the rule returns no lines and `calculationFailed` (all or nothing); web shows "The timesheet lines could not be worked out." The iPhone keeps the lines that worked. | done, owner to confirm |
+| 21 Dec | **Questions (iPhone differs from the rule; nothing changes until the iPhone calls it):** (1) PAYE-day bookings are £0 lines on the iPhone, left off in the rule; (2) the iPhone's live-rate fallback uses the first Operatives row on the email, the rule the preferred row; (3) the iPhone keeps partial lines on a failed calculation. Recommendation: follow the rule (web) for all three. Full list in `docs/ios-handoff/notes/v1.136.0.md`. | question |
+
+## 21 Dec decisions (Android six, for 1.137)
 
 | Date | Decision | Status |
 |---|---|---|

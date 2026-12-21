@@ -1,5 +1,5 @@
 /**
- * Rulebook 1.135.0 §10 (Android P370): My Schedule's "Another booking this day" question. When a manager or admin
+ * Rulebook 1.137.0 §10 (Android P370): My Schedule's "Another booking this day" question. When a manager or admin
  * books themself (a manager schedule booking) on a day that already holds one of theirs, and the save plan finds no
  * orange row (no exact repeat, no overlap: `bookingSavePlan`), the app asks first, in the iPhone's words
  * (`MyScheduleView.runBookingFlow` / `secondBookingMessage`). Words only: what is written is `bookingSavePlan` /

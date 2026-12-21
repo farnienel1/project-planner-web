@@ -1,10 +1,10 @@
 /**
- * Rulebook 1.135.0 §5 (Android P380): the Warnings priorities — the High / Medium / Low counts and the words that
+ * Rulebook 1.137.0 §5 (Android P380): the Warnings priorities — the High / Medium / Low counts and the words that
  * explain them — so no app decides a warning's priority in its own code. Every warning row the rulebook gives carries
  * a `severity` (`operativeClashGroups` high, `managerClashGroups` medium, `unbookedLabourRows` high,
  * `leaveCoverageRows` high for a leave clash and medium for half-day unbooked, `materialCutOffWarningRows`,
  * `qualificationExpiryRows` and `unverifiedOperativeRows` low), exactly the iPhone's `Warning.severity`
- * (`WarningsComputation.swift`). Before 1.135.0 iOS set it in Swift (`WarningsService.highCount` / `mediumCount` /
+ * (`WarningsComputation.swift`). Before 1.137.0 iOS set it in Swift (`WarningsService.highCount` / `mediumCount` /
  * `lowCount`).
  */
 

@@ -1,5 +1,5 @@
 /**
- * Rulebook 1.135.0 §35 (Android P381): the small detail line under a row of the More sheet — "12 on file",
+ * Rulebook 1.137.0 §35 (Android P381): the small detail line under a row of the More sheet — "12 on file",
  * "4 in progress", "3 open", "9 team members", "2 active", "5 expiring" — with exactly the iPhone's counts and words
  * (`MainMenuCatalog.subtitle` / `toolBadge`). Words are always plural and 0 is shown, except Qualifications, which
  * shows nothing when no qualification is expiring. Web's menu shows no detail line.
