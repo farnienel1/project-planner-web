@@ -115,10 +115,12 @@ import {
   EXPORT_RECOVER_HINT,
   exportRebuiltPdfNote,
   exportSummaryMessage,
+  type ExportEmailRunResult,
   exportedPdfIsRebuilt,
   mapWithConcurrency,
   runTimesheetExport,
 } from '@/lib/timesheets/timesheetExportRun'
+import { sendExportEmailWithRetry } from '@/lib/timesheets/exportEmailSend'
 import { EXPORT_DELIVERY_TAB_ID, exportDeliveryLiveElsewhere, exportDeliveryNotice, exportDeliveryPending, useExportDeliveryStore } from '@/lib/timesheets/exportDelivery'
 
 /** Review of #363: PDFs built and backed up at once during an export's delivery. */
@@ -789,6 +791,8 @@ export function TimesheetsScreen({
     const backupSkipped: string[] = []
     const notSent: string[] = []
     let emailProblem: string | null = null
+    // Review of #576: one result per pay run's email, so the message lists what was sent and what failed apart.
+    const emailRuns: ExportEmailRunResult[] = []
     let stampedCount = 0
     const exportedAt = new Date()
     const runKey = `${exportedAt.getTime()}|${exportRuns.map((run) => payRunKey(run, timeZone)).join(',')}`
@@ -813,6 +817,7 @@ export function TimesheetsScreen({
               emailProblem,
               recipientEmail: recipientEmail || null,
               sentCount: pdfAttachments.length,
+              emailRuns,
               backupSkipped,
               skipped: run.skipped,
               stampError: run.stopped?.reason === 'stamp' ? reasonOf(run.stopped.error) : null,
@@ -872,39 +877,39 @@ export function TimesheetsScreen({
           const batches = timesheetExportEmailBatches(
             rows.map((row) => ({ startDayKey: dayKey(row.sheet.period.start, timeZone), endDayKey: dayKey(row.sheet.period.end, timeZone) }))
           )
-          const problems: string[] = []
           for (const batch of batches) {
             const runBuilt = batch.indexes.map((index) => built[index])
             const runAttachments = runBuilt.flatMap((result) => (result.attachment ? [result.attachment] : []))
             if (runAttachments.length === 0) continue
             const runLinks = runBuilt.flatMap((result) => (result.link ? [result.link] : []))
             const runPeriod = rows[batch.indexes[0]].sheet.period
+            const body = JSON.stringify({
+              organizationId: organization.id,
+              recipientEmail,
+              recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
+              organizationName: organization.name || 'Organisation',
+              weekTitle: batch.periodText,
+              paymentRunStamp: paymentRunDateStamp(runPeriod.start, runPeriod.end, timeZone),
+              timesheetCount: runAttachments.length,
+              attachmentNames: runAttachments.map((attachment) => attachment.fileName),
+              downloadLinks: runLinks,
+              pdfAttachments: runAttachments,
+            })
             try {
-              const response = await fetch('/api/timesheets/export-email', {
-                method: 'POST',
-                headers: await jsonAuthHeaders(),
-                body: JSON.stringify({
-                  organizationId: organization.id,
-                  recipientEmail,
-                  recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
-                  organizationName: organization.name || 'Organisation',
-                  weekTitle: batch.periodText,
-                  paymentRunStamp: paymentRunDateStamp(runPeriod.start, runPeriod.end, timeZone),
-                  timesheetCount: runAttachments.length,
-                  attachmentNames: runAttachments.map((attachment) => attachment.fileName),
-                  downloadLinks: runLinks,
-                  pdfAttachments: runAttachments,
-                }),
-              })
-              if (!response.ok) {
+              // Review of #576: a 429 (too many requests) is waited out once — the sheets are already exported.
+              const response = await sendExportEmailWithRetry(async () =>
+                fetch('/api/timesheets/export-email', { method: 'POST', headers: await jsonAuthHeaders(), body })
+              )
+              if (response.ok) {
+                emailRuns.push({ run: batch.periodText, sent: true, count: runAttachments.length })
+              } else {
                 const payload = (await response.json().catch(() => ({}))) as { error?: string }
-                problems.push(`${batch.periodText}: ${payload.error || 'email delivery failed'}`)
+                emailRuns.push({ run: batch.periodText, sent: false, count: runAttachments.length, reason: payload.error || 'email delivery failed' })
               }
             } catch (error) {
-              problems.push(`${batch.periodText}: ${reasonOf(error)}`)
+              emailRuns.push({ run: batch.periodText, sent: false, count: runAttachments.length, reason: reasonOf(error) })
             }
           }
-          if (problems.length > 0) emailProblem = problems.join('; ')
         },
       })
       if (run.stopped?.reason === 'gate') {
@@ -922,7 +927,7 @@ export function TimesheetsScreen({
           .then(() => {
             // Another tab owned the shared notice when this run started: its result is shown in this tab only.
             if (!shared) setExportMessage(summaryNow(run, false))
-            const failed = notSent.length > 0 || Boolean(emptyProblemOf())
+            const failed = notSent.length > 0 || Boolean(emptyProblemOf()) || emailRuns.some((emailRun) => !emailRun.sent)
             useExportDeliveryStore.getState().finish(orgId, runKey, failed ? 'failed' : 'done', summaryNow(run, false))
           })
           .catch((error: unknown) => {

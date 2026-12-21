@@ -114,9 +114,13 @@ export async function mapWithConcurrency<I, O>(items: ReadonlyArray<I>, width: n
 /** Where an exported sheet's PDF can be fetched again (the Exported tab rebuilds it from the saved snapshot). */
 export const EXPORT_RECOVER_HINT = 'Open Exported to download any timesheet again.'
 
+/** One pay run's export email (rulebook 1.134.0 row 10: one email per run). */
+export type ExportEmailRunResult = { run: string; sent: boolean; count: number; reason?: string | null }
+
 /**
  * The message after an export (review r318): what was exported, what was sent, what could not be sent and why —
- * never "Export failed." once anything was stamped.
+ * never "Export failed." once anything was stamped. Review of #576: with one email per pay run (`emailRuns`), the runs
+ * emailed and the runs that failed are listed apart, and `sentCount` counts only the PDFs of runs that were emailed.
  */
 export function exportSummaryMessage(input: {
   stamped: ReadonlyArray<string>
@@ -127,24 +131,36 @@ export function exportSummaryMessage(input: {
   backupSkipped: ReadonlyArray<string>
   skipped: ReadonlyArray<string>
   stampError: string | null
+  emailRuns?: ReadonlyArray<ExportEmailRunResult>
 }): string {
   const parts: string[] = []
   const n = input.stamped.length
+  const runs = input.emailRuns ?? []
+  const sentRuns = runs.filter((run) => run.sent)
+  const failedRuns = runs.filter((run) => !run.sent)
+  const sentCount = runs.length > 0 ? sentRuns.reduce((sum, run) => sum + run.count, 0) : input.sentCount
   if (n === 0) {
     parts.push(input.stampError ? `Nothing was exported (${input.stampError}).` : 'Nothing to export.')
   } else {
     parts.push(`${n} exported.`)
-    if (input.sentCount > 0 && !input.emailProblem && input.recipientEmail) {
-      parts.push(`Sent: ${input.sentCount} emailed to ${input.recipientEmail} for filing.`)
+    if (runs.length > 1) {
+      if (sentRuns.length > 0 && input.recipientEmail) {
+        parts.push(`Sent: ${sentCount} emailed to ${input.recipientEmail} for filing (${sentRuns.map((run) => run.run).join(', ')}).`)
+      }
+    } else if (sentCount > 0 && !input.emailProblem && failedRuns.length === 0 && input.recipientEmail) {
+      parts.push(`Sent: ${sentCount} emailed to ${input.recipientEmail} for filing.`)
     }
     const couldNot: string[] = [...input.notSent]
+    for (const run of failedRuns) {
+      couldNot.push(runs.length > 1 ? `the email for ${run.run} (${run.reason || 'email delivery failed'})` : `the email (${run.reason || 'email delivery failed'})`)
+    }
     if (input.emailProblem) couldNot.push(`the email (${input.emailProblem})`)
     if (couldNot.length > 0) parts.push(`Couldn't send: ${couldNot.join(', ')}.`)
     if (input.stampError) parts.push(`Export stopped before the rest (${input.stampError}); try again for them.`)
     if (input.backupSkipped.length > 0) parts.push(`Storage backup skipped: ${input.backupSkipped.join(', ')}.`)
   }
   if (input.skipped.length > 0) parts.push(`Already exported, left as it was: ${input.skipped.join(', ')}.`)
-  if (n > 0 && (input.notSent.length > 0 || input.emailProblem || input.stampError)) parts.push(EXPORT_RECOVER_HINT)
+  if (n > 0 && (input.notSent.length > 0 || input.emailProblem || failedRuns.length > 0 || input.stampError)) parts.push(EXPORT_RECOVER_HINT)
   return parts.join(' ')
 }
 

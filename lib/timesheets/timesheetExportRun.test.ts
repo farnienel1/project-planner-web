@@ -99,3 +99,34 @@ test('1.54.0 third review of #337 (3): a stamp that returns false (late extras c
   assert.equal(result.stopped, null)
   assert.ok(log.includes('deliver:sheet-c'))
 })
+
+test('review of #576: one email per pay run — runs emailed and runs that failed are listed apart; sentCount counts sent runs only', () => {
+  const base = { notSent: [], emailProblem: null, recipientEmail: 'lm@example.test', backupSkipped: [], skipped: [], stampError: null }
+  const mixed = exportSummaryMessage({
+    ...base,
+    stamped: ['Ann', 'Bob', 'Cat'],
+    sentCount: 3,
+    emailRuns: [
+      { run: '1 – 15 November 2026', sent: true, count: 2 },
+      { run: '16 – 30 November 2026', sent: false, count: 1, reason: 'Too many requests. Please try again shortly.' },
+    ],
+  })
+  assert.match(mixed, /^3 exported\. Sent: 2 emailed to lm@example\.test for filing \(1 – 15 November 2026\)\./)
+  assert.match(mixed, /Couldn't send: the email for 16 – 30 November 2026 \(Too many requests\. Please try again shortly\.\)\./)
+  assert.ok(mixed.endsWith(EXPORT_RECOVER_HINT))
+  const allSent = exportSummaryMessage({
+    ...base,
+    stamped: ['Ann', 'Bob'],
+    sentCount: 2,
+    emailRuns: [
+      { run: '1 – 15 November 2026', sent: true, count: 1 },
+      { run: '16 – 30 November 2026', sent: true, count: 1 },
+    ],
+  })
+  assert.equal(allSent, '2 exported. Sent: 2 emailed to lm@example.test for filing (1 – 15 November 2026, 16 – 30 November 2026).')
+  const oneRunFailed = exportSummaryMessage({ ...base, stamped: ['Ann'], sentCount: 1, emailRuns: [{ run: '1 – 15 November 2026', sent: false, count: 1, reason: 'down' }] })
+  assert.doesNotMatch(oneRunFailed, /Sent:/)
+  assert.match(oneRunFailed, /Couldn't send: the email \(down\)\./)
+  const oneRunSent = exportSummaryMessage({ ...base, stamped: ['Ann'], sentCount: 1, emailRuns: [{ run: '1 – 15 November 2026', sent: true, count: 1 }] })
+  assert.equal(oneRunSent, '1 exported. Sent: 1 emailed to lm@example.test for filing.')
+})
