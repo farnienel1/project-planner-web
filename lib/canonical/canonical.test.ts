@@ -24507,4 +24507,16 @@ test('1.135.0 P232: timesheetPayrollLines, signedTimesheetChangeForPeriod and ti
   })
   assert.equal(moved?.reopened, true)
   assert.equal(moved?.waitingFor, 'person')
+
+  // A line calculation that fails never reads as every signed booking removed: it throws, with the original as cause.
+  assert.throws(
+    () => R112.signedTimesheetChangeForPeriod({ ...base, policyState: null as never, sheet: signedSheet, liveLoaded: true, selfSigned: false }),
+    (error: unknown) =>
+      error instanceof R112.TimesheetPayrollLinesError &&
+      error.message === R112.TIMESHEET_LINES_FAILED_MESSAGE &&
+      error.cause instanceof Error
+  )
+  assert.throws(() => R112.timesheetPayrollLinesOrThrow({ ...base, policyState: null as never }), R112.TimesheetPayrollLinesError)
+  // Before the bookings load the lines are not worked out, so there is nothing to fail.
+  assert.doesNotThrow(() => R112.signedTimesheetChangeForPeriod({ ...base, policyState: null as never, sheet: signedSheet, liveLoaded: false, selfSigned: false }))
 })

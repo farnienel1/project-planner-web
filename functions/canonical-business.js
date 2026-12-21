@@ -836,6 +836,7 @@ var ProjectPlannerCanonical = (() => {
     TIMESHEET_LATE_EXTRA_ID_TAKEN_LABEL: () => TIMESHEET_LATE_EXTRA_ID_TAKEN_LABEL,
     TIMESHEET_LATE_EXTRA_ID_UNUSABLE_LABEL: () => TIMESHEET_LATE_EXTRA_ID_UNUSABLE_LABEL,
     TIMESHEET_LATE_EXTRA_WAITING_LABEL: () => TIMESHEET_LATE_EXTRA_WAITING_LABEL,
+    TIMESHEET_LINES_FAILED_MESSAGE: () => TIMESHEET_LINES_FAILED_MESSAGE,
     TIMESHEET_MAKE_CHANGES_ACTIVE_NOTE: () => TIMESHEET_MAKE_CHANGES_ACTIVE_NOTE,
     TIMESHEET_MAKE_CHANGES_CANCEL_LABEL: () => TIMESHEET_MAKE_CHANGES_CANCEL_LABEL,
     TIMESHEET_MAKE_CHANGES_LABEL: () => TIMESHEET_MAKE_CHANGES_LABEL,
@@ -946,6 +947,7 @@ var ProjectPlannerCanonical = (() => {
     TIMESHEET_SUBMISSION_NOTICE_TYPE: () => TIMESHEET_SUBMISSION_NOTICE_TYPE,
     TOMBSTONED_BOOKING_COLLECTIONS: () => TOMBSTONED_BOOKING_COLLECTIONS,
     TRADE_TYPE_INVENTORY_DOCUMENT_ID: () => TRADE_TYPE_INVENTORY_DOCUMENT_ID,
+    TimesheetPayrollLinesError: () => TimesheetPayrollLinesError,
     UNKNOWN_BOOKING_PERSON_LABEL: () => UNKNOWN_BOOKING_PERSON_LABEL,
     UNKNOWN_PERSON_LABEL: () => UNKNOWN_PERSON_LABEL,
     UNRESOLVED_BOOKINGS_EMPTY: () => UNRESOLVED_BOOKINGS_EMPTY,
@@ -2555,6 +2557,7 @@ var ProjectPlannerCanonical = (() => {
     timesheetPayRateChangeNotice: () => timesheetPayRateChangeNotice,
     timesheetPaymentRunPeriodsFromWindow: () => timesheetPaymentRunPeriodsFromWindow,
     timesheetPayrollLines: () => timesheetPayrollLines,
+    timesheetPayrollLinesOrThrow: () => timesheetPayrollLinesOrThrow,
     timesheetPeriodContainsDay: () => timesheetPeriodContainsDay,
     timesheetPeriodFromInvoicing: () => timesheetPeriodFromInvoicing,
     timesheetPeriodKey: () => timesheetPeriodKey,
@@ -19143,7 +19146,7 @@ var ProjectPlannerCanonical = (() => {
   function rulebookStamp() {
     return {
       version: true ? "1.135.0" : "",
-      sha256: true ? "3d1d9678056aefe0465ed479e09b66d5b12b5edf7395a3991e903d77a221a688" : ""
+      sha256: true ? "0565ced3cbb530eb9db93dd9edfc312f074afbb86179f801dabe53b3a43b74d3" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -42072,9 +42075,23 @@ var ProjectPlannerCanonical = (() => {
   }
   function timesheetPayrollLines(input) {
     try {
-      return { ...runPayrollLines(input), calculationFailed: false };
+      return timesheetPayrollLinesOrThrow(input);
     } catch {
       return { lines: [], shiftCount: 0, totalHours: 0, overtimeHours: 0, baseAmount: 0, overtimeAmount: 0, calculationFailed: true };
+    }
+  }
+  var TIMESHEET_LINES_FAILED_MESSAGE = "The timesheet lines could not be worked out.";
+  var TimesheetPayrollLinesError = class extends Error {
+    constructor(cause) {
+      super(TIMESHEET_LINES_FAILED_MESSAGE, { cause });
+      this.name = "TimesheetPayrollLinesError";
+    }
+  };
+  function timesheetPayrollLinesOrThrow(input) {
+    try {
+      return { ...runPayrollLines(input), calculationFailed: false };
+    } catch (cause) {
+      throw new TimesheetPayrollLinesError(cause);
     }
   }
   function timesheetBookingDocuments(bookings, managerSiteBookings, timeZone) {
@@ -42169,7 +42186,7 @@ var ProjectPlannerCanonical = (() => {
     if (!input.liveLoaded) {
       return signedTimesheetChangesWithPayMarker(timesheetChangesWithLateExtras(null, late), signed, { selfSigned: input.selfSigned });
     }
-    const lines = timesheetPayrollLines(input);
+    const lines = timesheetPayrollLinesOrThrow(input);
     const aliasUserIds = aliasIdsOf(input);
     const personIds2 = bookingIdsForAccount(
       { id: input.person.id, email: input.person.email ?? "", formerIds: [...input.person.formerUserIds ?? []], aliasIds: aliasUserIds },

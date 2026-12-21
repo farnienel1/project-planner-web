@@ -8,7 +8,7 @@ import { DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgPayrollTimePoli
 import { formatMoney, timesheetLineClockText } from '@/lib/canonical'
 import {
   TIMESHEET_OVERTIME_LINE_MIN_HOURS,
-  timesheetPayrollLines,
+  timesheetPayrollLinesOrThrow,
   type TimesheetPayrollBooking,
   type TimesheetPayrollLine,
   type TimesheetPayrollManagerBooking,
@@ -223,8 +223,8 @@ export function rulebookPayrollLinesInput({
  * `lib/canonical/timesheetPayrollLines.ts` unchanged. Web keeps its input and output shapes (Dates on the lines).
  */
 export function collectTimesheetPayroll(input: CollectTimesheetPayrollInput): TimesheetPayrollSummary {
-  const result = timesheetPayrollLines(rulebookPayrollLinesInput(input))
-  if (result.calculationFailed) throw new Error('The timesheet lines could not be worked out.')
+  // Throws `TimesheetPayrollLinesError` with the original error as `cause`, so error reports point at the real failure.
+  const result = timesheetPayrollLinesOrThrow(rulebookPayrollLinesInput(input))
   const lineItems: TimesheetPayrollLineItem[] = result.lines.map((line) => timesheetLineItemFromRulebook(line))
   return {
     totalHours: result.totalHours,

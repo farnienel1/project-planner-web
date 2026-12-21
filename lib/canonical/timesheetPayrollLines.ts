@@ -677,9 +677,32 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
  */
 export function timesheetPayrollLines(input: TimesheetPayrollLinesInput): TimesheetPayrollLines {
   try {
-    return { ...runPayrollLines(input), calculationFailed: false }
+    return timesheetPayrollLinesOrThrow(input)
   } catch {
     return { lines: [], shiftCount: 0, totalHours: 0, overtimeHours: 0, baseAmount: 0, overtimeAmount: 0, calculationFailed: true }
+  }
+}
+
+/** The message a failed line calculation is reported with (`TimesheetPayrollLinesError`). */
+export const TIMESHEET_LINES_FAILED_MESSAGE = 'The timesheet lines could not be worked out.'
+
+/** Thrown when the timesheet lines cannot be worked out; `cause` is the original error. */
+export class TimesheetPayrollLinesError extends Error {
+  constructor(cause: unknown) {
+    super(TIMESHEET_LINES_FAILED_MESSAGE, { cause })
+    this.name = 'TimesheetPayrollLinesError'
+  }
+}
+
+/**
+ * `timesheetPayrollLines` that throws instead of answering `calculationFailed` (a `TimesheetPayrollLinesError` whose
+ * `cause` is the original error), so a caller that must not carry on with no lines keeps the real failure.
+ */
+export function timesheetPayrollLinesOrThrow(input: TimesheetPayrollLinesInput): TimesheetPayrollLines {
+  try {
+    return { ...runPayrollLines(input), calculationFailed: false }
+  } catch (cause) {
+    throw new TimesheetPayrollLinesError(cause)
   }
 }
 
@@ -804,7 +827,9 @@ export type SignedTimesheetChangeForPeriodInput = TimesheetPayrollLinesInput & {
  * Rulebook 1.135.0 §8 (P232 b): one answer for a signed sheet in one pay run, as web's lists fold it —
  * `signedTimesheetBookingChanges` (1.47.0, with the pay-change marker, 1.99.0) folded with the late extras
  * (`timesheetChangesWithLateExtras`, 1.54.0). Null for a sheet nobody has signed. Before the bookings load only the late
- * extras and the server's pay-change marker count (`signedTimesheetChangesWithPayMarker`).
+ * extras and the server's pay-change marker count (`signedTimesheetChangesWithPayMarker`). When the bookings have
+ * loaded but the lines cannot be worked out it throws (`TimesheetPayrollLinesError`), as web did before 1.135.0: no
+ * lines must never read as "every signed booking was removed".
  */
 export function signedTimesheetChangeForPeriod(input: SignedTimesheetChangeForPeriodInput) {
   const sheet = input.sheet
@@ -817,7 +842,7 @@ export function signedTimesheetChangeForPeriod(input: SignedTimesheetChangeForPe
   if (!input.liveLoaded) {
     return signedTimesheetChangesWithPayMarker(timesheetChangesWithLateExtras(null, late), signed, { selfSigned: input.selfSigned })
   }
-  const lines = timesheetPayrollLines(input)
+  const lines = timesheetPayrollLinesOrThrow(input)
   const aliasUserIds = aliasIdsOf(input)
   const personIds = bookingIdsForAccount(
     { id: input.person.id, email: input.person.email ?? '', formerIds: [...(input.person.formerUserIds ?? [])], aliasIds: aliasUserIds },

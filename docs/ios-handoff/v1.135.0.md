@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.134.0 → 1.135.0
-Packed hash: 488a38b6de0335236827123a770983feff9450afc56452c924f6ae837a8e54d2
-Rulebook sha256: 3d1d9678056aefe0465ed479e09b66d5b12b5edf7395a3991e903d77a221a688
+Packed hash: 826199bbfa15ea1f192383d16f68a2723bb99b9decba5f6dc988f2d95792346f
+Rulebook sha256: 0565ced3cbb530eb9db93dd9edfc312f074afbb86179f801dabe53b3a43b74d3
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,12 +22,12 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: 9d4f70d1e58b5d6e00c4ec1e24b5b2d39d8dbd9fd295902ec4d753805536491a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TIMESHEET_CHANGE_SCAN_RUNS, TIMESHEET_OVERTIME_LINE_MIN_HOURS, formatTimesheetHours, personRateHistoryIds, signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetLinkedOperative, timesheetPayrollLines, timesheetScheduleLabel, timesheetSignedCopyStoredFields, timesheetSignedLiveLines, timesheetSignedSnapshot
+Exports added: TIMESHEET_CHANGE_SCAN_RUNS, TIMESHEET_LINES_FAILED_MESSAGE, TIMESHEET_OVERTIME_LINE_MIN_HOURS, TimesheetPayrollLinesError, formatTimesheetHours, personRateHistoryIds, signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetLinkedOperative, timesheetPayrollLines, timesheetPayrollLinesOrThrow, timesheetScheduleLabel, timesheetSignedCopyStoredFields, timesheetSignedLiveLines, timesheetSignedSnapshot
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/timesheetPayrollLines.ts
 Done when:
-- [ ] Packed hash in iOS equals 488a38b6de0335236827123a770983feff9450afc56452c924f6ae837a8e54d2
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3d1d9678056aefe0465ed479e09b66d5b12b5edf7395a3991e903d77a221a688)
+- [ ] Packed hash in iOS equals 826199bbfa15ea1f192383d16f68a2723bb99b9decba5f6dc988f2d95792346f
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0565ced3cbb530eb9db93dd9edfc312f074afbb86179f801dabe53b3a43b74d3)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.135.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -36,13 +36,13 @@ Done when:
 
 ## What changed in 1.135.0
 
-- **A timesheet's labour lines, its change state for one pay run and its signed snapshot move into the rulebook** (§8; P232, Android launch item 9). New: `timesheetPayrollLines`, `signedTimesheetChangeForPeriod`, `timesheetSignedSnapshot`, `timesheetSignedCopyStoredFields`, `timesheetBookingDocuments`, `timesheetSignedLiveLines`, `timesheetLinkedOperative`, `TIMESHEET_CHANGE_SCAN_RUNS` (6); moved from web unchanged: `personRateHistoryIds`, `timesheetScheduleLabel`, `formatTimesheetHours`, `TIMESHEET_OVERTIME_LINE_MIN_HOURS`. Web `collectTimesheetPayroll`, `periodBookingChanges` and `applyWeeklyReportOverride` are thin wrappers; web output locked by golden tests recorded before the move (`lib/timesheets/p232Golden.test.ts`). No figure changes. Where the iPhone's own collector differs, listed in the iOS hand-off as owner questions.
+- **A timesheet's labour lines, its change state for one pay run and its signed snapshot move into the rulebook** (§8; P232, Android launch item 9). New: `timesheetPayrollLines`, `timesheetPayrollLinesOrThrow`, `TimesheetPayrollLinesError`, `TIMESHEET_LINES_FAILED_MESSAGE`, `signedTimesheetChangeForPeriod`, `timesheetSignedSnapshot`, `timesheetSignedCopyStoredFields`, `timesheetBookingDocuments`, `timesheetSignedLiveLines`, `timesheetLinkedOperative`, `TIMESHEET_CHANGE_SCAN_RUNS` (6); moved from web unchanged: `personRateHistoryIds`, `timesheetScheduleLabel`, `formatTimesheetHours`, `TIMESHEET_OVERTIME_LINE_MIN_HOURS`. Web `collectTimesheetPayroll`, `periodBookingChanges` and `applyWeeklyReportOverride` are thin wrappers; web output locked by golden tests recorded before the move (`lib/timesheets/p232Golden.test.ts`). No figure changes. Where the iPhone's own collector differs, listed in the iOS hand-off as owner questions.
 
 ## iOS work for 1.135.0
 
 Timesheet lines, change state and signed snapshot (P232, Android launch item 9), `lib/canonical/timesheetPayrollLines.ts`. A move from web; no web figure changed. Nothing on iOS has to change now: the iPhone keeps `TimesheetPayrollCollector` and `TimesheetWeeklyReportOverrideBuilder` until it chooses to call these through `CanonicalBusinessEngine`.
 - Lines: `timesheetPayrollLines({ person, payProfile?, aliasUserIds?, bookings, managerSiteBookings, operatives, jobs, payRateHistory, policyState, period: { startDayKey, endDayKey }, timeZone })` → `{ lines, shiftCount, totalHours, overtimeHours, baseAmount, overtimeAmount, calculationFailed }` (instants as ISO or epoch ms; lines carry `dateMs` and `dayKey`).
-- Change state for one pay run: `signedTimesheetChangeForPeriod({ sheet, ...inputs, liveLoaded, payLoaded, selfSigned })`; lists check `TIMESHEET_CHANGE_SCAN_RUNS` (6) recent runs.
+- Change state for one pay run: `signedTimesheetChangeForPeriod({ sheet, ...inputs, liveLoaded, payLoaded, selfSigned })`; lists check `TIMESHEET_CHANGE_SCAN_RUNS` (6) recent runs. It throws `TimesheetPayrollLinesError` when the bookings have loaded but the lines cannot be worked out; show the error, never "changed".
 - Signed snapshot: `timesheetSignedSnapshot({ sheet, lines, approver, person, approvedAtMs, selfSigned, policyState, timeZone, rebuildSnapshot?, refreshSignedMoney? })` → `{ override, timestampFields, signedCopy, unchanged }` or null; write each path in `timestampFields` as a Firestore Timestamp.
 
 Where the iPhone's collector differs from the rule today (owner questions; nothing changes until the iPhone calls the rule):
