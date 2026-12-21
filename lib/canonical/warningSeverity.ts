@@ -9,7 +9,6 @@
  */
 
 import { LEAVE_COVER_WARNING_TITLE } from './leaveCoverage'
-import { idKey } from './personIds'
 
 export type WarningSeverity = 'high' | 'medium' | 'low'
 
@@ -18,11 +17,11 @@ export type WarningSeverityCounts = { high: number; medium: number; low: number;
 /**
  * P380 (b): the High / Medium / Low counts over the rows the screen shows as active (the caller passes the rows left
  * after approvals and dismissals: `isWarningActive`, `isClashGroupApproved`, `withoutDismissedQualificationRows`). A
- * row repeating an earlier row's `resolutionKey` (compared without case) is counted once, as the iPhone's
- * `uniqueActive`. A row with no known severity is not counted. `total` = high + medium + low.
+ * row repeating an earlier row's key — its `resolutionKey`, else its `id`, compared exactly (letter case counts) — is
+ * counted once, as the iPhone's `uniqueActive`. A row with no known severity is not counted. `total` = high + medium + low.
  */
 export function warningSeverityCounts(
-  rows: ReadonlyArray<{ severity?: unknown; resolutionKey?: unknown } | null | undefined> | null | undefined
+  rows: ReadonlyArray<{ severity?: unknown; resolutionKey?: unknown; id?: unknown } | null | undefined> | null | undefined
 ): WarningSeverityCounts {
   const counts: WarningSeverityCounts = { high: 0, medium: 0, low: 0, total: 0 }
   const seen = new Set<string>()
@@ -30,7 +29,12 @@ export function warningSeverityCounts(
     if (!row) continue
     const severity: string = typeof row.severity === 'string' ? row.severity.trim().toLowerCase() : ''
     if (severity !== 'high' && severity !== 'medium' && severity !== 'low') continue
-    const key = idKey(row.resolutionKey)
+    const key =
+      typeof row.resolutionKey === 'string' && row.resolutionKey !== ''
+        ? row.resolutionKey
+        : typeof row.id === 'string' && row.id !== ''
+          ? row.id
+          : ''
     if (key) {
       if (seen.has(key)) continue
       seen.add(key)

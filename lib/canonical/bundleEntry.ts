@@ -2615,6 +2615,7 @@ export { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationReci
 export * from './warningSeverity'
 export * from './mainMenuRows'
 export * from './secondBooking'
+export * from './rosterPlaceholders'
 export {
   WORKS_LIST_UNMATCHED_OPERATIVE_TITLE,
   WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE,

@@ -9,19 +9,28 @@ import { qualificationExpiryCount, type QualificationExpiryCountInput } from './
 import { visibleJobs, worksListMembership, worksTabCounts, type WorksListJob } from './worksLists'
 import type { JobAccessViewer, WorkCatalogue } from './staffAccess'
 import { zoneOrLondon } from './dayKeys'
+import { isPlaceholderManagerRosterRow, isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 
 export const MAIN_MENU_DETAIL_ROW_IDS = ['clients', 'projects', 'small_works', 'operatives', 'managers', 'qualifications'] as const
 export type MainMenuDetailRowId = (typeof MAIN_MENU_DETAIL_ROW_IDS)[number]
 
 /** An `operatives` / `managers` row as `parseOperativeDocument` / `parseManagerDocument` read it. */
-export type MainMenuRosterRow = { id: string; email?: string | null; isActive?: boolean | null; isPlaceholder?: boolean | null }
+export type MainMenuRosterRow = {
+  id: string
+  email?: string | null
+  isActive?: boolean | null
+  name?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  fullName?: string | null
+}
 
 export type MainMenuRowDetailsInput = {
   /** The organisation's clients (`clients`); only the number is read. */
   clients?: ReadonlyArray<unknown> | null
   /** Projects and small works as the job readers give them (`parseJobDocument`), with their `collection`. */
   jobs?: ReadonlyArray<WorksListJob> | null
-  /** The roster rows. Placeholder rows (`isPlaceholder`) are left out, as the iPhone's lists drop them. */
+  /** The roster rows. Placeholder rows are left out with the iPhone's tests (`isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow`). */
   people?: { operatives?: ReadonlyArray<MainMenuRosterRow> | null; managers?: ReadonlyArray<MainMenuRosterRow> | null } | null
   /** The operatives' qualification rows, as `qualificationExpiryCount` takes them (the whole company). */
   qualifications?: QualificationExpiryCountInput['operatives'] | null
@@ -33,8 +42,8 @@ export type MainMenuRowDetailsInput = {
   timeZone?: string | null
 }
 
-function notPlaceholder<T extends { isPlaceholder?: unknown }>(rows: ReadonlyArray<T | null | undefined> | null | undefined): T[] {
-  return (Array.isArray(rows) ? rows : []).filter((row): row is T => Boolean(row) && (row as T).isPlaceholder !== true)
+function notPlaceholder<T>(rows: ReadonlyArray<T | null | undefined> | null | undefined, isPlaceholder: (row: T) => boolean): T[] {
+  return (Array.isArray(rows) ? rows : []).filter((row): row is T => Boolean(row) && !isPlaceholder(row as T))
 }
 
 /**
@@ -48,8 +57,8 @@ function notPlaceholder<T extends { isPlaceholder?: unknown }>(rows: ReadonlyArr
 export function mainMenuRowDetails(input: MainMenuRowDetailsInput): Record<MainMenuDetailRowId, string | null> {
   const timeZone = zoneOrLondon(input?.timeZone)
   const now = input?.referenceIso
-  const operatives = notPlaceholder(input?.people?.operatives)
-  const managers = notPlaceholder(input?.people?.managers)
+  const operatives = notPlaceholder(input?.people?.operatives, isPlaceholderOperativeRosterRow)
+  const managers = notPlaceholder(input?.people?.managers, isPlaceholderManagerRosterRow)
   const context = {
     operatives: operatives.map((row) => ({ id: row.id, email: row.email ?? '' })),
     managers: managers.map((row) => ({ id: row.id, email: row.email ?? '' })),
@@ -59,7 +68,10 @@ export function mainMenuRowDetails(input: MainMenuRowDetailsInput): Record<MainM
   const expiring = qualificationExpiryCount({
     referenceIso: String(now ?? ''),
     timeZone,
-    operatives: notPlaceholder(input?.qualifications as ReadonlyArray<QualificationExpiryCountInput['operatives'][number] & { isPlaceholder?: unknown }>),
+    operatives: notPlaceholder(
+      input?.qualifications as ReadonlyArray<QualificationExpiryCountInput['operatives'][number]>,
+      (row) => isPlaceholderOperativeRosterRow(row as Parameters<typeof isPlaceholderOperativeRosterRow>[0])
+    ),
   }).total
   const clients = Array.isArray(input?.clients) ? input.clients.length : 0
   return {

@@ -2248,3 +2248,12 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 20 Dec | **Row 18 (P241): web saves a job's deadlines the iPhone's way.** The save is a transaction that applies only the rows the person changed since they loaded, and keeps deletions. A deadline someone deleted never comes back, and two people's edits to different deadlines are both kept. | decided 20 Dec; to build (web) |
 | 20 Dec | **Fix the two iPhone-only bugs** (owner: "Fix this"). P220: a sub contractor Custom booking gets start and finish times, as on web. P26 item 36: with `enforcedReads` on, an operative's jobs also include the jobs reached through their tasks, deadlines and manager site bookings, as rulebook §21 says. | decided 20 Dec; to build (iPhone) |
 | 20 Dec | **Fix the three bugs both apps share** (owner: "Fix this"). P31: the "hide this job" tick and toggle read the rulebook (ids without case or the `user:` prefix), so the tick always matches what is hidden. P299: `parseHolidayDocument` keeps `cancellationRequestedAt`, so a cancellation request never reads as not requested. `organizationSwitcherRows` trims and lower-cases, and both apps call it. | P31, P299 and the trial test done rulebook + web (1.132.0); iPhone in the 1.132 iOS PR |
+
+## 21 Dec decisions (Android six, for 1.135)
+
+| Date | Decision | Status |
+|---|---|---|
+| 21 Dec | **P370: keep as iPhone** — only the person's own manager-schedule (office / working from home / site survey / custom / job manager) bookings trigger "Another booking this day"; a labour booking that day never asks or stops it. | done rulebook (`secondBookingPrompt`, PR #580) |
+| 21 Dec | **P330: also match by the person's other ids** — "Jobs couldn't be matched to you" checks Operatives rows on the person's email and on any id they go by (§21), not email only as the iPhone. | done rulebook (`worksListUnmatchedOperative`, PR #580); iOS changes |
+| 21 Dec | **P410: fill the blank name** — a manager with no name saved reads "Your manager" (booked) / "Manager" (cancelled); the iPhone printed nothing. | done rulebook (`holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, PR #580); iOS changes |
+| 21 Dec | **P411: online only** — removing someone else's annual leave needs a connection; the iPhone queued it offline. | done rulebook (`annual_leave.remove_for_other`, PR #580); iOS changes |

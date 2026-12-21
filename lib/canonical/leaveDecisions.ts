@@ -12,6 +12,7 @@ import {
 import { notificationDocumentId } from './bookingLeaveNotices'
 import { englishDayKeyText } from './englishText'
 import { isGhostUser } from './userRosterSegment'
+import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
@@ -331,9 +332,10 @@ function leaveChangedNotice(
     id: notificationDocumentId(`${shape.prefix}|${holidayId.toUpperCase()}|${userId}`),
     type: shape.type,
     title: shape.title,
-    message: shape.message(who, dates ? ` for ${dates}` : ''),
+    // The iPhone always writes "for " before the dates, and the leave id upper case as the row's relatedId.
+    message: shape.message(who, ` for ${dates}`),
     userId,
-    relatedId: holidayId,
+    relatedId: holidayId.toUpperCase(),
   }
 }
 
@@ -378,15 +380,15 @@ export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput &
  * P410 (b): the `operatives` row that belongs to an account, so leave booked for someone carries the same `operativeId`
  * on every app (the iPhone's `AnnualLeavePersonBuilder.candidateRows`): the first row (in the order given) whose email
  * is the account's (trimmed, without case); for an account with no email (a ghost, or a converted ghost) the first row
- * whose id is the account's id (without case). Placeholder rows (`isPlaceholder`) are skipped. The row id as stored, or
+ * whose id is the account's id (without case). Placeholder rows (`isPlaceholderOperativeRosterRow`) are skipped. The row id as stored, or
  * null.
  */
 export function leaveOperativeRowIdForAccount(input: {
   account?: { id?: string | null; email?: string | null } | null
-  operatives?: ReadonlyArray<{ id: string; email?: string | null; isPlaceholder?: boolean | null } | null> | null
+  operatives?: ReadonlyArray<{ id: string; email?: string | null; name?: string | null; firstName?: string | null; lastName?: string | null } | null> | null
 }): string | null {
   const rows = (Array.isArray(input?.operatives) ? input.operatives : []).filter(
-    (row): row is { id: string; email?: string | null } => Boolean(row && text(row.id)) && row?.isPlaceholder !== true
+    (row): row is { id: string; email?: string | null } => Boolean(row && text(row.id)) && !isPlaceholderOperativeRosterRow(row)
   )
   const email = text(input?.account?.email).toLowerCase()
   if (email) {

@@ -24447,14 +24447,16 @@ test('1.135.0 P380: every warning row carries the iPhone priority; counts; legen
 
   const counts = R112.warningSeverityCounts([
     { severity: 'high', resolutionKey: 'b1|b2' },
-    { severity: 'high', resolutionKey: 'B1|B2' }, // the same key in another case: once
-    { severity: 'medium' },
+    { severity: 'high', resolutionKey: 'b1|b2' }, // the same key: once
+    { severity: 'high', resolutionKey: 'B1|B2' }, // another letter case is another key (iPhone uniqueActive)
+    { severity: 'medium', id: 'w1' },
+    { severity: 'medium', id: 'w1' }, // no resolution key: the id decides
     { severity: 'medium' },
     { severity: 'low' },
     { severity: 'unknown' },
     null,
   ])
-  assert.deepEqual(counts, { high: 1, medium: 2, low: 1, total: 4 })
+  assert.deepEqual(counts, { high: 2, medium: 2, low: 1, total: 5 })
   assert.deepEqual(R112.warningSeverityCounts(null), { high: 0, medium: 0, low: 0, total: 0 })
   assert.equal(
     R112.WARNINGS_PRIORITY_LEGEND_TEXT,
@@ -24480,11 +24482,15 @@ test('1.135.0 P381: More sheet row details, the iPhone counts and words', () => 
       operatives: [
         { id: 'O1', email: 'o1@x.com', isActive: true },
         { id: 'O2', email: 'o2@x.com', isActive: false },
-        { id: 'O3', email: 'placeholder@x.com', isActive: true, isPlaceholder: true },
+        { id: 'O3', email: 'placeholder@x.com', isActive: true },
+        { id: 'O4', firstName: 'Initial', lastName: 'Operative', email: 'io@x.com', isActive: true },
+        { id: 'O5', name: 'Initial Smith', email: 'is@x.com', isActive: true }, // "initial" alone is a person
       ],
       managers: [
         { id: 'M1', email: 'm1@x.com', isActive: false },
         { id: 'M2', email: 'm2@x.com', isActive: true },
+        { id: 'M3', name: 'Placeholder Manager', email: 'm3@x.com', isActive: true },
+        { id: 'M4', name: 'Initial Operative', email: 'm4@x.com', isActive: true }, // managers: "placeholder" only
       ],
     },
     qualifications: [
@@ -24498,8 +24504,8 @@ test('1.135.0 P381: More sheet row details, the iPhone counts and words', () => 
     clients: '2 on file',
     projects: '1 in progress',
     small_works: '1 open',
-    operatives: '1 team members',
-    managers: '2 active',
+    operatives: '2 team members',
+    managers: '3 active',
     qualifications: '1 expiring',
   })
   const none = R112.mainMenuRowDetails({ referenceIso: '2026-12-21T09:00:00.000Z', timeZone: 'Europe/London', jobs, viewer: null })
@@ -24531,6 +24537,15 @@ test('1.135.0 P370: "Another booking this day" asks only when the day holds a no
   assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, timeSlot: 'FULL_DAY' }], request })?.ask, false)
   assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, timeSlot: 'PM', locationType: 'office', locationId: null }], request })?.ask, false)
   assert.equal(R112.secondBookingPrompt({ existing: [{ ...am, collection: 'bookings' }], request })?.ask, false)
+  // A labour booking overlapping the request never stops the question about a manager booking (iPhone: manager bookings only).
+  assert.equal(
+    R112.secondBookingPrompt({ existing: [am, { ...am, id: 'L1', collection: 'bookings', timeSlot: 'FULL_DAY' }], request })?.ask,
+    true
+  )
+  // Clock text is printed as stored; an unknown slot word reads "Custom"; the job number and site as stored.
+  assert.equal(R112.secondBookingTimeLabel({ workStartTime: '7:30 AM', workEndTime: '4:00 PM' }), '7:30 AM–4:00 PM')
+  assert.equal(R112.secondBookingTimeLabel({ timeSlot: 'EVENING' }), 'Custom')
+  assert.equal(R112.secondBookingPlaceLabel({ locationType: 'project', locationId: 'J' }, [{ id: 'j', jobNumber: 'C1 ', siteName: 'Rd' }]), 'C1  Rd')
   // The booking being edited is left out.
   assert.equal(R112.secondBookingPrompt({ existing: [am], request, editingBookingId: 'mb1' })?.ask, false)
   assert.equal(R112.secondBookingPrompt({ existing: [am], request: { ...request, personId: '' } }), null)
@@ -24551,7 +24566,7 @@ test('1.135.0 P330: an operative not matched to a row, by §21 (every id and ema
   assert.equal(R112.worksListUnmatchedOperative({ viewer: manager, operatives: [], jobCount: 3 }), false)
   // A row whose id is one of the person's ids is theirs (a converted ghost's row has no email); a placeholder is not.
   assert.equal(R112.worksListUnmatchedOperative({ viewer: { ...operative, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }), false)
-  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O9', email: 'pat@x.com', isPlaceholder: true }], jobCount: 1 }), true)
+  assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O9', email: 'placeholder.pat@x.com', name: 'Pat' }, { id: 'O8', email: 'pat@x.com', name: 'Initial Operative' }], jobCount: 1 }), true)
   // An inactive row still matches; a row with the same name only never does.
   assert.equal(R112.worksListUnmatchedOperative({ viewer: operative, operatives: [{ id: 'O1', email: 'pat@x.com', isActive: false } as never], jobCount: 1 }), false)
   assert.equal(R112.WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, 'Jobs couldn’t be matched to you')
@@ -24572,7 +24587,7 @@ test('1.135.0 P410 / P411: leave booked or removed for someone; the row of an ac
     title: 'Annual Leave Booking Confirmation',
     message: 'Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave.',
     userId: 'U1',
-    relatedId: 'h-1',
+    relatedId: 'H-1',
   })
   const removed = R112.holidayCancelledByManagerNotice({
     holidayId: 'H-2',
@@ -24590,7 +24605,7 @@ test('1.135.0 P410 / P411: leave booked or removed for someone; the row of an ac
   assert.equal(R112.holidayBookedForYouNotice({ holidayId: 'h', recipientUserId: 'U', startDayKey: '2026-12-08' })?.message.startsWith('Your manager booked'), true)
 
   const operatives = [
-    { id: 'P', email: 'placeholder@x.com', isPlaceholder: true },
+    { id: 'P', email: 'jo@x.com', name: 'Initial Operative' },
     { id: 'O1', email: ' Jo@X.com' },
     { id: 'O2', email: 'jo@x.com' },
     { id: 'GHOST-ID', email: '' },

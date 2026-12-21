@@ -41287,8 +41287,12 @@
     },
     {
       "function": "warningSeverityCounts",
-      "name": "one row per resolution key, unknown severities skipped",
+      "name": "one row per key (resolution key, else id), compared exactly; unknown severities skipped",
       "input": [
+        {
+          "severity": "high",
+          "resolutionKey": "b1|b2"
+        },
         {
           "severity": "high",
           "resolutionKey": "b1|b2"
@@ -41298,7 +41302,12 @@
           "resolutionKey": "B1|B2"
         },
         {
-          "severity": "medium"
+          "severity": "medium",
+          "id": "w1"
+        },
+        {
+          "severity": "medium",
+          "id": "w1"
         },
         {
           "severity": "low"
@@ -41308,10 +41317,10 @@
         }
       ],
       "expected": {
-        "high": 1,
+        "high": 2,
         "medium": 1,
         "low": 1,
-        "total": 3
+        "total": 4
       }
     },
     {
@@ -41389,8 +41398,13 @@
             },
             {
               "id": "O3",
-              "email": "placeholder@x.com",
-              "isPlaceholder": true
+              "email": "placeholder@x.com"
+            },
+            {
+              "id": "O4",
+              "firstName": "Initial",
+              "lastName": "Operative",
+              "email": "io@x.com"
             }
           ],
           "managers": [
@@ -41402,6 +41416,16 @@
             {
               "id": "M2",
               "email": "m2@x.com"
+            },
+            {
+              "id": "M3",
+              "name": "Placeholder",
+              "email": "m3@x.com"
+            },
+            {
+              "id": "M4",
+              "name": "Initial Operative",
+              "email": "m4@x.com"
             }
           ]
         },
@@ -41439,7 +41463,7 @@
         "projects": "1 in progress",
         "small_works": "1 open",
         "operatives": "1 team members",
-        "managers": "2 active",
+        "managers": "3 active",
         "qualifications": "1 expiring"
       }
     },
@@ -41599,6 +41623,61 @@
       }
     },
     {
+      "function": "secondBookingPrompt",
+      "name": "an overlapping labour booking never stops the question",
+      "input": {
+        "existing": [
+          {
+            "id": "MB1",
+            "collection": "managerSiteBookings",
+            "personId": "u1",
+            "dayKey": "2026-12-21",
+            "timeSlot": "AM",
+            "locationType": "project",
+            "locationId": "job-1"
+          },
+          {
+            "id": "L1",
+            "collection": "bookings",
+            "personId": "u1",
+            "dayKey": "2026-12-21",
+            "timeSlot": "FULL_DAY",
+            "locationType": "project",
+            "locationId": "job-1"
+          }
+        ],
+        "request": {
+          "requestId": "r",
+          "personId": "U1",
+          "dayKey": "2026-12-21",
+          "timeSlot": "PM",
+          "locationType": "office"
+        }
+      },
+      "expected": {
+        "ask": true,
+        "title": "Another booking this day",
+        "message": "You already have:\n• AM — Site\n\nAdd: PM?"
+      }
+    },
+    {
+      "function": "secondBookingTimeLabel",
+      "name": "stored clock text as it is",
+      "input": {
+        "workStartTime": "7:30 AM",
+        "workEndTime": "4:00 PM"
+      },
+      "expected": "7:30 AM–4:00 PM"
+    },
+    {
+      "function": "secondBookingTimeLabel",
+      "name": "an unknown slot word",
+      "input": {
+        "timeSlot": "EVENING"
+      },
+      "expected": "Custom"
+    },
+    {
       "function": "worksListUnmatchedOperative",
       "name": "email matches a row in another case",
       "input": {
@@ -41735,7 +41814,7 @@
         "title": "Annual Leave Booking Confirmation",
         "message": "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave.",
         "userId": "U1",
-        "relatedId": "h-1"
+        "relatedId": "H-1"
       }
     },
     {
@@ -41782,8 +41861,8 @@
         "operatives": [
           {
             "id": "P",
-            "email": "placeholder@x.com",
-            "isPlaceholder": true
+            "email": "jo@x.com",
+            "name": "Initial Operative"
           },
           {
             "id": "O1",
@@ -41812,8 +41891,8 @@
         "operatives": [
           {
             "id": "P",
-            "email": "placeholder@x.com",
-            "isPlaceholder": true
+            "email": "jo@x.com",
+            "name": "Initial Operative"
           },
           {
             "id": "O1",

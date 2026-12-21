@@ -8,7 +8,6 @@
  */
 
 import { bookingSavePlan, type BookingSaveExisting, type BookingSaveRequest } from './bookingSavePlan'
-import { bookingClock } from './bookings'
 import { namedSlotKind, type StandardDayInput } from './engine'
 import { idKey } from './personIds'
 import { bookingOccupiesDay } from './warningRows'
@@ -37,11 +36,12 @@ function text(value: unknown): string {
 
 /**
  * A manager booking's time words, the iPhone's `ManagerSiteBooking.scheduleLabel`: both clocks → "07:30–16:00"
- * (" · no break" when its break was removed); else the slot's name — "AM", "PM", "FULL DAY", "Custom".
+ * (the stored clock text as it is, " · no break" when its break was removed); else the slot's name — "AM", "PM",
+ * "FULL DAY", and "Custom" for custom hours or any other word.
  */
 export function secondBookingTimeLabel(booking: LabelBooking | null | undefined): string {
-  const start = bookingClock(booking?.workStartTime)
-  const end = bookingClock(booking?.workEndTime)
+  const start = typeof booking?.workStartTime === 'string' && booking.workStartTime.trim() ? booking.workStartTime : ''
+  const end = typeof booking?.workEndTime === 'string' && booking.workEndTime.trim() ? booking.workEndTime : ''
   if (start && end) return `${start}–${end}${booking?.isBreakRemoved === true ? ' · no break' : ''}`
   switch (namedSlotKind(booking?.timeSlot)) {
     case 'AM':
@@ -50,15 +50,14 @@ export function secondBookingTimeLabel(booking: LabelBooking | null | undefined)
       return 'PM'
     case 'FULL_DAY':
       return 'FULL DAY'
-    case 'CUSTOM':
-      return 'Custom'
   }
-  return text(booking?.timeSlot) || 'Custom'
+  return 'Custom'
 }
 
 /**
  * Where a manager booking is, the iPhone's `locationNameString`: "Office", "Working From Home", "Site Survey"; a
- * custom place's name, else "Custom"; the job "C123 Station Rd" (its id compared without case); else "Site".
+ * custom place's name, else "Custom"; the job "C123 Station Rd" (number and site name as stored; its id compared without
+ * case); else "Site".
  */
 export function secondBookingPlaceLabel(booking: LabelBooking | null | undefined, places?: ReadonlyArray<SecondBookingPlace> | null): string {
   switch (text(booking?.locationType)) {
@@ -73,7 +72,8 @@ export function secondBookingPlaceLabel(booking: LabelBooking | null | undefined
   }
   const key = idKey(booking?.locationId)
   const job = key ? (Array.isArray(places) ? places : []).find((place) => place && idKey(place.id) === key) : null
-  return job ? `${text(job.jobNumber)} ${text(job.siteName)}` : 'Site'
+  // Printed as stored, as the iPhone: "\(p.jobNumber) \(p.siteName)".
+  return job ? `${job.jobNumber ?? ''} ${job.siteName ?? ''}` : 'Site'
 }
 
 export type SecondBookingPrompt = { ask: boolean; title: string; message: string }
@@ -81,10 +81,12 @@ export type SecondBookingPrompt = { ask: boolean; title: string; message: string
 /**
  * P370: whether to ask "Another booking this day" before saving `request` (one person, one day), and the message:
  * "You already have:\n• 07:30–12:00 — Office\n\nAdd: PM?" (each existing booking in the order given, bullet "• ", an em
- * dash before the place). `existing` are the person's own bookings that day (as `bookingSavePlan` takes them; the one
- * being edited left out by the caller, or named in `editingBookingId`). Only manager schedule bookings are listed, as
- * the iPhone (a labour booking that day is not asked about). `ask` is false when nothing else is booked that day, or
- * when `bookingSavePlan` already gives the day an orange row (an overlap) or skips it as an exact repeat. Null for a
+ * dash before the place). `existing` are the person's own manager schedule bookings of the day before, the day and the
+ * day after (as `bookingSavePlan` takes them, so an overnight booking either side is seen; the one being edited left
+ * out by the caller, or named in `editingBookingId`). Only manager schedule bookings count, as the iPhone
+ * (`MyScheduleView.mySiteBookings`): a labour booking (`collection: 'bookings'`) is dropped before anything is checked,
+ * so it neither lists, asks nor stops the question. `ask` is false when nothing else is booked that day, or when
+ * `bookingSavePlan` over those manager bookings gives the day an orange row (an overlap) or skips it as an exact repeat. Null for a
  * request with no person or day. A request over several days never asks (the caller asks only for one day).
  */
 export function secondBookingPrompt(input: {
@@ -99,14 +101,13 @@ export function secondBookingPrompt(input: {
   const requestId = text(request.requestId) || 'second-booking'
   const editing = idKey(input?.editingBookingId)
   const existing = (Array.isArray(input?.existing) ? input.existing : []).filter(
-    (row) => row && text(row.id) && idKey(row.id) !== editing
+    (row) => row && text(row.id) && idKey(row.id) !== editing && text(row.collection) !== 'bookings'
   )
   const keys = new Set([request.personId, ...(request.personIds || [])].map(idKey).filter(Boolean))
   const sameDay = existing.filter(
     (row) =>
       keys.has(idKey(row.personId)) &&
       text(row.dayKey) === text(request.dayKey) &&
-      text(row.collection) !== 'bookings' &&
       (!text(row.status) || bookingOccupiesDay(row.status))
   )
   const none: SecondBookingPrompt = { ask: false, title: SECOND_BOOKING_TITLE, message: '' }

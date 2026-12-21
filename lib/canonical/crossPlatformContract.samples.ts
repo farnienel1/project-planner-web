@@ -1241,8 +1241,9 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
   call1123('noticePersonName', 'nothing at all', {}, rule1124.noticePersonName)
   // 1.135.0, the Android six (P380, P381, P370, P330, P410, P411).
-  call1123('warningSeverityCounts', 'one row per resolution key, unknown severities skipped', [
-    { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'B1|B2' }, { severity: 'medium' }, { severity: 'low' }, { severity: 'other' },
+  call1123('warningSeverityCounts', 'one row per key (resolution key, else id), compared exactly; unknown severities skipped', [
+    { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'B1|B2' },
+    { severity: 'medium', id: 'w1' }, { severity: 'medium', id: 'w1' }, { severity: 'low' }, { severity: 'other' },
   ], rule1124.warningSeverityCounts)
   call1123('unverifiedOperativeRows', 'carries severity low', {
     referenceIso: '2026-09-18T11:00:00.000Z',
@@ -1258,8 +1259,8 @@ export function ruleCallCases(): RuleCallCase[] {
       { id: 'S1', collection: 'smallWorks', startDayKey: '2026-12-20', endDayKey: '2026-12-22' },
     ],
     people: {
-      operatives: [{ id: 'O1', email: 'o1@x.com', isActive: true }, { id: 'O2', email: 'o2@x.com', isActive: false }, { id: 'O3', email: 'placeholder@x.com', isPlaceholder: true }],
-      managers: [{ id: 'M1', email: 'm1@x.com', isActive: false }, { id: 'M2', email: 'm2@x.com' }],
+      operatives: [{ id: 'O1', email: 'o1@x.com', isActive: true }, { id: 'O2', email: 'o2@x.com', isActive: false }, { id: 'O3', email: 'placeholder@x.com' }, { id: 'O4', firstName: 'Initial', lastName: 'Operative', email: 'io@x.com' }],
+      managers: [{ id: 'M1', email: 'm1@x.com', isActive: false }, { id: 'M2', email: 'm2@x.com' }, { id: 'M3', name: 'Placeholder', email: 'm3@x.com' }, { id: 'M4', name: 'Initial Operative', email: 'm4@x.com' }],
     },
     qualifications: [{ id: 'O1', isActive: true, name: 'Oli', expiries: [{ qualificationId: 'q1', name: 'CSCS', expiryIso: '2026-12-30T00:00:00.000Z' }] }],
     viewer: { role: role135({ isAdmin: true }), ids: ['A1'], email: 'a@x.com' },
@@ -1279,6 +1280,9 @@ export function ruleCallCases(): RuleCallCase[] {
   }, rule1124.secondBookingPrompt)
   call1123('secondBookingPrompt', 'an overlap: the orange row instead', { existing: [{ ...am135, timeSlot: 'FULL_DAY' }], request: pm135 }, rule1124.secondBookingPrompt)
   call1123('secondBookingPrompt', 'only a labour booking that day: no question', { existing: [{ ...am135, collection: 'bookings' }], request: pm135 }, rule1124.secondBookingPrompt)
+  call1123('secondBookingPrompt', 'an overlapping labour booking never stops the question', { existing: [am135, { ...am135, id: 'L1', collection: 'bookings', timeSlot: 'FULL_DAY' }], request: pm135 }, rule1124.secondBookingPrompt)
+  call1123('secondBookingTimeLabel', 'stored clock text as it is', { workStartTime: '7:30 AM', workEndTime: '4:00 PM' }, rule1124.secondBookingTimeLabel)
+  call1123('secondBookingTimeLabel', 'an unknown slot word', { timeSlot: 'EVENING' }, rule1124.secondBookingTimeLabel)
   const op135 = { role: role135({ isOperativeMode: true }), ids: ['U1'], email: 'Pat@X.com ' }
   call1123('worksListUnmatchedOperative', 'email matches a row in another case', { viewer: op135, operatives: [{ id: 'O1', email: 'pat@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
   call1123('worksListUnmatchedOperative', 'no row, jobs exist', { viewer: op135, operatives: [{ id: 'O2', email: 'other@x.com' }], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
@@ -1288,7 +1292,7 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('holidayBookedForYouNotice', 'one day, full day', { holidayId: 'h-1', recipientUserId: 'U1', bookedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY' }, rule1124.holidayBookedForYouNotice)
   call1123('holidayBookedForYouNotice', 'a ghost: nobody', { holidayId: 'h-1', recipientUserId: 'U1', startDayKey: '2026-12-08', person: { ghost: true } }, rule1124.holidayBookedForYouNotice)
   call1123('holidayCancelledByManagerNotice', 'a range, AM, no name', { holidayId: 'H-2', recipientUserId: 'U1', managerName: '', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM' }, rule1124.holidayCancelledByManagerNotice)
-  const rows135 = [{ id: 'P', email: 'placeholder@x.com', isPlaceholder: true }, { id: 'O1', email: ' Jo@X.com' }, { id: 'O2', email: 'jo@x.com' }, { id: 'GHOST-ID', email: '' }]
+  const rows135 = [{ id: 'P', email: 'jo@x.com', name: 'Initial Operative' }, { id: 'O1', email: ' Jo@X.com' }, { id: 'O2', email: 'jo@x.com' }, { id: 'GHOST-ID', email: '' }]
   call1123('leaveOperativeRowIdForAccount', 'by email, first row', { account: { id: 'U', email: 'jo@x.com' }, operatives: rows135 }, rule1124.leaveOperativeRowIdForAccount)
   call1123('leaveOperativeRowIdForAccount', 'no email: the row on its id', { account: { id: 'ghost-id', email: '' }, operatives: rows135 }, rule1124.leaveOperativeRowIdForAccount)
   call1123('offlineAvailability', 'removing someone else\'s leave is online only', 'annual_leave.remove_for_other', rule1124.offlineAvailability)

@@ -25,6 +25,7 @@ import {
   type WorkCatalogue,
 } from './staffAccess'
 import { bookingOccupiesDay } from './warningRows'
+import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 
 /** A job as the list rules read it. Extra fields are kept and returned untouched. */
 export type WorksListJob = JobManagerFields & {
@@ -231,11 +232,11 @@ export const WORKS_LIST_RETRY_LABEL = 'Retry'
  * (`role.isOperativeMode`), the organisation holds at least one job of that kind (`jobCount`, every document of the
  * kind, not only the visible ones) and no `operatives` row is theirs. A row is theirs by the §21 match
  * (`worksListPersonIds`): its email (trimmed, without case) is the viewer's, or its id is one of the viewer's ids.
- * Inactive rows count; placeholder rows (`isPlaceholder`) do not. Never by name.
+ * Inactive rows count; placeholder rows (`isPlaceholderOperativeRosterRow`, the iPhone's test) do not. Never by name.
  */
 export function worksListUnmatchedOperative(input: {
   viewer?: JobAccessViewer | null
-  operatives?: ReadonlyArray<{ id: string; email?: string | null; isPlaceholder?: boolean | null } | null> | null
+  operatives?: ReadonlyArray<{ id: string; email?: string | null; name?: string | null; firstName?: string | null; lastName?: string | null } | null> | null
   jobCount?: number | null
 }): boolean {
   const viewer = input?.viewer
@@ -243,7 +244,7 @@ export function worksListUnmatchedOperative(input: {
   const jobCount = Number(input?.jobCount)
   if (!Number.isFinite(jobCount) || jobCount <= 0) return false
   const rows = (Array.isArray(input?.operatives) ? input.operatives : []).filter(
-    (row): row is { id: string; email?: string | null } => Boolean(row && typeof row.id === 'string' && row.id.trim()) && row?.isPlaceholder !== true
+    (row): row is { id: string; email?: string | null } => Boolean(row && typeof row.id === 'string' && row.id.trim()) && !isPlaceholderOperativeRosterRow(row)
   )
   const theirs = new Set(worksListPersonIds(viewer, { operatives: rows }).map(idKey))
   return !rows.some((row) => theirs.has(idKey(row.id)))
