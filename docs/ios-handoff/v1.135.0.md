@@ -9,8 +9,8 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
 Rulebook version: 1.134.0 → 1.135.0
-Packed hash: e2799c676e907b758b47548de3076b11c2ca272f3516fe00defb514051cf7005
-Rulebook sha256: 79dd8099ba42053182efba3ffcf61f373b9b458c437a59108359931629a62daf
+Packed hash: db61d0fdc0512111e21a2c1c34b935d00714ac3d82f4ae5c6a1a5d961eaf6575
+Rulebook sha256: e5db3253a5f49a3e470fc7a043bfe6127febc0b43bb661b4adcf471fb54b47db
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -26,8 +26,8 @@ Exports added: MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE, MATERIAL_ORDER_ONE_WHOLESA
 Exports removed: none
 Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/materialDelivery.ts, lib/canonical/materialSendReview.ts
 Done when:
-- [ ] Packed hash in iOS equals e2799c676e907b758b47548de3076b11c2ca272f3516fe00defb514051cf7005
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 79dd8099ba42053182efba3ffcf61f373b9b458c437a59108359931629a62daf)
+- [ ] Packed hash in iOS equals db61d0fdc0512111e21a2c1c34b935d00714ac3d82f4ae5c6a1a5d961eaf6575
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 e5db3253a5f49a3e470fc7a043bfe6127febc0b43bb661b4adcf471fb54b47db)
 - [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.135.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
@@ -36,7 +36,7 @@ Done when:
 
 ## What changed in 1.135.0
 
-- **Material order emails, Release 1** (owner decision 21 Dec: Quote and Order ship on 1 Jan; §28). P400: `materialOrderWholesalerCheck`, `MATERIAL_ORDER_ONE_WHOLESALER_TITLE`, `MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE` — an order goes to one wholesaler. P401: `partitionMaterialsForResend`, `resendHeadline`, `resendSubheadline`, `MATERIAL_RESEND_REVIEW_COPY` — the "Review materials" step, status read with `normalizeMaterialWorkflowStatus`. Both moved from web `lib/materials/sendListLogic.ts` (now thin wrappers; same behaviour and words, which already matched the iPhone). P440 (bug): `materialDeliveryInstant` builds the wall-clock time on the day in the organisation zone (`wallTimeInZone`); on 29 Mar and 25 Oct (Europe/London) the order's delivery time was an hour out on every app, and `defaultMaterialDeliveryRequiredAt` with it.
+- **Material order emails, Release 1** (owner decision 21 Dec: Quote and Order ship on 1 Jan; §28). P400: `materialOrderWholesalerCheck`, `MATERIAL_ORDER_ONE_WHOLESALER_TITLE`, `MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE` — an order goes to one wholesaler. P401: `partitionMaterialsForResend`, `resendHeadline`, `resendSubheadline`, `MATERIAL_RESEND_REVIEW_COPY` — the "Review materials" step, status read with `normalizeMaterialWorkflowStatus`. Both moved from web `lib/materials/sendListLogic.ts` (now thin wrappers; same behaviour and words, which already matched the iPhone). P440 (bug): `materialDeliveryInstant` builds the wall-clock time on the day in the organisation zone (`wallTimeInZone`); on 29 Mar and 25 Oct (Europe/London) the order's delivery time was an hour out on every app when the person picked that day in the time picker. The default (`defaultMaterialDeliveryRequiredAt`, next working day 08:00) was never affected in GB, IE or the US: clock changes fall on a Sunday and the default skips weekends.
 
 ## iOS work for 1.135.0
 
