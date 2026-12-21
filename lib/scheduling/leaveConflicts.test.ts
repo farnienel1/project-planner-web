@@ -76,3 +76,35 @@ test('My Schedule: the viewer’s own leave under their Operatives row is found'
     assert.equal(rows[0].personId, 'acct-a')
   }
 })
+
+// Rulebook 1.133.0 P76: a row whose email differs from its account's but whose stored link names the account.
+const linkedUsers = [{ id: 'acct-u', email: 'u@y.com', formerUserIds: [] }] as unknown as User[]
+const linkedOperatives = [{ id: 'ROW-R', email: 'r@x.com', linkedUserId: 'acct-u' }]
+
+test('1.133.0 P76: a booking under a linked row finds leave filed under the account', () => {
+  const person = leaveCheckPersonForBookingId('ROW-R', 'Rae', linkedUsers, linkedOperatives)
+  assert.equal(person.userId, 'acct-u')
+  const rows = leaveConflictsForBooking({
+    people: [person],
+    dayKeys: ['2026-12-02'],
+    holidays: [leave({ userId: 'acct-u', operativeId: undefined })],
+    users: linkedUsers,
+    timeZone: 'Europe/London',
+    timeSlot: 'FULL DAY',
+  })
+  assert.equal(rows.length, 1)
+})
+
+test('1.133.0 P76: a booking under the account finds leave filed under the linked row', () => {
+  const person = leaveCheckPersonForBookingId('acct-u', 'Rae', linkedUsers, linkedOperatives)
+  assert.ok(person.operativeIds?.includes('ROW-R'))
+  const rows = leaveConflictsForBooking({
+    people: [person],
+    dayKeys: ['2026-12-02'],
+    holidays: [leave({ userId: undefined, operativeId: 'ROW-R' })],
+    users: linkedUsers,
+    timeZone: 'Europe/London',
+    timeSlot: 'FULL DAY',
+  })
+  assert.equal(rows.length, 1)
+})

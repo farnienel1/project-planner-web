@@ -39,7 +39,7 @@ export type DashboardNavItem = {
   section: NavSection
 }
 
-const ALL_NAV_ITEMS: DashboardNavItem[] = [
+export const ALL_NAV_ITEMS: DashboardNavItem[] = [
   {
     id: 'dashboard_home',
     href: '/dashboard',
@@ -73,7 +73,7 @@ const ALL_NAV_ITEMS: DashboardNavItem[] = [
   {
     id: 'dashboard_small_works',
     href: '/dashboard/small-works',
-    label: 'Small Works',
+    label: 'Small works',
     subtitle: 'Reactive and ad-hoc jobs',
     navigationLabelKey: 'dashboard_small_works',
     iconPath: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10',
@@ -83,7 +83,7 @@ const ALL_NAV_ITEMS: DashboardNavItem[] = [
   {
     id: 'dashboard_operatives',
     href: '/dashboard/operatives',
-    label: 'Manage Operatives',
+    label: 'Operatives',
     subtitle: 'People and availability',
     navigationLabelKey: 'dashboard_operatives',
     iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z',
@@ -265,7 +265,7 @@ const ALL_NAV_ITEMS: DashboardNavItem[] = [
   {
     id: 'dashboard_sub_contractors',
     href: '/dashboard/sub-contractors',
-    label: 'Sub Contractors',
+    label: 'Sub contractors',
     subtitle: 'Subcontractor directory',
     navigationLabelKey: 'dashboard_sub_contractors',
     iconPath: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
@@ -325,7 +325,7 @@ const ALL_NAV_ITEMS: DashboardNavItem[] = [
   {
     id: 'dashboard_help',
     href: '/dashboard/help',
-    label: 'Help',
+    label: 'Help & support',
     subtitle: 'Guides and contact',
     navigationLabelKey: 'dashboard_help',
     iconPath: 'M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',

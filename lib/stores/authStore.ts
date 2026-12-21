@@ -21,7 +21,6 @@ import { readOrganizationDocument } from '@/lib/firebase/orgDocumentCache'
 import { parseAppUserDocument } from '@/lib/ios-parity/converters'
 import type { User, Organization } from '@/types'
 import { parseOrgBilling } from '@/lib/stripe/billing'
-import { withSeededNavigationLabels } from '@/lib/navigation/sharedUiLabels'
 import { parseTeamOnboarding } from '@/lib/orgSetup/teamOnboarding'
 import { topLevelAdminFlagPatch } from '@/lib/orgSetup/repairAdminFlags'
 import { ACCOUNT_UNCONFIRMED_MESSAGE } from '@/lib/orgSetup/accountConfirmation'
@@ -446,7 +445,6 @@ function organizationFromSnapshot(
   previous?: Organization | null
 ) {
   const orgData = orgDoc.data()
-  const seededLabels = withSeededNavigationLabels(orgData.settings || {})
   const parsedName = parseOrganizationName(orgData as Record<string, unknown>)
   const keptName =
     previous && organizationIdsMatch(previous.id, orgDoc.id) ? previous.name : ''
@@ -455,7 +453,7 @@ function organizationFromSnapshot(
     name: coalesceOrganizationName(parsedName, keptName),
     companyLogoURL: orgData.companyLogoURL || undefined,
     members: orgData.members || {},
-    settings: seededLabels.settings,
+    settings: orgData.settings || {},
     teamOnboarding: parseTeamOnboarding(orgData.teamOnboarding) || undefined,
     billing: parseOrgBilling(orgData as Record<string, unknown>) || undefined,
     // Rulebook 1.15.0 §20: a deleted organisation is locked until it is restored or erased.
@@ -465,7 +463,7 @@ function organizationFromSnapshot(
     createdAt: orgData.createdAt?.toDate() || new Date(),
     updatedAt: orgData.updatedAt?.toDate() || new Date(),
   }
-  return { organization, seededLabels, orgData }
+  return { organization, orgData }
 }
 
 function publishOrganization(
@@ -565,14 +563,7 @@ async function hydrateSignedInOrganization(
       )
     }
 
-    if (built.seededLabels.changed && (live.isSuperAdmin || live.permissions.adminAccess)) {
-      void updateDoc(doc(getFirebaseDb(), 'organizations', organizationId), {
-        'settings.uiLabels.navigationLabels': built.seededLabels.navigationLabels,
-        updatedAt: new Date(),
-      }).catch((seedError) => {
-        console.warn('Navigation label seeding skipped:', seedError)
-      })
-    }
+    // Rulebook 1.133.0 §35 (P155): menu words are the rulebook's; nothing is written to the organisation on sign-in.
   } catch (error) {
     console.warn('Organisation details stayed pending:', error)
   }

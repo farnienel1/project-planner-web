@@ -3268,3 +3268,17 @@ export {
   holidayCancellationRequested,
 } from './leaveDecisions'
 export type { OwnLeaveRowAction, LeaveDecisionAction, HolidayDecisionNoticeKind } from './leaveDecisions'
+
+// 1.133.0 web/iPhone alignment group 2 (P155, P76, P29 pt 3, P159, P300)
+export { MENU_ITEM_LABELS, NAVIGATION_PAGE_LABELS, menuItemLabel } from './menuLabels'
+export { leaveCheckPersonForBooking } from './bookingPerson'
+export type { LeaveCheckOperative, LeaveCheckPerson } from './bookingPerson'
+export { leaveReportFirstDayKey } from './leaveReport'
+export {
+  OWN_LEAVE_REMOVE_COPY,
+  OWN_LEAVE_REMOVE_FAILED_MESSAGE,
+  ownLeaveRemoveOutcomeText,
+  LEAVE_DECISION_NOTE_LABEL,
+  leaveDecisionNoteText,
+} from './leaveDecisions'
+export type { OwnLeaveRemoveOutcome } from './leaveDecisions'

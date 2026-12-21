@@ -9,7 +9,7 @@ import { ORPHAN_BOOKING_LABEL, bookingRequestClashIds, isSameBookingRequest, nor
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { managerBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
-import { leaveConflictsForBooking } from '@/lib/scheduling/leaveConflicts'
+import { leaveCheckPersonForBookingId, leaveConflictsForBooking } from '@/lib/scheduling/leaveConflicts'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import type { HolidayBooking } from '@/types'
@@ -192,8 +192,11 @@ export function buildDraftPersonDayStates({
     }
 
     const firestoreSlot = slotToFirestore(slot)
+    // Rulebook 1.133.0 `leaveCheckPersonForBooking` (row 6 / P76): a row linked to the person's account counts too.
+    const linkedLeavePerson = leaveCheckPersonForBookingId(operativeId ?? managerUserId ?? person.id, person.name, users, operatives)
+    const leaveOperativeIds = Array.from(new Set([...(operativeId ? [operativeId] : []), ...(linkedLeavePerson.operativeIds ?? [])]))
     const [leave] = leaveConflictsForBooking({
-      people: [{ id: person.id, userId: managerUserId ?? null, operativeIds: operativeId ? [operativeId] : [], email: person.email }],
+      people: [{ id: person.id, userId: managerUserId ?? linkedLeavePerson.userId ?? null, operativeIds: leaveOperativeIds, email: person.email }],
       dayKeys: [orgDayKey(slot.date, timeZone ?? undefined)],
       holidays,
       users,

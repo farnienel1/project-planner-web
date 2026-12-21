@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { User, UserPermissions } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
-import { getDashboardNavItems } from './dashboardNavigation.ts'
+import { ALL_NAV_ITEMS, getDashboardNavItems } from './dashboardNavigation.ts'
+import { menuItemLabel } from '../canonical/menuLabels.ts'
 
 function perms(partial: Partial<UserPermissions>): UserPermissions {
   return {
@@ -315,4 +316,22 @@ test('Feedback is in the organisation menu; Developer never is', () => {
   assert.equal(getDashboardNavItems(owner, null).some((item) => item.id === 'dashboard_developer'), false)
   assert.equal(getDashboardNavItems(manager, null).some((item) => item.id === 'dashboard_developer'), false)
   assert.equal(getDashboardNavItems(orgAdmin, null).some((item) => item.id === 'dashboard_developer'), false)
+})
+
+test('1.133.0 P155: the menu uses the rulebook words; stored company labels are ignored', () => {
+  for (const item of ALL_NAV_ITEMS) {
+    assert.equal(item.label, menuItemLabel(item.navigationLabelKey, item.label), item.id)
+  }
+  const orgAdmin = user({ role: UserRole.ADMIN, permissions: { adminAccess: true, manager: true, operatives: true } })
+  const stored = {
+    settings: {
+      uiLabels: {
+        navigationLabels: { dashboard_small_works: 'Small Works', dashboard_help: 'Help', dashboard_projects: 'Jobs' },
+      },
+    },
+  } as Parameters<typeof getDashboardNavItems>[1]
+  const items = getDashboardNavItems(orgAdmin, stored)
+  assert.equal(items.find((item) => item.id === 'dashboard_small_works')?.label, 'Small works')
+  assert.equal(items.find((item) => item.id === 'dashboard_projects')?.label, 'Projects')
+  assert.equal(items.find((item) => item.id === 'dashboard_help')?.label, 'Help & support')
 })

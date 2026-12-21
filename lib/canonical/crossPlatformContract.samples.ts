@@ -1212,6 +1212,21 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('accountTypeSyncState', 'no members map flags nobody', [{ person: { id: 'U', organizationId: 'org1', role: 'admin', adminAccess: true }, organizationId: 'org1' }], rule1124.accountTypeSyncState)
   call1125('accountTypeSyncState', 'same-email entry, out of sync', [{ person: { id: 'U', organizationId: 'org1', role: 'manager', manager: true, sameEmailUserIds: ['U2'] }, organizationId: 'org1', members: { U2: 'admin' } }], rule1124.accountTypeSyncState)
   call1125('organizationIsTrial', 'status trimmed, any case', [{ subscriptionStatus: ' Trial ' }], rule1124.organizationIsTrial)
+  // 1.133.0, alignment group 2.
+  call1125('menuItemLabel', 'small works in the iPhone words', ['dashboard_small_works', 'Small Works'], rule1124.menuItemLabel)
+  call1125('menuItemLabel', 'help', ['dashboard_help', 'Help'], rule1124.menuItemLabel)
+  call1125('menuItemLabel', 'unknown id keeps the fallback', ['dashboard_unknown', 'Something'], rule1124.menuItemLabel)
+  const linkedInput = { accounts: [{ id: 'U', email: 'u@y.com' }], operatives: [{ id: 'R', email: 'r@x.com', linkedUserId: 'u' }] }
+  call1125('leaveCheckPersonForBooking', 'booking under a linked row', ['R', linkedInput], rule1124.leaveCheckPersonForBooking)
+  call1125('leaveCheckPersonForBooking', 'booking under the account', ['U', linkedInput], rule1124.leaveCheckPersonForBooking)
+  call1123('leaveReportFirstDayKey', 'leave before the start date', { employmentStartDayKey: '2025-03-01', records: [{ startDayKey: '2024-06-02' }], todayDayKey: '2026-12-20' }, rule1124.leaveReportFirstDayKey)
+  call1123('leaveReportFirstDayKey', 'nothing: today', { employmentStartDayKey: null, records: [], todayDayKey: '2026-12-20' }, rule1124.leaveReportFirstDayKey)
+  call1123('leaveDecisionNoteText', 'manager note', ' Crew covered ', rule1124.leaveDecisionNoteText)
+  call1125('ownLeaveRowAction', 'self-booker, rejected: nothing', [{ status: 'rejected' }, { selfBooks: true }], rule1124.ownLeaveRowAction)
+  call1125('ownLeaveRowAction', 'self-booker, past: nothing', [{ status: 'approved', endDayKey: '2026-12-19' }, { selfBooks: true, todayDayKey: '2026-12-20' }], rule1124.ownLeaveRowAction)
+  call1123('ownLeaveRemoveOutcomeText', 'queued offline', 'pendingSync', rule1124.ownLeaveRemoveOutcomeText)
+  call1123('ownLeaveRemoveOutcomeText', 'removed', 'removed', rule1124.ownLeaveRemoveOutcomeText)
+  call1123('offlineAvailability', 'removing own leave is allowed offline', 'annual_leave.remove_own', rule1124.offlineAvailability)
   return out
 }
 

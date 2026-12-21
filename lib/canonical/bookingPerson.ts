@@ -301,3 +301,99 @@ export function leaveRecordsForAccount<T extends { userId?: string | null; opera
   const has = (value: unknown) => typeof value === 'string' && value.trim() !== '' && ids.has(value.trim().toLowerCase())
   return (records || []).filter((record) => has(record?.userId) || has(record?.operativeId))
 }
+
+/** 1.133.0: an `operatives` row as the leave check reads it — its stored account link included. */
+export type LeaveCheckOperative = BookingPersonOperative & {
+  linkedUserId?: string | null
+  userId?: string | null
+  uid?: string | null
+}
+
+export type LeaveCheckPerson = {
+  /** The stored booking person id, as given. */
+  id: string
+  /** The person's account: found by `resolveBookingPerson`, else the account a row's stored link names; null when none. */
+  userId: string | null
+  /** Every id their leave may be filed under (`bookingIdsForPerson`, plus the linked account's and linked rows' ids). */
+  operativeIds: string[]
+  /** Lower-case email of that person, or null. */
+  email: string | null
+}
+
+function storedRowLink(row: LeaveCheckOperative): string {
+  for (const value of [row.linkedUserId, row.userId, row.uid]) {
+    const id = typeof value === 'string' ? value.trim() : ''
+    if (id) return id
+  }
+  return ''
+}
+
+function accountIdKeys(account: BookingPersonAccount): string[] {
+  return [account.id, ...(account.formerIds || []), ...(account.aliasIds || [])].map(idKey).filter(Boolean)
+}
+
+/**
+ * Rulebook 1.133.0 §5 (P76, owner decision 20 Dec): the person a booking's annual-leave check reads. A booking may be
+ * filed under an `operatives` row whose email differs from its account's while the row's stored link (`linkedUserId`,
+ * else `userId`, else `uid`) names that account, and their leave filed under the account (or the reverse). The leave
+ * check (`bookingLeaveConflicts`) is given every id of both: `bookingIdsForPerson` of the stored id, plus, for each row
+ * the person goes by whose stored link names a roster account, that account's `bookingIdsForAccount`, and for the
+ * account the person resolves to, every row whose stored link names it. Only for the leave check: `resolveBookingPerson`
+ * (bookings, clashes, pay, the weekly report) still joins a row to an account by email only (§11 1.101.0). Guardrail 3:
+ * more leave rows can appear, never fewer.
+ */
+export function leaveCheckPersonForBooking(
+  storedId: unknown,
+  input: Omit<BookingPersonInput, 'operatives'> & { operatives: readonly LeaveCheckOperative[] }
+): LeaveCheckPerson {
+  const first = typeof storedId === 'string' ? storedId.trim() : ''
+  if (!first) return { id: first, userId: null, operativeIds: [], email: null }
+  const person = resolveBookingPerson(first, input)
+  const ids: string[] = []
+  const seen = new Set<string>()
+  const add = (raw: unknown) => {
+    const id = typeof raw === 'string' ? raw.trim() : ''
+    const key = id.toLowerCase()
+    if (!id || seen.has(key)) return
+    seen.add(key)
+    ids.push(id)
+  }
+  for (const id of bookingIdsForPerson(first, input)) add(id)
+  let userId = person.accountId
+  let email = person.email
+  const accountByKey = (key: string) => input.accounts.find((account) => accountIdKeys(account).includes(key)) ?? null
+  // A row's stored link counts only when no OTHER account owns the row's email (rulebook 1.101.0: a link that
+  // disagrees with the email is not used). A row with no email, or whose email no account has, or whose email is
+  // the linked account's own, keeps its link. Review of #575: a stale link must never pull in someone else's leave.
+  const linkAgrees = (row: LeaveCheckOperative, account: BookingPersonAccount): boolean => {
+    const rowEmail = emailKey(row.email)
+    if (!rowEmail) return true
+    const owners = input.accounts.filter((candidate) => emailKey(candidate.email) === rowEmail)
+    return owners.length === 0 || owners.includes(account)
+  }
+  const linkedAccounts: BookingPersonAccount[] = []
+  // Rows the person goes by whose stored link names an account: that account is the person too.
+  for (const row of input.operatives) {
+    if (!seen.has(idKey(row.id))) continue
+    const link = idKey(storedRowLink(row))
+    const account = link ? accountByKey(link) : null
+    if (account && linkAgrees(row, account) && !linkedAccounts.includes(account)) linkedAccounts.push(account)
+  }
+  for (const account of linkedAccounts) {
+    for (const id of bookingIdsForAccount(account, input.operatives)) add(id)
+    if (!userId) userId = account.id
+    if (!email) email = emailKey(account.email) || null
+  }
+  // Rows whose stored link names the person's account (or a linked one): their ids are the person's too.
+  const accountKeys = new Set<string>()
+  const own = userId ? accountByKey(idKey(userId)) : null
+  for (const account of [own, ...linkedAccounts]) if (account) for (const key of accountIdKeys(account)) accountKeys.add(key)
+  if (userId) accountKeys.add(idKey(userId))
+  for (const row of input.operatives) {
+    const link = idKey(storedRowLink(row))
+    if (!link || !accountKeys.has(link)) continue
+    const account = accountByKey(link)
+    if (account && linkAgrees(row, account)) add(row.id)
+  }
+  return { id: first, userId, operativeIds: ids, email }
+}
