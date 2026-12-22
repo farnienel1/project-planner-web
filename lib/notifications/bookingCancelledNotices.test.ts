@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { bookingCancelledRows, cancelledBookingInput } from './bookingCancelledNotices'
+import { adoptCurrentOrganization } from '@/lib/canonical'
+import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { bookingCancelledRows, cancelledBookingInput, notifyBookingCancelled } from './bookingCancelledNotices'
 import type { Booking, Project, User } from '@/types'
 
 const user = (id: string, firstName: string, surname: string, permissions: Record<string, boolean>): User =>
@@ -48,6 +51,32 @@ test('1.138.0 web: every users document is passed; the live account of a duplica
   assert.match(source, /rosterDocumentsFor\(state, organizationId\)/)
   for (const load of ['loadUsers', 'loadOperatives', 'loadManagers']) assert.match(source, new RegExp(`${load}\\(organizationId\\)`))
   assert.match(source, /loads\.map\(settled\)/, 'a failed or slow load never stops the notice')
+})
+
+test('web: a company switched before the delete is confirmed starts no load and leaves the open company\'s lists alone', async () => {
+  const office = { collection: 'managerSiteBookings' as const, booking: { id: 'M1', userId: 'mo', date: new Date(), timeSlot: 'AM', locationType: 'office', bookedByUserId: 'ada' } as never }
+  const started: string[] = []
+  const spy = (name: string) => async (organizationId: string) => void started.push(`${name}:${organizationId}`)
+  const usersBefore = useOrgUserStore.getState()
+  const rowsBefore = useOperativeStore.getState()
+  try {
+    useOrgUserStore.setState({ users, rosterLoadedOrgId: 'NEW', rosterDocuments: users, rosterDocumentsOrgId: 'NEW', loadUsers: spy('users') })
+    useOperativeStore.setState({ operativesLoadedOrgId: 'NEW', managersLoadedOrgId: 'NEW', loadOperatives: spy('operatives'), loadManagers: spy('managers') })
+    const held = [useOrgUserStore.getState(), useOperativeStore.getState()]
+    adoptCurrentOrganization('NEW')
+    await notifyBookingCancelled('OLD', office)
+    assert.deepEqual(started, [])
+    assert.equal(useOrgUserStore.getState(), held[0])
+    assert.equal(useOperativeStore.getState(), held[1])
+    // Still open: the lists the screen had not loaded are loaded.
+    adoptCurrentOrganization('OLD')
+    await notifyBookingCancelled('OLD', office)
+    assert.deepEqual(started, ['users:OLD', 'operatives:OLD', 'managers:OLD'])
+  } finally {
+    adoptCurrentOrganization('')
+    useOrgUserStore.setState(usersBefore, true)
+    useOperativeStore.setState(rowsBefore, true)
+  }
 })
 
 /** Which delete paths tell people, checked in the source (as `dailyOverviewMoveBatch.test.ts`). */

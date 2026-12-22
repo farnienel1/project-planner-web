@@ -7,6 +7,7 @@
 import { doc, getDoc } from 'firebase/firestore'
 import { bookingCancelledNotices, dayKeyInOrganizationZone, type CancelledBooking } from '@/lib/canonical'
 import { db } from '@/lib/firebase/config'
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { parseBooking, parseManagerSiteBooking, projectFromJobDocument } from '@/lib/ios-parity/converters'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -148,11 +149,16 @@ export async function notifyBookingCancelled(
   const operativeRows = () => (useOperativeStore.getState().operativesLoadedOrgId === organizationId ? useOperativeStore.getState().operatives : null)
   const managerRows = () => (useOperativeStore.getState().managersLoadedOrgId === organizationId ? useOperativeStore.getState().managers : null)
   const before = { users: roster(), operatives: operativeRows(), managers: managerRows() }
-  // Not every screen that deletes a booking loads these (Overtime, My Schedule, the timesheet review).
+  // Not every screen that deletes a booking loads these (Overtime, My Schedule, the timesheet review). Never for a
+  // company that is no longer open (switched before the delete was confirmed): these loads fill the shared stores and
+  // move their listeners, so they would replace the open company's lists.
   const loads: Promise<unknown>[] = []
-  if (useOrgUserStore.getState().rosterDocumentsOrgId !== organizationId) loads.push(useOrgUserStore.getState().loadUsers(organizationId))
-  if (!before.operatives) loads.push(useOperativeStore.getState().loadOperatives(organizationId))
-  if (!before.managers) loads.push(useOperativeStore.getState().loadManagers(organizationId))
+  const load = (missing: boolean, start: () => Promise<unknown>) => {
+    if (missing && liveResultStillCurrent(organizationId)) loads.push(start())
+  }
+  load(useOrgUserStore.getState().rosterDocumentsOrgId !== organizationId, () => useOrgUserStore.getState().loadUsers(organizationId))
+  load(!before.operatives, () => useOperativeStore.getState().loadOperatives(organizationId))
+  load(!before.managers, () => useOperativeStore.getState().loadManagers(organizationId))
   const [job] = await Promise.all([
     findJob(organizationId, removed, cancelledBookingInput(removed, timeZone).jobId, [...projects, ...smallWorks]),
     ...loads.map(settled),
