@@ -385,6 +385,7 @@ export function parseBooking(
     bookingGroupId: row.bookingGroupId,
     ...(row.jobCollection ? { jobCollection: row.jobCollection } : {}),
     ...(row.restoredFrom ? { restoredFrom: row.restoredFrom } : {}),
+    ...(row.bookedByUserId ? { bookedByUserId: row.bookedByUserId } : {}),
     createdAt: row.createdAtMs != null ? new Date(row.createdAtMs) : new Date(),
     updatedAt: row.updatedAtMs != null ? new Date(row.updatedAtMs) : new Date(),
     organizationId,
@@ -403,6 +404,7 @@ export function serializeBooking(booking: Booking): Record<string, unknown> {
     timeSlot: String(booking.timeSlot ?? ''),
     status: String(booking.status ?? ''),
     bookedBy: booking.bookedBy,
+    bookedByUserId: booking.bookedByUserId,
     notes: booking.notes ?? '',
     workStartTime: booking.workStartTime,
     workEndTime: booking.workEndTime,
@@ -459,6 +461,7 @@ export function parseManagerSiteBooking(
     // Rulebook 1.29.0: the booking's own overtime rate (read only; saves never drop it — they are partial updates).
     ...(row.otMultiplierOverride != null ? { otMultiplierOverride: row.otMultiplierOverride } : {}),
     ...(row.restoredFrom ? { restoredFrom: row.restoredFrom } : {}),
+    ...(row.bookedByUserId ? { bookedByUserId: row.bookedByUserId } : {}),
     createdAt: row.createdAtMs != null ? new Date(row.createdAtMs) : new Date(),
     updatedAt: row.updatedAtMs != null ? new Date(row.updatedAtMs) : new Date(),
     organizationId,
@@ -521,6 +524,8 @@ export function serializeManagerSiteBooking(
   } else if (booking.otMultiplierOverride === null) {
     payload.otMultiplierOverride = deleteField()
   }
+  // Rulebook 1.138.0: who booked it, when known (`managerSiteBookingUpdateWriteFields` never rewrites it on an edit).
+  if (booking.bookedByUserId?.trim()) payload.bookedByUserId = booking.bookedByUserId.trim()
   return payload
 }
 

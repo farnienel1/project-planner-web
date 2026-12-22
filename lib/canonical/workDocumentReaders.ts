@@ -337,7 +337,7 @@ export function bookingUpdateWriteFields(
   if (!before) return { set: {}, remove: [] }
   return documentWriteFields(before, next, {
     together: [BOOKING_SLOT_WRITE_GROUP, BOOKING_JOB_WRITE_GROUP],
-    createOnly: [...WRITE_CREATE_ONLY, 'bookedBy'],
+    createOnly: [...WRITE_CREATE_ONLY, 'bookedBy', 'bookedByUserId'],
   })
 }
 
@@ -358,7 +358,7 @@ export function managerSiteBookingUpdateWriteFields(
   if (!before) return { set: {}, remove: [] }
   return documentWriteFields(before, next, {
     together: [BOOKING_SLOT_WRITE_GROUP, MANAGER_SITE_BOOKING_LOCATION_WRITE_GROUP],
-    createOnly: [...WRITE_CREATE_ONLY],
+    createOnly: [...WRITE_CREATE_ONLY, 'bookedByUserId'],
   })
 }
 

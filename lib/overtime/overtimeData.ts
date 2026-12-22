@@ -54,6 +54,7 @@ import {
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+import { notifyBookingDocumentCancelled } from '@/lib/notifications/bookingCancelledNotices'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -335,9 +336,11 @@ export async function returnOvertimeRequest(input: {
     if (!requestSnap.exists()) throw new OvertimeApprovalRefused('This request no longer exists.', [])
     const request = parseOvertimeRequestDocument(requestSnap.id, requestSnap.data())
     const bookings: Record<string, OvertimeBookingInput | null> = {}
+    const stored: Record<string, Record<string, unknown>> = {}
     for (const line of request.lines) {
       if (unreadable.includes(line.bookingId)) continue
       const snap = await tx.get(doc(db, 'organizations', orgId, line.collection, line.bookingId))
+      if (snap.exists()) stored[line.bookingId] = snap.data() as Record<string, unknown>
       bookings[line.bookingId] = snap.exists()
         ? bookingInputFromDoc(line.collection, snap.id, snap.data() as Record<string, unknown>, input.timeZone)
         : null
@@ -378,10 +381,18 @@ export async function returnOvertimeRequest(input: {
       deletedBookingIds: writes.deletedBookingIds,
       droppedBookingIds: writes.droppedBookingIds,
       message: writes.message,
+      deleted: writes.bookingDeletes.map((del) => ({ collection: del.collection, bookingId: del.bookingId, data: stored[del.bookingId] ?? null })),
       userId: request.userId,
       rangeStart: request.rangeStart,
     }
   })
+  // Rulebook 1.138.0 §13: each booking the Return deleted was cancelled. The person hears it from the Return itself, so
+  // they get no second notice.
+  for (const row of result.deleted) {
+    void notifyBookingDocumentCancelled(orgId, row.collection, row.bookingId, row.data, { alreadyNotifiedUserIds: [result.userId] }).catch(
+      () => undefined
+    )
+  }
   const roster = rulebookRoster(input.users)
   const deciderPerson = rulebookPerson(input.decider, input.users)
   const requesterRow = input.users.find((row) => row.id === result.userId) || input.requester
@@ -438,6 +449,10 @@ export async function applyDirectOvertime(input: {
     platform: 'web',
   })
   if (!writes) return false
+  // Rulebook 1.138.0: the booking as it is before a delete, for the "Booking cancelled" notice (who booked it).
+  const deletedDoc = writes.bookingDelete
+    ? await getDoc(doc(db, 'organizations', input.organizationId, writes.bookingDelete.collection, writes.bookingDelete.bookingId)).catch(() => null)
+    : null
   const batch = writeBatch(db)
   if (writes.bookingDelete) {
     batch.delete(doc(db, 'organizations', input.organizationId, writes.bookingDelete.collection, writes.bookingDelete.bookingId))
@@ -463,6 +478,16 @@ export async function applyDirectOvertime(input: {
       input.job ? jobManagerIds(input.job as unknown as Record<string, unknown>) : [],
       rulebookRoster(input.users)
     )
+    // Rulebook 1.138.0 §13: whoever booked it is told too, unless "Hours changed" below already tells them.
+    if (writes.bookingDelete && deletedDoc?.exists()) {
+      void notifyBookingDocumentCancelled(
+        input.organizationId,
+        writes.bookingDelete.collection,
+        writes.bookingDelete.bookingId,
+        deletedDoc.data() as Record<string, unknown>,
+        { alreadyNotifiedUserIds: recipients }
+      ).catch(() => undefined)
+    }
     // Rulebook 1.134.0 (row 14): a person with no name saved is named by their email, never "Someone".
     const name = noticePersonName(input.person)
     await Promise.all(

@@ -7,6 +7,7 @@
  *     when the person was shown the row refuses with `BOOKING_REPLACE_CHANGED_MESSAGE`, a ref with none refuses with
  *     `BOOKING_REPLACE_NOT_SHOWN_MESSAGE`; a server refusal reads `BOOKING_REPLACE_REFUSED_MESSAGE`.
  *   - #2 a replaced booking on a signed or exported timesheet asks first (`bookingDeleteSignedTimesheetWarning`).
+ *   - rulebook 1.138.0: each replaced booking was cancelled, so its booker and job managers are told.
  *   - #1 each replaced booking sends the PAYE overtime reopen notice, as a normal delete does.
  */
 
@@ -51,10 +52,11 @@ type ReplacedCopy = {
 }
 
 async function replacedCopies(organizationId: string, refs: ReadonlyArray<BookingReplaceRef>): Promise<ReplacedCopy[]> {
-  const [labourStore, managerStore, { dayKey }] = await Promise.all([
+  const [labourStore, managerStore, { dayKey }, { notifyBookingCancelled }] = await Promise.all([
     import('@/lib/stores/bookingStore'),
     import('@/lib/stores/managerScheduleStore'),
     import('@/lib/ios-parity/londonTime'),
+    import('@/lib/notifications/bookingCancelledNotices'),
   ])
   const zone = organizationZoneOr()
   return refs.map((ref): ReplacedCopy => {
@@ -65,7 +67,12 @@ async function replacedCopies(organizationId: string, refs: ReadonlyArray<Bookin
         ref,
         personId: row ? String(row.operativeId || '') || null : null,
         dayKey: row ? dayKey(new Date(row.date), zone) : null,
-        notify: row ? () => labourStore.notifyOvertimeReopenedSoon(row, null) : null,
+        notify: row
+          ? () => {
+              labourStore.notifyOvertimeReopenedSoon(row, null)
+              void notifyBookingCancelled(organizationId, { collection: 'bookings', booking: row }).catch(() => undefined)
+            }
+          : null,
       }
     }
     const row = managerStore.useManagerScheduleStore.getState().managerSiteBookings.find((b) => String(b.id).toLowerCase() === id)
@@ -73,7 +80,12 @@ async function replacedCopies(organizationId: string, refs: ReadonlyArray<Bookin
       ref,
       personId: row ? row.userId : null,
       dayKey: row ? dayKey(new Date(row.date), zone) : null,
-      notify: row ? () => managerStore.notifyOvertimeReopenedSoon(organizationId, row, null) : null,
+      notify: row
+        ? () => {
+            managerStore.notifyOvertimeReopenedSoon(organizationId, row, null)
+            void notifyBookingCancelled(organizationId, { collection: 'managerSiteBookings', booking: row }).catch(() => undefined)
+          }
+        : null,
     }
   })
 }

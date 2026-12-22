@@ -69,6 +69,8 @@ export type CanonicalBooking = {
   timeSlot: BookingTimeSlot
   status: BookingStatus
   bookedBy: string
+  /** Rulebook 1.138.0: the account (Auth uid) of who booked it; absent on older bookings. Never rewritten on an edit. */
+  bookedByUserId?: string
   notes: string
   workStartTime?: string
   workEndTime?: string
@@ -319,6 +321,8 @@ export function parseBookingDocument(
   if (jobCollection) booking.jobCollection = jobCollection
   const restoredFrom = text(row.restoredFrom)
   if (restoredFrom) booking.restoredFrom = restoredFrom
+  const bookedByUserId = text(row.bookedByUserId)
+  if (bookedByUserId) booking.bookedByUserId = bookedByUserId
   return { ok: true, booking, repairs }
 }
 
@@ -330,6 +334,8 @@ export type CanonicalBookingInput = {
   timeSlot: string
   status: string
   bookedBy: string
+  /** Rulebook 1.138.0: the signed-in account id of who books it; stored only when given. */
+  bookedByUserId?: string | null
   notes?: string | null
   workStartTime?: string | null
   workEndTime?: string | null
@@ -390,6 +396,8 @@ export function bookingWriteFields(input: CanonicalBookingInput): BookingWriteRe
   if (workEndTime) fields.workEndTime = workEndTime
   if (otMultiplierOverride != null) fields.otMultiplierOverride = otMultiplierOverride
   if (bookingGroupId) fields.bookingGroupId = bookingGroupId
+  const bookedByUserId = text(input.bookedByUserId)
+  if (bookedByUserId) fields.bookedByUserId = bookedByUserId
   Object.assign(fields, bookingJobCollectionFields({ collection: 'bookings', jobCollection: input.jobCollection }))
   return { ok: true, fields }
 }
@@ -638,6 +646,8 @@ export type CanonicalManagerSiteBooking = {
   updatedAtMs?: number
   /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision); absent otherwise. */
   restoredFrom?: string
+  /** Rulebook 1.138.0: the account (Auth uid) of who booked it; absent on older bookings. Never rewritten on an edit. */
+  bookedByUserId?: string
 }
 
 export type ManagerSiteBookingParseResult =
@@ -704,5 +714,7 @@ export function parseManagerSiteBookingDocument(
   if (kind.jobCollection) booking.jobCollection = kind.jobCollection
   const restoredFrom = text(row.restoredFrom)
   if (restoredFrom) booking.restoredFrom = restoredFrom
+  const bookedByUserId = text(row.bookedByUserId)
+  if (bookedByUserId) booking.bookedByUserId = bookedByUserId
   return { ok: true, booking, repairs }
 }

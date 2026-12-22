@@ -97,6 +97,8 @@ export type SaveManagerSiteBookingInput = {
   jobCollection?: 'projects' | 'smallWorks'
   /** Rulebook 1.32.0 §25 (decision A): set on create only when the person changed the pre-filled organisation rate. */
   otMultiplierOverride?: number | null
+  /** Rulebook 1.138.0: a move from the labour bookings keeps who booked the original. */
+  bookedByUserId?: string
 }
 
 interface ManagerScheduleState {
@@ -191,7 +193,10 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
     const deletedBy = auth?.currentUser?.uid
     if (!deletedBy) throw new Error('Sign in again to move this booking.')
     const captured = captureOrganizationContext()
-    const { next, payload } = await managerSiteBookingCreate(organizationId, booking)
+    // Rulebook 1.138.0: a move is not a new booking — whoever booked the original still booked it.
+    const { useBookingStore: sourceStore } = await import('@/lib/stores/bookingStore')
+    const bookedByUserId = sourceStore.getState().bookings.find((row) => row.id === fromBookingId)?.bookedByUserId
+    const { next, payload } = await managerSiteBookingCreate(organizationId, { ...booking, bookedByUserId })
     const batch = writeBatch(firestore)
     batch.set(doc(firestore, 'organizations', organizationId, 'managerSiteBookings', next.id), {
       ...createWritePayload(payload),
@@ -223,7 +228,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
   saveManagerSiteBooking: async (organizationId: string, booking: SaveManagerSiteBookingInput, options) => {
     const firestore = requireDb()
     if (!organizationId.trim()) throw new Error('Missing organisation for booking')
-    const { next, payload } = await managerSiteBookingCreate(organizationId, booking)
+    const { next, payload } = await managerSiteBookingCreate(organizationId, { ...booking, bookedByUserId: auth?.currentUser?.uid || undefined })
     // Rulebook §1 / 1.9.0: a create carries write metadata (`writeMetadataFields`). 1.20.2: a fresh id and a plain
     // create write (no merge), so it can never land on an existing booking.
     const createFields = { ...createWritePayload(payload), ...(writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}) }
@@ -312,9 +317,10 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
   deleteManagerSiteBooking: async (organizationId: string, bookingId: string) => {
     const firestore = requireDb()
     const removed = get().managerSiteBookings.find((booking) => booking.id === bookingId)
-    await deleteBookingWithTombstone(firestore, { organizationId, collection: 'managerSiteBookings', bookingId })
+    const result = await deleteBookingWithTombstone(firestore, { organizationId, collection: 'managerSiteBookings', bookingId })
     if (removed) {
       notifyOvertimeReopenedSoon(organizationId, removed, null)
+      if (result === 'deleted') notifyBookingCancelledSoon(organizationId, removed)
       // Rulebook 1.33.0 §2: a day on a signed or exported timesheet warns (`bookingDeleteSignedTimesheetWarning`);
       // the delete has already gone ahead.
       announceSignedTimesheetDelete({ organizationId, personId: removed.userId, date: removed.date })
@@ -347,6 +353,7 @@ async function managerSiteBookingCreate(
     workEndTime: booking.workEndTime,
     isBreakRemoved: booking.isBreakRemoved === true,
     ...(typeof booking.otMultiplierOverride === 'number' ? { otMultiplierOverride: booking.otMultiplierOverride } : {}),
+    ...(booking.bookedByUserId ? { bookedByUserId: booking.bookedByUserId } : {}),
     createdAt: now,
     updatedAt: now,
     organizationId,
@@ -356,6 +363,13 @@ async function managerSiteBookingCreate(
     next.jobCollection = booking.jobCollection ?? (await resolveBookingJobCollection(organizationId, booking.locationId)) ?? undefined
   }
   return { next, payload: serializeManagerSiteBooking({ ...next, organizationId }) }
+}
+
+/** Rulebook 1.138.0 §13: the booker and the job's managers hear that a booking was cancelled. Best effort, after the delete. */
+function notifyBookingCancelledSoon(organizationId: string, booking: ManagerSiteBooking): void {
+  void import('@/lib/notifications/bookingCancelledNotices')
+    .then(({ notifyBookingCancelled }) => notifyBookingCancelled(organizationId, { collection: 'managerSiteBookings', booking }))
+    .catch(() => undefined)
 }
 
 /** The organisation the manager site booking listener is open for ('' before the first load). */

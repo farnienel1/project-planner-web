@@ -176,7 +176,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     // Rulebook 1.101.0 (`bookingPersonIdForWrite`): filed under the person's login account when the chosen id is their
     // Operatives row; a ghost or list-only person keeps their id.
     const operativeId = await bookingOperativeIdForWrite(organizationId, bookingData.operativeId)
-    const booking = await newBookingRecord({ ...bookingData, operativeId }, organizationId)
+    // Rulebook 1.138.0: who booked it, by account (`bookedByUserId`), beside the `bookedBy` name.
+    const booking = await newBookingRecord({ ...bookingData, operativeId, bookedByUserId: auth?.currentUser?.uid || undefined }, organizationId)
     const id = booking.id
     const payload = serializeBooking(booking)
     const captured = captureOrganizationContext()
@@ -214,7 +215,10 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     if (!deletedBy) throw new Error('Sign in again to move this booking.')
     const captured = captureOrganizationContext()
     const operativeId = await bookingOperativeIdForWrite(organizationId, bookingData.operativeId)
-    const booking = await newBookingRecord({ ...bookingData, operativeId }, organizationId)
+    // Rulebook 1.138.0: a move is not a new booking — whoever booked the original still booked it.
+    const { useManagerScheduleStore: sourceStore } = await import('@/lib/stores/managerScheduleStore')
+    const bookedByUserId = sourceStore.getState().managerSiteBookings.find((row) => row.id === fromManagerSiteBookingId)?.bookedByUserId
+    const booking = await newBookingRecord({ ...bookingData, operativeId, bookedByUserId }, organizationId)
     const id = booking.id
     // The same create payload as `createBooking` (write metadata, a plain create of a fresh id), plus the delete and
     // its tombstone (`bookingTombstoneWriteFields`) in the same batch.
@@ -330,13 +334,14 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const firestore = requireDb()
     const { bookings } = get()
     try {
-      await deleteBookingWithTombstone(firestore, { organizationId, collection: 'bookings', bookingId: id })
+      const result = await deleteBookingWithTombstone(firestore, { organizationId, collection: 'bookings', bookingId: id })
       forgetOrgPlanDoc('bookings', organizationId, id)
       forgetOrgCollectionDoc('bookings', organizationId, id)
       set({ bookings: bookings.filter((row) => row.id !== id) })
       const removed = bookings.find((row) => row.id === id)
       if (removed) {
         notifyOvertimeReopenedSoon(removed, null)
+        if (result === 'deleted') notifyBookingCancelledSoon(organizationId, removed)
         // Rulebook 1.33.0 §2: a day on a signed or exported timesheet warns (`bookingDeleteSignedTimesheetWarning`);
         // the delete has already gone ahead.
         announceSignedTimesheetDelete({ organizationId, personId: removed.operativeId, date: removed.date })
@@ -387,6 +392,13 @@ function notifyBookingCreatedSoon(booking: Booking): void {
       timeZone: organizationZoneOr(),
     })
   })().catch(() => undefined)
+}
+
+/** Rulebook 1.138.0 §13: the booker and the job's managers hear that a booking was cancelled. Best effort, after the delete. */
+function notifyBookingCancelledSoon(organizationId: string, booking: Booking): void {
+  void import('@/lib/notifications/bookingCancelledNotices')
+    .then(({ notifyBookingCancelled }) => notifyBookingCancelled(organizationId, { collection: 'bookings', booking }))
+    .catch(() => undefined)
 }
 
 /** The organisation the booking listener is open for ('' before the first load). */
