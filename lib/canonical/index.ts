@@ -3371,3 +3371,5 @@ export type { LeaveChangedForPersonNotice } from './leaveDecisions'
 export * from './timesheetSavePlan'
 export * from './timesheetNotices'
 export { changedFirestoreFields } from './changedFields'
+// 1.140.0 (P233): a reviewer's new amount on a price work, expense or late-extra line
+export * from './timesheetAmountEdit'

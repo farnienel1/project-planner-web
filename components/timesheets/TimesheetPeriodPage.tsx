@@ -184,7 +184,7 @@ import {
   initialHoursChoice,
   payrollLineEdit,
 } from '@/lib/timesheets/payrollLineBookingLookup'
-import { extraReviewAfterSave } from '@/lib/timesheets/managerReviewSave'
+import { draftAfterAmountEdit } from '@/lib/timesheets/managerReviewSave'
 import {
   CLAIM_EVIDENCE_LEGACY_RECEIPT_NOTE,
   EXPENSE_AMOUNT_LABEL,
@@ -1447,25 +1447,9 @@ export function TimesheetPeriodPage({
     if (!editingExtra) return
     const amount = parseTimesheetManagerAmount(editAmount)
     if (amount == null) return
-    if (editingExtra.late) {
-      // Rulebook 1.54.0: the reviewer's revised amount for a late extra (written to the review map with `lateExtra`).
-      const next = lateExtras.map((entry) =>
-        entry.id !== editingExtra.id ? entry : { ...entry, ...extraReviewAfterSave(entry.managerDecision, entry.amount, amount) }
-      )
-      void persistOrReport({ ...draft, lateExtras: next })
-    } else if (editingExtra.type === 'expense') {
-      const next = draft.expenseEntries.map((entry) => {
-        if (entry.id !== editingExtra.id) return entry
-        return { ...entry, ...extraReviewAfterSave(entry.managerDecision, entry.amount, amount) }
-      })
-      void persistOrReport({ ...draft, expenseEntries: next })
-    } else {
-      const next = draft.priceWorkEntries.map((entry) => {
-        if (entry.id !== editingExtra.id) return entry
-        return { ...entry, ...extraReviewAfterSave(entry.managerDecision, entry.amount, amount) }
-      })
-      void persistOrReport({ ...draft, priceWorkEntries: next })
-    }
+    const edited = draftAfterAmountEdit(draft, editingExtra, amount, { userId: viewer?.id ?? '', isReviewer: viewerIsReviewer })
+    if (edited.refusal) setError(edited.refusal)
+    else void persistOrReport(edited.draft)
     setEditingExtra(null)
   }
 
