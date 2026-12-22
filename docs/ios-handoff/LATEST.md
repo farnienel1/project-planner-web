@@ -8,7 +8,7 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.138.0 → 1.138.1
+Rulebook version: 1.137.0 → 1.138.1
 Packed hash: 28d465e212310d1ced0b27b90c92b2ff70989577927c11e88318e61570a4c4b7
 Rulebook sha256: b1ff6b9dbe4b64fd970349b2d0fc81124eb3cd739f1e5259781e9046dbc4ef40
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
@@ -22,9 +22,9 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: ebff20134d5c18fc07c1cbecfb9a9a4aae4c5f8e0f435036495e7bc6ef49fe31
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: none
+Exports added: BOOKING_CANCELLED_NOTICE_TITLE, BOOKING_CANCELLED_NOTICE_TYPE, bookingCancelledNotices, bookingCancelledRecipients
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingCancelledNotice.test.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingCancelledNotice.test.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/bookings.ts, lib/canonical/bundleEntry.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/notificationPreferences.ts, lib/canonical/notificationRecipients.ts, lib/canonical/recordsDocuments.ts, lib/canonical/workDocumentReaders.ts
 Done when:
 - [ ] Packed hash in iOS equals 28d465e212310d1ced0b27b90c92b2ff70989577927c11e88318e61570a4c4b7
 - [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b1ff6b9dbe4b64fd970349b2d0fc81124eb3cd739f1e5259781e9046dbc4ef40)
@@ -65,6 +65,7 @@ A booking is "cancelled" when a live booking is deleted. The rule decides who is
 ## New rulebook sections
 
 - 1.138.1 — 2026-12-22
+- 1.138.0 — 2026-12-22
 
 ## Workflow for the iOS agent
 
