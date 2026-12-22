@@ -18,7 +18,7 @@
 | web **#580** | The Android six: P330, P370, P380, P381, P410, P411 | **1.137.0** |
 
 ## Order of work (owner addendum, 21 Dec)
-1. **P234** (the person's own timesheet: sign and money entry; 1.138.0), then **P233** (a reviewer's edited amount; 1.139.0). Both build on P232. **Deadline 24 Dec**: if either cannot make it, tell the owner straight away so Android hides timesheet signing for launch.
+1. **P234** (the person's own timesheet: sign and money entry; 1.139.0), then **P233** (a reviewer's edited amount; 1.140.0). Both build on P232. **Deadline 24 Dec**: if either cannot make it, tell the owner straight away so Android hides timesheet signing for launch.
 2. Then Release 1b (P143–P145, website pages), Release 2 (P35, P111b, P36, P301, P430), P235, P236, then the rest of the launch list.
 3. After each merge, tell the owner the version so he can type "rulebook <version> merged" in the Android chat.
 4. Launch-list items are rulebook (+ web move) + hand-off; iOS and Android repos read-only. Where web differs from the iPhone, ask the owner one plain question per difference.

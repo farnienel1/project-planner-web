@@ -10,9 +10,6 @@ import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { parseFirestoreDate as parseSharedFirestoreDate, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
-import { changedFirestoreFields } from '@/lib/firebase/changedFields'
-import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
-import { timesheetChangedFields } from '@/lib/canonical/timesheetEntryReviews'
 import { timesheetDocumentSubjectId } from '@/lib/canonical/timesheetPeriod'
 import { urlDocumentId } from '@/lib/firebase/urlDocumentId'
 import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
@@ -21,7 +18,7 @@ import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
 import { newestFirstOwnIdLast, personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
-import { TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD, timesheetReviewerReviewRecord, UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
+import { UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
 import {
   parseTimesheetEntries,
   parseTimesheetEntryReviews,
@@ -29,12 +26,7 @@ import {
   pickTimesheetRowForPeriod,
   resolveTimesheetExportedAtMs,
   timesheetEntryReviewWriteFields,
-  timesheetEntryReviewsAfterWrite,
   timesheetOwnerWriteFields,
-  timesheetPeriodWriteFields,
-  timesheetEntryEvidenceWriteFields,
-  timesheetEvidenceOwnerIds,
-  timesheetOwnerEntriesError,
   timesheetStoredStartDayKey,
   type TimesheetEntryDecision,
   type TimesheetEntryReview,
@@ -42,7 +34,6 @@ import {
   timesheetLateExtrasSummary,
   parseTimesheetLateExtras,
   TIMESHEET_LATE_EXTRAS_FIELD,
-  TIMESHEET_ENTRY_REVIEWS_FIELD,
   isTimesheetRevisionDocId,
   parseTimesheetRevisionDocId,
   timesheetLatestVersion,
@@ -52,9 +43,22 @@ import {
   timesheetRevisionDocId,
   timesheetVersionsForPeriod,
   type TimesheetVersion,
+  lateExtraRowKey,
+  lateExtrasForWrite,
+  lateExtrasStoredLayout,
+  lateExtrasUnreadAfter,
+  payrollLineEditFieldsOf,
+  timesheetDocumentWriteFields,
+  TIMESHEET_LOOKBACK_PERIODS,
+  timesheetOwnerLateExtrasError,
+  timesheetSavePlan,
+  timesheetSaveRefusal,
+  timesheetSignedCopyStoredFields,
+  unreadLateExtraRows,
+  type TimesheetSignedCopy,
   normalizeDocumentId,
 } from '@/lib/canonical'
-import { draftEntryFingerprints, draftReviewEntries, draftStoredExported } from '@/lib/timesheets/timesheetAdjustments'
+import { draftEntryFingerprints } from '@/lib/timesheets/timesheetAdjustments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   emptyTimesheetDraft,
@@ -220,165 +224,42 @@ function mapLateExtras(
 }
 
 /**
- * The stored `lateExtras` rows the reader did not return (16 Nov scan), kept exactly as stored so the next save writes
- * them back. A row counts as read only when it passes the reader's own tests (`parseTimesheetLateExtras`): a kind and
- * an id, and — per id, without case, in stored order — the first row whose kind's entries hold a row of that id with a
- * title (`parseTimesheetEntries` keeps titled rows only), which is the row returned. Every other row (a blank title,
- * no id, no kind, a later copy of an id) is kept. `read` (the entries the reader returned) is a safety net: a row whose
- * id was not returned is never counted as read.
+ * Rulebook 1.139.0: the late extras the reader skipped, the stored map and the save plan are `lib/canonical/
+ * timesheetSavePlan.ts` (moved from here unchanged). Web keeps the reads, the transactions and the SDK's Timestamps.
  */
-export function unreadLateExtraRows(data: Record<string, unknown>, read: ReadonlyArray<{ id: string }>): Record<string, unknown>[] {
-  const { rows, readIndexes } = lateExtraReadIndexes(data, read)
-  return rows.flatMap((row, index) => (row && !readIndexes.has(index) ? [row] : []))
-}
+export { lateExtraRowKey, lateExtrasForWrite, lateExtrasStoredLayout, lateExtrasUnreadAfter, unreadLateExtraRows }
 
-/** A kept late-extra row's identity for `lateExtrasLayout` (its stored content; identical rows are interchangeable). */
-export function lateExtraRowKey(row: Record<string, unknown>): string {
-  return JSON.stringify(row)
-}
-
-/**
- * Review of #347: the stored order of `lateExtras` — each stored row in place, as a read row (its id without case) or a
- * kept row (`lateExtraRowKey`). Not-a-record entries are left out (they were never kept).
- */
-export function lateExtrasStoredLayout(
-  data: Record<string, unknown>,
-  read: ReadonlyArray<{ id: string }>
-): Array<{ read: string } | { unread: string }> {
-  const { rows, readIndexes } = lateExtraReadIndexes(data, read)
-  return rows.flatMap((row, index) => {
-    if (!row) return []
-    return [readIndexes.has(index) ? { read: normalizeDocumentId(row.id) } : { unread: lateExtraRowKey(row) }]
-  })
-}
-
-/**
- * Review of #347: the `lateExtras` list a save writes — read rows and kept rows each in their own stored slot
- * (`layout`), a row the person deleted left out, and new rows appended after. Without a layout: shown rows, then kept.
- */
-export function lateExtrasForWrite(
-  shown: ReadonlyArray<Record<string, unknown>>,
-  unread: ReadonlyArray<Record<string, unknown>>,
-  layout: ReadonlyArray<{ read: string } | { unread: string }> | null | undefined
-): Record<string, unknown>[] {
-  if (!layout || layout.length === 0) return [...shown, ...unread]
-  const shownLeft = [...shown]
-  const unreadLeft = [...unread]
-  const out: Record<string, unknown>[] = []
-  for (const slot of layout) {
-    if ('read' in slot) {
-      const at = shownLeft.findIndex((row) => normalizeDocumentId(row.id) === slot.read)
-      if (at >= 0) out.push(...shownLeft.splice(at, 1))
-    } else {
-      const at = unreadLeft.findIndex((row) => lateExtraRowKey(row) === slot.unread)
-      if (at >= 0) out.push(...unreadLeft.splice(at, 1))
-    }
-  }
-  return [...out, ...shownLeft, ...unreadLeft]
-}
-
-function lateExtraReadIndexes(
-  data: Record<string, unknown>,
-  read: ReadonlyArray<{ id: string }>
-): { rows: Array<Record<string, unknown> | null>; readIndexes: Set<number> } {
-  const stored = data[TIMESHEET_LATE_EXTRAS_FIELD]
-  if (!Array.isArray(stored)) return { rows: [], readIndexes: new Set() }
-  const returned = new Set(read.map((entry) => normalizeDocumentId(entry.id)))
-  const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-  const kindOf = (row: Record<string, unknown>) => (row.kind === 'priceWork' || row.kind === 'expense' ? row.kind : null)
-  const rows = stored.map((raw) => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null))
-  const readIndexes = new Set<number>()
-  const seen = new Set<string>()
-  rows.forEach((row) => {
-    if (!row) return
-    const kind = kindOf(row)
-    const id = str(row.id)
-    if (!kind || !id) return
-    const key = normalizeDocumentId(id)
-    if (seen.has(key) || !returned.has(key)) return
-    const index = rows.findIndex(
-      (other) => other != null && kindOf(other) === kind && str(other.id) !== '' && normalizeDocumentId(other.id) === key && str(other.title) !== ''
-    )
-    if (index < 0) return
-    readIndexes.add(index)
-    seen.add(key)
-  })
-  return { rows, readIndexes }
-}
-
-/**
- * 16 Nov scan (review of #347): the kept rows after the person's late-extras change from `before` to `next` — a kept row
- * that shares an id (without case) with a late extra the person deleted in that change goes with it, so a hidden copy
- * never comes back as a visible late extra.
- */
-export function lateExtrasUnreadAfter(
-  unread: ReadonlyArray<Record<string, unknown>> | null | undefined,
-  before: ReadonlyArray<{ id: string }> | null | undefined,
-  next: ReadonlyArray<{ id: string }>
-): Record<string, unknown>[] {
-  const kept = new Set(next.map((entry) => normalizeDocumentId(entry.id)))
-  const deleted = new Set((before ?? []).map((entry) => normalizeDocumentId(entry.id)).filter((key) => key && !kept.has(key)))
-  // Second review of #347: only a kept row the reader could later show goes (kind exactly priceWork / expense, a string
-  // id, a non-blank title); a row it can never show (blank title, no or padded kind, no string id) is kept as stored.
-  const couldShow = (row: Record<string, unknown>) =>
-    (row.kind === 'priceWork' || row.kind === 'expense') &&
-    typeof row.id === 'string' &&
-    row.id.trim() !== '' &&
-    typeof row.title === 'string' &&
-    row.title.trim() !== ''
-  return (unread ?? []).filter((row) => !(couldShow(row) && deleted.has(normalizeDocumentId(row.id))))
-}
-
-/**
- * Rulebook 1.54.0: the owner's late extras follow the entry rules (job number, evidence), checked by kind against the
- * sheet as this editor loaded it (`base`; none: every late extra counts as new). Review of #347: only the person's own
- * late extras (the draft's), never the rows kept as stored (`lateExtrasUnread`) — they are written back untouched and
- * are not the person's edit (a second stored copy of an id would otherwise always read as an edit and refuse the save).
- */
+/** `timesheetOwnerLateExtrasError` for a web draft. */
 export function ownerLateExtrasError(input: {
   base: TimesheetDraft | null
   draft: TimesheetDraft
   organizationId: string
   ownerUserIds: ReadonlyArray<string>
 }): string | null {
-  const lateOf = (rows: Record<string, unknown>[] | undefined, kind: string) => (rows ?? []).filter((row) => row.kind === kind)
-  const previousLate = input.base ? (input.base.lateExtras ?? []).map(lateExtraToFirestore) : undefined
-  const nextLate = (input.draft.lateExtras ?? []).map(lateExtraToFirestore)
-  return timesheetOwnerEntriesError({
-    previous: { priceWorkEntries: lateOf(previousLate, 'priceWork'), expenseEntries: lateOf(previousLate, 'expense') },
-    next: { priceWorkEntries: lateOf(nextLate, 'priceWork'), expenseEntries: lateOf(nextLate, 'expense') },
+  return timesheetOwnerLateExtrasError({
+    loaded: input.base,
+    next: input.draft,
     organizationId: input.organizationId,
-    ownerUserIds: [...input.ownerUserIds],
+    ownerUserIds: input.ownerUserIds,
   })
 }
 
-/** Rulebook 1.54.0: a late extra as stored — the entry's own fields and kind, never a decision. */
-export function lateExtraToFirestore(entry: TimesheetLateExtra): Record<string, unknown> {
-  const evidence = entry.evidence && entry.evidence.length > 0 ? { evidence: timesheetEntryEvidenceWriteFields(entry.evidence) } : {}
-  if (entry.kind === 'priceWork') {
-    return {
-      kind: 'priceWork',
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      agreedManagerName: entry.agreedManagerName,
-      startDate: Timestamp.fromDate(entry.startDate),
-      endDate: entry.endDate ? Timestamp.fromDate(entry.endDate) : null,
-      amount: entry.amount,
-      ...evidence,
-    }
+/**
+ * The rulebook's epoch-ms values at `timestampFields` as Firestore Timestamps. A path is a key of `fields` (which may
+ * itself hold dots) followed by the way into its value; a kept row that already holds a Timestamp is left as it is.
+ */
+function withTimestamps(fields: Record<string, unknown>, timestampFields: ReadonlyArray<string>): Record<string, unknown> {
+  const place = (value: unknown, path: string): unknown => {
+    if (path === '') return typeof value === 'number' ? Timestamp.fromMillis(value) : value
+    if (!value || typeof value !== 'object') return value
+    const key = Object.keys(value).find((candidate) => path === candidate || path.startsWith(`${candidate}.`))
+    if (key === undefined) return value
+    const row = value as Record<string, unknown>
+    row[key] = place(row[key], path.slice(key.length + 1))
+    return row
   }
-  return {
-    kind: 'expense',
-    id: entry.id,
-    title: entry.title,
-    details: entry.details,
-    jobNumber: entry.jobNumber,
-    date: Timestamp.fromDate(entry.date),
-    amount: entry.amount,
-    ...evidence,
-  }
+  for (const path of timestampFields) place(fields, path)
+  return fields
 }
 
 function finiteNumber(value: unknown): number {
@@ -460,72 +341,15 @@ export function weeklyReportOverrideFromFirestore(raw: unknown): WeeklyReportOve
 }
 
 export function weeklyReportOverrideToFirestore(override: WeeklyReportOverride): Record<string, unknown> {
-  const money = (line: WeeklyReportMoneyLine) => ({
-    id: line.id,
-    title: line.title,
-    details: line.details,
-    jobNumber: line.jobNumber,
-    date: Timestamp.fromDate(line.date),
-    amount: line.amount,
-    decision: line.decision,
-    ...(line.lateExtra === true ? { lateExtra: true } : {}),
-    ...(line.entryFingerprint ? { entryFingerprint: line.entryFingerprint } : {}),
-  })
-  return {
-    approvedAt: Timestamp.fromDate(override.approvedAt),
-    approvedByUserId: override.approvedByUserId,
-    approvedByName: override.approvedByName,
-    selfSigned: override.selfSigned,
-    lines: override.lines.map((line) => ({
-      id: line.id,
-      date: Timestamp.fromDate(line.date),
-      jobNumber: line.jobNumber,
-      projectName: line.projectName,
-      locationKind: line.locationKind,
-      details: line.details,
-      paidHours: line.paidHours,
-      days: line.days,
-      amount: line.amount,
-      ...(line.payBasis === 'hourly' || line.payBasis === 'day' ? { payBasis: line.payBasis } : {}),
-      // 1.46.0: the signed row's own PAYE / leave flags, on every line written.
-      isPayeDay: line.isPayeDay === true,
-      isLeave: line.isLeave === true,
-      isOvertime: line.isOvertime,
-      ...(line.isOvertime && line.otMultiplier != null ? { otMultiplier: line.otMultiplier } : {}),
-      ...(line.isOvertime && line.otBaseDayRate != null ? { otBaseDayRate: line.otBaseDayRate } : {}),
-      ...(line.isOvertime && line.otDayRateHours != null ? { otDayRateHours: line.otDayRateHours } : {}),
-      decision: line.decision,
-      bookingId: line.bookingId || '',
-      ...(line.bookingFingerprint ? { bookingFingerprint: line.bookingFingerprint } : {}),
-      ...(line.bookingHadOvertimeLine != null ? { bookingHadOvertimeLine: line.bookingHadOvertimeLine } : {}),
-      ...(line.appliedReviewKey != null ? { appliedReviewKey: line.appliedReviewKey } : {}),
-      ...(line.reviewPartOf ? { reviewPartOf: line.reviewPartOf } : {}),
-    })),
-    priceWork: override.priceWork.map(money),
-    expenses: override.expenses.map(money),
-  }
-}
-
-const PAYROLL_LINE_EDIT_NUMBER_FIELDS = [
-  'revisedStandardHours',
-  'revisedOvertimeHours',
-  'revisedOvertimeClockHours',
-  'revisedOvertimeMultiplier',
-  'revisedStandardAmount',
-  'revisedOvertimeAmount',
-] as const
-
-/** Rulebook 1.46.0: the Edit hours fields of a review, only those stored (an older review gets none). */
-function payrollLineEditFieldsOf(row: Record<string, unknown> | TimesheetPayrollLineReview): Partial<TimesheetPayrollLineReview> {
-  const source = row as Record<string, unknown>
-  const out: Record<string, unknown> = {}
-  for (const key of PAYROLL_LINE_EDIT_NUMBER_FIELDS) {
-    const value = source[key]
-    if (typeof value === 'number' && Number.isFinite(value)) out[key] = value
-    else if (value === null && key === 'revisedOvertimeMultiplier' && typeof source.revisedStandardHours === 'number') out[key] = null
-  }
-  if (typeof source.reviewedBookingFingerprint === 'string') out.reviewedBookingFingerprint = source.reviewedBookingFingerprint
-  return out as Partial<TimesheetPayrollLineReview>
+  const money = <T extends { date: Date }>(rows: ReadonlyArray<T>) => rows.map((row) => ({ ...row, dateMs: row.date.getTime() }))
+  const stored = timesheetSignedCopyStoredFields({
+    ...override,
+    approvedAtMs: override.approvedAt.getTime(),
+    lines: money(override.lines),
+    priceWork: money(override.priceWork),
+    expenses: money(override.expenses),
+  } as TimesheetSignedCopy)
+  return withTimestamps(stored.override, stored.timestampFields)
 }
 
 function mapReviews(raw: unknown): Record<string, TimesheetPayrollLineReview> {
@@ -627,88 +451,10 @@ export function draftFromFirestoreMap(
   }
 }
 
+/** `timesheetDocumentWriteFields` with Firestore Timestamps. */
 export function draftToFirestoreMap(draft: TimesheetDraft): Record<string, unknown> {
-  return {
-    managerNote: draft.managerNote,
-    operativeSignedAt: draft.operativeSignedAt ? Timestamp.fromDate(draft.operativeSignedAt) : null,
-    operativeSignedByName: draft.operativeSignedByName || '',
-    operativeSignatureImageBase64: draft.operativeSignatureImageBase64 || '',
-    // Rulebook 1.47.0: written only when the draft has it, so a sheet signed before 1.47.0 keeps its stored shape.
-    ...(Array.isArray(draft.operativeSignedBookings)
-      ? { operativeSignedBookings: draft.operativeSignedBookings.map((row) => ({ ...row })) }
-      : draft.operativeSignedBookings === null
-        ? { operativeSignedBookings: null }
-        : {}),
-    // `operativeSignedBookingsAt` is server time: written by `saveTimesheetDraft` with `serverTimestamp()` when the
-    // draft marks it pending, never from this device's clock.
-    ...(draft.operativeSignedBookingsAtPending
-      ? {}
-      : draft.operativeSignedBookingsAt instanceof Date
-        ? { operativeSignedBookingsAt: Timestamp.fromDate(draft.operativeSignedBookingsAt) }
-        : draft.operativeSignedBookingsAt === null
-          ? { operativeSignedBookingsAt: null }
-          : {}),
-    ...(draft.operativeSignedBookingsSignedAt instanceof Date
-      ? { operativeSignedBookingsSignedAt: Timestamp.fromDate(draft.operativeSignedBookingsSignedAt) }
-      : draft.operativeSignedBookingsSignedAt === null
-        ? { operativeSignedBookingsSignedAt: null }
-        : {}),
-    managerSignedAt: draft.managerSignedAt ? Timestamp.fromDate(draft.managerSignedAt) : null,
-    managerSignedByName: draft.managerSignedByName || '',
-    managerSignedByUserId: draft.managerSignedByUserId || '',
-    managerSignatureImageBase64: draft.managerSignatureImageBase64 || '',
-    approvedAt: draft.managerSignedAt ? Timestamp.fromDate(draft.managerSignedAt) : null,
-    approvedByName: draft.managerSignedByName || '',
-    exportedAt: draft.exportedAt ? Timestamp.fromDate(draft.exportedAt) : null,
-    expenseEntries: draft.expenseEntries.map((entry) => ({
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      date: Timestamp.fromDate(entry.date),
-      amount: entry.amount,
-      receiptName: entry.receiptName || '',
-      // Rulebook 1.45.0 §8: written only when the entry has evidence, so an older entry's stored shape is unchanged.
-      ...(entry.evidence && entry.evidence.length > 0 ? { evidence: timesheetEntryEvidenceWriteFields(entry.evidence) } : {}),
-      managerDecision: entry.managerDecision,
-      managerRevisedAmount: entry.managerRevisedAmount ?? null,
-    })),
-    priceWorkEntries: draft.priceWorkEntries.map((entry) => ({
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      agreedManagerName: entry.agreedManagerName,
-      startDate: Timestamp.fromDate(entry.startDate),
-      endDate: entry.endDate ? Timestamp.fromDate(entry.endDate) : null,
-      amount: entry.amount,
-      ...(entry.evidence && entry.evidence.length > 0 ? { evidence: timesheetEntryEvidenceWriteFields(entry.evidence) } : {}),
-      managerDecision: entry.managerDecision,
-      managerRevisedAmount: entry.managerRevisedAmount ?? null,
-    })),
-    // Rulebook 1.54.0: written only when the draft has the list, so a sheet without late extras keeps its stored shape.
-    // 16 Nov scan: rows the reader skipped (`lateExtrasUnread`) are written back exactly as stored, never dropped.
-    ...(Array.isArray(draft.lateExtras) || (draft.lateExtrasUnread?.length ?? 0) > 0
-      ? {
-          // Review of #347: every row back in its own stored slot (new rows appended), so an unrelated save never
-          // reorders the list (the reader takes a late extra's decision from the first stored row of an id).
-          [TIMESHEET_LATE_EXTRAS_FIELD]: lateExtrasForWrite(
-            (draft.lateExtras ?? []).map(lateExtraToFirestore),
-            draft.lateExtrasUnread ?? [],
-            draft.lateExtrasLayout
-          ),
-        }
-      : {}),
-    payrollLineReviews: Object.fromEntries(
-      Object.entries(draft.payrollLineReviews).map(([key, review]) => [
-        key,
-        { decision: review.decision, revisedAmount: review.revisedAmount ?? null, ...payrollLineEditFieldsOf(review) },
-      ])
-    ),
-    weeklyReportOverride: draft.weeklyReportOverride
-      ? weeklyReportOverrideToFirestore(draft.weeklyReportOverride)
-      : null,
-  }
+  const { fields, timestampFields } = timesheetDocumentWriteFields(draft)
+  return withTimestamps(fields, timestampFields)
 }
 
 function delay(ms: number): Promise<void> {
@@ -1181,7 +927,7 @@ export async function loadTimesheetDraftsForStarts(
   const missing = weekStarts.filter((start) => !results.has(dayKey(start, timeZone)))
   // listTimesheetStates already loaded every cloud doc for this user. Only probe
   // canonical ids when that query returned nothing (permission/index miss).
-  const probe = rows.length === 0 ? missing.slice(0, 24) : []
+  const probe = rows.length === 0 ? missing.slice(0, TIMESHEET_LOOKBACK_PERIODS) : []
   if (probe.length > 0) {
     const extras = await Promise.all(
       probe.map(async (start) => {
@@ -1366,166 +1112,74 @@ export async function saveTimesheetDraft({
   const target = timesheetSaveTarget({ userId, weekStart, timeZone, sourceId })
   const ids = target.ids
   const subjectUserId = target.subjectUserId
-  const canonicalId = timesheetDocId(subjectUserId, weekStart, timeZone)
   const end = weekEnd || weekStart
-  const periodFields = timesheetPeriodWriteFields({
+  const question = {
+    loaded: base ?? null,
+    next: draft,
+    writerUserId: writerId,
+    writerIsReviewer: reviewer,
+    organizationId,
     userId: subjectUserId,
-    startDayKey: dayKey(weekStart, timeZone),
-    endDayKey: dayKey(end, timeZone),
-  })
-  const sheetPayload = (managerSigned: boolean, source: TimesheetDraft) => {
-    const sheetFields = reviewer
-      ? draftToFirestoreMap(source)
-      : timesheetOwnerWriteFields(draftToFirestoreMap(source), {
-          // Unknown counts as having one: the snapshot is then left to the line manager.
-          subjectHasLineManager: access?.subjectHasLineManager !== false,
-          managerSigned,
-        })
-    return sanitizeForFirestore({
-      ...sheetFields,
-      ...periodFields,
-      userId: subjectUserId,
-      weekStart: Timestamp.fromDate(weekStart),
-      weekEnd: Timestamp.fromDate(end),
-    }) as Record<string, unknown>
+    documentId: timesheetDocId(subjectUserId, weekStart, timeZone),
+    ownerUserIds: [userId],
   }
-  // Rulebook 1.30.1 / 1.45.0 (`timesheetOwnerEntriesError`): the owner's new or edited entries are checked — price work
-  // needs a job number, an expense at least one piece of evidence, and evidence must be in the owner's own claim folder.
-  // Entries they did not touch — older ones without a job number or with only a receipt name — never block a save.
-  // Compared with the sheet as this editor loaded it, else as stored. A reviewer's save never asks.
+  // Rulebook 1.30.1 / 1.45.0 / 1.54.0 (`timesheetSaveRefusal`): the owner's new or edited entries are checked before
+  // anything is written, against the sheet as this editor loaded it, else as stored. A reviewer's save never asks.
   if (!reviewer) {
-    let previous: { priceWorkEntries?: unknown[]; expenseEntries?: unknown[] } | null = null
-    if (base) {
-      const loaded = draftToFirestoreMap(base)
-      previous = { priceWorkEntries: loaded.priceWorkEntries as unknown[], expenseEntries: loaded.expenseEntries as unknown[] }
-    } else {
-      for (const id of ids) {
-        try {
-          const stored = await readDoc(organizationId, id)
-          if (stored) {
-            previous = {
-              priceWorkEntries: Array.isArray(stored.priceWorkEntries) ? stored.priceWorkEntries : [],
-              expenseEntries: Array.isArray(stored.expenseEntries) ? stored.expenseEntries : [],
-            }
-            break
-          }
-        } catch {
-          // Unreadable: compared with nothing, so every entry counts as new.
-        }
+    let previous: Record<string, unknown> | null = null
+    for (const id of base ? [] : ids) {
+      try {
+        previous = await readDoc(organizationId, id)
+        if (previous) break
+      } catch {
+        // Unreadable: compared with nothing, so every entry counts as new.
       }
     }
-    const next = draftToFirestoreMap(draft)
-    const ownerUserIds = timesheetEvidenceOwnerIds(canonicalId, { userId: subjectUserId }, [writerId, userId])
-    const entriesError = timesheetOwnerEntriesError({
-      previous,
-      next: { priceWorkEntries: next.priceWorkEntries as unknown[], expenseEntries: next.expenseEntries as unknown[] },
-      organizationId,
-      // The uploader is the signed-in owner; the sheet's own ids count as theirs too.
-      ownerUserIds,
-    })
-    if (entriesError) throw new Error(entriesError)
-    // Rulebook 1.54.0: late extras follow the same entry rules (job number, evidence), checked by kind.
-    const lateError = ownerLateExtrasError({ base: base ?? null, draft, organizationId, ownerUserIds })
-    if (lateError) throw new Error(lateError)
+    const refusal = timesheetSaveRefusal({ ...question, stored: previous })
+    if (refusal) throw new Error(refusal)
   }
-  // Who and where (`writeMetadataFields`) plus the server time, on every timesheet save.
-  const metadata = {
-    ...(writeMetadataFields(writerId, 'web') ?? {}),
-    updatedAt: serverTimestamp(),
-    // Rulebook 1.47.0 (second review #325 item 3): the record of what was signed carries the server time.
-    ...(draft.operativeSignedBookingsAtPending ? { operativeSignedBookingsAt: serverTimestamp() } : {}),
-  }
-  // Rulebook 1.54.0 (third review of #337): a reviewer's entry decisions (`extraEntryReviews`, a late extra's with
-  // `lateExtra: true`) go in the SAME write as the sheet — the snapshot that adds an approved late extra and the review
-  // that approves it are never written apart. An ignored late extra (id taken) is never decided
-  // (`draftReviewEntries`), and an exported sheet's late extras are frozen (`exported`).
-  const reviewFields = reviewer
-    ? timesheetEntryReviewWriteFields({
-        stored: draft.extraEntryReviews ?? null,
-        entries: draftReviewEntries(draft),
-        reviewedByUserId: writerId,
-        reviewedAtMs: Date.now(),
-        exported: draftStoredExported(draft),
-        // Fourth review of #337: the writer derives the signed ids itself (the loaded entries carry their derived ids).
-        sheet: { priceWorkEntries: draft.priceWorkEntries, expenseEntries: draft.expenseEntries, lateExtras: draft.lateExtras ?? [] },
-      })
-    : {}
-  const hasReviewFields = Object.keys(reviewFields).length > 0
-  // The same reviews as one nested map, for a sheet created by this save (a merge never reads a dotted key as a path).
-  const nestedReviewFields = () => {
-    const prefix = `${TIMESHEET_ENTRY_REVIEWS_FIELD}.`
-    const map: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(reviewFields)) if (key.startsWith(prefix)) map[key.slice(prefix.length)] = value
-    return Object.keys(map).length > 0 ? { [TIMESHEET_ENTRY_REVIEWS_FIELD]: map } : {}
-  }
-  // Partial writes (rulebook §1): an existing sheet gets only the fields that changed (`updateDoc`), so stored
-  // manager values the owner may not send (`timesheetOwnerWriteFields`) are never resent. A new sheet is created.
+  const nowMs = Date.now()
+  let entryReviews = draft.extraEntryReviews ?? null
   await Promise.all(
     ids.map(async (id) => {
       const ref = doc(db, 'organizations', organizationId, 'settings', id)
-      let stored: Record<string, unknown> | null | undefined
+      let stored: Record<string, unknown> | null = null
       try {
         stored = await readDoc(organizationId, id)
       } catch {
-        stored = undefined
+        // Unreadable: a merge write, which never deletes a stored field.
       }
-      if (stored === null || stored === undefined) {
-        // No stored sheet (or it could not be read): create / merge, which never deletes a stored field.
-        await setDoc(ref, { ...sheetPayload(Boolean(draft.managerSignedAt), draft), ...nestedReviewFields(), ...metadata }, { merge: true })
-        return
+      // Rulebook 1.139.0 (`timesheetSavePlan`): which fields this save writes — an existing sheet gets only what this
+      // editor changed (`updateDoc`), and a reviewer's decisions go in the same write as the sheet.
+      const plan = timesheetSavePlan({
+        ...question,
+        stored,
+        subjectHasLineManager: access?.subjectHasLineManager,
+        timeZone,
+        period: {
+          startDayKey: dayKey(weekStart, timeZone),
+          endDayKey: dayKey(end, timeZone),
+          startMs: weekStart.getTime(),
+          endMs: end.getTime(),
+        },
+        nowMs,
+        makingChanges: access?.makingChanges === true,
+        refusalChecked: true,
+        storedInstants: 'sdk',
+      })
+      entryReviews = plan.entryReviews
+      if (plan.action !== 'create' && plan.action !== 'update') return
+      const fields = {
+        ...withTimestamps(plan.update, plan.timestampFields),
+        ...Object.fromEntries(plan.deleteKeys.map((key) => [key, deleteField()])),
+        ...(writeMetadataFields(writerId, 'web') ?? {}),
+        ...Object.fromEntries(plan.serverTimestampFields.map((key) => [key, serverTimestamp()])),
       }
-      // 1.9.0: whether the line manager has signed comes from the stored copy, never from a stale local draft.
-      const managerSigned = Boolean(draftFromFirestoreMap(stored, { includeSignatures: false }).managerSignedAt)
-      // Review of #368 (B1): a stored `userId` is never rewritten (another letter case, or an alias sheet).
-      const keepStoredUserId = (fields: Record<string, unknown>) => {
-        if (typeof stored.userId === 'string' && stored.userId.trim()) fields.userId = stored.userId
-        return fields
-      }
-      const payload = keepStoredUserId(sheetPayload(managerSigned, draft))
-      // Rulebook 1.90.0 (Cancel changes): a price work / expense decision changed while making changes records the
-      // stored review it replaced, once per session (`timesheetReviewerReviewRecord`), in the same write.
-      const undoRecords: Record<string, unknown> = {}
-      if (reviewer && hasReviewFields) {
-        const prefix = `${TIMESHEET_ENTRY_REVIEWS_FIELD}.`
-        const storedReviews = (stored[TIMESHEET_ENTRY_REVIEWS_FIELD] ?? {}) as Record<string, unknown>
-        for (const key of Object.keys(reviewFields)) {
-          if (!key.startsWith(prefix)) continue
-          const entryId = key.slice(prefix.length)
-          const prior = storedReviews[entryId]
-          const next = reviewFields[key]
-          const rec = timesheetReviewerReviewRecord({
-            sheet: stored,
-            entryId,
-            before: prior && typeof prior === 'object' ? (prior as Record<string, unknown>) : null,
-            editedBy: writerId,
-            // Review of #457 (finding 2): only while making changes, never a late extra's decision.
-            makingChanges: access?.makingChanges === true,
-            after: next && typeof next === 'object' ? (next as Record<string, unknown>) : null,
-          })
-          if (rec) undoRecords[`${TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD}.${rec.key}`] = rec.value
-        }
-      }
-      if (base) {
-        const write = timesheetChangedFields(
-          keepStoredUserId(sanitizeForFirestore(sheetPayload(managerSigned, base)) as Record<string, unknown>),
-          payload
-        )
-        // The period identity is always kept current; everything else only when this editor changed it.
-        for (const key of Object.keys(periodFields)) {
-          if (payload[key] !== undefined && stored[key] === undefined) write.set[key] = payload[key]
-        }
-        if (Object.keys(write.set).length === 0 && write.remove.length === 0 && !hasReviewFields) return
-        await updateDoc(ref, { ...firestoreUpdateFields(write), ...reviewFields, ...undoRecords, ...metadata })
-        return
-      }
-      const changed = changedFirestoreFields(payload, stored)
-      if (Object.keys(changed).length === 0 && !hasReviewFields) return
-      await updateDoc(ref, { ...changed, ...reviewFields, ...undoRecords, ...metadata })
+      if (plan.action === 'create') await setDoc(ref, fields, { merge: true })
+      else await updateDoc(ref, fields)
     })
   )
-  if (!reviewer) return draft.extraEntryReviews ?? null
-  if (!hasReviewFields) return draft.extraEntryReviews ?? null
-  return timesheetEntryReviewsAfterWrite(draft.extraEntryReviews ?? null, reviewFields)
+  return entryReviews
 }
 
 /**

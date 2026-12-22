@@ -14,6 +14,7 @@
  *
  * Nothing here writes; the apps pass stored documents in and write what comes back.
  */
+import { storedInstantPaths } from './storedInstants'
 import { formatMoney } from './money'
 import { roundPennies } from './payRate'
 import { timesheetTotals } from './timesheetTotals'
@@ -467,7 +468,19 @@ export function timesheetRevisionCreateFields(input: {
    * (never a draft). Missing or false: no field, as before 1.90.0 (an app without the Send / Cancel controls).
    */
   draft?: boolean | null
-}): { documentId: string; revision: number; fields: Record<string, unknown> } | null {
+}): {
+  documentId: string
+  revision: number
+  /** The whole new document but for `serverTimestampFields` and the write metadata. Every copied value is as stored. */
+  fields: Record<string, unknown>
+  /**
+   * 1.139.0: the paths in `fields` whose stored value was an instant (`weekStart`, `expenseEntries.0.date`). An app that
+   * read the previous version as JSON (instants as `{ seconds, nanoseconds }`, never rounded to ms) writes each back as the same SDK Timestamp: the rules compare every copied field.
+   */
+  timestampFields: string[]
+  /** 1.139.0: `revisionCreatedAt` must be the server's time (the rules require `request.time`), and `updatedAt` is. */
+  serverTimestampFields: string[]
+} | null {
   const ref = parseTimesheetRevisionDocId(input?.previous?.documentId)
   const data = record(input?.previous?.data)
   const writer = text(input?.writerUserId)
@@ -489,7 +502,13 @@ export function timesheetRevisionCreateFields(input: {
   fields.previousVersionId = ref.documentId
   fields.revisionCreatedBy = writer
   if (input.draft === true && input.writerIsSubject !== true) fields[TIMESHEET_REVISION_DRAFT_FIELD] = true
-  return { documentId, revision, fields }
+  return {
+    documentId,
+    revision,
+    fields,
+    timestampFields: storedInstantPaths(fields),
+    serverTimestampFields: ['revisionCreatedAt', 'updatedAt'],
+  }
 }
 
 /** `timesheet_revision_to_sign`: the sheet's person (an account), never the person who created the revision. */

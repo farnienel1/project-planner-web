@@ -1,7 +1,7 @@
 import { test } from 'node:test'
+import { jobNumberSuggestions } from '@/lib/canonical/timesheetNotices'
 import assert from 'node:assert/strict'
 import {
-  extraFormJobSuggestions,
   subjectForUser,
   timesheetRosterGroups,
 } from './timesheetWeekUtils.ts'
@@ -81,8 +81,8 @@ test('same email is one person for the line-manager queue', () => {
   assert.deepEqual(groups[0].map((row) => row.id).sort(), ['auth', 'invite'])
 })
 
-test('extraFormJobSuggestions dedupes the same job number from projects and small works', () => {
-  const jobs = extraFormJobSuggestions(
+test('jobNumberSuggestions dedupes the same job number from projects and small works', () => {
+  const jobs = jobNumberSuggestions(
     [
       { jobNumber: 'J-1', siteName: 'Site One' },
       { jobNumber: 'J-1', siteName: 'Site One SW' },

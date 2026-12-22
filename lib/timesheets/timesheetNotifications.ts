@@ -4,7 +4,6 @@
  */
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
-  TIMESHEET_PENDING_NOTICE_TYPE,
   dayKeyInOrganizationZone,
   lineManagerPeerNoticeKey,
   TIMESHEET_REVISION_NOTICE_MESSAGE,
@@ -19,11 +18,12 @@ import {
   timesheetSignedRecipients,
   timesheetSubmittedRecipients,
   timesheetSignedNoticeText,
+  timesheetPeerSummaryText,
+  timesheetSubmittedNotice,
 } from '@/lib/canonical'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { timesheetsMineHref, timesheetsTeamHref } from '@/lib/timesheets/timesheetRoutes'
-import { formatPaymentPeriodLine } from '@/lib/timesheets/paymentRunCopy'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
@@ -91,26 +91,25 @@ export async function notifyTimesheetPendingManagerSignoff({
 }): Promise<void> {
   const roster = rulebookRoster(users)
   const recipients = timesheetSubmittedRecipients(rulebookPerson(signedByUser, users), roster)
-  const name = displayName(signedByUser)
   for (const managerId of recipients) {
-    const id = await timesheetNoticeId({
-      type: TIMESHEET_PENDING_NOTICE_TYPE,
-      subjectId: signedByUser.id,
-      weekStart,
-      timeZone,
+    // Rulebook 1.139.0 (`timesheetSubmittedNotice`): the row's words and its id, the same on every app.
+    const notice = timesheetSubmittedNotice({
+      subject: { id: signedByUser.id, displayName: displayName(signedByUser) },
       recipientId: managerId,
+      periodStartDayKey: dayKey(weekStart, timeZone),
+      timeZone,
       revision,
-      signedAt,
+      signedAtMs: signedAt ? signedAt.getTime() : null,
     })
-    if (!id) continue
+    if (!notice) continue
     await save({
-      id,
+      id: notice.id,
       organizationId,
-      type: TIMESHEET_PENDING_NOTICE_TYPE,
-      title: 'Timesheet needs sign-off',
-      message: `${name} submitted a timesheet that needs your signature.`,
-      userId: managerId,
-      deepLinkUserId: signedByUser.id,
+      type: notice.type,
+      title: notice.title,
+      message: notice.message,
+      userId: notice.userId,
+      deepLinkUserId: notice.deepLinkUserId,
       deepLinkWeekStart: weekStart,
     })
   }
@@ -188,10 +187,14 @@ export async function notifyTimesheetSignedByManager({
     })
   }
   const peers = lineManagerPeerRecipients(subject, signer, roster)
-  const periodLine = formatPaymentPeriodLine(weekStart, weekEnd, timeZone)
-  const operativeName = displayName(subjectUser)
+  // Rulebook 1.139.0: the same text in the message and in the row's id.
+  const summary = timesheetPeerSummaryText({
+    subject: { displayName: displayName(subjectUser) },
+    periodStartDayKey: dayKey(weekStart, timeZone),
+    periodEndDayKey: dayKey(weekEnd, timeZone),
+  })
   for (const peerId of peers) {
-    const peerKey = timesheetPeerNoticeKey({ signedByName, operativeName, periodLine, peerId, signedAt })
+    const peerKey = timesheetPeerNoticeKey({ signedByName, summary, peerId, signedAt })
     if (!peerKey) continue
     const id = await syntheticUuidFromKey(peerKey)
     await save({
@@ -199,7 +202,7 @@ export async function notifyTimesheetSignedByManager({
       organizationId,
       type: 'line_manager_peer_update',
       title: 'Line manager update',
-      message: `${signedByName} signed: ${operativeName}'s timesheet (${periodLine})`,
+      message: `${signedByName} signed: ${summary}`,
       userId: peerId,
       deepLinkUserId: subjectUser.id,
       deepLinkWeekStart: weekStart,
@@ -213,14 +216,13 @@ export async function notifyTimesheetSignedByManager({
  */
 export function timesheetPeerNoticeKey(input: {
   signedByName: string
-  operativeName: string
-  periodLine: string
+  summary: string
   peerId: string
   signedAt: Date | null
 }): string | null {
   return lineManagerPeerNoticeKey({
     actorName: input.signedByName,
-    actionSummary: `${input.operativeName}'s timesheet (${input.periodLine})`,
+    actionSummary: input.summary,
     peerId: input.peerId,
     actionVerb: 'signed',
     signedAtMs: input.signedAt ? input.signedAt.getTime() : null,

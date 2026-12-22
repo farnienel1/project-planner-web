@@ -334,6 +334,28 @@ export function parseTimesheetStatusFields(data: Record<string, unknown> | null 
 }
 
 /**
+ * Rulebook 1.139.0: how the status builders below are written. The `…Ms` keys are what the iPhone maps to its own
+ * Timestamps; `set` is the same fields under the names the document stores, with epoch ms at `timestampFields` (write
+ * each as the SDK Timestamp). `serverTimestampFields` are written as the SDK's server time and are never in `set`.
+ */
+export type TimesheetStoredWrite = {
+  set: Record<string, unknown>
+  timestampFields: string[]
+  serverTimestampFields: string[]
+}
+
+function withStoredWrite(fields: Record<string, unknown>): Record<string, unknown> & TimesheetStoredWrite {
+  const timestampFields: string[] = []
+  const set: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(fields)) {
+    const name = key.endsWith('AtMs') ? key.slice(0, -2) : key
+    set[name] = value
+    if (name !== key && value != null) timestampFields.push(name)
+  }
+  return { ...fields, set, timestampFields, serverTimestampFields: ['updatedAt'] }
+}
+
+/**
  * Fields both apps persist when someone signs. Manager sign dual-writes
  * `approvedAt` / `approvedByName` so a reader that still decodes the alias
  * agrees with `managerSignedAt`.
@@ -344,29 +366,29 @@ export function timesheetSignOffWriteFields(input: {
   signedByName: string
   signedByUserId?: string
   signatureImageBase64?: string
-}): Record<string, unknown> {
+}): Record<string, unknown> & TimesheetStoredWrite {
   const signedAtMs = Number(input.signedAtMs)
   const name = trimmed(input.signedByName)
   const signature = trimmed(input.signatureImageBase64)
   if (input.role === 'operative') {
-    return {
+    return withStoredWrite({
       operativeSignedAtMs: signedAtMs,
       operativeSignedByName: name,
       operativeSignatureImageBase64: signature,
-    }
+    })
   }
-  return {
+  return withStoredWrite({
     managerSignedAtMs: signedAtMs,
     managerSignedByName: name,
     managerSignedByUserId: trimmed(input.signedByUserId),
     managerSignatureImageBase64: signature,
     approvedAtMs: signedAtMs,
     approvedByName: name,
-  }
+  })
 }
 
-export function timesheetExportWriteFields(exportedAtMs: number): Record<string, unknown> {
-  return { exportedAtMs: Number(exportedAtMs) }
+export function timesheetExportWriteFields(exportedAtMs: number): Record<string, unknown> & TimesheetStoredWrite {
+  return withStoredWrite({ exportedAtMs: Number(exportedAtMs) })
 }
 
 export function timesheetPeriodWriteFields(input: {
@@ -403,9 +425,9 @@ export function timesheetExportStoragePath(
   return `organizations/${org}/${TIMESHEET_EXPORT_STORAGE_FOLDER}/${prefix}${stamp}_${safe}`
 }
 
-export function timesheetStatusWriteFields(fields: TimesheetStatusFields): Record<string, unknown> {
+export function timesheetStatusWriteFields(fields: TimesheetStatusFields): Record<string, unknown> & TimesheetStoredWrite {
   const managerMs = fields.managerSignedAtMs
-  return {
+  return withStoredWrite({
     operativeSignedAtMs: fields.operativeSignedAtMs,
     operativeSignedByName: trimmed(fields.operativeSignedByName),
     operativeSignatureImageBase64: trimmed(fields.operativeSignatureImageBase64),
@@ -416,7 +438,7 @@ export function timesheetStatusWriteFields(fields: TimesheetStatusFields): Recor
     approvedAtMs: managerMs,
     approvedByName: trimmed(fields.managerSignedByName),
     exportedAtMs: fields.exportedAtMs,
-  }
+  })
 }
 
 /**

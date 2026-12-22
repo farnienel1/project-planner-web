@@ -22,6 +22,7 @@ import {
 } from '@/lib/canonical/timesheetEntryReviews'
 import { timesheetTotals, type TimesheetTotals } from '@/lib/canonical/timesheetTotals'
 import { timesheetLateExtraFingerprintMap } from '@/lib/canonical/timesheetLateExtras'
+import { timesheetSheetReviewEntries, timesheetSheetStoredExported } from '@/lib/canonical/timesheetSavePlan'
 import type { TimesheetEntryReviewInput } from '@/lib/canonical/timesheetEntryReviews'
 
 /**
@@ -104,7 +105,7 @@ export function extrasPendingReview(draft: TimesheetDraft): boolean {
  * the sheet's late extras are frozen.
  */
 export function draftStoredExported(draft: TimesheetDraft): boolean {
-  return draft.exportedAtStored === true || Boolean(draft.exportedAt)
+  return timesheetSheetStoredExported(draft)
 }
 
 /**
@@ -114,11 +115,7 @@ export function draftStoredExported(draft: TimesheetDraft): boolean {
  * the save the same.
  */
 export function draftReviewEntries(draft: TimesheetDraft): TimesheetEntryReviewInput[] {
-  return [
-    ...draft.priceWorkEntries,
-    ...draft.expenseEntries,
-    ...(draft.lateExtras ?? []).filter((entry) => entry.lateState !== 'ignored').map((entry) => ({ ...entry, lateExtra: true })),
-  ] as TimesheetEntryReviewInput[]
+  return timesheetSheetReviewEntries(draft)
 }
 
 export function timesheetSheetFields(draft: TimesheetDraft, options: { reviewerPreview?: boolean } = {}): Record<string, unknown> {

@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore'
 import {
   noticePersonName,
-  BOOKING_HOURS_CHANGED_BY_OWNER_TYPE,
+  bookingHoursChangedNotice,
   BOOKING_TOMBSTONE_COLLECTION,
   OVERTIME_REQUEST_REVIEWED_TYPE,
   OVERTIME_REQUEST_SUBMITTED_TYPE,
@@ -488,20 +488,14 @@ export async function applyDirectOvertime(input: {
         { alreadyNotifiedUserIds: recipients }
       ).catch(() => undefined)
     }
-    // Rulebook 1.134.0 (row 14): a person with no name saved is named by their email, never "Someone".
-    const name = noticePersonName(input.person)
+    // Rulebook 1.139.0 (`bookingHoursChangedNotice`): the row's words, the same on every app.
+    const notice = bookingHoursChangedNotice({ owner: input.person, booking: input.booking, removed: Boolean(writes.bookingDelete) })
     await Promise.all(
       recipients.map((userId) =>
         saveInboxNotification({
           organizationId: input.organizationId,
-          type: BOOKING_HOURS_CHANGED_BY_OWNER_TYPE,
-          title: 'Hours changed',
-          message: writes.bookingDelete
-            ? `${name} removed their booking on ${input.booking.dayKey}${input.booking.jobNumber ? ` (${input.booking.jobNumber})` : ''} (overtime not worked).`
-            : `${name} changed the hours of their booking on ${input.booking.dayKey}${input.booking.jobNumber ? ` (${input.booking.jobNumber})` : ''}.`,
+          ...notice,
           userId,
-          relatedId: input.booking.id,
-          dayKey: input.booking.dayKey,
         }).catch(() => undefined)
       )
     )

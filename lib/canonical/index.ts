@@ -3367,3 +3367,7 @@ export {
   OTHER_LEAVE_REMOVE_COPY,
 } from './leaveDecisions'
 export type { LeaveChangedForPersonNotice } from './leaveDecisions'
+// 1.139.0 (P234): what a timesheet save writes, its notices, and the partial-write diff it falls back to
+export * from './timesheetSavePlan'
+export * from './timesheetNotices'
+export { changedFirestoreFields } from './changedFields'

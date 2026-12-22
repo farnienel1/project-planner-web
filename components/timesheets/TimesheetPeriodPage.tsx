@@ -166,7 +166,6 @@ import {
   timesheetInvoicePdfFileName,
 } from '@/lib/timesheets/invoicePdf'
 import {
-  extraFormJobSuggestions,
   subjectForUser,
   userIdsSharingEmail,
 } from '@/lib/timesheets/timesheetWeekUtils'
@@ -211,6 +210,8 @@ import {
   timesheetLineShownDeclined,
   timesheetSheetChangedByReviewer,
   agreedManagerSuggestions,
+  jobNumberSuggestions,
+  personSignatureName,
   currencySymbol,
   formatMoney,
   timesheetLeaveLines,
@@ -1494,7 +1495,7 @@ export function TimesheetPeriodPage({
     setBusy(true)
     setError(null)
     try {
-      const name = `${viewer.firstName} ${viewer.surname}`.trim() || viewer.email
+      const name = personSignatureName(viewer)
       const signedAt = new Date()
       const next = applySelfApprovalIfNoLineManager(
         {
@@ -1555,7 +1556,7 @@ export function TimesheetPeriodPage({
     }
     setBusy(true)
     try {
-      const name = `${viewer.firstName} ${viewer.surname}`.trim() || viewer.email
+      const name = personSignatureName(viewer)
       // Rulebook 1.60.1: the counter-sign instant also keys its notices, so a counter-sign again is its own row and push.
       const managerSignedAt = new Date()
       await persist(
@@ -3820,8 +3821,11 @@ function ExtraForm({
   // evidence (`timesheetOwnerEntriesError` checks both again when the sheet is saved).
   const jobNumberError = priceWork ? priceWorkJobNumberError(jobNumber) : null
   const evidenceError = !priceWork && evidence.length === 0 ? EXPENSE_EVIDENCE_REQUIRED_MESSAGE : null
-  const canSave = value != null && !saving && (priceWork ? !jobNumberError : !evidenceError)
-  const jobSuggestions = extraFormJobSuggestions(jobs, jobNumber)
+  // Rulebook 1.139.0: an entry always has its date, and an end date once "Add end date" is ticked.
+  const dateMissing = !date
+  const endDateMissing = priceWork && includeEndDate && !endDate
+  const canSave = value != null && !saving && !dateMissing && !endDateMissing && (priceWork ? !jobNumberError : !evidenceError)
+  const jobSuggestions = jobNumberSuggestions(jobs, jobNumber)
   const managerSuggestions = suggestManagers(agreedManagerName)
   const editing = Boolean(initial)
 
@@ -3955,7 +3959,8 @@ function ExtraForm({
           <div className="pu-form-row">
             <label className="pu-form-label">
               {mode === 'expense' ? 'Date' : 'Start date'}
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="pu-inp" />
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`pu-inp${dateMissing ? ' invalid' : ''}`} required />
+              {dateMissing ? <span className="pu-err">Choose a date.</span> : null}
             </label>
             {priceWork ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
@@ -3968,8 +3973,9 @@ function ExtraForm({
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
-                    className="pu-inp"
+                    className={`pu-inp${endDateMissing ? ' invalid' : ''}`}
                     aria-label="End date"
+                    required
                   />
                 ) : null}
               </div>

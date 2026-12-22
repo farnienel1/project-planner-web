@@ -104,8 +104,12 @@ test('L14 / H2: annual leave writes check the organisation; timesheet saves diff
   const holiday = read('lib/stores/holidayStore.ts')
   assert.ok((holiday.match(/liveResultStillCurrent\(organizationId\)/g)?.length ?? 0) >= 5)
   const storage = read('lib/timesheets/timesheetStorage.ts')
-  assert.match(storage, /timesheetChangedFields\(/)
-  assert.match(storage, /const managerSigned = Boolean\(draftFromFirestoreMap\(stored/)
+  // 1.139.0: the save moved into the rulebook; web hands it the loaded copy and the stored sheet.
+  assert.match(storage, /loaded: base \?\? null/)
+  assert.match(storage, /timesheetSavePlan\(\{/)
+  const plan = read('lib/canonical/timesheetSavePlan.ts')
+  assert.match(plan, /timesheetChangedFields\(/)
+  assert.match(plan, /const managerSigned = Boolean\(parseTimesheetStatusFields\(stored\)/)
   assert.match(read('components/timesheets/TimesheetPeriodPage.tsx'), /base: baseDraft\.current/)
 })
 
