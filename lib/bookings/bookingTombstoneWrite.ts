@@ -66,15 +66,16 @@ export async function commitBookingDeleteTolerantly(steps: {
   }
 }
 
+/** The delete and its tombstone; `alreadyDeleted` when another device had deleted it first (nobody is told again). */
 export async function deleteBookingWithTombstone(
   db: Firestore,
   input: { organizationId: string; collection: TombstonedBookingCollection; bookingId: string }
-): Promise<void> {
+): Promise<'deleted' | 'alreadyDeleted'> {
   const batch = writeBatch(db)
   addBookingDeleteWithTombstone(db, batch, { ...input, deletedBy: signedInUserId() })
   const bookingRef = doc(db, 'organizations', input.organizationId, input.collection, input.bookingId)
   const tombstoneRef = doc(db, 'organizations', input.organizationId, BOOKING_TOMBSTONE_COLLECTION, input.bookingId)
-  await commitBookingDeleteTolerantly({
+  return commitBookingDeleteTolerantly({
     commit: () => batch.commit(),
     tombstoneExists: async () => (await getDoc(tombstoneRef)).exists(),
     bookingExists: async () => (await getDoc(bookingRef)).exists(),

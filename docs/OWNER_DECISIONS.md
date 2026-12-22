@@ -2267,3 +2267,22 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 21 Dec | **P330: also match by the person's other ids** — "Jobs couldn't be matched to you" checks Operatives rows on the person's email and on any id they go by (§21), not email only as the iPhone. | done rulebook (`worksListUnmatchedOperative`, PR #580); iOS changes |
 | 21 Dec | **P410: fill the blank name** — a manager with no name saved reads "Your manager" (booked) / "Manager" (cancelled); the iPhone printed nothing. | done rulebook (`holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, PR #580); iOS changes |
 | 21 Dec | **P411: online only** — removing someone else's annual leave needs a connection; the iPhone queued it offline. | done rulebook (`annual_leave.remove_for_other`, PR #580); iOS changes |
+
+## 22 Dec decisions (for 1.138, booking cancelled notice)
+
+| Date | Decision | Status |
+|---|---|---|
+| 22 Dec | **Booking cancelled notice** (owner, verbatim: "if a user's booking is cancelled then the person who booked that user in, the manager of that project or small works all get a notification to say 'user's name has cancelled the booking for 'job name and day of booking'. please action this, add it to the notifications page to be turned off, but on by default then ensure you update the rulebook and add it to the repos then android prompt if its needed."). A cancelled booking is a deleted one (there is no Cancel action, 1.33.0). Rule: `bookingCancelledRecipients` / `bookingCancelledNotices` (§13); toggle "Booking cancelled", on by default. | done web + rulebook (1.138.0, draft PR); push function redeploy pending; iOS open (hand-off v1.138.0); Android prompt `docs/android-launch/PROMPT_BOOKING_CANCELLED.md` |
+
+## 1.138.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 22 Dec | The booked person is not told as such (only if they booked it or manage the job). Should they be? | done, owner to confirm |
+| 22 Dec | Bookings on past days send nothing (tidying up history). | done, owner to confirm |
+| 22 Dec | Subcontractor bookings send nothing yet (follow-up). | done, owner to confirm |
+| 22 Dec | Replace counts as a cancellation of the booking it removes; moving a booking between a job and Other does not. Deleting a person or a job, Data health clean-ups and a reviewer's undo send nothing. | done, owner to confirm |
+| 22 Dec | A PAYE overtime delete never tells the same person twice: anyone already told by "Hours changed" or by the Return is skipped. | done, owner to confirm |
+| 22 Dec | The toggle shows for admins and managers only (operatives book nobody and manage no job). | done, owner to confirm |
+| 22 Dec | Off a job (Office, Working from home, Site survey, a custom place) the notice names the place and goes to the booker only. A job with no managers tells nobody but the booker (no "all admins" fallback). | done, owner to confirm |
+| 22 Dec | Bookings made before 1.138.0 store only the booker's name: they are told only when exactly one active person has that name. | done, owner to confirm |

@@ -1359,6 +1359,29 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('leaveOperativeRowIdForAccount', 'by email, first row', { account: { id: 'U', email: 'jo@x.com' }, operatives: rows137 }, rule1124.leaveOperativeRowIdForAccount)
   call1123('leaveOperativeRowIdForAccount', 'no email: the row on its id', { account: { id: 'ghost-id', email: '' }, operatives: rows137 }, rule1124.leaveOperativeRowIdForAccount)
   call1123('offlineAvailability', 'removing someone else\'s leave is online only', 'annual_leave.remove_for_other', rule1124.offlineAvailability)
+  // Rulebook 1.138.0 §13: a deleted booking.
+  const role138 = (over: Record<string, boolean>) => ({ isAdmin: false, isSuperAdmin: false, isManager: false, isOperativeMode: false, ...over })
+  const roster138 = [
+    { id: 'UID-PAT', email: 'pat@site.test', firstName: 'Pat', surname: 'Lee', isActive: true, passwordSet: true, role: role138({ isAdmin: true }) },
+    { id: 'UID-MO', email: 'mo@site.test', firstName: 'Mo', surname: 'Khan', isActive: true, passwordSet: true, role: role138({ isManager: true }) },
+    { id: 'UID-ADA', email: 'ada@site.test', firstName: 'Ada', surname: 'Boss', isActive: true, passwordSet: true, role: role138({ isAdmin: true }) },
+  ]
+  const cancelled138 = {
+    booking: { id: 'b-1', collection: 'bookings', personId: 'OP-SAM', dayKey: '2026-12-22', status: 'Confirmed', bookedBy: 'Ada Boss' },
+    job: { id: 'job-1', jobNumber: 'C123', siteName: 'Station Rd', collection: 'projects', managerIds: ['UID-MO'] },
+    actor: { id: 'UID-PAT', email: 'pat@site.test', firstName: 'Pat', surname: 'Lee' },
+    roster: roster138,
+    operatives: [{ id: 'OP-SAM', email: '', firstName: 'Sam', lastName: 'Smith' }],
+    managers: [],
+    todayDayKey: '2026-12-21',
+  }
+  call1123('bookingCancelledNotices', 'booker by name and the job manager', cancelled138, rule1124.bookingCancelledNotices)
+  call1123('bookingCancelledNotices', 'own booking; the booker also manages the job: one row', { ...cancelled138, booking: { ...cancelled138.booking, personId: 'uid-pat', bookedByUserId: 'UID-MO' } }, rule1124.bookingCancelledNotices)
+  call1123('bookingCancelledNotices', 'working from home: the booker only', { ...cancelled138, job: null, booking: { id: 'M-1', collection: 'managerSiteBookings', personId: 'UID-MO', dayKey: '2026-12-22', locationType: 'working_from_home', bookedByUserId: 'UID-ADA' } }, rule1124.bookingCancelledNotices)
+  call1123('bookingCancelledNotices', 'a past day: nobody', { ...cancelled138, todayDayKey: '2026-12-23' }, rule1124.bookingCancelledNotices)
+  call1123('bookingCancelledNotices', 'an overtime Return already told the booker', { ...cancelled138, alreadyNotifiedUserIds: ['UID-ADA'] }, rule1124.bookingCancelledNotices)
+  call1123('managerSiteBookingCreateDocument', '1.138.0: who booked it', { id: 'M-2', organizationId: 'ORG', userId: 'U-1', dateMs: 1766361600000, createdAtMs: 1766300000000, timeSlot: 'AM', locationType: 'office', bookedByUserId: 'UID-PAT' }, rule1124.managerSiteBookingCreateDocument)
+  call1123('bookingCreateDocument', '1.138.0: who booked it', { id: 'B-2', operativeId: 'U-1', projectId: 'job-1', dateMs: 1766361600000, timeSlot: 'AM', status: 'Confirmed', bookedBy: 'Pat Lee', bookedByUserId: 'UID-PAT', jobCollection: 'projects', createdAtMs: 1766300000000 }, bookingCreateDocument)
   return out
 }
 

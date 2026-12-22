@@ -1,6 +1,6 @@
-# iOS follow-on — rulebook 1.137.0
+# iOS follow-on — rulebook 1.138.0
 
-Generated 2026-12-21 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
+Generated 2026-12-22 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
 
 ```
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.136.0 → 1.137.0
-Packed hash: 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
-Rulebook sha256: efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28
+Rulebook version: 1.137.0 → 1.138.0
+Packed hash: f24e52fd64e0c71ca81c7b5c2c8db7efae8d8b03196cd46f0bc33376740eea0b
+Rulebook sha256: 5100f1f56eab258d17435113f74ff94be3d2e92f74acbd89646b860622ba3d95
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,58 +19,54 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: f967638a53bb9a6b67f3606eee503c6334fc2e62f5904071da4b41f399200b0a
+Contract sha256: a823d15181f9d9bafd2ebcdbfee86a89d2495c51b1d61892fa3e2f0eeecff646
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE, HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE, MAIN_MENU_DETAIL_ROW_IDS, OTHER_LEAVE_REMOVE_COPY, SECOND_BOOKING_ADD_LABEL, SECOND_BOOKING_CANCEL_LABEL, SECOND_BOOKING_TITLE, WARNINGS_EMPTY_PRIORITY_TEXT, WARNINGS_EMPTY_TITLE, WARNINGS_PRIORITY_LEGEND_TEXT, WORKS_LIST_RETRY_LABEL, WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE, WORKS_LIST_UNMATCHED_OPERATIVE_TITLE, holidayBookedForYouNotice, holidayCancelledByManagerNotice, isPlaceholderManagerRosterRow, isPlaceholderOperativeRosterRow, leaveOperativeRowIdForAccount, mainMenuRowDetails, secondBookingPlaceLabel, secondBookingPrompt, secondBookingTimeLabel, warningSeverityCounts, worksListUnmatchedOperative
+Exports added: BOOKING_CANCELLED_NOTICE_TITLE, BOOKING_CANCELLED_NOTICE_TYPE, bookingCancelledNotices, bookingCancelledRecipients
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/leaveDecisions.ts, lib/canonical/mainMenuRows.ts, lib/canonical/offlinePolicy.ts, lib/canonical/parity-fixture.json, lib/canonical/rosterPlaceholders.ts, lib/canonical/scheduleSources.ts, lib/canonical/secondBooking.ts, lib/canonical/warningRows.ts, lib/canonical/warningSeverity.ts, lib/canonical/worksLists.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingCancelledNotice.test.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/bookings.ts, lib/canonical/bundleEntry.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/notificationPreferences.ts, lib/canonical/notificationRecipients.ts, lib/canonical/recordsDocuments.ts, lib/canonical/workDocumentReaders.ts
 Done when:
-- [ ] Packed hash in iOS equals 5e48647eb07a340ed92034eb967a19a516e5e1751019f0e0e52b59dd3e6fdb12
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 efeb8c2146d014d45fff82adcbea90078cb7f0857bc6de2c9576dd01b8151e28)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.137.0)
+- [ ] Packed hash in iOS equals f24e52fd64e0c71ca81c7b5c2c8db7efae8d8b03196cd46f0bc33376740eea0b
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 5100f1f56eab258d17435113f74ff94be3d2e92f74acbd89646b860622ba3d95)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.138.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.137.0
+## What changed in 1.138.0
 
-- **The Android six** (owner 21 Dec: keep the iPhone's behaviour; web's own pages unchanged). P380: `severity` on every `operativeClashGroups` (high), `managerClashGroups` (medium), `unbookedLabourRows` / `unbookedLabourRowsOnDay` (high) and `unverifiedOperativeRows` (low) row; `warningSeverityCounts`, `WARNINGS_PRIORITY_LEGEND_TEXT`, `WARNINGS_EMPTY_PRIORITY_TEXT`, `WARNINGS_EMPTY_TITLE` (the 1.117.0 sha test now hashes the rows without `severity`; the parity fixture's clash and unbooked rows gain it). P381: `mainMenuRowDetails`, `MAIN_MENU_DETAIL_ROW_IDS`. P370: `secondBookingPrompt`, `secondBookingTimeLabel`, `secondBookingPlaceLabel`, `SECOND_BOOKING_TITLE`, `SECOND_BOOKING_ADD_LABEL`, `SECOND_BOOKING_CANCEL_LABEL`. P330: `worksListUnmatchedOperative`, `WORKS_LIST_UNMATCHED_OPERATIVE_TITLE`, `WORKS_LIST_UNMATCHED_OPERATIVE_MESSAGE`, `WORKS_LIST_RETRY_LABEL` (§21 match: a row on one of the person's ids counts too, where the iPhone matched by email only). P410: `holidayBookedForYouNotice`, `holidayCancelledByManagerNotice`, `HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE`, `HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE`, `leaveOperativeRowIdForAccount` (dates in the organisation zone, where the iPhone's booked notice used the phone's format). P411: `OFFLINE_ACTIONS` `annual_leave.remove_for_other` online only (the iPhone queued it), `OTHER_LEAVE_REMOVE_COPY`. Review of the six (same version): `isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow` (the iPhone's placeholder tests, used by `mainMenuRowDetails`, `worksListUnmatchedOperative`, `leaveOperativeRowIdForAccount`; a stored `isPlaceholder` is no longer read); `warningSeverityCounts` keys on `resolutionKey` else `id`, compared exactly; `secondBookingPrompt` drops labour bookings before `bookingSavePlan`; `secondBookingTimeLabel` prints stored clock text as it is and an unknown slot as Custom; job number and site as stored; leave notices always print "for " and upper-case `relatedId`. Owner answers 21 Dec: P370 keep as iPhone, P330 also other ids, P410 fill the blank name, P411 online only.
+- **Booking cancelled notice** (§13, owner request 22 Dec): when a booking is deleted, the person who booked it and the managers of its project or small works get `booking_cancelled` ("Pat Lee has cancelled Sam Smith's booking for C123 Station Rd on 22 Dec 2026."). New `lib/canonical/bookingCancelledNotice.ts`: `bookingCancelledRecipients`, `bookingCancelledNotices`, `BOOKING_CANCELLED_NOTICE_TYPE`, `BOOKING_CANCELLED_NOTICE_TITLE`. New toggle `bookingCancelled` (on by default, admins and managers); the type is in `KNOWN_NOTIFICATION_TYPES`, `DEVICE_PUSH_NOTIFICATION_TYPES`, `NOTIFICATION_CATALOG` and `NOTIFICATION_RELATED_ID` (`job`), and opens as `booking_created`.
+- **`bookedByUserId`** (§1): new labour and manager schedule bookings store the account that booked them (optional input on `bookingCreateDocument`, `bookingWriteFields`, `managerSiteBookingCreateDocument`; returned by the readers; never rewritten on an edit).
+- Contract: `ruleCalls` for `bookingCancelledNotices` and the two create documents.
 
-## iOS work for 1.137.0
+## iOS work for 1.138.0
 
-## iOS work (keep the iPhone's behaviour; call the rulebook)
+## iOS work (booking cancelled notice, rulebook §13)
 
-1. **P380 Warnings priorities:** read `severity` from the rulebook rows and `warningSeverityCounts` for the High / Medium / Low tiles; show `WARNINGS_PRIORITY_LEGEND_TEXT` under the list and `WARNINGS_EMPTY_TITLE` / `WARNINGS_EMPTY_PRIORITY_TEXT` when empty. Same words as today.
-2. **P381 More sheet detail lines:** `mainMenuRowDetails` replaces `MainMenuCatalog` detail counts (clients, projects, small works, operatives, managers, qualifications).
-3. **P370 My Schedule second booking:** `secondBookingPrompt` decides whether to ask "Another booking this day"; same words and buttons.
-4. **P330 Projects / Small works:** `worksListUnmatchedOperative` decides when to show "Jobs couldn’t be matched to you" with Retry. The rulebook also counts an Operatives row whose id is one of the person's ids (§21), where the iPhone matched by email only: a few more people find their row; nobody loses it.
-5. **P410 leave notices:** `holidayBookedForYouNotice` / `holidayCancelledByManagerNotice` build the notice (title, message, id); dates are the company's days ("8 Dec 2026 (FULL DAY)"), where the booked notice used the phone's date format. `leaveOperativeRowIdForAccount` picks the row id written on leave booked for someone.
-6. **P411 remove someone else's leave:** online only (`annual_leave.remove_for_other`); the iPhone queued it offline and said "deleted" — it now needs a connection. Words from `OTHER_LEAVE_REMOVE_COPY`.
+A booking is "cancelled" when a live booking is deleted. The rule decides who is told, the words and the row id; Swift only passes inputs and writes the rows.
 
-## Owner answers (21 Dec)
+1. **Type:** add `bookingCancelled = "booking_cancelled"` to the notification type enum (`Models/NotificationModel.swift:12`, beside `bookingCreated`) and route it exactly as `booking_created` (`notificationDestination` gives the same answer).
+2. **Toggle:** add the stored key `bookingCancelled` (missing = on) to the notification preferences model. The row itself comes from `visibleNotificationPreferenceKeys` / `notificationPreferenceCopy` ("Booking cancelled"; admins and managers only). It stops the push, never the inbox row.
+3. **Who booked it:** pass `bookedByUserId` = the signed-in Auth uid to `bookingCreateDocument` / `managerSiteBookingCreateDocument` (or the older `bookingWriteFields`) on every new labour and manager schedule booking. Add an optional field to `Models/BookingModels.swift` and `ManagerSiteBooking`, read it back, never write it on an edit, and keep the original's on a move between the two collections. The live security rules accept the key.
+4. **Write the notice:** capture the booking and its job BEFORE deleting; once the server has confirmed the delete call `CanonicalBusinessEngine.bookingCancelledNotices({ booking, job, actor, roster, operatives, managers, todayDayKey, alreadyNotifiedUserIds })` and write each row with `notificationCreateDocument` at the row's `id` (created once; an existing row is left alone). `actor` is the signed-in roster person; `todayDayKey` is today in the organisation zone. Best effort: it never holds up or fails the delete.
 
-- P370: keep as iPhone — only manager-schedule bookings trigger the question. Pass the person's own manager-schedule bookings of the day before, the day and the day after (as `wouldClashProbe` does); labour bookings are dropped by the rule.
-- P330: also match by the person's other ids (§21) — a few more people find their row; nobody loses one.
-- P410: fill the blank name — "Your manager" (booked) / "Manager" (cancelled). Note: the iOS slot-change notice (`OperativeAnnualLeaveViews.swift`, about line 1605) falls back to "Manager"; the rulebook's booked / slot-changed notice says "Your manager" — iOS changes to the rulebook's word.
-- P411: online only — iOS stops queuing the removal offline.
+   | Delete | Where (iOS) | Notice |
+   |---|---|---|
+   | Labour booking, any screen (job week, My Schedule, Warnings) | `Core/BookingStore.swift` `deleteBooking` / `deleteBookingReportingRefusal` → `FirebaseBackend.deleteBooking` | yes |
+   | Manager schedule booking | `Core/ManagerScheduleStore.swift` `deleteBooking` → `FirebaseBackend.deleteManagerSiteBooking` | yes |
+   | Replace | the `bookingReplaceWrites` commit in `FirebaseBackend.swift` | yes, each replaced booking |
+   | Timesheet review ✕ (whole booking) | `Core/FirebaseBackend+TimesheetReviewBooking.swift` `deleteTimesheetReviewBooking` | yes |
+   | Overtime Return, and a direct overtime delete | `Core/FirebaseBackend+Overtime.swift` | yes, with `alreadyNotifiedUserIds` = the person whose request was returned / everyone "Hours changed" went to |
+   | A person or a job deleted (`removeFutureBookingsOfDeletedJob`) | `FirebaseBackend.swift` | no |
+   | Reviewer's undo, a move between collections, subcontractor bookings, clean-ups | — | no |
 
-## Other differences the iPhone takes from the rulebook
-
-- `warningSeverityCounts` drops repeats exactly as `uniqueActive`: key = `resolutionKey`, else `id`, compared exactly.
-- Placeholder rows are decided in the rulebook with the iPhone's own tests (operatives: "placeholder" in name or email, "initial operative" in the name, or id `INITIAL-PLACEHOLDER`; managers: "placeholder" only): `isPlaceholderOperativeRosterRow`, `isPlaceholderManagerRosterRow`. Pass rows with their names and emails; a stored `isPlaceholder` flag is not read.
-- `leaveOperativeRowIdForAccount` returns the row id as stored (iOS writes the upper-case `uuidString`) and trims the emails it compares (iOS does not trim).
-- Leave notices always write "for " before the dates and use the leave id upper case as `relatedId` and in the key.
-- `secondBookingTimeLabel` prints the stored clock text as it is, and an unknown slot word as "Custom"; job number and site name are printed as stored.
-
-## Web pages not changed (owner: keep web as it is)
-
-- Web Warnings legend and empty text use their own wording; web has no More sheet; web My Schedule does not ask about a second booking; web Projects has no "couldn’t be matched" message; web's remove-leave words are "Delete annual leave" / "Annual leave removed."
+5. **Offline:** nothing is written when the delete is queued. When the replay is applied (`offlineDeleteReplayDecision` → `apply`; an offline Replace → `apply`) write the notice then, from the live booking read in that transaction. `alreadyGone`, `refusePermission`, `refuseChanged`, `dropLocal` and `createOnly` write nothing. Undo before sync writes nothing.
+6. **Tests:** the new `ruleCalls` in `CrossPlatformContract.json` (`bookingCancelledNotices`, and the two create documents with `bookedByUserId`), a saved preferences document without the key reading as on, and one replay test (applied → rows; refused → none).
 
 ## New rulebook sections
 
-- 1.137.0 — 2026-12-21
+- 1.138.0 — 2026-12-22
 
 ## Workflow for the iOS agent
 

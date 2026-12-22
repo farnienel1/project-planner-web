@@ -34,6 +34,7 @@ import {
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { firestoreUpdateFields, MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { commitBookingDeleteTolerantly } from '@/lib/bookings/bookingTombstoneWrite'
+import { notifyBookingDocumentCancelled } from '@/lib/notifications/bookingCancelledNotices'
 import { timesheetLineBooking } from '@/lib/timesheets/payrollLineBookingLookup'
 
 /** The booking a timesheet line comes from (moved to `payrollLineBookingLookup`, which has no Firebase imports). */
@@ -169,8 +170,9 @@ export async function deleteTimesheetReviewBooking(
   const batch = writeBatch(db)
   batch.delete(bookingRef)
   batch.set(tombstoneRef, { ...plan.tombstone, deletedAt: serverTimestamp() })
-  // 1.90.0: read the booking before deleting it, so its values are recorded for Cancel changes.
-  const storedSnap = input.sheetRecord ? await getDoc(bookingRef).catch(() => null) : null
+  // 1.90.0: read the booking before deleting it, so its values are recorded for Cancel changes (1.138.0: and its booker
+  // and job managers are told).
+  const storedSnap = await getDoc(bookingRef).catch(() => null)
   const storedBeforeDelete = storedSnap?.exists() ? (storedSnap.data() as Record<string, unknown>) : null
   const recorded = recordOf(input.sheetRecord, input.booking, null, input.userId, storedBeforeDelete)
   if (recorded && input.sheetRecord) {
@@ -186,6 +188,10 @@ export async function deleteTimesheetReviewBooking(
     bookingExists: async () => (await getDoc(bookingRef)).exists(),
     deleteAlone: () => deleteDoc(bookingRef),
   })
+  // Rulebook 1.138.0 §13: the booking was cancelled. Best effort, never blocks the review.
+  if (result === 'deleted') {
+    void notifyBookingDocumentCancelled(input.organizationId, plan.collection, plan.bookingId, storedBeforeDelete).catch(() => undefined)
+  }
   // Only the batch carries the record; a delete that went another way (already deleted elsewhere) records nothing.
   return { result, recorded: committed ? recorded : null }
 }

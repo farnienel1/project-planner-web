@@ -159,6 +159,8 @@ export type ManagerSiteBookingCreateInput = {
   otMultiplierOverride?: unknown
   /** The collection of the job booked onto (a project or small works booking); else from `locationType`. */
   jobCollection?: unknown
+  /** 1.138.0: the signed-in account id of who books it; stored only when given. */
+  bookedByUserId?: unknown
 }
 
 /**
@@ -167,7 +169,7 @@ export type ManagerSiteBookingCreateInput = {
  * `timeSlot` (`FULL_DAY` | `AM` | `PM` | `CUSTOM_HOURS`), `locationType` (`MANAGER_LOCATION_TYPES`), `isBreakRemoved`,
  * and when given `locationId`, `customLocationName`, `workStartTime`, `workEndTime`, `bookingGroupId`,
  * `otMultiplierOverride` (1–3 in 0.25 steps), and `jobCollection` (`bookingJobCollectionFields`); `updatedAt` the server
- * time; write metadata. No `bookedBy`, `status` or `createdBy` (none of the apps writes them on this collection). An
+ * time; write metadata; 1.138.0 `bookedByUserId` when given. No `bookedBy`, `status` or `createdBy` (none of the apps writes them on this collection). An
  * edit stays `managerSiteBookingUpdateWriteFields`. Errors: `missing_id`, `missing_organization`, `missing_user`,
  * `invalid_date`, `missing_created_at`, `invalid_time_slot`, `invalid_location_type`, `missing_location`,
  * `invalid_ot_multiplier`.
@@ -216,6 +218,8 @@ export function managerSiteBookingCreateDocument(input: ManagerSiteBookingCreate
   const group = str(input.bookingGroupId)
   if (group) set.bookingGroupId = group
   if (ot != null) set.otMultiplierOverride = ot
+  const bookedByUserId = str(input.bookedByUserId)
+  if (bookedByUserId) set.bookedByUserId = bookedByUserId
   Object.assign(set, bookingJobCollectionFields({ collection: 'managerSiteBookings', jobCollection: input.jobCollection, locationType }))
   return {
     ok: true,

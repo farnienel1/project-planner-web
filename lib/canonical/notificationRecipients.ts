@@ -488,6 +488,8 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
   row('hs_toolbox_reminder', 'Reminder to the people who have not signed a toolbox talk', 'toolboxTalkRecipients', ['web', 'ios'], '1.79.0: as toolbox_talk_issued.'),
   row('booking_created', 'People booked onto a job', 'bookingCreatedRecipients', ['web', 'ios'],
     'web writes it from 1.10.0. iOS: the "New Booking Created" batch row has no userId (never an inbox row) — stop writing it.'),
+  row('booking_cancelled', 'A booking is deleted (1.138.0)', 'bookingCancelledRecipients', ['web'],
+    'words and id bookingCancelledNotices; one row per booking per recipient. relatedId is the job id (none off a job). Toggle: bookingCancelled. iOS: write it after a confirmed delete, offline replays included.'),
   row('task_created', 'Task assigned', 'excludeActor (the assignees)', ['web', 'ios'],
     'web writes it from 1.10.0. The Settings diagnostic writes push_test, not this type.'),
   row(PUSH_TEST_NOTICE_TYPE, 'Settings "send a test notification"', 'pushTestRecipients (the signed-in user)', ['web', 'ios'],

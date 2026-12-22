@@ -1429,6 +1429,7 @@ export const NOTIFICATION_RELATED_ID: Readonly<Record<string, NotificationRelate
   toolbox_talk_issued: 'job',
   hs_toolbox_reminder: 'job',
   booking_created: 'job',
+  booking_cancelled: 'job',
   booked_onto_job: 'job',
   booking_clash: 'job',
   task_created: 'task',

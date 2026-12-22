@@ -108,6 +108,8 @@ export interface Booking {
   date: Date;
   timeSlot: TimeSlot | string;
   bookedBy: string;
+  /** Rulebook 1.138.0: the account (Auth uid) of who booked it; absent on older bookings, never changed by an edit. */
+  bookedByUserId?: string;
   notes?: string;
   status: BookingStatus | string;
   workStartTime?: string;

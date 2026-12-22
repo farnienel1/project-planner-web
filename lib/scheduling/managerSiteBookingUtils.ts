@@ -27,6 +27,8 @@ export interface ManagerSiteBooking {
   otMultiplierOverride?: number | null
   /** Rulebook 1.98.0: the removed booking this one re-creates (Cancel changes / Cancel revision). */
   restoredFrom?: string
+  /** Rulebook 1.138.0: the account (Auth uid) of who booked it; absent on older bookings, never changed by an edit. */
+  bookedByUserId?: string
   createdAt: Date
   updatedAt: Date
   organizationId?: string

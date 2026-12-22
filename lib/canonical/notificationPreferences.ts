@@ -46,6 +46,7 @@ export const NOTIFICATION_PREFERENCE_KEYS = [
   'variations',
   'companyActivity',
   'overtime',
+  'bookingCancelled',
 ] as const
 
 export type NotificationPreferenceKey = (typeof NOTIFICATION_PREFERENCE_KEYS)[number]
@@ -75,6 +76,7 @@ export const DEFAULT_USER_NOTIFICATION_PREFERENCES: UserNotificationPreferences 
   variations: true,
   companyActivity: true,
   overtime: true,
+  bookingCancelled: true,
 }
 
 /**
@@ -101,6 +103,8 @@ const TYPE_TO_PREFERENCE: Record<string, NotificationPreferenceKey> = {
   material_order_created: 'materialOrderPlaced',
   booking_created: 'bookedOntoJob',
   booked_onto_job: 'bookedOntoJob',
+  // 1.138.0 (§13, owner request 22 Dec): a booking the person made, or on a job they manage, was deleted.
+  booking_cancelled: 'bookingCancelled',
   operative_created: 'companyActivity',
   manager_created: 'companyActivity',
   client_created: 'companyActivity',
@@ -307,6 +311,7 @@ const PREFERENCE_LABELS: Record<NotificationPreferenceKey, string> = {
   variations: 'Variations',
   companyActivity: 'Company activity',
   overtime: 'Overtime',
+  bookingCancelled: 'Booking cancelled',
 }
 
 /**
@@ -340,6 +345,7 @@ export function notificationPreferenceCopy(
     variations: 'When a variation is added to a job you manage, or variation numbers are updated.',
     companyActivity: 'People, clients, jobs added, warnings removed and annual leave adjusted.',
     overtime: 'Overtime requests and updates, and hours changed on bookings you manage.',
+    bookingCancelled: 'When a booking you made, or one on a job you manage, is cancelled.',
   }
   return { label: PREFERENCE_LABELS[key], description: descriptions[key] }
 }
@@ -354,6 +360,7 @@ export function notificationPreferenceIsVisible(
     case 'annualLeaveRequested':
     case 'bookingClashes':
     case 'lineManagerPeerUpdates':
+    case 'bookingCancelled':
       return staff
     case 'materialOrderPlaced':
       return staff && audience.canManageMaterials !== false
@@ -434,6 +441,7 @@ export function devicePushAllowed(prefs: UserNotificationPreferences, type: stri
  */
 export const DEVICE_PUSH_NOTIFICATION_TYPES = [
   'booking_created',
+  'booking_cancelled',
   'booked_onto_job',
   'booking_clash',
   'task_created',
@@ -666,6 +674,7 @@ export function notificationDestination(input: NotificationDestinationInput): No
 
   switch (type) {
     case 'booking_created':
+    case 'booking_cancelled':
     case 'booked_onto_job':
       return bookingDestination(role, relatedId, dayKey, catalogue)
     case 'booking_clash':

@@ -3350,6 +3350,7 @@ export type {
 export * from './warningSeverity'
 export * from './mainMenuRows'
 export * from './secondBooking'
+export * from './bookingCancelledNotice'
 export * from './rosterPlaceholders'
 export {
   WORKS_LIST_UNMATCHED_OPERATIVE_TITLE,
