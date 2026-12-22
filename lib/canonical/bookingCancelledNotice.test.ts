@@ -71,6 +71,9 @@ test('1.138.0 booking cancelled: who booked it', () => {
   assert.deepEqual(to({ ...base, job: none, roster: [...roster, person('UID-ADA-9', 'Ada Boss')] }), [], 'two people with that name: nobody')
   assert.deepEqual(to({ ...base, job: none, roster: [...roster, person('UID-ADA-2', 'Ada Boss', { email: ADA.email, passwordSet: false })] }), ['UID-ADA'], 'two documents of one person')
   assert.deepEqual(to({ ...base, job: none, booking: { ...booking, bookedBy: 'Unknown User' } }), [])
+  // An inactive person with the name makes it ambiguous; a ghost never books, so it does not.
+  assert.deepEqual(to({ ...base, job: none, roster: [...roster, person('UID-ADA-9', 'Ada Boss', { isActive: false })] }), [])
+  assert.deepEqual(to({ ...base, job: none, roster: [...roster, person('GHOST', 'Ada Boss', { email: '', ghost: true, passwordSet: false })] }), ['UID-ADA'])
   // No fallback to the name when the stored account has left.
   assert.deepEqual(to({ ...base, job: none, booking: { ...booking, bookedByUserId: 'GONE' } }), [])
 })
@@ -81,6 +84,28 @@ test('1.138.0 booking cancelled: never an inactive person, a ghost, or a former 
   assert.deepEqual(to({ ...base, roster: [PAT, SAM, { ...MO, role: role({ isOperativeMode: true }) }, ADA] }), ['UID-ADA'])
   assert.deepEqual(to({ ...base, job: { ...job, managerIds: [] }, booking: { ...booking, bookedBy: '' } }), [])
   assert.deepEqual(to({ ...base, roster: [] }), [])
+})
+
+test('1.138.0 booking cancelled: a leftover document on the same email never takes the notice', () => {
+  const live = person('UID-MO', 'Mo Khan')
+  for (const passwordSet of [false, true]) {
+    // The leftover admin copy comes first in the roster, never signed up, then signed up as well.
+    const leftover = person('UID-MO-OLD', 'Mo Khan', { email: live.email, passwordSet, role: role({ isAdmin: true }) })
+    const docs = [leftover, PAT, SAM, live, ADA]
+    const none = { ...job, managerIds: [] }
+    assert.deepEqual(to({ ...base, roster: docs, job: none, booking: { ...booking, bookedByUserId: 'uid-mo' } }), ['UID-MO'], 'booker')
+    assert.deepEqual(to({ ...base, roster: docs, job: none, booking: { ...booking, bookedBy: 'UID-MO' } }), ['UID-MO'], 'an id in bookedBy')
+    // Both stored on the job, and he booked it: one row, on the account that signed in.
+    const managed = { ...job, managerIds: ['UID-MO-OLD'], managerUserIds: ['UID-MO'] }
+    assert.deepEqual(to({ ...base, roster: docs, job: managed, booking: { ...booking, bookedBy: '' } }), ['UID-MO'], 'manager')
+    assert.deepEqual(to({ ...base, roster: docs, job: managed, booking: { ...booking, bookedByUserId: 'UID-MO' } }), ['UID-MO'])
+    // Never him when he deleted it, or was already told, under either document.
+    assert.deepEqual(to({ ...base, roster: docs, job: managed, actor: live }), ['UID-ADA'])
+    assert.deepEqual(to({ ...base, roster: docs, job: managed, alreadyNotifiedUserIds: ['UID-MO-OLD'] }), ['UID-ADA'])
+  }
+  // An inactive exact match gives way to the person's live account.
+  const gone = person('UID-MO-OLD', 'Mo Khan', { email: live.email, isActive: false })
+  assert.deepEqual(to({ ...base, roster: [gone, PAT, live], job: null, booking: { ...booking, bookedByUserId: 'UID-MO-OLD' } }), ['UID-MO'])
 })
 
 test('1.138.0 booking cancelled: off a job, past days, statuses and retries', () => {

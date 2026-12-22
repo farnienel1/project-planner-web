@@ -3,19 +3,19 @@
  * 1.33.0), so a booking is cancelled when a live booking is DELETED. The person who booked it and the managers of its
  * project or small works each get one row; never the person who deleted it.
  *
- * - Who booked it: the stored `bookedByUserId` (new bookings from 1.138.0); else `bookedBy` read as an id or an email;
- *   else, as a name, the one active roster person with that name (as `taskCompletedRecipients`). None or several → only
- *   the job's managers.
+ * - Who booked it: the stored `bookedByUserId` (new bookings from 1.138.0); else `bookedBy` (labour bookings only)
+ *   read as an id or an email, else as a name exactly one person has (inactive people count, ghosts do not). None or
+ *   several → only the job's managers. A manager schedule booking made before 1.138.0 stores nobody.
  * - Nothing for a booking whose status no longer occupies its day, or for a day before `todayDayKey` (tidying history).
  * - The row id is made from the booking and the recipient, so a retry (or an offline replay) never writes two.
  */
 
 import { englishDayKeyText } from './englishText'
+import { isGhostUser } from './ghostOperatives'
 import { bookingNoticeJobText, leaveRequesterName, notificationDocumentId } from './bookingLeaveNotices'
 import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 import { rosterMemberIsOperativeLevel } from './leaveRequests'
 import {
-  excludeActor,
   noticePersonName,
   notificationRecipientAccountId,
   type NotificationCatalogueRow,
@@ -129,13 +129,34 @@ function catalogueOf(input: BookingCancelledInput): NotificationCatalogueRow[] {
   return rows
 }
 
+/**
+ * The users document of exactly this id, when it can receive a notice: active, not a ghost, not another document's
+ * former id. A users id stored at a write names the account that signed in, so it wins over the roster-order pick
+ * `notificationRecipientAccountId` makes between two documents on one email (a leftover admin copy beside the live one).
+ */
+function exactAccount(id: string, members: BookingCancelledRosterMember[]): BookingCancelledRosterMember | null {
+  const key = idKey(id)
+  const member = members.find((row) => idKey(row.id) === key)
+  if (!member || !rosterMemberActive(member) || isGhostUser(member)) return null
+  const replaced = members.some(
+    (row) => idKey(row.id) !== key && [...(row.formerUserIds ?? []), ...(row.formerIds ?? [])].some((alias) => idKey(alias) === key)
+  )
+  return replaced ? null : member
+}
+
+/** Every id of the person an account id stands for (`personIdSet`), as keys. */
+function personKeys(id: string, members: BookingCancelledRosterMember[]): Set<string> {
+  const member = members.find((row) => idKey(row.id) === idKey(id))
+  return new Set([idKey(id), ...personIdSet(member ?? { id }, members).map(idKey)])
+}
+
 /** The account id of who booked it, or '' when it cannot be told. */
 function bookerAccountId(
   booking: CancelledBooking,
   members: BookingCancelledRosterMember[],
   catalogue: NotificationCatalogueRow[]
 ): string {
-  const account = (id: string) => notificationRecipientAccountId(id, members, catalogue) || ''
+  const account = (id: string) => idText(exactAccount(id, members)?.id) || notificationRecipientAccountId(id, members, catalogue) || ''
   const stored = text(booking.bookedByUserId)
   if (stored) return account(stored)
   const bookedBy = text(booking.bookedBy)
@@ -143,38 +164,69 @@ function bookerAccountId(
   const byId = account(bookedBy)
   if (byId) return byId
   const key = nameKey(bookedBy)
+  // Inactive people count too: a name an inactive person also has does not say who booked it. A ghost never books.
   const matches = members.filter((member) => {
-    if (!rosterMemberActive(member)) return false
+    if (isGhostUser(member)) return false
     if (key.includes('@')) return nameKey(member.email) === key
     const full = [text(member.firstName), text(member.surname) || text(member.lastName)].filter(Boolean).join(' ')
     return [full, member.displayName, member.name].some((name) => nameKey(name) === key)
   })
+  if (matches.length === 0) return ''
   // Two users documents of one person are one person; two people with one name are nobody.
-  const accounts = new Set(matches.map((member) => account(member.id)))
-  if (accounts.size !== 1) return ''
-  return [...accounts][0]
+  const person = personKeys(matches[0].id, members)
+  if (matches.some((member) => !person.has(idKey(member.id)))) return ''
+  return notificationRecipientAccountId(matches[0].id, members, catalogue) || ''
+}
+
+/**
+ * The account ids of the job's managers. An account id in `managerUserIds` that has signed up is kept as it is; the
+ * other stored ids (a managers row, an invite placeholder, a leftover document) are resolved, to that same account when
+ * they are the same person.
+ */
+function managerAccountIds(
+  job: CancelledBookingJob | null | undefined,
+  members: BookingCancelledRosterMember[],
+  catalogue: NotificationCatalogueRow[]
+): string[] {
+  const bare = (id: string) => id.replace(/^user:/i, '')
+  const stored = (Array.isArray(job?.managerUserIds) ? job.managerUserIds : []).filter((id): id is string => typeof id === 'string')
+  const accounts = stored
+    .map((id) => exactAccount(bare(id), members))
+    .filter((member): member is BookingCancelledRosterMember => member != null && member.passwordSet !== false)
+    .map((member) => idText(member.id))
+  return jobManagerIds(job)
+    .map((id) => {
+      if (accounts.some((account) => idKey(account) === idKey(bare(id)))) return idText(exactAccount(bare(id), members)?.id)
+      const resolved = notificationRecipientAccountId(bare(id), members, catalogue)
+      if (!resolved) return ''
+      const person = personKeys(resolved, members)
+      return accounts.find((account) => person.has(idKey(account))) ?? resolved
+    })
+    .filter((id) => id !== '' && !rosterMemberIsOperativeLevel(members.find((member) => idKey(member.id) === idKey(id))))
 }
 
 /**
  * Who is told a booking was cancelled: the person who booked it, then the job's managers (`jobManagerIds`; never
  * someone at the operative level now) — each as their one signed-in account, never the actor under any of their ids,
- * never an inactive person or a ghost, each once. No admin fallback. The booked person is not told as such; they are
- * when they booked it or manage the job.
+ * never an inactive person or a ghost, each person once. No admin fallback. The booked person is not told as such; they
+ * are when they booked it or manage the job. Pass every users document of the organisation, not one per email.
  */
 export function bookingCancelledRecipients(input: BookingCancelledInput): string[] {
   const members = membersOf(input)
   if (members.length === 0 || !input?.booking) return []
   const catalogue = catalogueOf(input)
-  const managers = jobManagerIds(input.job)
-    .map((id) => notificationRecipientAccountId(id.replace(/^user:/i, ''), members, catalogue))
-    .filter((id): id is string => {
-      if (!id) return false
-      return !rosterMemberIsOperativeLevel(members.find((member) => idKey(member.id) === idKey(id)))
-    })
-  const told = new Set(excludeActor(input.alreadyNotifiedUserIds, null, members, catalogue).map(idKey))
-  return excludeActor([bookerAccountId(input.booking, members, catalogue), ...managers], input.actor, members, catalogue).filter(
-    (id) => !told.has(idKey(id))
-  )
+  const actor = input.actor && members.find((member) => idKey(member.id) === idKey(input.actor?.id))
+  const skip = new Set([...personIdSet(input.actor, members), ...personIdSet(actor || null, members)].map(idKey))
+  for (const id of input.alreadyNotifiedUserIds || []) {
+    if (idText(id)) for (const key of personKeys(idText(id), members)) skip.add(key)
+  }
+  const out: string[] = []
+  for (const id of [bookerAccountId(input.booking, members, catalogue), ...managerAccountIds(input.job, members, catalogue)]) {
+    if (!id || skip.has(idKey(id))) continue
+    out.push(id)
+    for (const key of personKeys(id, members)) skip.add(key)
+  }
+  return out
 }
 
 /** The booked person: their account when they have one, and their name (Operatives list first, as `leaveRequesterName`). */

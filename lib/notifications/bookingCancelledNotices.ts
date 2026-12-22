@@ -61,8 +61,9 @@ export type BookingCancelledWriteInput = {
   removed: RemovedBooking
   job: Project | null | undefined
   actor: User | null
+  /** Every users document of the organisation (`rosterDocumentsFor`), not the roster folded by email. */
   users: ReadonlyArray<User>
-  operatives: ReadonlyArray<{ id: string; email?: string | null; firstName?: string | null; lastName?: string | null; isActive?: boolean }>
+  operatives: ReadonlyArray<{ id: string; email?: string | null; linkedUserId?: string | null; firstName?: string | null; lastName?: string | null; isActive?: boolean }>
   managers: ReadonlyArray<{ id: string; email?: string | null }>
   timeZone: string
   now?: Date
@@ -89,6 +90,7 @@ export function bookingCancelledRows(input: BookingCancelledWriteInput): ReturnT
     operatives: input.operatives.map((row) => ({
       id: row.id,
       email: row.email ?? null,
+      linkedUserId: row.linkedUserId ?? null,
       firstName: row.firstName ?? null,
       lastName: row.lastName ?? null,
       isActive: row.isActive ?? null,
@@ -112,6 +114,16 @@ async function findJob(organizationId: string, removed: RemovedBooking, jobId: s
   return null
 }
 
+/** How long the notice waits for a list the screen had not loaded. */
+const LISTS_WAIT_MS = 10_000
+
+/** Resolves when the load does, fails or runs out of time: the notice then goes to the people already known. */
+async function settled(load: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([load.then(() => undefined, () => undefined), new Promise<void>((resolve) => (timer = setTimeout(resolve, LISTS_WAIT_MS)))])
+  clearTimeout(timer)
+}
+
 /** Write the "Booking cancelled" rows for a booking that has just been deleted. */
 export async function notifyBookingCancelled(
   organizationId: string,
@@ -119,18 +131,35 @@ export async function notifyBookingCancelled(
   options: { alreadyNotifiedUserIds?: ReadonlyArray<string> } = {}
 ): Promise<void> {
   if (!organizationId) return
-  const [{ useOrgUserStore }, { useOperativeStore }, { useProjectStore }, { useAuthStore }] = await Promise.all([
+  const [{ rosterDocumentsFor, useOrgUserStore }, { useOperativeStore }, { useProjectStore }, { useAuthStore }] = await Promise.all([
     import('@/lib/stores/siteAuditStore'),
     import('@/lib/stores/operativeStore'),
     import('@/lib/stores/projectStore'),
     import('@/lib/stores/authStore'),
   ])
   const timeZone = organizationZoneOr()
-  const { users } = useOrgUserStore.getState()
-  const { operatives, managers } = useOperativeStore.getState()
   const { projects, smallWorks } = useProjectStore.getState()
   const actor = useAuthStore.getState().user
-  const job = await findJob(organizationId, removed, cancelledBookingInput(removed, timeZone).jobId, [...projects, ...smallWorks])
+  // Read per list only while it is this organisation's: the lists may load, or the company be switched, meanwhile.
+  const roster = () => {
+    const state = useOrgUserStore.getState()
+    return state.rosterLoadedOrgId === organizationId || state.rosterDocumentsOrgId === organizationId ? rosterDocumentsFor(state, organizationId) : null
+  }
+  const operativeRows = () => (useOperativeStore.getState().operativesLoadedOrgId === organizationId ? useOperativeStore.getState().operatives : null)
+  const managerRows = () => (useOperativeStore.getState().managersLoadedOrgId === organizationId ? useOperativeStore.getState().managers : null)
+  const before = { users: roster(), operatives: operativeRows(), managers: managerRows() }
+  // Not every screen that deletes a booking loads these (Overtime, My Schedule, the timesheet review).
+  const loads: Promise<unknown>[] = []
+  if (useOrgUserStore.getState().rosterDocumentsOrgId !== organizationId) loads.push(useOrgUserStore.getState().loadUsers(organizationId))
+  if (!before.operatives) loads.push(useOperativeStore.getState().loadOperatives(organizationId))
+  if (!before.managers) loads.push(useOperativeStore.getState().loadManagers(organizationId))
+  const [job] = await Promise.all([
+    findJob(organizationId, removed, cancelledBookingInput(removed, timeZone).jobId, [...projects, ...smallWorks]),
+    ...loads.map(settled),
+  ])
+  const users = roster() ?? before.users ?? []
+  const operatives = operativeRows() ?? before.operatives ?? []
+  const managers = managerRows() ?? before.managers ?? []
   const rows = bookingCancelledRows({ organizationId, removed, job, actor, users, operatives, managers, timeZone, ...options })
   await Promise.all(
     rows.map((row) =>

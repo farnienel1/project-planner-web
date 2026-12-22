@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.138.0
+# iOS follow-on — rulebook 1.138.1
 
 Generated 2026-12-22 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.137.0 → 1.138.0
-Packed hash: f24e52fd64e0c71ca81c7b5c2c8db7efae8d8b03196cd46f0bc33376740eea0b
-Rulebook sha256: 5100f1f56eab258d17435113f74ff94be3d2e92f74acbd89646b860622ba3d95
+Rulebook version: 1.138.0 → 1.138.1
+Packed hash: 28d465e212310d1ced0b27b90c92b2ff70989577927c11e88318e61570a4c4b7
+Rulebook sha256: b1ff6b9dbe4b64fd970349b2d0fc81124eb3cd739f1e5259781e9046dbc4ef40
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,28 +19,26 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: a823d15181f9d9bafd2ebcdbfee86a89d2495c51b1d61892fa3e2f0eeecff646
+Contract sha256: ebff20134d5c18fc07c1cbecfb9a9a4aae4c5f8e0f435036495e7bc6ef49fe31
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: BOOKING_CANCELLED_NOTICE_TITLE, BOOKING_CANCELLED_NOTICE_TYPE, bookingCancelledNotices, bookingCancelledRecipients
+Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingCancelledNotice.test.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/bookings.ts, lib/canonical/bundleEntry.ts, lib/canonical/createWrites.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/notificationPreferences.ts, lib/canonical/notificationRecipients.ts, lib/canonical/recordsDocuments.ts, lib/canonical/workDocumentReaders.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bookingCancelledNotice.test.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts
 Done when:
-- [ ] Packed hash in iOS equals f24e52fd64e0c71ca81c7b5c2c8db7efae8d8b03196cd46f0bc33376740eea0b
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 5100f1f56eab258d17435113f74ff94be3d2e92f74acbd89646b860622ba3d95)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.138.0)
+- [ ] Packed hash in iOS equals 28d465e212310d1ced0b27b90c92b2ff70989577927c11e88318e61570a4c4b7
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b1ff6b9dbe4b64fd970349b2d0fc81124eb3cd739f1e5259781e9046dbc4ef40)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.138.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.138.0
+## What changed in 1.138.1
 
-- **Booking cancelled notice** (§13, owner request 22 Dec): when a booking is deleted, the person who booked it and the managers of its project or small works get `booking_cancelled` ("Pat Lee has cancelled Sam Smith's booking for C123 Station Rd on 22 Dec 2026."). New `lib/canonical/bookingCancelledNotice.ts`: `bookingCancelledRecipients`, `bookingCancelledNotices`, `BOOKING_CANCELLED_NOTICE_TYPE`, `BOOKING_CANCELLED_NOTICE_TITLE`. New toggle `bookingCancelled` (on by default, admins and managers); the type is in `KNOWN_NOTIFICATION_TYPES`, `DEVICE_PUSH_NOTIFICATION_TYPES`, `NOTIFICATION_CATALOG` and `NOTIFICATION_RELATED_ID` (`job`), and opens as `booking_created`.
-- **`bookedByUserId`** (§1): new labour and manager schedule bookings store the account that booked them (optional input on `bookingCreateDocument`, `bookingWriteFields`, `managerSiteBookingCreateDocument`; returned by the readers; never rewritten on an edit).
-- Contract: `ruleCalls` for `bookingCancelledNotices` and the two create documents.
+- **Review of #581 (1.138.0 was not shipped; a patch).** `bookingCancelledRecipients`: an active account whose id is exactly the stored `bookedByUserId` (or an id in `bookedBy`), or a signed-up one in the job's `managerUserIds`, wins over another users document on the same email; each person is told once; apps pass every users document of the organisation, not one per email (web passed the list folded by email, so someone with a leftover admin copy was missed). The name fallback counts inactive people (a shared name tells nobody) and ignores ghosts. Web loads the people, operatives and managers lists a screen had not loaded, after the delete. Rule wording corrected: older web labour bookings may hold an id or an email in `bookedBy`, and manager schedule bookings made before 1.138.0 stored nobody. Input shape and exports unchanged; contract `ruleCalls` added.
 
-## iOS work for 1.138.0
+## iOS work for 1.138.1
 
 ## iOS work (booking cancelled notice, rulebook §13)
 
@@ -49,7 +47,7 @@ A booking is "cancelled" when a live booking is deleted. The rule decides who is
 1. **Type:** add `bookingCancelled = "booking_cancelled"` to the notification type enum (`Models/NotificationModel.swift:12`, beside `bookingCreated`) and route it exactly as `booking_created` (`notificationDestination` gives the same answer).
 2. **Toggle:** add the stored key `bookingCancelled` (missing = on) to the notification preferences model. The row itself comes from `visibleNotificationPreferenceKeys` / `notificationPreferenceCopy` ("Booking cancelled"; admins and managers only). It stops the push, never the inbox row.
 3. **Who booked it:** pass `bookedByUserId` = the signed-in Auth uid to `bookingCreateDocument` / `managerSiteBookingCreateDocument` (or the older `bookingWriteFields`) on every new labour and manager schedule booking. Add an optional field to `Models/BookingModels.swift` and `ManagerSiteBooking`, read it back, never write it on an edit, and keep the original's on a move between the two collections. The live security rules accept the key.
-4. **Write the notice:** capture the booking and its job BEFORE deleting; once the server has confirmed the delete call `CanonicalBusinessEngine.bookingCancelledNotices({ booking, job, actor, roster, operatives, managers, todayDayKey, alreadyNotifiedUserIds })` and write each row with `notificationCreateDocument` at the row's `id` (created once; an existing row is left alone). `actor` is the signed-in roster person; `todayDayKey` is today in the organisation zone. Best effort: it never holds up or fails the delete.
+4. **Write the notice:** capture the booking and its job BEFORE deleting; once the server has confirmed the delete call `CanonicalBusinessEngine.bookingCancelledNotices({ booking, job, actor, roster, operatives, managers, todayDayKey, alreadyNotifiedUserIds })` and write each row with `notificationCreateDocument` at the row's `id` (created once; an existing row is left alone). `actor` is the signed-in roster person; `todayDayKey` is today in the organisation zone. Best effort: it never holds up or fails the delete. `roster` is EVERY users document of the organisation (not one per email); `operatives` rows carry `id`, `email`, `linkedUserId`, names and `isActive`; load a list the screen does not hold after the delete, and pass it empty if that fails. `stored` is the second argument of `notificationCreateDocument` (`missing` / `exists` / `unreadable`).
 
    | Delete | Where (iOS) | Notice |
    |---|---|---|
@@ -66,7 +64,7 @@ A booking is "cancelled" when a live booking is deleted. The rule decides who is
 
 ## New rulebook sections
 
-- 1.138.0 — 2026-12-22
+- 1.138.1 — 2026-12-22
 
 ## Workflow for the iOS agent
 

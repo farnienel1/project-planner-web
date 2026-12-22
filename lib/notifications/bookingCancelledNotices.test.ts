@@ -40,6 +40,16 @@ test('1.138.0 web: an office booking has no job', () => {
   assert.match(rows[0].message, /Mo Khan's booking for Office on 22 Dec 2026/)
 })
 
+test('1.138.0 web: every users document is passed; the live account of a duplicated email gets the row', () => {
+  const leftover = { ...user('mo-old', 'Mo', 'Khan', { adminAccess: true }), email: 'mo@x.test', passwordSet: false } as User
+  const rows = bookingCancelledRows({ ...input, users: [leftover, ...users], job: { ...input.job, managerUserIds: ['mo'] } as unknown as Project })
+  assert.deepEqual(rows.map((row) => row.recipientUserId), ['ada', 'mo'])
+  const source = readFileSync(new URL('./bookingCancelledNotices.ts', import.meta.url), 'utf8')
+  assert.match(source, /rosterDocumentsFor\(state, organizationId\)/)
+  for (const load of ['loadUsers', 'loadOperatives', 'loadManagers']) assert.match(source, new RegExp(`${load}\\(organizationId\\)`))
+  assert.match(source, /loads\.map\(settled\)/, 'a failed or slow load never stops the notice')
+})
+
 /** Which delete paths tell people, checked in the source (as `dailyOverviewMoveBatch.test.ts`). */
 test('1.138.0 web: deletes notify only when this delete did it; moves, bulk removals and undo never do', () => {
   const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
