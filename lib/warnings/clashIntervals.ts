@@ -107,9 +107,5 @@ export function overlappingClusters<T>(items: T[], intervalOf: (item: T) => Minu
   return overlappingIntervalGroups(items.map(intervalOf)).map((group) => group.map((index) => items[index]))
 }
 
-/** iOS WarningsComputation.formatHours — nearest 0.5, drop trailing .0 */
-export function formatWarningHours(hours: number): string {
-  const rounded = Math.round(hours * 2) / 2
-  if (Math.abs(rounded - Math.trunc(rounded)) < 0.01) return String(Math.trunc(rounded))
-  return rounded.toFixed(1)
-}
+/** The rulebook's hours on a Warnings card (`warningHoursText`), under this file's older name. */
+export { warningHoursText as formatWarningHours } from '@/lib/canonical'

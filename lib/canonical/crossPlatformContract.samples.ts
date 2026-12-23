@@ -1886,6 +1886,130 @@ export function ruleCallCases(): RuleCallCase[] {
   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
   // P166, P21, P26 item 37: Warnings' leave rows and an operative's deadlines.
   out.push(...leaveRowsAndDeadlineCases())
+
+  // Android P73, P157, P63, P64.
+  const people52 = [
+    { id: 'U-1', email: 'ann@site.test', employmentType: 'paye', formerUserIds: ['old-ann'] },
+    { id: 'U-2', email: 'bo@site.test', employmentType: 'self_employed', employmentTypeTransitionFrom: 'paye', employmentTypeEffectiveAt: '2026-11-18T00:00:00Z' },
+    { id: 'U-3', email: 'cy@site.test' },
+  ]
+  const paye52 = { users: people52, operatives: [{ id: 'OP-2', email: 'BO@site.test' }], dayKey: '2026-11-17', timeZone: 'Europe/London' }
+  for (const [name, operativeId, dayKey] of [
+    ['PAYE, booked under a former id', 'OLD-ANN', '2026-11-17'],
+    ['an Operatives row, PAYE until tomorrow', 'op-2', '2026-11-17'],
+    ['the same row on the day of the change', 'op-2', '2026-11-18'],
+    ['no employment type to read', 'U-3', '2026-11-17'],
+    ['nobody matches', 'gone', '2026-11-17'],
+    ['a day that does not exist', 'U-1', '2026-02-31'],
+  ] as const) call1123('bookingPersonIsPayeOnDay', name, { ...paye52, booking: { operativeId }, dayKey }, rule1124.bookingPersonIsPayeOnDay as never)
+
+  const site52 = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, operativeId: `op-${id}`, projectId: 'JOB-1', date: '2026-11-17T00:00:00Z', status: 'Confirmed', timeSlot: 'FULL_DAY', ...extra,
+  })
+  const manager52 = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, userId: 'pat', locationType: 'project', locationId: 'JOB-1', date: '2026-11-17T00:00:00Z', timeSlot: 'AM', ...extra,
+  })
+  const firm52 = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, subcontractorId: `firm-${id}`, projectId: 'JOB-1', date: '2026-11-17T00:00:00Z', status: 'Confirmed', timeSlot: 'FULL_DAY', ...extra,
+  })
+  const list52 = { dayKeys: ['2026-11-17'], jobId: 'job-1', settings: { payrollPolicy: rule1124.DEFAULT_PAYROLL_POLICY }, timeZone: 'Europe/London' }
+  const late52 = { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:15' }
+  for (const [name, input] of [
+    ['managers, a group of two, single bookings, then firms', {
+      ...list52,
+      bookings: [
+        site52('B9'),
+        site52('B2', { bookingGroupId: 'G-2', timeSlot: 'PM' }),
+        site52('b1', { bookingGroupId: 'g-2', timeSlot: 'AM' }),
+        site52('B0', { bookingGroupId: 'G-1' }),
+        site52('B5', { timeSlot: 'CUSTOM_HOURS', workStartTime: '06:00', workEndTime: '09:00', isBreakRemoved: true }),
+      ],
+      managerSiteBookings: [manager52('M2', { timeSlot: 'PM' }), manager52('M1', { locationType: 'small_work' }), manager52('M3', { locationType: 'office' })],
+      subcontractorBookings: [firm52('S2'), firm52('S1', { timeSlot: 'AM' })],
+    }],
+    ['a firm past the working day: start to finish only, not in the overtime', { ...list52, bookings: [site52('B1', late52)], subcontractorBookings: [firm52('S1', late52)] }],
+    ['a week with today, a Sunday paid every hour, and nothing booked', {
+      ...list52,
+      dayKeys: ['2026-11-21', '2026-11-22'],
+      todayKey: '2026-11-21',
+      settings: { payrollPolicy: { ...rule1124.DEFAULT_PAYROLL_POLICY, sunday: { ...rule1124.DEFAULT_PAYROLL_POLICY.sunday, sameAsSaturday: false, allHoursAtMultiplierMode: true, allHoursMultiplier: 2 } } },
+      bookings: [site52('B1', { ...late52, date: '2026-11-22T00:00:00Z' })],
+    }],
+    ['a night shift, and a booking at its own rate, by epoch ms', {
+      ...list52,
+      bookings: [
+        site52('B1', { date: null, dateMs: 1794873600000, timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '02:00' }),
+        site52('B2', { ...late52, otMultiplierOverride: 2 }),
+      ],
+    }],
+    ['another job, cancelled bookings', { ...list52, bookings: [site52('B1', { projectId: 'other' }), site52('B2', { status: 'Cancelled' })], managerSiteBookings: [manager52('M1', { status: 'Cancelled' })] }],
+  ] as const) call1123('jobScheduleDayList', name, input, rule1124.jobScheduleDayList as never)
+  call1123('bookingLeaveGroupWriteFields', 'in a group', { id: 'B1', bookingGroupId: 'G-1' }, rule1124.bookingLeaveGroupWriteFields as never)
+  call1123('bookingLeaveGroupWriteFields', 'in no group', { id: 'B1', bookingGroupId: null }, rule1124.bookingLeaveGroupWriteFields as never)
+
+  const entry52 = (bookingId: string, startMinutes: number, endMinutes: number, extra: Record<string, unknown> = {}) => ({
+    bookingId, jobNumber: 'J-1042', siteName: 'Station Road', locationLabel: 'J-1042 Station Road', timeLabel: '', startMinutes, endMinutes, hoursLabel: '', ...extra,
+  })
+  const entries52 = [entry52('A', 450, 600), entry52('B', 450, 960, { jobNumber: 'J-2', siteName: '' })]
+  const office52 = entry52('C', 540, 1020, { managerBookingId: 'mC', jobNumber: undefined, siteName: undefined, locationLabel: 'Office' })
+  const allDay52 = entry52('D', 0, 1440, { timeLabel: 'Full day' })
+  for (const [name, entry] of [['a job', entries52[0]], ['an office booking', office52], ['the whole day', allDay52]] as const) {
+    call1123('clashEntryTitle', name, entry, rule1124.clashEntryTitle as never)
+    call1123('clashEntryTimeText', name, entry, rule1124.clashEntryTimeText as never)
+    call1123('clashEntryIsAllDay', name, entry, rule1124.clashEntryIsAllDay as never)
+    call1125('clashEntryInterval', name, [entry, rule1124.CLASH_FULL_DAY_WINDOW], rule1124.clashEntryInterval as never)
+  }
+  for (const minutes of [0, 15, 60, 150, 510]) call1125('clashDurationText', String(minutes), [minutes], rule1124.clashDurationText as never)
+  for (const count of [2, 3, 12]) call1125('clashPlacesWord', String(count), [count], rule1124.clashPlacesWord as never)
+  for (const [name, entries] of [['two bookings', entries52], ['three at once', [...entries52, office52]], ['no overlap', [entries52[0], entry52('E', 600, 700)]]] as const) {
+    const analysis = rule1124.clashOverlapAnalysis(entries as never)
+    call1125('clashOverlapAnalysis', name, [entries], rule1124.clashOverlapAnalysis as never)
+    call1125('clashEntryOverlapMinutes', name, [entries[1], rule1124.CLASH_FULL_DAY_WINDOW, analysis], rule1124.clashEntryOverlapMinutes as never)
+  }
+  for (const hours of [8, 3.5, 2.27]) call1125('warningHoursText', String(hours), [hours], rule1124.warningHoursText as never)
+  for (const day of ['2026-11-17', '']) call1125('warningDismissDayText', day || 'blank', [day], rule1124.warningDismissDayText as never)
+  call1125('uniqueResolutionKeys', 'once each without case', [['K1', ' k1 ', '', null, 'K2']], rule1124.uniqueResolutionKeys as never)
+  for (const args of [['operativeClash', 'admin'], ['managerClash', 'manager'], ['managerClash', 'admin'], ['managerClash']]) call1125('clashWarningTitle', args.join(' '), args, rule1124.clashWarningTitle as never)
+  const clash52 = { personName: 'Pat Lee', dayKey: '2026-11-17', entries: entries52, resolutionKey: 'booking-pair-A-B', pairs: [{ bookingAId: 'A', bookingBId: 'B' }] }
+  const cards52 = [
+    ['an operative clash', { ...clash52, kind: 'operativeClash' }],
+    ['a manager clash, three at once', { ...clash52, kind: 'managerClash', personLevel: 'manager', entries: [...entries52, office52], pairs: null }],
+    ['an admin clash', { ...clash52, kind: 'managerClash', personLevel: 'admin', pairs: null }],
+    ['unbooked people', { kind: 'unbooked', dayKey: '2026-11-17', people: [{ id: 'k1', operativeName: 'Ann Lee', missingHours: 8 }, { id: 'k2', operativeName: 'Bo Fox', missingHours: 3.5 }] }],
+    ['a half day unbooked', { kind: 'leave', row: { id: 'L1', kind: 'leave_cover', title: rule1124.LEAVE_COVER_WARNING_TITLE, personName: 'Ann Lee', dayKey: '2026-11-17', leaveLabel: 'AM', leaveSlot: 'AM', message: 'The PM is not booked.', clashes: [], workingWindow: { start: 705, end: 960 }, missing: [{ start: 705, end: 720 }, { start: 750, end: 960 }], missingHours: 4 } }],
+    ['booked during leave', { kind: 'leave', row: { id: 'L2', kind: 'leave_clash', title: rule1124.LEAVE_CLASH_WARNING_TITLE, personName: 'Ann Lee', dayKey: '2026-11-17', leaveLabel: 'Full day', leaveSlot: 'FULL DAY', message: 'Ann Lee is booked during annual leave.', clashes: [{ label: 'J-1042', start: 450, end: 960, overlapStart: 450, overlapEnd: 960 }], workingWindow: null, missing: [], missingHours: 0 } }],
+    ['materials', { kind: 'materials', row: { id: 'materials-P1-2026-11-18', title: 'Material order not placed', projectLabel: 'J-1042 Station Road', message: 'No materials ordered.' } }],
+    ['an unverified operative', { kind: 'unverified', row: { id: 'unverified-1', message: 'Sam has not verified their account' } }],
+  ] as const
+  for (const [name, input] of cards52) {
+    call1123('warningCard', name, input, rule1124.warningCard as never)
+    call1123('warningDismissRequest', name, input, rule1124.warningDismissRequest as never)
+  }
+  for (const daysUntilExpiry of [-3, 12]) call1123('warningCard', `a qualification, ${daysUntilExpiry} days`, { kind: 'qualification', row: { title: 'Qualification', message: 'CSCS', daysUntilExpiry } }, rule1124.warningCard as never)
+  call1123('clashDismissKeys', 'a cluster of three bookings', { resolutionKey: 'G', pairs: [{ bookingAId: 'A', bookingBId: 'B' }, { bookingAId: 'b', bookingBId: 'a' }, { bookingAId: 'B', bookingBId: 'C' }] }, rule1124.clashDismissKeys as never)
+  const dismiss52 = { keys: ['K1', 'K2'], dismissedByUserId: 'ADM', platform: 'android' }
+  for (const [name, input] of [
+    ['one already approved stays approved', { ...dismiss52, resolvedKeys: ['k1'] }],
+    ['one key in two letter cases', { ...dismiss52, keys: ['K1', 'k1'] }],
+    ['a pair approved in the older order stays approved', { ...dismiss52, keys: ['a1|B2'], resolvedKeys: ['B2|a1'] }],
+    ['a key that cannot be a document id: nothing', { ...dismiss52, keys: ['K1', 'a/b'] }],
+  ] as const) call1123('warningDismissWrites', name, input, rule1124.warningDismissWrites as never)
+  const expired52 = { operativeId: 'OP-1', qualificationId: 'Q-1', expiryDayKey: '2026-11-01', dismissedByUserId: 'ADM', platform: 'android' }
+  call1123('qualificationDismissWriteFields', 'an expired qualification', expired52, rule1124.qualificationDismissWriteFields as never)
+  call1123('qualificationDismissWriteFields', 'no expiry day', { ...expired52, expiryDayKey: '' }, rule1124.qualificationDismissWriteFields as never)
+  for (const [name, input] of [cards52[2], cards52[3]] as const)
+    call1123('warningRemovedNotice', name, { actorName: 'Adi Min', request: rule1124.warningDismissRequest(input as never) }, rule1124.warningRemovedNotice as never)
+  for (const [name, label, keys] of [
+    ['an admin clash of two bookings', 'Admin booking clash', ['A|B']],
+    ['the clash has grown: another key', 'Operative booking clash', ['A|B', 'A|C', 'B|C']],
+    ['no key: no dedupe key', undefined, []],
+  ] as const)
+    call1123('warningRemovedNotice', name, { actorName: 'Adi Min', request: { kind: 'operativeClash', detail: 'Pat Lee', label, keys } }, rule1124.warningRemovedNotice as never)
+  call1125('unbookedWarningDays', 'two days', [[
+    { id: 'k3', dayKey: '2026-11-18', operativeName: 'Bo Fox', missingHours: 8 },
+    { id: 'k2', dayKey: '2026-11-17', operativeName: 'Bo Fox', missingHours: 8 },
+    { id: 'k1', dayKey: '2026-11-17', operativeName: 'Ann Lee', missingHours: 3.5 },
+  ]], rule1124.unbookedWarningDays as never)
   return out
 }
 

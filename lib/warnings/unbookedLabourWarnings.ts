@@ -1,11 +1,10 @@
 import type { OrgPayrollTimePolicy, OrgWarningDetectionSettings } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import type { UnbookedLabourInput, WarningScope } from '@/lib/canonical'
-import { labourPersonFromUser, labourRosterOperative, unbookedLabourInputFromRecords, unbookedLabourRows } from '@/lib/canonical'
+import { labourPersonFromUser, labourRosterOperative, unbookedLabourInputFromRecords, unbookedLabourRows, unbookedWarningDays } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { Booking, HolidayBooking, Operative, User } from '@/types'
 import { dateFromDayKey, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
-import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { computeUnbookedScanWindow } from '@/lib/warnings/warningLookahead'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
@@ -222,24 +221,19 @@ export type UnbookedLabourDayGroup = {
   people: UnbookedLabourWarning[]
 }
 
-/** iOS unbooked card lists every person with no booking on that day. */
+/** One card per organisation day (the rulebook's `unbookedWarningDays`), holding web's own rows. */
 export function groupUnbookedWarningsByDay(warnings: UnbookedLabourWarning[]): UnbookedLabourDayGroup[] {
-  const byDay = new Map<string, UnbookedLabourWarning[]>()
-  for (const warning of warnings) {
-    const key = dayKey(warning.date)
-    const list = byDay.get(key) || []
-    list.push(warning)
-    byDay.set(key, list)
-  }
-  return [...byDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, people]) => ({
-      id,
-      date: londonMidnight(people[0].date),
-      people: people.sort((a, b) => a.operativeName.localeCompare(b.operativeName)),
+  return unbookedWarningDays(
+    warnings.map((warning) => ({
+      id: warning.id,
+      operativeName: warning.operativeName,
+      missingHours: warning.missingHours,
+      dayKey: dayKey(warning.date),
+      warning,
     }))
-}
-
-export function formatUnbookedMissingLabel(missingHours: number): string {
-  return `−${formatWarningHours(missingHours)}h`
+  ).map((day) => ({
+    id: day.dayKey,
+    date: londonMidnight(day.people[0].warning.date),
+    people: day.people.map((person) => person.warning),
+  }))
 }

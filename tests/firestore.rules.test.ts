@@ -37,7 +37,7 @@ import { orgMembershipWriteFields } from '../lib/canonical/orgMembership.ts'
 import { writeMetadataFields } from '../lib/canonical/writeMetadata.ts'
 import { inviteMembershipWrites } from '../lib/canonical/inviteAccept.ts'
 import { ghostCreateWrites } from '../lib/canonical/ghostOperatives.ts'
-import { warningDismissDocument } from '../lib/warnings/warningDismiss.ts'
+import { warningDismissWrites } from '../lib/canonical/warningCards.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rules = readFileSync(path.join(root, 'firestore.rules'), 'utf8')
@@ -1285,7 +1285,7 @@ test('warningResolutions: a manager writes their own approval in their company o
   await assertSucceeds(deleteDoc(doc(await authDb(ADMIN_A, 'admin-a@test.com'), 'organizations', ORG_A, 'warningResolutions', key)))
 })
 
-test('warningResolutions: the web Dismiss document (warningDismissDocument, server times): a manager may, an operative may not (#372)', async () => {
+test('warningResolutions: the web Dismiss document (warningDismissWrites, server times): a manager may, an operative may not (#372)', async () => {
   const MANAGER_DISMISS = 'manager-a-dismiss'
   const managerEmail = `${MANAGER_DISMISS}@test.com`
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -1300,10 +1300,11 @@ test('warningResolutions: the web Dismiss document (warningDismissDocument, serv
   const key = ['materials', 'job1', '2026-11-18'].join('-')
   // Exactly what dismissWarningResolution writes: the rulebook fields plus server-time resolvedAt / updatedAt.
   const shape = (uid: string) => {
-    const write = warningDismissDocument({ resolutionKey: key, dismissedByUserId: uid })
-    assert.ok(write)
+    const writes = warningDismissWrites({ keys: [key], dismissedByUserId: uid, platform: 'web' })
+    assert.equal(writes?.length, 1)
+    const [write] = writes!
     assert.equal(write.documentId, key)
-    return { ...write.fields, resolvedAt: serverTimestamp(), updatedAt: serverTimestamp() }
+    return { ...write.set, ...Object.fromEntries(write.serverTimeFields.map((field) => [field, serverTimestamp()])) }
   }
   const opRef = doc(await authDb(OP_A, 'op-a@test.com'), 'organizations', ORG_A, 'warningResolutions', key)
   await assertFails(setDoc(opRef, shape(OP_A)))

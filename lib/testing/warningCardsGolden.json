@@ -1,0 +1,1200 @@
+{
+ "dismiss": {
+  "Europe/London 0": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2",
+      "B1|b3"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Dave Jones on Sun 29 Mar 2026: Operative booking clash. J-1042 (Station Road). 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-03-29-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Ann Lee on Sun 29 Mar 2026: Manager booking clash. J-1042 (Station Road). 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "unbooked-0"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Sun 29 Mar 2026: Zoë Kay, Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-0"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Ann Lee on Sun 29 Mar 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-03-29"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-0"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nDave Jones on Sun 29 Mar 2026: Operative booking clash. J-1042 (Station Road). 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nAnn Lee on Sun 29 Mar 2026: Manager booking clash. J-1042 (Station Road). 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Sun 29 Mar 2026: Zoë Kay, Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nAnn Lee on Sun 29 Mar 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Europe/London 1": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [],
+     "title": "Operative booking clash",
+     "detail": "Ann Lee on Mon 4 May 2026: Operative booking clash. J-1042 Station Road · J-1042 Station Road. 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-05-04-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Pat O'Neil on Mon 4 May 2026: Manager booking clash. J-1042 Station Road · J-1042 Station Road. 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "unbooked-0"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Mon 4 May 2026: Łukasz Nowak. 1 person is not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-1"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Łukasz Nowak on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-05-04"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-1"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nAnn Lee on Mon 4 May 2026: Operative booking clash. J-1042 Station Road · J-1042 Station Road. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nPat O'Neil on Mon 4 May 2026: Manager booking clash. J-1042 Station Road · J-1042 Station Road. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Mon 4 May 2026: Łukasz Nowak. 1 person is not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nŁukasz Nowak on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Europe/London 2": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [],
+     "title": "Operative booking clash",
+     "detail": "Ann Lee on Thu 31 Dec 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill). 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-12-31-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Łukasz Nowak on Thu 31 Dec 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill). 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Thu 31 Dec 2026: Dave Jones. 2 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-2"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "bob Smith on Thu 31 Dec 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-12-31"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-2"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nAnn Lee on Thu 31 Dec 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill). 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nŁukasz Nowak on Thu 31 Dec 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill). 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Thu 31 Dec 2026: Dave Jones. 2 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nbob Smith on Thu 31 Dec 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Europe/London 3": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2",
+      "b1|b4"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Zoë Kay on Mon 4 May 2026: Operative booking clash. J-1042 Station Road · C646. 15m overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-05-04-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Dave Jones on Mon 4 May 2026: Manager booking clash. J-1042 Station Road · C646. 15m overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "unbooked-0"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Mon 4 May 2026: . 1 person is not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-3"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Łukasz Nowak on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-05-04"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: J-1 Mill. No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-3"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nZoë Kay on Mon 4 May 2026: Operative booking clash. J-1042 Station Road · C646. 15m overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nDave Jones on Mon 4 May 2026: Manager booking clash. J-1042 Station Road · C646. 15m overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Mon 4 May 2026: . 1 person is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nŁukasz Nowak on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: J-1 Mill. No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "America/New_York 0": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2",
+      "B1|b1",
+      "b2|b3"
+     ],
+     "title": "Operative booking clash",
+     "detail": "bob Smith on Thu 31 Dec 2026: Operative booking clash. C646 · Office. 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-12-31-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Pat O'Neil on Thu 31 Dec 2026: Manager booking clash. C646 · Office. 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Thu 31 Dec 2026: . 0 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-0"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "bob Smith on Thu 31 Dec 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-12-31"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: J-1 Mill. No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-0"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nbob Smith on Thu 31 Dec 2026: Operative booking clash. C646 · Office. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nPat O'Neil on Thu 31 Dec 2026: Manager booking clash. C646 · Office. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Thu 31 Dec 2026: . 0 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nbob Smith on Thu 31 Dec 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: J-1 Mill. No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "America/New_York 1": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b2|b4"
+     ],
+     "title": "Operative booking clash",
+     "detail": " on Sun 25 Oct 2026: Operative booking clash. J-1042 (Station Road) · C646 (The & \"Old\" Mill). 1h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-10-25-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "bob Smith on Sun 25 Oct 2026: Manager booking clash. J-1042 (Station Road) · C646 (The & \"Old\" Mill). 1h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0",
+      "unbooked-1"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Sun 25 Oct 2026: Ann Lee, Bob Smith. 2 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-1"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Bob Smith on Sun 25 Oct 2026: Half-day unbooked. Missing 13:00–14:45, 20:00–23:00 (7h). The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-10-25"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-1"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\n on Sun 25 Oct 2026: Operative booking clash. J-1042 (Station Road) · C646 (The & \"Old\" Mill). 1h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nbob Smith on Sun 25 Oct 2026: Manager booking clash. J-1042 (Station Road) · C646 (The & \"Old\" Mill). 1h overlap."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Sun 25 Oct 2026: Ann Lee, Bob Smith. 2 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nBob Smith on Sun 25 Oct 2026: Half-day unbooked. Missing 13:00–14:45, 20:00–23:00 (7h). The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "America/New_York 2": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Łukasz Nowak on Mon 4 May 2026: Operative booking clash. C646. 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-05-04-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "bob Smith on Mon 4 May 2026: Manager booking clash. C646. 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "unbooked-0",
+      "unbooked-1",
+      "unbooked-2"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Mon 4 May 2026: Bob Smith, Dave Jones, Zoë Kay. 4 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-2"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Ann Lee on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-05-04"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-2"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nŁukasz Nowak on Mon 4 May 2026: Operative booking clash. C646. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nbob Smith on Mon 4 May 2026: Manager booking clash. C646. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Mon 4 May 2026: Bob Smith, Dave Jones, Zoë Kay. 4 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nAnn Lee on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "America/New_York 3": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2",
+      "B2|b2"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Ann Lee on Thu 1 Jan 2026: Operative booking clash. C646 · C646 (Station Road) · Office. 8h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-01-01-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Zoë Kay on Thu 1 Jan 2026: Manager booking clash. C646 · C646 (Station Road) · Office. 8h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0",
+      "unbooked-1"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Thu 1 Jan 2026: Pat O'Neil, Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-3"
+     ],
+     "title": "Half-day unbooked",
+     "detail": " on Thu 1 Jan 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-01-01"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: J-1 Mill. No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-3"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nAnn Lee on Thu 1 Jan 2026: Operative booking clash. C646 · C646 (Station Road) · Office. 8h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nZoë Kay on Thu 1 Jan 2026: Manager booking clash. C646 · C646 (Station Road) · Office. 8h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Thu 1 Jan 2026: Pat O'Neil, Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\n on Thu 1 Jan 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: J-1 Mill. No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Pacific/Auckland 0": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "B2|b4"
+     ],
+     "title": "Operative booking clash",
+     "detail": " on Sun 25 Oct 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 · C646 (Station Road). 15m overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-10-25-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "bob Smith on Sun 25 Oct 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 · C646 (Station Road). 15m overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0",
+      "unbooked-1",
+      "unbooked-3"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Sun 25 Oct 2026: Ann Lee, bob Smith, Pat O'Neil, Bob Smith. 4 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-0"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Łukasz Nowak on Sun 25 Oct 2026: Half-day unbooked. Missing 13:30–18:15, 03:00–06:45 (5.5h). The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-10-25"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-0"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\n on Sun 25 Oct 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 · C646 (Station Road). 15m overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nbob Smith on Sun 25 Oct 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 · C646 (Station Road). 15m overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Sun 25 Oct 2026: Ann Lee, bob Smith, Pat O'Neil, Bob Smith. 4 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nŁukasz Nowak on Sun 25 Oct 2026: Half-day unbooked. Missing 13:30–18:15, 03:00–06:45 (5.5h). The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Pacific/Auckland 1": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2"
+     ],
+     "title": "Operative booking clash",
+     "detail": " on Mon 4 May 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · C646. 0h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-05-04-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Dave Jones on Mon 4 May 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · C646. 0h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0",
+      "unbooked-1"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Mon 4 May 2026: Pat O'Neil, Zoë Kay, Łukasz Nowak. 3 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-1"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Dave Jones on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-05-04"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-1"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\n on Mon 4 May 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · C646. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nDave Jones on Mon 4 May 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 (The & \"Old\" Mill) · C646. 0h overlap."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Mon 4 May 2026: Pat O'Neil, Zoë Kay, Łukasz Nowak. 3 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nDave Jones on Mon 4 May 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Pacific/Auckland 2": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2",
+      "B1|b3"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Ann Lee on Wed 2 Sept 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 Station Road · J-1042 (The & \"Old\" Mill) · Office. 45m overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-09-02-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": " on Wed 2 Sept 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 Station Road · J-1042 (The & \"Old\" Mill) · Office. 45m overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "UNBOOKED-0",
+      "unbooked-2"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Wed 2 Sept 2026: Zoë Kay, Łukasz Nowak, Zoë Kay. 3 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-2"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "bob Smith on Wed 2 Sept 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-09-02"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: . No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-2"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nAnn Lee on Wed 2 Sept 2026: Operative booking clash. J-1042 (The & \"Old\" Mill) · J-1042 Station Road · J-1042 (The & \"Old\" Mill) · Office. 45m overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\n on Wed 2 Sept 2026: Manager booking clash. J-1042 (The & \"Old\" Mill) · J-1042 Station Road · J-1042 (The & \"Old\" Mill) · Office. 45m overlap."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Wed 2 Sept 2026: Zoë Kay, Łukasz Nowak, Zoë Kay. 3 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nbob Smith on Wed 2 Sept 2026: Half-day unbooked. The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: . No materials."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "Pacific/Auckland 3": {
+   "requests": [
+    {
+     "kind": "operativeClash",
+     "keys": [
+      "b1|b2"
+     ],
+     "title": "Operative booking clash",
+     "detail": "Pat O'Neil on Sun 29 Mar 2026: Operative booking clash. Working from home · J-1042 · C646 (The & \"Old\" Mill) · Working from home. 7.8h overlap."
+    },
+    {
+     "kind": "managerClash",
+     "keys": [
+      "mgr-clash-M-2026-03-29-0"
+     ],
+     "title": "Manager booking clash",
+     "detail": "Pat O'Neil on Sun 29 Mar 2026: Manager booking clash. Working from home · J-1042 · C646 (The & \"Old\" Mill) · Working from home. 7.8h overlap."
+    },
+    {
+     "kind": "unbooked",
+     "keys": [
+      "unbooked-0"
+     ],
+     "title": "Unbooked labour",
+     "detail": "Unbooked labour on Sun 29 Mar 2026: Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "kind": "leave",
+     "keys": [
+      "leave-3"
+     ],
+     "title": "Half-day unbooked",
+     "detail": "Pat O'Neil on Sun 29 Mar 2026: Half-day unbooked. Missing 17:00–19:00 (0.5h). The PM is not booked."
+    },
+    {
+     "kind": "materials",
+     "keys": [
+      "materials-j-2026-03-29"
+     ],
+     "title": "Material order not placed",
+     "detail": "Material order not placed: J-1 Mill. No materials."
+    },
+    {
+     "kind": "unverified",
+     "keys": [
+      "unverified-3"
+     ],
+     "title": "Unverified operative",
+     "detail": "Unverified operative. Sam has not verified their account"
+    }
+   ],
+   "notices": [
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative booking clash warning. Dismissed warnings do not reappear.\n\nPat O'Neil on Sun 29 Mar 2026: Operative booking clash. Working from home · J-1042 · C646 (The & \"Old\" Mill) · Working from home. 7.8h overlap."
+    },
+    {
+     "title": "Warning dismissed by jo@x.test",
+     "message": "jo@x.test dismissed a manager booking clash warning. Dismissed warnings do not reappear.\n\nPat O'Neil on Sun 29 Mar 2026: Manager booking clash. Working from home · J-1042 · C646 (The & \"Old\" Mill) · Working from home. 7.8h overlap."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Sun 29 Mar 2026: Łukasz Nowak. 2 people are not booked."
+    },
+    {
+     "title": "Warning dismissed by Someone",
+     "message": "Someone dismissed an annual leave warning. Dismissed warnings do not reappear.\n\nPat O'Neil on Sun 29 Mar 2026: Half-day unbooked. Missing 17:00–19:00 (0.5h). The PM is not booked."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed a materials cut-off warning. Dismissed warnings do not reappear.\n\nMaterial order not placed: J-1 Mill. No materials."
+    },
+    {
+     "title": "Warning dismissed by Pat Lee",
+     "message": "Pat Lee dismissed an operative not verified warning. Dismissed warnings do not reappear.\n\nUnverified operative. Sam has not verified their account"
+    }
+   ]
+  },
+  "sha256": "c2f4af5141fa3537d18712ba11f23ec2bf26d7bcc823d46a56f40b3f4148ac66"
+ },
+ "groups": {
+  "first": [
+   {
+    "id": "2026-01-01",
+    "date": "2026-01-01T00:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-7-2026-01-01",
+      "operativeId": "O7",
+      "operativeName": "Pat O'Neil",
+      "userId": "U7",
+      "date": "2026-01-01T00:00:00.000Z",
+      "missingHours": 8,
+      "message": "Pat O'Neil is missing 8h."
+     }
+    ],
+    "day": "2026-01-01"
+   },
+   {
+    "id": "2026-03-29",
+    "date": "2026-03-29T00:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-9-2026-03-29",
+      "operativeId": "O9",
+      "operativeName": "Ann Lee",
+      "userId": "U9",
+      "date": "2026-03-29T00:00:00.000Z",
+      "missingHours": 7.5,
+      "message": "Ann Lee is missing 8h."
+     }
+    ],
+    "day": "2026-03-29"
+   },
+   {
+    "id": "2026-05-04",
+    "date": "2026-05-03T23:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-8-2026-05-04",
+      "operativeId": "O8",
+      "operativeName": "Bob Smith",
+      "date": "2026-05-03T23:00:00.000Z",
+      "missingHours": 8,
+      "message": "Bob Smith is missing 8h."
+     },
+     {
+      "id": "unbooked-6-2026-05-04",
+      "operativeId": "O6",
+      "operativeName": "Dave Jones",
+      "date": "2026-05-03T23:00:00.000Z",
+      "missingHours": 0.5,
+      "message": "Dave Jones is missing 8h."
+     }
+    ],
+    "day": "2026-05-04"
+   },
+   {
+    "id": "2026-09-02",
+    "date": "2026-09-01T23:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-0-2026-09-02",
+      "operativeId": "O0",
+      "operativeName": "Łukasz Nowak",
+      "userId": "U0",
+      "date": "2026-09-01T23:00:00.000Z",
+      "missingHours": 0.5,
+      "message": "Łukasz Nowak is missing 8h."
+     }
+    ],
+    "day": "2026-09-02"
+   },
+   {
+    "id": "2026-10-25",
+    "date": "2026-10-24T23:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-3-2026-10-25",
+      "operativeId": "O3",
+      "operativeName": "Ann Lee",
+      "date": "2026-10-24T23:00:00.000Z",
+      "missingHours": 8,
+      "message": "Ann Lee is missing 8h."
+     },
+     {
+      "id": "unbooked-4-2026-10-25",
+      "operativeId": "O4",
+      "operativeName": "Dave Jones",
+      "userId": "U4",
+      "date": "2026-10-24T23:00:00.000Z",
+      "missingHours": 0.5,
+      "message": "Dave Jones is missing 8h."
+     }
+    ],
+    "day": "2026-10-25"
+   },
+   {
+    "id": "2026-11-17",
+    "date": "2026-11-17T00:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-2-2026-11-17",
+      "operativeId": "O2",
+      "operativeName": "Pat O'Neil",
+      "date": "2026-11-17T00:00:00.000Z",
+      "missingHours": 8,
+      "message": "Pat O'Neil is missing 8h."
+     }
+    ],
+    "day": "2026-11-17"
+   },
+   {
+    "id": "2026-12-31",
+    "date": "2026-12-31T00:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-5-2026-12-31",
+      "operativeId": "O5",
+      "operativeName": "Łukasz Nowak",
+      "userId": "U5",
+      "date": "2026-12-31T00:00:00.000Z",
+      "missingHours": 0.5,
+      "message": "Łukasz Nowak is missing 8h."
+     }
+    ],
+    "day": "2026-12-31"
+   },
+   {
+    "id": "2027-02-28",
+    "date": "2027-02-28T00:00:00.000Z",
+    "people": [
+     {
+      "id": "unbooked-1-2027-02-28",
+      "operativeId": "O1",
+      "operativeName": "Dave Jones",
+      "userId": "U1",
+      "date": "2027-02-28T00:00:00.000Z",
+      "missingHours": 0.5,
+      "message": "Dave Jones is missing 8h."
+     }
+    ],
+    "day": "2027-02-28"
+   }
+  ],
+  "sha256": "4b4deb125d1dc917ed96a25a1e8bc204d29bdaad72608ba39826363c8cb158a5"
+ },
+ "timeline": {
+  "first": [
+   {
+    "analysis": {
+     "regions": [],
+     "minutes": 0,
+     "peak": 0
+    },
+    "words": "0h",
+    "places": "1",
+    "rows": [
+     [
+      "Station Road",
+      "All day",
+      "0h"
+     ]
+    ],
+    "merged": 1
+   },
+   {
+    "analysis": {
+     "regions": [],
+     "minutes": 0,
+     "peak": 0
+    },
+    "words": "0h",
+    "places": "three",
+    "rows": [
+     [
+      "Working from home",
+      "All day",
+      "0h"
+     ],
+     [
+      "Office",
+      "07:00–09:30",
+      "0h"
+     ],
+     [
+      "J-1042 Station Road",
+      "03:15–03:30",
+      "0h"
+     ]
+    ],
+    "merged": 3
+   },
+   {
+    "analysis": {
+     "regions": [],
+     "minutes": 0,
+     "peak": 0
+    },
+    "words": "0h",
+    "places": "three",
+    "rows": [
+     [
+      "Station Road",
+      "14:45–22:45",
+      "0h"
+     ],
+     [
+      "Office",
+      "All day",
+      "0h"
+     ],
+     [
+      "The & \"Old\" Mill",
+      "All day",
+      "0h"
+     ]
+    ],
+    "merged": 3
+   }
+  ],
+  "sha256": "e5f8e18b84dfca0077b04aa4ede7112ef0f51ae7a444f2891226519e0ec3d19e"
+ },
+ "screen": {
+  "words 0": "|Warnings|Raccord · Separate from the weekly report.|Warning settings|Sort|Oldest|Newest|Active issues|13 need attention|High: operative booking clashes, unbooked labour &amp; bookings during annual leave · Medium: manager/admin overlaps &amp; half-day unbooked · Low: materials and qualifications|Book labour|7|High|Clashes, unbooked labour &amp; leave clashes|2|Medium|Manager/admin overlaps &amp; half-day unbooked|4|Low|Materials and qualifications|All · 13|Clashes · 2|Unbooked · 6|Annual leave · 1|Materials · 1|Qualifications · 3|Half-day unbooked|MEDIUM|SS|Sam Site|PM annual leave · 28 February 2027|−4.5h|Sam Site has PM annual leave on Sunday 28 February but is not booked for the AM (07:30–11:45, 4.25 hours).|Working half: 07:30–11:45 · Not booked: 07:30–11:45|Book the AM|Open daily overview|Annual leave|Material order not placed|LOW|One line is not ordered.|J-1 Mill|Managers should confirm material lists with site teams.|Open materials|Qualification expiry|LOW|Dave Jones&#x27;s IPAF expires today|Open operative|Manager booking clash|MEDIUM|Łukasz Nowak| is booked in 4 places on Sun 28 Feb.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|ŁN|Łukasz Nowak|Sun 28 Feb|7.8h overlap| · 01:45–24:00| · up to 3 at once|00:00|06:00|12:00|18:00|24:00|▦|J-1042|Station Road|All day · |5.3h clashing|⌫|▦|J-1042|The &amp; &quot;Old&quot; Mill|01:45–04:15 · |2.5h clashing|⌫|▦|C646|The &amp; &quot;Old&quot; Mill|20:15–21:15 · |1h clashing|⌫|▦|C646|J-1042 Station Road|All day · |7.8h clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Operative booking clash|HIGH| is booked in 4 places on Sun 28 Feb.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|?|Sun 28 Feb|0h overlap|00:00|06:00|12:00|18:00|24:00|▦|J-1042|The &amp; &quot;Old&quot; Mill|14:45–15:45 · |0h clashing|⌫|▦|C646|The &amp; &quot;Old&quot; Mill|All day · |0h clashing|⌫|▦|J-1042|The &amp; &quot;Old&quot; Mill|All day · |0h clashing|⌫|▦|C646|Office|07:30–07:30 · |0h clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Qualification expired|LOW|Dave Jones&#x27;s CSCS expired 27 days ago|Dismissing hides this on web and iOS until a new expiry date is saved.|Open operative|Unbooked labour|HIGH|1 person is not booked on |31 December 2026|.|BS|Bob Smith|Unbooked labour|−7.5h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|2 people are not booked on |2 September 2026|.|BS|Bob Smith|Unbooked labour|−3.5h|DJ|Dave Jones|Unbooked labour|−7.5h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|2 people are not booked on |4 May 2026|.|ŁN|Łukasz Nowak|Unbooked labour|−0.5h|ŁN|Łukasz Nowak|Unbooked labour|−8h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|1 person is not booked on |1 January 2026|.|ŁN|Łukasz Nowak|Unbooked labour|−7.5h|Book labour for this day|Open daily overview|Unverified operative|LOW|New Person has not verified their account|",
+  "words 1": "|Warnings|Raccord · Separate from the weekly report.|Warning settings|Sort|Oldest|Newest|Active issues|10 need attention|High: operative booking clashes, unbooked labour &amp; bookings during annual leave · Medium: manager/admin overlaps &amp; half-day unbooked · Low: materials and qualifications|Book labour|4|High|Clashes, unbooked labour &amp; leave clashes|2|Medium|Manager/admin overlaps &amp; half-day unbooked|4|Low|Materials and qualifications|All · 10|Clashes · 2|Unbooked · 3|Annual leave · 1|Materials · 1|Qualifications · 3|Unbooked labour|HIGH|Dismiss|1 person is not booked on |28 February 2027|.|AL|Ann Lee|Unbooked labour|−3.5h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|Dismiss|1 person is not booked on |2 September 2026|.|DJ|Dave Jones|Unbooked labour|−3.5h|Book labour for this day|Open daily overview|Half-day unbooked|MEDIUM|Dismiss|SS|Sam Site|AM annual leave · 29 March 2026|−4h|Sam Site has AM annual leave on Sunday 29 March but is not booked for the PM (11:45–16:00, 3.75 hours).|Working half: 11:45–16:00 · Not booked: 11:45–12:00, 12:30–16:00|Book the PM|Open daily overview|Annual leave|Material order not placed|LOW|Dismiss|One line is not ordered.|J-1 Mill|Managers should confirm material lists with site teams.|Open materials|Qualification expiry|LOW|Dave Jones&#x27;s IPAF expires today|Open operative|Manager booking clash|MEDIUM|Dismiss|Ann Lee| is booked in two places on Sun 29 Mar.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|AL|Ann Lee|Sun 29 Mar|0h overlap|00:00|06:00|12:00|18:00|24:00|⌂|J-1042 Station Road|All day · |0h clashing|⌫|⌂|Working from home|14:00–14:45 · |0h clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Operative booking clash|HIGH|Dismiss|Zoë Kay| is booked in 4 places on Sun 29 Mar.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|ZK|Zoë Kay|Sun 29 Mar|45m overlap| · 08:30–09:15|00:00|06:00|12:00|18:00|24:00|⌂|Working from home|13:30–14:30 · |0h clashing|⌫|▦|C646|The &amp; &quot;Old&quot; Mill|All day · |45m clashing|⌫|⌂|Working from home|16:00–18:30 · |0h clashing|⌫|▦|C646|J-1042 Station Road|All day · |45m clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Qualification expired|LOW|Dismiss|Dave Jones&#x27;s CSCS expired 28 days ago|Dismissing hides this on web and iOS until a new expiry date is saved.|Open operative|Unbooked labour|HIGH|Dismiss|1 person is not booked on |1 January 2026|.|ŁN|Łukasz Nowak|Unbooked labour|−3.5h|Book labour for this day|Open daily overview|Unverified operative|LOW|Dismiss|New Person has not verified their account|",
+  "words 2": "|Warnings|Raccord · Separate from the weekly report.|Warning settings|Sort|Oldest|Newest|Active issues|12 need attention|High: operative booking clashes, unbooked labour &amp; bookings during annual leave · Medium: manager/admin overlaps &amp; half-day unbooked · Low: materials and qualifications|Book labour|6|High|Clashes, unbooked labour &amp; leave clashes|2|Medium|Manager/admin overlaps &amp; half-day unbooked|4|Low|Materials and qualifications|All · 12|Clashes · 2|Unbooked · 5|Annual leave · 1|Materials · 1|Qualifications · 3|Half-day unbooked|MEDIUM|SS|Sam Site|AM annual leave · 1 January 2026|−4h|Sam Site has AM annual leave on Thursday 1 January but is not booked for the PM (11:45–16:00, 3.75 hours).|Working half: 11:45–16:00 · Not booked: 11:45–12:00, 12:30–16:00|Book the PM|Open daily overview|Annual leave|Material order not placed|LOW|One line is not ordered.|J-1 Mill|Managers should confirm material lists with site teams.|Open materials|Qualification expiry|LOW|Dave Jones&#x27;s CSCS expires today|Open operative|Qualification expiry|LOW|Dave Jones&#x27;s IPAF expires today|Open operative|Manager booking clash|MEDIUM|Dave Jones| is booked in 4 places on Thu 1 Jan.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|DJ|Dave Jones|Thu 1 Jan|6.5h overlap| · 17:30–24:00| · up to 3 at once|00:00|06:00|12:00|18:00|24:00|⌂|Office|All day · |0h clashing|⌫|⌂|Office|All day · |6.5h clashing|⌫|▦|C646|Station Road|All day · |6.5h clashing|⌫|▦|J-1042|Working from home|All day · |45m clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Operative booking clash|HIGH|Zoë Kay| is booked in three places on Thu 1 Jan.|Approve if it&#x27;s intentional and it&#x27;ll be noted on the weekly report.|ZK|Zoë Kay|Thu 1 Jan|30m overlap| · 12:15–12:45|00:00|06:00|12:00|18:00|24:00|⌂|Office|All day · |30m clashing|⌫|▦|J-1042|Station Road|All day · |0h clashing|⌫|⌂|Office|All day · |30m clashing|⌫|Approve for weekly report|Show full timeline|Open daily overview|Unbooked labour|HIGH|1 person is not booked on |2 September 2026|.|PO|Pat O&#x27;Neil|Unbooked labour|−8h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|1 person is not booked on |25 October 2026|.|PO|Pat O&#x27;Neil|Unbooked labour|−7.5h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|2 people are not booked on |17 November 2026|.|PO|Pat O&#x27;Neil|Unbooked labour|−8h|PO|Pat O&#x27;Neil|Unbooked labour|−0.5h|Book labour for this day|Open daily overview|Unbooked labour|HIGH|1 person is not booked on |31 December 2026|.|BS|Bob Smith|Unbooked labour|−7.5h|Book labour for this day|Open daily overview|Unverified operative|LOW|New Person has not verified their account|",
+  "sha256": "b32602612418fd43f26626ce146643e88552c02ab8c6023746b43640b05dcdc7"
+ },
+ "qualification": [
+  {
+   "op": "merge",
+   "path": "organizations/org/dismissedWarnings/qual|O|q1|2026-11-01",
+   "data": {
+    "kind": "qualification_expired",
+    "dismissKey": "qual|O|q1|2026-11-01",
+    "operativeId": "O",
+    "qualificationId": "q1",
+    "expiryDayKey": "2026-11-01",
+    "dismissedAt": {
+     "_methodName": "serverTimestamp"
+    },
+    "dismissedByUserId": "A",
+    "updatedBy": "A",
+    "updatedFrom": "web",
+    "updatedAt": {
+     "_methodName": "serverTimestamp"
+    }
+   }
+  }
+ ]
+}

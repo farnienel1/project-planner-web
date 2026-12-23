@@ -6,11 +6,11 @@ import {
   managerClashGroups,
   operativeClashGroups,
   resolvedWarningKeys,
+  warningDismissWrites,
   unbookedLabourRows,
   unverifiedOperativeRows,
   warningResolutionRecords,
 } from '../canonical/index.ts'
-import { warningDismissDocument } from './warningDismiss.ts'
 import {
   leaveDismissRequest,
   managerClashDismissRequest,
@@ -25,22 +25,26 @@ import {
 } from './warningDismissRequest.ts'
 
 const TZ = 'Europe/London'
+
+/** One key's dismissal as `dismissWarningResolutions` writes it: the rulebook's `warningDismissWrites`. */
+const dismissWrite = (resolutionKey: string, dismissedByUserId: string) =>
+  warningDismissWrites({ keys: [resolutionKey], dismissedByUserId, platform: 'web' })?.[0] ?? null
 const ALLOWED = ['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt', 'updatedBy', 'updatedFrom', 'updatedAt']
 
 /** What iOS `WarningResolutionStore.dismiss(key)` writes: `warningResolutionWriteFields`, status dismissed. */
 function assertIosShape(keys: string[]) {
   for (const key of keys) {
-    const write = warningDismissDocument({ resolutionKey: key, dismissedByUserId: 'mgr-1' })
+    const write = dismissWrite(key, 'mgr-1')
     assert.ok(write, `${key} is writable`)
     assert.equal(write.documentId, key, 'document id is the key, stored case kept')
-    assert.deepEqual(write.fields, {
+    assert.deepEqual(write.set, {
       resolutionKey: key,
       status: 'dismissed',
       resolvedByUserId: 'mgr-1',
       updatedBy: 'mgr-1',
       updatedFrom: 'web',
     })
-    for (const field of Object.keys(write.fields)) assert.ok(ALLOWED.includes(field), `${field} allowed by the rules`)
+    for (const field of Object.keys(write.set)) assert.ok(ALLOWED.includes(field), `${field} allowed by the rules`)
   }
 }
 
@@ -48,8 +52,8 @@ function resolvedAfter(keys: string[]) {
   return resolvedWarningKeys(
     warningResolutionRecords(
       keys.map((key) => {
-        const write = warningDismissDocument({ resolutionKey: key, dismissedByUserId: 'mgr-1' })!
-        return { id: write.documentId, data: write.fields }
+        const write = dismissWrite(key, 'mgr-1')!
+        return { id: write.documentId, data: write.set }
       }),
       TZ
     )
@@ -231,7 +235,7 @@ test('unverified account and materials: the rulebook row id; the row leaves', as
 
 test('nothing is written without a key or a user; keys are deduplicated ignoring case', () => {
   assert.deepEqual(uniqueResolutionKeys(['', '  ', null, undefined, 'A|B', 'a|b', 'c']), ['A|B', 'c'])
-  assert.equal(warningDismissDocument({ resolutionKey: 'x', dismissedByUserId: '' }), null)
+  assert.equal(dismissWrite('x', ''), null)
   assert.deepEqual(unbookedDayDismissRequest(at, [{ id: '', operativeName: 'X' }], TZ).keys, [])
 })
 
@@ -288,7 +292,7 @@ test('the admin notice is the iOS text (notifyWarningRemoved)', () => {
   assert.equal(notice.title, 'Warning dismissed by Max Manager')
   assert.equal(
     notice.message,
-    'Max Manager dismissed a unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Thu 22 Oct 2026: Ann, Bob. 2 people are not booked.'
+    'Max Manager dismissed an unbooked labour warning. Dismissed warnings do not reappear.\n\nUnbooked labour on Thu 22 Oct 2026: Ann, Bob. 2 people are not booked.'
   )
 })
 
@@ -304,4 +308,20 @@ test('the sheet wording matches the iOS WarningDismissConfirmationSheet', () => 
   )
   assert.equal(WARNING_DISMISS_COPY.confirm, 'Dismiss permanently')
   assert.equal(WARNING_DISMISS_COPY.cancel, 'Keep warning')
+})
+
+test('an admin clash is dismissed, and told, as an admin booking clash (owner, 23 Dec)', async () => {
+  const { computeManagerBookingClashWarnings } = await import('./managerClashWarnings.ts')
+  const user = (id: string, permissions: Record<string, boolean>, role: string) => ({ id, role, permissions, isActive: true, firstName: id, surname: 'Lee', email: `${id}@site.test` })
+  const booking = (id: string, userId: string) => ({ id, userId, date: new Date('2026-11-17T00:00:00Z'), timeSlot: 'FULL_DAY', locationType: 'office' })
+  const warnings = computeManagerBookingClashWarnings(
+    [booking('1', 'ann'), booking('2', 'ann')] as never,
+    [user('ann', { adminAccess: true }, 'admin')] as never,
+    [],
+    { timeZone: TZ }
+  )
+  assert.equal(warnings.length, 1)
+  const request = managerClashDismissRequest(warnings[0], TZ)
+  assert.equal(request.title, 'Admin booking clash')
+  assert.match(warningRemovedNotice({ actorName: 'Pat', request }).message, / dismissed an admin booking clash warning/)
 })

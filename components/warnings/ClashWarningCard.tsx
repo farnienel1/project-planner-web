@@ -1,36 +1,22 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { initialsFrom } from '@/lib/daily-overview/buildDailyOverview'
 import {
   analyse,
-  clashMinutesFor,
   CLASH_BAR_PALETTES,
-  displayTitle,
   formatClock,
-  formatDuration,
   fractionInWindow,
   FULL_DAY_TICKS,
   FULL_DAY_WINDOW,
   intervalOf,
-  placeWord,
-  timeText,
-  treatsAsAllDay,
   type ClashTimelineEntry,
 } from '@/lib/warnings/clashTimeline'
+import { WARNING_CARD_ACTION_LABELS, clashEntryIsAllDay, warningCard } from '@/lib/canonical'
 import { WarningCardActions, WarningDismissButton } from '@/components/warnings/WarningCardActions'
-
-function dateLabel(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(date)
-}
 
 function Hatch({ spacing = 7 }: { spacing?: number }) {
   return (
@@ -75,7 +61,7 @@ function ClashLane({
   const left = Math.max(0, fractionInWindow(window, Math.max(iv.start, window.startMinutes)))
   const right = Math.min(1, fractionInWindow(window, Math.min(iv.end, window.endMinutes)))
   const barW = Math.max(0.012, right - left)
-  const allDay = treatsAsAllDay(entry)
+  const allDay = clashEntryIsAllDay(entry)
 
   return (
     <div className="relative w-full overflow-hidden bg-[#EFEFF4]" style={{ height, borderRadius: radius }}>
@@ -147,23 +133,24 @@ function AxisRow() {
 }
 
 export function ClashWarningCard({
-  title,
+  kind,
+  personLevel,
   personName,
   date,
   entries,
   busy,
-  severity = 'high',
   onApprove,
   onRemove,
   canRemove,
   onDismiss,
 }: {
-  title: string
+  kind: 'operativeClash' | 'managerClash'
+  /** A manager clash: the person's level, for its title. */
+  personLevel?: string | null
   personName: string
   date: Date
   entries: ClashTimelineEntry[]
   busy?: boolean
-  severity?: 'high' | 'medium'
   onApprove?: () => Promise<void>
   onRemove?: (entry: ClashTimelineEntry) => Promise<void>
   /** Rulebook §2 (1.33.0): the ⌫ shows only when `bookingRemoveAction` is `delete` for that row's booking. */
@@ -174,8 +161,11 @@ export function ClashWarningCard({
   const [timelineOpen, setTimelineOpen] = useState(false)
   const analysis = useMemo(() => analyse(entries, FULL_DAY_WINDOW), [entries])
   const timeZone = useOrganizationTimeZone()
-  const label = dateLabel(date, timeZone)
-  const hue = severity === 'medium' ? 'warn' : 'red'
+  const card = useMemo(
+    () => warningCard({ kind, personLevel, personName, dayKey: dayKey(date, timeZone), entries }),
+    [kind, personLevel, personName, date, timeZone, entries]
+  )
+  const hue = card.severity === 'medium' ? 'warn' : 'red'
 
   return (
     <article className="card overflow-hidden" data-hue={hue}>
@@ -185,11 +175,11 @@ export function ClashWarningCard({
             <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
           </svg>
         </div>
-        <p className="h2 grow" style={{ fontSize: 17, minWidth: 0 }}>{title}</p>
+        <p className="h2 grow" style={{ fontSize: 17, minWidth: 0 }}>{card.title}</p>
         <span className="wd-head-end">
-          <span className="pill solid" data-hue={hue}>{severity === 'medium' ? 'MEDIUM' : 'HIGH'}</span>
+          <span className="pill solid" data-hue={hue}>{card.severityLabel}</span>
           {onDismiss ? (
-            <WarningDismissButton onClick={onDismiss} label={`${title}, ${personName}, ${label}`} />
+            <WarningDismissButton onClick={onDismiss} label={`${card.title}, ${personName}, ${card.dayText}`} />
           ) : null}
         </span>
       </header>
@@ -197,11 +187,12 @@ export function ClashWarningCard({
       <div className="card-b stack" style={{ gap: 12 }}>
         <div>
           <p>
-            <span className="font-semibold">{personName}</span> is booked in {placeWord(entries.length)} places on{' '}
-            {label}.
+            {card.sentence.map((run, index) =>
+              run.strong ? <span key={index} className="font-semibold">{run.text}</span> : <Fragment key={index}>{run.text}</Fragment>
+            )}
           </p>
           <p className="muted small" style={{ marginTop: 4 }}>
-            Approve if it&apos;s intentional and it&apos;ll be noted on the weekly report.
+            {card.note}
           </p>
         </div>
 
@@ -211,19 +202,15 @@ export function ClashWarningCard({
           </span>
           <span className="grow">
             <span className="t">{personName}</span>
-            <span className="s">{label}</span>
+            <span className="s">{card.dayText}</span>
           </span>
         </div>
 
         <div className="banner" data-hue="red" style={{ margin: 0 }}>
           <div>
-            <b className="num">{formatDuration(analysis.minutes)} overlap</b>
-            {analysis.startMinutes != null && analysis.endMinutes != null ? (
-              <span className="muted small"> · {formatClock(analysis.startMinutes)}–{formatClock(analysis.endMinutes)}</span>
-            ) : null}
-            {analysis.peak > 2 ? (
-              <span className="muted small"> · up to {analysis.peak} at once</span>
-            ) : null}
+            <b className="num">{card.overlap?.text}</b>
+            {card.overlap?.window ? <span className="muted small"> · {card.overlap.window}</span> : null}
+            {card.overlap?.peak ? <span className="muted small"> · {card.overlap.peak}</span> : null}
           </div>
         </div>
 
@@ -244,7 +231,7 @@ export function ClashWarningCard({
         <div className="overflow-hidden rounded-xl border border-black/8">
           {entries.map((entry, index) => {
             const palette = CLASH_BAR_PALETTES[index % CLASH_BAR_PALETTES.length]
-            const mine = clashMinutesFor(entry, FULL_DAY_WINDOW, analysis)
+            const words = card.entries[index]
             return (
               <div key={entry.managerBookingId || entry.bookingId}>
                 {index > 0 ? <div className="h-px bg-black/10" /> : null}
@@ -262,11 +249,10 @@ export function ClashWarningCard({
                           {entry.jobNumber}
                         </span>
                       ) : null}
-                      {displayTitle(entry)}
+                      {words.title}
                     </p>
                     <p className="muted small num">
-                      {timeText(entry)} ·{' '}
-                      <span className="font-semibold text-(--red)">{formatDuration(mine)} clashing</span>
+                      {words.time} · <span className="font-semibold text-(--red)">{words.clashing}</span>
                     </p>
                   </div>
                   {onRemove && canRemove?.(entry) ? (
@@ -275,7 +261,7 @@ export function ClashWarningCard({
                       disabled={busy}
                       onClick={() => void onRemove(entry)}
                       className="grid h-[34px] w-[34px] place-items-center rounded-[9px] bg-[#EFEFF4] text-[#B3261E] disabled:opacity-50"
-                      aria-label={`Remove ${displayTitle(entry)}`}
+                      aria-label={`Remove ${words.title}`}
                     >
                       ⌫
                     </button>
@@ -300,8 +286,8 @@ export function ClashWarningCard({
                         {entry.jobNumber}
                       </span>
                     ) : null}
-                    <span className="min-w-0 flex-1 text-[13.5px] text-[#121B23]">{displayTitle(entry)}</span>
-                    <span className="text-[12.5px] font-semibold tabular-nums text-[#6C6C72]">{timeText(entry)}</span>
+                    <span className="min-w-0 flex-1 text-[13.5px] text-[#121B23]">{card.entries[index].title}</span>
+                    <span className="text-[12.5px] font-semibold tabular-nums text-[#6C6C72]">{card.entries[index].time}</span>
                   </div>
                   <ClashLane
                     entry={entry}
@@ -327,7 +313,7 @@ export function ClashWarningCard({
                 className="btn hue block"
                 data-hue="green"
               >
-                Approve for weekly report
+                {WARNING_CARD_ACTION_LABELS.approveClash}
               </button>
             ) : null
           }
@@ -339,10 +325,10 @@ export function ClashWarningCard({
               className="btn sm"
               aria-expanded={timelineOpen}
             >
-              {timelineOpen ? 'Hide full timeline' : 'Show full timeline'}
+              {timelineOpen ? WARNING_CARD_ACTION_LABELS.hideTimeline : WARNING_CARD_ACTION_LABELS.showTimeline}
             </button>,
             <Link key="day" href={`/dashboard/daily-overview?date=${dayKey(date)}`} className="btn sm">
-              Open daily overview
+              {WARNING_CARD_ACTION_LABELS.openDailyOverview}
             </Link>,
           ]}
         />

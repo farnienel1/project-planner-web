@@ -15,7 +15,7 @@ import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 
 import { collection, doc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { writeMetadataFields } from '@/lib/canonical'
+import { qualificationDismissWriteFields } from '@/lib/canonical'
 
 export type DismissedWarning = {
   dismissKey: string
@@ -50,27 +50,19 @@ export function watchDismissedWarnings(
   })
 }
 
+/** The rulebook's write (`qualificationDismissWriteFields`). Throws when the row has no operative, qualification or day. */
 export async function dismissQualificationWarning(input: {
   organizationId: string
-  dismissKey: string
   operativeId: string
   qualificationId: string
   expiryDayKey: string
   dismissedByUserId: string
 }): Promise<void> {
+  const write = qualificationDismissWriteFields({ ...input, platform: 'web' })
+  if (!write) throw new Error('This warning cannot be dismissed.')
   await setDoc(
-    doc(db, 'organizations', input.organizationId, 'dismissedWarnings', input.dismissKey),
-    {
-      kind: 'qualification_expired',
-      dismissKey: input.dismissKey,
-      operativeId: input.operativeId,
-      qualificationId: input.qualificationId,
-      expiryDayKey: input.expiryDayKey,
-      dismissedAt: serverTimestamp(),
-      dismissedByUserId: input.dismissedByUserId,
-      ...(writeMetadataFields(input.dismissedByUserId, 'web') ?? {}),
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true }
+    doc(db, 'organizations', input.organizationId, write.collection, write.documentId),
+    { ...write.set, ...Object.fromEntries(write.serverTimeFields.map((field) => [field, serverTimestamp()])) },
+    { merge: write.merge }
   )
 }
