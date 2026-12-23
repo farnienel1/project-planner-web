@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
 import { Modal } from '@/components/ui/overlays'
 import { Button } from '@/components/ui/Button'
 import { FormField, Input, ErrorBanner, SettingsRow } from '@/components/settings/primitives'
 import { ACCOUNT_DELETE_CONFIRMATION, ACCOUNT_DELETE_COPY } from '@/lib/account/accountDelete'
+import { ACCOUNT_DELETE_ROW_ID } from '@/lib/auth/mfa/mfaConstants'
 import { requestAccountDelete, type AccountDeleteOrg } from '@/lib/account/requestAccountDelete'
 import { ACCOUNT_HANDOVER_REQUIRED_MESSAGE, organizationDeleteConfirmationError } from '@/lib/canonical/organizationDeletion'
 import { rosterSegment } from '@/lib/canonical/userRosterSegment'
@@ -21,8 +22,18 @@ import { clearAnalyticsConsent } from '@/lib/analytics/analyticsConsent'
 export function DeleteAccountRow() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [handover, setHandover] = useState<AccountDeleteOrg | null>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  // From the public /account/delete page: Settings renders after the sign-in loads, too late for the browser's own
+  // jump to the row. It only shows and focuses the row; nothing opens by itself.
+  useEffect(() => {
+    if (window.location.hash !== `#${ACCOUNT_DELETE_ROW_ID}`) return
+    rowRef.current?.scrollIntoView({ block: 'center' })
+    rowRef.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [])
+
   return (
-    <>
+    <div id={ACCOUNT_DELETE_ROW_ID} ref={rowRef}>
       <SettingsRow
         danger
         icon="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
@@ -41,7 +52,7 @@ export function DeleteAccountRow() {
         }}
       />
       <HandoverSuperAdminDialog org={handover} onClose={() => setHandover(null)} />
-    </>
+    </div>
   )
 }
 

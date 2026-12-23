@@ -199,6 +199,7 @@ export function MarketingShell({
               <Link href="/privacy">Privacy Policy</Link>
               <Link href="/terms">Terms of Service</Link>
               <Link href="/processors">Processors</Link>
+              <Link href="/account/delete">Delete your account</Link>
               <CookieSettingsButton className="flink">Cookie settings</CookieSettingsButton>
             </div>
           </div>

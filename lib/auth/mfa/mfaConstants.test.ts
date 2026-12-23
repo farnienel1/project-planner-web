@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mfaGateMatches, mfaStartResult, mfaVerifyHref, postSignOutHref, safePostMfaPath } from './mfaConstants.ts'
+import { ACCOUNT_DELETE_SETTINGS_PATH, mfaGateMatches, mfaStartResult, mfaVerifyHref, postSignOutHref, safePostMfaPath } from './mfaConstants.ts'
 
 test('honours developer vs organisation destinations and rejects open redirects', () => {
   assert.equal(safePostMfaPath('/developer', '/dashboard'), '/developer')
@@ -10,6 +10,22 @@ test('honours developer vs organisation destinations and rejects open redirects'
   assert.equal(safePostMfaPath('https://evil.example', '/developer'), '/developer')
   assert.equal(safePostMfaPath('', '/developer'), '/developer')
   assert.equal(safePostMfaPath('', '/dashboard'), '/dashboard')
+})
+
+test('the account-deletion link lands on its Settings row, and only that exact address does', () => {
+  assert.equal(ACCOUNT_DELETE_SETTINGS_PATH, '/dashboard/settings#delete-account')
+  assert.equal(safePostMfaPath(ACCOUNT_DELETE_SETTINGS_PATH), ACCOUNT_DELETE_SETTINGS_PATH)
+  assert.equal(mfaVerifyHref(ACCOUNT_DELETE_SETTINGS_PATH), '/auth/mfa?next=%2Fdashboard%2Fsettings%23delete-account')
+  for (const other of [
+    '/dashboard/settings',
+    '/dashboard/settings#other',
+    '/dashboard/settings?x=1#delete-account',
+    'https://evil.example/dashboard/settings#delete-account',
+    '//evil.example/dashboard/settings#delete-account',
+    '/\\evil.example#delete-account',
+  ]) {
+    assert.equal(safePostMfaPath(other), '/dashboard', other)
+  }
 })
 
 test('verification gate does not match a missing uid (avoids login \u2194 MFA bounce)', () => {

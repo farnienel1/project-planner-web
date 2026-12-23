@@ -2,7 +2,7 @@ import type { SubscriptionPlanKey } from '@/lib/stripe/plans'
 
 export const SUPPORT_EMAIL = 'info@projectplanner.us'
 export const APP_STORE_URL = 'https://apps.apple.com/app/project-planner'
-export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=us.projectplanner'
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=us.projectplanner.android'
 
 export const COMPANY = {
   legalName: 'Projectplanner Systems Ltd',
@@ -256,6 +256,10 @@ export const PAGE_META: Record<string, { title: string; description: string }> =
   processors: {
     title: 'Processors | Project Planner',
     description: 'The processors and related services currently used to operate Project Planner.',
+  },
+  accountDelete: {
+    title: 'Delete your account | Project Planner',
+    description: 'How to delete your Project Planner account on iPhone, Android and the web, and what is deleted and kept.',
   },
 }
 

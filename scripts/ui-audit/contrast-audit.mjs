@@ -40,7 +40,7 @@ const ONLY = args.only ? String(args.only).split(',') : null
 /** Always-dark pages: public website, register-interest, setup flow (owner, 14 Nov). */
 const SITE_PAGES = [
   '/', '/features', '/features/scheduling', '/pricing', '/about', '/support', '/download',
-  '/privacy', '/terms', '/processors', '/register-interest', '/setup/cancel', '/setup/check-email',
+  '/privacy', '/terms', '/processors', '/account/delete', '/register-interest', '/setup/cancel', '/setup/check-email',
   '/setup/success', '/setup/verify-email', '/setup/email-preview', '/this-page-does-not-exist',
 ]
 /** Signed-in app pages reachable signed out; they follow the app's own light/dark theme. */

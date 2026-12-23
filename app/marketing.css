@@ -539,3 +539,15 @@ html:has(.pp-site-dark) body { background: transparent; }
 
 /* The email preview shows the email as a recipient sees it: a light page inside the dark screen. */
 .pp-email-frame { background: #fff !important; color: #0F1B2D; color-scheme: light; }
+
+/* Public account-deletion page (/account/delete). */
+.mkt .deletion-page { padding: 40px; }
+.mkt .deletion-list { margin: 0 0 16px; padding-left: 24px; color: var(--ink2); }
+.mkt ul.deletion-list { list-style: disc; }
+.mkt ol.deletion-list { list-style: decimal; }
+.mkt .deletion-list li { margin-bottom: 8px; padding-left: 4px; }
+.mkt .deletion-action { margin: 4px 0 14px; max-width: 100%; height: auto; min-height: 48px; padding-top: 10px; padding-bottom: 10px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .mkt .deletion-page { padding: 24px 20px; }
+  .mkt .deletion-action { padding-left: 14px; padding-right: 14px; }
+}
