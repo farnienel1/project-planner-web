@@ -24960,3 +24960,90 @@ test('1.139.0 §8, §13 (P234): the notices, the names and the landing rules', (
   assert.equal(R112.jobNumberSuggestions(many, 'site').length, R112.JOB_NUMBER_SUGGESTIONS_MAX)
   assert.deepEqual(R112.jobNumberSuggestions(many, '  '), [])
 })
+
+// MARK: - 1.140.0, Android launch P233: a reviewer's new amount
+
+const p233Sheet = (entry: Record<string, unknown> = {}, sheet: Record<string, unknown> = {}) => ({
+  operativeSignedAtMs: Date.UTC(2026, 10, 30, 17),
+  priceWorkEntries: [],
+  expenseEntries: [{ id: 'EXP-1', title: 'Parking', dateMs: Date.UTC(2026, 10, 17), amount: 40, managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-1', ...entry }],
+  extraEntryReviews: {},
+  ...sheet,
+})
+const p233Edit = (sheet: Record<string, unknown>, newAmount: number, more: Record<string, unknown> = {}) =>
+  R112.timesheetReviewAmountEdit({ sheet, list: 'expenseEntries', entryId: 'EXP-1', newAmount, writerUserId: 'UID-LM', writerIsReviewer: true, reviewedAtMs: 1, ...more })
+/** What the entry pays once the save is stored: its review read back, and the invoice. */
+const p233Pays = (edited: ReturnType<typeof p233Edit>) => {
+  const stored = { ...edited.sheet, extraEntryReviews: edited.entryReviews } as Record<string, unknown>
+  const entry = (stored.expenseEntries as Record<string, unknown>[])[0]
+  const decided = R112.timesheetEntryDecision(stored, entry, 'expense', 'fp-1')
+  const invoice = R112.timesheetInvoiceRows({ sheet: stored, payrollLines: [], extrasMode: 'decided', entryFingerprints: { 'exp-1': 'fp-1' } })
+  const paid = R112.timesheetEntryEffectiveAmount(decided.decision, decided.revisedAmount, 40)
+  assert.equal(invoice[0]?.amount ?? 0, paid)
+  return paid
+}
+
+test('1.140.0 §8 (P233): timesheetEntryAmountEdit — same amount or declined before is approved, else edited in pennies', () => {
+  const edit = (priorDecision: 'approved' | 'declined' | 'edited' | 'pending', revisedAmount: number) =>
+    R112.timesheetEntryAmountEdit({ priorDecision, originalAmount: 40, revisedAmount })
+  assert.deepEqual(edit('declined', 40), { managerDecision: 'approved', managerRevisedAmount: null })
+  assert.deepEqual(edit('declined', 25), { managerDecision: 'approved', managerRevisedAmount: 25 })
+  assert.deepEqual(edit('edited', 40), { managerDecision: 'approved', managerRevisedAmount: null })
+  assert.deepEqual(edit('approved', 25), { managerDecision: 'edited', managerRevisedAmount: 25 })
+  assert.deepEqual(edit('pending', 55.555), { managerDecision: 'edited', managerRevisedAmount: 55.56 })
+})
+
+test('1.140.0 §8 (P233): timesheetReviewAmountEdit gives the review the save writes, and refuses with a reason', () => {
+  const edited = p233Edit(p233Sheet(), 25)
+  assert.equal(edited.refusal, null)
+  assert.equal(p233Pays(edited), 25)
+  const plan = R112.timesheetSavePlan({
+    stored: { userId: 'U-1', extraEntryReviews: {} }, loaded: p233Sheet(), next: edited.sheet, writerUserId: 'UID-LM', writerIsReviewer: true,
+    organizationId: 'ORG', userId: 'U-1', timeZone: 'Europe/London', period: { startDayKey: '2026-11-16', endDayKey: '2026-11-30' }, nowMs: 1,
+  })
+  assert.deepEqual(Object.fromEntries(Object.entries(plan.update).filter(([key]) => key.startsWith('extraEntryReviews.'))), edited.reviewWrite)
+  assert.deepEqual(edited.follows, { reapplySignedCopy: false, signOffAgain: false })
+
+  const stranger = R112.timesheetWriterIsReviewer({ writerUserId: 'UID-OTHER', subjectUserId: 'U-1', subjectLineManagerIds: ['UID-LM'] })
+  assert.equal(stranger, false)
+  const sheet = p233Sheet()
+  const refused = p233Edit(sheet, 25, { writerIsReviewer: stranger })
+  assert.equal(refused.refusal, 'notReviewer')
+  assert.equal(refused.sheet, sheet)
+  assert.deepEqual(refused.reviewWrite, {})
+  assert.equal(p233Edit(p233Sheet({}, { exportedAtMs: Date.UTC(2026, 11, 1) }), 25).refusal, 'exported')
+  assert.equal(p233Edit(sheet, 25, { entryId: 'EXP-9' }).refusal, 'notFound')
+  for (const bad of [-1, Number.NaN, Infinity, R112.TIMESHEET_ENTRY_AMOUNT_MAX + 1]) assert.equal(p233Edit(sheet, bad).refusal, 'badAmount')
+})
+
+test('1.140.0 §8 (P233): a late extra whose review cannot be saved is refused, never reported as changed', () => {
+  const late = { id: 'LATE-1', kind: 'expense', title: 'Fuel', amount: 40, managerDecision: 'pending', managerRevisedAmount: null, lateState: 'pending', reviewFingerprint: 'fp-late' }
+  const edit = (row: Record<string, unknown>, sheet: Record<string, unknown> = {}, newAmount = 25) =>
+    p233Edit(p233Sheet({}, { managerSignedAtMs: 1, lateExtras: [row], ...sheet }), newAmount, { list: 'lateExtras', entryId: row.id })
+  const ok = edit(late)
+  assert.equal(ok.refusal, null)
+  assert.equal(ok.entryReviews?.['LATE-1'].revisedAmount, 25)
+  // The same amount again changes nothing, and is not a refusal: its review is already saved.
+  const again = p233Edit({ ...ok.sheet, extraEntryReviews: ok.entryReviews }, 25, { list: 'lateExtras', entryId: 'LATE-1' })
+  assert.equal(again.refusal, null)
+  assert.deepEqual(again.reviewWrite, {})
+  const { lateState: _state, reviewFingerprint: _fingerprint, ...raw } = late
+  const signedId = { ...raw, id: 'exp-1', reviewFingerprint: 'fp-late' }
+  const signedReview = { 'EXP-1': { decision: 'edited' as const, revisedAmount: 25, reviewedAmount: 40, reviewedByUserId: 'UID-LM', reviewedAtMs: 1 } }
+  for (const refused of [edit(raw), edit(raw, { extraEntryReviews: ok.entryReviews }), edit(signedId), edit(signedId, { extraEntryReviews: signedReview })]) {
+    assert.equal(refused.refusal, 'notReviewable')
+    assert.equal(refused.message, R112.TIMESHEET_AMOUNT_EDIT_REFUSAL_MESSAGES.notReviewable)
+    assert.equal(refused.entry, null)
+    assert.deepEqual(refused.reviewWrite, {})
+  }
+})
+
+test('1.140.0 §8 (P233, owner question): a DECLINED £40 expense changed to £25 pays £40 today; an approved one pays £25', () => {
+  const declined = p233Edit(p233Sheet({ managerDecision: 'declined' }), 25)
+  assert.deepEqual(declined.entry, { managerDecision: 'approved', managerRevisedAmount: 25 })
+  assert.equal(Object.values(declined.reviewWrite)[0].revisedAmount, null)
+  assert.equal(p233Pays(declined), 40)
+  assert.equal(p233Pays(p233Edit(p233Sheet(), 25)), 25)
+  // Changed a second time it is no longer declined, so the new amount is paid.
+  assert.equal(p233Pays(p233Edit(declined.sheet, 25)), 25)
+})

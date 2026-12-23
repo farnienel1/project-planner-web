@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.139.0
+# iOS follow-on — rulebook 1.140.0
 
 Generated 2026-12-22 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.138.1 → 1.139.0
-Packed hash: 36ea2b4697b8888361c1a4769d9722a6657827c5a5c07df63f64b33c63adba11
-Rulebook sha256: 4d1f577969234b4f7f42879296854291ece61505cb5556789683d4d334f38c7e
+Rulebook version: 1.139.0 → 1.140.0
+Packed hash: 7d2ef945bdaf9960d5f3758f8fad4911e65592edba6a9ade75eb064ee27bc3f9
+Rulebook sha256: dc06132512562bc096b7048b149485db88d20c7904c7b6f1a5d6846c6e7bda1b
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,57 +19,52 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 5114869e21e99007f62424134dfe669c223d63f3e28cbaeae5add079352d9350
+Contract sha256: a33ae98bb939f3819c3c6f4c29e664003ec429b4c94a3181430da364a6d2c192
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: BOOKING_HOURS_CHANGED_NOTICE_TITLE, JOB_NUMBER_SUGGESTIONS_MAX, TIMESHEET_LOOKBACK_PERIODS, TIMESHEET_SUBMITTED_NOTICE_TITLE, bookingHoursChangedNotice, changedFirestoreFields, jobNumberSuggestions, lateExtraRowKey, lateExtrasForWrite, lateExtrasStoredLayout, lateExtrasUnreadAfter, payrollLineEditFieldsOf, personSignatureName, timesheetDocumentWriteFields, timesheetOwnerLateExtrasError, timesheetPeerSummaryText, timesheetSavePlan, timesheetSaveRefusal, timesheetSheetReviewEntries, timesheetSheetStoredExported, timesheetSubmittedNotice, timesheetsLandingIsAdmin, unreadLateExtraRows
+Exports added: TIMESHEET_AMOUNT_EDIT_REFUSAL_MESSAGES, TIMESHEET_ENTRY_AMOUNT_MAX, TIMESHEET_ENTRY_AMOUNT_TOLERANCE, timesheetEntryAmountEdit, timesheetReviewAmountEdit
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/changedFields.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/storedInstants.ts, lib/canonical/timesheet-save-samples.json, lib/canonical/timesheetNotices.ts, lib/canonical/timesheetPeriod.ts, lib/canonical/timesheetRevisions.ts, lib/canonical/timesheetSavePlan.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/timesheetAmountEdit.ts
 Done when:
-- [ ] Packed hash in iOS equals 36ea2b4697b8888361c1a4769d9722a6657827c5a5c07df63f64b33c63adba11
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 4d1f577969234b4f7f42879296854291ece61505cb5556789683d4d334f38c7e)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.139.0)
+- [ ] Packed hash in iOS equals 7d2ef945bdaf9960d5f3758f8fad4911e65592edba6a9ade75eb064ee27bc3f9
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 dc06132512562bc096b7048b149485db88d20c7904c7b6f1a5d6846c6e7bda1b)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.140.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.139.0
+## What changed in 1.140.0
 
-- **Saving a timesheet is a rulebook rule** (§8; Android launch P234), moved from web unchanged and locked by golden tests recorded before the move (`lib/timesheets/p234Golden.test.ts`: 27 named saves, a 1,690-case matrix, the stored map, export stamp and revision creates). New `timesheetSavePlan`, `timesheetSaveRefusal`, `timesheetDocumentWriteFields`, `timesheetSheetReviewEntries`, `timesheetSheetStoredExported`, `timesheetOwnerLateExtrasError`, `payrollLineEditFieldsOf`, `unreadLateExtraRows`, `lateExtraRowKey`, `lateExtrasStoredLayout`, `lateExtrasForWrite`, `lateExtrasUnreadAfter`, `changedFirestoreFields`. Web `saveTimesheetDraft` is a wrapper.
-- `timesheetSignOffWriteFields`, `timesheetStatusWriteFields`, `timesheetExportWriteFields` add `set`, `timestampFields`, `serverTimestampFields` beside their `…Ms` keys; `timesheetRevisionCreateFields` adds `timestampFields`, `serverTimestampFields`.
-- **Notices and small rules** (§8, §13): `timesheetSubmittedNotice`, `bookingHoursChangedNotice`, `timesheetPeerSummaryText`, `personSignatureName`, `timesheetsLandingIsAdmin`, `jobNumberSuggestions`, `JOB_NUMBER_SUGGESTIONS_MAX`, `TIMESHEET_LOOKBACK_PERIODS`, `TIMESHEET_SUBMITTED_NOTICE_TITLE`, `BOOKING_HOURS_CHANGED_NOTICE_TITLE`. Same words and ids as web and the iPhone.
-- **"Someone"** for a person with no name and no email, in the reviewer's "needs sign-off" row and in the other line managers' row (its text and, because the text is part of it, its id); web wrote a blank name.
-- **Review of P234:** the plan keeps late extras the device cannot read when the app leaves them out, reads stored times given as epoch milliseconds, and never writes an empty date over a stored one; web's price work and expense form needs its date.
-- Contract: `ruleCalls` for each, inputs in `lib/canonical/timesheet-save-samples.json`; the plans are run against the security rules (`tests/timesheetSavePlan.rules.test.ts`).
+- **A reviewer's new amount is a rulebook rule** (§8; Android launch P233), moved from web unchanged and locked by a golden record taken before the move (`lib/timesheets/p233Golden.test.ts`, 160 cases saved, read back and invoiced). New `timesheetEntryAmountEdit`, `timesheetReviewAmountEdit`, `TIMESHEET_ENTRY_AMOUNT_TOLERANCE`, `TIMESHEET_ENTRY_AMOUNT_MAX`, `TIMESHEET_AMOUNT_EDIT_REFUSAL_MESSAGES`. Web `extraReviewAfterSave` is gone.
+- Web shows the rule's message when, while the amount box was open, the sheet was exported, the entry was removed, a late extra could no longer be reviewed, or the viewer stopped being the person's reviewer (before: a permission error, or nothing).
+- Contract: `ruleCalls` for both and for `timesheetWriterIsReviewer`.
 
-## iOS work for 1.139.0
+## iOS work for 1.140.0
 
-## iOS work (saving a timesheet, rulebook §8)
+## iOS work (a reviewer's new amount, rulebook §8)
 
-**Nothing has to change for this release.** Web's save moved into the rulebook unchanged; the iPhone's own save keeps working, and the builders it already calls (`timesheetSignOffWriteFields`, `timesheetExportWriteFields`, `timesheetRevisionCreateFields`) keep every key they had. New keys beside them (`set`, `timestampFields`, `serverTimestampFields`) are ignored by the typed decoders in `CanonicalBusinessEngine.swift` (`CanonicalTimesheetExportFields`) and by `Rulebook+TimesheetRevisions.swift`.
+**Nothing has to change for this release.** Web's ⚙ on a price work, expense or late-extra amount moved into the rulebook unchanged; the iPhone's own copy keeps working.
 
-Wait for the owner's answers (`docs/OWNER_DECISIONS.md`, 22 Dec P234) before replacing `saveToCloud`: the two apps differ there and the rule holds web's way today.
+Wait for the owner's answers (`docs/OWNER_DECISIONS.md`, 22 Dec P233) before replacing it: they decide what a declined entry pays.
 
-| Swift copy (`Views/InvoicingView.swift` unless named) | Rulebook function | When |
+| Swift copy (`Views/InvoicingView.swift`) | Rulebook function | When |
 |---|---|---|
-| `saveToCloud` (which fields a save writes, deletes or refuses) | `timesheetSavePlan` / `timesheetSaveRefusal` | after the owner's answers |
-| the stored map of a sheet | `timesheetDocumentWriteFields` | with it |
-| the "Timesheet needs sign-off" row (`Core/NotificationService.swift`) | `timesheetSubmittedNotice` | any time; same words and id |
-| the "Hours changed" row (`Core/NotificationService.swift`) | `bookingHoursChangedNotice` | any time; same words |
-| the peer notice's text | `timesheetPeerSummaryText` | any time; it is part of the row's id, so both apps must match |
-| the name beside a signature | `personSignatureName` | any time |
-| "User Timesheets" or "Operative Timesheets" | `timesheetsLandingIsAdmin` | any time |
-| job number suggestions | `jobNumberSuggestions` (returns the job rows) | any time |
-| the 24 earlier pay runs | `TIMESHEET_LOOKBACK_PERIODS` | any time |
+| `applyExtraReviewSave` (price work, expense) | `timesheetReviewAmountEdit` (`list` `priceWorkEntries` / `expenseEntries`), or `timesheetEntryAmountEdit` for the decision alone | after the owner's answers |
+| `applyLateExtraAmount` (late extra) | `timesheetReviewAmountEdit` (`list` `lateExtras`) | with it |
 
-**When adopting the plan:** pass the stored sheet's times as `{ seconds, nanoseconds }` (epoch ms is read too, but not for a revision create); write each `timestampFields` value as a `Timestamp` and each `serverTimestampFields` key as `FieldValue.serverTimestamp()`; `create` is `setData(merge: true)`, `update` is `updateData`; add the write metadata. Hidden `lateExtras` rows are kept by the plan when `lateExtrasUnread` is left out.
+**Where the iPhone differs from the rule today:**
+- `applyLateExtraAmount` never looks at the earlier decision, so a declined late extra given a new amount is `edited` and pays that amount. Web and `applyExtraReviewSave` make it `approved`, which pays the original amount.
+- Both Swift functions round to pennies before comparing with the original amount; the rule compares first (40.0149 on £40.00: the rule £40.01, the iPhone £40.00).
+- `TimesheetManagerAmountEditSheet` has no upper limit; the rule refuses more than `TIMESHEET_ENTRY_AMOUNT_MAX`.
+
+**When adopting it:** pass the sheet as read, never the raw Firestore document: `reviewFingerprint` on each entry (`parseTimesheetEntries`, `parseTimesheetLateExtras`) and `lateState` on each late extra. A late extra without a fingerprint, or with a signed entry's id, is refused (`notReviewable`). Pass `writerIsReviewer` from `timesheetWriterIsReviewer`, show `message` when `refusal` is set, and save the returned `sheet`.
 
 **Tests:** the new `ruleCalls` in `CrossPlatformContract.json` run with the sync; no Swift test changes.
 
 ## New rulebook sections
 
-- 1.139.0 — 2026-12-22
+- 1.140.0 — 2026-12-22
 
 ## Workflow for the iOS agent
 

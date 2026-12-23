@@ -1384,6 +1384,52 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('bookingCancelledNotices', 'an inactive person with the booker\'s name: only the job manager', { ...cancelled138, roster: [...roster138, { ...roster138[2], id: 'UID-ADA-2', email: 'ada2@site.test', isActive: false }] }, rule1124.bookingCancelledNotices)
   call1123('managerSiteBookingCreateDocument', '1.138.0: who booked it', { id: 'M-2', organizationId: 'ORG', userId: 'U-1', dateMs: 1766361600000, createdAtMs: 1766300000000, timeSlot: 'AM', locationType: 'office', bookedByUserId: 'UID-PAT' }, rule1124.managerSiteBookingCreateDocument)
   call1123('bookingCreateDocument', '1.138.0: who booked it', { id: 'B-2', operativeId: 'U-1', projectId: 'job-1', dateMs: 1766361600000, timeSlot: 'AM', status: 'Confirmed', bookedBy: 'Pat Lee', bookedByUserId: 'UID-PAT', jobCollection: 'projects', createdAtMs: 1766300000000 }, bookingCreateDocument)
+  // 1.140.0, Android launch P233: a reviewer's new amount (⚙) on a price work, expense or late-extra line.
+  const amount140 = (name: string, priorDecision: string, revisedAmount: number) =>
+    call1123('timesheetEntryAmountEdit', name, { priorDecision, originalAmount: 40, revisedAmount }, rule1124.timesheetEntryAmountEdit)
+  amount140('approved, another amount: edited', 'approved', 25)
+  amount140('not decided yet, rounded to pennies', 'pending', 55.555)
+  amount140('edited before, back to the original amount: approved', 'edited', 40)
+  amount140('within a penny is the same amount', 'approved', 40.004)
+  amount140('nothing to pay', 'approved', 0)
+  amount140('declined, back to the original amount: approved', 'declined', 40)
+  amount140('declined, another amount: approved with the amount beside it (pays the entry\'s own amount today)', 'declined', 25)
+  const signed140 = { operativeSignedAtMs: Date.UTC(2026, 10, 30, 17), operativeSignedByName: 'Sam Lee', managerNote: '', payrollLineReviews: {}, extraEntryReviews: {} }
+  const priceWork140 = { id: 'PW-1', title: 'Boxing in', details: '', jobNumber: 'C646', agreedManagerName: 'Pat Lee', startMs: Date.UTC(2026, 10, 18), endMs: Date.UTC(2026, 10, 19), amount: 300, managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-pw-1' }
+  const expense140 = { id: 'EXP-1', title: 'Parking', details: '', jobNumber: '', dateMs: Date.UTC(2026, 10, 17), amount: 40, receiptName: '', managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-exp-1' }
+  const late140 = { id: 'LATE-1', kind: 'expense', title: 'Fuel', details: '', jobNumber: '', dateMs: Date.UTC(2026, 10, 21), amount: 40, managerDecision: 'pending', managerRevisedAmount: null, lateState: 'pending', reviewFingerprint: 'fp-late-1' }
+  const review140 = (amount: number, decision: string, fingerprint: string) => ({ decision, revisedAmount: null, reviewedAmount: amount, reviewedByUserId: 'UID-LM', reviewedAtMs: Date.UTC(2026, 10, 30, 18), reviewedFingerprint: fingerprint, lateExtra: false })
+  const sheet140 = { ...signed140, priceWorkEntries: [priceWork140], expenseEntries: [expense140] }
+  const counterSigned140 = {
+    ...sheet140,
+    managerSignedAtMs: Date.UTC(2026, 10, 30, 18),
+    managerSignedByUserId: 'UID-LM',
+    extraEntryReviews: { 'PW-1': review140(300, 'approved', 'fp-pw-1'), 'EXP-1': review140(40, 'approved', 'fp-exp-1') },
+    lateExtras: [late140],
+    weeklyReportOverride: { approvedAtMs: Date.UTC(2026, 10, 30, 18), lines: [], priceWork: [{ id: 'PW-1', title: 'Boxing in', dateMs: Date.UTC(2026, 10, 18), amount: 300, decision: 'approved' }], expenses: [{ id: 'EXP-1', title: 'Parking', dateMs: Date.UTC(2026, 10, 17), amount: 40, decision: 'approved' }] },
+  }
+  const declined140 = { ...sheet140, expenseEntries: [{ ...expense140, managerDecision: 'declined' }], extraEntryReviews: { 'PW-1': review140(300, 'approved', 'fp-pw-1'), 'EXP-1': review140(40, 'declined', 'fp-exp-1') } }
+  const edited140 = { ...sheet140, priceWorkEntries: [{ ...priceWork140, managerDecision: 'edited', managerRevisedAmount: 250 }], extraEntryReviews: { 'PW-1': { ...review140(300, 'edited', 'fp-pw-1'), revisedAmount: 250 }, 'EXP-1': review140(40, 'approved', 'fp-exp-1') } }
+  const reviewer140 = { writerUserId: 'UID-LM', writerIsReviewer: true, reviewedAtMs: Date.UTC(2026, 11, 1, 10) }
+  const edit140 = (name: string, input: Record<string, unknown>) => call1123('timesheetReviewAmountEdit', name, { ...reviewer140, ...input }, rule1124.timesheetReviewAmountEdit)
+  edit140('price work before the line manager signs', { sheet: sheet140, list: 'priceWorkEntries', entryId: 'PW-1', newAmount: 250 })
+  edit140('an expense after both signed: sign off again', { sheet: counterSigned140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
+  edit140('back to the original amount', { sheet: edited140, list: 'priceWorkEntries', entryId: 'PW-1', newAmount: 300 })
+  edit140('a late extra', { sheet: counterSigned140, list: 'lateExtras', entryId: 'LATE-1', newAmount: 35.5 })
+  edit140('declined before, another amount', { sheet: declined140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
+  edit140('someone who is not the line manager: refused', { sheet: sheet140, list: 'priceWorkEntries', entryId: 'PW-1', newAmount: 250, writerUserId: 'UID-OTHER', writerIsReviewer: false })
+  edit140('an exported sheet: refused', { sheet: { ...counterSigned140, exportedAtMs: Date.UTC(2026, 11, 1, 8) }, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
+  edit140('an entry that has gone: refused', { sheet: sheet140, list: 'expenseEntries', entryId: 'EXP-9', newAmount: 25 })
+  edit140('a late extra that cannot be reviewed: refused', { sheet: { ...counterSigned140, lateExtras: [{ ...late140, lateState: 'ignored' }] }, list: 'lateExtras', entryId: 'LATE-1', newAmount: 25 })
+  const { lateState: _lateState140, reviewFingerprint: _lateFingerprint140, ...rawLate140 } = late140
+  edit140('a late extra given as stored, not as read: refused', { sheet: { ...counterSigned140, lateExtras: [rawLate140] }, list: 'lateExtras', entryId: 'LATE-1', newAmount: 25 })
+  edit140('a late extra whose id is a signed entry\'s: refused', { sheet: { ...counterSigned140, lateExtras: [{ ...rawLate140, id: 'exp-1', reviewFingerprint: 'fp-late-1' }] }, list: 'lateExtras', entryId: 'exp-1', newAmount: 25 })
+  edit140('below zero: refused', { sheet: sheet140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: -1 })
+  const writer140 = (name: string, input: Record<string, unknown>) =>
+    call1123('timesheetWriterIsReviewer', name, { subjectUserId: 'U-1', writerIsAdmin: false, subjectLineManagerIds: ['UID-LM'], ...input }, rule1124.timesheetWriterIsReviewer)
+  writer140('the line manager', { writerUserId: 'UID-LM' })
+  writer140('a manager who is not their line manager', { writerUserId: 'UID-OTHER' })
+  writer140('the person themselves, an admin', { writerUserId: 'U-1', writerIsAdmin: true })
   // 1.139.0, Android launch P234: saving, signing, exporting and revising a timesheet. The inputs are web's own sheets
   // (`lib/timesheets/p234Contract.test.ts`, which proves each answer is the write web made before the move).
   const saveSamples = JSON.parse(readFileSync(new URL('./timesheet-save-samples.json', import.meta.url), 'utf8')) as Array<{ name: string; input: { stored: Record<string, unknown> | null; next: Record<string, unknown> } }>

@@ -1,27 +1,24 @@
-/**
- * iOS parity: Views/InvoicingView.swift applyExtraReviewSave. Rulebook 1.72.0: a labour line's Edit hours changes the
- * booking (`timesheetReviewBookingEditWrites`), so the payroll review save is gone.
- */
-import type { TimesheetManagerDecision } from '@/lib/timesheets/timesheetDraft'
-import { roundPennies } from '@/lib/canonical/payRate'
+/** The reviewer's ⚙ on a price work, expense or late-extra amount: rulebook 1.140.0 `timesheetReviewAmountEdit`. */
+import { timesheetReviewAmountEdit } from '@/lib/canonical'
+import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 
-const AMOUNT_EPS = 0.01
+export type AmountEditTarget = { type: 'expense' | 'priceWork'; id: string; late?: boolean }
 
-export function amountsUnchanged(revised: number, original: number): boolean {
-  return Math.abs(revised - original) < AMOUNT_EPS
-}
-
-export function extraReviewAfterSave(
-  prior: TimesheetManagerDecision,
-  originalAmount: number,
-  revisedAmount: number
-): { managerDecision: TimesheetManagerDecision; managerRevisedAmount: number | null } {
-  const unchanged = amountsUnchanged(revisedAmount, originalAmount)
-  if (prior === 'declined' || unchanged) {
-    return {
-      managerDecision: 'approved',
-      managerRevisedAmount: unchanged ? null : roundPennies(revisedAmount),
-    }
-  }
-  return { managerDecision: 'edited', managerRevisedAmount: roundPennies(revisedAmount) }
+/** The draft with the new amount on that entry, or the refusal to show. */
+export function draftAfterAmountEdit(
+  draft: TimesheetDraft,
+  target: AmountEditTarget,
+  amount: number,
+  reviewer: { userId: string; isReviewer: boolean }
+): { draft: TimesheetDraft; refusal: string | null } {
+  const edited = timesheetReviewAmountEdit({
+    sheet: draft,
+    list: target.late ? 'lateExtras' : target.type === 'expense' ? 'expenseEntries' : 'priceWorkEntries',
+    entryId: target.id,
+    newAmount: amount,
+    writerUserId: reviewer.userId,
+    writerIsReviewer: reviewer.isReviewer,
+    reviewedAtMs: Date.now(),
+  })
+  return { draft: edited.sheet, refusal: edited.message }
 }
