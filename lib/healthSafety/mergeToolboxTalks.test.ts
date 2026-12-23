@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { HSToolboxTalk } from '../../types/index.ts'
-import { displayTalkTitle, isPlaceholderTalkTitle, mergeToolboxTalks, talkFileNameHint } from './mergeToolboxTalks.ts'
+import { displayTalkTitle, isPlaceholderTalkTitle, talkFileNameHint } from '../canonical/index.ts'
+import { mergeToolboxTalks } from './mergeToolboxTalks.ts'
 
 function talk(partial: Partial<HSToolboxTalk> & Pick<HSToolboxTalk, 'id' | 'title'>): HSToolboxTalk {
   return {

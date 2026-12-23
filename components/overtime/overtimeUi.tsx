@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRightIcon } from '@heroicons/react/24/solid'
-import { OVERTIME_HUB_LABEL, payeCustomRange } from '@/lib/canonical'
+import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange } from '@/lib/canonical'
 import { ActionCard, Card, IconTile, PageBand, PuButton, type PuTileTone } from '@/components/ui/page'
 import type { User } from '@/types'
 
@@ -109,11 +109,11 @@ export function CustomRangeForm({ onView }: { onView: (start: string, end: strin
       <div className="pu-card-b">
         <div className="pu-form-row">
           <label className="pu-form-label">
-            Start
+            {PAYE_PAGES_COPY.rangeStart}
             <input className="pu-inp" type="date" value={a} onChange={(e) => setA(e.target.value)} />
           </label>
           <label className="pu-form-label">
-            End
+            {PAYE_PAGES_COPY.rangeEnd}
             <input className="pu-inp" type="date" value={b} onChange={(e) => setB(e.target.value)} />
           </label>
         </div>

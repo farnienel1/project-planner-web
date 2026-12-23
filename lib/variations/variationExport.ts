@@ -2,7 +2,6 @@
  * Download the variations Excel file (rulebook 1.52.0). Rows are the rulebook's `variationExportRows` over EVERY
  * variation of the job (not the filtered list); the workbook is drawn by `variationWorkbook.ts`, loaded on demand.
  */
-import { formatStampInZone } from '@/lib/orgTime/zoneTime'
 import { variationExportFileName, variationExportRows, type VariationExportInput } from '@/lib/canonical'
 import type { Variation } from '@/lib/variations/variationModel'
 
@@ -35,7 +34,8 @@ export async function downloadVariationsWorkbook(input: {
     jobNumber: input.jobNumber,
     jobName: input.jobName,
     generatedBy: input.generatedBy,
-    generatedAt: formatStampInZone(new Date(), input.timeZone),
+    generatedAtMs: Date.now(),
+    timeZone: input.timeZone,
     logo,
   })
   const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })

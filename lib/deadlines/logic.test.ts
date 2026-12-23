@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { deadlineListSavePlan } from '@/lib/canonical'
+import { deadlineForSave, deadlineRowWithTimestamps, parseDeadline, serializeDeadline } from './codec.ts'
 import {
   ALL_LOCATIONS,
   EVERYONE,
@@ -18,7 +20,6 @@ import {
   filterDeadlines,
   groupDeadlines,
   historyLine,
-  mergeDeadlinesFirstWriterWins,
   timelineItems,
   rescheduleDeadline,
   setDeadlineProgress,
@@ -175,15 +176,26 @@ test('create and edit history record assignment and a newly attached site audit'
   assert.equal(edited.history[1]?.kind.type, 'assigned')
 })
 
-test('first writer wins keeps the remote copy and only adds local ids that are missing', () => {
+/** The list a save leaves, through the store's own steps: the stored rows, the copy opened, the deadline to save. */
+function savedOver(stored: Deadline[], next: Deadline, opened: Deadline | null, loaded: Deadline | null = opened) {
+  const rows = stored.map(serializeDeadline)
+  const plan = deadlineListSavePlan({
+    projectId: 'job',
+    stored: rows,
+    base: opened ? [deadlineForSave(opened)] : [],
+    next: [deadlineForSave(next)],
+    loaded: loaded ? [serializeDeadline(loaded)] : null,
+  })
+  return { plan, items: plan.rows.map((row) => parseDeadline(row.source === 'stored' ? rows[row.index] : deadlineRowWithTimestamps(row), 'job')) }
+}
+
+test('a save keeps the stored copy of a deadline it did not load and adds a new one', () => {
   const remote = item({ id: 'shared', title: 'Remote', due: new Date('2026-06-12T11:00:00Z') })
   const localShared = item({ id: 'shared', title: 'Local', due: new Date('2026-06-12T11:00:00Z') })
   const localNew = item({ id: 'new', title: 'New', due: new Date('2026-06-18T11:00:00Z') })
-  const merged = mergeDeadlinesFirstWriterWins([remote], [localShared, localNew])
-  assert.deepEqual(
-    merged.map((row) => row.title),
-    ['Remote', 'New']
-  )
+  assert.deepEqual(savedOver([remote], localNew, null).items.map((row) => row?.title), ['Remote', 'New'])
+  const refused = savedOver([remote], localShared, null)
+  assert.deepEqual([refused.plan.changed, refused.items.map((row) => row?.title)], [false, ['Remote']])
 })
 
 test('empty copy matches the operative and manager programmes', () => {
@@ -240,13 +252,24 @@ test('owner 25 Nov: a person sees deadlines under every id they go by, without c
   assert.equal(scopedDeadlines({ deadlines: rows, viewer: null }).length, 2)
 })
 
-test('owner 25 Nov: the save keeps the person own edit when the stored list moved on', () => {
+test('owner 25 Nov, 20 Dec row 18: the save keeps the person own edit when the stored list moved on', () => {
   const remote = item({ id: 'x', title: 'Old', due: NOW })
+  const other = item({ id: 'y', title: 'Added by somebody else', due: NOW })
   const local = item({ id: 'x', title: 'New', due: NOW, fileURL: 'https://example.test/f' })
-  assert.equal(mergeDeadlinesFirstWriterWins([remote], [local])[0].title, 'Old')
-  const kept = mergeDeadlinesFirstWriterWins([remote], [local], ['x'])[0]
-  assert.equal(kept.title, 'New')
-  assert.equal(kept.fileURL, 'https://example.test/f')
+  const kept = savedOver([remote, other], local, remote)
+  assert.deepEqual(kept.items.map((row) => row?.title), ['New', 'Added by somebody else'])
+  assert.equal(kept.items[0]?.fileURL, 'https://example.test/f')
+  assert.equal(kept.plan.message, null)
+})
+
+test('owner 20 Dec row 18: a deadline somebody changed or deleted meanwhile is not saved over, and the person is told', () => {
+  const opened = item({ id: 'x', title: 'Old', due: NOW })
+  const local = item({ id: 'x', title: 'New', due: NOW })
+  const changed = savedOver([item({ id: 'x', title: 'Theirs', due: NOW })], local, opened)
+  assert.deepEqual([changed.plan.changed, changed.items.map((row) => row?.title)], [false, ['Theirs']])
+  const deleted = savedOver([], local, opened)
+  assert.deepEqual([deleted.plan.changed, deleted.items.length], [false, 0])
+  assert.equal(deleted.plan.message, 'Not saved — changed or deleted on another device: New. Check it and try again.')
 })
 
 test('toolbar: location options once each, a several-floor deadline matches each of its floors', () => {

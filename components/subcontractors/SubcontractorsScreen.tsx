@@ -16,8 +16,20 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { IosFormModal } from '@/components/ios/primitives'
 import { SubcontractorDocumentsSection } from '@/components/subcontractors/SubcontractorDocumentsSection'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
-
-const POSITIONS = ['Finance', 'Contract Manager', 'Project Manager', 'Site Manager', 'Supervisor', 'Installer']
+import {
+  SUBCONTRACTOR_ALL_TRADES,
+  SUBCONTRACTOR_CONTACT_POSITIONS,
+  SUBCONTRACTOR_DEFAULT_POSITION,
+  subcontractorContactFields,
+  subcontractorContactNameParts,
+  subcontractorContactReady,
+  subcontractorContactsWith,
+  subcontractorFirmInTrade,
+  subcontractorFirmList,
+  subcontractorFirmMatches,
+  subcontractorFirmReady,
+  subcontractorTrades,
+} from '@/lib/canonical'
 
 export function SubcontractorsScreen({ selectedId }: { selectedId?: string }) {
   return (
@@ -35,7 +47,7 @@ export function SubcontractorsScreen({ selectedId }: { selectedId?: string }) {
 
 function firmHref(id: string | undefined, trade: string) {
   const base = id ? `/dashboard/sub-contractors/${id}` : '/dashboard/sub-contractors'
-  if (!trade || trade === 'All') return base
+  if (!trade || trade === SUBCONTRACTOR_ALL_TRADES) return base
   return `${base}?trade=${encodeURIComponent(trade)}`
 }
 
@@ -46,7 +58,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
   const { subcontractors, loading, error, loadSubcontractors, saveSubcontractor, deleteSubcontractor } =
     useSubcontractorStore()
   const [search, setSearch] = useState('')
-  const trade = searchParams.get('trade') || 'All'
+  const trade = searchParams.get('trade') || SUBCONTRACTOR_ALL_TRADES
   const [editor, setEditor] = useState<Subcontractor | null>(null)
   const [operativeEditor, setOperativeEditor] = useState<{ firm: Subcontractor; contact?: SubcontractorContact } | null>(
     null
@@ -63,47 +75,26 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
     if (organization?.id) loadSubcontractors(organization.id)
   }, [organization?.id, loadSubcontractors])
 
-  const trades = useMemo(() => {
-    const set = new Set(subcontractors.map((row) => row.subcontractorType).filter(Boolean))
-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))]
-  }, [subcontractors])
-
-  const sorted = useMemo(
-    () => [...subcontractors].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
-    [subcontractors]
-  )
-
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    return sorted.filter((row) => {
-      if (trade !== 'All' && row.subcontractorType.toLowerCase() !== trade.toLowerCase()) return false
-      if (!query) return true
-      return row.name.toLowerCase().includes(query) || row.subcontractorType.toLowerCase().includes(query)
-    })
-  }, [sorted, search, trade])
+  const trades = useMemo(() => subcontractorTrades(subcontractors), [subcontractors])
+  const filtered = useMemo(() => subcontractorFirmList(subcontractors, { trade, query: search }), [subcontractors, search, trade])
 
   const selected = filtered.find((row) => row.id === selectedId) || filtered[0] || null
   const operativeCount = subcontractors.reduce((sum, row) => sum + row.contacts.length, 0)
 
   function chooseTrade(next: string) {
-    const query = search.trim().toLowerCase()
-    const list = sorted.filter((row) => {
-      if (next !== 'All' && row.subcontractorType.toLowerCase() !== next.toLowerCase()) return false
-      if (!query) return true
-      return row.name.toLowerCase().includes(query) || row.subcontractorType.toLowerCase().includes(query)
-    })
-    if (list[0]) router.push(firmHref(list[0].id, next))
+    const first = subcontractorFirmList(subcontractors, { trade: next, query: search })[0]
+    if (first) router.push(firmHref(first.id, next))
     else router.push(firmHref(undefined, next))
   }
 
   useEffect(() => {
-    if (loading || sorted.length === 0) return
+    if (loading || subcontractors.length === 0) return
     const inFilter = selectedId ? filtered.some((row) => row.id === selectedId) : false
     if (inFilter) return
     const first = filtered[0]
     if (first) router.replace(firmHref(first.id, trade))
     else if (selectedId) router.replace(firmHref(undefined, trade))
-  }, [loading, sorted.length, selectedId, trade, filtered, router])
+  }, [loading, subcontractors.length, selectedId, trade, filtered, router])
 
   if (!user || !canManage) return null
   if (loading && subcontractors.length === 0) {
@@ -259,7 +250,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
       {error ? <p className="banner" data-hue="red">{error}</p> : null}
       <div className="row wrap" style={{ marginBottom: 2 }}>
         <div className="chips">
-          {trades.map((item) => (
+          {[SUBCONTRACTOR_ALL_TRADES, ...trades].map((item) => (
             <button
               key={item}
               type="button"
@@ -288,20 +279,16 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
       {editor ? (
         <FirmEditor
           value={editor}
-          tradeSuggestions={trades.filter((item) => item !== 'All')}
+          tradeSuggestions={trades}
           onCancel={() => setEditor(null)}
           onSave={async (next) => {
             if (!organization?.id) return
-            await saveSubcontractor(organization.id, next)
+            await saveSubcontractor(organization.id, next, editor)
             setEditor(null)
             // A firm the current trade chip or search would hide is not selectable, so the page used to jump to
             // another firm and its documents panel (owner report 25 Nov). Show the saved firm.
-            const query = search.trim().toLowerCase()
-            if (query && !next.name.toLowerCase().includes(query) && !next.subcontractorType.toLowerCase().includes(query)) {
-              setSearch('')
-            }
-            const keepTrade = trade === 'All' || next.subcontractorType.toLowerCase() === trade.toLowerCase()
-            router.push(firmHref(next.id, keepTrade ? trade : 'All'))
+            if (!subcontractorFirmMatches(next, search)) setSearch('')
+            router.push(firmHref(next.id, subcontractorFirmInTrade(next, trade) ? trade : SUBCONTRACTOR_ALL_TRADES))
           }}
           onDelete={
             subcontractors.some((row) => row.id === editor.id)
@@ -324,10 +311,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
           onSave={async (contact) => {
             if (!organization?.id) return
             const firm = operativeEditor.firm
-            const contacts = firm.contacts.some((row) => row.id === contact.id)
-              ? firm.contacts.map((row) => (row.id === contact.id ? contact : row))
-              : [...firm.contacts, contact]
-            await saveSubcontractor(organization.id, { ...firm, contacts, updatedAt: new Date() })
+            await saveSubcontractor(organization.id, { ...firm, contacts: subcontractorContactsWith(firm.contacts, contact), updatedAt: new Date() }, firm)
             setOperativeEditor(null)
           }}
         />
@@ -364,7 +348,7 @@ function FirmEditor({
 }) {
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
-  const valid = draft.name.trim() && draft.subcontractorType.trim()
+  const valid = subcontractorFirmReady(draft)
   return (
     <IosFormModal
       title={value.name ? 'Edit sub contractor' : 'New sub contractor'}
@@ -457,14 +441,14 @@ function OperativeEditor({
   onCancel: () => void
   onSave: (contact: SubcontractorContact) => Promise<void>
 }) {
-  const [first, setFirst] = useState(value?.name.split(' ')[0] || '')
-  const [last, setLast] = useState(value?.name.split(' ').slice(1).join(' ') || '')
+  const [first, setFirst] = useState(() => subcontractorContactNameParts(value?.name).firstName)
+  const [last, setLast] = useState(() => subcontractorContactNameParts(value?.name).lastName)
   const [email, setEmail] = useState(value?.email || '')
   const [phone, setPhone] = useState(value?.contactNumber || '')
-  const [position, setPosition] = useState(value?.position || 'Installer')
+  const [position, setPosition] = useState<string>(value?.position || SUBCONTRACTOR_DEFAULT_POSITION)
   const [tradeType, setTradeType] = useState(value?.tradeType || '')
   const [saving, setSaving] = useState(false)
-  const valid = first.trim() && last.trim()
+  const valid = subcontractorContactReady({ firstName: first, lastName: last })
   return (
     <IosFormModal
       title={value ? 'Edit operative' : 'Add operative'}
@@ -484,18 +468,24 @@ function OperativeEditor({
         id="op-editor"
         onSubmit={async (event: FormEvent) => {
           event.preventDefault()
-          if (!valid) return
+          const contact = subcontractorContactFields(
+            {
+              id: value?.id || newUuid(),
+              firstName: first,
+              lastName: last,
+              email,
+              contactNumber: phone,
+              position,
+              tradeType,
+              createdAtMs: value?.createdAt?.getTime(),
+            },
+            { nowMs: Date.now() }
+          )
+          if (!contact) return
+          const { createdAtMs, ...rest } = contact
           setSaving(true)
           try {
-            await onSave({
-              id: value?.id || newUuid(),
-              name: `${first.trim()} ${last.trim()}`,
-              email: email.trim(),
-              contactNumber: phone.trim(),
-              position,
-              tradeType: tradeType.trim(),
-              createdAt: value?.createdAt || new Date(),
-            })
+            await onSave({ ...rest, tradeType: rest.tradeType ?? '', createdAt: new Date(createdAtMs) })
           } finally {
             setSaving(false)
           }
@@ -522,7 +512,7 @@ function OperativeEditor({
         <label className="block text-sm font-medium">
           Position
           <select value={position} onChange={(e) => setPosition(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2">
-            {POSITIONS.map((item) => (
+            {SUBCONTRACTOR_CONTACT_POSITIONS.map((item) => (
               <option key={item} value={item}>
                 {item}
               </option>

@@ -1997,6 +1997,14 @@ export function overtimeReportOutOfDate(input: {
   return false
 }
 
+/**
+ * One person's saved overtime reports, newest first (P276): by `generatedAtMs`; reports without one yet (just saved)
+ * go last, and reports of the same moment keep the order given.
+ */
+export function overtimeReportsNewestFirst<T extends { generatedAtMs?: number | null }>(reports: ReadonlyArray<T> | null | undefined): T[] {
+  return [...(reports || [])].sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0))
+}
+
 /** Reads `overtimeReports/{id}` back into a snapshot (plus `id` and `generatedAtMs`). Never throws. */
 export function parseOvertimeReportDocument(
   docId: string,

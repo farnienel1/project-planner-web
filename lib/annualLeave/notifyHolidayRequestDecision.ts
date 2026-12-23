@@ -10,7 +10,17 @@
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { holidayCancellationRequested, holidayDecisionNotice, holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination, personSignatureName } from '@/lib/canonical'
+import {
+  holidayBookedForYouNotice,
+  holidayCancellationRequested,
+  holidayCancelledByManagerNotice,
+  holidayDecisionNotice,
+  holidayDecisionRecipients,
+  lineManagerPeerRecipients,
+  notificationDestination,
+  personSignatureName,
+  type LeaveChangedForPersonNotice,
+} from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HolidayBooking, Operative, User } from '@/types'
 import { normalizeDocumentId } from '@/lib/canonical'
@@ -301,11 +311,12 @@ export function buildLeaveChangedForPersonNotification(input: {
   organizationId: string
   booking: HolidayBooking
   kind: 'booked' | 'removed'
-  actorName: string
+  /** The signed-in manager or admin who did it, by record: a blank one reads "Your manager" / "Manager". */
+  actor: User | null | undefined
   actorUserId?: string | null
   users?: ReadonlyArray<User>
   operatives?: ReadonlyArray<Operative>
-}): { dedupeKey: string; organizationId: string; type: string; title: string; message: string; userId: string; relatedId: string } | null {
+}): (LeaveChangedForPersonNotice & { organizationId: string }) | null {
   const organizationId = trimmed(input.organizationId)
   const personId = holidayDecisionRecipientUserId(input.booking, input.users, input.operatives)
   if (!organizationId || !personId) return null
@@ -319,28 +330,21 @@ export function buildLeaveChangedForPersonNotification(input: {
     rulebookRoster(users)
   )
   if (!userId) return null
-  const who = trimmed(input.actorName) || 'Manager'
-  const dateText = annualLeaveDecisionDateText(input.booking)
-  if (input.kind === 'booked') {
-    return {
-      dedupeKey: `annualLeaveBooked|${input.booking.id}|${userId}`,
-      organizationId,
-      type: HOLIDAY_BOOKED_FOR_YOU,
-      title: 'Annual Leave Booking Confirmation',
-      message: `${who} booked your annual leave for ${dateText}. Tap to view your annual leave.`,
-      userId,
-      relatedId: input.booking.id,
-    }
+  // `holidayBookedForYouNotice` / `holidayCancelledByManagerNotice`: the words, id and `relatedId` every app writes.
+  const timeZone = currentOrganizationTimeZone()
+  const shared = {
+    holidayId: input.booking.id,
+    recipientUserId: userId,
+    startDayKey: zoneDayKey(input.booking.startDate, timeZone),
+    endDayKey: zoneDayKey(input.booking.endDate, timeZone),
+    timeSlot: input.booking.timeSlot,
+    person: personUser,
   }
-  return {
-    dedupeKey: `annualLeaveCancelled|${input.booking.id}|${userId}`,
-    organizationId,
-    type: HOLIDAY_CANCELLED_BY_MANAGER,
-    title: 'Annual Leave Cancelled',
-    message: `${who} has cancelled your annual leave request for ${dateText}.`,
-    userId,
-    relatedId: input.booking.id,
-  }
+  const notice =
+    input.kind === 'booked'
+      ? holidayBookedForYouNotice({ ...shared, bookedBy: input.actor })
+      : holidayCancelledByManagerNotice({ ...shared, manager: input.actor })
+  return notice ? { ...notice, organizationId } : null
 }
 
 export async function notifyLeaveChangedForPerson(input: Parameters<typeof buildLeaveChangedForPersonNotification>[0]): Promise<void> {
@@ -348,7 +352,7 @@ export async function notifyLeaveChangedForPerson(input: Parameters<typeof build
   if (!payload) return
   try {
     await saveInboxNotification({
-      id: await syntheticUuidFromKey(payload.dedupeKey),
+      id: payload.id,
       organizationId: payload.organizationId,
       type: payload.type,
       title: payload.title,

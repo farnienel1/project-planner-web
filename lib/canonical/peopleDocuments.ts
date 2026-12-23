@@ -887,6 +887,11 @@ export function subcontractorContactId(firmDocId: unknown, index: number, contac
   return derivedRowId(firmDocId, 'contacts', index, [text(row.name), text(row.email).toLowerCase()])
 }
 
+/** The id a contact is stored with, under any of the keys it was ever written with; '' when it has none. */
+export function subcontractorStoredContactId(contact: Record<string, unknown> | null | undefined): string {
+  return text(contact?.id) || text(contact?.uuid) || text(contact?.contactId)
+}
+
 /** Read one `organizations/{orgId}/subcontractors/{id}`. Null without a document id, a name or a type. */
 export function parseSubcontractorDocument(
   docId: string,
@@ -905,7 +910,7 @@ export function parseSubcontractorDocument(
       const contact = entry as Record<string, unknown>
       const contactName = text(contact.name)
       if (!contactName) continue
-      const storedContactId = text(contact.id) || text(contact.uuid) || text(contact.contactId)
+      const storedContactId = subcontractorStoredContactId(contact)
       contacts.push({
         id: storedContactId || subcontractorContactId(id, index, contact),
         idStored: Boolean(storedContactId),
@@ -954,6 +959,58 @@ export function parseSkillDocument(docId: string, data: Record<string, unknown> 
     trade: text(row.trade),
     createdAtMs,
     updatedAtMs: documentInstantMs(row.updatedAt) ?? createdAtMs,
+  }
+}
+
+export type QualificationDocument = {
+  /** The document id; an assignment on a person's row names it. */
+  id: string
+  name: string
+  hasEndDate: boolean
+  endDateMs: number | null
+  createdAtMs: number | null
+  /** The stored time, else `createdAtMs`. */
+  updatedAtMs: number | null
+  /** The starter library's stable code, null when not stored. */
+  code: string | null
+  section: string | null
+  subsection: string | null
+  awardingBody: string | null
+  level: number | null
+  renewYears: number | null
+  renewalType: string | null
+  status: string | null
+  notes: string | null
+}
+
+/**
+ * Rulebook 1.156.0 §1 (P27 item 43): read one `organizations/{orgId}/qualifications/{id}`, the company's qualification
+ * library. Null without a document id or a name. Only what is stored: a missing time or code is null, never today's
+ * date or the id. `endDate` is a template, never a person's expiry (§5, 1.75.0).
+ */
+export function parseQualificationDocument(docId: string, data: Record<string, unknown> | null | undefined): QualificationDocument | null {
+  const id = text(docId)
+  const row = data && typeof data === 'object' ? data : {}
+  const words = (value: unknown) => (typeof value === 'string' ? value.trim() || null : null)
+  const name = words(row.name)
+  if (!id || !name) return null
+  const createdAtMs = documentInstantMs(row.createdAt)
+  return {
+    id,
+    name,
+    hasEndDate: documentBool(row.hasEndDate) === true,
+    endDateMs: documentInstantMs(row.endDate),
+    createdAtMs,
+    updatedAtMs: documentInstantMs(row.updatedAt) ?? createdAtMs,
+    code: words(row.code),
+    section: words(row.section),
+    subsection: words(row.subsection),
+    awardingBody: words(row.awardingBody),
+    level: documentNumber(row.level),
+    renewYears: documentNumber(row.renewYears),
+    renewalType: words(row.renewalType),
+    status: words(row.status),
+    notes: words(row.notes),
   }
 }
 

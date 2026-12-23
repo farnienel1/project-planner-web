@@ -21,7 +21,7 @@ import { isRoleOnlyPersonName } from '@/lib/staff/userRosterUtils'
 import type { Booking } from '@/types'
 import { BookingEditSheet } from '@/components/schedule/BookingEditSheet'
 import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
-import { AddWeekToCalendarButton } from '@/components/schedule/AddWeekToCalendarButton'
+import { AddWeekToCalendarButton, type MyScheduleCalendarRows } from '@/components/schedule/AddWeekToCalendarButton'
 import {
   MyScheduleTotalHoursCard,
   myScheduleAnnualLeaveLabel,
@@ -477,6 +477,7 @@ export function ScheduleScreen({
   canWriteBookingFor,
   canDeleteBookingFor,
   clashMarkers,
+  calendarRows,
 }: {
   variant?: 'overview' | 'personal'
   organizationName: string
@@ -499,6 +500,8 @@ export function ScheduleScreen({
   canDeleteBookingFor?: (booking: Booking) => boolean
   /** Rulebook 1.39.0 §10: My Schedule only — the clash marker per booking id. */
   clashMarkers?: ReadonlyMap<string, MyScheduleClashMarker>
+  /** The person's own bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
+  calendarRows?: MyScheduleCalendarRows
 }) {
   const isPersonal = variant === 'personal'
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
@@ -749,13 +752,15 @@ export function ScheduleScreen({
 
       {isPersonal && (
         <>
-          <AddWeekToCalendarButton
-            bookings={scopedBookings}
-            weekStart={weekStart}
-            projectsById={projectsById}
-            organizationName={organizationName}
-            payrollPolicy={payrollPolicy}
-          />
+          {calendarRows && (
+            <AddWeekToCalendarButton
+              rows={calendarRows}
+              weekStart={weekStart}
+              organizationId={holidayOrgId}
+              organizationName={organizationName}
+              payrollPolicy={payrollPolicy}
+            />
+          )}
           {selectedDate && weekDays.some((day) => isSameDay(day, selectedDate)) ? (
             <MyScheduleTotalHoursCard
               bookings={bookingsByDate.get(scheduleDayKey(selectedDate)) || []}

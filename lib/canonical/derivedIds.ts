@@ -35,3 +35,12 @@ export function derivedRowId(parentId: unknown, arrayName: string, index: number
   const parts = (content || []).map((value) => (value == null ? '' : typeof value === 'string' ? value : String(value)))
   return derivedDocumentId([parent, arrayName, position, ...parts].join('|'))
 }
+
+/**
+ * A document id as given, then all in upper and all in lower case. Ids compare without case (rulebook §1), but a derived
+ * row id is made from the document id as it is stored, so a caller that holds the id in another case tries each.
+ */
+export function documentIdSpellings(id: unknown): string[] {
+  const given = typeof id === 'string' ? id.trim() : ''
+  return given ? [...new Set([given, given.toUpperCase(), given.toLowerCase()])] : []
+}

@@ -14,6 +14,7 @@ import { englishDayKeyText } from './englishText'
 import { isGhostUser } from './userRosterSegment'
 import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
+import { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
   canDecideLeave,
@@ -126,6 +127,19 @@ export function leaveDecisionActions(
   return cancellation ? ['approveCancellation', 'keepBooking'] : ['approve', 'decline']
 }
 
+/** Who a notice names: a name, or the person themself (named with `noticePersonName`: name, else email). */
+type NoticeActor = Parameters<typeof noticePersonName>[0]
+
+/**
+ * P500: the name a leave notice starts with. The passed name, else the person's, else the notice's own word.
+ * `noticePersonName`'s "Someone" counts as no name, so an app that passes its answer still gets "Your manager" /
+ * "Manager" (owner decision 21 Dec, P410).
+ */
+function noticeActorName(name: unknown, person: NoticeActor, blankWord: string): string {
+  const known = (value: string) => (value && value !== NOTICE_PERSON_UNKNOWN_NAME ? value : '')
+  return known(text(name)) || known(noticePersonName(person)) || blankWord
+}
+
 export type HolidayDecisionNoticeKind = 'approved' | 'declined' | 'cancellationApproved' | 'cancellationDeclined'
 
 export const HOLIDAY_DECISION_NOTICE_TITLES: Readonly<Record<HolidayDecisionNoticeKind, string>> = {
@@ -159,6 +173,8 @@ export function holidayDecisionNotice(input: {
   holidayId: string
   recipientUserId: string
   decidedByName?: unknown
+  /** The decider's own record, instead of a name (P500); a blank one reads "Manager". */
+  decidedBy?: NoticeActor
   startDayKey: unknown
   endDayKey?: unknown
   timeSlot?: unknown
@@ -170,7 +186,7 @@ export function holidayDecisionNotice(input: {
   if (!holidayId || !userId || !Object.prototype.hasOwnProperty.call(HOLIDAY_DECISION_NOTICE_TITLES, kind)) return null
   const approved = kind === 'approved' || kind === 'cancellationApproved'
   const cancellation = kind === 'cancellationApproved' || kind === 'cancellationDeclined'
-  const who = text(input.decidedByName) || 'Manager'
+  const who = noticeActorName(input.decidedByName, input.decidedBy, 'Manager')
   const dates = holidayDecisionDateText(input)
   const when = dates ? ` for ${dates}` : ''
   let message: string
@@ -342,10 +358,10 @@ function leaveChangedNotice(
 /**
  * P410 (a): the inbox row when a manager or admin books approved leave for someone, or changes its slot
  * (`holiday_booked_for_you`), in the iPhone's words: "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to
- * view your annual leave." Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
+ * view your annual leave." Pass `bookedByName`, or the person as `bookedBy` (P500). Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
  * blank name reads "Your manager". De-dupe key `annualLeaveBooked|{LEAVE ID}|{recipient}`. Null for a ghost.
  */
-export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown }): LeaveChangedForPersonNotice | null {
+export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown; bookedBy?: NoticeActor }): LeaveChangedForPersonNotice | null {
   return leaveChangedNotice(
     input,
     {
@@ -354,16 +370,16 @@ export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { boo
       title: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
       message: (who, when) => `${who} booked your annual leave${when}. Tap to view your annual leave.`,
     },
-    text(input?.bookedByName) || 'Your manager'
+    noticeActorName(input?.bookedByName, input?.bookedBy, 'Your manager')
   )
 }
 
 /**
  * P410 (a): the inbox row when a manager or admin removes someone's approved leave (`holiday_cancelled_by_manager`),
- * the iPhone's words: "Pat Lee has cancelled your annual leave request for 8 Dec 2026 (FULL DAY)." A blank name reads
- * "Manager". De-dupe key `annualLeaveCancelled|{LEAVE ID}|{recipient}`. Null for a ghost.
+ * the iPhone's words: "Pat Lee has cancelled your annual leave request for 8 Dec 2026 (FULL DAY)." Pass
+ * `managerName`, or the person as `manager` (P500). A blank name reads "Manager". De-dupe key `annualLeaveCancelled|{LEAVE ID}|{recipient}`. Null for a ghost.
  */
-export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput & { managerName?: unknown }): LeaveChangedForPersonNotice | null {
+export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput & { managerName?: unknown; manager?: NoticeActor }): LeaveChangedForPersonNotice | null {
   return leaveChangedNotice(
     input,
     {
@@ -372,7 +388,7 @@ export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput &
       title: HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
       message: (who, when) => `${who} has cancelled your annual leave request${when}.`,
     },
-    text(input?.managerName) || 'Manager'
+    noticeActorName(input?.managerName, input?.manager, 'Manager')
   )
 }
 

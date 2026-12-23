@@ -19,7 +19,7 @@ import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontracto
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
 import { officeCentreFromOrganization, siteMapJobSummary } from '@/lib/maps/siteMapView'
-import { siteMapUnplacedReason } from '@/lib/maps/siteMapPlacement'
+import { siteMapUnplacedReason } from '@/lib/canonical'
 import { userCanEditJob } from '@/lib/access/bookingAccess'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
 import { SiteMapBoard } from '@/components/site-map/SiteMapBoard'

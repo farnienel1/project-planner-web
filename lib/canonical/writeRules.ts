@@ -69,6 +69,12 @@ export const WRITE_TIMINGS = {
 } as const
 
 /**
+ * Android P390 (§36 "Last active"): `users/{uid}.lastSeenAt` is refreshed every `intervalSeconds` while the app is open
+ * and showing, and when it becomes visible, never twice within `minGapSeconds` on one device (owner decision 24 Nov).
+ */
+export const LAST_SEEN_TIMINGS = { intervalSeconds: 900, minGapSeconds: 120 } as const
+
+/**
  * One wait of a booking save (iOS `BookingWriteSession.wait`): `full` seconds, but never past the 4-second budget
  * (`elapsedSeconds` already spent; at least 1 s), and at most 1 s once a wait has timed out.
  */

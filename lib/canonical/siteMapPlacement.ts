@@ -1,20 +1,23 @@
 /**
- * Where a job sits on the site map (display only, owner 24 Nov). Nothing here is written to Firestore: a job's
- * stored pin always wins; otherwise an address that is itself "lat, lng" text is used as the pin; otherwise the job's
- * UK postcode is looked up on postcodes.io (free, no key; only the postcode is sent, never a name or the rest of the
- * address) and remembered in this browser. A job with no postcode, or a postcode postcodes.io does not know, is not
- * placed: it is listed under "Jobs without an address" on the full map, where an admin sets its pin by hand.
- *
- * Which jobs are shown is the rulebook's job status (`jobWorkStatus` / `worksTab`, §21) on the day the map shows, in
- * the organisation zone: Active and Upcoming always, Completed only when the toggle is on or when someone is booked
- * on it that day (`siteMapPins`), inactive (`isLive` false) never (`siteMapPins` §21 counts no inactive job).
+ * Rulebook §21: where a job sits on the site map, whether it is on the map on a day, and the words for a job that
+ * could not be placed (P28; moved from web `lib/maps/siteMapPlacement.ts` unchanged, with plain objects in place of a
+ * Map and a Set). Display only: nothing here is written to Firestore. A stored pin always wins; otherwise an address
+ * that is itself "lat, lng" text is the pin; otherwise the job's UK postcode, looked up by the app on postcodes.io
+ * (only the postcode is sent, never a name or the rest of the address) and passed back in. A job with no postcode, or
+ * one postcodes.io does not know, is not placed: it is listed for a pin set by hand. The request itself and where the
+ * answers are remembered stay in each app.
  */
 
-import { jobWorkStatus, worksTab, type WorksListJob } from '@/lib/canonical'
-import { formatSiteAddress, isMappableSiteAddress, resolveStoredCoordinates } from '@/lib/maps/siteAddress'
-import { extractUkPostcode, formatUkPostcode } from '@/lib/maps/ukPostcode'
+import {
+  extractUkPostcode,
+  formatSiteAddress,
+  formatUkPostcode,
+  isMappableSiteAddress,
+  resolveStoredCoordinates,
+} from './jobLocation'
+import { jobWorkStatus, worksTab, type WorksListJob } from './worksLists'
 
-export type LatLng = { latitude: number; longitude: number }
+export type SiteMapPoint = { latitude: number; longitude: number }
 
 export type SiteMapPlacementSite = {
   latitude?: number | null
@@ -29,9 +32,9 @@ export type SiteMapPlacementSite = {
 
 /** How a job got (or did not get) its place on the map. */
 export type SiteMapPlacement =
-  | { kind: 'stored'; coordinates: LatLng }
-  | { kind: 'addressCoordinates'; coordinates: LatLng }
-  | { kind: 'postcode'; coordinates: LatLng; postcode: string }
+  | { kind: 'stored'; coordinates: SiteMapPoint }
+  | { kind: 'addressCoordinates'; coordinates: SiteMapPoint }
+  | { kind: 'postcode'; coordinates: SiteMapPoint; postcode: string }
   | { kind: 'pending'; postcode: string }
   | { kind: 'postcodeNotFound'; postcode: string }
   /** The lookup could not be reached (network): not placed for now, never remembered as unknown. */
@@ -52,7 +55,7 @@ export function siteMapPlacementUnplaced(placement: SiteMapPlacement): boolean {
 const COORDINATE_TEXT = /^\s*\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?\s*$/
 
 /** An address typed or saved as "51.51278, -0.13805": those coordinates (latitude first), else null. */
-export function coordinatesFromAddressText(text: string | null | undefined): LatLng | null {
+export function coordinatesFromAddressText(text: string | null | undefined): SiteMapPoint | null {
   const match = COORDINATE_TEXT.exec(String(text ?? ''))
   if (!match) return null
   const latitude = Number(match[1])
@@ -81,8 +84,6 @@ export function siteMapPostcode(site: SiteMapPlacementSite): string | null {
   return null
 }
 
-export { formatUkPostcode }
-
 function siteAddressInput(site: SiteMapPlacementSite) {
   return {
     addressLine1: site.addressLine1 ?? undefined,
@@ -94,13 +95,14 @@ function siteAddressInput(site: SiteMapPlacementSite) {
 }
 
 /**
- * Where one job goes. `postcodes` holds the lookups done so far: a point, null for a postcode postcodes.io does not
- * know, missing for one not looked up yet (`pending`).
+ * Where one job goes. `postcodes` holds the lookups done so far, by postcode as `siteMapPostcode` writes it: a point,
+ * null for a postcode postcodes.io does not know, no entry for one not looked up yet (`pending`). `failedPostcodes`
+ * are the ones whose lookup could not be reached.
  */
 export function siteMapPlacement(
   site: SiteMapPlacementSite,
-  postcodes: ReadonlyMap<string, LatLng | null>,
-  failedPostcodes: ReadonlySet<string> = new Set()
+  postcodes: Readonly<Record<string, SiteMapPoint | null>> | null | undefined,
+  failedPostcodes: ReadonlyArray<string> | null | undefined = []
 ): SiteMapPlacement {
   const stored = resolveStoredCoordinates({
     latitude: site.latitude ?? undefined,
@@ -114,10 +116,11 @@ export function siteMapPlacement(
   }
   const postcode = siteMapPostcode(site)
   if (postcode) {
-    if (!postcodes.has(postcode)) {
-      return failedPostcodes.has(postcode) ? { kind: 'lookupFailed', postcode } : { kind: 'pending', postcode }
+    const lookups = postcodes ?? {}
+    if (!Object.prototype.hasOwnProperty.call(lookups, postcode)) {
+      return (failedPostcodes ?? []).includes(postcode) ? { kind: 'lookupFailed', postcode } : { kind: 'pending', postcode }
     }
-    const point = postcodes.get(postcode)
+    const point = lookups[postcode]
     return point ? { kind: 'postcode', coordinates: point, postcode } : { kind: 'postcodeNotFound', postcode }
   }
   return isMappableSiteAddress(formatSiteAddress(input)) ? { kind: 'noPostcode' } : { kind: 'noAddress' }
@@ -170,21 +173,17 @@ export function siteMapUnplacedText(count: number, lookupFailedCount = 0): strin
   return parts.length > 0 ? parts.join(' ') : null
 }
 
-// MARK: - postcodes.io lookups (browser)
-
 export const POSTCODES_IO_BULK_URL = 'https://api.postcodes.io/postcodes'
 /** postcodes.io takes at most 100 postcodes per bulk request. */
 export const POSTCODES_IO_BULK_LIMIT = 100
-const POSTCODE_CACHE_KEY = 'pp.siteMap.postcodes.v1'
-const POSTCODE_MISS_KEY = 'pp.siteMap.postcodeMisses.v1'
 
 type PostcodesIoBulkResponse = {
   result?: Array<{ query?: string; result?: { latitude?: number; longitude?: number } | null }>
 }
 
 /** Reads a postcodes.io bulk answer: each queried postcode to its point, or null when unknown. */
-export function parsePostcodesIoBulk(data: unknown): Map<string, LatLng | null> {
-  const out = new Map<string, LatLng | null>()
+export function parsePostcodesIoBulk(data: unknown): Record<string, SiteMapPoint | null> {
+  const out: Record<string, SiteMapPoint | null> = {}
   const rows = (data as PostcodesIoBulkResponse | null)?.result
   if (!Array.isArray(rows)) return out
   for (const row of rows) {
@@ -192,98 +191,10 @@ export function parsePostcodesIoBulk(data: unknown): Map<string, LatLng | null> 
     const key = formatUkPostcode(row.query)
     const lat = row.result?.latitude
     const lng = row.result?.longitude
-    out.set(
-      key,
+    out[key] =
       typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)
         ? { latitude: lat, longitude: lng }
         : null
-    )
   }
   return out
-}
-
-function readStorage(storage: 'local' | 'session', key: string): Record<string, unknown> {
-  try {
-    const store = storage === 'local' ? window.localStorage : window.sessionStorage
-    const raw = store.getItem(key)
-    const parsed: unknown = raw ? JSON.parse(raw) : {}
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
-}
-
-function writeStorage(storage: 'local' | 'session', key: string, value: Record<string, unknown>): void {
-  try {
-    const store = storage === 'local' ? window.localStorage : window.sessionStorage
-    store.setItem(key, JSON.stringify(value))
-  } catch {
-    // storage blocked or full: looked up again next time
-  }
-}
-
-/** This browser's remembered lookups: found postcodes (kept) and unknown ones (this tab only, so a fix is retried). */
-export function readCachedPostcodes(): Map<string, LatLng | null> {
-  const out = new Map<string, LatLng | null>()
-  if (typeof window === 'undefined') return out
-  for (const [key, value] of Object.entries(readStorage('local', POSTCODE_CACHE_KEY))) {
-    const point = value as Partial<LatLng> | null
-    if (point && typeof point.latitude === 'number' && typeof point.longitude === 'number') {
-      out.set(key, { latitude: point.latitude, longitude: point.longitude })
-    }
-  }
-  for (const key of Object.keys(readStorage('session', POSTCODE_MISS_KEY))) {
-    if (!out.has(key)) out.set(key, null)
-  }
-  return out
-}
-
-function rememberPostcodes(found: Map<string, LatLng | null>): void {
-  if (typeof window === 'undefined') return
-  const hits = readStorage('local', POSTCODE_CACHE_KEY)
-  const misses = readStorage('session', POSTCODE_MISS_KEY)
-  for (const [key, point] of found) {
-    if (point) hits[key] = point
-    else misses[key] = true
-  }
-  writeStorage('local', POSTCODE_CACHE_KEY, hits)
-  writeStorage('session', POSTCODE_MISS_KEY, misses)
-}
-
-/**
- * Looks up postcodes on postcodes.io (bulk, 100 at a time), remembering and handing over each batch's answers as it
- * arrives (`onBatch`). A batch that cannot be reached (network or a server error) is returned in `failed`, never
- * remembered as unknown, so it is asked again later.
- */
-export async function lookupPostcodes(
-  postcodes: ReadonlyArray<string>,
-  options: { fetchImpl?: typeof fetch; onBatch?: (found: Map<string, LatLng | null>) => void } = {}
-): Promise<{ found: Map<string, LatLng | null>; failed: string[] }> {
-  const fetchImpl = options.fetchImpl ?? fetch
-  const unique = [...new Set(postcodes.map(formatUkPostcode))].filter(Boolean)
-  const found = new Map<string, LatLng | null>()
-  const failed: string[] = []
-  for (let i = 0; i < unique.length; i += POSTCODES_IO_BULK_LIMIT) {
-    const batch = unique.slice(i, i + POSTCODES_IO_BULK_LIMIT)
-    let answers: Map<string, LatLng | null>
-    try {
-      const response = await fetchImpl(POSTCODES_IO_BULK_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ postcodes: batch }),
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-      })
-      if (!response.ok) throw new Error(`postcodes.io ${response.status}`)
-      const parsed = parsePostcodesIoBulk(await response.json())
-      answers = new Map(batch.map((postcode) => [postcode, parsed.get(postcode) ?? null] as const))
-    } catch {
-      failed.push(...batch)
-      continue
-    }
-    rememberPostcodes(answers)
-    for (const [key, value] of answers) found.set(key, value)
-    options.onBatch?.(answers)
-  }
-  return { found, failed }
 }

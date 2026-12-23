@@ -48,7 +48,8 @@ test('My leave: the same lists, in the same order, with the same words', () => {
     booking('declined-late', '2027-02-01', '2027-02-02', 'rejected'),
     booking('declined-soon', '2026-12-23', '2026-12-23', 'rejected'),
     booking('same-day-pm', '2027-01-05', '2027-01-05', 'pending', { timeSlot: 'PM' }),
-  ]
+    // The leave store always hands leave over latest start first (`holidayStore.ts`), so both sides get it that way.
+  ].sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
   const was = f.wasLeaveLists(rows as never, new Date('2026-12-21T00:00:00Z'), holidayCancellationRequested as never)
   const lists = ownLeaveLists(rows, 'Europe/London', new Date('2026-12-21T09:00:00Z'))
   assert.deepEqual(lists.months.flatMap((month) => month.rows.map((row) => row.id)), was.upcoming)

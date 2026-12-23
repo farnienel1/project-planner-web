@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findTalkForIssue, pendingSignatureForUser, signedPercent, talkDownloadName, trackingAwaitingCount } from './hsTracking.ts'
+import { findTalkForIssue, pendingSignatureForUser, signedPercent, talkDownloadName } from './hsTracking.ts'
+import { healthSafetyHubStats } from '@/lib/canonical'
 import type { HSToolboxSignature } from '../../types/index.ts'
 
 function sig(partial: Partial<HSToolboxSignature> & { id: string; userId: string; status: string }): HSToolboxSignature {
@@ -111,5 +112,10 @@ test('tracking awaiting count is pending signatures on issued talks only', () =>
     sig({ id: 's2', issueId: 'i1', userId: 'b', status: 'pending' }),
     sig({ id: 's3', issueId: 'i2', userId: 'c', status: 'pending' }),
   ]
-  assert.equal(trackingAwaitingCount(issues, signatures), 1)
+  const stats = healthSafetyHubStats({
+    issues: issues.map((issue) => ({ id: issue.id, publishAtMs: issue.publishAt?.getTime() })),
+    signatures,
+    nowMs: Date.now(),
+  })
+  assert.equal(stats.awaitingSignatures, 1)
 })

@@ -437,10 +437,9 @@ export async function switchActiveOrganization(userId: string, organizationId: s
         trialAccessBlocked: row.trialAccessBlocked === true,
         createdAt: row.createdAt,
       })),
+      membershipsComplete: !membershipListDiscoveryFailed(memberships),
     })
-    if (blockMessage && (!membershipListDiscoveryFailed(memberships) || isAccessBlocked(orgData))) {
-      throw new Error(blockMessage)
-    }
+    if (blockMessage) throw new Error(blockMessage)
   }
 
   const destinationRole =

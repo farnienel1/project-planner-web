@@ -4,7 +4,7 @@
  * talk already issued ("Send to further operatives"). This file only builds the copy both cases share.
  */
 
-import { toolboxTalkAddedRecipients, toolboxTalkRecipients } from '@/lib/canonical'
+import { noticePersonName, toolboxTalkAddedRecipients, toolboxTalkRecipients } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
@@ -27,7 +27,8 @@ export type ToolboxTalkIssuedNotice = {
 function notices(recipients: string[], audience: ToolboxTalkNoticeAudience): ToolboxTalkIssuedNotice[] {
   const detail = audience.talkTitle?.trim() || 'a toolbox talk'
   const place = audience.siteName?.trim() || 'a job'
-  const by = audience.actor ? `${audience.actor.firstName ?? ''} ${audience.actor.surname ?? ''}`.trim() || 'Your manager' : 'Your manager'
+  // Rulebook §13 `noticePersonName`: the name, else the email. "Your manager" only while the sender has not loaded.
+  const by = audience.actor ? noticePersonName(audience.actor) : 'Your manager'
   return recipients.map((userId) => ({
     type: 'toolbox_talk_issued',
     title: 'Toolbox talk issued',

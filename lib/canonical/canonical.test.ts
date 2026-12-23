@@ -5492,9 +5492,10 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
 
 test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
-  assert.equal(ids.length, 46) // 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+  assert.equal(ids.length, 76) // P10: site_audit.submit; Android P113, P240: 18 online-only ids named (tasks, deadlines, clients and others); Android P91: overtime.*, paye_claims.*, timesheets.*, weekly_report.generate (11); 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
-  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
+  assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'site_audit.submit', 'works.my_list', 'notifications.mark_read'])
+  assert.equal(rulebook.offlineAvailability('site_audits.save'), 'onlineOnly') // an id the table does not list
   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
   assert.equal(rulebook.offlineAvailability('booking.delete_subcontractor'), 'onlineOnly')
   assert.equal(rulebook.offlineAvailability('booking.replace'), 'allowedOffline')

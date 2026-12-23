@@ -8,7 +8,7 @@
  * cell is an inline string, so a value that starts with = + - @ is never read as a formula.
  */
 import { strToU8, zipSync } from 'fflate'
-import { currencySymbol, variationExportRows } from '@/lib/canonical'
+import { currencySymbol, VARIATION_WORKBOOK_TEXT, variationExportRows, variationWorkbookText } from '@/lib/canonical'
 
 type ExportRows = ReturnType<typeof variationExportRows>
 
@@ -20,8 +20,9 @@ export type VariationWorkbookInput = {
   jobNumber: string
   jobName: string
   generatedBy: string
-  /** "15 Nov 2026, 14:05" in the organisation zone. */
-  generatedAt: string
+  /** When it was made; written "15 Nov 2026, 14:05" in the organisation zone. */
+  generatedAtMs: number
+  timeZone: string
   logo?: VariationWorkbookLogo | null
 }
 
@@ -128,7 +129,8 @@ function drawingXml(logo: VariationWorkbookLogo, columnIndex: number): string {
     '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     `<xdr:oneCellAnchor><xdr:from><xdr:col>${columnIndex}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>` +
     `<xdr:ext cx="${cx}" cy="${cy}"/>` +
-    '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Company logo" descr="Company logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+    `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="${VARIATION_WORKBOOK_TEXT.logo}" descr="${VARIATION_WORKBOOK_TEXT.logo}"/>` +
+    '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
     '<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
     `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>` +
     '<xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>'
@@ -140,11 +142,11 @@ export function buildVariationWorkbook(input: VariationWorkbookInput): Uint8Arra
   const { rows } = input
   const summaryColumns = rows.summaryColumns.filter((col) => rows.includeCost || !MONEY_KEYS.has(col.key))
   const lineColumns = rows.lineColumns.filter((col) => rows.includeCost || !MONEY_KEYS.has(col.key))
+  // The words around the rows are the rulebook's (`variationWorkbookText`, §22); this file only draws them.
+  const words = variationWorkbookText({ ...input, count: rows.summaryTotals.count })
   const header: Cell[][] = [
-    [{ value: 'Variations', style: STYLE.title }],
-    [{ value: 'Company', style: STYLE.bold }, { value: input.companyName }],
-    [{ value: 'Job', style: STYLE.bold }, { value: [input.jobNumber, input.jobName].filter(Boolean).join(' · ') }],
-    [{ value: 'Generated', style: STYLE.bold }, { value: [input.generatedAt, input.generatedBy ? `by ${input.generatedBy}` : ''].filter(Boolean).join(' ') }],
+    [{ value: words.summaryTitle, style: STYLE.title }],
+    ...words.header.map((line): Cell[] => [{ value: line.label, style: STYLE.bold }, { value: line.value }]),
     [],
   ]
   const summaryHead = summaryColumns.map((col) => ({ value: col.label, style: STYLE.header }))
@@ -156,7 +158,7 @@ export function buildVariationWorkbook(input: VariationWorkbookInput): Uint8Arra
   )
   const totals = rows.summaryTotals as Record<string, unknown>
   const totalsRow = summaryColumns.map((col, index): Cell => {
-    if (index === 0) return { value: `Totals (${rows.summaryTotals.count})`, style: STYLE.bold }
+    if (index === 0) return { value: words.totalsLabel, style: STYLE.bold }
     const key = col.key === 'materialLines' ? 'materialLines' : col.key
     const value = totals[key]
     if (typeof value !== 'number') return { value: null, style: STYLE.numberBold }
@@ -179,8 +181,8 @@ export function buildVariationWorkbook(input: VariationWorkbookInput): Uint8Arra
     })
   )
   const sheet2Rows: Cell[][] = [
-    [{ value: 'Line items', style: STYLE.title }],
-    [{ value: [input.jobNumber, input.jobName].filter(Boolean).join(' · '), style: STYLE.muted }],
+    [{ value: words.linesTitle, style: STYLE.title }],
+    [{ value: words.linesSubtitle, style: STYLE.muted }],
     [],
     lineHead,
     ...lineBody,
@@ -215,11 +217,11 @@ export function buildVariationWorkbook(input: VariationWorkbookInput): Uint8Arra
     'xl/workbook.xml': strToU8(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-        '<sheets><sheet name="Variations" sheetId="1" r:id="rId1"/><sheet name="Line items" sheetId="2" r:id="rId2"/></sheets>' +
+        `<sheets><sheet name="${VARIATION_WORKBOOK_TEXT.summarySheet}" sheetId="1" r:id="rId1"/><sheet name="${VARIATION_WORKBOOK_TEXT.linesSheet}" sheetId="2" r:id="rId2"/></sheets>` +
         (summaryBody.length > 0 || lineBody.length > 0
           ? '<definedNames>' +
-            (summaryBody.length > 0 ? `<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Variations!$A$${firstTableRow}:$${column(summaryColumns.length - 1)}$${firstTableRow + summaryBody.length}</definedName>` : '') +
-            (lineBody.length > 0 ? `<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'Line items'!$A$4:$${column(lineColumns.length - 1)}$${4 + lineBody.length}</definedName>` : '') +
+            (summaryBody.length > 0 ? `<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${VARIATION_WORKBOOK_TEXT.summarySheet}!$A$${firstTableRow}:$${column(summaryColumns.length - 1)}$${firstTableRow + summaryBody.length}</definedName>` : '') +
+            (lineBody.length > 0 ? `<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">'${VARIATION_WORKBOOK_TEXT.linesSheet}'!$A$4:$${column(lineColumns.length - 1)}$${4 + lineBody.length}</definedName>` : '') +
             '</definedNames>'
           : '') +
         '</workbook>'

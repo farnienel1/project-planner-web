@@ -408,6 +408,9 @@ export function notificationPreferenceAllowsDelivery(
 
 /** Settings "send a test notification": one row to the signed-in user, pushed to their own devices. */
 export const PUSH_TEST_NOTICE_TYPE = 'push_test'
+/** Android P270 (§13): the title and message of the "send a test notification" row, the same on every app. */
+export const PUSH_TEST_NOTICE_TITLE = 'Test notification'
+export const PUSH_TEST_NOTICE_MESSAGE = 'If you can read this on your phone, notifications are working.'
 
 /**
  * Types whose push reaches the actor (the person who wrote the row). Only `push_test`: every other type is

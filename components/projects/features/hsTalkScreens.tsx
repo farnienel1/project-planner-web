@@ -1,6 +1,7 @@
 'use client'
 
-import { personSignatureName } from '@/lib/canonical'
+import { personSignatureName, toolboxRowsStillToSign } from '@/lib/canonical'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
@@ -362,7 +363,8 @@ export function HsIssueDetail({
   onRemind?: () => void
   onAddRecipients?: () => void
 }) {
-  const pending = signatures.filter((signature) => signature.status !== 'signed').length
+  // Rulebook §39: the people Remind pending asks; someone who signed under another of their ids is not one.
+  const pending = toolboxRowsStillToSign(signatures, rulebookRoster(users)).length
   return (
     <div className="space-y-4">
       <button type="button" onClick={onBack} className="btn sm ghost">

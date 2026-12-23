@@ -406,12 +406,31 @@ export function operativeRowsForPerson<T extends { id: string; email?: string | 
   if (!roster.some((row) => trimId(row?.id).toLowerCase() === personId.toLowerCase())) {
     roster.push({ id: personId, email: input.person.email ?? '' })
   }
+  return operativeRowsByPerson({ operatives: input.operatives, roster })(personId)
+}
+
+/**
+ * `operativeRowsForPerson` for many people of one roster, folding the people once. Everyone asked for must be on
+ * `roster`; someone who is not is only the rows under that id.
+ */
+export function operativeRowsByPerson<T extends { id: string; email?: string | null; linkedUserId?: string | null }>(
+  input: { operatives: ReadonlyArray<T>; roster: ReadonlyArray<TaskPersonRosterRow> }
+): (personId: string) => T[] {
   const rows = (input.operatives || []).filter(
     (row) => row && trimId(row.id) && !isPlaceholderOperativeRow(row as Record<string, unknown>)
   )
-  const index = taskPersonIndex({ managers: [], operatives: rows, roster })
-  const personKey = index.keyOf('operative', personId)
-  return rows.filter((row) => index.keyOf('operative', row.id) === personKey)
+  const index = taskPersonIndex({ managers: [], operatives: rows, roster: input.roster })
+  const byKey = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = index.keyOf('operative', row.id)
+    const own = byKey.get(key)
+    if (own) own.push(row)
+    else byKey.set(key, [row])
+  }
+  return (personId) => {
+    const id = trimId(personId)
+    return id ? [...(byKey.get(index.keyOf('operative', id)) || [])] : []
+  }
 }
 
 import { taskPersonKeys } from './taskPeople'

@@ -16,7 +16,8 @@ export function normalizeEmailText(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
 
-const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+/** One `local@domain.tld` with no space: the one shape test (also the signed-out forms, `signInForm.ts`). */
+export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type SelfEmailChangeAction = 'unchanged' | 'invalid' | 'verifyBeforeUpdate'
 

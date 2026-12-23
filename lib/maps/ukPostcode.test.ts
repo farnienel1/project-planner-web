@@ -12,7 +12,7 @@ import {
   tidyUkPostcodesInText,
 } from './ukPostcode.ts'
 import { formatSiteAddress } from './siteAddress.ts'
-import { siteMapPostcode } from './siteMapPlacement.ts'
+import { siteMapPostcode } from '../canonical/siteMapPlacement.ts'
 import { buildGeocodeCandidates } from './geocodingCandidates.ts'
 
 // Owner bug 24 Nov: a stored postcode "Sw1× 9Hr" (a multiplication sign for the letter x).

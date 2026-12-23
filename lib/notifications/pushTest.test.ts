@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { notificationPushesToActor, notificationDeliversDevicePush } from '@/lib/canonical'
-import { sendPushTestToSelf, PUSH_TEST_TITLE } from './pushTest'
+import { notificationPushesToActor, notificationDeliversDevicePush, PUSH_TEST_NOTICE_MESSAGE } from '@/lib/canonical'
+import { sendPushTestToSelf } from './pushTest'
 
 test('push test writes one push_test row to the signed-in user only', async () => {
   const rows: Array<Record<string, unknown>> = []
@@ -13,7 +13,8 @@ test('push test writes one push_test row to the signed-in user only', async () =
   assert.equal(rows[0].type, 'push_test')
   assert.equal(rows[0].userId, 'U1')
   assert.equal(rows[0].organizationId, 'ORG')
-  assert.equal(rows[0].title, PUSH_TEST_TITLE)
+  assert.equal(rows[0].title, 'Test notification')
+  assert.equal(rows[0].message, PUSH_TEST_NOTICE_MESSAGE)
   // Rulebook §13: the actor is not passed, so it defaults to the signed-in uid; push_test still pushes to the actor.
   assert.equal('actorUserId' in rows[0], false)
   assert.equal(notificationDeliversDevicePush('push_test'), true)

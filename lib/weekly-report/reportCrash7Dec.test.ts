@@ -9,19 +9,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Booking, User } from '../../types/index.ts'
-import { parsePayrunSnapshotSheet, payrunSnapshotRows } from '../canonical/index.ts'
-import { periodBookingChanges, type BookingChangeCatalogue } from '../timesheets/timesheetBookingChanges.ts'
-import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
-import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime.ts'
-import { DEFAULT_INVOICING, DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type OrgInvoicingSettings } from '../settings/organizationSettings.ts'
-import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage.ts'
-import { reportChangeFields } from '../canonical/index.ts'
-import { rulebookPerson } from '../staff/rulebookPeople.ts'
 import {
+  parsePayrunSnapshotSheet,
   payrunSnapshotChangeReader,
   payrunSnapshotRowHasUnreadSheet,
+  payrunSnapshotRows,
   payrunSnapshotSheetRun,
-} from './payrunSnapshotChanges.ts'
+  reportChangeFields,
+} from '../canonical/index.ts'
+import { periodBookingChanges, type BookingChangeCatalogue } from '../timesheets/timesheetBookingChanges.ts'
+import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
+import { dateFromDayKeyInZone } from '../orgTime/zoneTime.ts'
+import { DEFAULT_INVOICING, DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type OrgInvoicingSettings } from '../settings/organizationSettings.ts'
+import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage.ts'
+import { rulebookPerson, rulebookRoster } from '../staff/rulebookPeople.ts'
 import { guardedReportBuild } from './reportGuard.ts'
 import { escapeHtml } from '../security/htmlEscape.ts'
 
@@ -105,38 +106,43 @@ test('the crash: a sheet with no stored end read over "start → Invalid Date" t
 
 test('a sheet with no stored end: resolveTimesheetPeriod against the live run (as iOS periodMatchingStoredStart)', () => {
   // Today inside the run that starts on the sheet's start: the live run.
-  const live = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-10-08')
+  const live = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz })
   assert.ok(live)
-  assert.equal(dayKeyInZone(live.start, tz), '2026-10-05')
-  assert.equal(dayKeyInZone(live.end, tz), '2026-10-11')
+  assert.equal(live.startDayKey, '2026-10-05')
+  assert.equal(live.endDayKey, '2026-10-11')
   // A past sheet with no end is that one day (never remapped onto a wider window).
-  const past = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-11-20')
+  const past = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: weekly, todayKey: '2026-11-20', timeZone: tz })
   assert.ok(past)
-  assert.equal(dayKeyInZone(past.start, tz), '2026-10-05')
-  assert.equal(dayKeyInZone(past.end, tz), '2026-10-05')
+  assert.equal(past.startDayKey, '2026-10-05')
+  assert.equal(past.endDayKey, '2026-10-05')
   // A stored end wins.
-  assert.equal(dayKeyInZone(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, weekly, tz, '2026-11-20')!.end, tz), '2026-10-09')
+  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, invoicing: weekly, todayKey: '2026-11-20', timeZone: tz })!.endDayKey, '2026-10-09')
   // No invoicing settings: the defaults (iOS `.default`), never null.
-  const defaults = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, null, tz, '2026-11-20')
+  const defaults = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: null, todayKey: '2026-11-20', timeZone: tz })
   assert.ok(defaults)
-  assert.equal(dayKeyInZone(defaults.end, tz), '2026-10-05')
+  assert.equal(defaults.endDayKey, '2026-10-05')
   // Nothing readable is null, never an Invalid Date.
-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '', endDayKey: '2026-10-09' }, weekly, tz, '2026-10-08'), null)
-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, weekly, tz, '2026-10-08'), null)
+  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '', endDayKey: '2026-10-09' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz }), null)
+  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz }), null)
 })
 
 test('the Snapshot rows build with a no-end sheet, and the booking change is read (not dropped)', () => {
   const sheet = loadedSheet(sheetNoEnd)
-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, ReturnType<typeof periodBookingChanges>>({
-    users,
+  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<ReturnType<typeof periodBookingChanges>>>({
+    roster: rulebookRoster(users),
     invoicing: weekly,
     timeZone: tz,
     todayKey: '2026-10-08',
-    read: (person, draft, run) => periodBookingChanges(catalogue, person, draft, run),
+    readable: (row) => Boolean(row.draft),
+    read: (personId, row, run) =>
+      periodBookingChanges(catalogue, users.find((person) => person.id === personId)!, row.draft!, {
+        start: dateFromDayKeyInZone(run.startDayKey, tz),
+        end: dateFromDayKeyInZone(run.endDayKey, tz),
+      }),
   })
   const change = reader.change(sheet)
   assert.ok(change, 'the change over the payment run is read')
-  assert.equal(reader.unreadOwnerIds.size, 0)
+  assert.equal(reader.unreadPersonIds.size, 0)
   const rows = payrunSnapshotRows({
     roster: users.map((row) => ({ ...rulebookPerson(row, users), firstName: row.firstName, surname: row.surname, passwordSet: true, isActive: true, employmentType: 'self_employed' })) as never,
     organization: { invoicing: weekly },
@@ -152,9 +158,10 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
   const rehired = user('ada-new', { email: 'ada@x.com', formerUserIds: ['ada'] })
   const people = [rehired, boss]
   const sheet = loadedSheet(sheetNoEnd) // filed under the former id "ada"
-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
-    users: people,
+  const reader = payrunSnapshotChangeReader<typeof sheet, null>({
+    roster: rulebookRoster(people),
     invoicing: weekly,
+    todayKey: '2026-10-08',
     timeZone: tz,
     read: () => {
       throw new RangeError('Invalid time value')
@@ -163,13 +170,14 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
   })
   assert.equal(reader.change(sheet), null)
   assert.equal(reportedErrors.length, 1)
-  assert.equal(payrunSnapshotRowHasUnreadSheet('ada-new', people, reader.unreadOwnerIds), true)
-  assert.equal(payrunSnapshotRowHasUnreadSheet('boss', people, reader.unreadOwnerIds), false)
+  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'ada-new', roster: rulebookRoster(people), unreadPersonIds: reader.unreadPersonIds }), true)
+  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'boss', roster: rulebookRoster(people), unreadPersonIds: reader.unreadPersonIds }), false)
   // A thrown null is still reported as an error.
   const nullThrow: unknown[] = []
-  const nullReader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
-    users,
+  const nullReader = payrunSnapshotChangeReader<typeof sheet, null>({
+    roster: rulebookRoster(users),
     invoicing: weekly,
+    todayKey: '2026-10-08',
     timeZone: tz,
     read: () => {
       throw null
@@ -181,10 +189,10 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
   // A sheet with no readable pay run (end before start): not read, reported, and said so on the row.
   const noRunErrors: unknown[] = []
   const bad = { ...sheet, endDayKey: '2026-09-01' }
-  const noRun = payrunSnapshotChangeReader<typeof bad, NonNullable<typeof bad.draft>, null>({ users, invoicing: weekly, timeZone: tz, read: () => null, onError: (error) => noRunErrors.push(error) })
+  const noRun = payrunSnapshotChangeReader<typeof bad, null>({ roster: rulebookRoster(users), invoicing: weekly, todayKey: '2026-10-08', timeZone: tz, read: () => null, onError: (error) => noRunErrors.push(error) })
   assert.equal(noRun.change(bad), null)
   assert.equal(noRunErrors.length, 1)
-  assert.equal(payrunSnapshotRowHasUnreadSheet('ada', users, noRun.unreadOwnerIds), true)
+  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'ada', roster: rulebookRoster(users), unreadPersonIds: noRun.unreadPersonIds }), true)
 })
 
 test('a sheet filed under a former id still gets its booking change (owner through personIdSet, as iOS)', () => {
@@ -192,12 +200,13 @@ test('a sheet filed under a former id still gets its booking change (owner throu
   const people = [rehired, boss]
   const seen: string[] = []
   const sheet = loadedSheet({ ...sheetNoEnd, weekEndKey: '2026-10-11' })
-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
-    users: people,
+  const reader = payrunSnapshotChangeReader<typeof sheet, null>({
+    roster: rulebookRoster(people),
     invoicing: weekly,
+    todayKey: '2026-10-08',
     timeZone: tz,
-    read: (person) => {
-      seen.push(person.id)
+    read: (personId) => {
+      seen.push(personId)
       return null
     },
   })

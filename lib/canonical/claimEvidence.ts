@@ -177,6 +177,11 @@ export const CLAIM_EVIDENCE_ADD_FILE_LABEL = 'Add file'
 export const CLAIM_EVIDENCE_TAKE_PHOTO_LABEL = 'Take photo'
 export const CLAIM_EVIDENCE_CHOOSE_PHOTO_LABEL = 'Choose photo'
 export const CLAIM_EVIDENCE_HEADING = 'Evidence'
+
+/** The heading over the evidence buttons (P92): an expense needs at least one piece, price work evidence is optional. */
+export function claimEvidenceHeadingText(input: { kind: 'priceWork' | 'expense' }): string {
+  return `${CLAIM_EVIDENCE_HEADING} ${input.kind === 'expense' ? '(at least one)' : '(optional)'}`
+}
 export const CLAIM_EVIDENCE_NONE_TEXT = 'No evidence'
 /** Under the attach controls. */
 export const CLAIM_EVIDENCE_HELP_TEXT = 'Photos and PDFs up to 10MB.'

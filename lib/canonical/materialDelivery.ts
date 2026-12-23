@@ -77,9 +77,19 @@ export function clockMinutesFromDeliveryInstant(at: Date, timeZone?: string | nu
   return parts.h * 60 + parts.min
 }
 
-export function formatMaterialDeliveryRequired(at: Date, timeZone?: string | null): string {
+/**
+ * "Monday 12 October at 08:00" in the organisation zone. Rulebook 1.156.0 §28 (P27 item 39): `at` may also be epoch
+ * milliseconds or an ISO instant with its zone, as the phones hold it. Anything else that is no instant, null included,
+ * gives ''.
+ */
+export function formatMaterialDeliveryRequired(at: Date | number | string | null | undefined, timeZone?: string | null): string {
+  // Not `instanceof Date`: the email server runs the packed script in its own context, where its Dates are another class.
+  const isDate = typeof (at as Date | null | undefined)?.getTime === 'function'
+  if (!isDate && typeof at !== 'number' && typeof at !== 'string') return ''
   const zone = zoneOrLondon(timeZone)
+  const instant = isDate ? (at as Date) : new Date(at as number | string)
+  if (!isDate && Number.isNaN(instant.getTime())) return ''
   // Rulebook 1.121.0 §1: fixed English words, not `Intl`.
-  const day = englishInstantDayText(at, zone, 'weekdayDayMonth')
-  return `${day} at ${formatClockMinutes(clockMinutesFromDeliveryInstant(at, zone))}`
+  const day = englishInstantDayText(instant, zone, 'weekdayDayMonth')
+  return `${day} at ${formatClockMinutes(clockMinutesFromDeliveryInstant(instant, zone))}`
 }

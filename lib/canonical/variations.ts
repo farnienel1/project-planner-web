@@ -30,10 +30,11 @@
  */
 
 import { derivedRowId } from './derivedIds'
-import { englishInstantDayText } from './englishText'
+import { englishInstantDayText, englishInstantStampText } from './englishText'
+import { zoneOrLondon } from './dayKeys'
 import { documentBool, documentInstantMs, documentNumber } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import type { StaffAccountRole } from './staffAccess'
+import { stableManagerId, type StaffAccountRole } from './staffAccess'
 import {
   DEFAULT_VARIATION_PADDING,
   DEFAULT_VARIATION_PREFIX,
@@ -52,6 +53,18 @@ function text(value: unknown): string {
   if (typeof value === 'string') return value.trim()
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   return ''
+}
+
+/**
+ * §1 "Job keys" (P28): the job ids a variation, its tracker and its settings log may be filed under. The stored job
+ * document id first; then, when it differs, the id text iPhone builds before 1.8.0 wrote (`stableManagerId`: a UUID in
+ * capitals, any other id as its derived UUID). A reader asks for each; a writer always writes the first.
+ */
+export function variationParentIdForms(parentId: string | null | undefined): string[] {
+  const stored = text(parentId)
+  if (!stored) return []
+  const legacy = stableManagerId(stored)
+  return legacy && legacy !== stored ? [stored, legacy] : [stored]
 }
 
 function round2(value: number): number {
@@ -710,6 +723,57 @@ export function variationExportRows(
 export function variationExportFileName(jobNumber: unknown): string {
   const base = text(jobNumber).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
   return `${base || 'variations'}-variations.xlsx`
+}
+
+/** The words of the variations Excel file (P140): both sheets' names, the header block, the totals row, the logo. */
+export const VARIATION_WORKBOOK_TEXT = {
+  summarySheet: 'Variations',
+  linesSheet: 'Line items',
+  company: 'Company',
+  job: 'Job',
+  generated: 'Generated',
+  logo: 'Company logo',
+} as const
+
+export type VariationWorkbookText = {
+  /** The first line of sheet 1. */
+  summaryTitle: string
+  /** The lines under it, label then value, in order. */
+  header: Array<{ label: string; value: string }>
+  /** The first cell of the totals row. */
+  totalsLabel: string
+  /** The first and second lines of sheet 2. */
+  linesTitle: string
+  linesSubtitle: string
+}
+
+/**
+ * The text a phone or web writes around the rows of `variationExportRows`: "Generated 15 Nov 2026, 14:05 by Sam Lee"
+ * (organisation zone), the job as "C123 · Station Rd", "Totals (4)". Drawing the workbook stays in each app.
+ */
+export function variationWorkbookText(input: {
+  companyName?: string | null
+  jobNumber?: string | null
+  jobName?: string | null
+  generatedAtMs: number
+  generatedBy?: string | null
+  timeZone: string
+  /** `summaryTotals.count` of `variationExportRows`. */
+  count: number
+}): VariationWorkbookText {
+  const job = [input.jobNumber, input.jobName].filter(Boolean).join(' · ')
+  const generatedAt = englishInstantStampText(new Date(input.generatedAtMs), zoneOrLondon(input.timeZone))
+  return {
+    summaryTitle: VARIATION_WORKBOOK_TEXT.summarySheet,
+    header: [
+      { label: VARIATION_WORKBOOK_TEXT.company, value: input.companyName ?? '' },
+      { label: VARIATION_WORKBOOK_TEXT.job, value: job },
+      { label: VARIATION_WORKBOOK_TEXT.generated, value: input.generatedBy ? `${generatedAt} by ${input.generatedBy}` : generatedAt },
+    ],
+    totalsLabel: `Totals (${input.count})`,
+    linesTitle: VARIATION_WORKBOOK_TEXT.linesSheet,
+    linesSubtitle: job,
+  }
 }
 
 // MARK: - Tracker renumbering

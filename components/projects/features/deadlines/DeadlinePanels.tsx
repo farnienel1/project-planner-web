@@ -7,10 +7,7 @@ import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
 import { uploadPickError } from '@/lib/security/uploadLimits'
 import {
-  applyCreatedHistory,
-  applyEditHistory,
   daysRemaining,
-  deadlineLocationList,
   deadlineLocationText,
   dependents,
   formatDay,
@@ -30,27 +27,32 @@ import {
   DEADLINE_RESCHEDULE_REASONS,
   deadlineRescheduleReasonError,
   deadlineRescheduleReasonText,
+  deadlineSiteAuditTitle,
 } from '@/lib/canonical'
 import {
   DEADLINE_LOCATION_PRESETS,
   DEADLINE_TRADE_OPTIONS,
 } from '@/lib/deadlines/types'
+import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
+import {
+  DEADLINE_FORM_DELETED_MESSAGE,
+  deadlineFormChange,
+  deadlineFormChangedMessage,
+  deadlineFormOverNewer,
+  deadlineFormValues,
+} from '@/lib/deadlines/editForm'
+import type { DeadlineFormValues } from '@/lib/deadlines/editForm'
 import type { Deadline } from '@/lib/deadlines/types'
 import type { SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
 import { storedFileDirectHref } from '@/lib/healthSafety/storedFile'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
-import { deadlineLocationWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { TaskDialog } from '@/components/tasks/upgrade/TaskDialog'
 
 export type DeadlinePerson = { id: string; name: string; subtitle: string; isLive: boolean }
 
 const PROGRESS_STEPS = [0, 25, 50, 75, 100]
-
-export function auditTitle(audit: SiteAudit): string {
-  return audit.customTitle?.trim() || audit.type
-}
 
 export function Sheet({
   title,
@@ -298,7 +300,7 @@ export function DetailSheet({
               {item.siteAuditId ? (
                 <div className="px-4 py-3">
                   <a className="text-sm font-semibold text-(--blue)" href="/dashboard/site-audit">
-                    {audit ? auditTitle(audit) : item.siteAuditTitle || 'Attached site audit'}
+                    {audit ? deadlineSiteAuditTitle(audit) : item.siteAuditTitle || 'Attached site audit'}
                   </a>
                   {audit ? (
                     <div className="mt-3 space-y-3">
@@ -421,23 +423,27 @@ export function EditorSheet({
   audits: SiteAudit[]
   authorName: string
   onClose: () => void
-  onSave: (draft: Deadline, file: File | null) => void | Promise<void>
+  /** Throws `DeadlineChangedError` when somebody else changed it; `existing` is then the newer copy. */
+  onSave: (edit: DeadlineEdit, file: File | null) => Promise<void>
 }) {
-  const [title, setTitle] = useState(existing?.title || '')
+  const [first] = useState(() => deadlineFormValues(existing))
+  // One id for a new deadline however often it is tried, so a save whose answer was lost never adds a second one.
+  const [newId] = useState(newUuid)
+  const [title, setTitle] = useState(first.title)
   // Rulebook 1.92.0: a deadline may be on several floors / areas (presets and typed ones).
-  const [locations, setLocations] = useState<string[]>(existing ? deadlineLocationList(existing) : [])
+  const [locations, setLocations] = useState<string[]>(first.locations)
   const [customLocation, setCustomLocation] = useState('')
   const customLocations = locations.filter((name) => !(DEADLINE_LOCATION_PRESETS as readonly string[]).includes(name))
-  const [trade, setTrade] = useState(existing?.trade || 'General')
-  const [due, setDue] = useState(dayKey(existing?.due || new Date()))
-  const [hasStart, setHasStart] = useState(existing ? existing.start != null : true)
-  const [start, setStart] = useState(dayKey(existing?.start || new Date()))
-  const [selected, setSelected] = useState<string[]>(existing?.assigneeUserIds || [])
+  const [trade, setTrade] = useState(first.trade)
+  const [due, setDue] = useState(first.due)
+  const [hasStart, setHasStart] = useState(first.start !== null)
+  const [start, setStart] = useState(first.start ?? dayKey(new Date()))
+  const [selected, setSelected] = useState<string[]>(first.people)
   const [extraSearch, setExtraSearch] = useState('')
-  const [critical, setCritical] = useState(existing?.isCritical || false)
-  const [reminder, setReminder] = useState(existing ? existing.reminderDaysBefore != null : true)
-  const [detail, setDetail] = useState(existing?.detail || '')
-  const [auditId, setAuditId] = useState(existing?.siteAuditId || '')
+  const [critical, setCritical] = useState(first.critical)
+  const [reminder, setReminder] = useState(first.reminder)
+  const [detail, setDetail] = useState(first.detail)
+  const [auditId, setAuditId] = useState(first.auditId)
   const [file, setFile] = useState<File | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -469,10 +475,50 @@ export function EditorSheet({
     setSelected((current) => (current.includes(id) ? current.filter((row) => row !== id) : [...current, id]))
   }
 
+  function show(values: DeadlineFormValues) {
+    setTitle(values.title)
+    setLocations(values.locations)
+    setCustomLocation('')
+    setTrade(values.trade)
+    setDue(values.due)
+    setHasStart(values.start !== null)
+    if (values.start) setStart(values.start)
+    setSelected(values.people)
+    setCritical(values.critical)
+    setReminder(values.reminder)
+    setDetail(values.detail)
+    setAuditId(values.auditId)
+  }
+
   async function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (!title.trim()) {
-      setFormError('Give the deadline a title to continue.')
+    const typed: DeadlineFormValues = {
+      title,
+      detail,
+      locations: customLocation.trim() ? [...locations, customLocation.trim()] : locations,
+      trade,
+      start: hasStart && isPlausibleDayKey(start) ? start : null,
+      due,
+      people: selected,
+      critical,
+      reminder,
+      auditId,
+    }
+    // Rulebook §23 `deadlineFormSave`: the checks, the fields and the history lines.
+    const change = deadlineFormChange({
+      id: existing?.id ?? newId,
+      opened: existing,
+      values: typed,
+      people,
+      audits,
+      contextKind,
+      pickedFileName: file?.name ?? null,
+      by: { author: authorName, atMs: new Date().getTime(), newIds: [newUuid(), newUuid(), newUuid()] },
+    })
+    try {
+      change(existing)
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
       return
     }
     if (file && file.name.length > 180) {
@@ -486,82 +532,21 @@ export function EditorSheet({
         return
       }
     }
-    if (!isPlausibleDayKey(due)) {
-      setFormError('Choose a due date.')
-      return
-    }
-    const dueDate = dateFromDayKey(due)
-    if (Number.isNaN(dueDate.getTime())) {
-      setFormError('Choose a due date.')
-      return
-    }
-    const chosen = people.filter((person) => selected.includes(person.id))
-    const audit = audits.find((row) => row.id === auditId)
-    const base: Deadline = existing
-      ? { ...existing }
-      : {
-          id: newUuid(),
-          title: '',
-          location: null,
-          trade: null,
-          detail: null,
-          start: null,
-          due: dueDate,
-          completedAt: null,
-          assignees: [],
-          assigneeUserIds: [],
-          company: null,
-          status: 'notStarted',
-          progress: 0,
-          isCritical: false,
-          dependsOn: [],
-          blockedReason: null,
-          reminderDaysBefore: 2,
-          originalDue: null,
-          history: [],
-          contextKind,
-          projectId: '',
-          createdByUserId: '',
-          fileURL: null,
-          fileName: null,
-          siteAuditId: null,
-          siteAuditTitle: null,
-        }
-    const next: Deadline = {
-      ...base,
-      title: title.trim(),
-      ...(() => {
-        const floors = deadlineLocationWriteFields([...locations, customLocation])
-        return { location: floors.location || null, locations: floors.locations }
-      })(),
-      trade,
-      detail: detail.trim() || null,
-      start: hasStart && isPlausibleDayKey(start) ? dateFromDayKey(start) : null,
-      due: dueDate,
-      isCritical: critical,
-      reminderDaysBefore: reminder ? 2 : null,
-      contextKind,
-      assigneeUserIds: chosen.map((person) => person.id),
-      assignees: chosen.map((person) => person.name),
-      siteAuditId: audit?.id || null,
-      siteAuditTitle: audit ? auditTitle(audit) : null,
-      fileName: file?.name || base.fileName,
-    }
-    if (hasStart && Number.isNaN(next.start?.getTime())) {
-      setFormError('Choose a start date, or turn the start date off.')
-      return
-    }
-    if (hasStart && next.start && dueDate.getTime() < next.start.getTime()) {
-      setFormError('The due date is before the start date.')
-      return
-    }
-    const stamped = existing ? applyEditHistory(existing, next, authorName, new Date()) : applyCreatedHistory(next, authorName, new Date())
     setSaving(true)
     setFormError(null)
     try {
-      await onSave(stamped, file)
+      await onSave({ id: existing?.id ?? newId, opened: existing, change }, file)
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
+      if (err instanceof DeadlineChangedError && err.current) {
+        // What was typed stays; everything else now shows the newer deadline, which the next save is made on.
+        const { values, both } = deadlineFormOverNewer(existing, typed, err.current)
+        show(values)
+        setFormError(deadlineFormChangedMessage(both))
+      } else if (err instanceof DeadlineChangedError) {
+        setFormError(DEADLINE_FORM_DELETED_MESSAGE)
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
+      }
     } finally {
       setSaving(false)
     }
@@ -706,7 +691,7 @@ export function EditorSheet({
                 <option value="">None — tap to attach one</option>
                 {audits.map((audit) => (
                   <option key={audit.id} value={audit.id}>
-                    {auditTitle(audit)} · {formatDay(audit.date)}
+                    {deadlineSiteAuditTitle(audit)} · {formatDay(audit.date)}
                   </option>
                 ))}
               </select>

@@ -5,9 +5,9 @@ import {
   googleMapsUrlForProject,
   hasValidSiteLocation,
   locationDisplayText,
-  materialStatusLabel,
   materialSendRequestType,
 } from '../maps/siteLocation.ts'
+import { materialStatusLabel } from '@/lib/canonical'
 
 test('hasValidSiteLocation accepts address or coordinates', () => {
   assert.equal(hasValidSiteLocation({ siteAddress: 'Site Location not available' }), false)

@@ -15,6 +15,7 @@ import {
   type UserTimesheetSubjectsInput,
   canOpenWeeklyReport,
   canManageMaterialCatalogue as canonicalCanManageMaterialCatalogue,
+  canManageOrganisationQualifications as canonicalCanManageOrganisationQualifications,
   canScheduleOperatives,
   canManageOperatives as canonicalCanManageOperatives,
   canOpenClients,
@@ -169,9 +170,9 @@ export function canManageSkills(_user?: PermissionUser): boolean {
   return false
 }
 
+/** Rulebook 1.156.0 §38 `canManageOrganisationQualifications`: the company's qualification library. */
 export function canManageOrganisationQualifications(user: PermissionUser): boolean {
-  if (!user || isOperativeMode(user)) return false
-  return user.isSuperAdmin === true || flag(user, 'qualifications')
+  return canonicalCanManageOrganisationQualifications(user)
 }
 
 /** Rulebook 1.126.0 §38 `canOpenQualificationsHub`. The manage toggle hides the catalogue, not the page. */

@@ -6,20 +6,22 @@
 'use client'
 
 import { create } from 'zustand'
-import { doc, FieldPath, getDoc, onSnapshot, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
-import { deadlineAssignedProjectIds, deadlineAssignmentWriteFields, deadlineProjectKey } from '@/lib/canonical/workDocumentReaders'
+import { doc, FieldPath, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
+import { deadlineAssignedProjectIds, type DeadlineAssignmentWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { db } from '@/lib/firebase/config'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
-import { withTimeout } from '@/lib/client/withTimeout'
-import { deadlinesSettingsDocId, parseDeadline, serializeDeadline } from '@/lib/deadlines/codec'
-import { mergeDeadlinesFirstWriterWins } from '@/lib/deadlines/logic'
+import { deadlinesSettingsDocId } from '@/lib/deadlines/codec'
+import { createDeadlineSaver, DeadlineChangedError, deadlinesFromRows, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import type { Deadline } from '@/lib/deadlines/types'
 
-const FWW_GRACE_MS = 400
-let deadlineLoadGeneration = 0
 let deadlineUnsub: Unsubscribe | null = null
 let deadlineListeningKey = ''
+
+const saver = createDeadlineSaver()
+/** Saves still running or waiting per job, and that job's newest list that arrived meanwhile: shown only if they do not succeed. */
+const savesFor = new Map<string, number>()
+let listWhileSaving: { projectKey: string; items: Deadline[]; updatedAt: Date | null } | null = null
 
 function deadlinesRef(organizationId: string, projectId: string, isSmallWorks: boolean) {
   return doc(db, 'organizations', organizationId, 'settings', deadlinesSettingsDocId(projectId, isSmallWorks))
@@ -38,9 +40,7 @@ function isMissingDoc(error: unknown): boolean {
  * update of the one map entry through a field path; the document is created only when it is missing. Never a
  * merge-set with a dotted key (that stores a literal `projects.{KEY}` field).
  */
-async function writeAssignments(organizationId: string, projectId: string, assigneeIds: string[]): Promise<void> {
-  const write = deadlineAssignmentWriteFields({ projectId, assigneeUserIds: assigneeIds })
-  if (!write) return
+async function writeAssignments(organizationId: string, write: DeadlineAssignmentWriteFields): Promise<void> {
   const ref = assignmentsRef(organizationId)
   try {
     await updateDoc(ref, new FieldPath(...write.fieldPath), write.value, 'updatedAt', Timestamp.now())
@@ -60,8 +60,12 @@ interface DeadlineState {
   projectKey: string | null
   assignedProjectIds: string[]
   load: (organizationId: string, projectId: string, isSmallWorks: boolean) => Promise<void>
-  /** `ownIds`: the deadlines this save is for — their local version is written even when the stored list is newer. */
-  save: (organizationId: string, projectId: string, isSmallWorks: boolean, items: Deadline[], ownIds?: string[]) => Promise<Deadline[]>
+  /**
+   * Saves one change to one deadline over the list as stored now, in a transaction (rulebook §23
+   * `deadlineListSavePlan`), after any save already running for the job. Refused with a `DeadlineChangedError` when
+   * somebody else changed or deleted it since. Every other deadline stays exactly as stored.
+   */
+  save: (organizationId: string, projectId: string, isSmallWorks: boolean, edit: DeadlineEdit) => Promise<Deadline>
   /** Stop listening (the screen closed). */
   stopListening: () => void
   /** `personIds`: every id the person goes by (rulebook `personIdSet`), or one id. */
@@ -89,7 +93,6 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
     deadlineUnsub?.()
     deadlineUnsub = null
     deadlineListeningKey = projectKey
-    deadlineLoadGeneration += 1
     set({ loading: true, error: null, projectKey })
     await new Promise<void>((resolve) => {
       let first = true
@@ -103,19 +106,18 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
             }
           }
           if (deadlineListeningKey !== projectKey || !liveResultStillCurrent(organizationId)) return done()
-          // A save in progress owns the list; its own echo and a load started before it never replace it.
-          if (get().saving || snap.metadata.hasPendingWrites) return done()
-          if (!snap.exists()) {
-            set({ items: [], updatedAt: null, loaded: true, loading: false })
+          if (snap.metadata.hasPendingWrites) return done()
+          const data = snap.exists() ? (snap.data() as Record<string, unknown>) : {}
+          const list = {
+            items: deadlinesFromRows(Array.isArray(data.items) ? data.items : [], projectId),
+            updatedAt: parseFirestoreDate(data.updatedAt) ?? null,
+          }
+          // A save in progress owns its own job's list: its echo and a load started before it never replace it.
+          if (savesFor.has(projectKey)) {
+            listWhileSaving = { projectKey, ...list }
             return done()
           }
-          const data = snap.data() as Record<string, unknown>
-          const raw = Array.isArray(data.items) ? data.items : []
-          const items = raw
-            .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
-            .filter((row): row is Deadline => row !== null)
-            .sort((a, b) => a.due.getTime() - b.due.getTime())
-          set({ items, updatedAt: parseFirestoreDate(data.updatedAt) ?? null, loaded: true, loading: false })
+          set({ ...list, loaded: true, loading: false })
           done()
         },
         (error) => {
@@ -137,62 +139,45 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
     deadlineListeningKey = ''
   },
 
-  save: async (organizationId, projectId, isSmallWorks, items, ownIds = []) => {
+  save: async (organizationId, projectId, isSmallWorks, edit) => {
     const projectKey = `${organizationId}:${deadlinesSettingsDocId(projectId, isSmallWorks)}`
     if (!get().loaded || get().projectKey !== projectKey) {
       throw new Error('Deadlines are still loading.')
     }
-    if (items.length === 0 && get().items.length > 0) {
-      throw new Error('Refusing to clear the deadline programme.')
-    }
-    // Drop any load that started before this write, so it cannot replace the saved list.
-    deadlineLoadGeneration += 1
+    savesFor.set(projectKey, (savesFor.get(projectKey) ?? 0) + 1)
     set({ saving: true, error: null })
     try {
       const ref = deadlinesRef(organizationId, projectId, isSmallWorks)
-      let itemsToWrite = items
-      const base = get().updatedAt
-      if (base) {
-        const remoteSnap = await withTimeout(getDoc(ref), 8_000, 'deadline-remote').catch(() => null)
-        if (remoteSnap && remoteSnap.exists()) {
-          const remoteUpdated = parseFirestoreDate(remoteSnap.data()?.updatedAt)
-          if (remoteUpdated && remoteUpdated.getTime() > base.getTime() + FWW_GRACE_MS) {
-            const raw = Array.isArray(remoteSnap.data()?.items) ? remoteSnap.data()?.items : []
-            const remoteItems = (raw as unknown[])
-              .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
-              .filter((row): row is Deadline => row !== null)
-            itemsToWrite = mergeDeadlinesFirstWriterWins(remoteItems, items, ownIds)
-          }
-        }
-      }
-      await withTimeout(
-        setDoc(
-          ref,
-          {
-            items: itemsToWrite.map(serializeDeadline),
-            updatedAt: Timestamp.now(),
-            projectId: deadlineProjectKey(projectId),
-          },
-          { merge: true }
-        ),
-        20_000,
-        'Could not save the deadline. Check your connection and try again.'
+      const result = await saver.save(projectKey, projectId, edit, (decide) =>
+        runTransaction(db, async (transaction) => {
+          const data = (await transaction.get(ref)).data() as Record<string, unknown> | undefined
+          const write = decide(Array.isArray(data?.items) ? (data.items as unknown[]) : [])
+          if (write) transaction.set(ref, { items: write.items, ...write.set, updatedAt: serverTimestamp() }, { merge: true })
+        })
       )
-      const assigneeIds = Array.from(new Set(itemsToWrite.flatMap((item) => item.assigneeUserIds))).sort()
-      void writeAssignments(organizationId, projectId, assigneeIds).catch(() => {})
-      const updatedAt = new Date()
-      // A load that started while setDoc was in flight must not paint the old programme.
-      deadlineLoadGeneration += 1
-      if (get().projectKey === projectKey) {
-        set({ items: itemsToWrite, updatedAt, loaded: true, loading: false, saving: false })
-      } else {
-        set({ saving: false })
-      }
-      return itemsToWrite
+      if (result.assignments) void writeAssignments(organizationId, result.assignments).catch(() => {})
+      if (listWhileSaving?.projectKey === projectKey) listWhileSaving = null
+      if (get().projectKey === projectKey) set({ items: result.items, updatedAt: new Date(), loaded: true, loading: false })
+      if (result.refused) throw new DeadlineChangedError(result.refused.message, result.refused.current)
+      if (!result.saved) throw new Error('The deadline did not stay on the list. Try saving it again.')
+      return result.saved
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Could not save deadlines.'
-      set({ saving: false, error: message })
+      // The person may have opened another job meanwhile: its screen never shows this job's error.
+      if (get().projectKey === projectKey) set({ error: message })
       throw error instanceof Error ? error : new Error(message)
+    } finally {
+      const running = (savesFor.get(projectKey) ?? 1) - 1
+      if (running > 0) savesFor.set(projectKey, running)
+      else {
+        savesFor.delete(projectKey)
+        if (listWhileSaving?.projectKey === projectKey) {
+          const { projectKey: listKey, ...list } = listWhileSaving
+          listWhileSaving = null
+          if (listKey === get().projectKey) set({ ...list, loaded: true, loading: false })
+        }
+      }
+      if (savesFor.size === 0) set({ saving: false })
     }
   },
 

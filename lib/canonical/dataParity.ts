@@ -328,6 +328,19 @@ function clock(atMs: number, timeZone?: string | null): string {
   return `${String(parts.h).padStart(2, '0')}:${String(parts.min).padStart(2, '0')}`
 }
 
+/** The lists not compared, one line per reason ("Projects, Clients: The server count could not be read …"). */
+function skippedReasonLines(skipped: DataParityLogEntry['skipped']): string[] {
+  const rows = Array.isArray(skipped) ? skipped : []
+  const lines: string[] = []
+  for (const reason of Object.keys(DATA_PARITY_SKIP_REASONS) as DataParitySkipReason[]) {
+    const labels = rows
+      .filter((row) => row?.reason === reason)
+      .map((row) => dataParityCheckDefinition(row.key)?.label ?? String(row.key))
+    if (labels.length > 0) lines.push(`${labels.join(', ')}: ${DATA_PARITY_SKIP_REASONS[reason]}`)
+  }
+  return lines
+}
+
 /**
  * Text for Settings → Data health (admins): "Data check: all lists match (checked 14:05)" or the lists that differed,
  * each with what the re-read did. Times in the organisation zone.
@@ -341,6 +354,15 @@ export function dataParitySummary(input: {
     return { tone: 'none', title: 'Data check has not run on this device yet.', lines: [] }
   }
   const at = clock(entry.atMs, input.timeZone)
+  const skippedOnly = entry.mismatches.length === 0 && Array.isArray(entry.checked) && entry.checked.length === 0
+  if (skippedOnly) {
+    // Android P117: nothing was compared (offline, still loading), so never "all lists match".
+    return {
+      tone: 'none',
+      title: `Data check: no lists could be compared this time (checked ${at})`,
+      lines: skippedReasonLines(entry.skipped),
+    }
+  }
   if (entry.mismatches.length === 0) {
     return { tone: 'ok', title: `Data check: all lists match (checked ${at})`, lines: [] }
   }

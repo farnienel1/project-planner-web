@@ -76,6 +76,11 @@ import {
   type OvertimeChoiceEvent,
   type OvertimeDecision,
   type OvertimeLine,
+  overtimeRequestTitle,
+  PAYE_PAGES_COPY,
+  payePayrunPaidText,
+  payeRangeText,
+  savedReportTimeText,
   type OvertimeRequestLine,
   type OvertimeRequestRecord,
   type OvertimeReviewRecord,
@@ -327,9 +332,9 @@ export function OvertimeScreen() {
           <Note tone="dark">{!orgLoaded ? 'Loading…' : current ? payePayrunLabel(current) : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note>
         </NavBar>
         <div className="pu-grid3">
-          <Tile tone="blue" title="Current PAYE payrun" disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
-          <Tile tone="slate" title="Past PAYE payruns" disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
-          <Tile tone="purple" title="Custom date range" onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
+          <Tile tone="blue" title={PAYE_PAGES_COPY.currentPayrun} disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
+          <Tile tone="slate" title={PAYE_PAGES_COPY.pastPayruns} disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
+          <Tile tone="purple" title={PAYE_PAGES_COPY.customRange} onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
         </div>
         <PendingRequests
           organizationId={organization.id}
@@ -344,23 +349,23 @@ export function OvertimeScreen() {
     const past = payePastPayruns(orgDoc, todayKey)
     return (
       <PageShell>
-        <NavBar title="Past PAYE payruns" back={overtimeBack} />
-        {past.length === 0 ? <Note tone="info">{current ? 'No past PAYE payruns yet.' : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
+        <NavBar title={PAYE_PAGES_COPY.pastPayruns} back={overtimeBack} />
+        {past.length === 0 ? <Note tone="info">{current ? PAYE_PAGES_COPY.noPastPayruns : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
         {past.length > 0 ? (
           <Card>
             <div className="pu-list">
               {past.map((run) => (
                 <ListTile
                   key={run.start}
-                  title={`${formatPayePayrunDay(run.start)} – ${formatPayePayrunDay(run.end)}`}
-                  subtitle={`Paid ${formatPayePayrunDay(run.payDate)}`}
+                  title={payeRangeText(run)}
+                  subtitle={payePayrunPaidText(run.payDate)}
                   onClick={() => router.push(overtimeHref({ ...here, start: run.start, end: run.end }))}
                 />
               ))}
             </div>
           </Card>
         ) : null}
-        <SavedReports organizationId={organization.id} subject={subject} logoUrl={orgLogo(orgDoc)} />
+        <SavedReports organizationId={organization.id} subject={subject} logoUrl={orgLogo(orgDoc)} timeZone={timeZone} />
       </PageShell>
     )
   }
@@ -368,7 +373,7 @@ export function OvertimeScreen() {
   if (range === 'custom' && !(start && end)) {
     return (
       <PageShell>
-        <NavBar title="Custom date range" back={overtimeBack} />
+        <NavBar title={PAYE_PAGES_COPY.customRange} back={overtimeBack} />
         <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, start: a, end: b }))} />
       </PageShell>
     )
@@ -387,8 +392,8 @@ export function OvertimeScreen() {
   return (
     <PageShell key={pathname}>
       <NavBar
-        title={`Overtime · ${formatPayePayrunDay(window.start)} – ${formatPayePayrunDay(window.end)}`}
-        back={range === 'past' ? { label: 'Past PAYE payruns', href: overtimeHref({ ...here, range: 'past' }) } : overtimeBack}
+        title={`Overtime · ${payeRangeText(window)}`}
+        back={range === 'past' ? { label: PAYE_PAGES_COPY.pastPayruns, href: overtimeHref({ ...here, range: 'past' }) } : overtimeBack}
       />
       <OvertimeLines
         organizationId={organization.id}
@@ -449,12 +454,12 @@ function PendingRequests({ organizationId, subjectId, onOpen }: { organizationId
   const pending = requests.filter((row) => row.status === 'pending').sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
   if (pending.length === 0) return null
   return (
-    <Card title="Waiting for approval" count={pending.length}>
+    <Card title={PAYE_PAGES_COPY.waitingForApproval} count={pending.length}>
       <div className="pu-list">
         {pending.map((request) => (
           <ListTile
             key={request.id}
-            title={`Overtime request · ${formatPayePayrunDay(request.rangeStart)} – ${formatPayePayrunDay(request.rangeEnd)}`}
+            title={overtimeRequestTitle({ start: request.rangeStart, end: request.rangeEnd })}
             subtitle={`${request.lines.length} line(s)`}
             onClick={() => onOpen(request)}
           />
@@ -548,15 +553,15 @@ function UsersList({
   )
 }
 
-function SavedReports({ organizationId, subject, logoUrl }: { organizationId: string; subject: User; logoUrl: string | null }) {
+function SavedReports({ organizationId, subject, logoUrl, timeZone }: { organizationId: string; subject: User; logoUrl: string | null; timeZone: string }) {
   const [reports, setReports] = useState<Array<ReturnType<typeof parseOvertimeReportDocument>>>([])
   const [error, setError] = useState<string | null>(null)
   const [pdfError, setPdfError] = useState<string | null>(null)
   useEffect(() => listenOvertimeReports(organizationId, subject.id, setReports, (e) => setError(e.message)), [organizationId, subject.id])
-  if (error) return <Note tone="red">Saved reports could not be loaded.</Note>
+  if (error) return <Note tone="red">{PAYE_PAGES_COPY.savedReportsFailed}</Note>
   if (reports.length === 0) return null
   return (
-    <Card title="Saved overtime reports" count={reports.length}>
+    <Card title={PAYE_PAGES_COPY.savedOvertimeReports} count={reports.length}>
       {pdfError ? <p role="alert" className="banner" data-hue="warn">{pdfError}</p> : null}
       <div className="pu-list">
       {reports.map((report) => (
@@ -573,10 +578,10 @@ function SavedReports({ organizationId, subject, logoUrl }: { organizationId: st
         >
           <span className="grow">
             <b>
-              {formatPayePayrunDay(report.rangeStart)} – {formatPayePayrunDay(report.rangeEnd)}
+              {payeRangeText({ start: report.rangeStart, end: report.rangeEnd })}
             </b>
             <span className="pu-sub">
-              {report.totals.overtimeHours}h overtime · {report.generatedAtMs ? new Date(report.generatedAtMs).toLocaleString('en-GB') : 'saving…'} · Download PDF
+              {report.totals.overtimeHours}h overtime · {savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF
             </span>
           </span>
         </button>
@@ -968,7 +973,7 @@ function OvertimeLines(props: {
 
       {rangeReports.length > 0 ? (
         <div className="stack" style={{ gap: 8 }}>
-          <p className="pu-label">Saved reports for this range</p>
+          <p className="pu-label">{PAYE_PAGES_COPY.savedReportsForRange}</p>
           {rangeReports.map((report) => {
             const outOfDate = overtimeReportOutOfDate({ report, lines })
             return (
@@ -986,7 +991,7 @@ function OvertimeLines(props: {
               >
                 <b>{report.totals.overtimeHours}h overtime</b>{' '}
                 {outOfDate ? <span className="pill" data-hue="warn">{OVERTIME_REPORT_OUT_OF_DATE_LABEL}</span> : null}
-                <div className="pu-sub">{report.generatedAtMs ? new Date(report.generatedAtMs).toLocaleString('en-GB') : 'saving…'} · Download PDF</div>
+                <div className="pu-sub">{savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF</div>
               </button>
             )
           })}
@@ -1088,7 +1093,7 @@ function RequestReview(props: {
   return (
     <div className="pu-card pu-pad stack" style={{ gap: 10 }}>
       <b>
-        Overtime request · {formatPayePayrunDay(request.rangeStart)} – {formatPayePayrunDay(request.rangeEnd)}
+        {overtimeRequestTitle({ start: request.rangeStart, end: request.rangeEnd })}
       </b>
       {request.lines.map((line) => {
         if (done.has(line.bookingId.toLowerCase())) return null

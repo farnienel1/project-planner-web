@@ -4,6 +4,7 @@
  * live here so a save on the web is the same document iOS decodes.
  */
 
+import { validateAnnualLeaveDefaults } from './annualLeaveBalance'
 import { CANONICAL_HALF_MONTH_RANGES, formatClockMinutes, normalizePaymentRunRange, standardDayWindow } from './engine'
 import {
   parseTimesheetSubmissionList,
@@ -876,6 +877,29 @@ export function parseAnnualLeaveDefaults(data: Record<string, unknown> | undefin
     endMonth: Number(data.endMonth ?? DEFAULT_ANNUAL_LEAVE.endMonth),
     carriesOver: Boolean(data.carriesOver),
     maxCarryOverDays: parseMaxCarryOverDays(data.maxCarryOverDays),
+  }
+}
+
+/**
+ * Settings → Annual leave defaults, as one partial update of `organizations/{orgId}`: the defaults, written whole, with
+ * the bank-holiday region under both its keys, so one is never saved without the other. A blank region leaves the
+ * stored one alone. Refused, with the reason, when the leave year is not 12 months (`validateAnnualLeaveDefaults`).
+ * Give `maxCarryOverDays` every time (null: no cap). The app adds `writeMetadataFields` and its server `updatedAt`.
+ */
+export function annualLeaveDefaultsWriteFields(
+  defaults: OrgAnnualLeaveDefaults,
+  bankHolidayRegionId?: string | null
+): { ok: true; set: Record<string, unknown>; message: null } | { ok: false; set: null; message: string } {
+  const message = validateAnnualLeaveDefaults(defaults)
+  if (message) return { ok: false, set: null, message }
+  const region = String(bankHolidayRegionId ?? '').trim()
+  return {
+    ok: true,
+    set: {
+      annualLeaveDefaults: { ...defaults },
+      ...(region ? { bankHolidayRegionId: region, 'settings.bankHolidayRegionId': region } : {}),
+    },
+    message: null,
   }
 }
 

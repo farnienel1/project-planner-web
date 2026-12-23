@@ -9,6 +9,7 @@ import {
 import { auth, db } from '@/lib/firebase/config'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { parseSubcontractorDocument, subcontractorWriteFields } from '@/lib/canonical/peopleDocuments'
+import { subcontractorFirmFields } from '@/lib/canonical/subcontractorForms'
 import { parseSubcontractorDocuments } from '@/lib/canonical/subcontractorDocuments'
 import type { Subcontractor, SubcontractorContact } from '@/types'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -48,25 +49,37 @@ function mapSubcontractor(docId: string, data: Record<string, unknown>, organiza
   }
 }
 
-function subcontractorPayload(subcontractor: Subcontractor) {
-  return {
-    id: subcontractor.id,
-    name: subcontractor.name.trim(),
-    subcontractorType: subcontractor.subcontractorType.trim(),
-    website: subcontractor.website?.trim() || null,
-    address: subcontractor.address?.trim() || null,
-    contacts: subcontractor.contacts.map((contact) => ({
-      id: contact.id,
-      name: contact.name.trim(),
-      email: contact.email.trim(),
-      contactNumber: contact.contactNumber.trim(),
-      position: contact.position,
-      tradeType: contact.tradeType?.trim() || null,
-      createdAt: Timestamp.fromDate(contact.createdAt),
-    })),
-    createdAt: Timestamp.fromDate(subcontractor.createdAt),
-    updatedAt: Timestamp.fromDate(subcontractor.updatedAt),
+/**
+ * Rulebook 1.156.0 `subcontractorFirmFields`: the whole firm, with its instants as Firestore Timestamps. On an edit
+ * `storedContacts` is the operatives list as it is stored and `opened` the firm as the editor opened it, so nothing
+ * stored is lost (a kept operative's created time stays the stored Timestamp).
+ */
+export function subcontractorPayload(
+  subcontractor: Subcontractor,
+  stored?: { storedContacts: unknown; opened: Subcontractor | null }
+): Record<string, unknown> {
+  const write = subcontractorFirmFields(
+    {
+      ...subcontractor,
+      createdAtMs: subcontractor.createdAt.getTime(),
+      contacts: subcontractor.contacts.map((contact) => ({ ...contact, createdAtMs: contact.createdAt.getTime() })),
+    },
+    {
+      nowMs: subcontractor.updatedAt.getTime(),
+      storedContacts: Array.isArray(stored?.storedContacts) ? stored.storedContacts : null,
+      openedContacts: stored?.opened?.contacts ?? null,
+    }
+  )
+  if (!write) throw new Error('Add the sub contractor’s name and trade.')
+  const withTimestamps = <T,>(row: T, keys: string[]): T => {
+    if (!row || typeof row !== 'object') return row
+    const instants = Object.entries(row).filter(([key, value]) => keys.includes(key) && typeof value === 'number')
+    return { ...row, ...Object.fromEntries(instants.map(([key, value]) => [key, Timestamp.fromMillis(value as number)])) }
   }
+  return withTimestamps(
+    { ...write.fields, contacts: (write.fields.contacts as unknown[]).map((row) => withTimestamps(row, write.contactTimestampFields)) } as Record<string, unknown>,
+    write.timestampFields
+  )
 }
 
 interface SubcontractorState {
@@ -74,7 +87,8 @@ interface SubcontractorState {
   loading: boolean
   error: string | null
   loadSubcontractors: (organizationId: string) => Promise<void>
-  saveSubcontractor: (organizationId: string, subcontractor: Subcontractor) => Promise<void>
+  /** `opened` is the firm as the editor opened it (null for a new one). */
+  saveSubcontractor: (organizationId: string, subcontractor: Subcontractor, opened: Subcontractor | null) => Promise<void>
   deleteSubcontractor: (organizationId: string, id: string) => Promise<void>
 }
 
@@ -109,18 +123,24 @@ export const useSubcontractorStore = create<SubcontractorState>((set, get) => ({
     }
   },
 
-  saveSubcontractor: async (organizationId, subcontractor) => {
+  saveSubcontractor: async (organizationId, subcontractor, opened) => {
     const id = subcontractor.id || newUuid()
-    const payload = subcontractorPayload({ ...subcontractor, id, updatedAt: new Date() })
+    const firm = { ...subcontractor, id, updatedAt: new Date() }
+    let payload = subcontractorPayload(firm)
     // Partial update of the changed fields only (rulebook §1, `subcontractorWriteFields`).
     await savePartialDocument(
       doc(db, 'organizations', organizationId, 'subcontractors', id),
       payload,
-      subcontractorWriteFields,
+      (before) => {
+        // The operatives are laid over the stored list, so one added on another device since the editor opened stays.
+        if (before) payload = subcontractorPayload(firm, { storedContacts: before.contacts, opened })
+        const { updatedAt: _updatedAt, ...next } = payload
+        return subcontractorWriteFields(before, next)
+      },
       // Rulebook 1.9.0: an edit of a subcontractor deleted elsewhere is refused, never re-created.
       { userId: auth?.currentUser?.uid, missing: get().subcontractors.some((row) => row.id === id) ? 'refuse' : 'create' }
     )
-    const mapped = mapSubcontractor(id, payload as unknown as Record<string, unknown>, organizationId)
+    const mapped = mapSubcontractor(id, payload, organizationId)
     if (!mapped) return
     const { subcontractors } = get()
     // A firm save never carries its documents (1.80.0); keep the ones on screen until the listener sends them.

@@ -207,6 +207,7 @@ export function MyScheduleSelfBookingScreen({
   payrollPolicy = DEFAULT_PAYROLL_POLICY,
   assignedBookings = [],
   labourClashBookings,
+  labourBookings = [],
   canEditBookings = false,
   clashMarkers,
 }: {
@@ -217,6 +218,8 @@ export function MyScheduleSelfBookingScreen({
   assignedBookings?: AssignedScheduleBooking[]
   /** The viewer's labour bookings that occupy their day (`bookingOccupiesDay`), for the clash check. */
   labourClashBookings?: AssignedScheduleBooking[]
+  /** The viewer's labour bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
+  labourBookings?: Booking[]
   /** Same gate as Daily Overview editing (`canBookWork`). Opens the shared BookingEditSheet. */
   canEditBookings?: boolean
   /** Rulebook 1.39.0 §10: the clash marker per booking id (`myScheduleClashMarkers`). */
@@ -332,10 +335,9 @@ export function MyScheduleSelfBookingScreen({
     return map
   }, [projects, smallWorks])
 
-  const calendarBookings = useMemo(
-    () =>
-      myBookings.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organizationId)),
-    [myBookings, projectsById, organizationId]
+  const calendarRows = useMemo(
+    () => ({ labour: labourBookings, managerSchedule: myBookings, jobs: [...projects, ...smallWorks] }),
+    [labourBookings, myBookings, projects, smallWorks]
   )
 
   function targetDays(): Date[] {
@@ -933,9 +935,9 @@ export function MyScheduleSelfBookingScreen({
       <p className="muted small">Week of {weekRangeText}</p>
 
       <AddWeekToCalendarButton
-        bookings={calendarBookings}
+        rows={calendarRows}
         weekStart={weekStart}
-        projectsById={projectsById}
+        organizationId={organizationId}
         organizationName={organizationName}
         payrollPolicy={payrollPolicy}
       />

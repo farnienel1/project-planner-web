@@ -5,7 +5,15 @@
 'use client'
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { dayKeyInOrganizationZone, materialBrandStored, materialSendLineText, wholesalerFields } from '@/lib/canonical'
+import {
+  materialBrandStored,
+  materialSendLineText,
+  wholesalerActivity,
+  wholesalerFields,
+  wholesalerHistoryMatches,
+  wholesalerList,
+  wholesalerSendSummary,
+} from '@/lib/canonical'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BuildingOffice2Icon, PlusIcon } from '@heroicons/react/24/solid'
@@ -17,15 +25,8 @@ import { canAccessWholesalers, canViewWholesalerOrderHistory } from '@/lib/permi
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
-import { lineMatchesMaterialQuery } from '@/lib/materials/materialCatalogSearch'
 import { settingsDraftIsDirty } from '@/lib/settings/settingsDirty'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
-
-function cityFromAddress(address?: string) {
-  if (!address) return ''
-  const parts = address.split(',').map((part) => part.trim()).filter(Boolean)
-  return parts.length > 1 ? parts[parts.length - 2] || parts[parts.length - 1] : address
-}
 
 export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
@@ -50,39 +51,21 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
     loadSendRecords(organization.id)
   }, [organization?.id, loadWholesalers, loadSendRecords])
 
-  const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    const list = [...wholesalers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-    if (!query) return list
-    return list.filter((row) => {
-      const city = cityFromAddress(row.address).toLowerCase()
-      return (
-        row.name.toLowerCase().includes(query) ||
-        (row.trade || '').toLowerCase().includes(query) ||
-        city.includes(query) ||
-        row.contacts.some(
-          (contact) =>
-            contact.name.toLowerCase().includes(query) ||
-            contact.email.toLowerCase().includes(query) ||
-            (contact.phone || '').toLowerCase().includes(query)
-        )
-      )
-    })
-  }, [wholesalers, search])
+  const filtered = useMemo(() => wholesalerList(wholesalers, search), [wholesalers, search])
 
   const selected = filtered.find((row) => row.id === selectedId) || wholesalers.find((row) => row.id === selectedId) || null
   const contactCount = wholesalers.reduce((sum, row) => sum + row.contacts.length, 0)
-  const history = useMemo(() => {
-    if (!selected) return []
-    const emails = new Set(selected.contacts.map((c) => c.email.toLowerCase()))
-    return sendRecords.filter((record) =>
-      record.recipients.some(
-        (recipient) =>
-          emails.has((recipient.email || '').toLowerCase()) ||
-          (recipient.wholesalerName || '').toLowerCase() === selected.name.toLowerCase()
-      )
+  // Rulebook 1.156.0 `wholesalerActivity`: the quotes and orders sent to this wholesaler, newest first, and its figures.
+  const { history, activity } = useMemo(() => {
+    if (!selected) return { history: [], activity: null }
+    const activity = wholesalerActivity(
+      selected,
+      sendRecords.map((record) => ({ ...record, sentAtMs: record.sentAt.getTime() }))
     )
+    const byId = new Map(sendRecords.map((record) => [record.id, record]))
+    return { history: activity.recordIds.map((id) => byId.get(id)!), activity }
   }, [sendRecords, selected])
+  const recent = history.slice(0, activity?.recentRecordIds.length ?? 0)
 
   if (!user || !canManage) return null
   if (loading && wholesalers.length === 0) {
@@ -173,9 +156,9 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
         {selected.trade ? <p className="mt-1 text-[15px] text-(--ink3)">{selected.trade}</p> : null}
       </div>
       <div className="grid grid-cols-3 gap-2.5">
-        <Stat label="Total orders" value={history.filter((r) => r.requestType === 'order').length} />
+        <Stat label="Total orders" value={activity?.totalOrders ?? 0} />
         <Stat label="Contacts" value={selected.contacts.length} />
-        <Stat label="Last order" value={history[0] ? history[0].sentAt.toLocaleDateString('en-GB') : '—'} />
+        <Stat label="Last order" value={activity?.lastSendMs != null ? new Date(activity.lastSendMs).toLocaleDateString('en-GB') : '—'} />
       </div>
       {canHistory ? (
         <button
@@ -225,25 +208,19 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
       </section>
       <section>
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.4px] text-slate-500">Recent activity</p>
-        {history.slice(0, 5).length === 0 ? (
+        {recent.length === 0 ? (
           <p className="text-sm text-(--ink3)">No recent sends.</p>
         ) : (
           <div className="space-y-2">
-            {history.slice(0, 5).map((record) => (
-              <div key={record.id} className="rounded-xl bg-white px-4 py-3 text-sm shadow-xs">
-                <p className="font-medium">
-                  {record.requestType === 'order' ? 'Order' : 'Quote'} · {record.lines.length} item
-                  {record.lines.length === 1 ? '' : 's'}
-                </p>
-                <p className="mt-1 text-(--ink3)">
-                  {record.lines
-                    .slice(0, 3)
-                    .map((line) => `${line.name} × ${line.quantity}`)
-                    .join(' · ') || 'No line items'}
-                  {record.lines.length > 3 ? ` · +${record.lines.length - 3} more` : ''}
-                </p>
-              </div>
-            ))}
+            {recent.map((record) => {
+              const summary = wholesalerSendSummary(record)
+              return (
+                <div key={record.id} className="rounded-xl bg-white px-4 py-3 text-sm shadow-xs">
+                  <p className="font-medium">{summary.title}</p>
+                  <p className="mt-1 text-(--ink3)">{summary.lines}</p>
+                </div>
+              )
+            })}
           </div>
         )}
       </section>
@@ -334,7 +311,7 @@ function WholesalerEditor({
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
   // Rulebook 1.128.0 `wholesalerFields`: the name and one contact with a name and an email.
-  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString() }).error
+  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString(), wholesalerId: value.id }).error
   const canSave = formError === null
   // A new wholesaler can always be saved; an existing one only once something differs from what is stored.
   const changed = !value.name || settingsDraftIsDirty(value, draft)
@@ -467,23 +444,12 @@ function HistorySheet({
   const [query, setQuery] = useState('')
   const [date, setDate] = useState('')
   const timeZone = useOrganizationTimeZone()
-  const filtered = records.filter((record) => {
-    if (record.requestType !== type) return false
-    if (date) {
-      // Organisation day, not the UTC date: a send late in the evening belongs to that day.
-      const key = dayKeyInOrganizationZone((record.materialsDate || record.sentAt).toISOString(), timeZone)
-      if (key !== date) return false
-    }
-    if (!query.trim()) return true
-    return record.lines.some((line) =>
-      lineMatchesMaterialQuery(query, {
-        name: line.name,
-        brand: line.brand,
-        productCode: line.productCode,
-        lengthDisplay: line.lengthDisplay,
-      })
+  const filtered = records.filter((record) =>
+    wholesalerHistoryMatches(
+      { ...record, sentAtMs: record.sentAt.getTime(), materialsDateMs: record.materialsDate?.getTime() },
+      { requestType: type, dayKey: date, query, timeZone }
     )
-  })
+  )
 
   return (
     <IosFormModal title={`${name} history`} onCancel={onClose} width="md">

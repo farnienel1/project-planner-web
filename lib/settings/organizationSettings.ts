@@ -1,11 +1,11 @@
 import { doc, getDoc, getDocFromServer, runTransaction, setDoc, updateDoc } from 'firebase/firestore'
-import { validateAnnualLeaveDefaults } from '@/lib/canonical/annualLeaveBalance'
 import { db } from '@/lib/firebase/config'
 import { serverTimestamp } from 'firebase/firestore'
 import { payePaydayWriteFields, weekdayPaidHours, writeMetadataFields } from '@/lib/canonical'
 import { type NotificationPreferences } from '@/lib/settings/notificationPreferences'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import {
+  annualLeaveDefaultsWriteFields,
   companyDetailsWriteFields,
   enabledScheduleLocations,
   organizationCurrencyWriteFields,
@@ -340,8 +340,8 @@ export async function cancelScheduledPayrollPolicyChange(
 }
 
 /**
- * Annual leave defaults and the bank-holiday region in one update, so a failure cannot leave one
- * saved without the other. Country stays the company country, so a Scotland or England & Wales
+ * Annual leave defaults and the bank-holiday region in one update (rulebook §4.4 `annualLeaveDefaultsWriteFields`),
+ * so a failure cannot leave one saved without the other. Country stays the company country, so a Scotland or England & Wales
  * choice does not change the time zone.
  */
 export async function saveAnnualLeaveSettings(
@@ -350,15 +350,9 @@ export async function saveAnnualLeaveSettings(
   bankHolidayRegionId: string,
   userId?: string
 ): Promise<void> {
-  // Rulebook 1.12.0 §4.4 (`validateAnnualLeaveDefaults`): a leave year is 12 months; refuse any other.
-  const leaveYearError = validateAnnualLeaveDefaults(defaults)
-  if (leaveYearError) throw new Error(leaveYearError)
-  const regionId = bankHolidayRegionId.trim()
-  await updateDoc(doc(db, 'organizations', organizationId), {
-    annualLeaveDefaults: defaults,
-    ...(regionId ? { bankHolidayRegionId: regionId, 'settings.bankHolidayRegionId': regionId } : {}),
-    ...settingsWriteMetadata(userId),
-  })
+  const write = annualLeaveDefaultsWriteFields(defaults, bankHolidayRegionId)
+  if (!write.ok) throw new Error(write.message)
+  await updateDoc(doc(db, 'organizations', organizationId), { ...write.set, ...settingsWriteMetadata(userId) })
 }
 
 /**

@@ -2246,7 +2246,7 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 21 Dec | **Group 3 choices, owner: "keep all 7".** (1) The claim photo date stamp grows with the photo. (2) The stamp uses the company's time zone and spells September "Sept" (the old web stamp said "Sep"). (3) Export waits only while someone's pay is still loading; a person whose pay could not be read is named and skipped. (4) The shared "PDF could not be made" sentence also shows when re-downloading a saved report fails. (5) When one pay run's email fails, the message names it and lists the runs that were sent. (6) Up to 120 export emails per 10 minutes, with one automatic retry. (7) If the shared rules fail to load on the iPhone: a claim photo is saved unstamped rather than refused, Export groups emails the old way, notices name people the old way. | owner-confirmed 21 Dec · done web (#576) + iOS (#371) |
 | 20 Dec | **Row 16 (Q8): deleting a booking from a Warnings clash card deletes only that booking** (web way). The iPhone stops also dismissing the whole clash group, including when the delete was refused. Any clash still real stays on Warnings. | decided 20 Dec; to build (iPhone) |
 | 20 Dec | **Row 17 (Q59–61, Q67, P236): the weekly report export follows web on both apps.** (a) approved operative clashes are listed; (b) one Project Breakdown section per project plus "All Project Work"; (c) file name `WeeklyReport-YYYYMMDD` (first day, company zone); (d) header date and time in the company's time zone; (e) Sub Contractors has a People column. Display only, no money change. Best built with P236 (weekly report sections into the rulebook). | rulebook + web done (1.143.0); iPhone to build (hand-off v1.143.0) |
-| 20 Dec | **Row 18 (P241): web saves a job's deadlines the iPhone's way.** The save is a transaction that applies only the rows the person changed since they loaded, and keeps deletions. A deadline someone deleted never comes back, and two people's edits to different deadlines are both kept. | decided 20 Dec; to build (web) |
+| 20 Dec | **Row 18 (P241): web saves a job's deadlines the iPhone's way.** The save is a transaction that applies only the rows the person changed since they loaded, and keeps deletions. A deadline someone deleted never comes back, and two people's edits to different deadlines are both kept. | done web + rulebook (1.155.0, `deadlineListSavePlan`); iOS already |
 | 20 Dec | **Fix the two iPhone-only bugs** (owner: "Fix this"). P220: a sub contractor Custom booking gets start and finish times, as on web. P26 item 36: with `enforcedReads` on, an operative's jobs also include the jobs reached through their tasks, deadlines and manager site bookings, as rulebook §21 says. | decided 20 Dec; to build (iPhone) |
 | 20 Dec | **Fix the three bugs both apps share** (owner: "Fix this"). P31: the "hide this job" tick and toggle read the rulebook (ids without case or the `user:` prefix), so the tick always matches what is hidden. P299: `parseHolidayDocument` keeps `cancellationRequestedAt`, so a cancellation request never reads as not requested. `organizationSwitcherRows` trims and lower-cases, and both apps call it. | P31, P299 and the trial test done rulebook + web (1.132.0); iPhone in the 1.132 iOS PR |
 
@@ -2337,12 +2337,12 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | Judgement call (P35): **the company's creator is never counted as their own team**, whichever of their ids is on the list. The iPhone already did this; the website compared one id only. If a creator has two records, "Invite your team" may now show as not done on the website until someone else is added. | done web, owner to confirm |
 | 23 Dec | **Question: should managers get the Job types page?** Today it is admins only on both apps, but a manager on the iPhone can open the same list from "Manage job types…" inside a project form, and the security rules let managers save it. The website's form has no such link. Recommended: leave it as it is. | question |
 | 23 Dec | P302 (menu words) needs nothing more: settled by 1.133.0. | done (1.133.0) |
-| 23 Dec | P430 ("Add this week to Calendar") is not built; it waits for the owner's answers below. | question |
-| 23 Dec | **P430 question: the event's title.** iPhone: job number, site and time, "C123 Station Rd – 07:30–16:00". The website words it differently. Recommended: the iPhone's. | question |
-| 23 Dec | **P430 question: a booking whose times cannot be worked out.** Full day, AM and PM already use the company's working hours. When even that fails (rare), both apps put it in the calendar from midnight to 08:00. Recommended: leave it out and say so. | question |
-| 23 Dec | **P430 question: whose clock.** Some times follow the phone (Google and Outlook on the iPhone) or the browser (the website), so they can be wrong abroad. Recommended: always the company's time zone. | question |
-| 23 Dec | **P430 question: the words on the button and messages** differ between the apps. Recommended: the iPhone's everywhere ("Add this week to Calendar", "No bookings this week to add."). | question |
-| 23 Dec | **P430 question: Android.** Recommended: share a calendar file that Google Calendar and Outlook both open. | question |
+| 23 Dec | P430 ("Add this week to Calendar") is not built; it waits for the owner's answers below. | built, see "Release E" below |
+| 23 Dec | **P430 question: the event's title.** iPhone: job number, site and time, "C123 Station Rd – 07:30–16:00". The website words it differently. Recommended: the iPhone's. | answered 23 Dec (as recommended), see "Release E" below |
+| 23 Dec | **P430 question: a booking whose times cannot be worked out.** Full day, AM and PM already use the company's working hours. When even that fails (rare), both apps put it in the calendar from midnight to 08:00. Recommended: leave it out and say so. | answered 23 Dec (as recommended), see "Release E" below |
+| 23 Dec | **P430 question: whose clock.** Some times follow the phone (Google and Outlook on the iPhone) or the browser (the website), so they can be wrong abroad. Recommended: always the company's time zone. | settled by rulebook §1 (company time zone), see "Release E" below |
+| 23 Dec | **P430 question: the words on the button and messages** differ between the apps. Recommended: the iPhone's everywhere ("Add this week to Calendar", "No bookings this week to add."). | answered 23 Dec (as recommended), see "Release E" below |
+| 23 Dec | **P430 question: Android.** Recommended: share a calendar file that Google Calendar and Outlook both open. | answered 23 Dec (as recommended), see "Release E" below |
 
 ## 23 Dec: P235 (1.142.0), the timesheet export email and PDF moved into the rulebook
 
@@ -2474,10 +2474,10 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 
 | Date | Decision | Status |
 |---|---|---|
-| 23 Dec | **Clearing the signatures on a timesheet also clears the old "approved" time and the approver's name.** | owner yes · done web + rulebook (`timesheetClearedSignatures`); iPhone hand-off |
-| 23 Dec | **A person who now signs their own timesheet can change price work or an expense on one an earlier line manager signed off** (not exported): the change is saved, the old sign-off goes and they sign again. Never for someone whose line manager signs. | owner yes · done web + rulebook (`timesheetSavePlan`); today's security rules accept it (emulator); iPhone hand-off |
-| 23 Dec | **Adding, changing or deleting price work or an expense after signing, before the line manager signs, removes the person's signature on every app**, and the screen says so first. Late extras after sign-off are unchanged; a save that changes nothing removes nothing. | owner yes · done web + rulebook (`timesheetEntryChangeWarning`, `timesheetOwnerEntriesNext`); iPhone hand-off |
-| 23 Dec | **The price work and expense form follows the website**, plus "Choose an end date." when the end date is ticked and empty. | owner yes · done web + rulebook (`timesheetEntryDraft`); iPhone hand-off |
+| 23 Dec | **Clearing the signatures on a timesheet also clears the old "approved" time and the approver's name.** | **question: the owner had asked to be asked before this was built, and was not** (corrected 23 Dec) · in web + rulebook 1.151.0 (`timesheetClearedSignatures`); iPhone hand-off waits for the answer |
+| 23 Dec | **A person who now signs their own timesheet can change price work or an expense on one an earlier line manager signed off** (not exported): the change is saved, the old sign-off goes and they sign again. Never for someone whose line manager signs. | owner yes (asked about an expense; price work works the same, to confirm) · done web + rulebook (`timesheetSavePlan`); today's security rules accept it (emulator); iPhone hand-off |
+| 23 Dec | **Adding, changing or deleting price work or an expense after signing, before the line manager signs, removes the person's signature on every app**, and the screen says so first. Late extras after sign-off are unchanged; a save that changes nothing removes nothing. | owner yes (asked about an expense; price work works the same, to confirm) · done web + rulebook (`timesheetEntryChangeWarning`, `timesheetOwnerEntriesNext`); iPhone hand-off |
+| 23 Dec | **The price work and expense form follows the website**, plus "Choose an end date." when the end date is ticked and empty. | owner yes (the words "Choose an end date." to confirm) · done web + rulebook (`timesheetEntryDraft`); iPhone hand-off |
 | 23 Dec | **"Includes line manager adjustments" shows only when the total differs** (the iPhone's rule). | owner yes · done web + rulebook (`timesheetTotalsShown`) |
 
 ### Judgement calls (owner to confirm)
@@ -2495,3 +2495,147 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | On a signed-off timesheet the "adjustments" caption compares with what the person submitted, read from the signed copy's own edited and declined rows; a late extra is an addition, not an adjustment. | done, owner to confirm |
 | 23 Dec | An end date before the start date is still accepted, as on both apps today. | unchanged |
 | 23 Dec | **Question: when the "extras" row shows.** After a line manager declines everything, the iPhone still shows the row (£0, the old amount struck through); the website hides it. Recommended: show it, so the person sees what was declined. | question; each app unchanged |
+
+<!-- decisions.md: replace 1.152.0 with the release number --> 
+## 23 Dec: annual leave lists, toolbox talk signing (1.152.0)
+
+The owner was out; every question below is logged and each app is left as it is today.
+
+| Date | Decision / question | Status |
+|---|---|---|
+| 21 Dec | **P410: a manager with no name saved** reads "Your manager" (leave booked) / "Manager" (cancelled). Web still said "Manager" for both. | done web + rulebook (1.152.0); iOS changes (hand-off) |
+| 20 Dec | **Row 14: a notice about a person with no name shows their email.** Web's "toolbox talk issued" still said "Your manager". | done web (1.152.0); iOS already |
+| 23 Dec | **Q1. Leave status words:** web "Cancellation pending / Awaiting approval / Declined", iPhone "Cancellation requested / Pending approval / Rejected". One set for all apps? | question |
+| 23 Dec | **QA–QC. My leave layout:** (A) join back-to-back records into one row on every app (iPhone) or one row per record (web)? (B) still show declined requests under "Your requests" (iPhone) or in their own list (web)? (C) the day count on a request card: leave out bank holidays (web and the rulebook) or count them (iPhone)? | question |
+| 23 Dec | **Q2. Who can be sent a toolbox talk:** the two apps offer different people. Which list? (blocks P470) | question |
+| 23 Dec | **Q3. Reminder words:** phone "Toolbox Talk Reminder: {talk} is still awaiting your signature." or web "Toolbox talk reminder: Please sign “{talk}”."? | question |
+| 23 Dec | **Q4. Talk library:** its order, and whether opening it on the iPhone should save the built-in talks to the company (web does not). (blocks P470) | question |
+| 23 Dec | **Q5. Scheduling a talk for later:** the iPhone has it, web does not. Add to web? | question |
+| 23 Dec | **Q6. RAMS status and version words** differ between the apps. | question |
+| 23 Dec | **Q7. "Overdue" and the week chips** are on the iPhone only. Add to web? | question |
+| 23 Dec | **Q8. The "N toolbox talks to sign" banner** on the iPhone also counts talks not published yet, which the person cannot open. Count only what they can sign? (`openCount` is ready.) The same for the manager's Tracking number on the iPhone, which also counts talks not published yet; web's leaves them out. | question |
+| 23 Dec | **Q9. The signed toolbox talk PDF** looks different on each app. Which layout? (blocks P471) | question |
+| 23 Dec | **Q10. Other H&S documents:** which category they are filed under, and whether they can be sent for signature. (blocks P473) | question |
+| 23 Dec | **Q11. The picker says "PDF or Word"** on the iPhone, but Word files are refused (15 Nov decision). Change the words to "PDF or photo"? | question |
+
+## 1.152.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | Someone who signed a talk under another of their ids (an old invite, a second account on the same email) is not reminded and not counted as awaiting. This is the existing one-person rule (§1), so it is listed for information, not as a question. | done web + rulebook (1.152.0); iOS changes (hand-off) |
+| 23 Dec | A reminder never touches a person's signature: it writes only the reminder time in their entry. Someone who signs in the same moment stays signed and may get one reminder too many. Listed for information. | done web + rulebook (1.152.0); iOS changes (hand-off) |
+| 23 Dec | The time on a scheduled talk is written "Scheduled for 17 Dec 2026, 08:00" in the company's time on every phone. The iPhone uses the phone's own format. | done rulebook, owner to confirm |
+| 23 Dec | A joined leave row's button acts on its first booking only, as the iPhone does today. | done rulebook, follows Q A |
+| 23 Dec | P470 (issue, library, Send to further operatives), P471 (signed PDF) and P473 (uploads, quick actions) are left whole for the next release; P361 and P465 too. | open |
+
+## 23 Dec decisions (Release E: P430, add this week to Calendar)
+
+The owner approved these as a set, as recommended ("Go ahead", 23 Dec, to the 18 answers put to them that morning). They answer the P430 questions above.
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **P430: a booking with no usable times is left out**, and the person is told. (Before, the iPhone put it at midnight to 08:00.) | done rulebook + web (1.153.0); iPhone and Android open (hand-off) |
+| 23 Dec | **P430: a booking whose job has not loaded is still included.** | done rulebook + web (1.153.0); iPhone open |
+| 23 Dec | **P430: booking notes never go into the calendar, on any app.** The website used to include them. | done rulebook + web (1.153.0) |
+| 23 Dec | **P430: Android shares a calendar (.ics) file.** | rule done (1.153.0); Android open |
+| 23 Dec | **P430: the iPhone's wording everywhere it fits**: "C123 Station Rd – 07:30–16:00", "Add this week to Calendar", "No bookings this week to add." | done rulebook + web (1.153.0) |
+
+The company's time zone for every calendar time is not a new decision: rulebook §1 already has one business time zone per organisation. The website and the calendar file now follow it, and a night shift ends on the next day. The iPhone's Google and Outlook links are open (hand-off).
+
+## Release E judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | On the website, a week of several bookings for Google or Outlook stays a file to import, as today, so each booking is its own event. A week of one booking opens the site. The other way is the iPhone's: one event that lists every booking. | done web, owner to confirm |
+| 23 Dec | The website keeps its own words about the downloaded file ("Calendar file downloaded…"), because the iPhone never makes a file, and its own lines under Google and Outlook ("Add event in browser"), because the website never opens the Gmail app. | done web, owner to confirm |
+| 23 Dec | A custom-hours booking with its start or finish time missing is exported as the full working day, because the rulebook reads it that way everywhere (Daily overview, clashes). One whose start and finish are both saved but make no hours (08:00 to 08:00) is left out and named. | done, owner to confirm |
+| 23 Dec | Cancelled labour bookings are not exported. The website used to export them for people on the read-only My Schedule. Office, home and site survey bookings have no cancelled state, so all of them are exported. | done web, owner to confirm |
+| 23 Dec | On the website, managers and admins who book themselves now get their labour bookings in the export too, as on the iPhone. | done web, owner to confirm |
+| 23 Dec | A booking whose job has not loaded reads "Scheduled work", the words My Schedule already uses. The owner approved including it, not these words. | done, owner to confirm |
+| 23 Dec | The message names each booking that was left out (day and place), rather than only saying that one was. | done, owner to confirm |
+
+## 23 Dec decisions (Release F, 1.154.0: Payrun Snapshot, overtime and PAYE claims for the phones)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **F-Q1 (settled by rulebook 1.90.0): on the website's Payrun Snapshot a draft revision reads "REV 1 · waiting for line manager"**, not "waiting for Sam". The website had dropped the draft mark. | done web + rulebook (1.154.0, `payrunSnapshotSheetWithChange`) |
+| 23 Dec | **F-Q5 (settled by platform guardrail 2): the website shows when a saved report was made in the company's time zone**, not the browser's. "24/11/2026, 14:05:33" reads "24 Nov 2026, 14:05"; "made 24/11/2026" reads "made 24 Nov 2026". | done web + rulebook (1.154.0, `savedReportTimeText`); the iPhone already does |
+
+### Questions waiting for the owner (each app stays as today)
+
+| Date | Question | Status |
+|---|---|---|
+| 23 Dec | F-Q2: should the iPhone's Payrun Snapshot show the note "One timesheet could not be checked for booking changes, so its stored sign-off is shown."? The website does. | question |
+| 23 Dec | F-Q3: one set of words on a person's own pages while their pay details load or cannot be read? The website and iPhone differ. | question |
+| 23 Dec | F-Q4: one set of button words on the custom date range? The website says "View Overtime" on every page; the iPhone's differ per page. | question |
+| 23 Dec | F-Q6: one sentence after an overtime report is saved? The website says "Report saved and downloaded. Send it to payroll yourself."; the iPhone's starts "Report saved." | question |
+| 23 Dec | F-Q7: should the iPhone's weekly report be made with no connection? §2 lists Generate as online only and also says weekly reports show the last synced data offline. The iPhone lets it run; the website is always online. | question |
+| 23 Dec | F-Q8: should the iPhone stop price work and expenses (its own screens and adding them to a timesheet) with no connection? §2 says online only; the iPhone does not check today, so following it takes away something people can tap now. | question |
+
+### Judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | A saved overtime report's time drops the seconds and reads "24 Nov 2026, 14:05", the shared style for a date and time. | done, owner to confirm |
+
+## 1.155.0 judgement calls (deadlines, tasks and the trial lock; owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | **Follows from row 18: on the website, if two people edit the same deadline at once, the second save is refused** with the iPhone's words ("Not saved — changed or deleted on another device: …") and the screen shows the other person's version. In the Edit form nothing typed is lost: it shows the other person's changes, keeps yours, and names anything you both changed; saving again then replaces theirs for those fields. Before, the second save won without a word. | done web + rulebook (1.155.0), to confirm |
+| 23 Dec | **Tasks and deadlines are online only on every app** (P240). Both apps already need a connection for them; the actions now have names so Android greys the buttons out. | done (1.155.0), no change |
+| 23 Dec | **A due date before the start date**: the website refuses it, the iPhone allows it. Each keeps today's behaviour; a one-word switch in the rule changes it. | question |
+| 23 Dec | **Reopening a deadline and attaching a site audit to a new one** add an extra history line on the iPhone, not on the website. Each keeps today's behaviour. | question |
+| 23 Dec | **Task proof photos**: the iPhone stamps the date and time (the phone's own clock) on a photo taken with the camera, the website stamps none. Suggested: the stamp already agreed for claim photos, on every app. | question |
+| 23 Dec | **Editing a deadline whose attached site audit cannot be found** (deleted, or still loading): the website drops the audit from the deadline, the iPhone keeps it. Each keeps today's behaviour. | question |
+
+## 23 Dec decisions (Release K, 1.156.0: sub contractors, wholesalers and material lines for the phones)
+
+No new owner decision was needed. Every rule is what the website or the iPhone does today, except that saving a sub contractor or a wholesaler no longer drops stored contacts' details (below).
+
+### Questions waiting for the owner (each app stays as today)
+
+| Date | Question | Status |
+|---|---|---|
+| 23 Dec | Q43 (a): one list of positions for a sub contractor's operative, and may their trade be left blank? The website and the iPhone differ. Recommended: the website's list, and blank allowed. | question |
+| 23 Dec | Q43 (b): what does the Trade box suggest for a sub contractor? The website suggests the trades of the company's own firms; the iPhone adds the company's saved trade list. Recommended: the company's own firms. | question |
+| 23 Dec | Q43 (c): the iPhone also saves a new trade to the company's trade list; the website does not. Recommended: leave as it is. | question |
+| 23 Dec | Q44: should the wholesaler search also find a contact's phone number? The website does, the iPhone does not. Recommended: yes, everywhere. | question |
+| 23 Dec | Q45: should "Last order" count orders only? The website shows the last quote or order, the iPhone the last order. Recommended: orders only. | question |
+| 23 Dec | Q46: the website suggests categories from a fixed list; the iPhone shows up to six chips of the company's own. Recommended: the company's own, everywhere. | question |
+| 23 Dec | Q47: should an operative edit or delete only the material lines they added? The iPhone offers edit and delete only on their own lines. The website lets them open any line, and the server refuses the save when someone else added it; it offers them Delete on none. Recommended: yes, their own lines only. | question |
+| 23 Dec | Q48: when an admin types a material by hand on a job, should it also be added to the company catalogue? The iPhone adds it, the website does not. | question |
+| 23 Dec | Q49: the iPhone asks "already in the catalogue" when a material is typed on a job; the website asks it only in the catalogue. Recommended: keep as it is. | question |
+| 23 Dec | New (K-Q1): how are the catalogue's number tiles counted? Brands: "Hager" and "hager " are two brands on the website, one on the iPhone. Categories: the website counts blank as "Other". "Added today" uses the device's day on both. Recommended: the iPhone's brand count, and the company's day. | question |
+
+### Judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | A material line typed on an iPhone or Android job and added to the catalogue keeps its order unit and contents. Today the iPhone's copy turns a Reel into a Drum. | done rulebook (1.156.0, `materialCatalogueItemFromLine`), owner to confirm |
+| 23 Dec | Saving a sub contractor keeps an operative someone added on another device while the page was open, and an operative removed on another device stays removed unless this person changed them. Before, the last save replaced the whole list. | done web + rulebook (1.156.0, `subcontractorFirmFields`), owner to confirm |
+| 23 Dec | The nearest day with a material line is counted in whole days, so a clock change never decides between two days as near. | done rulebook (1.156.0, `materialsNearestDayWithLines`), owner to confirm |
+
+## 23 Dec: site map, site audit and hub figures, reminders, small words (1.157.0)
+
+The owner was out; every question is logged and each app is left as it is today.
+
+| Date | Decision / question | Status |
+|---|---|---|
+| 23 Dec | **P8 dropped:** Android uses its own crash reporting; no shared rule. | decided (coordinator; owner to confirm) |
+| 23 Dec | **J-Q1. "Last submitted" on a job's site audits:** both web pages take the audit with the newest audit date (one prints the date, the other "3 days ago"); the iPhone takes the one created last ("3 days ago"). They differ only when someone back-dates an audit. Recommend: created last. | question |
+| 23 Dec | **J-Q2. "Photos" on a job's site audits:** the iPhone and web's job page count every item; web's Site audit page counts only items with a photo. Example: 3 items, 2 with a photo → 3 or 2. Recommend: items with a photo. | question |
+| 23 Dec | **J-Q3. An audit with an unknown type** has no chip on web's job page, is "Other" on web's hub, and is "General" on the iPhone. Recommend: "Other" everywhere. | question |
+| 23 Dec | **J-Q4. Map coordinates typed as an address without a comma** ("51.5 -0.12"): web places the job, the iPhone does not. Recommend: web's way. | question |
+| 23 Dec | **J-Q5. Variations saved by an old iPhone under a re-formatted job id:** the phones read them, web does not (only jobs whose id is not in capitals or not a UUID). Recommend: web reads both. | question |
+| 23 Dec | **J-Q6. Sign-in messages:** the phones list every problem at once and check the email's shape; web checks only for blanks, one at a time. Recommend: web follows the phones. | question |
+| 23 Dec | **P5. Android's app-icon number on a background push** needs a Cloud Function change and an owner deploy. | open (owner steps in the release report) |
+
+### 1.157.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | **Data check (hidden panel):** when no list could be compared it now says "Data check: no lists could be compared this time (checked 14:05)" with the reasons, not "all lists match". | done, owner to confirm |
+| 23 Dec | **Reminders a phone sets on itself** follow the company's time zone and spell September "Sept"; the iPhone's cut-off reminder uses the phone's clock today. Applies on the iPhone only once it calls the rule. | rulebook done, owner to confirm; iPhone unchanged |
+| 23 Dec | **Who gets the cut-off reminder** follows the user level: a person with no level set counts as a manager and gets it (the iPhone skips them today); an admin with a stray operative-mode flag gets it (skipped today); a person whose role is operative but who carries a manager flag no longer gets it (they do today). The qualification reminders follow the user level too: an operative by role with no operative-mode flag now gets their own (nothing today), and an admin with a stray flag gets the ones for the people they manage, not their own. | rulebook done, owner to confirm; iPhone unchanged |
+| 23 Dec | **Submitting a new site audit works offline** has its own line in the offline table; both phones already did it. Changing a saved audit still needs a connection. | done, owner to confirm |

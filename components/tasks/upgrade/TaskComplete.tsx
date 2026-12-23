@@ -14,6 +14,7 @@ import {
   TASK_FIELD_LIMITS,
   taskCompleteStep,
   taskItemTicked,
+  taskProofFields,
   taskStatusChangeFields,
   taskToggleChecklistItem,
   taskUploadProgressText,
@@ -75,20 +76,21 @@ export function TaskComplete({
         setError('A file didn’t upload. Retry it or remove it, then try again.')
         return
       }
-      const proof = {
-        completionImages: [...(task.completionImages ?? []), ...up.images],
-        completionFiles: [...(task.completionFiles ?? []), ...up.documents.map((doc) => doc.url)],
-        completionNotes: notes.trim() || undefined,
+      const fields = taskProofFields({
+        task,
+        uploaded: { images: up.images, documents: up.documents.map((doc) => doc.url) },
+        notes,
         completedItemIds: ticks,
-      }
+      })
+      const proof = { ...fields, completionNotes: fields.completionNotes ?? undefined }
       if (kind === 'complete') {
-        const fields = taskStatusChangeFields(task, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() })
+        const done = taskStatusChangeFields(task, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() })
         await useTaskStore.getState().saveTask({
           ...task,
           ...proof,
-          status: fields.status as ProjectTaskStatus,
-          completedAt: fields.completedAt ?? undefined,
-          completedBy: fields.completedBy ?? undefined,
+          status: done.status as ProjectTaskStatus,
+          completedAt: done.completedAt ?? undefined,
+          completedBy: done.completedBy ?? undefined,
           updatedAt: new Date(),
         })
       } else {

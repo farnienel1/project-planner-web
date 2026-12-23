@@ -9,8 +9,8 @@ import { TIMESHEET_CHANGE_SCAN_RUNS } from '@/lib/canonical/timesheetPayrollLine
 import { listSelectablePayPeriods, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
-  normalizeDocumentId,
   personIdSet,
+  timesheetOwnerIdResolver,
   timesheetStoredStartDayKey,
   userTimesheetQueue,
   type TimesheetListBucket,
@@ -78,25 +78,17 @@ export function timesheetMemberIds(member: User, roster: ReadonlyArray<User>): s
 
 /**
  * The person (from `candidates`) a stored timesheet `userId` belongs to, under every id they go by; null when it is
- * none of them. An exact id match wins over an alias, so two documents of one person keep their own sheets.
+ * none of them (the rulebook's `timesheetOwnerIdResolver`: an exact id wins over an alias).
  */
 export function timesheetOwnerResolver(
   candidates: ReadonlyArray<User>,
   roster: ReadonlyArray<User>
 ): (storedUserId: string | null | undefined) => User | null {
-  const exact = new Map<string, User>()
-  const alias = new Map<string, User>()
-  for (const member of candidates) exact.set(normalizeDocumentId(member.id), member)
-  for (const member of candidates) {
-    for (const id of timesheetMemberIds(member, roster)) {
-      const key = normalizeDocumentId(id)
-      if (key && !exact.has(key) && !alias.has(key)) alias.set(key, member)
-    }
-  }
+  const people = new Map(candidates.map((member) => [member.id, member]))
+  const ownerIdOf = timesheetOwnerIdResolver(rulebookRoster(roster), candidates.map((member) => rulebookPerson(member, roster)))
   return (storedUserId) => {
-    const key = normalizeDocumentId(storedUserId ?? '')
-    if (!key) return null
-    return exact.get(key) ?? alias.get(key) ?? null
+    const id = ownerIdOf(storedUserId)
+    return id === null ? null : people.get(id) ?? null
   }
 }
 

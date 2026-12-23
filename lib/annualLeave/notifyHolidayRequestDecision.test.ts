@@ -9,11 +9,15 @@ import {
   notificationPreferenceAllowsDelivery,
   parseUserNotificationPreferences,
 } from '../canonical/notificationPreferences.ts'
+import { notificationDocumentId } from '../canonical/index.ts'
 import {
+  HOLIDAY_BOOKED_FOR_YOU,
+  HOLIDAY_CANCELLED_BY_MANAGER,
   HOLIDAY_REQUEST_APPROVED,
   HOLIDAY_REQUEST_DECLINED,
   annualLeaveDecisionDateText,
   buildHolidayRequestDecisionNotification,
+  buildLeaveChangedForPersonNotification,
   buildLeaveDecisionPeerNotifications,
   holidayDecisionDedupeKey,
   holidayDecisionRecipientUserId,
@@ -286,4 +290,44 @@ test('1.9.0 M6: a decision on a cancellation request notifies the requester as i
     }),
     null
   )
+})
+
+test('1.152.0 P500: leave booked for someone, or taken off, is the rulebook’s notice under the id every app writes', () => {
+  const person = operativeUser()
+  const actor = operativeUser({ id: 'mgr-1', email: 'alex@example.com', firstName: 'Alex', surname: 'Manager' })
+  const input = {
+    organizationId: 'org-1',
+    booking: booking({ id: 'book-1', endDate: end, timeSlot: 'AM' }),
+    actor,
+    actorUserId: actor.id,
+    users: [person, actor],
+    operatives: [],
+  }
+  const booked = buildLeaveChangedForPersonNotification({ ...input, kind: 'booked' })
+  assert.deepEqual(booked, {
+    id: notificationDocumentId('annualLeaveBooked|BOOK-1|op-user-1'),
+    type: HOLIDAY_BOOKED_FOR_YOU,
+    title: 'Annual Leave Booking Confirmation',
+    message: `Alex Manager booked your annual leave for ${annualLeaveDecisionDateText(input.booking)}. Tap to view your annual leave.`,
+    userId: 'op-user-1',
+    relatedId: 'BOOK-1',
+    organizationId: 'org-1',
+  })
+  const removed = buildLeaveChangedForPersonNotification({ ...input, kind: 'removed' })
+  assert.equal(removed?.type, HOLIDAY_CANCELLED_BY_MANAGER)
+  assert.equal(removed?.message, `Alex Manager has cancelled your annual leave request for ${annualLeaveDecisionDateText(input.booking)}.`)
+  // No name stored: the email; nothing at all: each notice's own word (owner decision 21 Dec, P410).
+  const nameless = { ...actor, firstName: '', surname: '' }
+  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: nameless, kind: 'booked' })!.message, /^alex@example\.com booked/)
+  const blank = { ...nameless, email: '' }
+  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: blank, kind: 'booked' })!.message, /^Your manager booked/)
+  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: null, kind: 'removed' })!.message, /^Manager has cancelled/)
+})
+
+test('1.152.0 P500: nobody is told about a list row with no account, a ghost or their own booking', () => {
+  const person = operativeUser()
+  const input = { organizationId: 'org-1', kind: 'booked' as const, actor: person, actorUserId: 'mgr-1', users: [person], operatives: [] }
+  assert.equal(buildLeaveChangedForPersonNotification({ ...input, booking: booking({ userId: 'op-row-9' }) }), null)
+  assert.equal(buildLeaveChangedForPersonNotification({ ...input, users: [operativeUser({ ghost: true })], booking: booking() }), null)
+  assert.equal(buildLeaveChangedForPersonNotification({ ...input, actorUserId: person.id, booking: booking() }), null)
 })

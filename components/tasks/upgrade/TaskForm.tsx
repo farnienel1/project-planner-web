@@ -18,6 +18,7 @@ import {
   TASK_FIELD_LIMITS,
   TASK_PRIORITY_OPTIONS,
   jobTaskLimitError,
+  taskAttachmentFields,
   taskChecklistAfterEdit,
   taskEditStatus,
   taskFormErrors,
@@ -179,7 +180,12 @@ export function TaskForm({
         return
       }
       if (!uploads.isCurrent(up.run)) return
-      const document = up.documents[0]
+      const attachments = taskAttachmentFields({
+        imageURLs: images,
+        file,
+        siteAudit: audit,
+        uploaded: { images: up.images, document: up.documents[0] ?? null },
+      })
       const nextTicks = taskChecklistAfterEdit({ items: cleanRows, completedItemIds: ticks })
       const managerIds = [...managers]
       const operativeIds = [...operatives]
@@ -213,11 +219,11 @@ export function TaskForm({
         assignedOperativeId: operativeIds[0],
         items: cleanRows.map((row) => ({ id: row.id, title: row.title, description: row.description })),
         completedItemIds: nextTicks,
-        attachedImageURLs: [...images, ...up.images],
-        attachedFileURL: document ? document.url : file.url || undefined,
-        attachedFileName: document ? document.name : file.url ? file.name || undefined : undefined,
-        attachedSiteAuditId: audit.id || undefined,
-        attachedSiteAuditTitle: audit.id ? audit.title || undefined : undefined,
+        attachedImageURLs: attachments.attachedImageURLs,
+        attachedFileURL: attachments.attachedFileURL ?? undefined,
+        attachedFileName: attachments.attachedFileName ?? undefined,
+        attachedSiteAuditId: attachments.attachedSiteAuditId ?? undefined,
+        attachedSiteAuditTitle: attachments.attachedSiteAuditTitle ?? undefined,
         updatedAt: now,
       })
       uploads.clear()

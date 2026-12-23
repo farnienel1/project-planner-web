@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SIGN_IN_EMAIL_INVALID_MESSAGE } from '@/lib/canonical/signInForm'
 import { isValidEmail, isValidUuid } from '@/lib/security/validation'
 
 const website = z.string().max(200).optional().default('')
@@ -7,7 +8,7 @@ const email = z
   .string()
   .trim()
   .max(254)
-  .refine(isValidEmail, 'Please add a valid email address.')
+  .refine(isValidEmail, SIGN_IN_EMAIL_INVALID_MESSAGE)
 
 export const interestRegisterBodySchema = z.object({
   firstName: z.string().max(200),

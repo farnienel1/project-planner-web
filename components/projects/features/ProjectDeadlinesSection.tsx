@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlagIcon } from '@heroicons/react/24/solid'
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -32,6 +32,7 @@ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { healthSafetyFilePath, uploadFile } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import { notifyNewDeadlineAssignees } from '@/lib/deadlines/notify'
 import {
   ALL_LOCATIONS,
@@ -39,8 +40,6 @@ import {
   EVERYONE,
   applyDeadlineToolbarFilters,
   assigneeInitials,
-  completeDeadline,
-  reopenDeadline,
   deadlineDayLabel,
   deadlineLocationList,
   deadlineLocationOptions,
@@ -52,10 +51,9 @@ import {
   formatDay,
   groupDeadlines,
   offsetDays,
+  pressedDeadline,
   projectNotificationName,
-  replaceDeadline,
   rescheduleDeadline,
-  setDeadlineProgress,
   slippageDays,
   sortDeadlineGroups,
   timelineItems,
@@ -104,6 +102,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   const [editing, setEditing] = useState<Deadline | 'new' | null>(null)
   const [rescheduleId, setRescheduleId] = useState<string | null>(null)
   const [banner, setBanner] = useState<string | null>(null)
+  const uploaded = useRef<{ file: File; url: string } | null>(null)
 
   const canManage = !isOperativeMode(user)
   const contextKind = isSmallWorks ? 'Small Work' : 'Project'
@@ -206,78 +205,79 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     setCriticalOnly(false)
   }
 
-  async function persist(nextItems: Deadline[], notifyFrom: Deadline | null, draftId: string) {
-    if (!organization?.id) return
-    const written = await save(organization.id, project.id, isSmallWorks, nextItems)
-    const saved = written.find((item) => item.id === draftId)
-    if (saved) {
-      void notifyNewDeadlineAssignees({
-        organizationId: organization.id,
-        previous: notifyFrom,
-        current: saved,
-        projectName: projectNotificationName(project.siteName, project.jobNumber),
-        createdBy: authorName,
-        actorUserId: user?.id ?? null,
-        users,
-      }).catch(() => {})
-    }
+  async function persist(edit: DeadlineEdit): Promise<Deadline | null> {
+    if (!organization?.id) return null
+    const saved = await save(organization.id, project.id, isSmallWorks, edit)
+    void notifyNewDeadlineAssignees({
+      organizationId: organization.id,
+      previous: edit.opened,
+      current: saved,
+      projectName: projectNotificationName(project.siteName, project.jobNumber),
+      createdBy: authorName,
+      actorUserId: user?.id ?? null,
+      users,
+    }).catch(() => {})
+    return saved
   }
 
-  async function commit(draft: Deadline, file: File | null) {
-    if (!organization?.id || !user) throw new Error('Sign in again, then add the deadline.')
-    setBanner(null)
-    if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
-    let next = { ...draft, projectId: project.id, contextKind }
-    if (!next.createdByUserId) next.createdByUserId = user.id
-    if (file) {
-      try {
-        setBanner('Uploading the attachment…')
-        const prepared = await prepareClientUpload(file, 'work')
-        if (prepared.error) throw new Error(prepared.error)
-        const path = healthSafetyFilePath(organization.id, project.id, 'deadlines', prepared.file.name)
-        const url = await uploadFile(path, prepared.file, prepared.file.type)
-        next = withFileAttached(next, file.name, url, authorName, new Date())
-        setBanner(null)
-      } catch (err: unknown) {
-        const message = deadlineErrorText(err, 'The file could not be attached, so the deadline was not saved.')
-        setBanner(message)
-        throw new Error(message)
-      }
-    }
-    // Owner 25 Nov: read the list after the upload, never the copy from before it — the upload can take a while and
-    // the live list may have moved on (a save then wrote a stale list or lost this edit).
-    if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
-    const currentItems = useDeadlineStore.getState().items
-    const previous = currentItems.find((item) => item.id === next.id) || null
+  /** The file's address in Storage. Trying the same file again after a save that failed does not upload it twice. */
+  async function uploadedUrl(organizationId: string, file: File): Promise<string> {
+    if (uploaded.current?.file === file) return uploaded.current.url
     try {
-      const written = await save(organization.id, project.id, isSmallWorks, replaceDeadline(currentItems, next), [next.id])
-      const saved = written.find((item) => item.id === next.id)
-      if (!saved) throw new Error('The deadline did not stay on the list. Try saving it again.')
-      if (file && !saved.fileURL) throw new Error('The file uploaded but was not saved on the deadline. Try saving it again.')
-      if (saved) {
-        void notifyNewDeadlineAssignees({
-          organizationId: organization.id,
-          previous,
-          current: saved,
-          projectName: projectNotificationName(project.siteName, project.jobNumber),
-          createdBy: authorName,
-          actorUserId: user?.id ?? null,
-          users,
-        }).catch(() => {})
-      }
+      setBanner('Uploading the attachment…')
+      const prepared = await prepareClientUpload(file, 'work')
+      if (prepared.error) throw new Error(prepared.error)
+      const path = healthSafetyFilePath(organizationId, project.id, 'deadlines', prepared.file.name)
+      const url = await uploadFile(path, prepared.file, prepared.file.type)
+      uploaded.current = { file, url }
       setBanner(null)
-      setEditing(null)
+      return url
     } catch (err: unknown) {
-      const message = deadlineErrorText(err, 'Could not save the deadline.')
+      const message = deadlineErrorText(err, 'The file could not be attached, so the deadline was not saved.')
       setBanner(message)
       throw new Error(message)
     }
   }
 
-  async function mutate(next: Deadline) {
-    const previous = items.find((item) => item.id === next.id) || null
+  /** Saves the New / Edit form. After a refusal the form is on the newer copy, so saving again can work. */
+  async function commit(edit: DeadlineEdit, file: File | null) {
+    if (!organization?.id || !user) throw new Error('Sign in again, then add the deadline.')
+    setBanner(null)
+    if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
+    const url = file ? await uploadedUrl(organization.id, file) : null
+    const at = new Date()
+    const form = edit.opened ?? 'new'
+    // The save reads the stored list itself, so a slow upload never writes the list from before it.
+    if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
     try {
-      await persist(replaceDeadline(items, next), previous, next.id)
+      const saved = await persist({
+        ...edit,
+        change: (from) => {
+          const next = { ...edit.change(from), projectId: project.id, contextKind }
+          if (!next.createdByUserId) next.createdByUserId = user.id
+          return file && url && from?.fileURL !== url ? withFileAttached(next, file.name, url, authorName, at) : next
+        },
+      })
+      if (file && !saved?.fileURL) throw new Error('The file uploaded but was not saved on the deadline. Try saving it again.')
+      setBanner(null)
+      setEditing((now) => (now === form ? null : now))
+    } catch (err: unknown) {
+      const message = deadlineErrorText(err, 'Could not save the deadline.')
+      setBanner(message)
+      if (err instanceof DeadlineChangedError) {
+        const { current } = err
+        if (current) setEditing((now) => (now === form ? current : now))
+        throw err
+      }
+      throw new Error(message)
+    }
+  }
+
+  /** A change made with one press on an open deadline. */
+  async function mutate(opened: Deadline, change: (from: Deadline) => Deadline) {
+    setBanner(null)
+    try {
+      await persist({ id: opened.id, opened, change: (from) => change(from ?? opened) })
     } catch (err: unknown) {
       setBanner(err instanceof Error ? err.message : 'Could not save the deadline.')
     }
@@ -480,9 +480,9 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           onEdit={() => setEditing(openItem)}
           onReschedule={() => setRescheduleId(openItem.id)}
           onOpen={setOpenId}
-          onProgress={(pct) => mutate(setDeadlineProgress(openItem, pct, authorName, new Date()))}
-          onComplete={() => mutate(completeDeadline(openItem, authorName, new Date()))}
-          onReopen={() => mutate(reopenDeadline(openItem, authorName, new Date()))}
+          onProgress={(progress) => void mutate(openItem, pressedDeadline({ progress }, authorName, new Date()))}
+          onComplete={() => void mutate(openItem, pressedDeadline('complete', authorName, new Date()))}
+          onReopen={() => void mutate(openItem, pressedDeadline('reopen', authorName, new Date()))}
         />
       ) : null}
       {editing ? (
@@ -493,7 +493,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           audits={jobAudits}
           authorName={authorName}
           onClose={() => setEditing(null)}
-          onSave={(draft, file) => commit(draft, file)}
+          onSave={commit}
         />
       ) : null}
       {rescheduleItem ? (
@@ -502,10 +502,11 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           items={items}
           onClose={() => setRescheduleId(null)}
           onSave={(date, reason) => {
-            const next = rescheduleDeadline(rescheduleItem, date, reason, authorName, new Date())
-            if (!next) return
+            const at = new Date()
+            const moved = (from: Deadline) => rescheduleDeadline(from, date, reason, authorName, at)
+            if (!moved(rescheduleItem)) return
             setRescheduleId(null)
-            void mutate(next)
+            void mutate(rescheduleItem, (from) => moved(from) ?? from)
           }}
         />
       ) : null}
