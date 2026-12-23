@@ -11,6 +11,7 @@ import { zoneOrLondon } from './dayKeys'
 import { formatClockMinutes } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import type { PayrollTimePolicyState } from './payrollPolicySchedule'
+import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { clashManagerIds } from './rosterLists'
 import { managerClashGroups, operativeClashGroups, type ManagerClashGroup, type OperativeClashGroup } from './scheduleSources'
 import { dayKeyInZone } from '../orgTime/zoneTime'
@@ -67,7 +68,14 @@ export type ClashRowPlace = {
 }
 
 export type OperativeClashRow = { group: OperativeClashGroup; name: string; dayKey: string; places: ClashRowPlace[] }
-export type ManagerClashRow = { group: ManagerClashGroup; name: string; dayKey: string; places: ClashRowPlace[] }
+export type ManagerClashRow = {
+  group: ManagerClashGroup
+  name: string
+  /** The person's level (`permissionLevelOf`), so an admin's card says so (`clashWarningTitle`). */
+  personLevel: PermissionLevel
+  dayKey: string
+  places: ClashRowPlace[]
+}
 
 type Aliases = Readonly<Record<string, string>> | null | undefined
 type WorkingHours = OrgPayrollTimePolicy | PayrollTimePolicyState | null
@@ -227,6 +235,7 @@ export function managerClashRows(input: {
       return {
         group,
         name,
+        personLevel: user ? permissionLevelOf(user) : 'manager',
         dayKey: group.dayKey,
         places: group.items.map((item): ClashRowPlace => {
           if (item.kind === 'manager') {

@@ -3,11 +3,15 @@ import assert from 'node:assert/strict'
 import {
   materialCutOffWarningRows,
   resolvedWarningKeys,
+  warningDismissWrites,
   warningResolutionRecords,
 } from '../canonical/index.ts'
-import { warningDismissDocument } from './warningDismiss.ts'
 
 const TZ = 'Europe/London'
+
+/** One key's dismissal as `dismissWarningResolutions` writes it: the rulebook's `warningDismissWrites`. */
+const dismissWrite = (resolutionKey: string, dismissedByUserId: string) =>
+  warningDismissWrites({ keys: [resolutionKey], dismissedByUserId, platform: 'web' })?.[0] ?? null
 
 /** One open material cut-off row for job C646, as the Warnings page builds it (`materialCutOffWarningRows`). */
 function materialRow() {
@@ -28,10 +32,10 @@ function materialRow() {
 test('owner bug 17 Nov: web Dismiss writes the same warningResolutions document iOS writes', () => {
   const row = materialRow()
   assert.equal(row.id, 'materials-Job-C646-2026-11-18')
-  const write = warningDismissDocument({ resolutionKey: row.id, dismissedByUserId: 'user-1' })
+  const write = dismissWrite(row.id, 'user-1')
   assert.ok(write)
   assert.equal(write.documentId, 'materials-Job-C646-2026-11-18', 'document id is the resolution key, stored case kept')
-  assert.deepEqual(write.fields, {
+  assert.deepEqual(write.set, {
     resolutionKey: 'materials-Job-C646-2026-11-18',
     status: 'dismissed',
     resolvedByUserId: 'user-1',
@@ -40,15 +44,15 @@ test('owner bug 17 Nov: web Dismiss writes the same warningResolutions document 
   })
   // Only the keys the warningResolutions rule allows (resolvedAt / updatedAt are added as server times).
   const allowed = ['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt', 'updatedBy', 'updatedFrom', 'updatedAt']
-  for (const key of Object.keys(write.fields)) assert.ok(allowed.includes(key), `${key} is allowed by the rules`)
+  for (const key of Object.keys(write.set)) assert.ok(allowed.includes(key), `${key} is allowed by the rules`)
 })
 
 test('owner bug 17 Nov: the dismissal hides the row and drops the count once read back', async () => {
   const { activeOrgWarnings } = await import('./generateOrgWarnings.ts')
   const row = materialRow()
-  const write = warningDismissDocument({ resolutionKey: row.id, dismissedByUserId: 'user-1' })
+  const write = dismissWrite(row.id, 'user-1')
   assert.ok(write)
-  const resolvedKeys = resolvedWarningKeys(warningResolutionRecords([{ id: write.documentId, data: write.fields }], TZ))
+  const resolvedKeys = resolvedWarningKeys(warningResolutionRecords([{ id: write.documentId, data: write.set }], TZ))
   const base = {
     clashWarnings: [],
     managerClashWarnings: [],
@@ -85,10 +89,10 @@ test('an iOS dismissal of the same row (other letter case) also hides it on web'
   assert.equal(after.materialWarnings.length, 0)
 })
 
-test('warningDismissDocument writes nothing without a key or a user', () => {
-  assert.equal(warningDismissDocument({ resolutionKey: '', dismissedByUserId: 'u' }), null)
+test('warningDismissWrites writes nothing without a key or a user', () => {
+  assert.equal(dismissWrite('', 'u'), null)
   const someKey = ['materials', 'job1', '2026-11-18'].join('-')
-  assert.equal(warningDismissDocument({ resolutionKey: someKey, dismissedByUserId: '' }), null)
+  assert.equal(dismissWrite(someKey, ''), null)
 })
 
 test('review of #372: a failed dismissal write sends no warning_removed notice', async () => {

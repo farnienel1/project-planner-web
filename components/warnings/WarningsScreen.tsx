@@ -1,15 +1,22 @@
 'use client'
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import type { OperativeBookingClashWarning } from '@/lib/scheduling/bookingClashUtils'
 import type { ManagerBookingClashWarning } from '@/lib/warnings/managerClashWarnings'
 import type { MissedMaterialOrderWarning } from '@/lib/warnings/materialOrderWarnings'
 import { groupUnbookedWarningsByDay, type UnbookedLabourWarning } from '@/lib/warnings/unbookedLabourWarnings'
-import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import type { QualificationExpiryWarning, UnverifiedOperativeWarning } from '@/lib/warnings/generateOrgWarnings'
 import { leaveWarningAnnualLeaveHref, type LeaveCoverageWarning } from '@/lib/warnings/leaveCoverageWarnings'
-import { formatClockMinutes, LEAVE_COVER_WARNING_TITLE, type WarningsSortDirection, personSignatureName } from '@/lib/canonical'
+import {
+  LEAVE_COVER_WARNING_TITLE,
+  WARNING_CARD_ACTION_LABELS,
+  WARNING_DISMISS_COPY,
+  warningCard,
+  type WarningCardText,
+  type WarningsSortDirection,
+  personSignatureName,
+} from '@/lib/canonical'
 import { orderWarningListItems } from '@/lib/warnings/warningListOrder'
 import { projectMaterialsPath } from '@/lib/navigation/projectSchedulePaths'
 import { ClashWarningCard } from '@/components/warnings/ClashWarningCard'
@@ -19,7 +26,7 @@ import type { Operative, User } from '@/types'
 import { editUserHrefForOperative, findUserForOperative } from '@/lib/operatives/operativeRosterUtils'
 import { canOpenOperativeFromWarning } from '@/lib/staff/userEditPermissions'
 import { initialsFrom } from '@/lib/daily-overview/buildDailyOverview'
-import { dayKey, formatLongDay } from '@/lib/ios-parity/londonTime'
+import { dayKey } from '@/lib/ios-parity/londonTime'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { normalizeDocumentId } from '@/lib/canonical'
@@ -47,12 +54,9 @@ function avatarColor(name: string): string {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
 }
 
-function parseUnbookedPerson(raw: string): { name: string; badge: string | null } {
-  const match = raw.match(/^(.*) \(missing (.+)\)$/)
-  if (!match) return { name: raw, badge: null }
-  let hours = match[2].replace(/\.0h$/, 'h')
-  if (!hours.endsWith('h')) hours += 'h'
-  return { name: match[1], badge: `−${hours}` }
+/** A run of the rulebook's words; the strong ones are bold. */
+function Words({ runs }: { runs: ReadonlyArray<WarningCardText> }) {
+  return <>{runs.map((run, index) => (run.strong ? <b key={index}>{run.text}</b> : <Fragment key={index}>{run.text}</Fragment>))}</>
 }
 
 function Avatar({ name, size = 32 }: { name: string; size?: number }) {
@@ -114,30 +118,25 @@ function UnbookedDayCard({
   canBook: boolean
   onDismiss?: () => void
 }) {
-  const parsed = people.map((person) => ({
-    ...parseUnbookedPerson(`${person.operativeName} (missing ${formatWarningHours(person.missingHours)}h)`),
-    id: person.id,
-    message: person.message,
-  }))
+  const card = warningCard({ kind: 'unbooked', dayKey: dayKey(date), people })
   return (
     <section className="card" data-hue="warn">
       <CardHeader
-        title="Unbooked labour"
-        severity="HIGH"
+        title={card.title}
+        severity={card.severityLabel}
         hue="red"
-        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`Unbooked labour on ${formatLongDay(date)}`} /> : null}
+        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`${card.title} on ${card.dayText}`} /> : null}
       />
       <div className="card-b rows">
         <p className="small" style={{ marginBottom: 4 }}>
-          {people.length} {people.length === 1 ? 'person is' : 'people are'} not booked on{' '}
-          <b>{formatLongDay(date)}</b>.
+          <Words runs={card.sentence} />
         </p>
-        {parsed.map((person) => (
+        {card.people.map((person) => (
           <div key={person.id} className="ritem accent" data-hue="warn" style={{ cursor: 'default' }}>
             <Avatar name={person.name} />
             <span className="grow">
               <span className="t">{person.name}</span>
-              <span className="s">Unbooked labour</span>
+              <span className="s">{person.subtitle}</span>
             </span>
             {person.badge ? (
               <span className="pill solid" data-hue="red">
@@ -155,13 +154,13 @@ function UnbookedDayCard({
                 )}`}
                 className="btn primary block"
               >
-                Book labour for this day
+                {card.bookLabel}
               </Link>
             ) : null
           }
           secondary={[
             <Link key="day" href={`/dashboard/daily-overview?date=${dayKey(date)}`} className="btn sm">
-              Open daily overview
+              {WARNING_CARD_ACTION_LABELS.openDailyOverview}
             </Link>,
           ]}
         />
@@ -179,23 +178,26 @@ function MaterialsCard({
   smallWorkIds: ReadonlySet<string>
   onDismiss?: () => void
 }) {
+  const card = warningCard({ kind: 'materials', row: warning })
   return (
     <section className="card" data-hue="sw">
       <CardHeader
         icon="M21 7.5l-9-4.5L3 7.5m18 0-9 4.5m9-4.5v9l-9 4.5M3 7.5l9 4.5M3 7.5v9l9 4.5m0-9v9"
-        title={warning.title}
-        severity="LOW"
+        title={card.title}
+        severity={card.severityLabel}
         hue="lib"
-        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`${warning.title}, ${warning.projectLabel}`} /> : null}
+        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`${card.title}, ${warning.projectLabel}`} /> : null}
       />
       <div className="card-b stack" style={{ gap: 10 }}>
-        <p className="small">{warning.message}</p>
-        <p><b>{warning.projectLabel}</b></p>
-        <p className="muted small">Managers should confirm material lists with site teams.</p>
+        <p className="small"><Words runs={card.sentence} /></p>
+        {card.lines.map((line, index) => (
+          <p key={index}><Words runs={line} /></p>
+        ))}
+        <p className="muted small">{card.note}</p>
         <WarningCardActions
           primary={
             <Link href={projectMaterialsPath(warning.projectId, smallWorkIds)} className="btn primary block">
-              Open materials
+              {WARNING_CARD_ACTION_LABELS.openMaterials}
             </Link>
           }
         />
@@ -217,69 +219,65 @@ function LeaveCard({
 }) {
   const isClash = warning.kind === 'leave_clash'
   const hue = isClash ? 'red' : 'warn'
-  const range = (interval: { start: number; end: number }) =>
-    `${formatClockMinutes(interval.start)}–${formatClockMinutes(interval.end)}`
+  const card = warningCard({ kind: 'leave', row: warning })
+  const person = card.people[0]
   return (
     <section className="card" data-hue={hue}>
       <CardHeader
         icon="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364-.707-.707M6.343 6.343l-.707-.707m12.728 0-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"
-        title={warning.title}
-        severity={isClash ? 'HIGH' : 'MEDIUM'}
+        title={card.title}
+        severity={card.severityLabel}
         hue={hue}
         dismiss={
           onDismiss ? (
-            <WarningDismissButton onClick={onDismiss} label={`${warning.title}, ${warning.personName}, ${formatLongDay(warning.date)}`} />
+            <WarningDismissButton onClick={onDismiss} label={`${card.title}, ${person.name}, ${card.dayText}`} />
           ) : null
         }
       />
       <div className="card-b stack" style={{ gap: 10 }}>
         <div className="ritem accent" data-hue={hue} style={{ cursor: 'default' }}>
-          <Avatar name={warning.personName} />
+          <Avatar name={person.name} />
           <span className="grow">
-            <span className="t">{warning.personName}</span>
-            <span className="s">
-              {warning.leaveLabel} annual leave · {formatLongDay(warning.date)}
-            </span>
+            <span className="t">{person.name}</span>
+            <span className="s">{person.subtitle}</span>
           </span>
-          {!isClash ? (
+          {person.badge ? (
             <span className="pill solid" data-hue="red">
-              −{formatWarningHours(warning.missingHours)}h
+              {person.badge}
             </span>
           ) : null}
         </div>
-        <p className="small">{warning.message}</p>
+        <p className="small"><Words runs={card.sentence} /></p>
         {isClash ? (
           <ul className="small" style={{ paddingLeft: 18, margin: 0 }}>
-            {warning.clashes.map((clash) => (
-              <li key={clash.bookingId}>
-                <b>{clash.label}</b> {range(clash)} overlaps leave {range({ start: clash.overlapStart, end: clash.overlapEnd })}
+            {card.lines.map((line, index) => (
+              <li key={warning.clashes[index].bookingId}>
+                <Words runs={line} />
               </li>
             ))}
           </ul>
-        ) : warning.workingWindow ? (
-          <p className="muted small">
-            Working half: {range(warning.workingWindow)} · Not booked: {warning.missing.map(range).join(', ')}
-          </p>
+        ) : card.note ? (
+          <p className="muted small">{card.note}</p>
         ) : null}
         <WarningCardActions
           primary={
-            canBook && !isClash ? (
+            canBook && card.bookLabel ? (
               <Link
                 href={`/dashboard/book-labour?date=${warning.dayKey}&from=warnings&focus=${encodeURIComponent(
                   warning.userId || warning.operativeId || ''
                 )}`}
                 className="btn primary block"
               >
-                Book the {warning.leaveSlot === 'PM' ? 'AM' : 'PM'}
+                {card.bookLabel}
               </Link>
             ) : null
           }
           secondary={[
             <Link key="day" href={`/dashboard/daily-overview?date=${warning.dayKey}`} className="btn sm">
-              Open daily overview
+              {WARNING_CARD_ACTION_LABELS.openDailyOverview}
             </Link>,
             <Link key="leave" href={leaveWarningAnnualLeaveHref(warning, viewer)} className="btn sm">
-              Annual leave
+              {WARNING_CARD_ACTION_LABELS.annualLeave}
             </Link>,
           ]}
         />
@@ -300,7 +298,7 @@ function QualificationCard({
   showOpenOperative: boolean
 }) {
   const [busy, setBusy] = useState(false)
-  const expired = warning.daysUntilExpiry < 0
+  const card = warningCard({ kind: 'qualification', row: warning })
   // Unchanged behaviour: an expired qualification is dismissed straight away into `dismissedWarnings` (iOS
   // `dismissExpiredQualification`, no confirmation sheet and no admin notice); only its button moved to the header.
   const dismiss = async () => {
@@ -315,30 +313,28 @@ function QualificationCard({
   return (
     <section className="card" data-hue="lib">
       <CardHeader
-        title={warning.title}
-        severity="LOW"
+        title={card.title}
+        severity={card.severityLabel}
         hue="lib"
         dismiss={
-          expired && onDismiss ? (
+          card.dismissible && onDismiss ? (
             <WarningDismissButton
               onClick={() => void dismiss()}
               busy={busy}
-              text={busy ? 'Dismissing…' : 'Dismiss'}
-              label={warning.title}
+              text={busy ? WARNING_DISMISS_COPY.confirming : WARNING_DISMISS_COPY.button}
+              label={card.title}
             />
           ) : null
         }
       />
       <div className="card-b stack" style={{ gap: 10 }}>
-        <p>{warning.message}</p>
-        {expired ? (
-          <p className="muted small">Dismissing hides this on web and iOS until a new expiry date is saved.</p>
-        ) : null}
+        <p><Words runs={card.sentence} /></p>
+        {card.note ? <p className="muted small">{card.note}</p> : null}
         <WarningCardActions
           primary={
             showOpenOperative ? (
               <Link href={operativeHref} className="btn primary block">
-                Open operative
+                {WARNING_CARD_ACTION_LABELS.openOperative}
               </Link>
             ) : null
           }
@@ -348,28 +344,18 @@ function QualificationCard({
   )
 }
 
-function LegacyCard({
-  title,
-  message,
-  severity,
-  onDismiss,
-}: {
-  title: string
-  message: string
-  severity: 'high' | 'medium' | 'low'
-  onDismiss?: () => void
-}) {
-  const hue = severity === 'high' ? 'red' : severity === 'medium' ? 'warn' : 'lib'
+function UnverifiedCard({ warning, onDismiss }: { warning: UnverifiedOperativeWarning; onDismiss?: () => void }) {
+  const card = warningCard({ kind: 'unverified', row: warning })
   return (
-    <section className="card" data-hue={hue}>
+    <section className="card" data-hue="lib">
       <CardHeader
-        title={title}
-        severity={severity.toUpperCase()}
-        hue={hue}
-        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`${title}: ${message}`} /> : null}
+        title={card.title}
+        severity={card.severityLabel}
+        hue="lib"
+        dismiss={onDismiss ? <WarningDismissButton onClick={onDismiss} label={`${card.title}: ${card.sentenceText}`} /> : null}
       />
       <div className="card-b">
-        <p>{message}</p>
+        <p><Words runs={card.sentence} /></p>
       </div>
     </section>
   )
@@ -754,11 +740,9 @@ export function WarningsScreen({
         }
         if (item.kind === 'unverified') {
           return (
-            <LegacyCard
+            <UnverifiedCard
               key={item.warning.id}
-              title="Unverified operative"
-              message={item.warning.message}
-              severity="low"
+              warning={item.warning}
               onDismiss={dismissFor(unverifiedDismissRequest(item.warning))}
             />
           )
@@ -767,8 +751,8 @@ export function WarningsScreen({
           return (
             <ClashWarningCard
               key={item.warning.id}
-              title="Manager booking clash"
-              severity="medium"
+              kind="managerClash"
+              personLevel={item.warning.personLevel}
               personName={item.warning.personName}
               date={item.warning.date}
               entries={item.warning.entries}
@@ -787,7 +771,7 @@ export function WarningsScreen({
         return (
           <ClashWarningCard
             key={item.warning.id}
-            title="Operative booking clash"
+            kind="operativeClash"
             personName={item.warning.operativeName}
             date={item.warning.date}
             entries={item.warning.entries}

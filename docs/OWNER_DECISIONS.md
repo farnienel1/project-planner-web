@@ -2425,3 +2425,28 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | A deadline with two "created" history lines (neither app writes two today): web takes the first line in the list, the iPhone the last. Web's behaviour is kept. | follow-up, nobody affected today |
 | 23 Dec | Manager site bookings count towards annual leave clashes by person and day only: they store no status, so none is read. Same on web and the iPhone. | no change |
 | 23 Dec | With no signed-in person known yet, a job's deadlines list shows every deadline, as both apps do today. | no change |
+
+## 23 Dec decisions (Release C: warning cards, job day list, PAYE note)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **C-Q1: the website gets the grouped day list later**, as its own screen change. | follow-up; web's Scheduling page unchanged |
+| 23 Dec | **C-Q2: editing one booking of a group takes it out of the group only when the edit is saved.** The iPhone does it before the editor opens. | owner yes · done rulebook (`bookingLeaveGroupWriteFields`); iPhone hand-off |
+| 23 Dec | **C-Q3: a sub contractor shows start to finish only in the day list too, and never counts in the day's overtime** (as the week grid, 14 Nov). | owner yes · done rulebook (`jobScheduleDayList`); iPhone hand-off |
+| 23 Dec | **An admin's clash reads "Admin booking clash" on every app**, on the card and in the notice. | owner yes · done web + rulebook (`clashWarningTitle`); iPhone already |
+| 23 Dec | **A clash overlap reads "2.5h overlap"** (web's words). | owner yes · done rulebook; iPhone hand-off |
+| 23 Dec | **The notice for a dismissed unbooked day uses web's words.** | owner yes · done rulebook (`warningRemovedNotice`); iPhone hand-off |
+| 20 Dec | Row 16 (deleting one booking of a clash never dismisses the clash): now written in §5; web already works this way. | rulebook text done; iPhone still to build (hand-off) |
+
+## Release C judgement calls (settled from existing rules)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | The dismissed-warning notice points at the card's first warning key (§13: `warning_removed` carries the warning key). | settled |
+| 23 Dec | The name in it is the name, else the email, else "Someone" (row 14, 20 Dec). | settled |
+| 23 Dec | Leave hours read "4h", never "4.0h". | settled |
+| 23 Dec | The job's name on a materials card is passed in by each app. | settled |
+| 23 Dec | Web shows no PAYE note on Edit booking; the phones show it, and nothing when the person's employment type cannot be read. | settled |
+| 23 Dec | **Question:** two Sunday bookings each read "12.5h (6.5h × 2 − 0.5h break)" while their day reads "+12.5h OT (x2)": the day takes each unpaid break off divided by the rate, so it is neither the 13 clock hours nor the 25 paid hours. Kept as the iPhone shows it today. Should the day read the clock hours ("+13h OT (x2)") instead? | open question, nothing changes until answered |
+| 23 Dec | The dismissed-warning notice says "an" before a vowel; it said "a operative booking clash". | done web + rulebook; iPhone hand-off |
+| 23 Dec | Day list details follow the iPhone, except: English day and month words, "+0h OT" is not shown, and a rate prints exactly ("x1.25", not "x1.2"). | settled |

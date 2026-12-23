@@ -602,7 +602,6 @@ export default function WarningsPage() {
       try {
         await dismissQualificationWarning({
           organizationId: openOrgId,
-          dismissKey: warning.dismissKey,
           operativeId: warning.operativeId,
           qualificationId: warning.qualificationId,
           expiryDayKey: warning.dayKey,

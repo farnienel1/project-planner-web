@@ -21,6 +21,7 @@ import {
   standardDayOn,
   type BookingPersonInput,
   type PayrollTimePolicyState,
+  type PermissionLevel,
 } from '@/lib/canonical'
 
 export interface ManagerBookingClashWarning {
@@ -29,6 +30,8 @@ export interface ManagerBookingClashWarning {
   resolutionKey: string
   userId: string
   personName: string
+  /** The person's level, so an admin's card says so (`clashWarningTitle`). */
+  personLevel?: PermissionLevel
   date: Date
   bookingAId: string
   bookingBId: string
@@ -118,7 +121,7 @@ export function computeManagerBookingClashWarnings(
     day: dayInput,
     userIdAliases: options?.userIdAliases,
     timeZone: zone,
-  }).map(({ group, name, dayKey: clashKey, places }) => {
+  }).map(({ group, name, personLevel, dayKey: clashKey, places }) => {
     const rows = places.map((item) => {
       if (item.kind === 'manager') {
         const booking = managerSiteBookings[item.index]
@@ -143,6 +146,7 @@ export function computeManagerBookingClashWarnings(
       resolutionKey: group.resolutionKey,
       userId: group.userId,
       personName: name,
+      personLevel,
       date: day,
       bookingAId: group.bookingAId,
       bookingBId: group.bookingBId,
