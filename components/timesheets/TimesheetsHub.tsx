@@ -47,7 +47,7 @@ import { TimesheetPeriodPage } from '@/components/timesheets/TimesheetPeriodPage
 import { TimesheetScreenBoundary } from '@/components/timesheets/TimesheetScreenBoundary'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
-import { organizationTimeZone } from '@/lib/canonical'
+import { organizationTimeZone, TIMESHEET_LOOKBACK_PERIODS, timesheetsLandingIsAdmin } from '@/lib/canonical'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
   loadExportedTimesheetHistory,
@@ -522,7 +522,7 @@ export function TimesheetsHub() {
       userParam && openable.includes(userParam)
         ? users.find((row) => row.id === userParam) ?? (user && user.id === userParam ? user : undefined)
         : undefined
-    const teamTitle = hasAdminAccess(user) ? 'User Timesheets' : 'Operative Timesheets'
+    const teamTitle = timesheetsLandingIsAdmin(user) ? 'User Timesheets' : 'Operative Timesheets'
     const teamBackHref = timesheetNestedParentHref({ surface: 'team', hasDetail: Boolean(userParam), tab })
     return (
       <PageShell className="pb-10">
@@ -787,7 +787,7 @@ function MineTimesheetsList({
         const loaded = await loadTimesheetDraftsForStarts(
           organizationId,
           subject.id,
-          [currentPeriod.start, ...merged.slice(0, 24).map((period) => period.start)],
+          [currentPeriod.start, ...merged.slice(0, TIMESHEET_LOOKBACK_PERIODS).map((period) => period.start)],
           timeZone
         )
         if (cancelled) return

@@ -1384,6 +1384,57 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('bookingCancelledNotices', 'an inactive person with the booker\'s name: only the job manager', { ...cancelled138, roster: [...roster138, { ...roster138[2], id: 'UID-ADA-2', email: 'ada2@site.test', isActive: false }] }, rule1124.bookingCancelledNotices)
   call1123('managerSiteBookingCreateDocument', '1.138.0: who booked it', { id: 'M-2', organizationId: 'ORG', userId: 'U-1', dateMs: 1766361600000, createdAtMs: 1766300000000, timeSlot: 'AM', locationType: 'office', bookedByUserId: 'UID-PAT' }, rule1124.managerSiteBookingCreateDocument)
   call1123('bookingCreateDocument', '1.138.0: who booked it', { id: 'B-2', operativeId: 'U-1', projectId: 'job-1', dateMs: 1766361600000, timeSlot: 'AM', status: 'Confirmed', bookedBy: 'Pat Lee', bookedByUserId: 'UID-PAT', jobCollection: 'projects', createdAtMs: 1766300000000 }, bookingCreateDocument)
+  // 1.139.0, Android launch P234: saving, signing, exporting and revising a timesheet. The inputs are web's own sheets
+  // (`lib/timesheets/p234Contract.test.ts`, which proves each answer is the write web made before the move).
+  const saveSamples = JSON.parse(readFileSync(new URL('./timesheet-save-samples.json', import.meta.url), 'utf8')) as Array<{ name: string; input: { stored: Record<string, unknown> | null; next: Record<string, unknown> } }>
+  for (const sample of saveSamples) call1123('timesheetSavePlan', sample.name, sample.input, rule1124.timesheetSavePlan)
+  // The same save as an app gives it with its stored times as epoch ms and the late extras it could not read left out.
+  const epochMs = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(epochMs)
+    if (!value || typeof value !== 'object') return value
+    const row = value as Record<string, unknown>
+    if (typeof row.seconds === 'number' && typeof row.nanoseconds === 'number') return row.seconds * 1000 + Math.floor(row.nanoseconds / 1e6)
+    return Object.fromEntries(Object.entries(row).map(([key, entry]) => [key, epochMs(entry)]))
+  }
+  const hiddenSample = saveSamples.find((sample) => sample.name === 'late extras keep the rows the reader skipped')!.input as Record<string, unknown>
+  const withoutHidden = (sheet: unknown) => {
+    const copy = { ...(sheet as Record<string, unknown>) }
+    delete copy.lateExtrasUnread
+    delete copy.lateExtrasLayout
+    return copy
+  }
+  const bareInput = { ...hiddenSample, loaded: withoutHidden(hiddenSample.loaded), next: withoutHidden(hiddenSample.next) }
+  call1123('timesheetSavePlan', 'hidden late extras worked out from the stored sheet', bareInput, rule1124.timesheetSavePlan)
+  call1123('timesheetSavePlan', 'stored times as epoch ms', { ...hiddenSample, stored: epochMs(hiddenSample.stored) }, rule1124.timesheetSavePlan)
+  const saveInput = (name: string) => saveSamples.find((sample) => sample.name === name)!.input
+  call1123('timesheetDocumentWriteFields', 'a signed sheet with entries: the whole stored map', saveInput("owner's save after signing").next, rule1124.timesheetDocumentWriteFields)
+  const signedMs = Date.UTC(2026, 10, 30, 18)
+  call1123('timesheetSignOffWriteFields', 'the line manager signs: the …Ms keys and the stored fields', { role: 'manager', signedAtMs: signedMs, signedByName: 'Pat Lee', signedByUserId: 'M-9' }, rule1124.timesheetSignOffWriteFields)
+  call1123('timesheetSignOffWriteFields', 'the person signs', { role: 'operative', signedAtMs: signedMs, signedByName: 'Sam Lee' }, rule1124.timesheetSignOffWriteFields)
+  call1125('timesheetExportWriteFields', 'the export stamp', [signedMs], rule1124.timesheetExportWriteFields)
+  call1123('timesheetStatusWriteFields', 'signed by the person only', { operativeSignedAtMs: signedMs, operativeSignedByName: 'Sam Lee' }, rule1124.timesheetStatusWriteFields)
+  const exportedSheet = { documentId: 'timesheet_u1_1794787200', data: saveInput('an exported sheet, reviewer (the security rules refuse this write)').stored }
+  call1123('timesheetRevisionCreateFields', 'the person, from an exported sheet: which fields are times', { previous: exportedSheet, writerUserId: 'u1', writerIsSubject: true, liveLines: [] }, rule1124.timesheetRevisionCreateFields)
+  call1123('timesheetRevisionCreateFields', "a reviewer's draft", { previous: exportedSheet, writerUserId: 'm1', writerIsSubject: false, liveLines: [], draft: true }, rule1124.timesheetRevisionCreateFields)
+  const submitted = { subject: { id: 'U-1', firstName: 'Sam', surname: 'Lee', email: 'sam@site.test' }, recipientId: 'M-9', periodStartDayKey: '2026-11-16', timeZone: 'Europe/London', signedAtMs: signedMs }
+  call1123('timesheetSubmittedNotice', 'named', submitted, rule1124.timesheetSubmittedNotice)
+  call1123('timesheetSubmittedNotice', 'no name: the email', { ...submitted, subject: { id: 'U-1', email: 'sam@site.test' } }, rule1124.timesheetSubmittedNotice)
+  call1123('timesheetSubmittedNotice', 'no name and no email, REV 1, in summer time', { ...submitted, subject: { id: 'U-1' }, revision: 1, periodStartDayKey: '2026-07-01' }, rule1124.timesheetSubmittedNotice)
+  const hours = { owner: { firstName: 'Sam', surname: 'Lee' }, booking: { id: 'B-1', dayKey: '2026-11-16', jobNumber: 'C646' }, removed: false }
+  call1123('bookingHoursChangedNotice', 'changed, with a job number', hours, rule1124.bookingHoursChangedNotice)
+  call1123('bookingHoursChangedNotice', 'removed, no job number', { ...hours, booking: { id: 'B-1', dayKey: '2026-11-16' }, removed: true }, rule1124.bookingHoursChangedNotice)
+  call1123('bookingHoursChangedNotice', 'no name: the email', { ...hours, owner: { email: 'sam@site.test' } }, rule1124.bookingHoursChangedNotice)
+  const peer = { subject: { firstName: 'Sam', surname: 'Lee' }, periodStartDayKey: '2026-11-01', periodEndDayKey: '2026-11-15', timeZone: 'Europe/London' }
+  call1123('timesheetPeerSummaryText', 'within one month', peer, rule1124.timesheetPeerSummaryText)
+  call1123('timesheetPeerSummaryText', 'across two months', { ...peer, periodStartDayKey: '2026-11-16', periodEndDayKey: '2026-12-15' }, rule1124.timesheetPeerSummaryText)
+  call1123('timesheetPeerSummaryText', 'no name: the email', { ...peer, subject: { email: 'sam@site.test' } }, rule1124.timesheetPeerSummaryText)
+  call1123('personSignatureName', 'named', { firstName: 'Sam', surname: 'Lee', email: 'sam@site.test' }, rule1124.personSignatureName)
+  call1123('personSignatureName', 'no name: the email', { firstName: '', email: 'sam@site.test' }, rule1124.personSignatureName)
+  call1123('timesheetsLandingIsAdmin', 'an admin', { adminAccess: true }, rule1124.timesheetsLandingIsAdmin)
+  call1123('timesheetsLandingIsAdmin', 'a manager', { manager: true }, rule1124.timesheetsLandingIsAdmin)
+  const suggestJobs = [{ jobNumber: 'C646', siteName: '1 Carnaby Street' }, { jobNumber: 'c646', siteName: 'A twin' }, { jobNumber: 'C123', siteName: 'Station Rd' }, { jobNumber: '', siteName: 'No number' }]
+  call1125('jobNumberSuggestions', 'by site name, one job a number', [suggestJobs, 'st'], rule1124.jobNumberSuggestions)
+  call1125('jobNumberSuggestions', 'the number typed in full is not offered', [suggestJobs, 'c646'], rule1124.jobNumberSuggestions)
   return out
 }
 

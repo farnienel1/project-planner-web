@@ -91,7 +91,7 @@ test('1.60.1: a counter-sign again is a new signed notice id and a new peer noti
   const again = new Date('2026-11-09T11:00:00Z')
   assert.notEqual(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: again }))
   assert.equal(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: new Date(first) }))
-  const peer = { signedByName: 'Lee', operativeName: 'Sam', periodLine: '1–15 Nov', peerId: 'lm-2' }
+  const peer = { signedByName: 'Lee', summary: "Sam's timesheet (1–15 Nov)", peerId: 'lm-2' }
   assert.equal(timesheetPeerNoticeKey({ ...peer, signedAt: null }), "lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed", 'older key unchanged')
   assert.equal(timesheetPeerNoticeKey({ ...peer, signedAt: first }), `lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed|sig${first.getTime()}`)
   assert.notEqual(timesheetPeerNoticeKey({ ...peer, signedAt: first }), timesheetPeerNoticeKey({ ...peer, signedAt: again }))

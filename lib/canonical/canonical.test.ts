@@ -24852,3 +24852,111 @@ test('1.137.0 P410 / P411: leave booked or removed for someone; the row of an ac
   assert.equal(R112.OTHER_LEAVE_REMOVE_COPY.confirmTitle, 'Remove annual leave?')
   assert.equal(R112.OTHER_LEAVE_REMOVE_COPY.removed, 'Annual leave deleted.')
 })
+
+// MARK: - 1.139.0, Android launch P234: saving, signing, exporting and revising a timesheet
+
+test('1.139.0 §8 (P234): timesheetSavePlan answers create, update, none and refused; an owner never writes the reviewer’s fields', () => {
+  const next = { managerNote: 'Hi', expenseEntries: [], priceWorkEntries: [], payrollLineReviews: { x: { decision: 'approved' } }, exportedAtMs: 1796119200000 }
+  const base = {
+    stored: null, loaded: null, next, writerUserId: 'u1', writerIsReviewer: false, subjectHasLineManager: true, organizationId: 'o1',
+    timeZone: 'Europe/London', period: { startDayKey: '2026-11-16', endDayKey: '2026-11-30' }, nowMs: 1796119200000,
+  }
+  const created = R112.timesheetSavePlan(base as never)
+  assert.equal(created.action, 'create')
+  assert.deepEqual([created.update.userId, created.update.weekStartKey, created.update.weekStart], ['u1', '2026-11-16', Date.UTC(2026, 10, 16)])
+  assert.ok(created.timestampFields.includes('weekStart') && created.withWriteMetadata)
+  assert.deepEqual(created.serverTimestampFields, ['updatedAt'])
+  for (const field of ['payrollLineReviews', 'exportedAt', 'managerSignedAt', 'weeklyReportOverride']) assert.ok(!(field in created.update), field)
+
+  const stored = { userId: 'U1', weekStartKey: '2026-11-16', weekEndKey: '2026-11-30', managerNote: 'Hi' }
+  assert.equal(R112.timesheetSavePlan({ ...base, stored, loaded: next } as never).action, 'none')
+  // Only what this editor changed: the note another device saved meanwhile is not written back.
+  const edited = R112.timesheetSavePlan({ ...base, stored: { ...stored, managerNote: 'From the phone' }, loaded: next, next: { ...next, priceWorkEntries: [{ id: 'p', title: 'T', jobNumber: 'C1', amount: 1, startMs: Date.UTC(2026, 10, 16) }] } } as never)
+  assert.deepEqual([edited.action, Object.keys(edited.update), edited.timestampFields], ['update', ['priceWorkEntries'], ['priceWorkEntries.0.startDate']])
+
+  const refused = R112.timesheetSavePlan({ ...base, next: { ...next, priceWorkEntries: [{ id: 'p', title: 'T', jobNumber: '', amount: 1 }] } } as never)
+  assert.deepEqual([refused.action, refused.refusal, refused.update], ['refused', R112.PRICE_WORK_JOB_NUMBER_REQUIRED_MESSAGE, {}])
+  assert.equal(R112.timesheetSavePlan({ ...base, writerUserId: 'm1', writerIsReviewer: true, next: { ...next, priceWorkEntries: [{ id: 'p', title: 'T', jobNumber: '', amount: 1 }] } } as never).refusal, null)
+})
+
+test('1.139.0 §8 (P234): a time stored finer than a millisecond is never written again by a JSON save', () => {
+  const stored = { userId: 'u1', weekStart: { seconds: 1794787200, nanoseconds: 0 }, weekEnd: { seconds: 1795996800, nanoseconds: 0 }, weekStartKey: '2026-11-16', weekEndKey: '2026-11-30', operativeSignedAt: { seconds: 1796058000, nanoseconds: 250_654_321 }, managerNote: 'a' }
+  const plan = R112.timesheetSavePlan({
+    stored, loaded: null, next: { managerNote: 'b', operativeSignedAtMs: 1796058000250 }, writerUserId: 'u1', writerIsReviewer: false, organizationId: 'o1',
+    timeZone: 'Europe/London', period: { startDayKey: '2026-11-16', endDayKey: '2026-11-30' }, nowMs: 1,
+  } as never)
+  assert.equal(plan.update.managerNote, 'b')
+  for (const field of ['operativeSignedAt', 'weekStart', 'weekEnd']) assert.ok(!(field in plan.update), field)
+})
+
+test('1.139.0 §8 (P234): hidden late extras are kept when the app leaves them out; epoch ms reads as the time it is; a lost date is never written', () => {
+  const at = (day: number) => ({ seconds: Date.UTC(2026, 10, day) / 1000, nanoseconds: 0 })
+  const hidden = { id: 'H', kind: 'expense', title: '', date: at(18), amount: 5 }
+  const copy = { id: 'l1', kind: 'expense', title: 'Copy', date: at(19), amount: 7 }
+  const shown = { id: 'L1', kind: 'expense', title: 'Fuel', details: '', jobNumber: '', date: at(17), amount: 9, evidence: [] }
+  const stored = {
+    userId: 'u1', weekStartKey: '2026-11-16', weekEndKey: '2026-11-30', managerSignedAt: at(20), lateExtras: [hidden, shown, copy],
+    expenseEntries: [{ id: 'E', title: 'Parking', details: '', jobNumber: '', date: at(16), amount: 4 }],
+    priceWorkEntries: [{ id: 'P', title: 'Fix', details: '', jobNumber: '', agreedManagerName: '', startDate: at(16), endDate: at(17), amount: 4 }],
+  }
+  const { userId: _u, ...sheet } = { ...stored, lateExtras: [shown] }
+  const run = (changes: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    R112.timesheetSavePlan(JSON.parse(JSON.stringify({
+      stored, loaded: sheet, next: { ...sheet, ...changes }, writerUserId: 'm1', writerIsReviewer: true, organizationId: 'o1', userId: 'u1', documentId: 'timesheet_u1_1',
+      timeZone: 'Europe/London', period: { startDayKey: '2026-11-16', endDayKey: '2026-11-30' }, nowMs: 1, ...extra,
+    })) as never)
+  // 1. The rows no reader shows stay, in their own places; a hidden copy of a deleted late extra goes with it.
+  const edited = run({ lateExtras: [{ ...shown, amount: 10 }] })
+  const late = (plan: { update: Record<string, unknown> }) => plan.update.lateExtras as Array<Record<string, unknown>>
+  assert.deepEqual(late(edited).map((row) => [row.id, row.amount]), [['H', 5], ['L1', 10], ['l1', 7]])
+  assert.deepEqual(late(run({ lateExtras: [] })).map((row) => row.id), ['H'])
+  assert.deepEqual(late(run({ lateExtras: [{ ...shown, amount: 10 }] }, { loaded: null })).map((row) => row.id), ['H', 'L1', 'l1'])
+  assert.ok(!('lateExtras' in run({}).update))
+  // 2. The same stored sheet with epoch ms gives the same plan, hidden rows' dates named as times.
+  const ms = (value: unknown): unknown =>
+    Array.isArray(value) ? value.map(ms)
+    : value && typeof value === 'object' ? ('seconds' in value ? (value as { seconds: number }).seconds * 1000 : Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, ms(entry)])))
+    : value
+  assert.deepEqual(run({ lateExtras: [{ ...shown, amount: 10 }] }, { stored: ms(stored) }), edited)
+  assert.ok(edited.timestampFields.includes('lateExtras.0.date') && edited.timestampFields.includes('lateExtras.2.date'))
+  const given = { lateExtrasUnread: [ms(hidden)], lateExtrasLayout: [{ unread: JSON.stringify(ms(hidden)) }, { read: 'l1' }] }
+  const passed = run({ ...given, lateExtras: [{ ...shown, amount: 10 }] }, { stored: ms(stored), loaded: { ...sheet, ...given } })
+  assert.deepEqual([late(passed).map((row) => row.id), late(passed)[0].date], [['H', 'L1'], at(18)])
+  // 3. A date that is missing or not a date keeps the stored one; an end date taken off is still taken off.
+  const cleared = run({ expenseEntries: [{ ...sheet.expenseEntries[0], amount: 6, date: null }], priceWorkEntries: [{ ...sheet.priceWorkEntries[0], startDate: 'not a date', endDate: null }] })
+  assert.equal((cleared.update.expenseEntries as Array<{ date: number }>)[0].date, at(16).seconds * 1000)
+  const work = (cleared.update.priceWorkEntries as Array<{ startDate: number; endDate: null }>)[0]
+  assert.deepEqual([work.startDate, work.endDate], [at(16).seconds * 1000, null])
+  assert.ok(!('expenseEntries' in run({ expenseEntries: [{ ...sheet.expenseEntries[0], date: null }] }).update))
+})
+
+test('1.139.0 §8 (P234): the status builders keep their …Ms keys and add the stored fields', () => {
+  const signed = R112.timesheetSignOffWriteFields({ role: 'manager', signedAtMs: 5, signedByName: 'Pat', signedByUserId: 'm' })
+  assert.deepEqual([signed.managerSignedAtMs, signed.approvedAtMs, signed.set.managerSignedAt, signed.set.approvedAt], [5, 5, 5, 5])
+  assert.deepEqual([signed.timestampFields, signed.serverTimestampFields], [['managerSignedAt', 'approvedAt'], ['updatedAt']])
+  assert.deepEqual(R112.timesheetExportWriteFields(7), { exportedAtMs: 7, set: { exportedAt: 7 }, timestampFields: ['exportedAt'], serverTimestampFields: ['updatedAt'] })
+  const made = R112.timesheetRevisionCreateFields({
+    previous: { documentId: 'timesheet_u1_1794787200', data: { userId: 'u1', weekStart: { seconds: 1794787200, nanoseconds: 1 }, exportedAt: { seconds: 1796119200, nanoseconds: 0 }, expenseEntries: [{ id: 'e', date: { seconds: 1794873600, nanoseconds: 0 } }] } },
+    writerUserId: 'u1', writerIsSubject: true, liveLines: [],
+  } as never)
+  assert.deepEqual(made?.timestampFields.sort(), ['expenseEntries.0.date', 'weekStart'])
+  assert.deepEqual(made?.serverTimestampFields, ['revisionCreatedAt', 'updatedAt'])
+  assert.ok(!('revisionCreatedAt' in made!.fields))
+})
+
+test('1.139.0 §8, §13 (P234): the notices, the names and the landing rules', () => {
+  const input = { subject: { id: 'U', firstName: 'Sam', surname: 'Lee' }, recipientId: 'M', periodStartDayKey: '2026-11-16', timeZone: 'Europe/London', signedAtMs: 9 }
+  const first = R112.timesheetSubmittedNotice(input)
+  assert.equal(first?.message, 'Sam Lee submitted a timesheet that needs your signature.')
+  assert.equal(R112.timesheetSubmittedNotice(input)?.id, first?.id, 'a retry is the same row')
+  assert.notEqual(R112.timesheetSubmittedNotice({ ...input, signedAtMs: 10 })?.id, first?.id, 'a new signature is a new row')
+  assert.notEqual(R112.timesheetSubmittedNotice({ ...input, revision: 1 })?.id, first?.id, 'a revision is its own row')
+  assert.equal(R112.timesheetSubmittedNotice({ ...input, recipientId: '' }), null)
+  assert.equal(R112.personSignatureName(null), '')
+  assert.equal(R112.timesheetsLandingIsAdmin(null), false)
+  assert.equal(R112.timesheetsLandingIsAdmin({ isSuperAdmin: true }), true)
+  assert.equal(R112.TIMESHEET_LOOKBACK_PERIODS, 24)
+  const many = Array.from({ length: 9 }, (_, index) => ({ jobNumber: `C10${index}`, siteName: 'Site' }))
+  assert.equal(R112.jobNumberSuggestions(many, 'site').length, R112.JOB_NUMBER_SUGGESTIONS_MAX)
+  assert.deepEqual(R112.jobNumberSuggestions(many, '  '), [])
+})

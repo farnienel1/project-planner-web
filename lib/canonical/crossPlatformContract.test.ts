@@ -270,6 +270,13 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'staffTradeComplete',
     'employmentEffectiveLabel',
     'wholesalerFields',
+    'timesheetSavePlan',
+    'timesheetDocumentWriteFields',
+    'timesheetRevisionCreateFields',
+    'timesheetSubmittedNotice',
+    'bookingHoursChangedNotice',
+    'timesheetPeerSummaryText',
+    'jobNumberSuggestions',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
