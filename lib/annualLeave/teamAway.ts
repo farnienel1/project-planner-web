@@ -68,15 +68,6 @@ export function teamLeaveOnDay(
   return out
 }
 
-/** How a team calendar day is coloured: nobody away, one person (approved green), two or more (blue tint). */
-export type TeamAwayTone = 'none' | 'one' | 'many'
-
-export function teamAwayTone(count: number): TeamAwayTone {
-  if (count >= 2) return 'many'
-  if (count === 1) return 'one'
-  return 'none'
-}
-
 export function teamAwayInitials(name: string): string {
   const parts = name.split(/\s+/).filter(Boolean)
   if (parts.length >= 2) return `${parts[0][0] || ''}${parts[parts.length - 1][0] || ''}`.toUpperCase()

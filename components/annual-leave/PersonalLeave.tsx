@@ -5,7 +5,7 @@ import { format, isSameDay, startOfDay } from 'date-fns'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayCancellationRequested, holidayRequestRanges, leaveDecisionNoteText, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayRequestRanges, leaveDecisionNoteText, leaveRowStatus, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
@@ -18,6 +18,7 @@ import {
   formatLeaveDate,
   formatLeaveRange,
 } from '@/lib/annualLeave/formatLeaveDays'
+import { ownLeaveLists } from '@/lib/annualLeave/ownLeaveLists'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import type { HolidayBooking, HolidayTimeSlot, User } from '@/types'
 import { AnnualLeaveLegend, LeaveDayCalendar } from './LeaveDayCalendar'
@@ -230,7 +231,6 @@ export function PersonalLeave({
     adjustments,
   })
   const allowance = balance.allowanceBeforeAdjustments - balance.carriedForward
-  const awaiting = myBookings.filter((booking) => booking.status === 'pending' || holidayCancellationRequested(booking))
   // 1.40.0: with an allowance, the leave that comes out of it (PAYE days only) — the rulebook's shown sums.
   const taken = balance.shownTaken
   const pending = balance.shownPending
@@ -259,28 +259,9 @@ export function PersonalLeave({
     picks: picks.map((pick) => ({ dayKey: format(pick.day, 'yyyy-MM-dd'), timeSlot: pick.slot })),
   })
   const editBooking = editDay ? getBookingForDay(editDay, myBookings, 'approved', bankDayKeys) : null
-  const declined = useMemo(() => {
-    const today = startOfDay(new Date())
-    return myBookings
-      .filter((booking) => booking.status === 'rejected' && startOfDay(booking.endDate) >= today)
-      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
-  }, [myBookings])
-
-  const upcoming = useMemo(() => {
-    const today = startOfDay(new Date())
-    return myBookings
-      .filter((booking) => booking.status !== 'rejected' && startOfDay(booking.endDate) >= today)
-      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())
-  }, [myBookings])
-
-  const grouped = useMemo(() => {
-    const groups = new Map<string, HolidayBooking[]>()
-    for (const booking of upcoming) {
-      const key = format(booking.startDate, 'MMMM yyyy')
-      groups.set(key, [...(groups.get(key) || []), booking])
-    }
-    return Array.from(groups.entries())
-  }, [upcoming])
+  // Rulebook 1.144.0 §9 (`leaveRowsForPerson`): what is upcoming (grouped by month), waiting for an answer, and declined.
+  const lists = useMemo(() => ownLeaveLists(myBookings, timeZone), [myBookings, timeZone])
+  const { awaiting, declined } = lists
 
   const flash = (message: string) => {
     setToast(message)
@@ -522,15 +503,15 @@ export function PersonalLeave({
 
       <section className="space-y-3">
         <h2 className="text-base font-bold text-slate-900">Upcoming leave</h2>
-        {grouped.length === 0 ? (
+        {lists.months.length === 0 ? (
           <p className="rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">
             Approved and pending leave from today onward shows here, grouped by month.
           </p>
         ) : (
-          grouped.map(([label, rows]) => (
+          lists.months.map(({ label, daysText, rows }) => (
             <div key={label} className="space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                {label} · {daysLabel(rows.reduce((sum, booking) => sum + bookingDayCount(booking), 0))}
+                {label} · {daysText}
               </p>
               {rows.map((booking) => (
                 <BookingCard
@@ -656,6 +637,8 @@ export function PersonalLeave({
   )
 }
 
+const LEAVE_TONE_CLASS = { amber: 'text-amber-700', red: 'text-(--red)', green: 'text-emerald-700' } as const
+
 function BookingCard({
   booking,
   onCancel,
@@ -665,8 +648,8 @@ function BookingCard({
   onCancel?: () => void
   onDelete?: () => void
 }) {
-  const cancelling = holidayCancellationRequested(booking)
-  const label = cancelling ? 'Cancellation pending' : booking.status === 'approved' ? 'Approved' : booking.status === 'pending' ? 'Awaiting approval' : 'Declined'
+  // Rulebook 1.144.0 §9 (`leaveRowStatus`): the status word and its colour.
+  const { text: label, tone } = leaveRowStatus(booking)
   return (
     <div className="card pad">
       <div className="flex items-start justify-between gap-3">
@@ -674,13 +657,7 @@ function BookingCard({
           <p className="text-sm font-bold text-slate-900">{formatLeaveRange(booking)}</p>
           <p className="mt-0.5 text-xs text-slate-500">{booking.timeSlot}</p>
           <p
-            className={`mt-0.5 text-xs font-semibold ${
-              cancelling || booking.status === 'pending'
-                ? 'text-amber-700'
-                : booking.status === 'rejected'
-                  ? 'text-(--red)'
-                  : 'text-emerald-700'
-            }`}
+            className={`mt-0.5 text-xs font-semibold ${LEAVE_TONE_CLASS[tone]}`}
           >
             {label}
           </p>

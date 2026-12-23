@@ -16,17 +16,9 @@ import {
   organizationTodayCalendarDate,
 } from '@/lib/orgTime/organizationWeek'
 import type { AnnualLeaveDayKind } from '@/lib/annualLeave/dayStatus'
-import { teamAwayTone, type TeamAwayTone } from '@/lib/annualLeave/teamAway'
+import { leaveDayClass, TEAM_MANY_AWAY_FILL } from './leaveDayClass'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-/**
- * Team "Who is off" calendar: two or more people on leave — solid blue with white text (owner request 25 Nov; fixed
- * colours, 5.2:1 in both themes; the same blue on iOS). Weekends: the neutral muted grey (`bg-slate-100` / `text-slate-600`,
- * themed in dark mode).
- */
-const TEAM_MANY_AWAY_FILL = 'bg-blue-600'
-const WEEKEND_FILL = 'bg-slate-100 text-slate-600'
 
 export function AnnualLeaveLegend({ showTwoOrMoreAway = false }: { showTwoOrMoreAway?: boolean } = {}) {
   const items: ReadonlyArray<readonly [string, string]> = [
@@ -47,67 +39,6 @@ export function AnnualLeaveLegend({ showTwoOrMoreAway = false }: { showTwoOrMore
       ))}
     </div>
   )
-}
-
-function dayStyles(
-  kind: AnnualLeaveDayKind,
-  opts: {
-    inMonth: boolean
-    isSelected: boolean
-    isMultiSelected: boolean
-    todayDay: boolean
-    weekend: boolean
-    bankHoliday: boolean
-    teamTone?: TeamAwayTone
-    /** Team calendar: someone's leave that day is a pending request. */
-    teamPending?: boolean
-    /** Team calendar: the day whose summary is shown below the calendar. */
-    teamSelected?: boolean
-  }
-): string {
-  const { inMonth, isSelected, isMultiSelected, todayDay, weekend, bankHoliday, teamTone, teamPending, teamSelected } = opts
-  let cls =
-    'relative flex h-12 w-full flex-col items-center justify-center rounded-lg text-base font-medium transition-all '
-
-  if (!inMonth) return cls + 'cursor-default text-slate-300'
-  if (todayDay) cls += 'ring-2 ring-slate-900 ring-offset-1 '
-  if (teamSelected) cls += 'outline outline-2 outline-offset-2 outline-blue-600 '
-
-  if (isSelected || isMultiSelected) {
-    return cls + 'bg-blue-600 font-bold text-white shadow-xs'
-  }
-
-  // Team calendar (iOS `teamDayCell`): someone on leave beats bank holiday / weekend styling. One person: the Approved
-  // green (dark text — fixed colours, AA in both themes), or the Pending amber when their leave is a request; two or
-  // more: solid blue, with an amber inner ring when any of it is pending.
-  const pendingRing = teamPending ? ' ring-2 ring-amber-400 ring-inset' : ''
-  if (teamTone === 'one') {
-    return teamPending
-      ? cls + 'bg-amber-100 font-semibold text-amber-950 ring-2 ring-amber-400 ring-inset'
-      : cls + 'bg-emerald-500 font-semibold text-emerald-950'
-  }
-  if (teamTone === 'many') return cls + `${TEAM_MANY_AWAY_FILL} font-semibold text-white${pendingRing}`
-
-  if (bankHoliday) return cls + 'bg-violet-100 font-semibold text-violet-800'
-
-  switch (kind) {
-    case 'approvedFull':
-      cls += 'bg-emerald-500 font-semibold text-white '
-      break
-    case 'approvedHalf':
-      cls += 'bg-[linear-gradient(135deg,#10b981_50%,#a7f3d0_50%)] font-semibold text-slate-900 '
-      break
-    case 'pendingFull':
-    case 'pendingHalf':
-      cls += 'bg-amber-100 font-semibold text-amber-950 ring-2 ring-amber-400 ring-inset '
-      break
-    default:
-      cls += weekend
-        ? `${WEEKEND_FILL} `
-        : 'cursor-pointer text-slate-700 hover:bg-slate-100 '
-  }
-
-  return cls
 }
 
 function spokenLabel(day: Date, kind: AnnualLeaveDayKind, holiday: string | null, selected: boolean): string {
@@ -204,14 +135,14 @@ export function LeaveDayCalendar({
           const locked = disableLocked && (kind === 'approvedFull' || kind === 'pendingFull')
           const caption = inMonth ? dayCaption?.(day) : null
           const awayNames = inMonth && teamAway ? teamAway(day) : []
-          const btnClass = dayStyles(kind, {
+          const btnClass = leaveDayClass({
+            kind,
             inMonth,
-            isSelected,
-            isMultiSelected,
+            selected: isSelected || isMultiSelected,
             todayDay,
             weekend,
             bankHoliday: Boolean(holiday),
-            teamTone: teamAway ? teamAwayTone(awayNames.length) : undefined,
+            teamCount: teamAway ? awayNames.length : undefined,
             teamPending: awayNames.some((entry) => entry.pending),
             teamSelected: Boolean(inMonth && teamSelectedDay && isSameDay(day, teamSelectedDay)),
           })

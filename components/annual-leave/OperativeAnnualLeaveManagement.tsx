@@ -7,11 +7,10 @@ import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useSearchParams } from 'next/navigation'
-import { annualLeaveTeamEmptyMessage, normalizeDocumentId } from '@/lib/canonical'
+import { annualLeaveTeamEmptyMessage, annualLeaveTeamFilter, annualLeaveTeamTrades, normalizeDocumentId } from '@/lib/canonical'
 import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import {
   resolvePersonName,
-  sortAnnualLeavePeople,
   type AnnualLeavePerson,
   type AnnualLeavePersonSort,
 } from '@/lib/annualLeave/annualLeavePerson'
@@ -124,25 +123,13 @@ export function OperativeAnnualLeaveManagement({
     }
   }
 
-  const tradeChoices = useMemo(
-    () => Array.from(new Set(people.map((p) => p.tradeLabel).filter(Boolean))).sort(),
-    [people]
+  // Rulebook 1.144.0 §9 (`annualLeaveTeamTrades`, `annualLeaveTeamFilter`): the trades offered, and the list for a
+  // search, a trade and an order.
+  const tradeChoices = useMemo(() => annualLeaveTeamTrades(people), [people])
+  const filteredPeople = useMemo(
+    () => annualLeaveTeamFilter({ people, search, trade: tradeFilter, sort: sortMode }),
+    [people, tradeFilter, search, sortMode]
   )
-
-  const filteredPeople = useMemo(() => {
-    let rows = people
-    if (tradeFilter) rows = rows.filter((p) => p.tradeLabel === tradeFilter)
-    const q = search.trim().toLowerCase()
-    if (q) {
-      rows = rows.filter(
-        (p) =>
-          p.displayName.toLowerCase().includes(q) ||
-          p.subtitle.toLowerCase().includes(q) ||
-          p.tradeLabel.toLowerCase().includes(q)
-      )
-    }
-    return sortAnnualLeavePeople(rows, sortMode)
-  }, [people, tradeFilter, search, sortMode])
 
   const teamBookings = useMemo(() => teamLeaveBookings(bookings, people), [bookings, people])
 

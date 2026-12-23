@@ -12,15 +12,14 @@ import {
   sheetSlotWriteFields,
   sheetTimeSlotWord,
 } from './bookingSheetSlot'
-import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 
 // Organisation zone defaults to Europe/London. Tue 17 Nov 2026, Sat 21 Nov 2026.
 const TUESDAY = new Date('2026-11-17T00:00:00Z')
 const SATURDAY = new Date('2026-11-21T00:00:00Z')
 const hours = { workStartTime: '07:00', workEndTime: '19:00', isBreakRemoved: true }
 
-const values = (stored: Parameters<typeof sheetSlotOptions>[2], date: Date) =>
-  sheetSlotOptions(date, DEFAULT_PAYROLL_POLICY, stored).map((opt) => opt.value)
+const values = (stored: Parameters<typeof sheetSlotOptions>[1], date: Date) =>
+  sheetSlotOptions(date, stored).map((opt) => opt.value)
 
 test('a weekday offers Full day and Custom; a stored Custom booking can be changed to Full day', () => {
   assert.deepEqual(values('CUSTOM', TUESDAY), ['FULL DAY', 'CUSTOM'])

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { HolidayBooking } from '@/types'
 import type { AnnualLeavePerson } from './annualLeavePerson'
-import { teamAwayCaption, teamAwayInitials, teamAwayOnDay, teamAwayTone, teamLeaveOnDay } from './teamAway'
+import { teamAwayCaption, teamAwayInitials, teamAwayOnDay, teamLeaveOnDay } from './teamAway'
 
 const person = (id: string, displayName: string, leaveIds: string[] = [id]): AnnualLeavePerson => ({
   id,
@@ -77,13 +77,6 @@ test('a weekend or bank holiday inside a multi-day record is not away (leaveDayK
   assert.equal(teamAwayOnDay(day('2026-12-25'), people, bookings, bank).length, 0)
   assert.equal(teamAwayOnDay(day('2026-12-26'), people, bookings, bank).length, 0)
   assert.equal(teamAwayOnDay(day('2026-12-29'), people, bookings, bank).length, 1)
-})
-
-test('colour: nobody none, one person green, two or more the blue tint', () => {
-  assert.equal(teamAwayTone(0), 'none')
-  assert.equal(teamAwayTone(1), 'one')
-  assert.equal(teamAwayTone(2), 'many')
-  assert.equal(teamAwayTone(5), 'many')
 })
 
 test('caption: initials of up to the first two people away', () => {

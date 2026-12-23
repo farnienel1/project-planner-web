@@ -1633,6 +1633,115 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('weeklyReportFeedKeepsSignedWeek', 'back with the person', { revision: 0, exported: false, change: change143({}) }, rule1124.weeklyReportFeedKeepsSignedWeek)
   call1123('weeklyReportFeedKeepsSignedWeek', 'only late extras wait', { revision: 0, exported: false, change: change143({ waitingFor: 'lineManager', bookingsChanged: false }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
   call1123('weeklyReportFeedKeepsSignedWeek', 'a revision is due', { revision: 0, exported: true, change: change143({ exported: true, reopened: false, waitingFor: null }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
+  // 1.144.0, Android launch P20, P32, P74, P75 and P218: leave display, a job's Active users, Edit booking slots, sub contractor people.
+  const leave144 = (id: string, startDayKey: string, endDayKey: string, status: string, extra: Record<string, unknown> = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
+  const holidays144 = ['2026-12-25', '2026-12-28']
+  call1123('leaveRowsForPerson', 'days, months over the year end, a cancellation, a declined and a finished record', {
+    records: [
+      leave144('a', '2026-12-24', '2026-12-29', 'approved', { userId: 'u-1' }),
+      leave144('b', '2027-01-04', '2027-01-04', 'pending', { userId: 'u-1', timeSlot: 'AM' }),
+      leave144('c', '2026-12-30', '2026-12-30', 'approved', { userId: 'u-1', timeSlot: 'PM', cancellationRequested: true }),
+      leave144('d', '2026-12-23', '2026-12-23', 'rejected', { userId: 'u-1' }),
+      leave144('e', '2026-12-01', '2026-12-02', 'approved', { userId: 'u-1' }),
+    ],
+    todayDayKey: '2026-12-23', timeZone: 'Europe/London', nonWorkingDayKeys: holidays144,
+  }, rule1124.leaveRowsForPerson)
+  call1123('leaveRowsForPerson', 'no leave', { records: [], todayDayKey: '2026-12-23', timeZone: 'Pacific/Auckland' }, rule1124.leaveRowsForPerson)
+  const team144 = [
+    { id: 'U-1', name: 'Ann Lee', email: 'ann@site.test', isActive: true, assignedManagerUserId: 'boss', formerUserIds: ['old-1'] },
+    { id: 'u-2', name: 'Bob Fox', email: 'bob@site.test', isActive: true, assignedManagerUserId: 'boss' },
+    { id: 'u-3', name: 'Cy Orr', email: 'cy@site.test', isActive: true, assignedManagerUserId: 'other-boss' },
+  ]
+  const roster144 = [{ id: 'boss', name: 'Pat Hall', isActive: true, role: 'manager', manager: true }, { id: 'other-boss', name: 'Jo Hall', isActive: true, role: 'manager', manager: true }, ...team144]
+  const teamRecords144 = [
+    leave144('1', '2026-12-21', '2026-12-22', 'approved', { userId: 'OLD-1' }),
+    leave144('2', '2027-01-04', '2027-01-05', 'approved', { userId: 'bob@site.test', cancellationRequested: true }),
+    leave144('3', '2027-01-04', '2027-01-04', 'approved', { userId: 'u-3' }),
+    leave144('4', '2026-12-30', '2026-12-30', 'pending', { userId: 'u-3' }),
+  ]
+  for (const todayDayKey of ['2026-12-21', '2026-12-28']) {
+    call1123('teamLeaveSoon', `today ${todayDayKey}: former ids and email, pending never`, { records: teamRecords144, people: team144, roster: roster144, todayDayKey, timeZone: 'Europe/London', nonWorkingDayKeys: holidays144 }, rule1124.teamLeaveSoon)
+  }
+  const ask144 = leave144('r', '2027-01-01', '2027-01-04', 'pending', { userId: 'u-1' })
+  call1123('leaveAlsoOff', 'same line manager, a cancellation waiting still counts', { record: ask144, teamRecords: teamRecords144, people: team144, roster: roster144, timeZone: 'Europe/London' }, rule1124.leaveAlsoOff)
+  call1123('leaveAlsoOff', 'a request to cancel names nobody', { record: { ...ask144, status: 'approved', cancellationRequested: true }, teamRecords: teamRecords144, people: team144, roster: roster144, timeZone: 'Europe/London' }, rule1124.leaveAlsoOff)
+  for (const day of [
+    { inMonth: false, kind: 'approvedFull' }, { selected: true, bankHoliday: true }, { teamCount: 1 }, { teamCount: 1, teamPending: true }, { teamCount: 3 },
+    { teamCount: 2, teamPending: true }, { bankHoliday: true, kind: 'approvedFull' }, { kind: 'approvedHalf' }, { kind: 'pendingFull' }, { weekend: true }, {},
+  ]) call1123('leaveCalendarDayColour', JSON.stringify(day), day, rule1124.leaveCalendarDayColour)
+  call1123('leaveRecordColour', 'approved half day', leave144('h', '2026-12-22', '2026-12-22', 'approved', { timeSlot: 'AM' }), rule1124.leaveRecordColour)
+  const list144 = [
+    { displayName: 'Zoe Adams', subtitle: 'zoe@site.test', tradeLabel: 'Plumber', firstNameSort: 'Zoe', surnameSort: 'Adams' },
+    { displayName: 'ann Lee', subtitle: 'ann@site.test', tradeLabel: 'Electrician', firstNameSort: 'ann', surnameSort: 'Lee' },
+    { displayName: 'Bob Fox', subtitle: 'bob@site.test', tradeLabel: 'Plumber', firstNameSort: 'Bob', surnameSort: 'Fox' },
+  ]
+  for (const sort of ['firstName', 'surname', 'trade'] as const) call1123('annualLeaveTeamFilter', `by ${sort}`, { people: list144, sort }, rule1124.annualLeaveTeamFilter)
+  call1123('annualLeaveTeamFilter', 'search and trade', { people: list144, search: ' FOX ', trade: 'Plumber', sort: 'trade' }, rule1124.annualLeaveTeamFilter)
+  call1125('annualLeaveTeamTrades', 'each once', [list144], rule1124.annualLeaveTeamTrades)
+
+  const day144 = (standardDayEnd: string) => ({ ...POLICY_1200, standardDayEnd })
+  const labour144 = (id: string, operativeId: string, dayKey: string, extra: Record<string, unknown> = {}) => ({ id, operativeId, projectId: 'JOB-1', status: 'Confirmed', date: `${dayKey}T00:00:00.000Z`, timeSlot: 'FULL DAY', ...extra })
+  const users144 = {
+    job: { id: 'job-1' },
+    bookings: [
+      labour144('a', 'OLD-1', '2026-11-16'),
+      labour144('b', 'op-1', '2026-11-18'),
+      labour144('c', 'u-1', '2026-11-18', { timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '19:00', otMultiplierOverride: 2 }),
+      labour144('d', 'u-1', '2026-11-19', { status: 'Cancelled' }),
+      labour144('e', '6a9632ba-1111', '2026-11-20'),
+      labour144('f', 'u-1', '2026-11-20', { projectId: 'job-2' }),
+    ],
+    managerSiteBookings: [{ id: 'm', userId: 'u-1', locationId: 'job-1', locationType: 'project', date: '2026-11-21T00:00:00.000Z', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '12:00' }],
+    subcontractorBookings: [{ id: 's', subcontractorId: 'F-1', projectId: 'job-1', status: 'Tentative', date: '2026-11-17T00:00:00.000Z', timeSlot: 'AM' }],
+    roster: {
+      users: [{ id: 'u-1', firstName: 'Jo', surname: 'Hall', email: 'jo@site.test', formerUserIds: ['old-1'], sameEmailUserIds: [], permissions: { manager: true } }],
+      operatives: [{ id: 'op-1', firstName: 'Jo', lastName: 'Hall', email: 'JO@site.test' }],
+      managers: [],
+      subcontractors: [{ id: 'f-1', name: 'Steele Roofing', subcontractorType: 'Roofer' }],
+    },
+    policyState: { current: day144('17:00'), prior: null, effectiveFrom: '2026-11-18', scheduled: null, history: [{ effectiveFrom: '1970-01-01', policy: day144('16:00') }, { effectiveFrom: '2026-11-18', policy: day144('17:00') }] },
+    timeZone: 'Europe/London',
+  }
+  call1123('jobActiveUsers', 'every id of a person, two working days, a firm, somebody unknown', users144, rule1124.jobActiveUsers)
+  call1123('jobActiveUsers', 'nobody booked', { ...users144, bookings: [], managerSiteBookings: [], subcontractorBookings: null }, rule1124.jobActiveUsers)
+  const managers144 = [{ id: 'M-1', email: 'jo@site.test' }]
+  const manager144 = { email: 'JO@site.test', role: 'manager', permissions: { manager: true } }
+  for (const [name, viewer, job] of [
+    ['a manager of the job', manager144, { managerIds: ['m-1'] }],
+    ['a manager of another job', manager144, { managerIds: ['m-2'], managerId: null }],
+    ['an operative', { ...manager144, role: 'operative' }, { managerId: 'M-1' }],
+    ['an admin', { role: 'admin' }, {}],
+    ['nobody signed in yet', null, {}],
+  ] as Array<[string, unknown, Record<string, unknown>]>) call1125('canViewJobActiveUsers', name, [viewer, job, managers144], rule1124.canViewJobActiveUsers)
+
+  for (const [name, partial] of [
+    ['a stored AM on a weekday', { storedTimeSlot: 'AM', dayKey: '2026-11-17' }],
+    ['a stored Full day on a weekday', { storedTimeSlot: 'FULL_DAY', dayKey: '2026-11-17' }],
+    ['custom hours past midnight', { storedTimeSlot: 'CUSTOM_HOURS', dayKey: '2026-11-17', workStartTime: '22:00', workEndTime: '06:00' }],
+    ['a Saturday', { storedTimeSlot: 'CUSTOM_HOURS', dayKey: '2026-11-21' }],
+    ['a stored Evening with times', { storedTimeSlot: 'Evening', dayKey: '2026-11-17', workStartTime: '18:00', workEndTime: '22:00' }],
+    ['a stored Overtime without times', { storedTimeSlot: 'OVERTIME', dayKey: '2026-11-17' }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('editSlotChoices', name, { ...partial, timeZone: 'Europe/London', policyState: POLICY_1200 }, rule1124.editSlotChoices)
+  const times144 = { workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: true }
+  const stored144 = { collection: 'bookings', timeSlot: 'Evening', workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: false }
+  const opened144 = { start: '18:00', end: '22:00' }
+  for (const [name, partial] of [
+    ['custom hours', { chip: 'CUSTOM' }],
+    ['Full day, labour', { chip: 'FULL DAY' }],
+    ['Full day, manager schedule', { chip: 'FULL DAY', collection: 'managerSiteBookings' }],
+    ['Full day with the break choice on screen', { chip: 'FULL DAY', fullDayBreakRemoved: true }],
+    ['AM never takes the break', { chip: 'AM', fullDayBreakRemoved: true }],
+    ['an unchanged Evening is kept as stored', { chip: 'CUSTOM', stored: stored144, openedTimes: opened144 }],
+    ['an Evening with new times becomes custom hours', { chip: 'CUSTOM', stored: stored144, openedTimes: opened144, times: { ...times144, workEndTime: '23:00' } }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('editSlotSave', name, { collection: 'bookings', times: times144, ...partial }, rule1124.editSlotSave)
+
+  const firm144 = { contacts: [{ id: 'C1', name: 'Sam Steele' }, { id: 'c2', name: 'Ann Steele' }, { id: 'c3', name: ' ' }] }
+  call1125('subcontractorBookingPeopleWriteFields', 'two people and a contact with no name', [['c2', 'c1', 'c3'], firm144], rule1124.subcontractorBookingPeopleWriteFields)
+  call1125('subcontractorBookingPeopleWriteFields', 'nobody picked', [[], firm144], rule1124.subcontractorBookingPeopleWriteFields)
+  call1125('subcontractorBookingPeopleWriteFields', 'the firm is not loaded: ids only', [['c1'], null], rule1124.subcontractorBookingPeopleWriteFields)
+  call1125('resolveSubcontractorBookingPeople', 'stored names win, each once', [{ bookedContactIds: ['c2'], bookedOperativeNames: [' Sam Steele ', 'Sam Steele', ' '] }, firm144], rule1124.resolveSubcontractorBookingPeople)
+  call1125('resolveSubcontractorBookingPeople', 'no stored names: the contacts, ids without case', [{ bookedContactIds: ['C2', 'c1', 'gone'], bookedOperativeNames: [] }, firm144], rule1124.resolveSubcontractorBookingPeople)
+  call1125('resolveSubcontractorBookingPeople', 'no stored names and no firm', [{ bookedContactIds: ['c1'] }, null], rule1124.resolveSubcontractorBookingPeople)
   return out
 }
 

@@ -7,6 +7,7 @@ import {
   ghostBadgeLabel,
   normalizeDocumentId,
   type AnnualLeaveTeamCandidate,
+  type AnnualLeaveTeamSort,
 } from '@/lib/canonical'
 import { bookingIdsForAccount } from '@/lib/canonical/bookingPerson'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -28,7 +29,8 @@ export interface AnnualLeavePerson {
   leaveIds?: string[]
 }
 
-export type AnnualLeavePersonSort = 'firstName' | 'surname' | 'trade'
+/** Rulebook 1.144.0 §9 (`annualLeaveTeamFilter`). */
+export type AnnualLeavePersonSort = AnnualLeaveTeamSort
 
 function displayNameForUser(user: User): string {
   const name = `${user.firstName} ${user.surname}`.trim()
@@ -186,29 +188,6 @@ export function buildAnnualLeavePeople(users: User[], operatives: Operative[]): 
   return teamCandidates(users, operatives)
     .filter((candidate) => annualLeaveTeamPersonIsCurrent(candidate))
     .map((candidate) => teamRow(candidate, users, operatives))
-}
-
-export function sortAnnualLeavePeople(
-  people: AnnualLeavePerson[],
-  sortMode: AnnualLeavePersonSort
-): AnnualLeavePerson[] {
-  const rows = [...people]
-  switch (sortMode) {
-    case 'firstName':
-      rows.sort((a, b) => a.firstNameSort.localeCompare(b.firstNameSort, undefined, { sensitivity: 'base' }))
-      break
-    case 'surname':
-      rows.sort((a, b) => a.surnameSort.localeCompare(b.surnameSort, undefined, { sensitivity: 'base' }))
-      break
-    case 'trade':
-      rows.sort((a, b) => {
-        const tradeCmp = a.tradeLabel.localeCompare(b.tradeLabel, undefined, { sensitivity: 'base' })
-        if (tradeCmp !== 0) return tradeCmp
-        return a.displayName.localeCompare(b.displayName, undefined, { sensitivity: 'base' })
-      })
-      break
-  }
-  return rows
 }
 
 export function bookingMatchesPerson(
