@@ -2410,3 +2410,18 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | **Question: the trade when adding an admin.** The website shows a trade and saves "Electrician" unless it is changed; the iPhone saves none. Recommended: the iPhone's, no trade for an admin. | question |
 | 23 Dec | **Question: tidying a person's name.** The Overtime screens and a saved overtime report keep stray spaces in a name; the Settings header removes them inside each part. Everywhere else uses one shared rule. The app trims names when it loads them, so nobody should see a change; stored data was not checked. Recommended: use the shared rule there too. | question |
 | 23 Dec | **Suggestions under a trade of "Other" (P283) are not a shared rule.** The iPhone suggests trades typed before on that same phone; the website has no suggestions. Nothing built. | no change |
+
+## 23 Dec decisions (Release A: annual leave rows, operatives' deadlines)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **A-Q1: a booking that clashes with annual leave reads the job, then the time, on every app** ("C123 Station Rd 07:30–16:00"; "Office 07:30–16:00"). The iPhone repeated the time ("07:30–16:00 07:30–16:00") and never named the job. | owner: go with the recommendation · done web + rulebook (`leaveCoverageRowsForDays`); iPhone hand-off; Android builds on it |
+| 23 Dec | **A-Q2 (already settled, the one-person rule, guardrail 1): two logins on one email are one person for annual leave.** Every app folds the people first (`rosterPeople`). The iPhone already does (`foldRosterBySameEmail`), so nothing changes there; an earlier note that it did not was wrong. | no change; Android folds before calling |
+
+## Release A judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | A deadline with two "created" history lines (neither app writes two today): web takes the first line in the list, the iPhone the last. Web's behaviour is kept. | follow-up, nobody affected today |
+| 23 Dec | Manager site bookings count towards annual leave clashes by person and day only: they store no status, so none is read. Same on web and the iPhone. | no change |
+| 23 Dec | With no signed-in person known yet, a job's deadlines list shows every deadline, as both apps do today. | no change |

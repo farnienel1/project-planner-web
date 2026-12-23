@@ -17,7 +17,16 @@ import { useDeadlineStore } from '@/lib/stores/deadlineStore'
 import { isOperativeMode } from '@/lib/permissions'
 import { liveUserIdsOnJob } from '@/lib/access/workAccess'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
-import { DEADLINE_MULTIPLE_FLOORS_GROUP, DEADLINE_TABS, deadlineSummaryLine, deadlineTabCounts, personIdSet, personSignatureName } from '@/lib/canonical'
+import {
+  DEADLINE_MULTIPLE_FLOORS_GROUP,
+  DEADLINE_TABS,
+  deadlineCreatedAt,
+  deadlineSummaryLine,
+  deadlineTabCounts,
+  personIdSet,
+  personSignatureName,
+  scopedDeadlines,
+} from '@/lib/canonical'
 import type { DeadlineTabKey } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { healthSafetyFilePath, uploadFile } from '@/lib/firebase/storageUtils'
@@ -46,7 +55,6 @@ import {
   projectNotificationName,
   replaceDeadline,
   rescheduleDeadline,
-  scopedDeadlines,
   setDeadlineProgress,
   slippageDays,
   sortDeadlineGroups,
@@ -128,7 +136,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   // Rulebook §8 `personIdSet`: a person's deadlines under every id they go by (a ghost given app access keeps the
   // deadlines filed under the ghost id, which accepting puts on `formerUserIds`).
   const myIds = useMemo(() => (user ? personIdSet(rulebookPerson(user, users), rulebookRoster(users)) : []), [user, users])
-  const scoped = useMemo(() => scopedDeadlines(items, canManage ? null : myIds), [items, canManage, myIds])
+  const scoped = useMemo(() => scopedDeadlines({ deadlines: items, viewer: user, viewerIds: myIds }), [items, user, myIds])
   const trades = useMemo(() => deadlineTrades(scoped), [scoped])
   const locations = useMemo(() => deadlineLocationOptions(scoped), [scoped])
   const responsibleOptions = useMemo(() => deadlineResponsibleOptions(scoped), [scoped])
@@ -151,7 +159,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         progress: item.progress,
         due: item.due,
         start: item.start,
-        createdAt: item.history.find((entry) => entry.kind.type === 'created')?.at ?? null,
+        createdAt: deadlineCreatedAt(item.history),
         completedAt: item.completedAt,
       })),
     [scoped]

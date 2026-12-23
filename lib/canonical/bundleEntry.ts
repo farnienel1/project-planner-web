@@ -2716,6 +2716,9 @@ export * from './editBookingSlot'
 // 1.144.0 (P75, P218): the people on a sub contractor booking, as a save writes them and as screens show them.
 export * from './subcontractorBookingPeople'
 export { formatSubcontractorBookingLabel, parseBookedPeopleFields, resolveSubcontractorBookingPeople } from './dailyOverviewPeople'
+// P166: Warnings' annual leave rows from the records an app holds. P21, P26 item 37: an operative's deadlines.
+export { leaveCoverageRowsForDays, leavePeopleFrom, managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
+export * from './deadlineScope'
 
 // 1.146.0 (P214, P215, P216): who Book labour lists on a day, the words on each row and the clock page for one person.
 export * from './bookLabour'
