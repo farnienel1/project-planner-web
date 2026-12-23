@@ -48,7 +48,7 @@ async function countBookingsUnder(organizationId: string, id: string): Promise<n
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { confirmQualificationWrite } from '@/lib/qualifications/certificateUpload'
 import { operativeQualificationPatch } from '@/lib/qualifications/qualificationPatch'
-import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf } from '@/lib/canonical'
+import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, personSignatureName } from '@/lib/canonical'
 import { asTimestamp } from '@/lib/ios-parity/firestoreCodec'
 import {
   noteOperativeRows,
@@ -326,7 +326,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     }
     if (duplicate) {
       const existing = get().operatives.find((row) => row.id === duplicate.existingRowId)
-      const name = existing ? `${existing.firstName} ${existing.lastName}`.trim() || existing.email : ''
+      const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
       throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
     }
     const id = operative.id || newUuid()

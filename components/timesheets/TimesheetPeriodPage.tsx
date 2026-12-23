@@ -1887,7 +1887,7 @@ export function TimesheetPeriodPage({
     const hoursAmount = signTotals.labour
     const priceWorkAmount = signTotals.priceWork
     const expenses = signTotals.expenses
-    const signerName = `${viewer?.firstName || ''} ${viewer?.surname || ''}`.trim() || viewer?.email || 'User'
+    const signerName = personSignatureName(viewer) || 'User'
     return (
       <SignSheet
         periodTitle={periodTitle}
@@ -1940,7 +1940,7 @@ export function TimesheetPeriodPage({
     )
   }
 
-  const reviewName = `${subjectUser.firstName} ${subjectUser.surname}`.trim() || subjectUser.email
+  const reviewName = personSignatureName(subjectUser)
   const bandStats: StatItem[] =
     mode === 'review'
       ? [

@@ -1837,6 +1837,52 @@ export function ruleCallCases(): RuleCallCase[] {
   const runs146 = { ...rule1124.DEFAULT_INVOICING, paymentRunMode: 'recurring_timeframe', paymentDateMode: 'recurring_date', recurringPaymentDay: 'friday', paymentDates: [], paymentRunDateRanges: [], timesheetSubmission: [] } as typeof rule1124.DEFAULT_INVOICING
   for (const mode of ['date_ranges', 'recurring_timeframe'] as const) call1125('paymentRunSettingsAfterModeChange', `a set period to ${mode}`, [runs146, mode], rule1124.paymentRunSettingsAfterModeChange as never)
   call1125('paymentRunSettingsAfterModeChange', 'two date ranges to a set period', [rule1124.paymentRunSettingsAfterModeChange(runs146, 'date_ranges').saved, 'recurring_timeframe'], rule1124.paymentRunSettingsAfterModeChange as never)
+  // 1.147.0 (P79, P402–P405, P150, P282, P285): the material send sheet, a phone's offline retries, Edit user, Add user.
+  for (const [name, email] of [['  Pat Hall ', ' Pat@Site.test '], ['', 'pat@site.test'], ['Pat', 'pat.site.test'], ['Pat', '']] as const) {
+    call1125('materialOneOffRecipient', `${name || 'no name'} / ${email || 'no email'}`, [name, email], rule1124.materialOneOffRecipient as never)
+    call1125('materialOneOffNeedsName', `${name || 'no name'} / ${email || 'no email'}`, [name, email], rule1124.materialOneOffNeedsName as never)
+  }
+  call1125('materialRecipientEmailKey', 'spaces and case', [' Pat@Site.TEST '], rule1124.materialRecipientEmailKey as never)
+  call1125('materialRecipientEmailKey', 'none', [null], rule1124.materialRecipientEmailKey as never)
+  call1125('materialRecipientAdded', 'the same address in another case', [[{ email: 'pat@site.test' }], 'PAT@site.test '], rule1124.materialRecipientAdded as never)
+  call1125('materialRecipientAdded', 'blank is never added', [[{ email: '' }], ' '], rule1124.materialRecipientAdded as never)
+  for (const [name, line] of [
+    ['two 50 m drums', { quantity: 2, unit: 'Drum', orderUnit: 'Drum', contentAmount: 50, contentMeasure: 'm', quantityText: '2no 50m drums' }],
+    ['12.5 metres', { quantity: 12.5, unit: 'Length', orderUnit: 'Metre', quantityText: '12.5m' }],
+    ['150 mm lengths', { quantity: 4, unit: 'Length', orderUnit: 'Length', contentAmount: 150, contentMeasure: 'mm' }],
+    ['boxes of 100: no length', { quantity: 2, unit: 'Box', orderUnit: 'Box', contentAmount: 100, contentMeasure: 'pcs' }],
+  ] as const) call1125('materialSendLineQuantityFields', name, [line], rule1124.materialSendLineQuantityFields as never)
+  const send147 = {
+    id: 'S1', projectId: 'P1', requestType: 'order', sentAt: ms146, sentBy: 'Pat Hall', materialsDate: ms146 + 1000, deliveryRequiredAt: ms146 + 2000,
+    recipients: [{ name: 'Sam', email: 'sam@w.test', wholesalerName: 'W Ltd' }],
+    lines: [{ materialId: 'M1', name: 'Cable', quantity: 2, unit: 'Drum', orderUnit: 'Drum', contentAmount: 50, contentMeasure: 'm', lengthDisplay: '50 m' }],
+  }
+  call1123('materialSendRecordCreateDocument', 'an order', send147, rule1124.materialSendRecordCreateDocument as never)
+  call1123('materialSendRecordCreateDocument', 'a quote has no delivery time', { ...send147, requestType: 'quote' }, rule1124.materialSendRecordCreateDocument as never)
+  call1123('materialSendRecordCreateDocument', 'no instant: nothing to write', { ...send147, sentAt: null }, rule1124.materialSendRecordCreateDocument as never)
+  for (const [name, args] of [
+    ['a quote on a draft line', ['draft', 'quote', ms146]], ['a quote never moves an ordered line back', ['ordered', 'quote', ms146]], ['an order', ['sentForQuote', 'order', ms146]],
+  ] as const) call1125('materialSendStatusUpdate', name, [...args], rule1124.materialSendStatusUpdate as never)
+  for (const message of ['Missing or insufficient permissions.', 'PERMISSION-DENIED', 'Job not found.']) call1125('materialSendFailureMessage', message, [message], rule1124.materialSendFailureMessage as never)
+  for (const [name, input] of [
+    ['dropped: first retry', { failure: 'connection', isOnline: true, retriesSoFar: 0, hasRequestId: true }],
+    ['dropped: second retry', { failure: 'connection', isOnline: true, retriesSoFar: 1, hasRequestId: true }],
+    ['dropped: stop after two', { failure: 'connection', isOnline: true, retriesSoFar: 2, hasRequestId: true }],
+    ['not confirmed: one retry', { failure: 'unconfirmed', isOnline: true, retriesSoFar: 0, hasRequestId: true }],
+    ['not confirmed twice', { failure: 'unconfirmed', isOnline: true, retriesSoFar: 1, hasRequestId: true }],
+    ['no request id: never sent again', { failure: 'connection', isOnline: true, retriesSoFar: 0, hasRequestId: false }],
+    ['offline', { failure: 'connection', isOnline: false, retriesSoFar: 0, hasRequestId: true }],
+    ['still sending', { failure: 'stillSending', isOnline: true, retriesSoFar: 0, hasRequestId: true }],
+    ['refused', { failure: 'refused', isOnline: true, retriesSoFar: 0, hasRequestId: true }],
+  ] as const) call1123('materialSendRetryStep', name, input, rule1124.materialSendRetryStep as never)
+  for (const pass of [0, 1, 2, 3, 9]) call1125('offlineRetryDelaySeconds', `pass ${pass}`, [pass], rule1124.offlineRetryDelaySeconds as never)
+  for (const level of ['admin', 'manager', 'operative', null]) call1125('inviteNeedsTrade', String(level), [level], rule1124.inviteNeedsTrade as never)
+  const boss147 = { id: 'boss', role: 'admin', adminAccess: true }
+  for (const [name, args] of [
+    ['the creator with nothing stored', [boss147, { id: 'FOUNDER', role: 'manager' }, { creatorUserId: 'founder' }]],
+    ['marked Super Admin, no viewer', [null, { id: 's', role: 'admin', isSuperAdmin: true }, {}]],
+    ['an ordinary admin', [boss147, { id: 'b', role: 'admin', adminAccess: true }, { creatorUserId: 'founder' }]],
+  ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
   return out
 }
 

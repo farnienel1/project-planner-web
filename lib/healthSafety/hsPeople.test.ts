@@ -1,3 +1,4 @@
+import { personSignatureName } from '../canonical/index.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { UserRole, type User } from '../../types/index.ts'
@@ -6,7 +7,6 @@ import {
   groupRecipientsByTrade,
   isHsRecipient,
   recipientTradeFilters,
-  userDisplayName,
   userTradeLabel,
 } from './hsPeople.ts'
 
@@ -114,7 +114,7 @@ test('filter and group recipients by trade with search', () => {
 
   const groups = groupRecipientsByTrade(active)
   assert.deepEqual(
-    groups.map((group) => [group.trade, group.users.map((row) => userDisplayName(row))]),
+    groups.map((group) => [group.trade, group.users.map((row) => personSignatureName(row))]),
     [
       ['Electrician', ['Amy Watts', 'Cara Lee']],
       ['Plumber', ['Ben Cole']],

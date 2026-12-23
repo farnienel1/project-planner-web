@@ -8,7 +8,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CubeIcon } from '@heroicons/react/24/solid'
 import type { MaterialCatalogItem } from '@/types'
-import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText } from '@/lib/canonical'
+import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
@@ -63,7 +63,7 @@ export function MaterialCatalogueScreen() {
     setEditor({
       ...emptyDraft(),
       createdByUserId: user.id,
-      createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
+      createdByName: personSignatureName(user),
     })
   })
 
@@ -125,7 +125,7 @@ export function MaterialCatalogueScreen() {
                 setEditor({
                   ...emptyDraft(),
                   createdByUserId: user.id,
-                  createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                  createdByName: personSignatureName(user),
                 })
               }}
               className="btn primary"
@@ -316,7 +316,7 @@ export function MaterialCatalogueScreen() {
                 brand: materialBrandStored(next.brand),
                 category: next.category.trim() || 'Other',
                 createdByUserId: next.createdByUserId || user.id,
-                createdByName: next.createdByName || `${user.firstName} ${user.surname}`.trim() || user.email,
+                createdByName: next.createdByName || personSignatureName(user),
               })
               setEditor(null)
             } catch {
@@ -370,7 +370,7 @@ export function MaterialCatalogueScreen() {
             // else name and product code); only changed items are written; items missing from the file are removed.
             const problem = await importCsvRows(organization.id, parsed.rows, {
               createdByUserId: user.id,
-              createdByName: `${user.firstName} ${user.surname}`.trim() || user.email,
+              createdByName: personSignatureName(user),
               unreadRows: parsed.errors.length,
             })
             if (problem) {

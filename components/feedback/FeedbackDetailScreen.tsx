@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -289,7 +290,7 @@ export function FeedbackDetailScreen({ ideaId }: { ideaId: string }) {
             setSaving(true)
             setActionError('')
             try {
-              await addComment(suggestion, user.id, `${user.firstName} ${user.surname}`.trim() || user.email, body)
+              await addComment(suggestion, user.id, personSignatureName(user), body)
               setBody('')
             } catch (err) {
               setActionError(feedbackWriteError(err))

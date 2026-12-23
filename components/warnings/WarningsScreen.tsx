@@ -9,7 +9,7 @@ import { groupUnbookedWarningsByDay, type UnbookedLabourWarning } from '@/lib/wa
 import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import type { QualificationExpiryWarning, UnverifiedOperativeWarning } from '@/lib/warnings/generateOrgWarnings'
 import { leaveWarningAnnualLeaveHref, type LeaveCoverageWarning } from '@/lib/warnings/leaveCoverageWarnings'
-import { formatClockMinutes, LEAVE_COVER_WARNING_TITLE, type WarningsSortDirection } from '@/lib/canonical'
+import { formatClockMinutes, LEAVE_COVER_WARNING_TITLE, type WarningsSortDirection, personSignatureName } from '@/lib/canonical'
 import { orderWarningListItems } from '@/lib/warnings/warningListOrder'
 import { projectMaterialsPath } from '@/lib/navigation/projectSchedulePaths'
 import { ClashWarningCard } from '@/components/warnings/ClashWarningCard'
@@ -463,7 +463,7 @@ export function WarningsScreen({
     if (!request || dismissing || !onDismissWarning) return
     setDismissing(true)
     setDismissError(null)
-    const name = [user?.firstName, user?.surname].filter(Boolean).join(' ').trim() || user?.email || 'Someone'
+    const name = personSignatureName(user) || 'Someone'
     const result = await runWarningDismiss({
       request,
       write: onDismissWarning,

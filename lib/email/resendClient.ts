@@ -1,3 +1,5 @@
+import { MATERIAL_SEND_UNCONFIRMED_MESSAGE, materialRecipientEmailKey } from '@/lib/canonical'
+
 export function getAppBaseUrl(): string {
   return (
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -165,14 +167,11 @@ export class EmailBatchUnsupportedError extends Error {
  * provider failed ambiguously, `unconfirmed: true`). They may have been sent: never report them as "not sent".
  */
 export class EmailUnconfirmedError extends Error {
-  constructor(message = MATERIAL_EMAIL_UNCONFIRMED_MESSAGE) {
+  constructor(message = MATERIAL_SEND_UNCONFIRMED_MESSAGE) {
     super(message)
     this.name = 'EmailUnconfirmedError'
   }
 }
-
-export const MATERIAL_EMAIL_UNCONFIRMED_MESSAGE =
-  'The email may not have been sent. Check your sent items before sending again.'
 
 /** Per-recipient outcome of one `web_rendered_batch` call. */
 export type ProjectPlannerEmailBatchResult = {
@@ -206,7 +205,7 @@ export async function sendProjectPlannerEmailBatch(params: {
     throw new Error('Email is not configured on this server (EMAIL_SERVER_KEY is not set).')
   }
   const messages = params.messages.map((row) => ({
-    to: row.to.trim().toLowerCase(),
+    to: materialRecipientEmailKey(row.to),
     subject: row.subject,
     html: row.html,
     ...(row.text?.trim() ? { text: row.text } : {}),
@@ -269,12 +268,12 @@ export async function sendProjectPlannerEmailBatch(params: {
     throw new Error(detail)
   }
   const results = (Array.isArray(parsed.results) ? parsed.results : []).map((row) => ({
-    to: typeof row?.to === 'string' ? row.to.toLowerCase() : '',
+    to: materialRecipientEmailKey(row?.to),
     id: typeof row?.id === 'string' ? row.id : null,
     cc: Array.isArray(row?.cc) ? row.cc.filter((value): value is string => typeof value === 'string') : [],
   }))
   const failed = Array.isArray(parsed.failed) ? parsed.failed.filter((row): row is string => typeof row === 'string') : []
-  return { results, failed: failed.map((row) => row.toLowerCase()) }
+  return { results, failed: failed.map(materialRecipientEmailKey) }
 }
 
 /** What the email function reports for a send: the Resend message ids and whether it honoured `ccCaller`. */

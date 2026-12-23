@@ -5,6 +5,7 @@
  * approval snapshots labour from live bookings. Later saves keep those lines
  * and only re-apply payrollLineReviews plus the current price work and expenses.
  */
+import { personSignatureName } from '@/lib/canonical'
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { MyScheduleOptions, OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
@@ -75,8 +76,7 @@ export type WeeklyReportOverrideInput = {
 
 function personName(user: User | null | undefined): string {
   if (!user) return ''
-  const name = `${user.firstName || ''} ${user.surname || ''}`.trim()
-  return name || user.email || user.id
+  return personSignatureName(user) || user.id
 }
 
 function payrollSummaryFor(input: WeeklyReportOverrideInput) {

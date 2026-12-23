@@ -7,13 +7,13 @@
  * an error message instead of throwing, so no button is left spinning.
  */
 
-import { taskActionStatus, taskStatusChangeFields, taskToggleChecklistItem, TASK_COPY, type TaskActionKey } from '@/lib/canonical'
+import { taskActionStatus, taskStatusChangeFields, taskToggleChecklistItem, TASK_COPY, type TaskActionKey, personSignatureName } from '@/lib/canonical'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import type { ProjectTask, ProjectTaskStatus } from '@/types'
 
 export function personDisplay(user: { firstName?: string; surname?: string; email?: string } | null | undefined): string {
   if (!user) return 'Unknown'
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Unknown'
+  return personSignatureName(user) || 'Unknown'
 }
 
 export function errorText(error: unknown): string {

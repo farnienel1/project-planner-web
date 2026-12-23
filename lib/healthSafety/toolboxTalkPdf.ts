@@ -1,7 +1,8 @@
+import { personSignatureName } from '@/lib/canonical'
 import { format } from 'date-fns'
 import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
-import { userDisplayName, userTradeLabel } from '@/lib/healthSafety/hsPeople'
+import { userTradeLabel } from '@/lib/healthSafety/hsPeople'
 import { stripPngDataUrl } from '@/lib/signature/signatureImage'
 import type { HSToolboxIssue, HSToolboxSignature, HSToolboxTalk, User } from '@/types'
 import { pdfText } from '@/lib/healthSafety/toolboxTalkFiles'
@@ -339,7 +340,7 @@ export async function buildToolboxTalkPdf(input: ToolboxTalkPdfInput): Promise<U
     const signature = sorted[index]
     if (signature) {
       const user = users.find((entry) => entry.id === signature.userId)
-      const name = user ? userDisplayName(user) : signature.userId
+      const name = user ? personSignatureName(user) : signature.userId
       const trade = user ? userTradeLabel(user) : ''
       const tradeText = trade === 'General' && !user?.tradeTypePreset && !user?.tradeTypeCustom ? '' : trade === '—' ? '' : trade
       const signed = signature.status === 'signed'

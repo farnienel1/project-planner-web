@@ -20,6 +20,7 @@ import {
   timesheetSignedNoticeText,
   timesheetPeerSummaryText,
   timesheetSubmittedNotice,
+  personSignatureName,
 } from '@/lib/canonical'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { dayKey } from '@/lib/ios-parity/londonTime'
@@ -29,10 +30,6 @@ import type { User } from '@/types'
 
 /** The inbox writer (tests pass a stub; the app always uses `saveInboxNotification`). */
 export type InboxSave = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<void>
-
-function displayName(user: User): string {
-  return `${user.firstName} ${user.surname}`.trim() || user.email
-}
 
 /** The document id for a timesheet notice: the synthetic UUID of `timesheetNotificationDedupeKey`. */
 export async function timesheetNoticeId(input: {
@@ -94,7 +91,7 @@ export async function notifyTimesheetPendingManagerSignoff({
   for (const managerId of recipients) {
     // Rulebook 1.139.0 (`timesheetSubmittedNotice`): the row's words and its id, the same on every app.
     const notice = timesheetSubmittedNotice({
-      subject: { id: signedByUser.id, displayName: displayName(signedByUser) },
+      subject: { id: signedByUser.id, displayName: personSignatureName(signedByUser) },
       recipientId: managerId,
       periodStartDayKey: dayKey(weekStart, timeZone),
       timeZone,
@@ -189,7 +186,7 @@ export async function notifyTimesheetSignedByManager({
   const peers = lineManagerPeerRecipients(subject, signer, roster)
   // Rulebook 1.139.0: the same text in the message and in the row's id.
   const summary = timesheetPeerSummaryText({
-    subject: { displayName: displayName(subjectUser) },
+    subject: { displayName: personSignatureName(subjectUser) },
     periodStartDayKey: dayKey(weekStart, timeZone),
     periodEndDayKey: dayKey(weekEnd, timeZone),
   })

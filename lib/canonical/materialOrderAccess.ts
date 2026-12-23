@@ -64,8 +64,9 @@ export function canManageMaterialCatalogue(viewer: MaterialOrderViewer): boolean
   return role.isSuperAdmin === true || role.isAdmin === true
 }
 
-function normalizedEmail(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+/** Two recipient addresses are one when these are equal: trimmed, lower case ('' for none; 1.147.0, P403). */
+export function materialRecipientEmailKey(email: unknown): string {
+  return typeof email === 'string' ? email.trim().toLowerCase() : ''
 }
 
 function looksLikeEmail(value: string): boolean {
@@ -87,14 +88,14 @@ export function materialOrderRecipientCheck(input: {
   savedContactEmails: ReadonlyArray<unknown>
   senderEmail?: unknown
 }): MaterialOrderRecipientCheck {
-  const saved = new Set((input?.savedContactEmails || []).map(normalizedEmail).filter(Boolean))
-  const self = normalizedEmail(input?.senderEmail)
+  const saved = new Set((input?.savedContactEmails || []).map(materialRecipientEmailKey).filter(Boolean))
+  const self = materialRecipientEmailKey(input?.senderEmail)
   const seen = new Set<string>()
   const savedOut: string[] = []
   const typed: string[] = []
   let includesSelf = false
   for (const raw of input?.recipients || []) {
-    const email = normalizedEmail(raw)
+    const email = materialRecipientEmailKey(raw)
     if (!email || !looksLikeEmail(email)) {
       return { ok: false, reason: 'invalid', message: 'Every recipient must be a valid email address.', typed }
     }
@@ -154,7 +155,7 @@ export function materialRequestEmailEnvelope(input: {
   caller?: { name?: unknown; email?: unknown } | null
 }): MaterialRequestEmailEnvelope {
   const name = typeof input?.caller?.name === 'string' ? input.caller.name.trim() : ''
-  const email = normalizedEmail(input?.caller?.email)
+  const email = materialRecipientEmailKey(input?.caller?.email)
   const validEmail = email && looksLikeEmail(email) ? email : ''
   const fromName = name && name.toLowerCase() !== email ? `${name}${MATERIAL_REQUEST_FROM_SUFFIX}` : ''
   return {
@@ -208,7 +209,7 @@ export function materialRequestJobViewer(input: {
     toggles: { projects: effective.projects === true, smallWorks: effective.smallWorks === true },
     uid: ids[0] || null,
     ids,
-    email: normalizedEmail(input?.email) || null,
+    email: materialRecipientEmailKey(input?.email) || null,
   }
 }
 

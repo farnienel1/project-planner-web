@@ -15,6 +15,7 @@ import {
   parseAnnualLeaveAdjustmentDocument,
   writeMetadataFields,
   type AnnualLeaveAdjustment,
+  personSignatureName,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
@@ -88,7 +89,7 @@ export async function addAnnualLeaveAdjustment(input: {
   reason: string
   yearKey: string
 }): Promise<string | null> {
-  const actorName = `${input.actor.firstName ?? ''} ${input.actor.surname ?? ''}`.trim() || input.actor.email || ''
+  const actorName = personSignatureName(input.actor)
   const fields = annualLeaveAdjustmentCreateFields({
     userId: input.subject.id,
     days: input.days,
@@ -105,7 +106,7 @@ export async function addAnnualLeaveAdjustment(input: {
     ...(writeMetadataFields(fields.createdBy, 'web') ?? {}),
     updatedAt: serverTimestamp(),
   })
-  const personName = `${input.subject.firstName ?? ''} ${input.subject.surname ?? ''}`.trim() || input.subject.email || ''
+  const personName = personSignatureName(input.subject)
   // Rulebook 1.131.0 `annualLeaveAdjustedNotices`: one row per admin with a fixed id, so a retry never writes two.
   const rows = annualLeaveAdjustedNotices({
     adjustmentId: ref.id,

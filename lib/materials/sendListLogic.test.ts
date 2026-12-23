@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { materialSendLineQuantityFields } from '../canonical/index.ts'
 import {
   MULTIPLE_WHOLESALER_ORDER_MESSAGE,
   buildRecipientSnapshots,
   orderBlockedForMultipleWholesalers,
   parseOneOffRecipient,
-  materialSendQuantityFields,
   partitionMaterialsForResend,
   resendHeadline,
   supplierGreeting,
@@ -28,7 +28,7 @@ const wholesalers = [
 ]
 
 test('a send carries the order unit, what is in one and the line text (rulebook 1.48.0)', () => {
-  const fields = materialSendQuantityFields({
+  const fields = materialSendLineQuantityFields({
     quantity: 2,
     unit: 'Drum',
     orderUnit: 'Reel',

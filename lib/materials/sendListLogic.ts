@@ -6,7 +6,8 @@
 import {
   MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
   materialOrderWholesalerCheck,
-  materialQuantityWriteFields,
+  materialOneOffRecipient,
+  materialRecipientEmailKey,
   partitionMaterialsForResend as rulebookPartitionMaterialsForResend,
   resendHeadline,
   resendSubheadline,
@@ -80,15 +81,14 @@ export function partitionMaterialsForResend<T extends Pick<ProjectMaterialLine, 
 
 export { resendHeadline, resendSubheadline }
 
+/** A typed one-off row (rulebook `materialOneOffRecipient`) with web's row id and the mobile number for WhatsApp. */
 export function parseOneOffRecipient(name: string, email: string, phone?: string): OneOffRecipient | null {
-  const trimmedName = name.trim()
-  const trimmedEmail = email.trim()
-  if (!trimmedName || !trimmedEmail.includes('@')) return null
+  const recipient = materialOneOffRecipient(name, email)
+  if (!recipient) return null
   const trimmedPhone = (phone || '').trim()
   return {
-    id: `oneoff-${trimmedEmail.toLowerCase()}`,
-    name: trimmedName,
-    email: trimmedEmail,
+    id: `oneoff-${materialRecipientEmailKey(recipient.email)}`,
+    ...recipient,
     ...(trimmedPhone ? { phone: trimmedPhone } : {}),
   }
 }
@@ -133,27 +133,3 @@ export function supplierGreeting(contactName: string, sendAsPlainText: boolean):
 
 /** Rulebook 1.135.0 P400 words. */
 export const MULTIPLE_WHOLESALER_ORDER_MESSAGE = MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE
-
-/**
- * Rulebook 1.48.0 §28: the quantity fields a send carries for one line — the order unit and what is in one (for
- * `materialLineText` in the email, WhatsApp and the send record), plus the old unit and length text for older
- * readers of the payload.
- */
-export function materialSendQuantityFields(
-  item: Pick<ProjectMaterialLine, 'quantity' | 'unit' | 'orderUnit' | 'contentAmount' | 'contentMeasure' | 'quantityText'>
-) {
-  // The old unit and length text with the nearest old meaning (`materialQuantityWriteFields`), so an older iPhone's
-  // history still shows "100 Lengths · 1 m" for a Metre line and an older email function still prints the length.
-  const legacy = materialQuantityWriteFields(item)
-  const length = typeof legacy.length === 'string' ? legacy.length : ''
-  const lengthUnit = typeof legacy.lengthUnit === 'string' ? legacy.lengthUnit.toLowerCase() : 'm'
-  return {
-    quantity: item.quantity,
-    unit: String(legacy.unit ?? item.unit),
-    lengthDisplay: length ? `${length} ${lengthUnit}` : undefined,
-    orderUnit: item.orderUnit,
-    contentAmount: item.contentAmount,
-    contentMeasure: item.contentMeasure,
-    quantityText: item.quantityText,
-  }
-}

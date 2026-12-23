@@ -26,7 +26,7 @@ import {
   draftToFirestoreMap,
 } from '@/lib/timesheets/timesheetStorage'
 import { exportedVersionRows, timesheetRevisionCopy } from '@/lib/timesheets/timesheetRevisionCopy'
-import { timesheetListHoursText, timesheetRevisionLabel } from '@/lib/canonical'
+import { timesheetListHoursText, timesheetRevisionLabel, personSignatureName } from '@/lib/canonical'
 import { emptyTimesheetDraft, type TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftTimesheetTotals } from '@/lib/timesheets/timesheetAdjustments'
 import { SIGNED_OFF_EDIT_NOTE, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
@@ -164,10 +164,6 @@ function initials(name: string): string {
   if (parts.length === 0) return '?'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
-}
-
-function displayName(member: User): string {
-  return `${member.firstName} ${member.surname}`.trim() || member.email
 }
 
 export function TimesheetsScreen({
@@ -573,7 +569,7 @@ export function TimesheetsScreen({
     // `periodBookingChanges` is then null, which must not count as "unchanged").
     if (!payInputsRef.current.ready || !changeCatalogueRef.current.liveLoaded) {
       // Third review #325: never silently — the summary names who was left out and why.
-      inputsSkippedRef.current.push(displayName(member))
+      inputsSkippedRef.current.push(personSignatureName(member))
       return null
     }
     // Rulebook 1.47.0 §8 (`signedTimesheetActions`): never export a sheet whose bookings changed since it was signed —
@@ -589,7 +585,7 @@ export function TimesheetsScreen({
       { payLoaded: payInputsRef.current.ready && !payUnknownFor(member) }
     )
     if (!signedTimesheetActions(change).mayExport) {
-      changeSkippedRef.current.push({ name: displayName(member), reason: exportSkipReason(change, signedTimesheetSheetFromDraft(full)) })
+      changeSkippedRef.current.push({ name: personSignatureName(member), reason: exportSkipReason(change, signedTimesheetSheetFromDraft(full)) })
       return null
     }
     const built = applyWeeklyReportOverride({
@@ -629,7 +625,7 @@ export function TimesheetsScreen({
       documentId: sheet.documentId,
     })
     if (result === 'stamped') return true
-    if (result === 'late-extras-waiting') changeSkippedRef.current.push({ name: displayName(sheet.member), reason: 'lateExtras' })
+    if (result === 'late-extras-waiting') changeSkippedRef.current.push({ name: personSignatureName(sheet.member), reason: 'lateExtras' })
     return false
   }
 
@@ -728,7 +724,7 @@ export function TimesheetsScreen({
         return { invoiceNumber: copy.invoiceNumber, revisionNote: copy.note }
       })(),
     })
-    return { pdf, fileName: timesheetExportFileName(displayName(member), paymentRunDateStamp(start, end, timeZone)) }
+    return { pdf, fileName: timesheetExportFileName(personSignatureName(member), paymentRunDateStamp(start, end, timeZone)) }
   }
 
   /** Exported tab → Download PDF: rebuilds the PDF from the stored, exported sheet (never re-stamps it). */
@@ -742,7 +738,7 @@ export function TimesheetsScreen({
     // Review of #368 (S4): a sheet whose person is nobody in the organisation has no pay record to read; its PDF is
     // drawn only from the stored signed snapshot (below), which needs no pay read.
     const unresolved = isUnresolvedTimesheetPerson(row.user)
-    const refusal = unresolved ? null : exportedPdfPayRefusal(payStatusFor(row.user), displayName(row.user))
+    const refusal = unresolved ? null : exportedPdfPayRefusal(payStatusFor(row.user), personSignatureName(row.user))
     if (refusal) {
       setExportMessage(refusal)
       return
@@ -767,7 +763,7 @@ export function TimesheetsScreen({
       // Download PDF saves the file (no share sheet): the PDF is built after an await, so a share sheet could not open.
       downloadPdf(pdf, fileName)
     } catch (error) {
-      setExportMessage(`Couldn't build the PDF for ${displayName(row.user)}${error instanceof Error ? ` (${error.message})` : ''}.`)
+      setExportMessage(`Couldn't build the PDF for ${personSignatureName(row.user)}${error instanceof Error ? ` (${error.message})` : ''}.`)
     }
   }
 
@@ -807,7 +803,7 @@ export function TimesheetsScreen({
     // Review #342 item 1: a person whose pay could not be read is never exported on a stripped record; named below.
     const payUnknownSkipped = visible
       .filter((row) => payStatusFor(row.member) === 'failed')
-      .map((row) => displayName(row.member))
+      .map((row) => personSignatureName(row.member))
     const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'unknown error')
     // 17 Nov (owner: "Sending timesheets…" stayed on long after the export was done): the button finishes as soon as
     // the sheets are stamped exported; the PDFs, backups and the email go on in the background, each PDF built and
@@ -838,7 +834,7 @@ export function TimesheetsScreen({
       const run = await runTimesheetExport({
         members: visible.filter((row) => !payUnknownFor(row.member)),
         memberId: (row) => row.key,
-        memberName: (row) => (exportRuns.length > 1 ? `${displayName(row.member)} (${formatPaymentPeriodLine(row.period.start, row.period.end, timeZone)})` : displayName(row.member)),
+        memberName: (row) => (exportRuns.length > 1 ? `${personSignatureName(row.member)} (${formatPaymentPeriodLine(row.period.start, row.period.end, timeZone)})` : personSignatureName(row.member)),
         // Rulebook 1.43.0 (review r318): every person is prepared (and the gate checked) before anyone is stamped.
         gateReady: () => payInputsRef.current.ready,
         prepare: (row) => prepareExport(row, exportedAt),
@@ -893,7 +889,7 @@ export function TimesheetsScreen({
             const body = JSON.stringify({
               organizationId: organization.id,
               recipientEmail,
-              recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
+              recipientName: personSignatureName(user),
               organizationName: organization.name || 'Organisation',
               weekTitle: email.weekTitle,
               paymentRunStamp: email.paymentRunStamp,
@@ -1221,13 +1217,13 @@ function MemberRow({
     if (unresolved) return '—'
     return lineManagerLabelOf ? lineManagerLabelOf(member) : '—'
   })()
-  const name = displayName(member)
+  const name = personSignatureName(member)
   const exportedColumns = periodLine !== undefined
   const downloadButton = onDownload ? (
     <button
       type="button"
       className="pu-x-pdf"
-      aria-label={`Download PDF of ${[displayName(member), periodLine, revisionLabel].filter(Boolean).join(', ')}`}
+      aria-label={`Download PDF of ${[personSignatureName(member), periodLine, revisionLabel].filter(Boolean).join(', ')}`}
       title="Download PDF"
       onClick={(event) => {
         event.stopPropagation()
@@ -1571,7 +1567,7 @@ function ExportedTimesheetsList({
                             <button
                               type="button"
                               className="pu-x-pdf"
-                              aria-label={`Download PDF of ${displayName(row.user)}, ${formatCompactPayRun(period.start, period.end, timeZone)}, ${version.label}`}
+                              aria-label={`Download PDF of ${personSignatureName(row.user)}, ${formatCompactPayRun(period.start, period.end, timeZone)}, ${version.label}`}
                               title="Download PDF"
                               onClick={() => downloadVersion(version.documentId, version.revision)}
                             >

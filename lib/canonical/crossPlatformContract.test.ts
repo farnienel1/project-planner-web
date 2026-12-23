@@ -317,6 +317,17 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'variationRenumberedNotices',
     'editUserTradeError',
     'paymentRunSettingsAfterModeChange',
+    'materialOneOffRecipient',
+    'materialOneOffNeedsName',
+    'materialRecipientEmailKey',
+    'materialRecipientAdded',
+    'materialSendLineQuantityFields',
+    'materialSendRecordCreateDocument',
+    'materialSendStatusUpdate',
+    'materialSendFailureMessage',
+    'materialSendRetryStep',
+    'offlineRetryDelaySeconds',
+    'inviteNeedsTrade',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

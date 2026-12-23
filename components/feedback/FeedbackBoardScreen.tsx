@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -521,7 +522,7 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
         category,
         relatedFeature: CATEGORY_FEATURE[category],
         userId: user.id,
-        authorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+        authorName: personSignatureName(user),
         authorRole: user.role,
         organizationId: organization?.id || user.organizationId,
         organizationName: organization?.name,

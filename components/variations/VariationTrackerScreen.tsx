@@ -67,6 +67,7 @@ import {
   variationRenumberPlan,
   variationTrackerOrder,
   variationTotals,
+  personSignatureName,
 } from '@/lib/canonical'
 import type { Project } from '@/types'
 import {
@@ -106,7 +107,7 @@ const STATUS_HUE: Record<VariationStatus, string> = { open: 'warn', submitted: '
 
 function personName(user: { firstName?: string; surname?: string; email?: string } | null | undefined): string {
   if (!user) return 'Someone'
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Someone'
+  return personSignatureName(user) || 'Someone'
 }
 
 /**

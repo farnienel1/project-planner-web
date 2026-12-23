@@ -2397,3 +2397,15 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | **Question: the trade on Edit user.** The website saves "Other" with no name, and an empty trade; the iPhone refuses. Recommended: refuse a trade that was just changed and is not complete. | question |
 | 23 Dec | **Question: switching the payment run mode and back before Save.** The iPhone loses the second reminder's own settings; the website keeps them. Recommended: the website's. On the website, organisation setup also puts the two date ranges back to the defaults, while Settings keeps the ones typed. Recommended: keep the ones typed. | question |
 | 23 Dec | **Question: the trade of a person with no user level.** The website's Edit user shows no trade for them; the rulebook, and so the phones, show it to whoever may edit the person. Recommended: show it on the website too. | question |
+
+## 23 Dec: P79, P150, P165, P282, P283, P285, P402–P405 (1.147.0), Android launch items 23 to 31
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 23 Dec | **The material send sheet, offline retries, Edit user and Add user through the rulebook**, so Android and the iPhone call the same rules. Nothing written, shown or sent changes on the website. P165 was already done in 1.132.0. | done web + rulebook (1.147.0, branch `local/r5`); iOS open (hand-off v1.147.0) |
+| 23 Dec | **Question: typing a one-off email that is already on the list.** The website replaces it with the new name and phone; the iPhone greys out Add. Recommended: the website's, so a wrong name can be corrected. | question |
+| 23 Dec | **Question: what a send says when the email is not confirmed.** The website says check your sent items first. The iPhone says pressing Send again is safe, because it remembers that send and the email is never sent twice. Recommended: let the website remember it too, after launch, and then use the iPhone's words. | question |
+| 23 Dec | **Question: who a send record says sent it.** The website stores the person's name; the iPhone stores their name, phone, email and company. Recommended: the name only, on every app. | question |
+| 23 Dec | **Question: the trade when adding an admin.** The website shows a trade and saves "Electrician" unless it is changed; the iPhone saves none. Recommended: the iPhone's, no trade for an admin. | question |
+| 23 Dec | **Question: tidying a person's name.** The Overtime screens and a saved overtime report keep stray spaces in a name; the Settings header removes them inside each part. Everywhere else uses one shared rule. The app trims names when it loads them, so nobody should see a change; stored data was not checked. Recommended: use the shared rule there too. | question |
+| 23 Dec | **Suggestions under a trade of "Other" (P283) are not a shared rule.** The iPhone suggests trades typed before on that same phone; the website has no suggestions. Nothing built. | no change |

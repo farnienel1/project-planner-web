@@ -23,6 +23,7 @@ import {
   type PayrunSnapshotRow,
   type PayrunSnapshotPeriodKind,
   type PayrunSnapshotTone,
+  personSignatureName,
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
@@ -228,7 +229,7 @@ export function PayrunSnapshot({
     organizationStatus: payStatusOrg,
     people: rowPeople,
     statusOf: payStatusOf,
-    nameOf: (person) => `${person.firstName ?? ''} ${person.surname ?? ''}`.trim() || person.email || person.id,
+    nameOf: (person) => personSignatureName(person) || person.id,
   })
   const payStatus = payGate.status
   const payReady = payStatus === 'ready'

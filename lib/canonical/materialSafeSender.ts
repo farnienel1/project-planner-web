@@ -12,18 +12,16 @@
  * (`materialSendRecordRecipientEmails`).
  */
 
+import { materialRecipientEmailKey } from './materialOrderAccess'
+
 export const MATERIAL_REQUEST_SAFE_SENDER_NOTICE =
   'Please add this email address to your safe senders list, or mark it as not spam, so you receive all quote and order requests from us.'
 
 export const MATERIAL_CONTACTS_COLLECTION = 'materialContacts'
 
-function emailKey(value: unknown): string {
-  return typeof value === 'string' ? value.trim().toLowerCase() : ''
-}
-
 /** The document id for an address: trimmed and lower case; null when it cannot be a document id. */
 export function materialContactKey(email: unknown): string | null {
-  const key = emailKey(email)
+  const key = materialRecipientEmailKey(email)
   if (!key || key.includes('/') || key === '.' || key === '..' || key.length > 400 || /^__.*__$/.test(key)) return null
   return key
 }
@@ -51,7 +49,7 @@ export function materialSendRecordRecipientEmails(
   const out = new Set<string>()
   for (const record of records || []) {
     for (const recipient of (record && Array.isArray(record.recipients) ? record.recipients : []) as ReadonlyArray<{ email?: unknown } | null>) {
-      const email = emailKey(recipient?.email)
+      const email = materialRecipientEmailKey(recipient?.email)
       if (email) out.add(email)
     }
   }

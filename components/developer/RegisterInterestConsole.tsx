@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -275,7 +276,7 @@ export function RegisterInterestPerson({ id }: { id: string }) {
   const index = sequence.indexOf(id)
   const previousId = index > 0 ? sequence[index - 1] : null
   const nextId = index >= 0 && index < sequence.length - 1 ? sequence[index + 1] : null
-  const author = user ? `${user.firstName} ${user.surname}`.trim() || user.email : 'Owner'
+  const author = user ? personSignatureName(user) : 'Owner'
 
   async function copyAll() {
     if (!row) return

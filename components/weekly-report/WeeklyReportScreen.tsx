@@ -14,6 +14,7 @@ import {
   weeklyReportFileName,
   weeklyReportGenerateCheck,
   type AcceptedClashRecord,
+  personSignatureName,
 } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { PayrunSnapshot } from '@/components/weekly-report/PayrunSnapshot'
@@ -361,12 +362,12 @@ export function WeeklyReportScreen({
       ...reportGatePeople(users, candidateReport?.pricedUserIds ?? []).map((person) => ({
         id: person.id,
         formerUserIds: person.formerUserIds,
-        name: `${person.firstName ?? ''} ${person.surname ?? ''}`.trim() || person.email || person.id,
+        name: personSignatureName(person) || person.id,
       })),
       ...reportGatePeople(operatives, candidateReport?.pricedCatalogueOperativeIds ?? []).map((row) => ({
         id: row.id,
         catalogueOperative: true,
-        name: `${row.firstName ?? ''} ${row.lastName ?? ''}`.trim() || row.email || row.id,
+        name: personSignatureName({ firstName: row.firstName, surname: row.lastName, email: row.email }) || row.id,
       })),
     ],
     [candidateReport, users, operatives]

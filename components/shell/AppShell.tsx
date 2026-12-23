@@ -58,6 +58,7 @@ import {
   DEFAULT_USER_NOTIFICATION_PREFERENCES,
   notificationShowsInInbox,
   unreadNotificationBadgeCount,
+  personSignatureName,
 } from '@/lib/canonical'
 import { loadUserNotificationPreferences } from '@/lib/settings/notificationPreferences'
 import { hueForCreateId, hueForNavId } from '@/lib/ui/sectionHue'
@@ -405,7 +406,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
     ]
     const people: PaletteItem[] = users.map((member) => ({
       group: 'People',
-      label: `${member.firstName} ${member.surname}`.trim() || member.email,
+      label: personSignatureName(member),
       href: `/dashboard/users/${member.id}`,
       meta: member.role,
       hue: 'user',
@@ -560,7 +561,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
         <div className="sb-user">
           <UserAvatar user={user} size={30} gradient="from-(--dash-blue-solid) to-(--dash-blue-solid)" />
           <div className="min-w-0">
-            <p className="sb-user-name truncate">{`${user.firstName} ${user.surname}`.trim() || user.email}</p>
+            <p className="sb-user-name truncate">{personSignatureName(user)}</p>
             <p className="sb-org truncate">{organization?.name || 'Organisation'}</p>
           </div>
           <button type="button" onClick={confirmSignOut} className="sb-signout" aria-label="Sign out" title="Sign out">

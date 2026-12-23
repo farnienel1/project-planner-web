@@ -1,4 +1,4 @@
-import { parseMemberNameDocument, parseOrganizationName, safeExternalUrl } from '@/lib/canonical'
+import { materialRecipientEmailKey, parseMemberNameDocument, parseOrganizationName, safeExternalUrl } from '@/lib/canonical'
 import { clampString } from '@/lib/security/validation'
 
 /**
@@ -22,7 +22,7 @@ export function materialRequestSender(input: {
   memberNameDoc?: Record<string, unknown> | null
   userId?: string | null
 }): MaterialRequestSender {
-  const email = String(input.tokenEmail ?? '').trim().toLowerCase()
+  const email = materialRecipientEmailKey(input.tokenEmail)
   const caller = input.callerDoc ?? {}
   const first = clampString(caller.firstName, 100) ?? ''
   const surname = clampString(caller.surname, 100) ?? ''

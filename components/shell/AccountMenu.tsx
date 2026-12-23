@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
@@ -78,7 +79,7 @@ export function AccountMenu({
             <UserAvatar user={user} size={48} />
             <div className="min-w-0">
               <p className="truncate font-(family-name:--head) text-base font-bold text-(--ink)">
-                {`${user.firstName} ${user.surname}`.trim() || user.email}
+                {personSignatureName(user)}
               </p>
               <p className="truncate text-[13px] text-(--ink3)">{user.email}</p>
               <div className="mt-1">

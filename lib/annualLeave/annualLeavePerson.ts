@@ -8,6 +8,7 @@ import {
   normalizeDocumentId,
   type AnnualLeaveTeamCandidate,
   type AnnualLeaveTeamSort,
+  personSignatureName,
 } from '@/lib/canonical'
 import { bookingIdsForAccount } from '@/lib/canonical/bookingPerson'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -31,11 +32,6 @@ export interface AnnualLeavePerson {
 
 /** Rulebook 1.144.0 §9 (`annualLeaveTeamFilter`). */
 export type AnnualLeavePersonSort = AnnualLeaveTeamSort
-
-function displayNameForUser(user: User): string {
-  const name = `${user.firstName} ${user.surname}`.trim()
-  return name || user.email
-}
 
 function operativeTradeLabel(op: Operative): string {
   const data = op as Operative & { tradeTypeCustom?: string; tradeTypePreset?: string }
@@ -114,7 +110,7 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
     const email = (user.email || '').toLowerCase()
     const linkedOp = email ? operatives.find((op) => (op.email || '').trim().toLowerCase() === email) : operatives.find((op) => op.id === user.id)
     const trade = userTradeLabel(user, linkedOp)
-    const display = displayNameForUser(user)
+    const display = personSignatureName(user)
     const { first, last } = nameParts(display, linkedOp)
     let roleHint = 'Team member'
     if (user.permissions.operativeMode || user.role === 'operative') roleHint = 'Operative'
@@ -139,7 +135,7 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
     }
   }
   const op = candidate.source.operative!
-  const display = `${op.firstName} ${op.lastName}`.trim() || op.email
+  const display = personSignatureName({ firstName: op.firstName, surname: op.lastName, email: op.email })
   return {
     id: `op-${op.id}`,
     displayName: display,
@@ -209,11 +205,11 @@ export function resolvePersonName(
 ): string {
   if (booking.userId) {
     const user = users.find((u) => u.id === booking.userId)
-    if (user) return displayNameForUser(user)
+    if (user) return personSignatureName(user)
   }
   if (booking.operativeId) {
     const op = operatives.find((o) => normalizeDocumentId(o.id) === normalizeDocumentId(booking.operativeId))
-    if (op) return `${op.firstName} ${op.lastName}`.trim() || op.email
+    if (op) return personSignatureName({ firstName: op.firstName, surname: op.lastName, email: op.email })
   }
   return 'Unknown'
 }

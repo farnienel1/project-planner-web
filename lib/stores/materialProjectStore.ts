@@ -6,8 +6,8 @@ import {
   captureOrganizationContext,
   materialLineFields,
   materialLineWriteFields,
-  materialSendRecordCreateFields,
-  materialSendStatusWriteFields,
+  materialSendRecordCreateDocument,
+  materialSendStatusUpdate,
   organizationContextStillCurrent,
   parseMaterialLineDocument,
   parseMaterialSendRecordDocument,
@@ -20,6 +20,13 @@ import { withAuthReadRetry } from '@/lib/firebase/waitForAuthToken'
 import type { MaterialSendRecord, ProjectMaterialLine } from '@/types'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { markRowsRemoved, retainScopedRows } from '@/lib/staff/rosterRetain'
+
+/** A rulebook write with the instants it names turned into SDK Timestamps. */
+function withTimestamps(write: { set: Record<string, unknown>; timestampFields: readonly string[] }): Record<string, unknown> {
+  const fields = { ...write.set }
+  for (const field of write.timestampFields) fields[field] = Timestamp.fromMillis(fields[field] as number)
+  return fields
+}
 
 /** `materials/{id}` through the rulebook reader `parseMaterialLineDocument` (rulebook 1.8.0): never dropped for an
  * odd id, quantity or unit; the day is the stored `dayKey`, else the organisation-zone day of `date`. */
@@ -140,7 +147,6 @@ interface MaterialProjectState {
   updateMaterialWorkflowStatuses: (
     organizationId: string,
     materialIds: string[],
-    status: string,
     requestType: 'quote' | 'order'
   ) => Promise<void>
 }
@@ -426,17 +432,19 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
   saveSendRecord: async (organizationId, record) => {
     const id = record.id || newUuid()
     // Rulebook 1.8.0: one stored shape for every platform (`materialSendRecordCreateFields`).
-    const payload = materialSendRecordCreateFields({
+    const document = materialSendRecordCreateDocument({
       id,
       projectId: record.projectId,
       requestType: record.requestType,
-      sentAt: Timestamp.fromDate(record.sentAt),
+      sentAt: record.sentAt.getTime(),
       sentBy: record.sentBy,
-      materialsDate: record.materialsDate ? Timestamp.fromDate(record.materialsDate) : undefined,
-      deliveryRequiredAt: record.deliveryRequiredAt ? Timestamp.fromDate(record.deliveryRequiredAt) : undefined,
+      materialsDate: record.materialsDate?.getTime(),
+      deliveryRequiredAt: record.deliveryRequiredAt?.getTime(),
       recipients: record.recipients,
       lines: record.lines,
     })
+    if (!document) throw new Error('This send could not be recorded.')
+    const payload = withTimestamps(document)
     await setDoc(doc(db, 'organizations', organizationId, 'materialSendRecords', id), payload)
     const mapped = mapSendRecord(id, payload)
     if (mapped) {
@@ -444,7 +452,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     }
   },
 
-  updateMaterialWorkflowStatuses: async (organizationId, materialIds, status, requestType) => {
+  updateMaterialWorkflowStatuses: async (organizationId, materialIds, requestType) => {
     const now = new Date()
     const next = [...get().materials]
     const writes: Promise<void>[] = []
@@ -454,21 +462,20 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     for (const materialId of materialIds) {
       const index = next.findIndex((row) => row.id === materialId)
       if (index < 0) continue
-      // `materialSendStatusWriteFields`: an ordered line is never moved back to sent-for-quote.
-      const fields = materialSendStatusWriteFields(next[index].status, status === 'ordered' ? 'Order' : 'Quote')
+      // `materialSendStatusUpdate`: an ordered line is never moved back to sent-for-quote.
+      const update = materialSendStatusUpdate(next[index].status, requestType, now.getTime())
+      if (!update) continue
       writes.push(
         updateDoc(doc(db, 'organizations', organizationId, 'materials', materialId), {
-          status: fields.status,
-          lastSentRequestType: requestType === 'order' ? 'Order' : 'Quote',
-          lastSentAt: Timestamp.fromDate(now),
+          ...withTimestamps(update),
           updatedAt: serverTimestamp(),
         })
       )
       next[index] = {
         ...next[index],
-        status: fields.status,
+        status: update.set.status,
         lastSentAt: now,
-        lastSentRequestType: requestType === 'order' ? 'Order' : 'Quote',
+        lastSentRequestType: update.set.lastSentRequestType,
       }
     }
     await Promise.all(writes)

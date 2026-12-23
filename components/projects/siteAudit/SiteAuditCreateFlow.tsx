@@ -10,7 +10,7 @@ import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
 import type { Project } from '@/types'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { sendSiteAudit, useSiteAuditOutbox } from '@/lib/siteAudit/siteAuditSender'
-import { SITE_AUDIT_FIELD_LABELS } from '@/lib/canonical'
+import { SITE_AUDIT_FIELD_LABELS, personSignatureName } from '@/lib/canonical'
 import { SiteAuditFieldCounter } from '@/components/site-audit/SiteAuditFieldCounter'
 import { uploadSummary, type PhotoUpload } from '@/lib/siteAudit/auditPhotoUploads'
 import {
@@ -107,7 +107,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
   }
   const cancel = () => leaveIfConfirmed(onClose)
 
-  const authorName = user ? `${user.firstName} ${user.surname}`.trim() || user.email : 'Unknown'
+  const authorName = user ? personSignatureName(user) : 'Unknown'
   const itemsRef = useRef(items)
   useEffect(() => {
     itemsRef.current = items

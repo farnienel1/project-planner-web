@@ -3,13 +3,9 @@
  * new material line, from web types. No Firebase here, so it is testable.
  */
 
-import { type MaterialOrderRecipientsInput } from '@/lib/canonical'
+import { materialRecipientEmailKey, type MaterialOrderRecipientsInput } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import type { Manager, Project, User } from '@/types'
-
-function emailKey(value?: string | null): string {
-  return (value || '').trim().toLowerCase()
-}
 
 export const MATERIAL_ORDER_PLACED_TYPE = 'material_order_placed'
 
@@ -21,8 +17,8 @@ export function materialOrderRecipientsInput(params: {
   adder: Pick<User, 'id' | 'email' | 'formerUserIds'>
 }): MaterialOrderRecipientsInput {
   const sameEmail = (user: Pick<User, 'id' | 'email'>) => {
-    const key = emailKey(user.email)
-    return key ? params.users.filter((row) => row.id !== user.id && emailKey(row.email) === key).map((row) => row.id) : []
+    const key = materialRecipientEmailKey(user.email)
+    return key ? params.users.filter((row) => row.id !== user.id && materialRecipientEmailKey(row.email) === key).map((row) => row.id) : []
   }
   return {
     jobManagerIds: params.project.managerIds ?? [],

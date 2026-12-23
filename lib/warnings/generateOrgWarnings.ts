@@ -36,6 +36,7 @@ import {
   type WarningScope,
   isWarningRowInScope,
   managerBookingJobId,
+  personSignatureName,
 } from '@/lib/canonical'
 import type { NotificationPreferences } from '@/lib/settings/notificationPreferences'
 import { computeOperativeBookingClashWarnings, type OperativeBookingClashWarning } from '@/lib/scheduling/bookingClashUtils'
@@ -101,7 +102,7 @@ export function qualificationExpiryOperatives(operatives: Operative[]) {
     return {
       id: operative.id,
       isActive: Boolean(operative.isActive),
-      name: `${operative.firstName} ${operative.lastName}`.trim() || operative.email,
+      name: personSignatureName({ firstName: operative.firstName, surname: operative.lastName, email: operative.email }),
       email: operative.email,
       expiries,
     }
@@ -154,7 +155,7 @@ export function computeUnverifiedOperativeWarnings(
     operatives: operatives.map((operative) => ({
       id: operative.id,
       email: operative.email,
-      name: `${operative.firstName} ${operative.lastName}`.trim() || operative.email,
+      name: personSignatureName({ firstName: operative.firstName, surname: operative.lastName, email: operative.email }),
       // Rulebook 1.53.0: inactive people are never listed.
       isActive: operative.isActive !== false,
     })),

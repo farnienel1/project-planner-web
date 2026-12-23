@@ -10,7 +10,7 @@
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { holidayCancellationRequested, holidayDecisionNotice, holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination } from '@/lib/canonical'
+import { holidayCancellationRequested, holidayDecisionNotice, holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination, personSignatureName } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HolidayBooking, Operative, User } from '@/types'
 import { normalizeDocumentId } from '@/lib/canonical'
@@ -24,7 +24,7 @@ function trimmed(value: string | null | undefined): string {
 
 export function holidayDecisionActorName(user: Pick<User, 'firstName' | 'surname' | 'email'> | null | undefined): string {
   if (!user) return 'Manager'
-  return `${user.firstName} ${user.surname}`.trim() || trimmed(user.email) || 'Manager'
+  return personSignatureName(user).trim() || 'Manager'
 }
 
 /**
@@ -225,7 +225,7 @@ export function buildLeaveDecisionPeerNotifications(input: {
   if (peers.length === 0) return []
   const actorName = trimmed(input.decidedByName) || 'Manager'
   const verb = input.approved === true ? 'approved' : 'declined'
-  const name = `${requesterUser.firstName ?? ''} ${requesterUser.surname ?? ''}`.trim() || trimmed(requesterUser.email)
+  const name = personSignatureName(requesterUser).trim()
   const subject = holidayCancellationRequested(input.booking) ? 'annual leave cancellation' : 'annual leave request'
   const dates = annualLeaveDecisionDateText(input.booking)
   return peers.map((peerId) => ({
