@@ -24983,11 +24983,11 @@ const p233Pays = (edited: ReturnType<typeof p233Edit>) => {
   return paid
 }
 
-test('1.140.0 §8 (P233): timesheetEntryAmountEdit — same amount or declined before is approved, else edited in pennies', () => {
+test('1.140.0 §8 (P233), 1.145.0: timesheetEntryAmountEdit — its own amount is approved, else edited in pennies, declined before or not', () => {
   const edit = (priorDecision: 'approved' | 'declined' | 'edited' | 'pending', revisedAmount: number) =>
     R112.timesheetEntryAmountEdit({ priorDecision, originalAmount: 40, revisedAmount })
   assert.deepEqual(edit('declined', 40), { managerDecision: 'approved', managerRevisedAmount: null })
-  assert.deepEqual(edit('declined', 25), { managerDecision: 'approved', managerRevisedAmount: 25 })
+  assert.deepEqual(edit('declined', 25), { managerDecision: 'edited', managerRevisedAmount: 25 })
   assert.deepEqual(edit('edited', 40), { managerDecision: 'approved', managerRevisedAmount: null })
   assert.deepEqual(edit('approved', 25), { managerDecision: 'edited', managerRevisedAmount: 25 })
   assert.deepEqual(edit('pending', 55.555), { managerDecision: 'edited', managerRevisedAmount: 55.56 })
@@ -25038,12 +25038,94 @@ test('1.140.0 §8 (P233): a late extra whose review cannot be saved is refused, 
   }
 })
 
-test('1.140.0 §8 (P233, owner question): a DECLINED £40 expense changed to £25 pays £40 today; an approved one pays £25', () => {
-  const declined = p233Edit(p233Sheet({ managerDecision: 'declined' }), 25)
-  assert.deepEqual(declined.entry, { managerDecision: 'approved', managerRevisedAmount: 25 })
-  assert.equal(Object.values(declined.reviewWrite)[0].revisedAmount, null)
-  assert.equal(p233Pays(declined), 40)
-  assert.equal(p233Pays(p233Edit(p233Sheet(), 25)), 25)
-  // Changed a second time it is no longer declined, so the new amount is paid.
-  assert.equal(p233Pays(p233Edit(declined.sheet, 25)), 25)
+// MARK: - 1.145.0: a declined entry given a new amount pays that amount (owner 23 Dec, "yes pay £25")
+
+type P245Decision = 'pending' | 'approved' | 'declined' | 'edited'
+/** Each amount typed in turn (a decision word is the ✓ / ✕ button), saved after each: what the item pays after the last. */
+const p245Steps = (list: 'expenseEntries' | 'priceWorkEntries' | 'lateExtras', steps: Array<number | P245Decision>) => {
+  const kind = list === 'priceWorkEntries' ? ('priceWork' as const) : ('expense' as const)
+  const row = { id: 'EXP-1', title: 'Parking', dateMs: Date.UTC(2026, 10, 17), amount: 40, managerDecision: 'pending', managerRevisedAmount: null, reviewFingerprint: 'fp-1', ...(list === 'lateExtras' ? { kind, lateState: 'pending' } : {}) }
+  let sheet: Record<string, unknown> = p233Sheet({}, { expenseEntries: [], managerSignedAtMs: list === 'lateExtras' ? 1 : null, [list]: [row] })
+  for (const step of steps) {
+    if (typeof step === 'number') {
+      const edited = p233Edit(sheet, step, { list })
+      assert.equal(edited.refusal, null)
+      sheet = { ...edited.sheet, extraEntryReviews: edited.entryReviews }
+      continue
+    }
+    const decided = { ...row, managerDecision: step, managerRevisedAmount: null }
+    const writes = R112.timesheetEntryReviewWriteFields({ stored: sheet.extraEntryReviews as never, entries: [{ ...decided, lateExtra: list === 'lateExtras' }], reviewedByUserId: 'UID-LM', reviewedAtMs: 1 })
+    sheet = { ...sheet, [list]: [decided], extraEntryReviews: R112.timesheetEntryReviewsAfterWrite(sheet.extraEntryReviews as never, writes) }
+  }
+  const entry = (sheet[list] as Record<string, unknown>[])[0]
+  const late = list === 'lateExtras'
+  const decided = late ? R112.timesheetLateExtraDecision(sheet, entry, 'fp-1') : R112.timesheetEntryDecision(sheet, entry, kind, 'fp-1')
+  const paid = late ? (decided as { paid: number }).paid : R112.timesheetEntryEffectiveAmount(decided.decision, decided.revisedAmount, 40)
+  const fingerprints = { 'exp-1': 'fp-1', [R112.timesheetLateExtraFingerprintKey('EXP-1')]: 'fp-1' }
+  const invoice = R112.timesheetInvoiceRows({ sheet, payrollLines: [], extrasMode: 'decided', entryFingerprints: fingerprints })
+  assert.equal(invoice[0]?.amount ?? 0, paid, 'the invoice pays the same')
+  assert.equal(R112.timesheetTotals({ sheet, payrollLines: [], extrasMode: 'decided', entryFingerprints: fingerprints }).extras, paid, 'and so do the totals')
+  return { paid, decision: decided.decision, sheet, entry }
+}
+
+test('1.145.0 §8: a DECLINED £40 item changed to £25 pays £25 — expense, price work and late extra', () => {
+  const cases: Array<[Array<number | P245Decision>, number, P245Decision]> = [
+    [['declined', 25], 25, 'edited'],
+    [['declined', 55.5], 55.5, 'edited'],
+    [['declined', 40], 40, 'approved'],
+    [['declined', 0], 0, 'edited'],
+    // Within a penny of the original: typed after a decline it is still what is paid.
+    [['declined', 40.01], 40.01, 'edited'],
+    [['declined', 39.99], 39.99, 'edited'],
+    [['declined', 40.004], 40, 'approved'],
+    [['declined', 25, 30], 30, 'edited'],
+    [['declined', 25, 25], 25, 'edited'],
+    [['declined', 25, 40], 40, 'approved'],
+    [['declined', 25, 'declined'], 0, 'declined'],
+    [['declined', 25, 'declined', 30], 30, 'edited'],
+    [['declined', 25, 'approved'], 40, 'approved'],
+    [['edited', 25, 'declined'], 0, 'declined'],
+    [['approved', 25], 25, 'edited'],
+    [[25, 30], 30, 'edited'],
+    // The 1p question (22 Dec) is still open: without a decline a 1p change is no change.
+    [['approved', 40.01], 40, 'approved'],
+  ]
+  for (const list of ['expenseEntries', 'priceWorkEntries', 'lateExtras'] as const) {
+    for (const [steps, paid, decision] of cases) {
+      const after = p245Steps(list, steps)
+      assert.deepEqual([after.paid, after.decision], [paid, decision], `${list} ${steps.join(' → ')}`)
+    }
+  }
+})
+
+test('1.145.0 §8: a declined-then-edited item — made stale by the person, changed after sign-off, on a draft revision, exported', () => {
+  // The person changes the entry afterwards: the review is stale and the entry is pending again at its own amount.
+  const { sheet, entry } = p245Steps('expenseEntries', ['declined', 25])
+  assert.equal(R112.timesheetEntryDecision(sheet, { ...entry, amount: 50, managerDecision: 'pending', managerRevisedAmount: null }, 'expense', 'fp-1').decision, 'pending')
+  assert.equal(R112.timesheetEntryDecision(sheet, { ...entry, managerDecision: 'pending', managerRevisedAmount: null }, 'expense', 'fp-2').source, 'stale-review')
+  const late = p245Steps('lateExtras', ['declined', 25])
+  assert.equal(R112.timesheetLateExtraDecision(late.sheet, late.entry, 'fp-2').paid, 0)
+
+  // Make changes after sign-off: the signed copy holds the declined item at £0, so the line manager signs off again.
+  const signedAt = Date.UTC(2026, 10, 30, 18)
+  const review = { decision: 'declined' as const, revisedAmount: null, reviewedAmount: 40, reviewedFingerprint: 'fp-1', lateExtra: false, reviewedByUserId: 'UID-LM', reviewedAtMs: 1 }
+  const signedOff = p233Sheet({ managerDecision: 'declined' }, {
+    operativeSignedAt: Date.UTC(2026, 10, 30, 17), managerSignedAt: signedAt, managerSignedAtMs: signedAt, extraEntryReviews: { 'EXP-1': review },
+    weeklyReportOverride: { approvedAtMs: signedAt, lines: [], priceWork: [], expenses: [{ id: 'EXP-1', title: 'Parking', amount: 0, decision: 'declined' }] },
+  })
+  const changed = p233Edit(signedOff, 25)
+  assert.deepEqual(changed.follows, { reapplySignedCopy: true, signOffAgain: true })
+  assert.equal(p233Edit({ ...signedOff, exportedAtMs: Date.UTC(2026, 11, 1) }, 25).refusal, 'exported')
+
+  // Cancel changes puts the decline back, on a signed-off sheet and on a draft revision: it pays £0 again.
+  for (const extra of [{}, { revision: 1, revisionOf: 'timesheet_U-1_1', revisionDraft: true, managerSignedAt: null, managerSignedAtMs: null }]) {
+    const base: Record<string, unknown> = { ...signedOff, ...extra }
+    const edited = p233Edit(base, 25)
+    const record = R112.timesheetReviewerReviewRecord({ sheet: base, entryId: 'EXP-1', before: review, editedBy: 'UID-LM', makingChanges: true })!
+    const saved = { ...edited.sheet, extraEntryReviews: edited.entryReviews, reviewerBookingEdits: { [record.key]: record.value } }
+    const undo = R112.timesheetReviewerUndoPlan({ sheet: saved, bookings: [], timeZone: 'Europe/London' })
+    assert.deepEqual(undo.reviews.set, { 'extraEntryReviews.EXP-1': review })
+    const restored = { ...saved, extraEntryReviews: { 'EXP-1': review } }
+    assert.equal(R112.timesheetEntryDecision(restored, (restored as unknown as { expenseEntries: Record<string, unknown>[] }).expenseEntries[0], 'expense', 'fp-1').decision, 'declined')
+  }
 })

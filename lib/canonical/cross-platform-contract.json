@@ -44931,15 +44931,54 @@
     },
     {
       "function": "timesheetEntryAmountEdit",
-      "name": "declined, another amount: approved with the amount beside it (pays the entry's own amount today)",
+      "name": "declined, another amount: edited to it (pays the amount typed)",
       "input": {
         "priorDecision": "declined",
         "originalAmount": 40,
         "revisedAmount": 25
       },
       "expected": {
-        "managerDecision": "approved",
+        "managerDecision": "edited",
         "managerRevisedAmount": 25
+      }
+    },
+    {
+      "function": "timesheetEntryAmountEdit",
+      "name": "declined, a higher amount: edited to it",
+      "input": {
+        "priorDecision": "declined",
+        "originalAmount": 40,
+        "revisedAmount": 55.5
+      },
+      "expected": {
+        "managerDecision": "edited",
+        "managerRevisedAmount": 55.5
+      }
+    },
+    {
+      "function": "timesheetEntryAmountEdit",
+      "name": "declined, one penny more: still the amount typed",
+      "input": {
+        "priorDecision": "declined",
+        "originalAmount": 40,
+        "revisedAmount": 40.01
+      },
+      "expected": {
+        "managerDecision": "edited",
+        "managerRevisedAmount": 40.01
+      }
+    },
+    {
+      "function": "timesheetEntryAmountEdit",
+      "name": "approved, one penny more: the same amount (open question)",
+      "input": {
+        "priorDecision": "approved",
+        "originalAmount": 40,
+        "revisedAmount": 40.01
+      },
+      "expected": {
+        "managerDecision": "approved",
+        "managerRevisedAmount": null
       }
     },
     {
@@ -45736,7 +45775,7 @@
     },
     {
       "function": "timesheetReviewAmountEdit",
-      "name": "declined before, another amount",
+      "name": "declined before, another amount: pays it",
       "input": {
         "writerUserId": "UID-LM",
         "writerIsReviewer": true,
@@ -45804,7 +45843,7 @@
         "refusal": null,
         "message": null,
         "entry": {
-          "managerDecision": "approved",
+          "managerDecision": "edited",
           "managerRevisedAmount": 25
         },
         "sheet": {
@@ -45856,8 +45895,172 @@
               "dateMs": 1794873600000,
               "amount": 40,
               "receiptName": "",
-              "managerDecision": "approved",
+              "managerDecision": "edited",
               "managerRevisedAmount": 25,
+              "reviewFingerprint": "fp-exp-1"
+            }
+          ]
+        },
+        "reviewWrite": {
+          "extraEntryReviews.EXP-1": {
+            "decision": "edited",
+            "revisedAmount": 25,
+            "reviewedAmount": 40,
+            "reviewedFingerprint": "fp-exp-1",
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796119200000
+          }
+        },
+        "entryReviews": {
+          "PW-1": {
+            "decision": "approved",
+            "revisedAmount": null,
+            "reviewedAmount": 300,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796061600000,
+            "reviewedFingerprint": "fp-pw-1",
+            "lateExtra": false
+          },
+          "EXP-1": {
+            "decision": "edited",
+            "revisedAmount": 25,
+            "reviewedAmount": 40,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796119200000,
+            "reviewedFingerprint": "fp-exp-1",
+            "lateExtra": false
+          }
+        },
+        "follows": {
+          "reapplySignedCopy": false,
+          "signOffAgain": false
+        }
+      }
+    },
+    {
+      "function": "timesheetReviewAmountEdit",
+      "name": "declined before, back to the original amount: approved",
+      "input": {
+        "writerUserId": "UID-LM",
+        "writerIsReviewer": true,
+        "reviewedAtMs": 1796119200000,
+        "sheet": {
+          "operativeSignedAtMs": 1796058000000,
+          "operativeSignedByName": "Sam Lee",
+          "managerNote": "",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {
+            "PW-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 300,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-pw-1",
+              "lateExtra": false
+            },
+            "EXP-1": {
+              "decision": "declined",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-exp-1",
+              "lateExtra": false
+            }
+          },
+          "priceWorkEntries": [
+            {
+              "id": "PW-1",
+              "title": "Boxing in",
+              "details": "",
+              "jobNumber": "C646",
+              "agreedManagerName": "Pat Lee",
+              "startMs": 1794960000000,
+              "endMs": 1795046400000,
+              "amount": 300,
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-pw-1"
+            }
+          ],
+          "expenseEntries": [
+            {
+              "id": "EXP-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1794873600000,
+              "amount": 40,
+              "receiptName": "",
+              "managerDecision": "declined",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-exp-1"
+            }
+          ]
+        },
+        "list": "expenseEntries",
+        "entryId": "EXP-1",
+        "newAmount": 40
+      },
+      "expected": {
+        "refusal": null,
+        "message": null,
+        "entry": {
+          "managerDecision": "approved",
+          "managerRevisedAmount": null
+        },
+        "sheet": {
+          "operativeSignedAtMs": 1796058000000,
+          "operativeSignedByName": "Sam Lee",
+          "managerNote": "",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {
+            "PW-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 300,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-pw-1",
+              "lateExtra": false
+            },
+            "EXP-1": {
+              "decision": "declined",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-exp-1",
+              "lateExtra": false
+            }
+          },
+          "priceWorkEntries": [
+            {
+              "id": "PW-1",
+              "title": "Boxing in",
+              "details": "",
+              "jobNumber": "C646",
+              "agreedManagerName": "Pat Lee",
+              "startMs": 1794960000000,
+              "endMs": 1795046400000,
+              "amount": 300,
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-pw-1"
+            }
+          ],
+          "expenseEntries": [
+            {
+              "id": "EXP-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1794873600000,
+              "amount": 40,
+              "receiptName": "",
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
               "reviewFingerprint": "fp-exp-1"
             }
           ]
@@ -45894,6 +46097,276 @@
         },
         "follows": {
           "reapplySignedCopy": false,
+          "signOffAgain": false
+        }
+      }
+    },
+    {
+      "function": "timesheetReviewAmountEdit",
+      "name": "a late extra declined before, another amount: pays it",
+      "input": {
+        "writerUserId": "UID-LM",
+        "writerIsReviewer": true,
+        "reviewedAtMs": 1796119200000,
+        "sheet": {
+          "operativeSignedAtMs": 1796058000000,
+          "operativeSignedByName": "Sam Lee",
+          "managerNote": "",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {
+            "PW-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 300,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-pw-1",
+              "lateExtra": false
+            },
+            "EXP-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-exp-1",
+              "lateExtra": false
+            },
+            "LATE-1": {
+              "decision": "declined",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-late-1",
+              "lateExtra": true
+            }
+          },
+          "priceWorkEntries": [
+            {
+              "id": "PW-1",
+              "title": "Boxing in",
+              "details": "",
+              "jobNumber": "C646",
+              "agreedManagerName": "Pat Lee",
+              "startMs": 1794960000000,
+              "endMs": 1795046400000,
+              "amount": 300,
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-pw-1"
+            }
+          ],
+          "expenseEntries": [
+            {
+              "id": "EXP-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1794873600000,
+              "amount": 40,
+              "receiptName": "",
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-exp-1"
+            }
+          ],
+          "managerSignedAtMs": 1796061600000,
+          "managerSignedByUserId": "UID-LM",
+          "lateExtras": [
+            {
+              "id": "LATE-1",
+              "kind": "expense",
+              "title": "Fuel",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1795219200000,
+              "amount": 40,
+              "managerDecision": "declined",
+              "managerRevisedAmount": null,
+              "lateState": "declined",
+              "reviewFingerprint": "fp-late-1"
+            }
+          ],
+          "weeklyReportOverride": {
+            "approvedAtMs": 1796061600000,
+            "lines": [],
+            "priceWork": [
+              {
+                "id": "PW-1",
+                "title": "Boxing in",
+                "dateMs": 1794960000000,
+                "amount": 300,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "EXP-1",
+                "title": "Parking",
+                "dateMs": 1794873600000,
+                "amount": 40,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "list": "lateExtras",
+        "entryId": "LATE-1",
+        "newAmount": 25
+      },
+      "expected": {
+        "refusal": null,
+        "message": null,
+        "entry": {
+          "managerDecision": "edited",
+          "managerRevisedAmount": 25
+        },
+        "sheet": {
+          "operativeSignedAtMs": 1796058000000,
+          "operativeSignedByName": "Sam Lee",
+          "managerNote": "",
+          "payrollLineReviews": {},
+          "extraEntryReviews": {
+            "PW-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 300,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-pw-1",
+              "lateExtra": false
+            },
+            "EXP-1": {
+              "decision": "approved",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-exp-1",
+              "lateExtra": false
+            },
+            "LATE-1": {
+              "decision": "declined",
+              "revisedAmount": null,
+              "reviewedAmount": 40,
+              "reviewedByUserId": "UID-LM",
+              "reviewedAtMs": 1796061600000,
+              "reviewedFingerprint": "fp-late-1",
+              "lateExtra": true
+            }
+          },
+          "priceWorkEntries": [
+            {
+              "id": "PW-1",
+              "title": "Boxing in",
+              "details": "",
+              "jobNumber": "C646",
+              "agreedManagerName": "Pat Lee",
+              "startMs": 1794960000000,
+              "endMs": 1795046400000,
+              "amount": 300,
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-pw-1"
+            }
+          ],
+          "expenseEntries": [
+            {
+              "id": "EXP-1",
+              "title": "Parking",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1794873600000,
+              "amount": 40,
+              "receiptName": "",
+              "managerDecision": "approved",
+              "managerRevisedAmount": null,
+              "reviewFingerprint": "fp-exp-1"
+            }
+          ],
+          "managerSignedAtMs": 1796061600000,
+          "managerSignedByUserId": "UID-LM",
+          "lateExtras": [
+            {
+              "id": "LATE-1",
+              "kind": "expense",
+              "title": "Fuel",
+              "details": "",
+              "jobNumber": "",
+              "dateMs": 1795219200000,
+              "amount": 40,
+              "managerDecision": "edited",
+              "managerRevisedAmount": 25,
+              "lateState": "declined",
+              "reviewFingerprint": "fp-late-1"
+            }
+          ],
+          "weeklyReportOverride": {
+            "approvedAtMs": 1796061600000,
+            "lines": [],
+            "priceWork": [
+              {
+                "id": "PW-1",
+                "title": "Boxing in",
+                "dateMs": 1794960000000,
+                "amount": 300,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "EXP-1",
+                "title": "Parking",
+                "dateMs": 1794873600000,
+                "amount": 40,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "reviewWrite": {
+          "extraEntryReviews.LATE-1": {
+            "decision": "edited",
+            "revisedAmount": 25,
+            "reviewedAmount": 40,
+            "reviewedFingerprint": "fp-late-1",
+            "lateExtra": true,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796119200000
+          }
+        },
+        "entryReviews": {
+          "PW-1": {
+            "decision": "approved",
+            "revisedAmount": null,
+            "reviewedAmount": 300,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796061600000,
+            "reviewedFingerprint": "fp-pw-1",
+            "lateExtra": false
+          },
+          "EXP-1": {
+            "decision": "approved",
+            "revisedAmount": null,
+            "reviewedAmount": 40,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796061600000,
+            "reviewedFingerprint": "fp-exp-1",
+            "lateExtra": false
+          },
+          "LATE-1": {
+            "decision": "edited",
+            "revisedAmount": 25,
+            "reviewedAmount": 40,
+            "reviewedByUserId": "UID-LM",
+            "reviewedAtMs": 1796119200000,
+            "reviewedFingerprint": "fp-late-1",
+            "lateExtra": true
+          }
+        },
+        "follows": {
+          "reapplySignedCopy": true,
           "signOffAgain": false
         }
       }

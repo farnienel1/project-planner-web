@@ -16,7 +16,7 @@ import { timesheetLateExtraFingerprintMap, timesheetLateExtraReviewable, timeshe
 import { timesheetLineReviewActionsAllowed, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetSheetReviewEntries, timesheetSheetStoredExported, type TimesheetSheetInput } from './timesheetSavePlan'
 
-/** An amount closer than this to the entry's own is the same amount. */
+/** An amount closer than this to the entry's own is the same amount (not after a decline, 1.145.0). */
 export const TIMESHEET_ENTRY_AMOUNT_TOLERANCE = 0.01
 /** The most a reviewer may enter. */
 export const TIMESHEET_ENTRY_AMOUNT_MAX = 10_000_000
@@ -27,12 +27,11 @@ export type TimesheetEntryAmountEdit = {
 }
 
 /**
- * The decision a new amount makes. Back to the entry's own amount, or an entry declined before: approved. Anything else:
- * edited, the amount rounded to pennies.
- *
- * KNOWN (owner question, 1.140.0): a declined entry given a different amount is `approved` with that amount beside it, and
- * an approved entry pays its OWN amount (`timesheetEntryDecision` reads a revised amount only when `edited`), so the
- * new amount is not what is paid.
+ * The decision a new amount makes: back to the entry's own amount is approved (at that amount); anything else is edited,
+ * the amount rounded to pennies, whatever was decided before. 1.145.0 (owner 23 Dec, "yes pay £25"): this holds for a
+ * declined entry too — before, it became `approved` with the typed amount beside it, and an approved entry pays its OWN
+ * amount (`timesheetEntryDecision` reads a revised amount only when `edited`), so £40.00 declined then changed to £25.00
+ * paid £40.00.
  */
 export function timesheetEntryAmountEdit(input: {
   priorDecision: TimesheetEntryDecision | null | undefined
@@ -40,11 +39,13 @@ export function timesheetEntryAmountEdit(input: {
   originalAmount: number
   revisedAmount: number
 }): TimesheetEntryAmountEdit {
-  const unchanged = Math.abs(input.revisedAmount - input.originalAmount) < TIMESHEET_ENTRY_AMOUNT_TOLERANCE
-  if (input.priorDecision === 'declined' || unchanged) {
-    return { managerDecision: 'approved', managerRevisedAmount: unchanged ? null : roundPennies(input.revisedAmount) }
-  }
-  return { managerDecision: 'edited', managerRevisedAmount: roundPennies(input.revisedAmount) }
+  const revised = roundPennies(input.revisedAmount)
+  // The 1p tolerance (an open owner question) never swallows an amount typed after a decline: it is compared in pennies.
+  const unchanged =
+    input.priorDecision === 'declined'
+      ? revised === roundPennies(input.originalAmount)
+      : Math.abs(input.revisedAmount - input.originalAmount) < TIMESHEET_ENTRY_AMOUNT_TOLERANCE
+  return unchanged ? { managerDecision: 'approved', managerRevisedAmount: null } : { managerDecision: 'edited', managerRevisedAmount: revised }
 }
 
 export type TimesheetAmountEditList = 'priceWorkEntries' | 'expenseEntries' | 'lateExtras'

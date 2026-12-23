@@ -317,13 +317,13 @@
  },
  "personSigned · expense · declined · 25": {
   "onScreen": [
-   "approved",
+   "edited",
    25
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 25,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -331,10 +331,10 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   25
   ],
-  "pays": 40,
+  "pays": 25,
   "signedEntriesChanged": false
  },
  "personSigned · expense · declined · 40": {
@@ -383,35 +383,13 @@
  },
  "personSigned · expense · declined · 40.01": {
   "onScreen": [
-   "approved",
-   null
-  ],
-  "review": {
-   "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
-    "reviewedAmount": 40,
-    "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
-    "reviewedByUserId": "m1",
-    "reviewedAtMs": 1796120130125
-   }
-  },
-  "readBack": [
-   "approved",
-   null
-  ],
-  "pays": 40,
-  "signedEntriesChanged": false
- },
- "personSigned · expense · declined · 40.0149": {
-  "onScreen": [
-   "approved",
+   "edited",
    40.01
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -419,21 +397,43 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
+  "pays": 40.01,
+  "signedEntriesChanged": false
+ },
+ "personSigned · expense · declined · 40.0149": {
+  "onScreen": [
+   "edited",
+   40.01
+  ],
+  "review": {
+   "extraEntryReviews.EXP-1": {
+    "decision": "edited",
+    "revisedAmount": 40.01,
+    "reviewedAmount": 40,
+    "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
+    "reviewedByUserId": "m1",
+    "reviewedAtMs": 1796120130125
+   }
+  },
+  "readBack": [
+   "edited",
+   40.01
+  ],
+  "pays": 40.01,
   "signedEntriesChanged": false
  },
  "personSigned · expense · declined · 39.99": {
   "onScreen": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 39.99,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -441,21 +441,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
-  "pays": 40,
+  "pays": 39.99,
   "signedEntriesChanged": false
  },
  "personSigned · expense · declined · 55.555": {
   "onScreen": [
-   "approved",
+   "edited",
    55.56
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 55.56,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -463,21 +463,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   55.56
   ],
-  "pays": 40,
+  "pays": 55.56,
   "signedEntriesChanged": false
  },
  "personSigned · expense · declined · 0": {
   "onScreen": [
-   "approved",
+   "edited",
    0
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 0,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -485,10 +485,10 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   0
   ],
-  "pays": 40,
+  "pays": 0,
   "signedEntriesChanged": false
  },
  "personSigned · expense · edited to 30 · 25": {
@@ -985,13 +985,13 @@
  },
  "personSigned · price work · declined · 25": {
   "onScreen": [
-   "approved",
+   "edited",
    25
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 25,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -999,10 +999,10 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   25
   ],
-  "pays": 40,
+  "pays": 25,
   "signedEntriesChanged": false
  },
  "personSigned · price work · declined · 40": {
@@ -1051,35 +1051,13 @@
  },
  "personSigned · price work · declined · 40.01": {
   "onScreen": [
-   "approved",
-   null
-  ],
-  "review": {
-   "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
-    "reviewedAmount": 40,
-    "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
-    "reviewedByUserId": "m1",
-    "reviewedAtMs": 1796120130125
-   }
-  },
-  "readBack": [
-   "approved",
-   null
-  ],
-  "pays": 40,
-  "signedEntriesChanged": false
- },
- "personSigned · price work · declined · 40.0149": {
-  "onScreen": [
-   "approved",
+   "edited",
    40.01
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -1087,21 +1065,43 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
+  "pays": 40.01,
+  "signedEntriesChanged": false
+ },
+ "personSigned · price work · declined · 40.0149": {
+  "onScreen": [
+   "edited",
+   40.01
+  ],
+  "review": {
+   "extraEntryReviews.pw-1": {
+    "decision": "edited",
+    "revisedAmount": 40.01,
+    "reviewedAmount": 40,
+    "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
+    "reviewedByUserId": "m1",
+    "reviewedAtMs": 1796120130125
+   }
+  },
+  "readBack": [
+   "edited",
+   40.01
+  ],
+  "pays": 40.01,
   "signedEntriesChanged": false
  },
  "personSigned · price work · declined · 39.99": {
   "onScreen": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 39.99,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -1109,21 +1109,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
-  "pays": 40,
+  "pays": 39.99,
   "signedEntriesChanged": false
  },
  "personSigned · price work · declined · 55.555": {
   "onScreen": [
-   "approved",
+   "edited",
    55.56
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 55.56,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -1131,21 +1131,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   55.56
   ],
-  "pays": 40,
+  "pays": 55.56,
   "signedEntriesChanged": false
  },
  "personSigned · price work · declined · 0": {
   "onScreen": [
-   "approved",
+   "edited",
    0
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 0,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -1153,10 +1153,10 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   0
   ],
-  "pays": 40,
+  "pays": 0,
   "signedEntriesChanged": false
  },
  "personSigned · price work · edited to 30 · 25": {
@@ -1653,13 +1653,13 @@
  },
  "counterSigned · expense · declined · 25": {
   "onScreen": [
-   "approved",
+   "edited",
    25
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 25,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -1667,11 +1667,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   25
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 25,
+  "signedEntriesChanged": true
  },
  "counterSigned · expense · declined · 40": {
   "onScreen": [
@@ -1719,35 +1719,13 @@
  },
  "counterSigned · expense · declined · 40.01": {
   "onScreen": [
-   "approved",
-   null
-  ],
-  "review": {
-   "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
-    "reviewedAmount": 40,
-    "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
-    "reviewedByUserId": "m1",
-    "reviewedAtMs": 1796120130125
-   }
-  },
-  "readBack": [
-   "approved",
-   null
-  ],
-  "pays": 40,
-  "signedEntriesChanged": false
- },
- "counterSigned · expense · declined · 40.0149": {
-  "onScreen": [
-   "approved",
+   "edited",
    40.01
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -1755,21 +1733,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 40.01,
+  "signedEntriesChanged": true
  },
- "counterSigned · expense · declined · 39.99": {
+ "counterSigned · expense · declined · 40.0149": {
   "onScreen": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -1777,21 +1755,43 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 40.01,
+  "signedEntriesChanged": true
+ },
+ "counterSigned · expense · declined · 39.99": {
+  "onScreen": [
+   "edited",
+   39.99
+  ],
+  "review": {
+   "extraEntryReviews.EXP-1": {
+    "decision": "edited",
+    "revisedAmount": 39.99,
+    "reviewedAmount": 40,
+    "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
+    "reviewedByUserId": "m1",
+    "reviewedAtMs": 1796120130125
+   }
+  },
+  "readBack": [
+   "edited",
+   39.99
+  ],
+  "pays": 39.99,
+  "signedEntriesChanged": true
  },
  "counterSigned · expense · declined · 55.555": {
   "onScreen": [
-   "approved",
+   "edited",
    55.56
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 55.56,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -1799,21 +1799,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   55.56
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 55.56,
+  "signedEntriesChanged": true
  },
  "counterSigned · expense · declined · 0": {
   "onScreen": [
-   "approved",
+   "edited",
    0
   ],
   "review": {
    "extraEntryReviews.EXP-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 0,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Parking\",\"Site visit\",\"\",\"\",\"1794873600000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_1.jpg\"]]",
     "reviewedByUserId": "m1",
@@ -1821,11 +1821,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   0
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 0,
+  "signedEntriesChanged": true
  },
  "counterSigned · expense · edited to 30 · 25": {
   "onScreen": [
@@ -2321,13 +2321,13 @@
  },
  "counterSigned · price work · declined · 25": {
   "onScreen": [
-   "approved",
+   "edited",
    25
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 25,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -2335,11 +2335,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   25
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 25,
+  "signedEntriesChanged": true
  },
  "counterSigned · price work · declined · 40": {
   "onScreen": [
@@ -2387,35 +2387,13 @@
  },
  "counterSigned · price work · declined · 40.01": {
   "onScreen": [
-   "approved",
-   null
-  ],
-  "review": {
-   "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
-    "reviewedAmount": 40,
-    "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
-    "reviewedByUserId": "m1",
-    "reviewedAtMs": 1796120130125
-   }
-  },
-  "readBack": [
-   "approved",
-   null
-  ],
-  "pays": 40,
-  "signedEntriesChanged": false
- },
- "counterSigned · price work · declined · 40.0149": {
-  "onScreen": [
-   "approved",
+   "edited",
    40.01
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -2423,21 +2401,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 40.01,
+  "signedEntriesChanged": true
  },
- "counterSigned · price work · declined · 39.99": {
+ "counterSigned · price work · declined · 40.0149": {
   "onScreen": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -2445,21 +2423,43 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 40.01,
+  "signedEntriesChanged": true
+ },
+ "counterSigned · price work · declined · 39.99": {
+  "onScreen": [
+   "edited",
+   39.99
+  ],
+  "review": {
+   "extraEntryReviews.pw-1": {
+    "decision": "edited",
+    "revisedAmount": 39.99,
+    "reviewedAmount": 40,
+    "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
+    "reviewedByUserId": "m1",
+    "reviewedAtMs": 1796120130125
+   }
+  },
+  "readBack": [
+   "edited",
+   39.99
+  ],
+  "pays": 39.99,
+  "signedEntriesChanged": true
  },
  "counterSigned · price work · declined · 55.555": {
   "onScreen": [
-   "approved",
+   "edited",
    55.56
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 55.56,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -2467,21 +2467,21 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   55.56
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 55.56,
+  "signedEntriesChanged": true
  },
  "counterSigned · price work · declined · 0": {
   "onScreen": [
-   "approved",
+   "edited",
    0
   ],
   "review": {
    "extraEntryReviews.pw-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 0,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"priceWork\",\"Boxing in\",\"\",\"C646\",\"Pat Lee\",\"\",\"1794960000000\",\"1795046400000\",\"40.00\",[]]",
     "reviewedByUserId": "m1",
@@ -2489,11 +2489,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   0
   ],
-  "pays": 40,
-  "signedEntriesChanged": false
+  "pays": 0,
+  "signedEntriesChanged": true
  },
  "counterSigned · price work · edited to 30 · 25": {
   "onScreen": [
@@ -3017,13 +3017,13 @@
  },
  "counterSigned · late extra · declined · 25": {
   "onScreen": [
-   "approved",
+   "edited",
    25
   ],
   "review": {
    "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 25,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
     "lateExtra": true,
@@ -3032,11 +3032,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   25
   ],
-  "pays": 40,
-  "latePays": 40,
+  "pays": 25,
+  "latePays": 25,
   "signedEntriesChanged": false
  },
  "counterSigned · late extra · declined · 40": {
@@ -3089,37 +3089,13 @@
  },
  "counterSigned · late extra · declined · 40.01": {
   "onScreen": [
-   "approved",
-   null
-  ],
-  "review": {
-   "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
-    "reviewedAmount": 40,
-    "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
-    "lateExtra": true,
-    "reviewedByUserId": "m1",
-    "reviewedAtMs": 1796120130125
-   }
-  },
-  "readBack": [
-   "approved",
-   null
-  ],
-  "pays": 40,
-  "latePays": 40,
-  "signedEntriesChanged": false
- },
- "counterSigned · late extra · declined · 40.0149": {
-  "onScreen": [
-   "approved",
+   "edited",
    40.01
   ],
   "review": {
    "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 40.01,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
     "lateExtra": true,
@@ -3128,22 +3104,46 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   40.01
   ],
-  "pays": 40,
-  "latePays": 40,
+  "pays": 40.01,
+  "latePays": 40.01,
+  "signedEntriesChanged": false
+ },
+ "counterSigned · late extra · declined · 40.0149": {
+  "onScreen": [
+   "edited",
+   40.01
+  ],
+  "review": {
+   "extraEntryReviews.late-1": {
+    "decision": "edited",
+    "revisedAmount": 40.01,
+    "reviewedAmount": 40,
+    "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
+    "lateExtra": true,
+    "reviewedByUserId": "m1",
+    "reviewedAtMs": 1796120130125
+   }
+  },
+  "readBack": [
+   "edited",
+   40.01
+  ],
+  "pays": 40.01,
+  "latePays": 40.01,
   "signedEntriesChanged": false
  },
  "counterSigned · late extra · declined · 39.99": {
   "onScreen": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
   "review": {
    "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 39.99,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
     "lateExtra": true,
@@ -3152,22 +3152,22 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   39.99
   ],
-  "pays": 40,
-  "latePays": 40,
+  "pays": 39.99,
+  "latePays": 39.99,
   "signedEntriesChanged": false
  },
  "counterSigned · late extra · declined · 55.555": {
   "onScreen": [
-   "approved",
+   "edited",
    55.56
   ],
   "review": {
    "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 55.56,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
     "lateExtra": true,
@@ -3176,22 +3176,22 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   55.56
   ],
-  "pays": 40,
-  "latePays": 40,
+  "pays": 55.56,
+  "latePays": 55.56,
   "signedEntriesChanged": false
  },
  "counterSigned · late extra · declined · 0": {
   "onScreen": [
-   "approved",
+   "edited",
    0
   ],
   "review": {
    "extraEntryReviews.late-1": {
-    "decision": "approved",
-    "revisedAmount": null,
+    "decision": "edited",
+    "revisedAmount": 0,
     "reviewedAmount": 40,
     "reviewedFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[]]",
     "lateExtra": true,
@@ -3200,11 +3200,11 @@
    }
   },
   "readBack": [
-   "approved",
-   null
+   "edited",
+   0
   ],
-  "pays": 40,
-  "latePays": 40,
+  "pays": 0,
+  "latePays": 0,
   "signedEntriesChanged": false
  },
  "counterSigned · late extra · edited to 30 · 25": {
