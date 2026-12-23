@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# A new push or an edited description replaces this pull request's older check (the newer event has the newer text).
+concurrency:
+  group: pr-checklist-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   pr-body:
     runs-on: ubuntu-latest

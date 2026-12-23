@@ -11,6 +11,12 @@ on:
     - cron: '17 6 * * *'
   workflow_dispatch:
 
+# A new push to a pull request cancels its older run. Every push to main, the daily run and manual runs stand alone: each
+# main run checks only its own commits (github.event.before), so none may be dropped. Same shape as the iOS repo.
+concurrency:
+  group: rulebook-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   rulebook-check:
     if: github.event_name != 'schedule'
