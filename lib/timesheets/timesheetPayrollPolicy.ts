@@ -6,7 +6,7 @@
  */
 import type { User } from '@/types'
 import type { OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
-import { addLondonDays, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
+import { dayKey } from '@/lib/ios-parity/londonTime'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import { showsMyTimesheets, timesheetDaysForPerson, type TimesheetPerson } from '@/lib/canonical/peopleDocuments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -52,29 +52,5 @@ export function timesheetDayKeysForPeriod(
   timeZone: string = organizationZoneOr()
 ): string[] {
   return timesheetDaysForPerson(timesheetPerson(user), periodDays(periodStart, periodEnd, timeZone), timeZone)
-}
-
-/** Pay runs whose calendar window overlaps a weekly-report range. iOS payPeriodsOverlapping. */
-export function payPeriodsOverlapping(
-  rangeStart: Date,
-  rangeEnd: Date,
-  invoicing: OrgInvoicingSettings,
-  timeZone: string = organizationZoneOr()
-): { start: Date; end: Date }[] {
-  const periods: { start: Date; end: Date }[] = []
-  let cursor = londonMidnight(rangeStart, timeZone)
-  const endKey = dayKey(rangeEnd, timeZone)
-  let guard = 0
-  while (dayKey(cursor, timeZone) <= endKey && guard < 80) {
-    const period = computeInvoicingPeriod(cursor, invoicing, timeZone)
-    if (!periods.some((row) => dayKey(row.start, timeZone) === dayKey(period.start, timeZone))) {
-      periods.push({ start: period.start, end: period.end })
-    }
-    const next = addLondonDays(londonMidnight(period.end, timeZone), 1, timeZone)
-    if (dayKey(next, timeZone) <= dayKey(cursor, timeZone)) break
-    cursor = next
-    guard += 1
-  }
-  return periods
 }
 

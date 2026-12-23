@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -112,9 +113,12 @@ export function watchWarningResolutionKeys(
  * `approvedWarningKeys`).
  */
 export async function loadWarningResolutionKeys(
-  organizationId: string
+  organizationId: string,
+  /** `fromServer`: reject rather than answer from the cache when the server cannot be reached (reports). */
+  options: { fromServer?: boolean } = {}
 ): Promise<{ resolvedKeys: string[]; approvedKeys: string[] }> {
-  const snapshot = await getDocs(collection(db, 'organizations', organizationId, 'warningResolutions'))
+  const rows = collection(db, 'organizations', organizationId, 'warningResolutions')
+  const snapshot = await (options.fromServer ? getDocsFromServer(rows) : getDocs(rows))
   const records = recordsOf(snapshot)
   return { resolvedKeys: resolvedWarningKeys(records), approvedKeys: approvedWarningKeys(records) }
 }

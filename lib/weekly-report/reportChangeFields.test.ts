@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { signedTimesheetChangeForReports, timesheetReportWaiting } from '@/lib/canonical'
-import { reportChangeFields } from './reportChangeFields'
+import { reportChangeFields } from '@/lib/canonical'
 
 test('1.103.0: the report change carries the pay signals, so a pay change alone waiting for the line manager keeps the signed figures', () => {
   const full = {

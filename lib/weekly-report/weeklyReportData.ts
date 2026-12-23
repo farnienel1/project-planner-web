@@ -102,7 +102,7 @@ export function buildWeeklyReportData({
   userIdAliases?: Readonly<Record<string, string>>
   /** Clash approvals. Without them every clash in the period is listed as open. */
   warningDecisions?: WeeklyReportWarningDecisions | null
-  /** Rulebook 1.51.0 (Q2): each self-employed person's payment runs in the range (`loadWeeklyReportTimesheetFeed`). */
+  /** Rulebook 1.51.0 (Q2): each self-employed person's payment runs in the range (`weeklyReportTimesheetInputs`). */
   timesheetSheets?: WeeklyReportPaySheet[]
   /**
    * Rulebook 1.32.0 / 1.51.0: the viewer; rates and pay are shown per `canViewPersonPay` (`reportPayForViewer`, applied

@@ -134,6 +134,8 @@ export default function WeeklyReportPage() {
     // `WeeklyReportScreen` reads `?view=snapshot` (useSearchParams), which needs a Suspense boundary.
     <Suspense fallback={null}>
     <WeeklyReportScreen
+      // Another company starts again: an answer still on its way for the last one never opens here.
+      key={organization?.id}
       organizationId={organization?.id}
       organizationName={organization?.name || orgDetails?.name || 'Organisation'}
       companyLogoURL={orgDetails?.companyLogoURL}

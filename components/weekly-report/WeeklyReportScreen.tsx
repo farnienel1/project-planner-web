@@ -13,7 +13,7 @@ import {
   WEEKLY_REPORT_PDF_FAILED_MESSAGE,
   weeklyReportFileName,
   weeklyReportGenerateCheck,
-  type AcceptedClashRecord,
+  reportReadsCheck,
   personSignatureName,
 } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
@@ -51,14 +51,16 @@ import {
 } from '@/lib/weekly-report/weeklyReportGenerator'
 import { WEEKLY_REPORT_SECTION_ICONS, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
 import type { WeeklyReportPaySheet } from '@/lib/canonical'
-import { loadWeeklyReportTimesheetFeed } from '@/lib/weekly-report/loadTimesheetFeed'
+import { loadWeeklyReportInputs } from '@/lib/weekly-report/loadTimesheetFeed'
+import { createReportRequests, runReportRequest } from '@/lib/weekly-report/latestReport'
+import { readOrNull, readStoredTimesheets } from '@/lib/weekly-report/reportReads'
 import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
-import { emptyDayRateHistory, loadOperativeDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
+import { emptyDayRateHistory, readOperativeDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { Booking, HolidayBooking, Operative, Project, Subcontractor, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
-import { bookingCoverageCoversDay } from '@/lib/timesheets/timesheetBookingChanges'
+import { bookingCoverageCoversDay, bookingsCoveredFromDayKey } from '@/lib/timesheets/timesheetBookingChanges'
 import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import { WEEKLY_REPORT_BUILD_FAILED_MESSAGE, WEEKLY_REPORT_GENERATE_FAILED_MESSAGE, WEEKLY_REPORT_PRINT_FAILED_MESSAGE, guardedReportBuild } from '@/lib/weekly-report/reportGuard'
 
@@ -257,6 +259,11 @@ export function WeeklyReportScreen({
   const [unapproveError, setUnapproveError] = useState('')
   // The workbook and PDF libraries load on demand; a failed load (e.g. offline) is shown, never silent.
   const [downloadError, setDownloadError] = useState('')
+  // Rulebook §7 (`reportReadsCheck`): why the report cannot be built — someone's timesheets, the pay-rate history or the
+  // approved clashes could not be read.
+  const [readError, setReadError] = useState('')
+  // An answer for a period no longer chosen is ignored (`latestReport.ts`).
+  const [requests] = useState(createReportRequests)
 
   const effectiveInvoicingPeriodId = invoicingPeriodId || invoicingOptions[0]?.id || ''
 
@@ -393,19 +400,25 @@ export function WeeklyReportScreen({
   const report = builtReport
   const reportSections = builtReport ? candidateBuild.value?.sections ?? [] : []
 
-  const loadWarningDecisions = async (): Promise<WeeklyReportWarningDecisions | null> => {
-    if (!organizationId) return null
+  const readWarningDecisions = async (organization: string): Promise<WeeklyReportWarningDecisions> => {
     const [keys, acceptedClashes] = await Promise.all([
-      loadWarningResolutionKeys(organizationId).catch(() => ({ resolvedKeys: [] as string[], approvedKeys: [] as string[] })),
-      loadAcceptedBookingClashes(organizationId).catch(() => [] as AcceptedClashRecord[]),
+      loadWarningResolutionKeys(organization, { fromServer: true }),
+      loadAcceptedBookingClashes(organization, { fromServer: true }),
     ])
-    return { resolvedKeys: keys.resolvedKeys, approvedKeys: keys.approvedKeys, acceptedClashes }
+    return { ...keys, acceptedClashes }
+  }
+
+  /** Something the report needs could not be read: no report is shown, only why, with Retry (Generate again). */
+  const stopReport = (message: string) => {
+    setGenerated(false)
+    setReadError(message)
   }
 
   const handleUnapprove = async (row: WeeklyReportApprovedClashRow) => {
     if (!organizationId) return
     setUnapproveError('')
     setUnapprovingKey(row.resolutionKey)
+    const stillOpen = requests.watch()
     try {
       // Rulebook 1.53.0 (review of #331): the approval documents as stored, so undo also removes the other app's
       // copies (matched ignoring case and order, `clashDocumentsToRemove`).
@@ -424,7 +437,10 @@ export function WeeklyReportScreen({
           docs
         )
       }
-      setWarningDecisions(await loadWarningDecisions())
+      // The approval is removed. If the list cannot be read again, the report stops rather than show the clash either way.
+      const decisions = await readOrNull(() => readWarningDecisions(organizationId))
+      if (decisions) setWarningDecisions(decisions)
+      else if (stillOpen()) stopReport(reportReadsCheck({ clashApprovalsFailed: true }).message ?? '')
     } catch (error) {
       setUnapproveError(error instanceof Error ? error.message : 'Could not remove this approval.')
     } finally {
@@ -434,50 +450,62 @@ export function WeeklyReportScreen({
 
   const handleGenerateReport = async () => {
     if (!period) return
-    setGenerating(true)
     setDownloadError('')
-    try {
-      setWarningDecisions(await loadWarningDecisions())
-      if (organizationId && invoicing) {
-        const history = await loadOperativeDayRateHistory(organizationId).catch(() => emptyDayRateHistory())
-        setRateHistory(history)
-        const load = await loadWeeklyReportTimesheetFeed({
-          organizationId,
-          users,
-          operatives,
-          rangeStart: period.start,
-          rangeEnd: period.end,
-          invoicing,
-          bookings,
-          managerSiteBookings,
-          projects,
-          smallWorks,
-          history: history || undefined,
-          payrollPolicy: orgDetails?.payrollTimePolicy,
-          payrollPolicyPrior: orgDetails?.payrollTimePolicyPrior,
-          payrollPolicyEffectiveFrom: orgDetails?.payrollTimePolicyEffectiveFrom,
-          payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
-          scheduleOptions: orgDetails?.myScheduleOptions,
-          timeZone,
-          // Rulebook 1.47.0 (review #325 item 6): a signed sheet is read as changed only when its pay run is loaded.
-          bookingsCoverFrom: (startDayKey) =>
-            bookingCoverageCoversDay(bookingCoverage, organizationId, startDayKey) &&
-            bookingCoverageCoversDay(managerCoverage, organizationId, startDayKey),
-        })
-        setTimesheetWeeks(load.weeks)
-        setTimesheetSheets(load.sheets)
-      } else {
-        setTimesheetWeeks([])
-        setTimesheetSheets([])
-      }
-      setGenerated(true)
-      setDownloadOpen(true)
-    } catch (error) {
+    setReadError('')
+    if (!organizationId || !invoicing) {
+      // Without the payment runs nobody's timesheets can be looked up. No older report stays open beside the error.
+      setGenerated(false)
       setDownloadError(WEEKLY_REPORT_GENERATE_FAILED_MESSAGE)
-      void reportClientError('caught', error)
-    } finally {
-      setGenerating(false)
+      return
     }
+    setGenerating(true)
+    await runReportRequest(
+      requests,
+      () =>
+        loadWeeklyReportInputs(
+          {
+            users,
+            operatives,
+            rangeStart: period.start,
+            rangeEnd: period.end,
+            invoicing,
+            bookings,
+            managerSiteBookings,
+            projects,
+            smallWorks,
+            payrollPolicy: orgDetails?.payrollTimePolicy,
+            payrollPolicyPrior: orgDetails?.payrollTimePolicyPrior,
+            payrollPolicyEffectiveFrom: orgDetails?.payrollTimePolicyEffectiveFrom,
+            payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
+            scheduleOptions: orgDetails?.myScheduleOptions,
+            timeZone,
+            // Rulebook 1.47.0 (review #325 item 6): a signed sheet is read as changed only when its pay run is loaded.
+            bookingsCoverFromDayKey: bookingsCoveredFromDayKey([bookingCoverage, managerCoverage], organizationId),
+          },
+          {
+            timesheets: (userId) => readStoredTimesheets(organizationId, userId),
+            payRateHistory: () => readOperativeDayRateHistory(organizationId),
+            clashApprovals: () => readWarningDecisions(organizationId),
+          }
+        ),
+      {
+        ready: (inputs) => {
+          setWarningDecisions(inputs.warningDecisions)
+          setRateHistory(inputs.history)
+          setTimesheetWeeks(inputs.weeks)
+          setTimesheetSheets(inputs.sheets)
+          setGenerated(true)
+          setDownloadOpen(true)
+        },
+        stopped: stopReport,
+        failed: (error) => {
+          setGenerated(false)
+          setDownloadError(WEEKLY_REPORT_GENERATE_FAILED_MESSAGE)
+          void reportClientError('caught', error)
+        },
+        settled: () => setGenerating(false),
+      }
+    )
   }
 
   const handleDownload = () => {
@@ -500,7 +528,11 @@ export function WeeklyReportScreen({
   }
 
   const changePeriod = (next: () => void) => {
+    requests.cancel()
+    setGenerating(false)
     setGenerated(false)
+    setReadError('')
+    setDownloadError('')
     setTimesheetWeeks([])
     // The previous period's payment runs never price the next period's check lines.
     setTimesheetSheets([])
@@ -763,6 +795,14 @@ export function WeeklyReportScreen({
             {buildError ? (
               <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
                 {WEEKLY_REPORT_BUILD_FAILED_MESSAGE}
+              </p>
+            ) : null}
+            {readError && !generating ? (
+              <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
+                {readError}{' '}
+                <button type="button" className="btn" disabled={!report || !generateReady} onClick={handleGenerateReport}>
+                  Retry
+                </button>
               </p>
             ) : null}
             {period && payStatus === 'loading' ? (

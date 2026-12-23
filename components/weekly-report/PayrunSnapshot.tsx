@@ -31,7 +31,8 @@ import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, ty
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
 import { overtimeBookingInputs } from '@/lib/overtime/overtimeData'
-import { loadPayrunSnapshotInputs, payrunSnapshotHref, payrunSnapshotRowsFor } from '@/lib/weekly-report/payrunSnapshotData'
+import { loadPayrunSnapshotInputs, type PayrunSnapshotLoaded } from '@/lib/weekly-report/loadPayrunSnapshot'
+import { payrunSnapshotHref, payrunSnapshotRowsFor } from '@/lib/weekly-report/payrunSnapshotData'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
@@ -45,7 +46,7 @@ import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking, Operative, Project, User } from '@/types'
 
-type LoadedSheet = Awaited<ReturnType<typeof loadPayrunSnapshotInputs>>['sheets'][number]
+type LoadedSheet = PayrunSnapshotLoaded['sheets'][number]
 
 const TONE_HUE: Record<PayrunSnapshotTone, string | undefined> = {
   neutral: undefined,
@@ -122,8 +123,10 @@ export function PayrunSnapshot({
   const [kind, setKind] = useState<PayrunSnapshotPeriodKind>(periods.paye ? 'paye' : periods.paymentRun ? 'paymentRun' : 'custom')
   const [customStart, setCustomStart] = useState(periods.paye?.start ?? todayKey)
   const [customEnd, setCustomEnd] = useState(periods.paye?.end ?? todayKey)
-  const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadPayrunSnapshotInputs>> | null>(null)
+  const [loaded, setLoaded] = useState<PayrunSnapshotLoaded | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Retry reads everything again.
+  const [attempt, setAttempt] = useState(0)
 
   // New inputs clear the previous snapshot and error (render-time reset, not an effect).
   const [prevLoadInputs, setPrevLoadInputs] = useState({ organizationId, users, timeZone })
@@ -137,15 +140,19 @@ export function PayrunSnapshot({
     let cancelled = false
     loadPayrunSnapshotInputs({ organizationId, users, timeZone })
       .then((result) => {
-        if (!cancelled) setLoaded(result)
+        if (cancelled) return
+        if (result.message === null) setLoaded(result.loaded)
+        else setError(result.message)
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'The snapshot could not be loaded.')
+        if (cancelled) return
+        setError(PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE)
+        void reportClientError('caught', e)
       })
     return () => {
       cancelled = true
     }
-  }, [organizationId, users, timeZone])
+  }, [organizationId, users, timeZone, attempt])
 
   const period = kind === 'paye' ? periods.paye : kind === 'paymentRun' ? periods.paymentRun : payrunSnapshotCustomPeriod(customStart, customEnd)
   const overtimeBookings = useMemo(
@@ -269,7 +276,21 @@ export function PayrunSnapshot({
           {period ? period.label : kind === 'custom' ? PAYRUN_SNAPSHOT_CUSTOM_INVALID_MESSAGE : kind === 'paye' ? periods.payeMessage : periods.paymentRunMessage}
           {period ? ` · ${PAYRUN_SNAPSHOT_EMPLOYMENT_NOTE}` : ''}
         </p>
-        {error ? <p className="banner" data-hue="red">{error}</p> : null}
+        {error ? (
+          <p className="banner" data-hue="red" role="alert">
+            {error}{' '}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setError(null)
+                setAttempt((value) => value + 1)
+              }}
+            >
+              Retry
+            </button>
+          </p>
+        ) : null}
         {rowsError && !error ? (
           <p className="banner" data-hue="red" role="alert">
             {PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE}

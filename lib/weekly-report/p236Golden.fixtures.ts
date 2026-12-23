@@ -4,7 +4,7 @@
  * Test-only. Times are the organisation's; the same documents are read in London, New York and Auckland.
  */
 import type { Booking, HolidayBooking, Operative, Subcontractor, User } from '../../types/index'
-import { organizationTimeZone, type WeeklyReportPaySheet } from '../canonical'
+import { organizationTimeZone, reportChangeFields, weeklyReportFeedKeepsSignedWeek, type WeeklyReportPaySheet } from '../canonical'
 import type { ManagerSiteBooking } from '../scheduling/managerSiteBookingUtils'
 import type { OrganizationDetails } from '../settings/organizationSettings'
 import type { OperativeDayRateHistoryCollection } from '../timesheets/dayRateHistoryStorage'
@@ -15,8 +15,6 @@ import type { TimesheetDraft } from '../timesheets/timesheetDraft'
 import { timesheetStatusFieldsFromDraft } from '../timesheets/timesheetHubStats'
 import { collectTimesheetPayroll } from '../timesheets/timesheetPayrollCollector'
 import { applyWeeklyReportOverride } from '../timesheets/weeklyReportOverride'
-import { feedKeepsSignedWeek } from './loadTimesheetFeed'
-import { reportChangeFields } from './reportChangeFields'
 import { mergeDuplicatePersonWeeks, type ApprovedTimesheetWeek } from './timesheetFeed'
 import type { SubcontractorBookingRow } from './weeklyReportData'
 
@@ -144,7 +142,7 @@ const lateExtras = [
 ] as never
 const RUN = { start: new Date('2026-09-15T23:00:00Z'), end: new Date('2026-09-29T23:00:00Z') }
 
-/** What `loadWeeklyReportTimesheetFeed` builds from a stored sheet, without the read. */
+/** What the loader (`weeklyReportTimesheetInputs`) builds from a stored sheet, without the read. */
 export function feedFor(sheets: Array<{ user: User; draft: TimesheetDraft | null }>, timeZone: string, bookingsUsed: Booking[] = bookings) {
   const catalogue = { bookings: bookingsUsed, managerSiteBookings, operatives, projects: allProjects, smallWorks, history, payrollPolicy: policyState.current, payrollPolicyPrior: policyState.prior, payrollPolicyEffectiveFrom: policyState.effectiveFrom, payrollPolicyState: policyState, timeZone }
   const weeks: ApprovedTimesheetWeek[] = []
@@ -163,7 +161,7 @@ export function feedFor(sheets: Array<{ user: User; draft: TimesheetDraft | null
       entryFingerprints: draft ? draftEntryFingerprints(draft) : null,
       revision: draft?.revision ?? 0,
     })
-    if (!draft?.weeklyReportOverride || !draft.managerSignedAt || !feedKeepsSignedWeek(draft, change)) continue
+    if (!draft?.weeklyReportOverride || !draft.managerSignedAt || !weeklyReportFeedKeepsSignedWeek({ revision: draft.revision ?? 0, exported: Boolean(draft.exportedAt), change })) continue
     const evidenceCounts: Record<string, number> = {}
     for (const entry of [...draft.priceWorkEntries, ...draft.expenseEntries]) if (entry.evidence?.length) evidenceCounts[entry.id.toLowerCase()] = entry.evidence.length
     weeks.push({ userId: person.id, personName: `${person.firstName} ${person.surname}`, role: 'Operative', trade: 'General', weekStart: RUN.start, weekEnd: RUN.end, override: draftWithCurrentLateRows(draft).weeklyReportOverride ?? draft.weeklyReportOverride, evidenceCounts })
