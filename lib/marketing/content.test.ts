@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MARKETING_PLANS,
+  PLAY_STORE_URL,
   RATES_FAQ,
   planHasModule,
   setupPathForPlan,
@@ -17,6 +18,10 @@ test('marketing plans are monthly and annual ProjectPlanner', () => {
     ]
   )
   assert.equal(MARKETING_PLANS.find((plan) => plan.popular)?.key, 'month')
+})
+
+test('the Google Play link names the Android app id', () => {
+  assert.equal(new URL(PLAY_STORE_URL).searchParams.get('id'), 'us.projectplanner.android')
 })
 
 test('every module is on the one plan', () => {

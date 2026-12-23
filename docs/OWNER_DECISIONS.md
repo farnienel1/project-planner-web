@@ -2310,3 +2310,19 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 22 Dec | **Question: more than two decimals.** Typing 40.0149 on a £40.00 entry: web saves £40.01, the iPhone rounds first and keeps £40.00. Recommended: the iPhone's way (round first). | question |
 | 22 Dec | **Question: the largest amount.** Web refuses more than £10,000,000; the iPhone has no limit. Recommended here: keep web's limit on every app, so a slip of the keyboard is caught. | question |
 | 22 Dec | Judgement call: web now shows a plain message when something changed while the amount box was open (before: a permission error, or nothing): the timesheet was exported; the entry was removed; an extra added after sign-off can no longer be reviewed ("This entry can't be reviewed."); or you are no longer the person's line manager or an admin ("Only this person's line manager or an admin can change this amount."). Nothing is saved in any of these. | done, owner to confirm |
+
+## 21 Dec: Release 1b (P143–P145), the website for the Google Play listing
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 21 Dec | **P143: the Google Play link names the Android app** (`us.projectplanner.android`; it said `us.projectplanner`). | done web |
+| 21 Dec | **P144: a public account-deletion page, `/account/delete`** (iPhone, Android, web), with a sign-in link that lands on Settings, Delete my account. It deletes nothing itself. | done web; **wording owner-approved 23 Dec** |
+| 21 Dec | **P145: the Processors page names Android** on Firebase, push (FCM only), App Check (Play Integrity) and WhatsApp; not on map or postcode services. | done web; **wording owner-approved 23 Dec** |
+| 23 Dec | Judgement call: the Privacy Policy is unchanged. It names no app platform (iPhone and web are not named either) and points to the Processors page, so the legal pack version stays 1.1. | to confirm |
+| 23 Dec | Judgement call: a footer link, "Delete your account", under Legal on every public page. | to confirm |
+| 23 Dec | **Question:** after a deletion the server keeps the email address (`adminJobs`) and the IP address (`adminAuditLog`) with no end date. The new page says so. Keep as is, or set an end date (a code change)? | question |
+| 23 Dec | **Question:** "after which its data is erased" is true only while `platformConfig/app.organizationErasureEnabled` is on (rulebook §20; off = dry run). The sentence is already in the Privacy Policy. Confirm the switch is on before launch. | question |
+| 23 Dec | The App Check row also names iOS (App Attest), which the iPhone app already uses. | done web; wording owner-approved 23 Dec |
+| 23 Dec | **Question:** the Privacy Policy says usage events and sessions are kept for 13 months, but no code that removes them was found in this repository. Is it set up elsewhere? | question |
+| 23 Dec | **Question:** an account deletion removes at most 300 notifications and 300 usage sessions, and unlinks at most 6,000 usage events. The page says some can remain. Fix the code so all go? | question |
+| 23 Dec | **Pay: a declined item given a new amount pays the amount typed.** £40.00 declined, then changed to £25.00, pays £25.00, on every app (owner: "yes pay £25"). Answers the 22 Dec P233 bug row. | decided; to build as its own release |

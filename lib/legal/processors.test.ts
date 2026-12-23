@@ -39,6 +39,13 @@ test('Cloud Functions region is us-central1 United States, Resend is DEBUG only'
   assert.match(resend?.purpose || '', /does not claim production Resend/)
 })
 
+test('Android is named on every row it uses, and not on map or postcode services', () => {
+  const android = PROCESSOR_INVENTORY.filter((row) => /Android/.test(row.surfaces)).map((row) => row.id)
+  assert.deepEqual(android, ['firebase', 'push', 'app-check', 'whatsapp'])
+  assert.match(PROCESSOR_INVENTORY.find((row) => row.id === 'app-check')?.name || '', /Play Integrity/)
+  assert.match(PROCESSOR_INVENTORY.find((row) => row.id === 'app-check')?.surfaces || '', /iOS \(App Attest\)/)
+})
+
 test('public processors URL is www-canonical', () => {
   assert.equal(PROCESSORS_PATH, '/processors')
   assert.equal(PROCESSORS_PUBLIC_URL, 'https://www.projectplanner.us/processors')

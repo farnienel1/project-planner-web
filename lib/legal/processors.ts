@@ -21,7 +21,7 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
     id: 'firebase',
     name: 'Google Firebase Auth, Firestore, Storage',
     purpose: 'Authentication, customer database, and file storage.',
-    surfaces: 'Web and iOS',
+    surfaces: 'Web, iOS and Android',
     region: { label: 'United States', confidence: 'Likely' },
   },
   {
@@ -35,14 +35,14 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
     id: 'push',
     name: 'Google FCM and Apple APNs',
     purpose: 'Device push delivery.',
-    surfaces: 'iOS only',
+    surfaces: 'iOS and Android. Android uses FCM only.',
     region: null,
   },
   {
     id: 'app-check',
-    name: 'Google App Check and reCAPTCHA Enterprise',
-    purpose: 'Bot and abuse protection for public forms and Auth.',
-    surfaces: 'Web',
+    name: 'Google App Check, reCAPTCHA Enterprise and Play Integrity',
+    purpose: 'Bot and abuse protection for public forms, Auth and the mobile apps.',
+    surfaces: 'Web (reCAPTCHA Enterprise), iOS (App Attest) and Android (Play Integrity)',
     region: null,
   },
   {
@@ -92,7 +92,7 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
     id: 'whatsapp',
     name: 'WhatsApp (wa.me)',
     purpose: 'User-initiated material lists. Project Planner does not send WhatsApp messages itself.',
-    surfaces: 'Web and iOS',
+    surfaces: 'Web, iOS and Android',
     region: null,
   },
 ]
