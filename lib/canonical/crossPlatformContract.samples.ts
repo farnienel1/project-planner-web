@@ -2494,6 +2494,54 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const [name, user] of [['an admin', { adminAccess: true, qualifications: false }], ['a manager with the toggle', { manager: true, qualifications: true }], ['a manager without it', { manager: true, qualifications: false }], ['an operative', { operativeMode: true, qualifications: true }], ['nobody', null]] as const) call1125('canManageOrganisationQualifications', name, [user], rule1124.canManageOrganisationQualifications)
   // Android P28, P26, P12, P117, P140, P243, P510.
   for (const sample of launchJCases()) out.push(sample as RuleCallCase)
+
+  // P573 §25: the reopen notice's row id, one per change and person.
+  call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)
+  call1123('overtimeReopenedNotifications', 'a blank change id: no id, as without one', { ...reopen146, changeId: ' ' }, rule1124.overtimeReopenedNotifications as never)
+
+  // P585 §11: the profile was saved, a step after it failed.
+  for (const [name, input] of [
+    ['Edit user, their Operatives record', { step: 'operativesRecord', actor: 'staff', name: 'Sam Lee', reason: 'Missing or insufficient permissions.' }],
+    ['Edit user, the active flag, no reason', { step: 'active', actor: 'staff', name: 'Sam Lee' }],
+    ['My Profile', { step: 'operativesRecord', actor: 'self', reason: 'Missing or insufficient permissions.' }],
+  ] as const) call1123('profileSaveStepFailedText', name, input, rule1124.profileSaveStepFailedText as never)
+
+  // P544 §5: the organisation day a clash row counts on.
+  call1125('clashBookingDayKey', 'a stored instant, late evening in New York', [{ dateMs: Date.parse('2026-11-17T04:30:00Z') }, 'America/New_York'], rule1124.clashBookingDayKey as never)
+  call1125('clashBookingDayKey', 'a day key', [{ dayKey: '2026-11-17' }, 'Europe/London'], rule1124.clashBookingDayKey as never)
+  call1125('clashBookingDayKey', 'a date that cannot be read: no day', [{ date: 'not a date' }, 'Europe/London'], rule1124.clashBookingDayKey as never)
+
+  // P544 §5: a clash from the parsed bookings to its card and its Dismiss question.
+  const clash544 = {
+    bookings: [
+      { id: 'B1', operativeId: 'OP-1', projectId: 'P1', status: 'Confirmed', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'FULL DAY', isBreakRemoved: false },
+      { id: 'B2', operativeId: 'op-1', projectId: 'S1', status: 'Confirmed', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '13:00', workEndTime: '18:00', isBreakRemoved: false, otMultiplierOverride: 2 },
+      { id: 'B3', operativeId: 'U-1', projectId: 'GONE', status: 'Confirmed', dateMs: Date.parse('2026-11-16T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00', isBreakRemoved: true },
+    ],
+    managerBookings: [
+      { id: 'M1', userId: 'U-1', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '05:00', workEndTime: '13:00', locationType: 'office', locationId: null, customLocationName: null },
+      { id: 'M2', userId: 'U-1', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'AM', locationType: 'project', locationId: 'P1', customLocationName: null },
+      { id: 'M3', userId: 'U-1', dateMs: Date.parse('2026-11-21T00:00:00Z'), timeSlot: 'FULL_DAY', locationType: 'custom', locationId: null, customLocationName: 'Yard' },
+      { id: 'M4', userId: 'U-1', dateMs: Date.parse('2026-11-21T00:00:00Z'), timeSlot: 'FULL_DAY', locationType: 'small_work', locationId: 'GONE', customLocationName: null },
+    ],
+    operatives: [],
+    users: [
+      { id: 'OP-1', firstName: 'Pat', surname: 'Lee', role: 'operative', isActive: true, permissions: { operativeMode: true } },
+      { id: 'U-1', firstName: 'Mo', surname: 'Khan', role: 'admin', isActive: true, permissions: { adminAccess: true } },
+    ],
+    jobs: [
+      { id: 'P1', jobNumber: 'C123', siteName: 'Station Rd', collection: 'projects' },
+      { id: 'S1', jobNumber: 'S9', siteName: 'Mill Lane', collection: 'smallWorks' },
+    ],
+    day: { current: DEFAULT_PAYROLL_POLICY, prior: null, effectiveFrom: null, scheduled: null },
+    timeZone: 'Europe/London',
+  }
+  const { managerBookings: _placed, ...labour544 } = clash544
+  call1123('operativeClashCards', 'a project and a small works, one id in two letter cases', labour544, rule1124.operativeClashCards as never)
+  call1123('managerClashCards', 'overnight into an office morning; a custom place and a job that is gone', clash544, rule1124.managerClashCards as never)
+  const entry544 = { job: clash544.jobs[0], day: clash544.day, timeZone: clash544.timeZone }
+  call1125('clashCardEntry', 'a labour booking', [clash544.bookings[0], { ...entry544, kind: 'operative' }], rule1124.clashCardEntry as never)
+  call1125('clashCardEntry', 'a manager booking off a job', [clash544.managerBookings[0], { ...entry544, kind: 'manager' }], rule1124.clashCardEntry as never)
   return out
 }
 

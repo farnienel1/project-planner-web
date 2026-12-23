@@ -464,6 +464,13 @@ export function bookingOnSiteHours(
   return { hours, text: `${formatOverviewHours(hours)}h on site` }
 }
 
+/**
+ * Android P583: a booking's start and finish are picked in steps of 15 minutes (§4.3 "Booking custom times keep their own
+ * 15-minute step"), 00:00 to `BOOKING_WHEEL_LATEST`, on every screen. The only other limit is `customHoursTimesError`.
+ */
+export const BOOKING_TIME_STEP_MINUTES = 15
+export const BOOKING_WHEEL_LATEST = '23:45'
+
 /** What a start and a finish wheel show when there is no time to open on. */
 export const BOOKING_WHEEL_FALLBACK = { start: '08:00', end: '16:30' } as const
 
@@ -479,7 +486,7 @@ export function bookingWheelTimes(
   const open = (value: unknown, fallback: string) => {
     const minutes = parseClockMinutes(bookingClock(value))
     if (minutes === null) return { time: fallback, moved: false }
-    const nearest = Math.min(Math.round(minutes / 15) * 15, 23 * 60 + 45)
+    const nearest = Math.min(Math.round(minutes / BOOKING_TIME_STEP_MINUTES) * BOOKING_TIME_STEP_MINUTES, 24 * 60 - BOOKING_TIME_STEP_MINUTES)
     return { time: formatClockMinutes(nearest), moved: nearest !== minutes }
   }
   const from = open(start, BOOKING_WHEEL_FALLBACK.start)

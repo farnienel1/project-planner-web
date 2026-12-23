@@ -1,0 +1,1388 @@
+{
+ "picked": {
+  "two jobs, clock times": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "S1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "SW9",
+      "message": "Ann Lee is booked in two places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "07:30–14:45",
+        "startMinutes": 450,
+        "endMinutes": 885,
+        "hoursLabel": "7h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "SW9",
+        "siteName": "",
+        "isSmallWorks": true,
+        "locationLabel": "SW9",
+        "timeLabel": "12:00–16:00",
+        "startMinutes": 720,
+        "endMinutes": 960,
+        "hoursLabel": "3.5h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "2.8h overlap",
+       "window": "12:00–14:45",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "07:30–14:45",
+        "clashing": "2.8h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "SW9",
+        "title": "SW9",
+        "time": "12:00–16:00",
+        "clashing": "2.8h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Tue 17 Nov 2026: Operative booking clash. C123 (Station Rd) · SW9. 2.8h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "no clock times": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "PM",
+        "startMinutes": 750,
+        "endMinutes": 960,
+        "hoursLabel": "4h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "3.5h overlap",
+       "window": "12:30–16:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "All day",
+        "clashing": "3.5h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "12:30–16:00",
+        "clashing": "3.5h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Tue 17 Nov 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 3.5h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "a Saturday with its own window": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-10-23T23:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 24 Oct 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 390,
+        "endMinutes": 855,
+        "hoursLabel": "7h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "09:00–13:00",
+        "startMinutes": 540,
+        "endMinutes": 780,
+        "hoursLabel": "6.5h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Sat 24 Oct.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Sat 24 Oct.",
+      "dayText": "Sat 24 Oct",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Sat 24 Oct",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "4h overlap",
+       "window": "09:00–13:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "All day",
+        "clashing": "4h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "09:00–13:00",
+        "clashing": "4h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Sat 24 Oct 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 4h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "an overnight booking and the next morning": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-18T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 18 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "22:00–06:00",
+        "startMinutes": 1320,
+        "endMinutes": 1800,
+        "hoursLabel": "12h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "05:00–13:00",
+        "startMinutes": 300,
+        "endMinutes": 780,
+        "hoursLabel": "9h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Wed 18 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Wed 18 Nov.",
+      "dayText": "Wed 18 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Wed 18 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "0h overlap",
+       "window": null,
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "22:00–24:00",
+        "clashing": "0h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "05:00–13:00",
+        "clashing": "0h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Wed 18 Nov 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 0h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "the clocks go back": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-10-24T23:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 25 Oct 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "00:30–03:00",
+        "startMinutes": 30,
+        "endMinutes": 180,
+        "hoursLabel": "5h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "02:00–07:00",
+        "startMinutes": 120,
+        "endMinutes": 420,
+        "hoursLabel": "10h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Sun 25 Oct.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Sun 25 Oct.",
+      "dayText": "Sun 25 Oct",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Sun 25 Oct",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "1h overlap",
+       "window": "02:00–03:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "00:30–03:00",
+        "clashing": "1h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "02:00–07:00",
+        "clashing": "1h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Sun 25 Oct 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 1h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "the clocks go forward": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-03-29T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 29 Mar 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "00:30–03:00",
+        "startMinutes": 30,
+        "endMinutes": 180,
+        "hoursLabel": "5h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "02:00–07:00",
+        "startMinutes": 120,
+        "endMinutes": 420,
+        "hoursLabel": "10h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Sun 29 Mar.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Sun 29 Mar.",
+      "dayText": "Sun 29 Mar",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Sun 29 Mar",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "1h overlap",
+       "window": "02:00–03:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "00:30–03:00",
+        "clashing": "1h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "02:00–07:00",
+        "clashing": "1h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Sun 29 Mar 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 1h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "a job that is gone, and an id in another letter case": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2|b3",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       },
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b3"
+       },
+       {
+        "bookingAId": "b2",
+        "bookingBId": "b3"
+       }
+      ],
+      "projectAId": "gone",
+      "projectBId": "p1",
+      "projectALabel": "Deleted job",
+      "projectBLabel": "Deleted job",
+      "message": "Ann Lee is booked in 3 places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "isSmallWorks": false,
+        "locationLabel": "Project",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "b2",
+        "isSmallWorks": false,
+        "locationLabel": "Project",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "b3",
+        "jobNumber": "",
+        "siteName": "No number yet",
+        "isSmallWorks": true,
+        "locationLabel": "No number yet",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in three places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in three places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "8.5h overlap",
+       "window": "07:30–16:00",
+       "peak": "up to 3 at once"
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": null,
+        "title": "Project",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": null,
+        "title": "Project",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "b3",
+        "jobNumber": null,
+        "title": "No number yet",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2",
+       "b1|b3",
+       "b2|b3"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Tue 17 Nov 2026: Operative booking clash. Project · Project · No number yet. 8.5h overlap."
+     }
+    }
+   ],
+   "manager": []
+  },
+  "every place a manager can be": {
+   "operative": [],
+   "manager": [
+    {
+     "warning": {
+      "id": "m-m1|m-m2|m-m3|m-m4|m-m5|m-m6|m-m7|m-m8|m-m9|o-b1",
+      "resolutionKey": "mgr-clash-U2-2026-11-17-0",
+      "userId": "U2",
+      "personName": "Max Boss",
+      "personLevel": "manager",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "m1",
+      "bookingBId": "m2",
+      "locationALabel": "Office",
+      "locationBLabel": "Working from home",
+      "message": "Max Boss is booked in 10 places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "m1",
+        "managerBookingId": "m1",
+        "isSmallWorks": false,
+        "locationLabel": "Office",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m2",
+        "managerBookingId": "m2",
+        "isSmallWorks": false,
+        "locationLabel": "Working from home",
+        "timeLabel": "AM",
+        "startMinutes": 450,
+        "endMinutes": 720,
+        "hoursLabel": "4h"
+       },
+       {
+        "bookingId": "m3",
+        "managerBookingId": "m3",
+        "isSmallWorks": false,
+        "locationLabel": "Site survey",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m4",
+        "managerBookingId": "m4",
+        "isSmallWorks": false,
+        "locationLabel": "Yard",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m5",
+        "managerBookingId": "m5",
+        "isSmallWorks": false,
+        "locationLabel": "Custom location",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m6",
+        "managerBookingId": "m6",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "08:00–15:15",
+        "startMinutes": 480,
+        "endMinutes": 915,
+        "hoursLabel": "7h"
+       },
+       {
+        "bookingId": "m7",
+        "managerBookingId": "m7",
+        "jobNumber": "SW9",
+        "siteName": "",
+        "isSmallWorks": true,
+        "locationLabel": "SW9",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m8",
+        "managerBookingId": "m8",
+        "isSmallWorks": false,
+        "locationLabel": "Small work",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m9",
+        "managerBookingId": "m9",
+        "isSmallWorks": false,
+        "locationLabel": "Project",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "07:30–16:00",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "managerClash",
+      "title": "Manager booking clash",
+      "severity": "medium",
+      "severityLabel": "MEDIUM",
+      "sentence": [
+       {
+        "text": "Max Boss",
+        "strong": true
+       },
+       {
+        "text": " is booked in 10 places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Max Boss is booked in 10 places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Max Boss",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "8.5h overlap",
+       "window": "07:30–16:00",
+       "peak": "up to 10 at once"
+      },
+      "entries": [
+       {
+        "bookingId": "m1",
+        "jobNumber": null,
+        "title": "Office",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m2",
+        "jobNumber": null,
+        "title": "Working from home",
+        "time": "07:30–12:00",
+        "clashing": "4.5h clashing"
+       },
+       {
+        "bookingId": "m3",
+        "jobNumber": null,
+        "title": "Site survey",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m4",
+        "jobNumber": null,
+        "title": "Yard",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m5",
+        "jobNumber": null,
+        "title": "Custom location",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m6",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "08:00–15:15",
+        "clashing": "7.3h clashing"
+       },
+       {
+        "bookingId": "m7",
+        "jobNumber": "SW9",
+        "title": "SW9",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m8",
+        "jobNumber": null,
+        "title": "Small work",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "m9",
+        "jobNumber": null,
+        "title": "Project",
+        "time": "All day",
+        "clashing": "8.5h clashing"
+       },
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "07:30–16:00",
+        "clashing": "8.5h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "managerClash",
+      "label": "Manager booking clash",
+      "keys": [
+       "mgr-clash-U2-2026-11-17-0"
+      ],
+      "title": "Manager booking clash",
+      "detail": "Max Boss on Tue 17 Nov 2026: Manager booking clash. Office · Working from home · Site survey · Yard · Custom location · C123 (Station Rd) · SW9 · Small work · Project · C123 (Station Rd). 8.5h overlap."
+     }
+    }
+   ]
+  },
+  "an admin at the office twice": {
+   "operative": [],
+   "manager": [
+    {
+     "warning": {
+      "id": "m-m1|m-m2",
+      "resolutionKey": "mgr-clash-U3-2026-11-17-0",
+      "userId": "U3",
+      "personName": "Ada Min",
+      "personLevel": "admin",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "m1",
+      "bookingBId": "m2",
+      "locationALabel": "Office",
+      "locationBLabel": "Office",
+      "message": "Ada Min is booked in two places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "m1",
+        "managerBookingId": "m1",
+        "isSmallWorks": false,
+        "locationLabel": "Office",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+       },
+       {
+        "bookingId": "m2",
+        "managerBookingId": "m2",
+        "isSmallWorks": false,
+        "locationLabel": "Office",
+        "timeLabel": "PM",
+        "startMinutes": 750,
+        "endMinutes": 960,
+        "hoursLabel": "4h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "managerClash",
+      "title": "Admin booking clash",
+      "severity": "medium",
+      "severityLabel": "MEDIUM",
+      "sentence": [
+       {
+        "text": "Ada Min",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ada Min is booked in two places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ada Min",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "3.5h overlap",
+       "window": "12:30–16:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "m1",
+        "jobNumber": null,
+        "title": "Office",
+        "time": "All day",
+        "clashing": "3.5h clashing"
+       },
+       {
+        "bookingId": "m2",
+        "jobNumber": null,
+        "title": "Office",
+        "time": "12:30–16:00",
+        "clashing": "3.5h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "managerClash",
+      "label": "Admin booking clash",
+      "keys": [
+       "mgr-clash-U3-2026-11-17-0"
+      ],
+      "title": "Admin booking clash",
+      "detail": "Ada Min on Tue 17 Nov 2026: Admin booking clash. Office · Office. 3.5h overlap."
+     }
+    }
+   ]
+  },
+  "the working hours changed": {
+   "operative": [
+    {
+     "warning": {
+      "id": "b1|b2",
+      "resolutionKey": "b1|b2",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-17T00:00:00.000Z",
+      "bookingAId": "b1",
+      "bookingBId": "b2",
+      "pairs": [
+       {
+        "bookingAId": "b1",
+        "bookingBId": "b2"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 17 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 480,
+        "endMinutes": 1035,
+        "hoursLabel": "9h"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "AM",
+        "startMinutes": 480,
+        "endMinutes": 720,
+        "hoursLabel": "4.5h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Tue 17 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Tue 17 Nov.",
+      "dayText": "Tue 17 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Tue 17 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "4h overlap",
+       "window": "08:00–12:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b1",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "All day",
+        "clashing": "4h clashing"
+       },
+       {
+        "bookingId": "b2",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "08:00–12:00",
+        "clashing": "4h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b1|b2"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Tue 17 Nov 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 4h overlap."
+     }
+    },
+    {
+     "warning": {
+      "id": "b3|b4",
+      "resolutionKey": "b3|b4",
+      "operativeId": "O1",
+      "operativeName": "Ann Lee",
+      "date": "2026-11-18T00:00:00.000Z",
+      "bookingAId": "b3",
+      "bookingBId": "b4",
+      "pairs": [
+       {
+        "bookingAId": "b3",
+        "bookingBId": "b4"
+       }
+      ],
+      "projectAId": "P1",
+      "projectBId": "P1",
+      "projectALabel": "C123 Station Rd",
+      "projectBLabel": "C123 Station Rd",
+      "message": "Ann Lee is booked in two places on 18 Nov 2026. Approve if it's intentional and it'll be noted on the weekly report.",
+      "entries": [
+       {
+        "bookingId": "b3",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 345,
+        "endMinutes": 780,
+        "hoursLabel": "7h"
+       },
+       {
+        "bookingId": "b4",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "PM",
+        "startMinutes": 562,
+        "endMinutes": 780,
+        "hoursLabel": "3.5h"
+       }
+      ]
+     },
+     "card": {
+      "kind": "operativeClash",
+      "title": "Operative booking clash",
+      "severity": "high",
+      "severityLabel": "HIGH",
+      "sentence": [
+       {
+        "text": "Ann Lee",
+        "strong": true
+       },
+       {
+        "text": " is booked in two places on Wed 18 Nov.",
+        "strong": false
+       }
+      ],
+      "sentenceText": "Ann Lee is booked in two places on Wed 18 Nov.",
+      "dayText": "Wed 18 Nov",
+      "people": [
+       {
+        "id": null,
+        "name": "Ann Lee",
+        "subtitle": "Wed 18 Nov",
+        "badge": null
+       }
+      ],
+      "overlap": {
+       "text": "3.6h overlap",
+       "window": "09:22–13:00",
+       "peak": null
+      },
+      "entries": [
+       {
+        "bookingId": "b3",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "All day",
+        "clashing": "3.6h clashing"
+       },
+       {
+        "bookingId": "b4",
+        "jobNumber": "C123",
+        "title": "Station Rd",
+        "time": "09:22–13:00",
+        "clashing": "3.6h clashing"
+       }
+      ],
+      "lines": [],
+      "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+      "bookLabel": null,
+      "dismissible": true
+     },
+     "dismiss": {
+      "kind": "operativeClash",
+      "label": "Operative booking clash",
+      "keys": [
+       "b3|b4"
+      ],
+      "title": "Operative booking clash",
+      "detail": "Ann Lee on Wed 18 Nov 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 3.6h overlap."
+     }
+    }
+   ],
+   "manager": []
+  }
+ },
+ "random": {
+  "scenes": 1500,
+  "clashes": 1758,
+  "batches": [
+   "868f128d91b57ba1bf158fc89bf50bc0df7ec959506cc4093b6c6734950ebd35",
+   "e16b85f0b021d45e25b5ebfc6e49ca3fdc67420d8f8c3b17d158810bd4a252b9",
+   "9c50fe3798c4dea5f6ac501717f953842471db0cd96452950395fb37cf5802fb",
+   "28c9a48264fbb78da6d5630df9e0d71e112c626570d30f34825c3fd49e99538b",
+   "f896c1875f944510886086f836f0a9bfcc90783cabc3932e34275f13dcae071e",
+   "42e2f4f111820fef0f00263c81bb839b6112ffcd4f3eef7537038195a5dfa86c",
+   "a0859fcac34f49b900cacc9be06aa4a436a2495db8cd4cb91b1c91b4fb56dc2b",
+   "1579800c23138e1d0ff2d02643c8a4463f2dae9f2a6aee2780ce47171169bf7b",
+   "0f3ed1122d9220d82f2483f076e372cff796cc3dad459d482323fcaa9a3dd826",
+   "cffae2754e7f8eb700e81bf5a58345c370807f79df6c67103d3e62eaf7c843e4",
+   "3aba9d4cfa8221b993cb7a4f15bbf568ccebc5aebcb7227aefd9ec05c2445f91",
+   "5101a02083dd95c46fe74b53db0451c37a55895494cb12b2992f2f8232722615",
+   "88db2cb2f43134ed8d27fccd91aaedef426a8c56187e95a24692a3771fb268e1",
+   "f5fa6bd56a47846e02085578dc8606e5d40c1fef0b44964d322c6551c0e230ac",
+   "3e85043cd670ae2d2278acd45f24ac42b73110737d7e503bc07449c2bf6ef801"
+  ]
+ }
+}

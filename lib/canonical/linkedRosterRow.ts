@@ -229,3 +229,26 @@ export function linkedRosterRowProfileFields(input: {
   }
   return write
 }
+
+const PROFILE_SAVE_STEP_TEXT = {
+  operativesRecord: 'updating their Operatives record',
+  active: 'changing whether they are active',
+  jobs: 'removing them from their jobs',
+} as const
+export type ProfileSaveStep = keyof typeof PROFILE_SAVE_STEP_TEXT
+
+/**
+ * What the screen says when a profile was saved but a step after it failed (Android P585): the copy onto the person's
+ * own Operatives row, their active flag, or taking them off their jobs. The profile stays saved. `staff` (Edit user)
+ * names the person; `self` (My Profile) has only the Operatives copy. `reason` is the error's own message.
+ */
+export function profileSaveStepFailedText(input: {
+  step: ProfileSaveStep
+  actor: LinkedRosterRowActor
+  name?: string | null
+  reason?: string | null
+}): string {
+  const { step, actor, name, reason } = input
+  if (actor === 'self') return `Saved. Updating your Operatives record failed: ${reason || 'unknown error'}`
+  return `${name ?? ''}'s profile was saved, but ${PROFILE_SAVE_STEP_TEXT[step]} failed: ${reason || 'the server refused it.'} Open their profile and check it.`
+}

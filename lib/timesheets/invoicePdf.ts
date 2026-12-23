@@ -198,7 +198,11 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
     let chunk = rgbOf(INVOICE_PDF_STYLE.metaLabel)
     chunk += text(label.toUpperCase(), x, rowY, 9, true)
     chunk += rgbOf(INVOICE_PDF_STYLE.navy)
-    chunk += text(value, x, rowY + 14, 12.5, true, col)
+    // Never cut off with "…" (P597): a long value takes a second line, then a smaller size.
+    const fitted = fitPdfLines(value, col, 12.5, 2)
+    fitted.lines.forEach((line, index) => {
+      chunk += text(line, x, rowY + 14 + index * 13, fitted.size, true)
+    })
     return chunk
   }
 
@@ -232,7 +236,15 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
       const detailLines = wrapPdfText(money(line.details), INVOICE_DETAILS_WIDTH, 9.5)
       // The project name wraps too (review of #363: never over the amount); the details start under its last line.
       const detailsOffset = 34 + 14 * (nameLines.length - 1)
-      const rowHeight = Math.max(50, detailsOffset + 12 * (detailLines.length - 1) + 16)
+      // A long job number is whole too (P597): it takes as many lines under the date as it needs.
+      const jobLines = pdfTextWidth(line.jobNumber, 9.5) <= 70 ? [line.jobNumber] : wrapPdfText(line.jobNumber, 70, 9.5)
+      const jobBottom = 32 + 10.5 * (jobLines.length - 1)
+      const drawJobNumber = () => {
+        jobLines.forEach((part, index) => {
+          stream += text(part, MARGIN + 10, y + 32 + 10.5 * index, 9.5)
+        })
+      }
+      const rowHeight = Math.max(50, detailsOffset + 12 * (detailLines.length - 1) + 16, jobBottom + 8)
       // Review of #363: a row taller than a page continues on the next page (line by line), never off the bottom.
       ensure(Math.min(rowHeight, PAGE_H - 40 - 60))
       const rowTop = y
@@ -241,9 +253,10 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
       stream += rgbOf(INVOICE_PDF_STYLE.navy)
       stream += text(line.date, MARGIN + 10, y + 18, 10.5, true)
       stream += rgbOf(INVOICE_PDF_STYLE.slate)
-      stream += text(line.jobNumber, MARGIN + 10, y + 32, 9.5, false, 70)
+      drawJobNumber()
       stream += rgbOf(INVOICE_PDF_STYLE.navy)
-      stream += text(money(line.amountText), MARGIN + tableWidth - 64, y + 26, 11.5, true, 56)
+      const widestText = Math.max(...nameLines.map((name) => pdfTextWidth(name, 11.5, true)), ...detailLines.map((detail) => pdfTextWidth(detail, 9.5)))
+      stream += moneyText(money(line.amountText), MARGIN + tableWidth - 64, 56, y + 26, 11.5, MARGIN + 84 + widestText + 10)
       let cursor = y + 18
       let continued = false
       const placeLine = (value: string, size: number, bold: boolean, color: readonly [number, number, number], step: number) => {
@@ -255,8 +268,8 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
           stream += rgbOf(INVOICE_PDF_STYLE.navy)
           stream += text(line.date, MARGIN + 10, y + 18, 10.5, true, 70)
           stream += rgbOf(INVOICE_PDF_STYLE.slate)
-          stream += text(line.jobNumber, MARGIN + 10, y + 32, 9.5, false, 70)
-          stream += text('(cont.)', MARGIN + 10, y + 45, 9.5)
+          drawJobNumber()
+          stream += text('(cont.)', MARGIN + 10, y + jobBottom + 13, 9.5)
         }
         stream += rgbOf(color)
         stream += text(value, MARGIN + 84, cursor, size, bold)
@@ -264,7 +277,8 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
       }
       nameLines.forEach((name, index) => placeLine(name, 11.5, true, INVOICE_PDF_STYLE.navy, index === nameLines.length - 1 ? 16 : 14))
       detailLines.forEach((detail) => placeLine(detail, 9.5, false, INVOICE_PDF_STYLE.slate, 12))
-      y = continued ? cursor + 4 : rowTop + rowHeight
+      // A continued row is at least as tall as its date, job number and "(cont.)", so the next row never touches them.
+      y = continued ? Math.max(cursor + 4, y + jobBottom + 18) : rowTop + rowHeight
     }
   }
 
@@ -274,7 +288,7 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   stream += rect(MARGIN, top(y + 46), tableWidth, 46, true)
   stream += fill(1, 1, 1)
   stream += text(document.totalLabel, MARGIN + 16, y + 28, 12, true)
-  stream += text(money(document.totalText), MARGIN + tableWidth - 90, y + 28, 14, true, 74)
+  stream += moneyText(money(document.totalText), MARGIN + tableWidth - 90, 74, y + 28, 14, MARGIN + 16 + pdfTextWidth(document.totalLabel, 12, true) + 16)
   y += 58
 
   if (document.notes.length > 0) {
@@ -283,10 +297,15 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
     stream += text(document.notesTitle, MARGIN, y + 14, 12, true)
     y += 20
     for (const note of document.notes) {
-      ensure(20)
-      stream += fill(0.3, 0.3, 0.3)
-      stream += text(`• ${money(note)}`, MARGIN, y + 12, 10, false, tableWidth)
-      y += 20
+      const whole = `• ${money(note)}`
+      const noteLines = pdfTextWidth(whole, 10) <= tableWidth ? [whole] : wrapPdfText(whole, tableWidth, 10)
+      noteLines.forEach((line, index) => {
+        const step = index === noteLines.length - 1 ? 20 : 12
+        ensure(step)
+        stream += fill(0.3, 0.3, 0.3)
+        stream += text(line, MARGIN, y + 12, 10)
+        y += step
+      })
     }
   }
 
@@ -307,6 +326,30 @@ function text(value: string, x: number, fromTop: number, size: number, bold = fa
   const y = PAGE_H - fromTop
   const font = bold ? '/F2' : '/F1'
   return `BT ${font} ${n(size)} Tf ${n(x)} ${n(y)} Td (${pdfString(clipped)}) Tj ET\n`
+}
+
+/**
+ * An amount, always whole (P597: money is never cut off with "…"). It keeps its place when it fits `width`; a wider one
+ * ends at the same right edge, may start as far left as `leftLimit`, and is drawn smaller only when that is not enough.
+ */
+function moneyText(value: string, x: number, width: number, fromTop: number, size: number, leftLimit: number): string {
+  if (pdfTextWidth(value, size, true) <= width) return text(value, x, fromTop, size, true)
+  const right = x + width
+  const room = Math.max(width, right - leftLimit)
+  const drawn = Math.min(size, (size * room) / pdfTextWidth(value, size, true))
+  return text(value, right - pdfTextWidth(value, drawn, true), fromTop, drawn, true)
+}
+
+/** Bold text on at most `maxLines` lines, in the largest size (from `size` down, half a point at a time) that holds all of it. */
+function fitPdfLines(value: string, maxWidth: number, size: number, maxLines: number): { lines: string[]; size: number } {
+  if (pdfTextWidth(value, size, true) <= maxWidth) return { lines: [value], size }
+  let drawn = size
+  let lines = wrapPdfText(value, maxWidth, drawn, true)
+  while (lines.length > maxLines && drawn > 1) {
+    drawn -= 0.5
+    lines = wrapPdfText(value, maxWidth, drawn, true)
+  }
+  return { lines, size: drawn }
 }
 
 /**

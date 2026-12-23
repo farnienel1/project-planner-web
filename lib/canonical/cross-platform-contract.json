@@ -104633,6 +104633,1220 @@
           "fireAtMs": 1793624400000
         }
       ]
+    },
+    {
+      "function": "overtimeReopenedNotifications",
+      "name": "with a change id: each row carries its id",
+      "input": {
+        "organizationId": "org",
+        "before": {
+          "id": "b9",
+          "collection": "bookings",
+          "personId": "old-ann",
+          "dayKey": "2026-12-22",
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:30",
+          "workEndTime": "18:00",
+          "status": "Confirmed",
+          "jobNumber": "C1"
+        },
+        "after": {
+          "id": "b9",
+          "collection": "bookings",
+          "personId": "old-ann",
+          "dayKey": "2026-12-22",
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:30",
+          "workEndTime": "19:00",
+          "status": "Confirmed",
+          "jobNumber": "C1"
+        },
+        "organization": {
+          "countryCode": "GB",
+          "payrollTimePolicy": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            }
+          }
+        },
+        "timeZone": "Europe/London",
+        "roster": [
+          {
+            "id": "BOSS",
+            "email": "pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "ADM",
+            "email": "adm@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "U-1",
+            "email": "ann@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "BOSS"
+            ],
+            "formerUserIds": [
+              "old-ann"
+            ],
+            "firstName": "Ann",
+            "surname": "Lee",
+            "employmentType": "paye"
+          }
+        ],
+        "operatives": [],
+        "actorUserId": "ADM",
+        "reviews": [
+          {
+            "userId": "U-1",
+            "bookingId": "b9",
+            "collection": "bookings",
+            "decision": "approved",
+            "fingerprint": "2026-12-22|CUSTOM HOURS|07:30|18:00|||confirmed",
+            "requestId": "R1"
+          }
+        ],
+        "requests": [],
+        "changeId": "QUEUE-1"
+      },
+      "expected": [
+        {
+          "id": "EE502D78-B87E-4999-9E0D-8093A9DC38A0",
+          "organizationId": "org",
+          "type": "overtime_request_reviewed",
+          "title": "Overtime line reopened",
+          "message": "Your booking on Tue 22 Dec (C1) changed. Check that overtime line and send it again.",
+          "userId": "U-1",
+          "actorUserId": "ADM",
+          "relatedId": "b9",
+          "deepLinkUserId": null,
+          "dayKey": "2026-12-22"
+        },
+        {
+          "id": "C3828483-4FD1-47B6-A838-62A4D899CCF1",
+          "organizationId": "org",
+          "type": "overtime_request_submitted",
+          "title": "Overtime line reopened",
+          "message": "Ann Lee's booking on Tue 22 Dec (C1) changed after you returned their overtime. They need to check it and send it again.",
+          "userId": "BOSS",
+          "actorUserId": "ADM",
+          "relatedId": "b9",
+          "deepLinkUserId": "U-1",
+          "dayKey": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "function": "overtimeReopenedNotifications",
+      "name": "a blank change id: no id, as without one",
+      "input": {
+        "organizationId": "org",
+        "before": {
+          "id": "b9",
+          "collection": "bookings",
+          "personId": "old-ann",
+          "dayKey": "2026-12-22",
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:30",
+          "workEndTime": "18:00",
+          "status": "Confirmed",
+          "jobNumber": "C1"
+        },
+        "after": {
+          "id": "b9",
+          "collection": "bookings",
+          "personId": "old-ann",
+          "dayKey": "2026-12-22",
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "07:30",
+          "workEndTime": "19:00",
+          "status": "Confirmed",
+          "jobNumber": "C1"
+        },
+        "organization": {
+          "countryCode": "GB",
+          "payrollTimePolicy": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            }
+          }
+        },
+        "timeZone": "Europe/London",
+        "roster": [
+          {
+            "id": "BOSS",
+            "email": "pat@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": true,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "ADM",
+            "email": "adm@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": true,
+              "isManager": false,
+              "isOperativeMode": false
+            }
+          },
+          {
+            "id": "U-1",
+            "email": "ann@site.test",
+            "isActive": true,
+            "passwordSet": true,
+            "role": {
+              "isSuperAdmin": false,
+              "isAdmin": false,
+              "isManager": false,
+              "isOperativeMode": true
+            },
+            "assignedManagerUserIds": [
+              "BOSS"
+            ],
+            "formerUserIds": [
+              "old-ann"
+            ],
+            "firstName": "Ann",
+            "surname": "Lee",
+            "employmentType": "paye"
+          }
+        ],
+        "operatives": [],
+        "actorUserId": "ADM",
+        "reviews": [
+          {
+            "userId": "U-1",
+            "bookingId": "b9",
+            "collection": "bookings",
+            "decision": "approved",
+            "fingerprint": "2026-12-22|CUSTOM HOURS|07:30|18:00|||confirmed",
+            "requestId": "R1"
+          }
+        ],
+        "requests": [],
+        "changeId": " "
+      },
+      "expected": [
+        {
+          "organizationId": "org",
+          "type": "overtime_request_reviewed",
+          "title": "Overtime line reopened",
+          "message": "Your booking on Tue 22 Dec (C1) changed. Check that overtime line and send it again.",
+          "userId": "U-1",
+          "actorUserId": "ADM",
+          "relatedId": "b9",
+          "deepLinkUserId": null,
+          "dayKey": "2026-12-22"
+        },
+        {
+          "organizationId": "org",
+          "type": "overtime_request_submitted",
+          "title": "Overtime line reopened",
+          "message": "Ann Lee's booking on Tue 22 Dec (C1) changed after you returned their overtime. They need to check it and send it again.",
+          "userId": "BOSS",
+          "actorUserId": "ADM",
+          "relatedId": "b9",
+          "deepLinkUserId": "U-1",
+          "dayKey": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "function": "profileSaveStepFailedText",
+      "name": "Edit user, their Operatives record",
+      "input": {
+        "step": "operativesRecord",
+        "actor": "staff",
+        "name": "Sam Lee",
+        "reason": "Missing or insufficient permissions."
+      },
+      "expected": "Sam Lee's profile was saved, but updating their Operatives record failed: Missing or insufficient permissions. Open their profile and check it."
+    },
+    {
+      "function": "profileSaveStepFailedText",
+      "name": "Edit user, the active flag, no reason",
+      "input": {
+        "step": "active",
+        "actor": "staff",
+        "name": "Sam Lee"
+      },
+      "expected": "Sam Lee's profile was saved, but changing whether they are active failed: the server refused it. Open their profile and check it."
+    },
+    {
+      "function": "profileSaveStepFailedText",
+      "name": "My Profile",
+      "input": {
+        "step": "operativesRecord",
+        "actor": "self",
+        "reason": "Missing or insufficient permissions."
+      },
+      "expected": "Saved. Updating your Operatives record failed: Missing or insufficient permissions."
+    },
+    {
+      "function": "clashBookingDayKey",
+      "name": "a stored instant, late evening in New York",
+      "input": null,
+      "args": [
+        {
+          "dateMs": 1794889800000
+        },
+        "America/New_York"
+      ],
+      "expected": "2026-11-16"
+    },
+    {
+      "function": "clashBookingDayKey",
+      "name": "a day key",
+      "input": null,
+      "args": [
+        {
+          "dayKey": "2026-11-17"
+        },
+        "Europe/London"
+      ],
+      "expected": "2026-11-17"
+    },
+    {
+      "function": "clashBookingDayKey",
+      "name": "a date that cannot be read: no day",
+      "input": null,
+      "args": [
+        {
+          "date": "not a date"
+        },
+        "Europe/London"
+      ],
+      "expected": ""
+    },
+    {
+      "function": "operativeClashCards",
+      "name": "a project and a small works, one id in two letter cases",
+      "input": {
+        "bookings": [
+          {
+            "id": "B1",
+            "operativeId": "OP-1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "dateMs": 1794873600000,
+            "timeSlot": "FULL DAY",
+            "isBreakRemoved": false
+          },
+          {
+            "id": "B2",
+            "operativeId": "op-1",
+            "projectId": "S1",
+            "status": "Confirmed",
+            "dateMs": 1794873600000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "13:00",
+            "workEndTime": "18:00",
+            "isBreakRemoved": false,
+            "otMultiplierOverride": 2
+          },
+          {
+            "id": "B3",
+            "operativeId": "U-1",
+            "projectId": "GONE",
+            "status": "Confirmed",
+            "dateMs": 1794787200000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "22:00",
+            "workEndTime": "06:00",
+            "isBreakRemoved": true
+          }
+        ],
+        "operatives": [],
+        "users": [
+          {
+            "id": "OP-1",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "isActive": true,
+            "permissions": {
+              "operativeMode": true
+            }
+          },
+          {
+            "id": "U-1",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "admin",
+            "isActive": true,
+            "permissions": {
+              "adminAccess": true
+            }
+          }
+        ],
+        "jobs": [
+          {
+            "id": "P1",
+            "jobNumber": "C123",
+            "siteName": "Station Rd",
+            "collection": "projects"
+          },
+          {
+            "id": "S1",
+            "jobNumber": "S9",
+            "siteName": "Mill Lane",
+            "collection": "smallWorks"
+          }
+        ],
+        "day": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            }
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": [
+        {
+          "group": {
+            "personKey": "account:op-1",
+            "operativeId": "OP-1",
+            "dayKey": "2026-11-17",
+            "items": [
+              {
+                "bookingId": "B1",
+                "index": 0,
+                "interval": {
+                  "start": 450,
+                  "end": 960
+                }
+              },
+              {
+                "bookingId": "B2",
+                "index": 1,
+                "interval": {
+                  "start": 780,
+                  "end": 1080
+                }
+              }
+            ],
+            "bookingIds": [
+              "B1",
+              "B2"
+            ],
+            "pairKey": "B1|B2",
+            "bookingAId": "B1",
+            "bookingBId": "B2",
+            "resolutionKey": "B1|B2",
+            "pairs": [
+              {
+                "bookingAId": "B1",
+                "bookingBId": "B2",
+                "clashPairKey": "B1|B2",
+                "clashResolutionKey": "B1|B2"
+              }
+            ],
+            "severity": "high"
+          },
+          "name": "Pat Lee",
+          "dayKey": "2026-11-17",
+          "places": [
+            {
+              "kind": "operative",
+              "index": 0,
+              "label": "C123 Station Rd",
+              "time": "FULL DAY"
+            },
+            {
+              "kind": "operative",
+              "index": 1,
+              "label": "S9 Mill Lane",
+              "time": "13:00–18:00"
+            }
+          ],
+          "entries": [
+            {
+              "bookingId": "B1",
+              "jobNumber": "C123",
+              "siteName": "Station Rd",
+              "isSmallWorks": false,
+              "locationLabel": "C123 Station Rd",
+              "timeLabel": "FULL DAY",
+              "startMinutes": 450,
+              "endMinutes": 960,
+              "hoursLabel": "8h"
+            },
+            {
+              "bookingId": "B2",
+              "jobNumber": "S9",
+              "siteName": "Mill Lane",
+              "isSmallWorks": true,
+              "locationLabel": "S9 Mill Lane",
+              "timeLabel": "13:00–18:00",
+              "startMinutes": 780,
+              "endMinutes": 1080,
+              "hoursLabel": "7h"
+            }
+          ],
+          "card": {
+            "kind": "operativeClash",
+            "title": "Operative booking clash",
+            "severity": "high",
+            "severityLabel": "HIGH",
+            "sentence": [
+              {
+                "text": "Pat Lee",
+                "strong": true
+              },
+              {
+                "text": " is booked in two places on Tue 17 Nov.",
+                "strong": false
+              }
+            ],
+            "sentenceText": "Pat Lee is booked in two places on Tue 17 Nov.",
+            "dayText": "Tue 17 Nov",
+            "people": [
+              {
+                "id": null,
+                "name": "Pat Lee",
+                "subtitle": "Tue 17 Nov",
+                "badge": null
+              }
+            ],
+            "overlap": {
+              "text": "3h overlap",
+              "window": "13:00–16:00",
+              "peak": null
+            },
+            "entries": [
+              {
+                "bookingId": "B1",
+                "jobNumber": "C123",
+                "title": "Station Rd",
+                "time": "All day",
+                "clashing": "3h clashing"
+              },
+              {
+                "bookingId": "B2",
+                "jobNumber": "S9",
+                "title": "Mill Lane",
+                "time": "13:00–18:00",
+                "clashing": "3h clashing"
+              }
+            ],
+            "lines": [],
+            "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+            "bookLabel": null,
+            "dismissible": true
+          },
+          "dismiss": {
+            "kind": "operativeClash",
+            "label": "Operative booking clash",
+            "keys": [
+              "B1|B2"
+            ],
+            "title": "Operative booking clash",
+            "detail": "Pat Lee on Tue 17 Nov 2026: Operative booking clash. C123 (Station Rd) · S9 (Mill Lane). 3h overlap."
+          }
+        }
+      ]
+    },
+    {
+      "function": "managerClashCards",
+      "name": "overnight into an office morning; a custom place and a job that is gone",
+      "input": {
+        "bookings": [
+          {
+            "id": "B1",
+            "operativeId": "OP-1",
+            "projectId": "P1",
+            "status": "Confirmed",
+            "dateMs": 1794873600000,
+            "timeSlot": "FULL DAY",
+            "isBreakRemoved": false
+          },
+          {
+            "id": "B2",
+            "operativeId": "op-1",
+            "projectId": "S1",
+            "status": "Confirmed",
+            "dateMs": 1794873600000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "13:00",
+            "workEndTime": "18:00",
+            "isBreakRemoved": false,
+            "otMultiplierOverride": 2
+          },
+          {
+            "id": "B3",
+            "operativeId": "U-1",
+            "projectId": "GONE",
+            "status": "Confirmed",
+            "dateMs": 1794787200000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "22:00",
+            "workEndTime": "06:00",
+            "isBreakRemoved": true
+          }
+        ],
+        "managerBookings": [
+          {
+            "id": "M1",
+            "userId": "U-1",
+            "dateMs": 1794873600000,
+            "timeSlot": "CUSTOM_HOURS",
+            "workStartTime": "05:00",
+            "workEndTime": "13:00",
+            "locationType": "office",
+            "locationId": null,
+            "customLocationName": null
+          },
+          {
+            "id": "M2",
+            "userId": "U-1",
+            "dateMs": 1794873600000,
+            "timeSlot": "AM",
+            "locationType": "project",
+            "locationId": "P1",
+            "customLocationName": null
+          },
+          {
+            "id": "M3",
+            "userId": "U-1",
+            "dateMs": 1795219200000,
+            "timeSlot": "FULL_DAY",
+            "locationType": "custom",
+            "locationId": null,
+            "customLocationName": "Yard"
+          },
+          {
+            "id": "M4",
+            "userId": "U-1",
+            "dateMs": 1795219200000,
+            "timeSlot": "FULL_DAY",
+            "locationType": "small_work",
+            "locationId": "GONE",
+            "customLocationName": null
+          }
+        ],
+        "operatives": [],
+        "users": [
+          {
+            "id": "OP-1",
+            "firstName": "Pat",
+            "surname": "Lee",
+            "role": "operative",
+            "isActive": true,
+            "permissions": {
+              "operativeMode": true
+            }
+          },
+          {
+            "id": "U-1",
+            "firstName": "Mo",
+            "surname": "Khan",
+            "role": "admin",
+            "isActive": true,
+            "permissions": {
+              "adminAccess": true
+            }
+          }
+        ],
+        "jobs": [
+          {
+            "id": "P1",
+            "jobNumber": "C123",
+            "siteName": "Station Rd",
+            "collection": "projects"
+          },
+          {
+            "id": "S1",
+            "jobNumber": "S9",
+            "siteName": "Mill Lane",
+            "collection": "smallWorks"
+          }
+        ],
+        "day": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            }
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null
+        },
+        "timeZone": "Europe/London"
+      },
+      "expected": [
+        {
+          "group": {
+            "userId": "U-1",
+            "dayKey": "2026-11-17",
+            "items": [
+              {
+                "kind": "manager",
+                "bookingId": "M1",
+                "pairId": "m-M1",
+                "index": 0,
+                "interval": {
+                  "start": 300,
+                  "end": 780
+                }
+              },
+              {
+                "kind": "manager",
+                "bookingId": "M2",
+                "pairId": "m-M2",
+                "index": 1,
+                "interval": {
+                  "start": 450,
+                  "end": 720
+                }
+              },
+              {
+                "kind": "operative",
+                "bookingId": "B3",
+                "pairId": "o-B3",
+                "index": 2,
+                "interval": {
+                  "start": -120,
+                  "end": 360
+                }
+              }
+            ],
+            "pairKey": "m-M1|m-M2|o-B3",
+            "bookingAId": "M1",
+            "bookingBId": "M2",
+            "resolutionKey": "mgr-clash-U-1-2026-11-17-0",
+            "severity": "medium"
+          },
+          "name": "Mo Khan",
+          "personLevel": "admin",
+          "dayKey": "2026-11-17",
+          "places": [
+            {
+              "kind": "manager",
+              "index": 0,
+              "label": "Office",
+              "time": "05:00–13:00"
+            },
+            {
+              "kind": "manager",
+              "index": 1,
+              "label": "C123 Station Rd",
+              "time": "AM"
+            },
+            {
+              "kind": "operative",
+              "index": 2,
+              "label": "Project",
+              "time": "22:00–06:00"
+            }
+          ],
+          "entries": [
+            {
+              "bookingId": "M1",
+              "managerBookingId": "M1",
+              "isSmallWorks": false,
+              "locationLabel": "Office",
+              "timeLabel": "05:00–13:00",
+              "startMinutes": 300,
+              "endMinutes": 780,
+              "hoursLabel": "9h"
+            },
+            {
+              "bookingId": "M2",
+              "managerBookingId": "M2",
+              "jobNumber": "C123",
+              "siteName": "Station Rd",
+              "isSmallWorks": false,
+              "locationLabel": "C123 Station Rd",
+              "timeLabel": "AM",
+              "startMinutes": 450,
+              "endMinutes": 720,
+              "hoursLabel": "4h"
+            },
+            {
+              "bookingId": "B3",
+              "isSmallWorks": false,
+              "locationLabel": "Project",
+              "timeLabel": "22:00–06:00",
+              "startMinutes": 1320,
+              "endMinutes": 1800,
+              "hoursLabel": "12h"
+            }
+          ],
+          "card": {
+            "kind": "managerClash",
+            "title": "Admin booking clash",
+            "severity": "medium",
+            "severityLabel": "MEDIUM",
+            "sentence": [
+              {
+                "text": "Mo Khan",
+                "strong": true
+              },
+              {
+                "text": " is booked in three places on Tue 17 Nov.",
+                "strong": false
+              }
+            ],
+            "sentenceText": "Mo Khan is booked in three places on Tue 17 Nov.",
+            "dayText": "Tue 17 Nov",
+            "people": [
+              {
+                "id": null,
+                "name": "Mo Khan",
+                "subtitle": "Tue 17 Nov",
+                "badge": null
+              }
+            ],
+            "overlap": {
+              "text": "4.5h overlap",
+              "window": "07:30–12:00",
+              "peak": null
+            },
+            "entries": [
+              {
+                "bookingId": "M1",
+                "jobNumber": null,
+                "title": "Office",
+                "time": "05:00–13:00",
+                "clashing": "4.5h clashing"
+              },
+              {
+                "bookingId": "M2",
+                "jobNumber": "C123",
+                "title": "Station Rd",
+                "time": "07:30–12:00",
+                "clashing": "4.5h clashing"
+              },
+              {
+                "bookingId": "B3",
+                "jobNumber": null,
+                "title": "Project",
+                "time": "22:00–24:00",
+                "clashing": "0h clashing"
+              }
+            ],
+            "lines": [],
+            "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+            "bookLabel": null,
+            "dismissible": true
+          },
+          "dismiss": {
+            "kind": "managerClash",
+            "label": "Admin booking clash",
+            "keys": [
+              "mgr-clash-U-1-2026-11-17-0"
+            ],
+            "title": "Admin booking clash",
+            "detail": "Mo Khan on Tue 17 Nov 2026: Admin booking clash. Office · C123 (Station Rd) · Project. 4.5h overlap."
+          }
+        },
+        {
+          "group": {
+            "userId": "U-1",
+            "dayKey": "2026-11-21",
+            "items": [
+              {
+                "kind": "manager",
+                "bookingId": "M3",
+                "pairId": "m-M3",
+                "index": 2,
+                "interval": {
+                  "start": 450,
+                  "end": 780
+                }
+              },
+              {
+                "kind": "manager",
+                "bookingId": "M4",
+                "pairId": "m-M4",
+                "index": 3,
+                "interval": {
+                  "start": 450,
+                  "end": 780
+                }
+              }
+            ],
+            "pairKey": "m-M3|m-M4",
+            "bookingAId": "M3",
+            "bookingBId": "M4",
+            "resolutionKey": "mgr-clash-U-1-2026-11-21-0",
+            "severity": "medium"
+          },
+          "name": "Mo Khan",
+          "personLevel": "admin",
+          "dayKey": "2026-11-21",
+          "places": [
+            {
+              "kind": "manager",
+              "index": 2,
+              "label": "Yard",
+              "time": "FULL DAY"
+            },
+            {
+              "kind": "manager",
+              "index": 3,
+              "label": "Small work",
+              "time": "FULL DAY"
+            }
+          ],
+          "entries": [
+            {
+              "bookingId": "M3",
+              "managerBookingId": "M3",
+              "isSmallWorks": false,
+              "locationLabel": "Yard",
+              "timeLabel": "FULL DAY",
+              "startMinutes": 450,
+              "endMinutes": 960,
+              "hoursLabel": "8h"
+            },
+            {
+              "bookingId": "M4",
+              "managerBookingId": "M4",
+              "isSmallWorks": false,
+              "locationLabel": "Small work",
+              "timeLabel": "FULL DAY",
+              "startMinutes": 450,
+              "endMinutes": 960,
+              "hoursLabel": "8h"
+            }
+          ],
+          "card": {
+            "kind": "managerClash",
+            "title": "Admin booking clash",
+            "severity": "medium",
+            "severityLabel": "MEDIUM",
+            "sentence": [
+              {
+                "text": "Mo Khan",
+                "strong": true
+              },
+              {
+                "text": " is booked in two places on Sat 21 Nov.",
+                "strong": false
+              }
+            ],
+            "sentenceText": "Mo Khan is booked in two places on Sat 21 Nov.",
+            "dayText": "Sat 21 Nov",
+            "people": [
+              {
+                "id": null,
+                "name": "Mo Khan",
+                "subtitle": "Sat 21 Nov",
+                "badge": null
+              }
+            ],
+            "overlap": {
+              "text": "8.5h overlap",
+              "window": "07:30–16:00",
+              "peak": null
+            },
+            "entries": [
+              {
+                "bookingId": "M3",
+                "jobNumber": null,
+                "title": "Yard",
+                "time": "All day",
+                "clashing": "8.5h clashing"
+              },
+              {
+                "bookingId": "M4",
+                "jobNumber": null,
+                "title": "Small work",
+                "time": "All day",
+                "clashing": "8.5h clashing"
+              }
+            ],
+            "lines": [],
+            "note": "Approve if it's intentional and it'll be noted on the weekly report.",
+            "bookLabel": null,
+            "dismissible": true
+          },
+          "dismiss": {
+            "kind": "managerClash",
+            "label": "Admin booking clash",
+            "keys": [
+              "mgr-clash-U-1-2026-11-21-0"
+            ],
+            "title": "Admin booking clash",
+            "detail": "Mo Khan on Sat 21 Nov 2026: Admin booking clash. Yard · Small work. 8.5h overlap."
+          }
+        }
+      ]
+    },
+    {
+      "function": "clashCardEntry",
+      "name": "a labour booking",
+      "input": null,
+      "args": [
+        {
+          "id": "B1",
+          "operativeId": "OP-1",
+          "projectId": "P1",
+          "status": "Confirmed",
+          "dateMs": 1794873600000,
+          "timeSlot": "FULL DAY",
+          "isBreakRemoved": false
+        },
+        {
+          "job": {
+            "id": "P1",
+            "jobNumber": "C123",
+            "siteName": "Station Rd",
+            "collection": "projects"
+          },
+          "day": {
+            "current": {
+              "standardDayStart": "07:30",
+              "standardDayEnd": "16:00",
+              "unpaidBreakMinutes": 30,
+              "standardPaidHours": 8,
+              "breakWindowStart": "12:00",
+              "breakWindowEnd": "12:30",
+              "weekdayOutsideStandardMultiplier": 1.5,
+              "saturday": {
+                "allHoursAtMultiplierMode": false,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "13:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "sunday": {
+                "allHoursAtMultiplierMode": true,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "16:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              }
+            },
+            "prior": null,
+            "effectiveFrom": null,
+            "scheduled": null
+          },
+          "timeZone": "Europe/London",
+          "kind": "operative"
+        }
+      ],
+      "expected": {
+        "bookingId": "B1",
+        "jobNumber": "C123",
+        "siteName": "Station Rd",
+        "isSmallWorks": false,
+        "locationLabel": "C123 Station Rd",
+        "timeLabel": "FULL DAY",
+        "startMinutes": 450,
+        "endMinutes": 960,
+        "hoursLabel": "8h"
+      }
+    },
+    {
+      "function": "clashCardEntry",
+      "name": "a manager booking off a job",
+      "input": null,
+      "args": [
+        {
+          "id": "M1",
+          "userId": "U-1",
+          "dateMs": 1794873600000,
+          "timeSlot": "CUSTOM_HOURS",
+          "workStartTime": "05:00",
+          "workEndTime": "13:00",
+          "locationType": "office",
+          "locationId": null,
+          "customLocationName": null
+        },
+        {
+          "job": {
+            "id": "P1",
+            "jobNumber": "C123",
+            "siteName": "Station Rd",
+            "collection": "projects"
+          },
+          "day": {
+            "current": {
+              "standardDayStart": "07:30",
+              "standardDayEnd": "16:00",
+              "unpaidBreakMinutes": 30,
+              "standardPaidHours": 8,
+              "breakWindowStart": "12:00",
+              "breakWindowEnd": "12:30",
+              "weekdayOutsideStandardMultiplier": 1.5,
+              "saturday": {
+                "allHoursAtMultiplierMode": false,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "13:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              },
+              "sunday": {
+                "allHoursAtMultiplierMode": true,
+                "allHoursMultiplier": 2,
+                "definedWindowStart": "07:30",
+                "definedWindowEnd": "16:00",
+                "countsAsStandardHours": 8,
+                "outsideWindowMultiplier": 2,
+                "sameAsSaturday": false,
+                "breakPaid": true
+              }
+            },
+            "prior": null,
+            "effectiveFrom": null,
+            "scheduled": null
+          },
+          "timeZone": "Europe/London",
+          "kind": "manager"
+        }
+      ],
+      "expected": {
+        "bookingId": "M1",
+        "managerBookingId": "M1",
+        "isSmallWorks": false,
+        "locationLabel": "Office",
+        "timeLabel": "05:00–13:00",
+        "startMinutes": 300,
+        "endMinutes": 780,
+        "hoursLabel": "9h"
+      }
     }
   ],
   "worksCards": [

@@ -256,7 +256,6 @@ export function generateOrgWarnings(input: {
       }).filter(
         (warning) =>
           onClashDay(warning) &&
-          !isAnonymisedWarningSubject(warning.operativeName) &&
           isWarningRowInScope(scope, { jobIds: [warning.projectAId, warning.projectBId], personIds: [warning.operativeId] })
       )
     : []
@@ -272,7 +271,6 @@ export function generateOrgWarnings(input: {
       }).filter(
         (warning) =>
           onClashDay(warning) &&
-          !isAnonymisedWarningSubject(warning.personName) &&
           isWarningRowInScope(scope, {
             jobIds: warning.entries.map((entry) => jobOfManagerBooking.get(entry.managerBookingId || entry.bookingId) || projectOfBooking.get(entry.bookingId) || ''),
             personIds: [warning.userId],

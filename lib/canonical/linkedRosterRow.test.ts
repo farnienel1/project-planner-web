@@ -5,6 +5,7 @@ import {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   personPhone,
+  profileSaveStepFailedText,
 } from './linkedRosterRow'
 
 const ORG = 'org-1'
@@ -316,4 +317,23 @@ test('1.113.2: the staff fallback never takes a row whose email claim names some
   // A claim naming the person (any letter case) keeps the row.
   const mine = new Map([['luke@example.com', 'u1']])
   assert.equal(linkedRosterRowFor({ organizationId: ORG, user, rows, users: [user], emailClaims: mine, actor: 'staff' })?.id, 'R-claimed')
+})
+
+test('P585: what the screen says when the profile was saved but a step after it failed', () => {
+  const staff = { actor: 'staff' as const, name: 'Sam Lee', reason: 'Missing or insufficient permissions.' }
+  assert.equal(
+    profileSaveStepFailedText({ ...staff, step: 'operativesRecord' }),
+    "Sam Lee's profile was saved, but updating their Operatives record failed: Missing or insufficient permissions. Open their profile and check it."
+  )
+  assert.equal(
+    profileSaveStepFailedText({ ...staff, step: 'active', reason: '' }),
+    "Sam Lee's profile was saved, but changing whether they are active failed: the server refused it. Open their profile and check it."
+  )
+  assert.equal(
+    profileSaveStepFailedText({ ...staff, step: 'jobs' }),
+    "Sam Lee's profile was saved, but removing them from their jobs failed: Missing or insufficient permissions. Open their profile and check it."
+  )
+  const own = { actor: 'self' as const, step: 'operativesRecord' as const }
+  assert.equal(profileSaveStepFailedText({ ...own, reason: 'Offline.' }), 'Saved. Updating your Operatives record failed: Offline.')
+  assert.equal(profileSaveStepFailedText(own), 'Saved. Updating your Operatives record failed: unknown error')
 })

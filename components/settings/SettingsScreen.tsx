@@ -29,7 +29,13 @@ import {
   writeMetadataFields,
 } from '@/lib/canonical'
 import { readStoredRates } from '@/lib/canonical/payRate'
-import { MEMBER_NAMES_COLLECTION, memberNameEditPlan, memberNameValidationError, memberNameWriteFields } from '@/lib/canonical'
+import {
+  MEMBER_NAMES_COLLECTION,
+  memberNameEditPlan,
+  memberNameValidationError,
+  memberNameWriteFields,
+  profileSaveStepFailedText,
+} from '@/lib/canonical'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { loadTaxIds, saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
 import { useOrganizationCurrency, useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -239,7 +245,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
             { actor: 'self' }
           )
         } catch (e: unknown) {
-          rowCopyError = `Saved. Updating your Operatives record failed: ${e instanceof Error ? e.message : 'unknown error'}`
+          rowCopyError = profileSaveStepFailedText({ step: 'operativesRecord', actor: 'self', reason: e instanceof Error ? e.message : '' })
         }
       }
       if (taxIdsChanged) {

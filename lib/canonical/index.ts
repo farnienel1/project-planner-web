@@ -2950,8 +2950,9 @@ export {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   personPhone,
+  profileSaveStepFailedText,
 } from './linkedRosterRow'
-export type { LinkedRosterRowActor, LinkedRosterRowKind } from './linkedRosterRow'
+export type { LinkedRosterRowActor, LinkedRosterRowKind, ProfileSaveStep } from './linkedRosterRow'
 // Rulebook 1.118.0 §6 (P16): the one Daily Overview builder (`dailyOverviewDay`) and the helpers it moved from the web
 // app (people and leave lookups, subcontractor booking people, booking times and hours).
 export {
@@ -3356,7 +3357,9 @@ export type { HomePendingTasks, HomeTaskLimitBanner } from './homeTasks'
 // time on site, the time wheels, who booked an "Up next" row, an uploaded material catalogue.
 export {
   BOOKING_PERSON_HOURS_VARY_TEXT,
+  BOOKING_TIME_STEP_MINUTES,
   BOOKING_WHEEL_FALLBACK,
+  BOOKING_WHEEL_LATEST,
   bookingOnSiteHours,
   bookingPersonHoursText,
   bookingWheelTimes,
@@ -3499,6 +3502,7 @@ export type {
 export * from './warningSeverity'
 export * from './clashTimeline'
 export * from './warningCards'
+export * from './clashCardEntries'
 export * from './bookingPersonPaye'
 export * from './jobScheduleDayList'
 export * from './mainMenuRows'

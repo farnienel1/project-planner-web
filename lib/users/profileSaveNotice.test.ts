@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { profileSaveStepFailedText } from '../canonical/index.ts'
 import {
   profileSaveNoticeFor,
   profileSavePendingMessage,
   profileSaveRefusedMessage,
-  profileSaveStepFailedMessage,
   profileSaveUnconfirmedMessage,
   useProfileSaveNotice,
   type ProfileSaveTarget,
@@ -74,7 +74,7 @@ test('"not confirmed" never replaces a newer save\'s notice or a dismissed one',
 
 test('a failed follow-on step (active flag, job clean-up) is reported', () => {
   const store = useProfileSaveNotice.getState()
-  const message = profileSaveStepFailedMessage('Sam Smith', 'removing them from their jobs', 'denied.')
+  const message = profileSaveStepFailedText({ step: 'jobs', actor: 'staff', name: 'Sam Smith', reason: 'denied.' })
   store.failed(target(8), message)
   assert.equal(useProfileSaveNotice.getState().notice?.status, 'failed')
   assert.equal(useProfileSaveNotice.getState().notice?.message, message)

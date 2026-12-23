@@ -2348,6 +2348,7 @@ export {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   personPhone,
+  profileSaveStepFailedText,
 } from './linkedRosterRow'
 // Rulebook 1.118.0 §6 (P16): the one Daily Overview builder for web, iOS and Android (plain JSON in and out).
 export { dailyOverviewDay, dailyOverviewSettings } from './dailyOverview'
@@ -2647,7 +2648,9 @@ export {
 // time on site, the time wheels, who booked an "Up next" row, an uploaded material catalogue.
 export {
   BOOKING_PERSON_HOURS_VARY_TEXT,
+  BOOKING_TIME_STEP_MINUTES,
   BOOKING_WHEEL_FALLBACK,
+  BOOKING_WHEEL_LATEST,
   bookingOnSiteHours,
   bookingPersonHoursText,
   bookingWheelTimes,
@@ -2784,6 +2787,7 @@ export type {
 export * from './warningSeverity'
 export * from './clashTimeline'
 export * from './warningCards'
+export * from './clashCardEntries'
 export * from './bookingPersonPaye'
 export * from './jobScheduleDayList'
 export * from './mainMenuRows'

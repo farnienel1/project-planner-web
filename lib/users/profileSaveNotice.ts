@@ -51,10 +51,6 @@ export function profileSaveUnconfirmedMessage(name: string): string {
   return `${name}: not confirmed. Reload and check this person — your change may not have been saved.`
 }
 
-export function profileSaveStepFailedMessage(name: string, step: string, reason: string): string {
-  return `${name}'s profile was saved, but ${step} failed: ${reason} Open their profile and check it.`
-}
-
 /** The notice to show while `organizationId` is open, or null (never another organisation's). */
 export function profileSaveNoticeFor(
   notice: ProfileSaveNotice | null,
