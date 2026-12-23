@@ -54,8 +54,10 @@ import { warningResolutionWriteFields } from './scheduleSources'
 import { sensitiveProfileWriteFields } from './sensitiveProfile'
 import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
+import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
+import { launchJCases } from './launchJ.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -363,6 +365,11 @@ const WEB_STORE_SAMPLES: Record<string, { docId: string; data: Doc; webWriter: s
     webWriter: 'skills screen save',
     data: { id: 'SK-1', name: 'IPAF', organizationId: ORG, createdAt: ts(CREATED) },
   },
+  qualifications: {
+    docId: 'IPAF-3A',
+    webWriter: 'qualificationTemplateFirestoreFields (lib/qualifications/orgQualificationStorage.ts)',
+    data: { name: 'IPAF 3a', hasEndDate: true, endDate: ts('2027-03-01T00:00:00.000Z'), createdAt: ts(CREATED), updatedAt: ts(UPDATED), code: 'IPAF-3A', section: 'Plant', subsection: 'Access', awardingBody: 'IPAF', level: 2, renewYears: 5, renewalType: 'Renew', status: 'Active', notes: 'Mobile vertical' },
+  },
   timesheets: {
     docId: 'timesheet_user-web-1_1793750400',
     webWriter: 'timesheetOwnerWriteFields / timesheetSignOffWriteFields (timesheet period page)',
@@ -494,6 +501,7 @@ const IOS_SAMPLES: Record<string, { docId: string; data: Doc; iosWriter: string 
   variationTrackers: { docId: IOS_JOB, iosWriter: 'VariationStore tracker (variationTrackerWriteFields)', data: { parentId: IOS_JOB, order: ['V1000-IOS'] } },
   deadlines: { docId: `deadlines_smallWorks_${'SW100000-0000-4000-8000-000000000002'}`, iosWriter: 'DeadlineStore save', data: { items: [{ id: 'D1000-IOS', title: 'Inspection', dueDate: ts('2026-11-05T00:00:00.000Z'), assigneeUserIds: ['USER-IOS-1'], completed: true }] } },
   skills: { docId: 'SK1000-IOS', iosWriter: 'SkillStore save', data: { name: 'CSCS', organizationId: ORG } },
+  qualifications: { docId: 'Q1000000-0000-4000-8000-000000000002', iosWriter: 'FirebaseBackend.qualificationTemplateFirestoreFields', data: { name: 'First aid', hasEndDate: false, createdAt: ts(CREATED), updatedAt: ts(CREATED) } },
   timesheets: { docId: 'timesheet_USER-IOS-1_1793750400', iosWriter: 'TimesheetStore.statusPayload', data: { userId: 'USER-IOS-1', ownerSignedAt: ts(UPDATED), managerSignedAt: ts(UPDATED), managerSignedByUserId: 'USER-IOS-2', exportedAt: null } },
   taxIds: { docId: 'taxIds', iosWriter: 'Profile tax ids save (sensitiveProfileWriteFields)', data: { utrNumber: '', vatNumber: 'GB999999999', updatedByUserId: 'USER-IOS-1', updatedAt: ts(UPDATED) } },
 }
@@ -528,6 +536,7 @@ export const CONTRACT_READER_FOR: Readonly<Record<string, { reader: string; read
   notifications: { reader: 'parseNotificationDocument' },
   jobTypes: { reader: 'parseJobTypesDocument' },
   skills: { reader: 'parseSkillDocument' },
+  qualifications: { reader: 'parseQualificationDocument' },
   variationTrades: { reader: 'parseVariationTrades' },
   tradeTypeInventory: { reader: 'parseTradeTypeInventory' },
   taxIds: { reader: 'resolveSensitiveProfile' },
@@ -545,7 +554,6 @@ export const CONTRACT_NO_READER: Readonly<Record<string, string>> = {
   memberLineManagers: '1.88.0: parseOrgLineManager; web writes it (Edit user in a company that is not the person\'s home, invite accept), samples follow once iOS writes it.',
   acceptedBookingClashes: 'Pair keys only (clashPairKey / isClashAccepted read the id); no document reader.',
   dismissedWarnings: 'Dismiss key is the document id; no document reader.',
-  qualifications: 'No shared reader yet (known gap).',
   toolboxLibrary: 'Platform content, not organisation data.',
   payProfiles: '1.13.0: parsePayProfileDocument keeps only PAY_PROFILE_FIELDS; samples follow once iOS writes it.',
   overtimeRequests: '1.29.0: parseOvertimeRequestDocument (overtimeRequestWriteFields); samples follow once iOS writes it.',
@@ -1359,6 +1367,63 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('signedTimesheetChangeForPeriod', 'signed, nothing changed', { ...p232, sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
   call1123('signedTimesheetChangeForPeriod', 'a booking moved: back with the person', { ...p232, bookings: p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row)), sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
   call1123('signedTimesheetChangeForPeriod', 'bookings not loaded: late extras and the marker only', { ...p232, sheet: p232Sheet, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  // P84: a stored sheet's pay run, every sheet's booking changes in one call, and the "could not be checked" row.
+  const p84Weekly = { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recurringPaymentDay: 'friday' }
+  call1123('payrunSnapshotSheetRun', 'no stored end: the live run that starts on its start', { sheet: { startDayKey: '2026-11-02', endDayKey: '' }, invoicing: p84Weekly, todayKey: '2026-11-04', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
+  call1123('payrunSnapshotSheetRun', 'no stored end, a past run: that one day', { sheet: { startDayKey: '2026-11-02', endDayKey: '' }, invoicing: p84Weekly, todayKey: '2026-12-10', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
+  call1123('payrunSnapshotSheetRun', 'end before start: null', { sheet: { startDayKey: '2026-11-02', endDayKey: '2026-10-01' }, invoicing: p84Weekly, todayKey: '2026-11-04', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
+  const p84Sheet = (documentId: string, extra: Record<string, unknown> = {}) => ({
+    ...rule1124.parsePayrunSnapshotSheet(documentId, { userId: 'U-1', weekStartKey: '2026-11-01', weekEndKey: '2026-11-15', ...p232Sheet }, 'Europe/London')!,
+    sheet: p232Sheet,
+    ...extra,
+  })
+  const p84 = {
+    sheets: [p84Sheet('timesheet_U-1_1761955200')],
+    roster: [p232.person, { id: 'M-9', email: 'pat@x.com', employmentType: 'paye' }],
+    bookings: p232.bookings,
+    managerSiteBookings: p232.managerSiteBookings,
+    operatives: p232.operatives,
+    jobs: p232.jobs,
+    payRateHistory: p232.payRateHistory,
+    policyState: p232State,
+    invoicing: p84Weekly,
+    todayKey: '2026-12-10',
+    nowMs: Date.UTC(2026, 11, 10, 9),
+    timeZone: 'Europe/London',
+    bookingsLoadedFrom: 'all',
+  }
+  const p84Moved = p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row))
+  call1123('payrunSnapshotBookingChanges', 'a signed sheet, nothing changed', p84, rule1124.payrunSnapshotBookingChanges)
+  call1123('payrunSnapshotBookingChanges', 'a booking moved after signing: with the person', { ...p84, bookings: p84Moved }, rule1124.payrunSnapshotBookingChanges)
+  const p84Leftover = { ...p232Sheet, invoiceGeneratedAt: '2026-11-17T10:00:00.000Z', exportedAt: '2026-11-17T10:00:20.000Z' }
+  call1123('payrunSnapshotBookingChanges', 'the stored document, exportedAt left by Generate invoice, a booking moved: with the person, not exported', { ...p84, bookings: p84Moved, sheets: [{ ...rule1124.parsePayrunSnapshotSheet('timesheet_U-1_1761955200', { userId: 'U-1', weekStartKey: '2026-11-01', weekEndKey: '2026-11-15', ...p84Leftover }, 'Europe/London')!, sheet: p84Leftover }] }, rule1124.payrunSnapshotBookingChanges)
+  call1123('payrunSnapshotBookingChanges', 'bookings not loaded far enough back: not read as changed', { ...p84, bookings: p84Moved, bookingsLoadedFrom: '2026-11-10' }, rule1124.payrunSnapshotBookingChanges)
+  call1123('payrunSnapshotBookingChanges', 'a sheet with no readable pay run: its person is marked', { ...p84, sheets: [p84Sheet('timesheet_U-1_1761955200', { endDayKey: '2026-10-01' })] }, rule1124.payrunSnapshotBookingChanges)
+  call1123('payrunSnapshotRowHasUnreadSheet', 'the same person under a former id', { personId: 'U-9', roster: [{ id: 'U-9', email: 'sam@x.com', formerUserIds: ['U-1'] }], unreadPersonIds: ['u-1'] }, rule1124.payrunSnapshotRowHasUnreadSheet)
+  call1123('payrunSnapshotRowHasUnreadSheet', 'someone else', { personId: 'M-9', roster: [{ id: 'M-9', email: 'pat@x.com' }], unreadPersonIds: ['u-1'] }, rule1124.payrunSnapshotRowHasUnreadSheet)
+  call1125('payrunSnapshotSheetWithChange', 'a draft revision keeps its draft mark', [{ userId: 'U-1', startDayKey: '2026-11-01', endDayKey: '2026-11-15', status: {}, documentId: 'timesheet_U-1_1761955200_rev1', signedOff: false, revisionDraft: true }], rule1124.payrunSnapshotSheetWithChange)
+  call1125('reportChangeFields', 'only what the reports read', [{ changed: true, exported: false, reopened: true, waitingFor: 'lineManager', bookingsChanged: false, snapshotGapOnly: false, changedBookingIds: ['B-1'], message: 'not carried' }], rule1124.reportChangeFields)
+  // P91: claim, overtime, export and report actions need a connection.
+  for (const id of ['overtime.send', 'overtime.withdraw', 'overtime.decide', 'overtime.report', 'paye_claims.save', 'paye_claims.review', 'paye_claims.report', 'timesheets.save', 'timesheets.export', 'timesheets.revision', 'weekly_report.generate']) {
+    call1125('offlineAvailability', id, [id], rule1124.offlineAvailability)
+  }
+  // P92, P94, P276, P277: the claim and overtime pages' words.
+  call1123('claimEvidenceHeadingText', 'an expense', { kind: 'expense' }, rule1124.claimEvidenceHeadingText)
+  call1123('claimEvidenceHeadingText', 'price work', { kind: 'priceWork' }, rule1124.claimEvidenceHeadingText)
+  call1123('payeClaimReportNotice', 'downloaded, everything drawn', { pdfMade: true, notDrawn: 0, delivery: 'downloaded' }, rule1124.payeClaimReportNotice)
+  call1123('payeClaimReportNotice', 'a phone, 2 not drawn', { pdfMade: true, notDrawn: 2, delivery: 'shared' }, rule1124.payeClaimReportNotice)
+  call1123('payeClaimReportNotice', 'the PDF could not be made', { pdfMade: false, notDrawn: 0, delivery: 'shared' }, rule1124.payeClaimReportNotice)
+  call1125('payeClaimEvidencePagesText', 'one page', [1], rule1124.payeClaimEvidencePagesText)
+  call1125('payeClaimEvidencePagesText', 'three pages', [3], rule1124.payeClaimEvidencePagesText)
+  call1125('siteAuditReportPageLabel', 'a claim report page', [2, 3], rule1124.siteAuditReportPageLabel)
+  call1125('overtimeReportsNewestFirst', 'newest first, a report still saving last', [[{ id: 'a', generatedAtMs: 100 }, { id: 'b', generatedAtMs: null }, { id: 'c', generatedAtMs: 300 }, { id: 'd', generatedAtMs: 100 }]], rule1124.overtimeReportsNewestFirst)
+  call1123('payeRangeText', 'a payrun', { start: '2026-10-26', end: '2026-11-25' }, rule1124.payeRangeText)
+  call1125('payePayrunPaidText', 'a payday', ['2026-11-25'], rule1124.payePayrunPaidText)
+  call1123('overtimeRequestTitle', 'a waiting request', { start: '2026-10-26', end: '2026-11-25' }, rule1124.overtimeRequestTitle)
+  call1123('savedReportTimeText', 'the organisation zone', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'Europe/London' }, rule1124.savedReportTimeText)
+  call1123('savedReportTimeText', 'the same moment in New York', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'America/New_York' }, rule1124.savedReportTimeText)
+  call1123('savedReportTimeText', 'the day only', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'Europe/London', dayOnly: true }, rule1124.savedReportTimeText)
+  call1123('savedReportTimeText', 'still saving', { generatedAtMs: null, timeZone: 'Europe/London' }, rule1124.savedReportTimeText)
   // 1.137.0, the Android six (P380, P381, P370, P330, P410, P411).
   call1123('warningSeverityCounts', 'one row per key (resolution key, else id), compared exactly; unknown severities skipped', [
     { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'B1|B2' },
@@ -1830,6 +1895,9 @@ export function ruleCallCases(): RuleCallCase[] {
     ],
     todayDayKey: '2026-12-23', timeZone: 'Europe/London', nonWorkingDayKeys: holidays144,
   }, rule1124.leaveRowsForPerson)
+  call1123('leaveRowsForPerson', 'requests latest start first, two on one day as given', {
+    records: ['2027-01-04', '2027-05-04', '2027-05-04', '2026-11-02'].map((day, i) => leave144(`r${i}`, day, day, 'pending')), todayDayKey: '2026-12-23', timeZone: 'Europe/London',
+  }, rule1124.leaveRowsForPerson)
   call1123('leaveRowsForPerson', 'no leave', { records: [], todayDayKey: '2026-12-23', timeZone: 'Pacific/Auckland' }, rule1124.leaveRowsForPerson)
   const team144 = [
     { id: 'U-1', name: 'Ann Lee', email: 'ann@site.test', isActive: true, assignedManagerUserId: 'boss', formerUserIds: ['old-1'] },
@@ -2186,6 +2254,243 @@ export function ruleCallCases(): RuleCallCase[] {
     { id: 'k2', dayKey: '2026-11-17', operativeName: 'Bo Fox', missingHours: 8 },
     { id: 'k1', dayKey: '2026-11-17', operativeName: 'Ann Lee', missingHours: 3.5 },
   ]], rule1124.unbookedWarningDays as never)
+  // 1.152.0 (P482, P20, P500): the annual leave lists as the phones lay them out, Team, and the leave notices.
+  const lv = (id: string, startDayKey: string, endDayKey: string | null, status = 'approved', extra: object = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
+  const lv148 = [
+    lv('over', '2026-12-04', '2026-12-07'),
+    lv('running', '2026-12-05', '2026-12-08'),
+    lv('a', '2026-12-08', '2026-12-09'),
+    lv('b', '2026-12-10', '2026-12-10'),
+    lv('am1', '2026-12-16', '2026-12-16', 'pending', { timeSlot: 'AM' }),
+    lv('am2', '2026-12-17', '2026-12-17', 'pending', { timeSlot: 'morning' }),
+    lv('asked', '2026-12-23', '2026-12-29', 'approved', { cancellationRequestedAt: 1765188000000 }),
+    lv('declined', '2026-12-29', '2026-12-29', 'rejected', { decisionNote: ' Too busy ' }),
+    lv('new-year', '2026-12-31', '2027-01-01'),
+  ]
+  for (const selfBooks of [false, true]) {
+    call1123('leavePhoneLists', selfBooks ? 'books their own leave, bank holidays out' : 'asks for leave', { records: lv148, todayDayKey: '2026-12-08', timeZone: zone, selfBooks, ...(selfBooks ? { nonWorkingDayKeys: ['2026-12-25', '2026-12-28', '2027-01-01'] } : {}) }, rule1124.leavePhoneLists)
+  }
+  call1123('leavePhoneLists', 'no leave', { records: [], todayDayKey: '2026-12-08', timeZone: zone, selfBooks: false }, rule1124.leavePhoneLists)
+  call1123('leavePersonPageLists', 'booked, pending and upcoming booked', { records: lv148, todayDayKey: '2026-12-08', timeZone: zone }, rule1124.leavePersonPageLists)
+  call1123('teamLeaveHero', 'a team of eight', { awayTodayCount: 2, soonCount: 3, requestsWaiting: 1, peopleCount: 8, takenDays: [10.5, null, 4], leaveYearLabel: 'Apr 2026 – Mar 2027' }, rule1124.teamLeaveHero)
+  call1123('teamLeaveHero', 'nobody', { awayTodayCount: 0, soonCount: 0, requestsWaiting: 0, peopleCount: 0, takenDays: [] }, rule1124.teamLeaveHero)
+  for (const [name, extra] of [['a request', {}], ['a cancellation gives the days back', { cancellationRequested: true, days: 0.5 }], ['no allowance', { hasAllowance: false }], ['not loaded', { remaining: null }]] as const) {
+    call1123('leaveRemainingAfterText', name, { hasAllowance: true, remaining: 12, allowance: 25, days: 2, cancellationRequested: false, ...extra }, rule1124.leaveRemainingAfterText)
+  }
+  const teamUser = { firstName: 'Sam', surname: 'Lee', email: 'sam@x.test', role: 'operative', permissions: { operativeMode: true, adminAccess: false, manager: false } }
+  for (const [name, input] of [
+    ['an operative with a row', { user: teamUser, operative: { firstName: 'Samuel', lastName: 'Lee', email: 'sam@x.test', tradeTypePreset: 'Electrician' } }],
+    ['a manager', { user: { ...teamUser, role: 'manager', permissions: { operativeMode: false, adminAccess: false, manager: true } } }],
+    ['no app login', { user: { ...teamUser, email: '', ghost: true, tradeTypeCustom: 'Rigger' } }],
+    ['a list row with no account', { operative: { firstName: 'Jo', lastName: 'Bell', email: '' } }],
+  ] as const) call1123('annualLeaveTeamPersonRow', name, input, rule1124.annualLeaveTeamPersonRow)
+  const notice148 = { holidayId: 'h-1', recipientUserId: 'u-1', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM' }
+  for (const [name, person] of [['a name', { firstName: 'Pat', surname: 'Lee', email: 'pat@x.test' }], ['no name: the email', { firstName: ' ', email: 'pat@x.test' }], ['nothing saved', {}]] as const) {
+    call1123('holidayBookedForYouNotice', `1.152.0 by record, ${name}`, { ...notice148, bookedBy: person }, rule1124.holidayBookedForYouNotice)
+    call1123('holidayCancelledByManagerNotice', `1.152.0 by record, ${name}`, { ...notice148, manager: person }, rule1124.holidayCancelledByManagerNotice)
+    call1123('holidayDecisionNotice', `1.152.0 by record, ${name}`, { ...notice148, kind: 'declined', decidedBy: person }, rule1124.holidayDecisionNotice)
+  }
+  const leaveRoster148 = [{ id: 'u-1', email: 'a@x.test' }, { id: 'mgr', email: 'm@x.test' }]
+  call1125('holidayDecisionRecipients', '1.152.0 a list row with no account: nobody', ['op-row-9', 'mgr', leaveRoster148], rule1124.holidayDecisionRecipients as never)
+  // 1.152.0 (P360, P472): the toolbox talks a person is asked to sign, scheduled talks and reminding.
+  const talks148 = [
+    { id: 'TBT-ELE-004', title: 'TBT-ELE-004', trades: ['Electrical'] },
+    { id: 'up-1', title: 'Untitled', fileURL: 'https://x.test/o/organizations%2Fo%2FSite_induction.pdf?alt=media', isGeneral: true },
+  ]
+  const libraryTalks148 = [{ id: 'TBT-ELE-004', title: 'Safe Isolation', trades: ['Electrical'] }]
+  const rams148 = [{ id: 'rams-1', title: 'Roof RAMS', trade: 'Roofing' }]
+  const ms = (iso: string) => Date.parse(iso)
+  const issue148 = (id: string, extra: object = {}) => ({ id, talkId: 'TBT-ELE-004', status: 'awaiting', weekCommencingMs: ms('2026-12-14T00:00:00Z'), issuedAtMs: ms('2026-12-14T09:00:00Z'), recipientUserIds: ['u-1', 'u-2'], ...extra })
+  const sig148 = (issueId: string, userId: string, status = 'pending') => ({ id: `${issueId}-${userId}`, issueId, userId, status })
+  const signing148 = {
+    issues: [
+      issue148('this-week'),
+      issue148('rams', { talkId: '', ramsDocumentId: 'rams-1', issuedAtMs: ms('2026-12-15T23:30:00Z') }),
+      issue148('last-week', { weekCommencingMs: ms('2026-12-07T00:00:00Z'), issuedAtMs: ms('2026-12-07T09:00:00Z') }),
+      issue148('signed', { talkId: 'up-1', weekCommencingMs: ms('2026-10-19T00:00:00+01:00'), issuedAtMs: ms('2026-10-19T09:00:00Z') }),
+      issue148('scheduled', { status: 'scheduled', publishAtMs: ms('2026-12-17T08:00:00Z') }),
+      { id: 'no-week', talkId: 'gone' },
+    ],
+    signatures: [sig148('this-week', 'U-1'), sig148('this-week', 'u-2', 'signed'), sig148('rams', 'old-u-1'), sig148('last-week', 'u-1'), sig148('signed', 'u-1', 'signed'), sig148('scheduled', 'u-1'), sig148('no-week', 'u-1')],
+    talks: talks148, libraryTalks: libraryTalks148, ramsDocuments: rams148, personIds: ['u-1', 'old-u-1'], nowMs: ms('2026-12-16T12:00:00Z'), timeZone: zone,
+  }
+  call1123('toolboxTalksToSign', 'newest week, a former id, RAMS, scheduled never listed', signing148, rule1124.toolboxTalksToSign)
+  call1123('toolboxTalksToSign', 'an older week', { ...signing148, weekDayKey: '2026-10-19' }, rule1124.toolboxTalksToSign)
+  call1123('toolboxTalksToSign', 'nothing for this person', { ...signing148, personIds: ['u-9'] }, rule1124.toolboxTalksToSign)
+  call1123('toolboxScheduledTalks', 'soonest first', { ...signing148, issues: [...signing148.issues, issue148('june', { publishAtMs: ms('2027-06-02T07:00:00Z'), recipientUserIds: ['u-1'] })] }, rule1124.toolboxScheduledTalks)
+  call1123('toolboxTalkAwaitingCount', 'issued talks only', signing148, rule1124.toolboxTalkAwaitingCount)
+  call1123('toolboxTalkSignOffTotals', 'issued talks only', signing148, rule1124.toolboxTalkSignOffTotals)
+  for (const publishAtMs of [null, signing148.nowMs, signing148.nowMs + 1]) call1125('toolboxIssueIsScheduled', `published ${publishAtMs === null ? 'at once' : publishAtMs - signing148.nowMs}`, [{ publishAtMs }, signing148.nowMs], rule1124.toolboxIssueIsScheduled as never)
+  for (const nowIso of ['2026-10-25T23:30:00Z', '2026-10-26T00:00:01Z']) call1125('toolboxIssueIsOverdue', `a week that loses an hour, ${nowIso}`, [{ status: 'awaiting', weekCommencingMs: ms('2026-10-18T23:00:00Z') }, ms(nowIso), zone], rule1124.toolboxIssueIsOverdue as never)
+  for (const issue of [{ talkId: 'TBT-ELE-004' }, { talkId: 'up-1' }, { talkId: '', ramsDocumentId: 'rams-1' }, { talkId: 'gone' }]) call1123('toolboxIssueTitle', JSON.stringify(issue), { issue, talks: talks148, libraryTalks: libraryTalks148, ramsDocuments: rams148 }, rule1124.toolboxIssueTitle)
+  for (const title of ['TBT-ELE-004', 'Untitled', 'Safe Isolation', '']) call1125('isPlaceholderTalkTitle', title || 'blank', [title], rule1124.isPlaceholderTalkTitle as never)
+  for (const title of ['dul1tDjfQfMX6ruXPHb8kJX5P7g2 1789399717 Pre-Start 2Jun26', 'Ladders']) call1125('displayTalkTitle', title, [title], rule1124.displayTalkTitle as never)
+  for (const url of [talks148[1].fileURL!, 'gs://bucket/organizations/o/a_b+c.docx', null]) call1125('talkFileNameHint', url ?? 'no file', [url], rule1124.talkFileNameHint as never)
+  for (const talk of [{ isGeneral: true, trades: ['Electrical'] }, { trades: ['Electrical', ' ', 'Plumbing'] }, {}]) call1125('toolboxTalkTradeText', JSON.stringify(talk), [talk], rule1124.toolboxTalkTradeText as never)
+  for (const issue of [{ talkId: 'up-1' }, { talkId: '', ramsDocumentId: 'rams-1' }, { talkId: 'gone' }]) call1123('toolboxReminderTalkTitle', JSON.stringify(issue), { issue, talks: talks148, ramsDocuments: rams148 }, rule1124.toolboxReminderTalkTitle)
+  const reminder148 = {
+    issue: { id: 'this-week', publishAtMs: null }, signatures: [sig148('this-week', 'u-1'), sig148('this-week', 'mgr'), sig148('this-week', 'u-2', 'signed')],
+    talkTitle: 'Safe Isolation', sender: 'mgr', roster: [...leaveRoster148, { id: 'u-2', email: 'b@x.test' }], jobId: 'JOB-1', jobCollection: 'projects', nowMs: signing148.nowMs,
+  }
+  call1123('toolboxTalkReminder', 'the phones: never the sender, never someone who signed', reminder148, rule1124.toolboxTalkReminder)
+  call1123('toolboxTalkReminder', 'web’s words', { ...reminder148, words: 'web', jobCollection: 'smallWorks' }, rule1124.toolboxTalkReminder)
+  const twoIds148 = {
+    signatures: [sig148('this-week', 'u-1'), sig148('this-week', 'OLD-U-1', 'signed'), sig148('last-week', 'u-1'), sig148('last-week', 'old-u-1'), sig148('last-week', 'u-2')],
+    roster: [{ id: 'u-1', email: 'a@x.test', formerUserIds: ['old-u-1'] }, { id: 'u-2', email: 'b@x.test' }],
+  }
+  call1125('toolboxRowsStillToSign', 'signed under a former id', [twoIds148.signatures, twoIds148.roster], rule1124.toolboxRowsStillToSign as never)
+  call1125('toolboxRowsStillToSign', 'no roster', [twoIds148.signatures, null], rule1124.toolboxRowsStillToSign as never)
+  call1123('toolboxTalkAwaitingCount', 'not someone who signed under another id', { ...signing148, ...twoIds148 }, rule1124.toolboxTalkAwaitingCount)
+  call1123('toolboxTalksToSign', 'signed under a former id, and one talk sent to two ids', { ...signing148, ...twoIds148 }, rule1124.toolboxTalksToSign)
+  call1123('toolboxTalkReminder', 'not someone who signed under a former id', { ...reminder148, ...twoIds148 }, rule1124.toolboxTalkReminder)
+  call1123('toolboxTalkReminder', 'a scheduled talk: nobody', { ...reminder148, issue: { id: 'this-week', publishAtMs: signing148.nowMs + 1 } }, rule1124.toolboxTalkReminder)
+
+  // P430: My Schedule "Add this week to Calendar".
+  const calendarDay = { ...rule1124.DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
+  const calendarWeek = {
+    labour: [
+      { id: 'B-Full', dayKey: '2026-12-21', timeSlot: 'FULL_DAY', status: 'Confirmed', projectId: 'j-one' },
+      { id: 'b-am', dayKey: '2026-12-22', timeSlot: 'AM', status: 'Tentative', projectId: 'J-ONE' },
+      { id: 'b-night', dateMs: Date.parse('2026-12-24T00:00:00.000Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00', isBreakRemoved: true, status: 'Completed', projectId: 'not-loaded' },
+      { id: 'b-cancelled', dayKey: '2026-12-23', timeSlot: 'FULL_DAY', status: 'Cancelled', projectId: 'j-one' },
+      { id: 'b-next-week', dayKey: '2026-12-28', timeSlot: 'FULL_DAY', status: 'Confirmed', projectId: 'j-one' },
+    ],
+    managerSchedule: [
+      { id: 'M-pm', dayKey: '2026-12-22', timeSlot: 'PM', locationType: 'working_from_home' },
+      { id: 'm-custom', dayKey: '2026-12-23', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '17:15', locationType: 'custom', customLocationName: 'Merchant, Unit 2' },
+    ],
+    places: [{ id: 'j-one', jobNumber: 'C123', siteName: 'Station Rd' }],
+    policyState: calendarDay,
+    timeZone: 'Europe/London',
+    weekDayKey: '2026-12-24',
+  }
+  const calendarCustom = (dayKey: string, workStartTime: string, workEndTime: string) => ({ labour: [{ id: 'b', dayKey, timeSlot: 'CUSTOM_HOURS', workStartTime, workEndTime, status: 'Confirmed', projectId: 'j-one' }], places: calendarWeek.places, policyState: calendarDay })
+  for (const [name, input] of [
+    ['a week of labour and manager schedule bookings', calendarWeek],
+    ['London clocks forward', { ...calendarCustom('2026-03-29', '07:30', '16:00'), timeZone: 'Europe/London' }],
+    ['London clocks back, overnight', { ...calendarCustom('2026-10-24', '22:00', '06:00'), timeZone: 'Europe/London' }],
+    ['New York clocks back', { ...calendarCustom('2026-11-01', '07:30', '16:00'), timeZone: 'America/New_York' }],
+    ['working hours change mid-week', { labour: ['2026-12-22', '2026-12-23'].map((dayKey) => ({ id: dayKey, dayKey, timeSlot: 'FULL_DAY', projectId: 'j-one' })), places: calendarWeek.places, policyState: { current: { ...calendarDay, standardDayStart: '06:00', standardDayEnd: '14:00' }, prior: calendarDay, effectiveFrom: '2026-12-23', scheduled: null, history: [] }, timeZone: 'Europe/London' }],
+    ['no usable times: left out and named', { labour: [{ id: 'b-ot', dayKey: '2026-12-22', timeSlot: 'OVERTIME', projectId: 'j-one' }], places: calendarWeek.places, policyState: { ...calendarDay, standardDayStart: '14:00', standardDayEnd: '22:00' }, timeZone: 'Europe/London' }],
+    ['two clocks that make no hours, and an unreadable day: left out and named', { labour: [{ id: 'b-same', dayKey: '2026-12-22', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '08:00', projectId: 'j-one' }, { id: 'b-day', dayKey: '2026-02-30', timeSlot: 'FULL_DAY', projectId: 'j-one' }], places: calendarWeek.places, policyState: calendarDay, timeZone: 'Europe/London', weekDayKey: '2026-12-21' }],
+    ['an empty week', { labour: [], managerSchedule: [], places: [], policyState: calendarDay, timeZone: 'Europe/London', weekDayKey: '2026-12-21' }],
+  ] as const) call1123('scheduleCalendarEvents', name, input, rule1124.scheduleCalendarEvents as never)
+  const calendarEvents = rule1124.scheduleCalendarEvents(calendarWeek).events
+  call1123('scheduleCalendarIcs', 'the week', { events: calendarEvents, calendarName: 'Acme Ltd – My Schedule', stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
+  call1123('scheduleCalendarIcs', 'escaping and folding', { events: [{ ...calendarEvents[0], id: 'AbC', title: 'C1 Unit 2, Yard; Back\\slash\nRear gate \u{1F3D7} Caf\u00e9 with a long site name folded over lines \u2013 FULL DAY' }], calendarName: 'Smith, Jones; Co', stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
+  call1123('scheduleCalendarIcs', 'no events', { events: [], calendarName: null, stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
+  call1123('scheduleCalendarPackedEvent', 'several bookings', { events: calendarEvents }, rule1124.scheduleCalendarPackedEvent as never)
+  call1123('scheduleCalendarPackedEvent', 'one booking', { events: calendarEvents.slice(0, 1) }, rule1124.scheduleCalendarPackedEvent as never)
+  call1123('scheduleCalendarPackedEvent', 'none', { events: [] }, rule1124.scheduleCalendarPackedEvent as never)
+  call1125('scheduleCalendarLeftOutMessage', 'two', [[{ dayKey: '2026-12-22', place: 'C123 Station Rd' }, { dayKey: '2026-12-23', place: 'Office' }]], rule1124.scheduleCalendarLeftOutMessage as never)
+  for (const name of ['Acme Ltd', '', null]) call1125('scheduleCalendarName', String(name), [name], rule1124.scheduleCalendarName as never)
+  for (const day of ['2026-12-24', '']) call1125('scheduleCalendarFileName', day || 'blank', [day], rule1124.scheduleCalendarFileName as never)
+  for (const destination of ['apple', 'google', 'outlook']) {
+    for (const [savedCount, opened] of [[2, true], [2, false], [0, true], [0, false]] as const) call1123('scheduleCalendarResultMessage', `${destination} ${savedCount} ${opened}`, { destination, savedCount, opened }, rule1124.scheduleCalendarResultMessage as never)
+    for (const count of [0, 1, 3]) call1123('scheduleCalendarFileMessage', `${destination} ${count}`, { destination, count }, rule1124.scheduleCalendarFileMessage as never)
+  }
+  // P241, P242, P238, P239, P240, P113, P13: deadline changes and saves, task files, notices, online-only ids, trials.
+  out.push(...deadlinesAndTasksCases())
+  // 1.156.0, Android launch P106, P107, P27, P290, P82, P340–P342: the sub contractor, wholesaler and material forms.
+  const nowForms = Date.UTC(2026, 11, 22, 9)
+  const firmInput = { id: 'F1', name: ' Steele Roofing ', subcontractorType: 'Roofing', website: ' ', address: ' 1 High St ', createdAtMs: nowForms - 86400000, contacts: [{ id: 'C1', name: ' Sam Lee ', email: 'sam@x.test ', contactNumber: '', position: 'Finance', tradeType: '', createdAtMs: nowForms - 3600000 }, { id: 'C2', name: 'Pat', position: null }] }
+  call1125('subcontractorFirmReady', 'no trade', [{ name: 'Steele', subcontractorType: ' ' }], rule1124.subcontractorFirmReady)
+  call1125('subcontractorFirmFields', 'an edit: blank website null, contacts whole', [firmInput, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
+  const storedOperatives = [
+    { name: 'Sam Lee', email: 'sam@x.test', position: 'Finance', createdAt: { seconds: 1766000000, nanoseconds: 0 }, fax: '1' },
+    { id: 'C2', name: 'Pat Moor', contactNumber: '22', position: 'Supervisor' },
+    { id: 'C5', name: 'Al New', email: 'al@x.test' },
+    { id: 'C6', name: '', email: 'blank@x.test' },
+  ]
+  const openedOperatives = [
+    { id: rule1124.subcontractorContactId('F1', 0, storedOperatives[0]), name: 'Sam Lee', email: 'sam@x.test', contactNumber: '', position: 'Finance', tradeType: null, createdAtMs: 1766000000000 },
+    { id: 'c2', name: 'Pat Moor', email: '', contactNumber: '2', position: 'Supervisor', tradeType: null, createdAtMs: null },
+    { id: 'C4', name: 'Bo Fox', email: '', contactNumber: '', position: 'Installer', tradeType: null, createdAtMs: 4 },
+  ]
+  const operativeEdit = { nowMs: nowForms, storedContacts: storedOperatives, openedContacts: openedOperatives }
+  call1125('subcontractorFirmFields', 'an operative added to an out-of-date copy: the stored ones stay as they are, one removed elsewhere stays removed', [{ ...firmInput, contacts: [...openedOperatives, { id: 'C9', name: 'Cy Added' }] }, operativeEdit], rule1124.subcontractorFirmFields)
+  call1125('subcontractorFirmFields', 'an operative changed and one taken off', [{ ...firmInput, contacts: [{ ...openedOperatives[0], email: 'new@x.test' }] }, operativeEdit], rule1124.subcontractorFirmFields)
+  call1125('subcontractorFirmFields', 'a new firm', [{ id: 'F2', name: 'Zed', subcontractorType: 'M&E' }, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
+  call1125('subcontractorFirmFields', 'no name', [{ ...firmInput, name: '' }, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
+  call1125('subcontractorContactReady', 'no last name', [{ firstName: 'Sam', lastName: ' ' }], rule1124.subcontractorContactReady)
+  call1125('subcontractorContactFields', 'a new operative', [{ id: 'C3', firstName: ' Sam ', lastName: 'van der Berg', email: ' s@x.test', contactNumber: ' 07 ', position: 'Supervisor', tradeType: ' Roofing ' }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
+  call1125('subcontractorContactFields', 'an edit keeps its created time; no position is Installer', [{ id: 'C1', firstName: 'Sam', lastName: 'Lee', createdAtMs: nowForms - 3600000 }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
+  call1125('subcontractorContactFields', 'no first name', [{ id: 'C1', lastName: 'Lee' }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
+  call1125('subcontractorContactNameParts', 'three words', ['Sam van der Berg'], rule1124.subcontractorContactNameParts)
+  call1125('subcontractorContactNameParts', 'none stored', [null], rule1124.subcontractorContactNameParts)
+  call1125('subcontractorContactsWith', 'in its place', [[{ id: 'C1', name: 'old' }, { id: 'C2', name: 'Pat' }], { id: 'C1', name: 'new' }], rule1124.subcontractorContactsWith)
+  call1125('subcontractorContactsWith', 'at the end', [[{ id: 'C1', name: 'old' }], { id: 'C9', name: 'new' }], rule1124.subcontractorContactsWith)
+  const firmRows = [{ id: '1', name: 'Zed', subcontractorType: 'Roofing' }, { id: '2', name: 'acme', subcontractorType: 'Electrical' }, { id: '3', name: 'Beta', subcontractorType: 'roofing' }]
+  call1125('subcontractorTrades', 'each once', [[...firmRows, firmRows[0], { subcontractorType: '' }]], rule1124.subcontractorTrades)
+  call1125('subcontractorFirmMatches', 'by trade', [firmRows[0], ' ROOF '], rule1124.subcontractorFirmMatches)
+  call1125('subcontractorFirmInTrade', 'another trade', [firmRows[0], 'Electrical'], rule1124.subcontractorFirmInTrade)
+  call1125('subcontractorFirmList', 'every firm, by name', [firmRows, { trade: 'All', query: '' }], rule1124.subcontractorFirmList)
+  call1125('subcontractorFirmList', 'a chip and a search', [firmRows, { trade: 'Roofing', query: 'be' }], rule1124.subcontractorFirmList)
+  const wholesalerRows = [
+    { id: 'W1', name: 'Zed Electrical', trade: 'Electrical', address: '1 High St, London, E1 6AN', contacts: [{ name: 'Sam', email: 'sam@x.test', phone: '0113 900' }] },
+    { id: 'W2', name: 'acme', trade: null, address: 'Leeds', contacts: [{ name: 'Orders', email: 'orders@y.test', phone: null }] },
+  ]
+  for (const [name, address] of [['the part before the postcode', '1 High St, London, E1 6AN'], ['one part', 'Leeds'], ['none', null]]) call1125('wholesalerCity', name!, [address], rule1124.wholesalerCity)
+  call1125('wholesalerMatches', 'by a contact’s phone', [wholesalerRows[0], '900'], rule1124.wholesalerMatches)
+  call1125('wholesalerMatches', 'not by the street', [wholesalerRows[0], 'high st'], rule1124.wholesalerMatches)
+  call1125('wholesalerList', 'by name', [wholesalerRows, ' '], rule1124.wholesalerList)
+  call1125('wholesalerList', 'by town', [wholesalerRows, 'LEEDS'], rule1124.wholesalerList)
+  const sends = [
+    { id: 'S1', requestType: 'order', sentAtMs: nowForms - 5000, recipients: [{ email: 'SAM@x.test' }] },
+    { id: 'S2', requestType: 'quote', sentAtMs: nowForms, recipients: [{ email: 'gone@x.test', wholesalerName: 'ZED electrical' }] },
+    { id: 'S3', requestType: 'order', sentAtMs: nowForms - 1000, recipients: [{ email: 'orders@y.test', wholesalerName: 'acme' }] },
+  ]
+  call1125('wholesalerActivity', 'by email or name, newest first', [wholesalerRows[0], sends], rule1124.wholesalerActivity)
+  call1125('wholesalerActivity', 'nothing sent', [wholesalerRows[0], []], rule1124.wholesalerActivity)
+  const sentLines = [{ name: 'Cable', quantity: 2 }, { name: 'Copper pipe', quantity: 12.5, productCode: 'CP22' }, { name: 'Tray', quantity: 1 }, { name: 'Clip', quantity: 100 }]
+  call1125('wholesalerSendSummary', 'three lines then the rest', [{ requestType: 'order', lines: sentLines }], rule1124.wholesalerSendSummary)
+  call1125('wholesalerSendSummary', 'one line', [{ requestType: 'quote', lines: sentLines.slice(0, 1) }], rule1124.wholesalerSendSummary)
+  call1125('wholesalerSendSummary', 'no lines', [{ requestType: 'quote', lines: [] }], rule1124.wholesalerSendSummary)
+  const sentLate = { requestType: 'order', sentAtMs: Date.UTC(2026, 6, 1, 23, 30), lines: sentLines }
+  const historyFilter = { requestType: 'order', dayKey: '2026-07-02', query: '', timeZone: 'Europe/London' }
+  call1125('wholesalerHistoryMatches', 'the organisation’s day, not the UTC day', [sentLate, historyFilter], rule1124.wholesalerHistoryMatches)
+  call1125('wholesalerHistoryMatches', 'the materials day wins over the day it was sent', [{ ...sentLate, materialsDateMs: Date.UTC(2026, 6, 5) }, historyFilter], rule1124.wholesalerHistoryMatches)
+  call1125('wholesalerHistoryMatches', 'by a sent line’s code', [sentLate, { ...historyFilter, dayKey: '', query: 'cp22' }], rule1124.wholesalerHistoryMatches)
+  call1125('wholesalerHistoryMatches', 'the other kind', [sentLate, { ...historyFilter, requestType: 'quote' }], rule1124.wholesalerHistoryMatches)
+  const idless = [{ name: 'Sam', email: 'sam@x.test', createdAt: { seconds: 1766000000, nanoseconds: 0 }, fax: '1' }, { id: 'K2', name: 'Al', email: 'al@x.test' }]
+  const idlessContact = rule1124.wholesalerContactId('W1', 0, idless[0])
+  call1125('wholesalerFields', '1.156.0: a contact stored without an id keeps its created time and other fields', [{ name: 'City', contacts: [{ id: idlessContact, name: 'Sam', email: 'sam@x.test', phone: '07' }] }, idless, { nowIso: '2026-12-22T09:00:00Z', wholesalerId: 'W1' }], rule1124.wholesalerFields)
+  call1125('wholesalerFields', 'the wholesaler’s id in another letter case', [{ name: 'City', contacts: [{ id: idlessContact, name: 'Sam', email: 'sam@x.test' }] }, idless, { nowIso: '2026-12-22T09:00:00Z', wholesalerId: 'w1' }], rule1124.wholesalerFields)
+  const usedCategories = ['Pipe', ' Cable ', 'Tray', '', null, 'Fixings', 'Lighting', 'Ducting', 'Pipe', 'Valves']
+  call1125('materialCategoryChips', 'nothing typed', [usedCategories, ''], rule1124.materialCategoryChips)
+  call1125('materialCategoryChips', 'typed', [usedCategories, 'IN'], rule1124.materialCategoryChips)
+  call1125('materialCategoryChips', 'the typed one is not offered', [usedCategories, 'cable'], rule1124.materialCategoryChips)
+  const operativeViewer = { userId: 'U-1', person: { firstName: 'Sam', surname: 'Lee', email: 'sam@x.test', operativeMode: true } }
+  call1125('canManageMaterialLine', 'an operative, their own line', [operativeViewer, { addedByUserId: 'U-1', addedBy: 'Sam Lee' }], rule1124.canManageMaterialLine)
+  call1125('canManageMaterialLine', 'an operative, someone else’s line', [operativeViewer, { addedByUserId: 'U-2', addedBy: 'Sam Lee' }], rule1124.canManageMaterialLine)
+  call1125('canManageMaterialLine', 'an operative, an older line by name', [operativeViewer, { addedBy: 'sam lee' }], rule1124.canManageMaterialLine)
+  call1125('canManageMaterialLine', 'a manager, any line', [{ userId: 'U-9', person: { manager: true } }, { addedByUserId: 'U-2' }], rule1124.canManageMaterialLine)
+  const materialRoster = [
+    { id: 'U-1', email: 'ada@x.test', isActive: true, passwordSet: true, manager: true },
+    { id: 'U-2', email: 'pat@x.test', isActive: true, passwordSet: true, manager: true },
+    { id: 'U-3', email: 'lee@x.test', isActive: true, passwordSet: true, adminAccess: true },
+    { id: 'U-4', email: 'gone@x.test', isActive: false, passwordSet: true, manager: true },
+  ]
+  const added = { organizationId: 'org', job: { id: 'J1', siteName: 'Station Rd', managerIds: ['ROW-PAT', 'U-1', 'U-4'], collection: 'projects' }, materialName: ' Pipe ', addedByName: 'Ada Booked', adder: 'U-1', managers: [{ id: 'row-pat', email: 'Pat@x.test' }], roster: materialRoster }
+  call1123('materialAddedNotices', 'the job’s managers, never the adder or an inactive one', added, rule1124.materialAddedNotices)
+  call1123('materialAddedNotices', 'a job with no managers', { ...added, job: { id: 'J1', siteName: 'Station Rd' } }, rule1124.materialAddedNotices)
+  const catalogueRows = [{ id: 'M1', name: 'Copper  pipe', productCode: 'CP22' }, { id: 'M2', name: 'Cable', productCode: '' }]
+  call1125('materialCatalogueDuplicate', 'the same name and code', [{ id: 'new', name: 'copper pipe', productCode: 'cp22 ' }, catalogueRows], rule1124.materialCatalogueDuplicate)
+  call1125('materialCatalogueDuplicate', 'itself', [{ id: 'M2', name: 'Cable' }, catalogueRows], rule1124.materialCatalogueDuplicate)
+  call1125('materialCatalogueDuplicate', 'the catalogue did not load', [{ id: 'new', name: 'copper pipe', productCode: 'CP22' }, null], rule1124.materialCatalogueDuplicate)
+  call1125('materialCatalogueDuplicateMessage', 'no code', [{ name: 'Cable' }], rule1124.materialCatalogueDuplicateMessage)
+  const typedLine = { line: { material: ' Gate valve ', productCode: 'GV1', orderUnit: 'Reel', contentAmount: 50, contentMeasure: 'm', category: 'Valves' }, catalogue: catalogueRows, viewer: { level: 'admin' }, newId: 'M9', nowMs: nowForms, createdByUserId: 'U-3', createdByName: 'Lee Admin' }
+  call1123('materialCatalogueItemFromLine', 'a new item', typedLine, rule1124.materialCatalogueItemFromLine)
+  call1123('materialCatalogueItemFromLine', 'the code is already there', { ...typedLine, line: { ...typedLine.line, productCode: 'cp22' } }, rule1124.materialCatalogueItemFromLine)
+  call1123('materialCatalogueItemFromLine', 'a manager does not keep the catalogue', { ...typedLine, viewer: { level: 'manager' } }, rule1124.materialCatalogueItemFromLine)
+  call1123('materialCatalogueItemFromLine', 'the catalogue did not load', { ...typedLine, catalogue: null }, rule1124.materialCatalogueItemFromLine)
+  // 1.156.0, P27 items 39, 40 and 44 (43 is the `qualifications` samples above).
+  for (const [name, at] of [['epoch milliseconds', Date.UTC(2026, 9, 25, 9)], ['an ISO instant', '2026-06-12T07:30:00Z'], ['no instant', 'soon'], ['nothing', null]] as const) call1125('formatMaterialDeliveryRequired', name, [at, 'Europe/London'], rule1124.formatMaterialDeliveryRequired)
+  const lineDays = ['2026-12-01', '2026-12-10', '2026-12-10', '2026-12-16', '']
+  for (const [name, dayKeys, selectedDayKey] of [['the nearest day', lineDays, '2026-12-11'], ['the earlier of two as near', lineDays, '2026-12-13'], ['the chosen day has a line', lineDays, '2026-12-16'], ['no lines', [], '2026-12-13']] as const) call1123('materialsNearestDayWithLines', name, { dayKeys: [...dayKeys], selectedDayKey }, rule1124.materialsNearestDayWithLines)
+  for (const [name, user] of [['an admin', { adminAccess: true, qualifications: false }], ['a manager with the toggle', { manager: true, qualifications: true }], ['a manager without it', { manager: true, qualifications: false }], ['an operative', { operativeMode: true, qualifications: true }], ['nobody', null]] as const) call1125('canManageOrganisationQualifications', name, [user], rule1124.canManageOrganisationQualifications)
+  // Android P28, P26, P12, P117, P140, P243, P510.
+  for (const sample of launchJCases()) out.push(sample as RuleCallCase)
   return out
 }
 

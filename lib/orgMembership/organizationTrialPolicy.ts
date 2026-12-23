@@ -1,4 +1,5 @@
 import { organizationAccessBlocked, organizationIsTrial } from '../canonical/orgSession'
+import { TRIAL_BLOCKED_LOGIN_MESSAGE, trialAccessBlocked, trialLoginBlockMessage } from '../canonical/trialAccess'
 /**
  * iOS parity source: Core/OrganizationMembershipSupport.swift
  * Spec: docs/ios-parity/sections/26-switch-organisation.md
@@ -15,8 +16,7 @@ export type OrgMembershipSummary = {
   createdAt?: Date | null
 }
 
-export const TRIAL_BLOCKED_LOGIN_MESSAGE =
-  'Email info@projectplanner.us to unlock this organisation.'
+export { TRIAL_BLOCKED_LOGIN_MESSAGE }
 
 export function roleDisplayName(roleInOrg: string): string {
   switch (roleInOrg.toLowerCase()) {
@@ -44,12 +44,9 @@ export function isAccessBlocked(data: Record<string, unknown>): boolean {
   return organizationAccessBlocked(data)
 }
 
+/** The message for a company the platform has locked (rulebook §36 `trialAccessBlocked`). */
 export function blockedMessage(data: Record<string, unknown>): string {
-  const trialMessage = String(data.trialAccessBlockedMessage || '').trim()
-  if (trialMessage) return trialMessage
-  const accessMessage = String(data.accessBlockedMessage || '').trim()
-  if (accessMessage) return accessMessage
-  return TRIAL_BLOCKED_LOGIN_MESSAGE
+  return trialAccessBlocked({ ...data, accessBlocked: true }).message ?? TRIAL_BLOCKED_LOGIN_MESSAGE
 }
 
 export function membershipSummary(
@@ -68,26 +65,19 @@ export function membershipSummary(
   }
 }
 
-/** Blocks access when the org is explicitly locked, or when this trial is not the user's first trial membership. */
+/** Rulebook §36 `trialLoginBlockMessage`: a locked company, or a trial that is not the person's first. */
 export function loginBlockMessage(input: {
   organizationId: string
   orgData: Record<string, unknown>
   memberships: OrgMembershipSummary[]
+  membershipsComplete?: boolean
 }): string | null {
-  if (isAccessBlocked(input.orgData)) return blockedMessage(input.orgData)
-
-  const trialMemberships = input.memberships.filter((row) => row.isTrial)
-  if (trialMemberships.length <= 1 || !isTrialOrganization(input.orgData)) return null
-
-  const sorted = [...trialMemberships].sort((lhs, rhs) => {
-    const l = lhs.createdAt?.getTime() ?? Number.POSITIVE_INFINITY
-    const r = rhs.createdAt?.getTime() ?? Number.POSITIVE_INFINITY
-    if (l !== r) return l - r
-    return lhs.id.localeCompare(rhs.id)
+  return trialLoginBlockMessage({
+    organizationId: input.organizationId,
+    orgData: input.orgData,
+    memberships: input.memberships.map((row) => ({ organizationId: row.id, isTrial: row.isTrial, createdAt: row.createdAt ?? null })),
+    membershipsComplete: input.membershipsComplete,
   })
-  const firstTrial = sorted[0]
-  if (!firstTrial || firstTrial.id === input.organizationId) return null
-  return TRIAL_BLOCKED_LOGIN_MESSAGE
 }
 
 export function sortMemberships<T extends {

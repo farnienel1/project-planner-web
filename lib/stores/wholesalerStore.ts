@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
-import { parseWholesalerDocument, wholesalerFields, wholesalerWriteFields } from '@/lib/canonical'
+import { documentInstantMs, parseWholesalerDocument, wholesalerFields, wholesalerWriteFields } from '@/lib/canonical'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { db } from '@/lib/firebase/config'
@@ -40,12 +40,21 @@ function mapWholesaler(docId: string, data: Record<string, unknown>): Wholesaler
   }
 }
 
-/** Rulebook 1.128.0 `wholesalerFields`: the form check, the kept contacts and the primary contact. Throws its message. */
-function wholesalerPayload(wholesaler: Wholesaler, stored: Wholesaler | null): Record<string, unknown> {
+/**
+ * Rulebook 1.128.0 `wholesalerFields`: the form check, the kept contacts and the primary contact. Throws its message.
+ * 1.156.0 (P290): the save gives the contacts as they are stored, so a field this app does not know stays.
+ */
+export function wholesalerPayload(wholesaler: Wholesaler, storedContacts: unknown, nowIso: string): Record<string, unknown> {
   const { fields, contactTimestampFields, error } = wholesalerFields(
     wholesaler,
-    (stored?.contacts ?? []).map((contact) => ({ ...contact })),
-    { nowIso: new Date().toISOString() }
+    // Every entry keeps its place: a contact stored without an id is known by its position. One stored without a
+    // created time takes the wholesaler's, as `mapWholesaler` shows it.
+    (Array.isArray(storedContacts) ? storedContacts : []).map((contact) =>
+      contact && typeof contact === 'object' && documentInstantMs(contact.createdAt) === null
+        ? { ...contact, createdAt: wholesaler.createdAt }
+        : contact
+    ),
+    { nowIso, wholesalerId: wholesaler.id }
   )
   if (!fields) throw new Error(error ?? 'This wholesaler could not be saved.')
   return {
@@ -99,9 +108,15 @@ export const useWholesalerStore = create<WholesalerState>((set, get) => ({
 
   saveWholesaler: async (organizationId, wholesaler) => {
     const id = wholesaler.id || newUuid()
-    const payload = wholesalerPayload({ ...wholesaler, id }, get().wholesalers.find((row) => row.id === id) ?? null)
+    const nowIso = new Date().toISOString()
+    // The form check, before anything is read; the payload written is worked out again from the stored document.
+    let payload = wholesalerPayload({ ...wholesaler, id }, get().wholesalers.find((row) => row.id === id)?.contacts, nowIso)
+    const writeFields = (before: Record<string, unknown> | null) => {
+      payload = wholesalerPayload({ ...wholesaler, id }, before?.contacts, nowIso)
+      return wholesalerWriteFields(before, payload)
+    }
     // Rulebook 1.8.0 §1: partial update (`wholesalerWriteFields`; contacts with the primary contact together).
-    await savePartialDocument(doc(db, 'organizations', organizationId, 'wholesalers', id), payload, wholesalerWriteFields, {
+    await savePartialDocument(doc(db, 'organizations', organizationId, 'wholesalers', id), payload, writeFields, {
       userId: useAuthStore.getState().user?.id,
       // Rulebook 1.9.0: an edit of a wholesaler deleted elsewhere is refused, never re-created.
       missing: get().wholesalers.some((row) => row.id === id) ? 'refuse' : 'create',

@@ -97,7 +97,10 @@ function pad(n: number): string {
  * The day a threshold falls on: the expiry day less N calendar months (the day clamped to the last day of a shorter
  * month) or less N calendar days. Null for a bad key or threshold.
  */
-export function orgComplianceReminderDayKey(expiresOn: unknown, threshold: OrgComplianceReminderThreshold | OrgComplianceReminderThresholdKey): string | null {
+export function orgComplianceReminderDayKey(
+  expiresOn: unknown,
+  threshold: Pick<OrgComplianceReminderThreshold, 'months' | 'days'> | OrgComplianceReminderThresholdKey
+): string | null {
   if (!validDayKey(expiresOn)) return null
   const t = typeof threshold === 'string' ? ORG_COMPLIANCE_REMINDER_THRESHOLDS.find((row) => row.key === threshold) : threshold
   if (!t) return null

@@ -21,7 +21,6 @@ import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
-import { materialStatusLabel } from '@/lib/maps/siteLocation'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { FormInput } from '@/components/forms/FormShell'
@@ -46,6 +45,7 @@ import {
   materialRecipientEmailKey,
   materialSendFailureMessage,
   materialSendLineQuantityFields,
+  materialStatusLabel,
   materialWhatsAppRows,
   parseClockMinutes,
   personSignatureName,

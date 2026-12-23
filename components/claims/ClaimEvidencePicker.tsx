@@ -13,12 +13,12 @@ import {
   CLAIM_EVIDENCE_ADD_FILE_LABEL,
   CLAIM_EVIDENCE_ADD_PHOTO_LABEL,
   CLAIM_EVIDENCE_ADD_SITE_AUDIT_LABEL,
-  CLAIM_EVIDENCE_HEADING,
   CLAIM_EVIDENCE_HELP_TEXT,
   CLAIM_EVIDENCE_SITE_AUDIT_NOTE,
   PAYE_CLAIM_EVIDENCE_MAX,
   personalSiteAuditTitle,
   personalSiteAuditsFor,
+  claimEvidenceHeadingText,
   type PayeClaimEvidence,
   type PayeClaimEvidenceKind,
   type PersonalSiteAudit,
@@ -228,7 +228,7 @@ export function ClaimEvidencePicker({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <b className="small">
-        {CLAIM_EVIDENCE_HEADING} {required ? '(at least one)' : '(optional)'}
+        {claimEvidenceHeadingText({ kind: required ? 'expense' : 'priceWork' })}
       </b>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
         <label style={{ ...tileStyle, opacity: disabled || full ? 0.5 : 1 }}>

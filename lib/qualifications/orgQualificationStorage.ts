@@ -10,7 +10,8 @@
  */
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { newUuid, parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
+import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { parseQualificationDocument } from '@/lib/canonical'
 import type { Operative, Qualification } from '@/types'
 
 /** iOS EditOrganisationQualificationView.canSave — unchanged trimmed name cannot be saved. */
@@ -20,39 +21,26 @@ export function qualificationEditCanSave(name: string, original: string, saving 
   return trimmed !== original.trim()
 }
 
-function optionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined
-  const trimmed = value.trim()
-  return trimmed || undefined
-}
-
-function optionalNumber(value: unknown): number | null | undefined {
-  if (value == null) return undefined
-  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined
-  return value
-}
-
-function parseQualificationDoc(id: string, data: Record<string, unknown>): Qualification | null {
-  const name = typeof data.name === 'string' ? data.name.trim() : ''
-  if (!name) return null
-  const createdAt = parseFirestoreDate(data.createdAt) || new Date(0)
-  const updatedAt = parseFirestoreDate(data.updatedAt) || createdAt || new Date()
+/** Rulebook 1.156.0 §1 `parseQualificationDocument`; web's own fallbacks: no code reads as the id, no created time as 1970. */
+export function parseQualificationDoc(id: string, data: Record<string, unknown>): Qualification | null {
+  const row = parseQualificationDocument(id, data)
+  if (!row) return null
   return {
-    id,
-    name,
-    hasEndDate: data.hasEndDate === true,
-    endDate: parseFirestoreDate(data.endDate),
-    createdAt,
-    updatedAt,
-    code: optionalString(data.code) || id,
-    section: optionalString(data.section),
-    subsection: optionalString(data.subsection),
-    awardingBody: optionalString(data.awardingBody),
-    level: optionalNumber(data.level) ?? (data.level === null ? null : undefined),
-    renewYears: optionalNumber(data.renewYears) ?? (data.renewYears === null ? null : undefined),
-    renewalType: optionalString(data.renewalType),
-    status: optionalString(data.status),
-    notes: optionalString(data.notes),
+    id: row.id,
+    name: row.name,
+    hasEndDate: row.hasEndDate,
+    endDate: row.endDateMs === null ? undefined : new Date(row.endDateMs),
+    createdAt: new Date(row.createdAtMs ?? 0),
+    updatedAt: new Date(row.updatedAtMs ?? 0),
+    code: row.code ?? row.id,
+    section: row.section ?? undefined,
+    subsection: row.subsection ?? undefined,
+    awardingBody: row.awardingBody ?? undefined,
+    level: row.level,
+    renewYears: row.renewYears,
+    renewalType: row.renewalType ?? undefined,
+    status: row.status ?? undefined,
+    notes: row.notes ?? undefined,
   }
 }
 

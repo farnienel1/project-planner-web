@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isPlaceholderTalkTitle } from './mergeToolboxTalks.ts'
+import { isPlaceholderTalkTitle } from '../canonical/index.ts'
 
 test('bundled toolbox talk seed matches the iOS master library', () => {
   const path = join(dirname(fileURLToPath(import.meta.url)), 'toolboxTalkSeed.json')

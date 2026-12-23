@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { SIGN_IN_EMAIL_REQUIRED_MESSAGE, SIGN_IN_PASSWORD_REQUIRED_MESSAGE } from '@/lib/canonical/signInForm'
 import { AppLogoMark } from '@/components/ui/AppLogoMark'
 import { formatLoginError } from '@/lib/auth/formatLoginError'
 import { consumeWebIdleExpiredFlag } from '@/lib/auth/webIdleSession'
@@ -85,11 +86,11 @@ export function LoginBrandScreen() {
     e.preventDefault()
     setLocalError('')
     if (!trimmedEmail) {
-      setLocalError('Please enter your email address.')
+      setLocalError(SIGN_IN_EMAIL_REQUIRED_MESSAGE)
       return
     }
     if (!password.trim()) {
-      setLocalError('Please enter your password.')
+      setLocalError(SIGN_IN_PASSWORD_REQUIRED_MESSAGE)
       return
     }
     // Owner 24 Nov: audio may start only inside the person's own press, so the sign-in chord is armed here (sounds on

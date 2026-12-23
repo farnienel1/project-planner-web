@@ -39,6 +39,7 @@ import {
   overtimeReportSnapshot,
   parseBookingDocument,
   parseManagerSiteBookingDocument,
+  overtimeReportsNewestFirst,
   parseOvertimeReportDocument,
   parseOvertimeRequestDocument,
   parseOvertimeReviewDocument,
@@ -166,9 +167,7 @@ export function listenOvertimeReports(
     q,
     (snap) =>
       onChange(
-        snap.docs
-          .map((row) => parseOvertimeReportDocument(row.id, row.data()))
-          .sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0))
+        overtimeReportsNewestFirst(snap.docs.map((row) => parseOvertimeReportDocument(row.id, row.data())))
       ),
     (error) => onError?.(error)
   )

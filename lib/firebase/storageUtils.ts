@@ -2,6 +2,7 @@ import { ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } 
 import { qualificationCertificateStoragePath } from '@/lib/canonical/operativeQualifications'
 import { timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
 import { companyLogoStoragePath } from '@/lib/canonical/companyLogo'
+import { healthSafetyFileStoragePath, taskFileStoragePath } from '@/lib/canonical/jobFilePaths'
 import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
 import { storage, auth } from '@/lib/firebase/config'
 import { TimeoutError, isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
@@ -333,8 +334,8 @@ export function healthSafetyFilePath(
   category: string,
   fileName: string
 ): string {
-  const uid = auth.currentUser?.uid || 'web'
-  return `organizations/${organizationId}/healthSafety/${projectId}/${category}/${generatedObjectName(fileName, uid)}`
+  // Rulebook §24.
+  return healthSafetyFileStoragePath({ organizationId, jobId: projectId, category, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
 }
 
 export function companyLogoPath(organizationId: string, fileName: string): string {
@@ -362,8 +363,8 @@ export function taskAttachmentPath(
   taskId: string,
   fileName: string
 ): string {
-  const uid = auth.currentUser?.uid || 'web'
-  return `organizations/${organizationId}/tasks/${taskId}/${generatedObjectName(fileName, uid)}`
+  // Rulebook §24.
+  return taskFileStoragePath({ organizationId, taskId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
 }
 
 /** iOS: organizations/{orgId}/operatives/{operativeId}/qualifications/{qualificationId}/certificates/{uid}_{ts}.{ext} */

@@ -24,7 +24,7 @@
 
 import { dayKeyInZone, dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
-import { derivedRowId } from './derivedIds'
+import { derivedRowId, documentIdSpellings } from './derivedIds'
 import { materialOrderIncludesDeliveryRequired } from './materialDelivery'
 import {
   MATERIAL_QUANTITY_FIELDS,
@@ -147,6 +147,18 @@ export const MATERIAL_STATUS_SYNONYMS: Readonly<Record<string, MaterialWorkflowS
 export function normalizeMaterialWorkflowStatus(raw: unknown): MaterialWorkflowStatus {
   const compact = text(raw).replace(/[\s_\-]+/g, '').toLowerCase()
   return MATERIAL_STATUS_SYNONYMS[compact] ?? 'draft'
+}
+
+/** The words a material line's status shows on every list, the send sheet and the resend review (§28, P510). */
+export const MATERIAL_STATUS_LABELS: Readonly<Record<MaterialWorkflowStatus, string>> = {
+  draft: 'Draft',
+  sentForQuote: 'Sent for quote',
+  ordered: 'Ordered',
+}
+
+/** The label of a stored status, read with `normalizeMaterialWorkflowStatus` (an unknown or missing word, "Delivered" say, is Draft). */
+export function materialStatusLabel(raw: unknown): string {
+  return MATERIAL_STATUS_LABELS[normalizeMaterialWorkflowStatus(raw)]
 }
 
 /** A unit as one of `MATERIAL_UNITS`, ignoring case (iOS dropped "number"). Unknown or missing → Number. */
@@ -872,6 +884,11 @@ export type WholesalerContactInput = {
  * contact's `createdAt` is `nowIso` in epoch milliseconds, like every `createdAt` here (`contactTimestampFields`: the
  * app turns it into its own timestamp). A phone that was stored and is now blank is ''. `error` is the one message to
  * show, with no fields.
+ *
+ * 1.156.0 (Android P290): a contact stored without an id is found by the id every reader gives it (`wholesalerContactId`)
+ * when `context.wholesalerId` is the wholesaler's document id (in any letter case) and `storedContacts` is the stored
+ * list as it is, never the contacts a reader returned: a reader leaves out the fields the app does not know. The save
+ * writes that id onto the contact, and its `createdAt` and other fields stay.
  */
 export function wholesalerFields(
   input: {
@@ -882,12 +899,19 @@ export function wholesalerFields(
     contacts?: ReadonlyArray<WholesalerContactInput> | null
   } | null | undefined,
   storedContacts: ReadonlyArray<Record<string, unknown>> | null | undefined,
-  context: { nowIso: string }
+  context: { nowIso: string; wholesalerId?: string | null }
 ): { fields: Record<string, unknown> | null; contactTimestampFields: string[]; error: string | null } {
   const refused = (error: string) => ({ fields: null, contactTimestampFields: [], error })
   const name = text(input?.name)
   if (!name) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE)
-  const storedRow = (id: unknown) => rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id))
+  const wholesalerIds = documentIdSpellings(context?.wholesalerId)
+  const storedRow = (id: unknown) =>
+    rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id)) ??
+    rows(
+      (Array.isArray(storedContacts) ? storedContacts : []).filter(
+        (row, index) => !text(record(row).id) && wholesalerIds.some((firmId) => normalizeDocumentId(wholesalerContactId(firmId, index, row)) === normalizeDocumentId(id))
+      )
+    )[0]
   const kept = (input?.contacts ?? []).filter((contact) => {
     const [contactName, email] = [text(contact?.name), text(contact?.email)]
     if (!text(contact?.id) || (!contactName && !email)) return false

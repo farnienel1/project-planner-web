@@ -80,3 +80,11 @@ test('a blank title or site falls back to the existing wording', () => {
   const [row] = toolboxTalkIssuedNotices(['op-1'], { users, actor: issuer, talkTitle: ' ', siteName: '' })
   assert.equal(row.message, 'Mia Manager issued a toolbox talk on a job.')
 })
+
+test('1.152.0: a sender with no name saved is named by their email, never "Your manager" (rulebook §13 `noticePersonName`)', () => {
+  const nameless = user({ id: 'mgr', firstName: '', surname: ' ', role: UserRole.MANAGER })
+  assert.equal(toolboxTalkIssuedNotices(['op-1'], { ...audience, actor: nameless })[0].message, 'mgr@example.com issued Ladders on Station Road.')
+  assert.equal(toolboxTalkAddedNotices(['op-1'], ['op-2'], { ...audience, actor: nameless })[0].message, 'mgr@example.com issued Ladders on Station Road.')
+  // The sender's record has not loaded: as before.
+  assert.equal(toolboxTalkIssuedNotices(['op-1'], { ...audience, actor: null }, 'mgr')[0].message, 'Your manager issued Ladders on Station Road.')
+})

@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
 import { hasOpenableStoredFile } from '@/lib/healthSafety/storedFile'
+import type { SiteAuditTypeName } from '@/lib/canonical'
 
 /** Shared tokens aligned with iOS / HTML prototypes */
 export const featurePageBg = 'bg-(--bg)'
@@ -323,8 +324,8 @@ export function DocListRow({
   )
 }
 
-export const SITE_AUDIT_TYPES = ['Pre-Start', 'General', 'Variations', 'Snags'] as const
-export type SiteAuditTypeFilter = 'All' | (typeof SITE_AUDIT_TYPES)[number]
+export { SITE_AUDIT_TYPES } from '@/lib/canonical'
+export type SiteAuditTypeFilter = 'All' | SiteAuditTypeName
 
 export function siteAuditTypeTone(type: string): 'amber' | 'blue' | 'purple' | 'red' {
   switch (type) {

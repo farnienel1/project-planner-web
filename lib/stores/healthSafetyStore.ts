@@ -32,7 +32,7 @@ import {
   healthSafetySignatureWriteFields,
   normalizeHSIssueStatus,
   normalizeHSSignatureStatus,
-  toolboxTalkRecipients,
+  toolboxTalkReminder,
   type HealthSafetySignatureWrite,
 } from '@/lib/canonical'
 import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
@@ -409,31 +409,30 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   remindPending: async (organizationId, projectId, isSmallWorks, issueId, talkTitle, audience) => {
     const current = get().data ?? emptyData()
     const now = new Date()
-    const pending = current.signatures.filter((sig) => sig.issueId === issueId && sig.status !== 'signed')
+    const users = audience?.users ?? []
+    const issue = current.issues.find((row) => row.id === issueId)
+    // Rulebook §1 / §13 (P472, `toolboxTalkReminder`): who is asked again, the stamp on their rows and one notice each,
+    // never the sender. Web keeps its own words until both apps use one text (owner question, 23 Dec). Web stamps the
+    // `signatures` list only (`save`), never a signer's own `signatureRecords` entry, so a signature made meanwhile that has one stays.
+    const reminder = toolboxTalkReminder({
+      issue: { id: issueId, publishAtMs: issue?.publishAt?.getTime() ?? null },
+      signatures: current.signatures,
+      talkTitle,
+      sender: audience?.actor ? rulebookPerson(audience.actor, users) : inboxActorUserId() || null,
+      roster: rulebookRoster(users),
+      jobId: projectId,
+      jobCollection: isSmallWorks ? 'smallWorks' : 'projects',
+      nowMs: now.getTime(),
+      words: 'web',
+    })
+    const remindedKeys = new Set(reminder.fieldWrites.map((write) => write.fieldPath[1]))
     const signatures = current.signatures.map((sig) =>
-      sig.issueId === issueId && sig.status !== 'signed' ? { ...sig, reminderSentAt: now } : sig
+      remindedKeys.has(healthSafetySignatureKey(sig.issueId, sig.userId)) ? { ...sig, reminderSentAt: now } : sig
     )
     await get().save(organizationId, projectId, isSmallWorks, { ...current, signatures })
-    // `toolboxTalkRecipients`: the people still to sign, never the person sending the reminder.
-    const users = audience?.users ?? []
-    const actor = audience?.actor ? rulebookPerson(audience.actor, users) : inboxActorUserId() || null
-    const recipients = toolboxTalkRecipients(
-      pending.map((sig) => sig.userId),
-      actor,
-      rulebookRoster(users)
-    )
     await Promise.all(
-      recipients.map((userId) =>
-        saveInboxNotification({
-          organizationId,
-          type: 'hs_toolbox_reminder',
-          title: 'Toolbox talk reminder',
-          message: `Please sign “${talkTitle}”.`,
-          userId,
-          // 1.79.0: the job (and its collection), so the reminder opens that job's Health & safety.
-          relatedId: projectId,
-          catalogue: isSmallWorks ? 'smallWorks' : 'projects',
-        })
+      reminder.notices.map((notice) =>
+        saveInboxNotification({ organizationId, ...notice, relatedId: notice.relatedId ?? projectId })
       )
     )
   },

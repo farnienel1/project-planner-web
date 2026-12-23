@@ -431,7 +431,8 @@ export type HealthSafetySignatureWrite = {
 }
 
 /**
- * One person signing (or being reminded on) one issue (§1, 1.8.0). Written as a field-path update of
+ * One person signing one issue (§1, 1.8.0; a reminder is `toolboxTalkReminder`, §39, which never writes the whole
+ * entry). Written as a field-path update of
  * `signatureRecords.{key}` (plus an `arrayUnion` of the row onto `signatures` for older builds) in one `update` — never
  * by rewriting the `signatures` array. Concurrent signers write different keys, and a whole-document merge-save from
  * an older build never names `signatureRecords`, so it cannot remove a signature. Null without an issue or user id.
@@ -1396,8 +1397,8 @@ export type NotificationRelatedIdKind =
   | 'none'
 
 /**
- * `relatedId` per notification type (§13). The value is the stored id of that record in its stored case — never a
- * random id. Timesheet notices identify the sheet with `deepLinkUserId` + `deepLinkWeekStart` (and the dedupe
+ * `relatedId` per notification type (§13). The value is the stored id of that record in its stored case (the two notices
+ * of leave booked or removed for someone carry the leave id in upper case, as the iPhone) — never a random id. Timesheet notices identify the sheet with `deepLinkUserId` + `deepLinkWeekStart` (and the dedupe
  * document id), not `relatedId`; a `line_manager_peer_update` about leave carries the holiday booking id.
  */
 export const NOTIFICATION_RELATED_ID: Readonly<Record<string, NotificationRelatedIdKind>> = {

@@ -62,6 +62,11 @@ import {
   PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE,
   type PayeClaimEvidence,
   type PayeClaimItem,
+  PAYE_PAGES_COPY,
+  payeClaimReportNotice,
+  payePayrunPaidText,
+  payeRangeText,
+  savedReportTimeText,
   type PayeClaimKind,
   type PayeClaimReportSnapshot,
   type TimesheetClaimRow,
@@ -148,9 +153,9 @@ export function PayeClaimsSection(props: Props) {
           <Note tone="dark">{!props.orgLoaded ? 'Loading…' : current ? payePayrunLabel(current) : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note>
         </NavBar>
         <div className="pu-gridAuto">
-          <Tile tone="blue" title="Current PAYE payrun" disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
-          <Tile tone="slate" title="Past PAYE payruns" disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
-          <Tile tone="purple" title="Custom date range" onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
+          <Tile tone="blue" title={PAYE_PAGES_COPY.currentPayrun} disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
+          <Tile tone="slate" title={PAYE_PAGES_COPY.pastPayruns} disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
+          <Tile tone="purple" title={PAYE_PAGES_COPY.customRange} onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
           {mine && !selfEmployed ? (
             <Tile tone="green" title={kind === 'priceWork' ? PRICE_WORK_ADD_LABEL : EXPENSE_ADD_LABEL} subtitle="Online only" onClick={() => router.push(overtimeHref({ ...here, range: 'current', add: '1' }))} disabled={!current} />
           ) : null}
@@ -166,23 +171,23 @@ export function PayeClaimsSection(props: Props) {
     const past = payePastPayruns(orgDoc, todayKey)
     return (
       <PageShell>
-        <NavBar title="Past PAYE payruns" back={{ label: title, href: sectionHref }} />
-        {past.length === 0 ? <Note tone="info">{current ? 'No past PAYE payruns yet.' : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
+        <NavBar title={PAYE_PAGES_COPY.pastPayruns} back={{ label: title, href: sectionHref }} />
+        {past.length === 0 ? <Note tone="info">{current ? PAYE_PAGES_COPY.noPastPayruns : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
         {past.length > 0 ? (
           <Card>
             <div className="pu-list">
               {past.map((run) => (
                 <ListTile
                   key={run.start}
-                  title={`${formatPayePayrunDay(run.start)} – ${formatPayePayrunDay(run.end)}`}
-                  subtitle={`Paid ${formatPayePayrunDay(run.payDate)}`}
+                  title={payeRangeText(run)}
+                  subtitle={payePayrunPaidText(run.payDate)}
                   onClick={() => router.push(overtimeHref({ ...here, range: 'past', start: run.start, end: run.end }))}
                 />
               ))}
             </div>
           </Card>
         ) : null}
-        {!selfEmployed ? <SavedClaimReports kind={kind} organizationId={props.organizationId} subjectId={subject.id} logoUrl={orgLogo(orgDoc)} /> : null}
+        {!selfEmployed ? <SavedClaimReports kind={kind} organizationId={props.organizationId} subjectId={subject.id} logoUrl={orgLogo(orgDoc)} timeZone={props.timeZone} /> : null}
       </PageShell>
     )
   }
@@ -190,7 +195,7 @@ export function PayeClaimsSection(props: Props) {
   if (range === 'custom' && !(start && end)) {
     return (
       <PageShell>
-        <NavBar title="Custom date range" back={{ label: title, href: sectionHref }} />
+        <NavBar title={PAYE_PAGES_COPY.customRange} back={{ label: title, href: sectionHref }} />
         <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, range: 'custom', start: a, end: b }))} />
       </PageShell>
     )
@@ -205,8 +210,8 @@ export function PayeClaimsSection(props: Props) {
       </PageShell>
     )
   }
-  const back = range === 'past' ? { label: 'Past PAYE payruns', href: overtimeHref({ ...here, range: 'past' }) } : { label: title, href: sectionHref }
-  const heading = `${title} · ${formatPayePayrunDay(window.start)} – ${formatPayePayrunDay(window.end)}`
+  const back = range === 'past' ? { label: PAYE_PAGES_COPY.pastPayruns, href: overtimeHref({ ...here, range: 'past' }) } : { label: title, href: sectionHref }
+  const heading = `${title} · ${payeRangeText(window)}`
   if (selfEmployed) {
     return (
       <PageShell>
@@ -497,10 +502,10 @@ async function downloadClaimReport(
   const { bytes, notDrawn } = await buildPayeClaimReportPdf(snapshot, { logoUrl, readFile: storedFileBytes })
   const label = snapshot.kind === 'priceWork' ? 'price-work' : 'expenses'
   downloadPdf(bytes, `${label}-${snapshot.userName.replace(/\s+/g, '-') || 'report'}-${snapshot.rangeStart}-${snapshot.rangeEnd}.pdf`)
-  setNotice(notDrawn > 0 ? `Report downloaded. ${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : 'Report downloaded. Send it to payroll yourself.')
+  setNotice(payeClaimReportNotice({ pdfMade: true, notDrawn, delivery: 'downloaded' }))
 }
 
-function SavedClaimReports({ kind, organizationId, subjectId, logoUrl }: { kind: PayeClaimKind; organizationId: string; subjectId: string; logoUrl: string | null }) {
+function SavedClaimReports({ kind, organizationId, subjectId, logoUrl, timeZone }: { kind: PayeClaimKind; organizationId: string; subjectId: string; logoUrl: string | null; timeZone: string }) {
   const [reports, setReports] = useState<Array<PayeClaimReportSnapshot & { id: string; generatedAtMs: number | null }>>([])
   const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => listenPayeClaimReports(organizationId, subjectId, setReports, () => setReports([])), [organizationId, subjectId])
@@ -512,8 +517,8 @@ function SavedClaimReports({ kind, organizationId, subjectId, logoUrl }: { kind:
       {rows.map((report) => (
         <Tile
           key={report.id}
-          title={`${formatPayePayrunDay(report.rangeStart)} – ${formatPayePayrunDay(report.rangeEnd)} · ${formatMoney(report.totals.amount, report.currency)}`}
-          subtitle={`${report.totals.itemCount} item(s)${report.generatedAtMs ? ` · made ${new Date(report.generatedAtMs).toLocaleDateString('en-GB')}` : ''} · download again`}
+          title={`${payeRangeText({ start: report.rangeStart, end: report.rangeEnd })} · ${formatMoney(report.totals.amount, report.currency)}`}
+          subtitle={`${report.totals.itemCount} item(s)${report.generatedAtMs ? ` · made ${savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone, dayOnly: true })}` : ''} · download again`}
           onClick={() => void downloadClaimReport(report, logoUrl, setNotice).catch(() => setNotice(PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE))}
         />
       ))}

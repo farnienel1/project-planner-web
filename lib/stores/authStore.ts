@@ -31,6 +31,7 @@ import {
   currentOrganizationId,
   parseOrganizationName,
   signInEmailSyncWrites,
+  LAST_SEEN_TIMINGS,
 } from '@/lib/canonical'
 // Rulebook 1.9.0 §1: listeners belong to the open organisation and stop when it changes.
 import { unsubscribeOrgCollectionsOutside } from '@/lib/firebase/subscribeOrgCollection'
@@ -124,7 +125,7 @@ interface AuthState {
   reloadSignedInProfile: () => Promise<void>
 }
 
-const LAST_SEEN_THROTTLE_MS = 120_000
+const LAST_SEEN_THROTTLE_MS = LAST_SEEN_TIMINGS.minGapSeconds * 1000
 const PROFILE_LOAD_MS = 20_000
 const PROFILE_LOAD_GRACE_MS = 15_000
 const PROFILE_STEP_MS = 4000

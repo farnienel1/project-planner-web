@@ -24,7 +24,7 @@ test('the workbook opens, has both sheets, every variation, totals and a logo dr
   const rows = variationExportRows(docs, { timeZone: 'Europe/London', currency: 'GBP' })
   const size = imageSize(PNG)!
   assert.deepEqual(size, { type: 'png', width: 2, height: 1 })
-  const bytes = buildVariationWorkbook({ rows, companyName: 'Acme & Co', jobNumber: 'J-1', jobName: 'Site', generatedBy: 'Sam', generatedAt: '15 Nov 2026, 10:00', logo: { bytes: PNG, ...size } })
+  const bytes = buildVariationWorkbook({ rows, companyName: 'Acme & Co', jobNumber: 'J-1', jobName: 'Site', generatedBy: 'Sam', generatedAtMs: Date.UTC(2026, 10, 15, 10), timeZone: 'Europe/London', logo: { bytes: PNG, ...size } })
   const parts = unzipSync(bytes)
   assert.ok(parts['xl/drawings/drawing1.xml'])
   assert.ok(parts['xl/media/image1.png'])
@@ -50,7 +50,7 @@ test('the workbook opens, has both sheets, every variation, totals and a logo dr
 
 test('without costs the money columns are left out', () => {
   const rows = variationExportRows(docs, { includeCost: false })
-  const book = XLSX.read(buildVariationWorkbook({ rows, companyName: 'A', jobNumber: 'J', jobName: '', generatedBy: '', generatedAt: '' }), { type: 'array' })
+  const book = XLSX.read(buildVariationWorkbook({ rows, companyName: 'A', jobNumber: 'J', jobName: '', generatedBy: '', generatedAtMs: 0, timeZone: 'Europe/London' }), { type: 'array' })
   const summary = XLSX.utils.sheet_to_json<unknown[]>(book.Sheets.Variations, { header: 1, blankrows: false })
   const head = summary.find((row) => row[0] === 'VO no.')!
   assert.equal(head.includes('Total cost'), false)

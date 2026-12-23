@@ -1,4 +1,4 @@
-import { isPlaceholderTalkTitle } from '@/lib/healthSafety/mergeToolboxTalks'
+import { isPlaceholderTalkTitle, toolboxIssueIsScheduled } from '@/lib/canonical'
 import type { HSToolboxIssue, HSToolboxSignature, HSToolboxTalk } from '@/types'
 
 export function issueSignatures(signatures: HSToolboxSignature[], issueId: string): HSToolboxSignature[] {
@@ -39,18 +39,9 @@ export function findTalkForIssue(
   )
 }
 
-/** Pending signatures for issued (not scheduled) talks on this job — shared tracking count for iOS + web. */
-export function trackingAwaitingCount(
-  issues: HSToolboxIssue[],
-  signatures: HSToolboxSignature[],
-  now = Date.now()
-): number {
-  const activeIds = new Set(
-    issues
-      .filter((issue) => !issue.publishAt || issue.publishAt.getTime() <= now)
-      .map((issue) => issue.id)
-  )
-  return signatures.filter((signature) => activeIds.has(signature.issueId) && signature.status !== 'signed').length
+/** True while the issue's publish time is ahead (rulebook `toolboxIssueIsScheduled`). */
+export function issueIsScheduled(issue: Pick<HSToolboxIssue, 'publishAt'>, now = Date.now()): boolean {
+  return toolboxIssueIsScheduled({ publishAtMs: issue.publishAt?.getTime() ?? null }, now)
 }
 
 export function pendingSignatureForUser(

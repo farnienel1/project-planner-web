@@ -55,7 +55,7 @@ export const MATERIAL_LENGTH_UNITS = ['M', 'MM'] as const
 export const MATERIAL_STATUSES = ['draft', 'sentForQuote', 'ordered'] as const
 export const MATERIAL_REQUEST_TYPES = ['Quote', 'Order'] as const
 
-export const SITE_AUDIT_TYPES = ['General', 'Variations', 'Snags'] as const
+export { SITE_AUDIT_TYPES } from '@/lib/canonical'
 export const DEADLINE_STATUSES = ['notStarted', 'inProgress', 'blocked', 'complete'] as const
 
 export { STAFF_TRADE_VALUES as STAFF_TRADE_TYPES } from '@/lib/canonical/staffTrade'

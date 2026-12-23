@@ -1,10 +1,11 @@
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+import { signInEmailMessage } from '@/lib/canonical/signInForm'
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** The one email check (rulebook §14, `signInEmailMessage`). */
 export function isValidEmail(value: string): boolean {
-  const email = value.trim()
-  return email.length > 0 && email.length <= 254 && EMAIL_PATTERN.test(email)
+  return signInEmailMessage(value) === null
 }
 
 export function isValidUuid(value: string): boolean {

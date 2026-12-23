@@ -1,6 +1,7 @@
 'use client'
 
 import { ScheduleScreen } from '@/components/schedule/ScheduleScreen'
+import type { MyScheduleCalendarRows } from '@/components/schedule/AddWeekToCalendarButton'
 import type { Booking } from '@/types'
 import type { MyScheduleClashMarker } from '@/lib/canonical'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
@@ -23,6 +24,7 @@ export function MyScheduleReadOnlyScreen({
   canWriteBookingFor,
   canDeleteBookingFor,
   clashMarkers,
+  calendarRows,
 }: {
   organizationName: string
   organizationId?: string
@@ -41,6 +43,8 @@ export function MyScheduleReadOnlyScreen({
   canDeleteBookingFor?: (booking: Booking) => boolean
   /** Rulebook 1.39.0 §10: the clash marker per booking id (`myScheduleClashMarkers`). */
   clashMarkers?: ReadonlyMap<string, MyScheduleClashMarker>
+  /** The person's own bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
+  calendarRows?: MyScheduleCalendarRows
 }) {
   return (
     <ScheduleScreen
@@ -61,6 +65,7 @@ export function MyScheduleReadOnlyScreen({
       canWriteBookingFor={canWriteBookingFor}
       canDeleteBookingFor={canDeleteBookingFor}
       clashMarkers={clashMarkers}
+      calendarRows={calendarRows}
     />
   )
 }

@@ -10,7 +10,15 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { jobKind, siteMapPins } from '@/lib/canonical'
+import {
+  jobKind,
+  siteMapJobShown,
+  siteMapPins,
+  siteMapPlacement,
+  siteMapPlacementUnplaced,
+  type SiteMapPlacement,
+  type SiteMapPoint,
+} from '@/lib/canonical'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -18,15 +26,7 @@ import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { mergeProjectsAndSmallWorks } from '@/lib/projects/workStatus'
 import { formatSiteAddress, openMapsForProject } from '@/lib/maps/siteAddress'
-import {
-  lookupPostcodes,
-  readCachedPostcodes,
-  siteMapJobShown,
-  siteMapPlacement,
-  siteMapPlacementUnplaced,
-  type LatLng,
-  type SiteMapPlacement,
-} from '@/lib/maps/siteMapPlacement'
+import { lookupPostcodes, readCachedPostcodes } from '@/lib/maps/siteMapPostcodeLookup'
 import type { SiteMapMarker } from '@/components/site-map/SiteMapBoard'
 import type { Project } from '@/types'
 
@@ -59,7 +59,7 @@ export function useSiteMapJobs(input: {
   const { managerSiteBookings } = useManagerScheduleStore()
   const { operatives, managers } = useOperativeStore()
   const { users } = useOrgUserStore()
-  const [postcodes, setPostcodes] = useState<Map<string, LatLng | null>>(() => readCachedPostcodes())
+  const [postcodes, setPostcodes] = useState<Map<string, SiteMapPoint | null>>(() => readCachedPostcodes())
   /** Postcodes whose lookup could not be reached in this visit: `lookupFailed`, asked again on `online` / focus. */
   const [failedPostcodes, setFailedPostcodes] = useState<Set<string>>(() => new Set())
   /** Postcodes asked in this organisation (one request each; never cancelled by a re-render). */
@@ -140,12 +140,14 @@ export function useSiteMapJobs(input: {
   )
 
   const jobs = useMemo((): SiteMapJob[] => {
+    const lookups = Object.fromEntries(postcodes)
+    const failed = [...failedPostcodes]
     return currentSites
       .flatMap((site): SiteMapJob[] => {
         const pin = counts.get(site.id)
         const bookedThatDay = (pin?.bookingCount ?? 0) > 0 || (pin?.peopleCount ?? 0) > 0
         if (!siteMapJobShown(site, { includeCompleted, dayKey, timeZone, bookedThatDay })) return []
-        const placement = siteMapPlacement(site, postcodes, failedPostcodes)
+        const placement = siteMapPlacement(site, lookups, failed)
         const coordinates = 'coordinates' in placement ? placement.coordinates : null
         // The collection decides the kind (`jobKind`, §17), never `jobType` text.
         const source = jobKind(site, site.collection) === 'smallWorks' ? ('smallWork' as const) : ('project' as const)

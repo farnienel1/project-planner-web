@@ -25,7 +25,7 @@ import {
   isCustomUploadedTalk,
   toolboxTalkPdfFilename,
 } from '@/lib/healthSafety/toolboxTalkFiles'
-import { findTalkForIssue, issueSignatures, trackingAwaitingCount } from '@/lib/healthSafety/hsTracking'
+import { findTalkForIssue, issueIsScheduled, issueSignatures } from '@/lib/healthSafety/hsTracking'
 import {
   HsIssueDetail,
   HsSignedTalkBody,
@@ -70,7 +70,7 @@ import {
 } from '@/components/projects/features/hsUi'
 
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
-import { personIdSet } from '@/lib/canonical'
+import { healthSafetyHubStats, personIdSet } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 
 // The PDF builder (pdf-lib) loads only when a talk PDF is downloaded.
@@ -212,16 +212,15 @@ export function ProjectHealthSafetySection({
     [data?.issues, project.id]
   )
 
-  const scheduledIssues = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
+  // One time for the Scheduled and Active lists and the hub's figures, so a figure always matches its list.
+  const { scheduledIssues, activeIssues, issuesNowMs } = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity -- compares publish times with the time these lists are recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
     const now = Date.now()
-    return projectIssues.filter((i) => i.publishAt && i.publishAt.getTime() > now)
-  }, [projectIssues])
-
-  const activeIssues = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
-    const now = Date.now()
-    return projectIssues.filter((i) => !i.publishAt || i.publishAt.getTime() <= now)
+    return {
+      scheduledIssues: projectIssues.filter((i) => issueIsScheduled(i, now)),
+      activeIssues: projectIssues.filter((i) => !issueIsScheduled(i, now)),
+      issuesNowMs: now,
+    }
   }, [projectIssues])
 
   // Rulebook §1 (`personIdSet`): every id the signed-in person goes by (own, former invite and same-email ids), lower
@@ -243,7 +242,7 @@ export function ProjectHealthSafetySection({
         const issue = data.issues.find((i) => i.id === sig.issueId)
         if (!issue || !projectIdsMatch(issue.projectId, project.id)) return null
         // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
-        if (issue.publishAt && issue.publishAt.getTime() > Date.now()) return null
+        if (issueIsScheduled(issue, Date.now())) return null
         return {
           issue,
           signature: sig,
@@ -269,9 +268,16 @@ export function ProjectHealthSafetySection({
     [scheduleDate, scheduleTime]
   )
 
-  const awaitingSignatures = useMemo(
-    () => trackingAwaitingCount(activeIssues, data?.signatures || []),
-    [activeIssues, data?.signatures]
+  const hubStats = useMemo(
+    () =>
+      healthSafetyHubStats({
+        issues: projectIssues.map((i) => ({ id: i.id, publishAtMs: i.publishAt?.getTime() })),
+        signatures: data?.signatures,
+        roster: rulebookRoster(users),
+        ramsDocuments: data?.ramsDocuments,
+        nowMs: issuesNowMs,
+      }),
+    [projectIssues, data?.signatures, data?.ramsDocuments, users, issuesNowMs]
   )
 
   const pendingForCurrentUser = (signatures: { userId: string; status: string }[]) =>
@@ -659,21 +665,21 @@ export function ProjectHealthSafetySection({
               <FeatureSectionLabel>{isSmallWorks ? 'This small work' : 'This project'}</FeatureSectionLabel>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <FeatureCard className="p-3 text-center">
-                  <p className="text-xl font-extrabold text-slate-900">{activeIssues.length}</p>
+                  <p className="text-xl font-extrabold text-slate-900">{hubStats.talksIssued}</p>
                   <p className="text-[10px] text-slate-500">Talks issued</p>
                 </FeatureCard>
                 <FeatureCard className="p-3 text-center">
                   <p className="text-xl font-extrabold text-slate-900">
-                    {awaitingSignatures}
+                    {hubStats.awaitingSignatures}
                   </p>
                   <p className="text-[10px] text-slate-500">Awaiting signatures</p>
                 </FeatureCard>
                 <FeatureCard className="p-3 text-center">
-                  <p className="text-xl font-extrabold text-slate-900">{data.ramsDocuments.length}</p>
+                  <p className="text-xl font-extrabold text-slate-900">{hubStats.ramsDocuments}</p>
                   <p className="text-[10px] text-slate-500">RAMS documents</p>
                 </FeatureCard>
                 <FeatureCard className="p-3 text-center">
-                  <p className="text-xl font-extrabold text-slate-900">{scheduledIssues.length}</p>
+                  <p className="text-xl font-extrabold text-slate-900">{hubStats.scheduledTalks}</p>
                   <p className="text-[10px] text-slate-500">Scheduled talks</p>
                 </FeatureCard>
               </div>
@@ -730,7 +736,7 @@ export function ProjectHealthSafetySection({
               <HubCard
                 title="Tracking"
                 subtitle="Signature progress by issue"
-                count={awaitingSignatures}
+                count={hubStats.awaitingSignatures}
                 countLabel="awaiting"
                 iconBg="bg-[#fdf2e0]"
                 iconColor="text-[#e08a1e]"

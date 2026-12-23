@@ -59,18 +59,19 @@ export function leaveDaysText(days: number): string {
   return `${leaveAllowanceDaysText(days)} ${Math.abs(days - 1) < 0.0001 ? 'day' : 'days'}`
 }
 
-function lastDayKey(record: LeaveCalendarRecord): string {
+/** A record's last day: its end day, or its start day when the end is missing or before it. */
+export function leaveLastDayKey(record: LeaveCalendarRecord): string {
   return record.endDayKey && record.endDayKey >= record.startDayKey ? record.endDayKey : record.startDayKey
 }
 
 /** A record's days: "Mon 8 Dec", or "Mon 8 Dec – Fri 12 Dec". */
 export function leaveSpanText(record: LeaveCalendarRecord): string {
   const from = englishDayKeyText(record.startDayKey, 'shortWeekdayDayShortMonth')
-  const end = lastDayKey(record)
+  const end = leaveLastDayKey(record)
   return end === record.startDayKey ? from : `${from} – ${englishDayKeyText(end, 'shortWeekdayDayShortMonth')}`
 }
 
-const SLOT_WORDS = { 'FULL DAY': 'Full day', AM: 'AM', PM: 'PM' } as const
+export const LEAVE_SLOT_WORDS = { 'FULL DAY': 'Full day', AM: 'AM', PM: 'PM' } as const
 
 export type LeavePersonRow = {
   id: string
@@ -85,29 +86,35 @@ export type LeavePersonRow = {
   tone: LeaveRowTone
 }
 
-function personRow(record: LeaveDisplayRecord, timeZone: string, nonWorking: readonly string[] | null | undefined): LeavePersonRow {
+/** One record as a row: its days, slot and status words. */
+export function leavePersonRow(record: LeaveDisplayRecord, timeZone: string, nonWorking: readonly string[] | null | undefined): LeavePersonRow {
   const { status, text, tone } = leaveRowStatus(record)
   const spanText = leaveSpanText(record)
-  const end = lastDayKey(record)
+  const end = leaveLastDayKey(record)
   const days = leaveDaysInRange(record, { startDayKey: record.startDayKey, endDayKey: end }, timeZone, nonWorking)
   return {
     id: record.id,
     title: end === record.startDayKey ? spanText : `${spanText} · ${leaveDaysText(days)}`,
     spanText,
     days,
-    slotText: SLOT_WORDS[normalizeHolidayTimeSlot(record.timeSlot)],
+    slotText: LEAVE_SLOT_WORDS[normalizeHolidayTimeSlot(record.timeSlot)],
     status,
     statusText: text,
     tone,
   }
 }
 
+/** By start day, earliest first (`startMs` only parts records that start on the same day; `parseHolidayDocument` gives none). */
+const byStart = (a: LeaveDisplayRecord, b: LeaveDisplayRecord): number =>
+  a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)
+
 /**
  * The lists on a person's own leave page. `records` are that person's (`leaveRecordsForAccount`). One row per record.
  *
  * - `upcoming`: not declined and not over before today, earliest first; `months` is the same rows under each start
  *   month with the days in it ("December 2026", "3 days").
- * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, in the given order.
+ * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, latest
+ *   start first (as the iPhone, and as web's list has always been handed over).
  * - `declined`: declined and not over before today, earliest first.
  */
 export function leaveRowsForPerson(input: {
@@ -122,10 +129,10 @@ export function leaveRowsForPerson(input: {
   months: Array<{ monthKey: string; label: string; days: number; daysText: string; rowIds: string[] }>
 } {
   const zone = zoneOrLondon(input.timeZone)
-  const row = (record: LeaveDisplayRecord) => personRow(record, zone, input.nonWorkingDayKeys)
+  const row = (record: LeaveDisplayRecord) => leavePersonRow(record, zone, input.nonWorkingDayKeys)
   const current = input.records
-    .filter((record) => lastDayKey(record) >= input.todayDayKey)
-    .sort((a, b) => (a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)))
+    .filter((record) => leaveLastDayKey(record) >= input.todayDayKey)
+    .sort(byStart)
   const upcomingRecords = current.filter((record) => normalizeHolidayStatus(record.status) !== 'rejected')
   const upcoming = upcomingRecords.map(row)
   const months: ReturnType<typeof leaveRowsForPerson>['months'] = []
@@ -144,7 +151,10 @@ export function leaveRowsForPerson(input: {
   })
   return {
     upcoming,
-    requests: input.records.filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record)).map(row),
+    requests: input.records
+      .filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record))
+      .sort((a, b) => byStart(b, a))
+      .map(row),
     declined: current.filter((record) => normalizeHolidayStatus(record.status) === 'rejected').map(row),
     months,
   }

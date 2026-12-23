@@ -70,15 +70,6 @@ export function appleMapsUrlForProject(project: LocationFields): string | null {
   return `https://maps.apple.com/?q=${encodeURIComponent(address)}`
 }
 
-export function materialStatusLabel(status: string): string {
-  const raw = status.trim()
-  if (!raw || raw.toLowerCase() === 'draft') return 'Draft'
-  if (raw === 'sentForQuote' || raw.toLowerCase() === 'sent for quote') return 'Sent for quote'
-  if (raw.toLowerCase() === 'ordered' || raw === 'order') return 'Ordered'
-  if (raw.toLowerCase() === 'quote') return 'Sent for quote'
-  return raw.charAt(0).toUpperCase() + raw.slice(1)
-}
-
 export function materialSendRequestType(kind: 'quote' | 'order' | 'Quote' | 'Order'): 'Quote' | 'Order' {
   return kind === 'order' || kind === 'Order' ? 'Order' : 'Quote'
 }

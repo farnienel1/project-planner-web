@@ -3,8 +3,8 @@ import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import {
   annualLeaveTeamPeople,
   annualLeaveTeamPersonIsCurrent,
+  annualLeaveTeamPersonRow,
   annualLeaveTeamTabVisible,
-  ghostBadgeLabel,
   normalizeDocumentId,
   type AnnualLeaveTeamCandidate,
   type AnnualLeaveTeamSort,
@@ -32,34 +32,6 @@ export interface AnnualLeavePerson {
 
 /** Rulebook 1.144.0 §9 (`annualLeaveTeamFilter`). */
 export type AnnualLeavePersonSort = AnnualLeaveTeamSort
-
-function operativeTradeLabel(op: Operative): string {
-  const data = op as Operative & { tradeTypeCustom?: string; tradeTypePreset?: string }
-  const custom = data.tradeTypeCustom?.trim() ?? ''
-  if (custom) return custom
-  const preset = data.tradeTypePreset?.trim() ?? ''
-  return preset || 'General'
-}
-
-function userTradeLabel(user: User, operative?: Operative): string {
-  if (operative) return operativeTradeLabel(operative)
-  if (user.permissions.manager) return 'Management'
-  const custom = user.tradeTypeCustom?.trim() ?? ''
-  if (custom) return custom
-  const preset = user.tradeTypePreset?.trim() ?? ''
-  return preset || 'General'
-}
-
-function nameParts(display: string, operative?: Operative): { first: string; last: string } {
-  if (operative?.firstName) {
-    return { first: operative.firstName, last: operative.lastName }
-  }
-  const parts = display.split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) {
-    return { first: parts[0], last: parts[parts.length - 1] }
-  }
-  return { first: display, last: display }
-}
 
 type TeamCandidate = AnnualLeaveTeamCandidate & { source: { user?: User; operative?: Operative } }
 
@@ -109,13 +81,6 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
   if (user) {
     const email = (user.email || '').toLowerCase()
     const linkedOp = email ? operatives.find((op) => (op.email || '').trim().toLowerCase() === email) : operatives.find((op) => op.id === user.id)
-    const trade = userTradeLabel(user, linkedOp)
-    const display = personSignatureName(user)
-    const { first, last } = nameParts(display, linkedOp)
-    let roleHint = 'Team member'
-    if (user.permissions.operativeMode || user.role === 'operative') roleHint = 'Operative'
-    else if (user.permissions.adminAccess || user.role === 'admin' || user.isSuperAdmin) roleHint = 'Admin'
-    else if (user.permissions.manager) roleHint = 'Manager'
     const account = {
       id: user.id,
       email: user.email,
@@ -124,25 +89,16 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
     }
     return {
       id: `user-${user.id}`,
-      displayName: display,
-      subtitle: `${roleHint} · ${user.email || ghostBadgeLabel(user)}`,
-      tradeLabel: trade,
-      firstNameSort: first,
-      surnameSort: last,
+      ...annualLeaveTeamPersonRow({ user, operative: linkedOp }),
       userId: user.id,
       operativeId: linkedOp?.id,
       leaveIds: leaveIdKeys(account, operatives),
     }
   }
   const op = candidate.source.operative!
-  const display = personSignatureName({ firstName: op.firstName, surname: op.lastName, email: op.email })
   return {
     id: `op-${op.id}`,
-    displayName: display,
-    subtitle: `Operative · ${op.email || 'No email'}`,
-    tradeLabel: operativeTradeLabel(op),
-    firstNameSort: op.firstName,
-    surnameSort: op.lastName,
+    ...annualLeaveTeamPersonRow({ operative: op }),
     userId: undefined,
     operativeId: op.id,
     leaveIds: [normalizeDocumentId(op.id), (op.email || '').trim().toLowerCase()].filter(Boolean),

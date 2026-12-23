@@ -10,9 +10,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
+import { doc, getDoc, runTransaction, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore'
 import { claimsContext } from './authClaimsContext.ts'
-import { serializeDeadline } from '../lib/deadlines/codec.ts'
+import { deadlineListSavePlan } from '../lib/canonical/index.ts'
+import { deadlineForSave, deadlineRowWithTimestamps, serializeDeadline } from '../lib/deadlines/codec.ts'
 import { applyCreatedHistory, withFileAttached } from '../lib/deadlines/logic.ts'
 import type { Deadline } from '../lib/deadlines/types.ts'
 
@@ -80,5 +81,33 @@ for (const uid of [MGR, OP]) {
     )
     const snap = await getDoc(ref)
     assert.equal((snap.data()?.items as unknown[]).length, 2)
+  })
+}
+
+// Owner 20 Dec, row 18 (P241): the save is a transaction over the list as stored now (`deadlineListSavePlan`), with the
+// server's time as `updatedAt`. The same write `lib/stores/deadlineStore.ts` makes.
+for (const uid of [MGR, OP]) {
+  test(`a deadline saved in a transaction with the server time is accepted, on a new and on a stored list (${uid})`, async () => {
+    const db = (await claimsContext(env, uid, { email: EMAILS[uid], email_verified: true })).firestore()
+    const ref = doc(db, 'organizations', ORG, 'settings', `deadlines_projects_${JOB}-TX-${uid}`)
+    const save = (next: Deadline, opened: Deadline | null) =>
+      runTransaction(db as never, async (transaction) => {
+        const data = (await transaction.get(ref as never)).data() as Record<string, unknown> | undefined
+        const stored = Array.isArray(data?.items) ? (data.items as unknown[]) : []
+        const plan = deadlineListSavePlan({ projectId: JOB, stored, base: opened ? [deadlineForSave(opened)] : [], next: [deadlineForSave(next)] })
+        const items = plan.rows.map((row) => (row.source === 'stored' ? stored[row.index] : deadlineRowWithTimestamps(row)))
+        if (plan.changed) transaction.set(ref as never, { items, ...plan.set, updatedAt: serverTimestamp() } as never, { merge: true })
+        return plan.message
+      })
+    const first = draft(`tx-${uid}`)
+    const second = draft(`tx2-${uid}`)
+    assert.equal(await save(first, null), null)
+    assert.equal(await save(second, null), null)
+    assert.equal(await save({ ...first, title: 'Second fix' }, first), null)
+    // The same edit again from the copy opened before it: the stored one is newer, so it is not saved over.
+    assert.match(String(await save({ ...first, title: 'Third fix' }, first)), /^Not saved — changed or deleted on another device: Third fix\./)
+    const stored = (await getDoc(ref)).data()
+    assert.deepEqual((stored?.items as { title: string }[]).map((row) => row.title), ['Second fix', 'First fix'])
+    assert.ok(stored?.updatedAt instanceof Timestamp)
   })
 }

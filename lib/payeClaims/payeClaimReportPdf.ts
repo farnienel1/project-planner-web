@@ -11,7 +11,9 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   PAYE_CLAIM_EVIDENCE_NOT_DRAWN_NOTE,
   PAYE_CLAIM_EVIDENCE_UNREADABLE_NOTE,
+  PAYE_CLAIM_REPORT_CAPTIONS,
   payeClaimEvidencePages,
+  payeClaimEvidencePagesText,
   payeClaimReportRows,
   personalSiteAuditPdfRows,
   type PayeClaimEvidencePage,
@@ -138,10 +140,10 @@ export async function buildPayeClaimReportPdf(
     title: content.documentTitle,
     logo,
     meta: [
-      ['Company', content.companyName],
-      ['Name', content.personName],
-      ['Generated', content.generated],
-      ['Period', content.period],
+      [PAYE_CLAIM_REPORT_CAPTIONS.company, content.companyName],
+      [PAYE_CLAIM_REPORT_CAPTIONS.name, content.personName],
+      [PAYE_CLAIM_REPORT_CAPTIONS.generated, content.generated],
+      [PAYE_CLAIM_REPORT_CAPTIONS.period, content.period],
     ],
   })
   w.tableHeader(columns)
@@ -162,8 +164,8 @@ export async function buildPayeClaimReportPdf(
   }
   w.tableEnd()
   w.counts([
-    ['ITEMS', String(content.itemCount)],
-    ['EVIDENCE', String(content.evidenceCount)],
+    [PAYE_CLAIM_REPORT_CAPTIONS.items.toUpperCase(), String(content.itemCount)],
+    [PAYE_CLAIM_REPORT_CAPTIONS.evidence.toUpperCase(), String(content.evidenceCount)],
   ])
   w.totalBox(content.totalLabel, content.totalAmount)
 
@@ -171,7 +173,7 @@ export async function buildPayeClaimReportPdf(
     readFile: options.readFile,
     logo,
     companyName: content.companyName,
-    approverLabel: priceWork ? 'Approved by' : null,
+    approverLabel: priceWork ? PAYE_CLAIM_REPORT_CAPTIONS.approvedBy : null,
   })
   w.footers(content.footer)
   return { bytes: await w.save(), notDrawn }
@@ -197,9 +199,9 @@ export async function drawClaimEvidencePages(
     if (!(first && options.startOnCurrentPage)) w.newPage()
     first = false
     const meta: Array<[string, string]> = [
-      ['Date', page.date],
-      ['Job number', page.jobNumber],
-      ['Amount', page.amount],
+      [PAYE_CLAIM_REPORT_CAPTIONS.date, page.date],
+      [PAYE_CLAIM_REPORT_CAPTIONS.jobNumber, page.jobNumber],
+      [PAYE_CLAIM_REPORT_CAPTIONS.amount, page.amount],
     ]
     // `approverOnlyWhenSet`: a timesheet entry shows who agreed it only when it names someone; PAYE price work always.
     if (options.approverLabel && (page.approvedBy || !options.approverOnlyWhenSet)) meta.push([options.approverLabel, page.approvedBy])
@@ -231,7 +233,7 @@ export async function drawClaimEvidencePages(
     try {
       const source = await PDFDocument.load(bytes, { ignoreEncryption: true })
       const copied = await pdf.copyPages(source, source.getPageIndices())
-      w.paragraph(copied.length === 1 ? "The file's page follows." : `The file's ${copied.length} pages follow.`, { size: 10, color: [0.36, 0.42, 0.5] })
+      w.paragraph(payeClaimEvidencePagesText(copied.length), { size: 10, color: [0.36, 0.42, 0.5] })
       for (const copy of copied) pdf.addPage(copy)
     } catch {
       notDrawn += 1
@@ -254,7 +256,7 @@ export async function appendTimesheetEvidencePages(
   if (pages.length === 0) return { bytes: invoiceBytes, notDrawn: 0 }
   const w = await InvoiceFamilyPdf.create({ currencyCode: options.currencyCode })
   const logo = await familyLogo(w.pdf, options.logoUrl)
-  const notDrawn = await drawClaimEvidencePages(w, pages, { readFile: options.readFile, logo, approverLabel: 'Agreed with', approverOnlyWhenSet: true, startOnCurrentPage: true })
+  const notDrawn = await drawClaimEvidencePages(w, pages, { readFile: options.readFile, logo, approverLabel: PAYE_CLAIM_REPORT_CAPTIONS.agreedWith, approverOnlyWhenSet: true, startOnCurrentPage: true })
   w.footers(options.footer)
   const evidence = await PDFDocument.load(await w.save())
   const merged = await PDFDocument.load(invoiceBytes, { ignoreEncryption: true })

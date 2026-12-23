@@ -6,7 +6,7 @@
 import type { PayrunSnapshotLoaded } from '@/lib/weekly-report/loadPayrunSnapshot'
 import {
   payrunSnapshotRows,
-  reportChangeFields,
+  payrunSnapshotSheetWithChange,
   type OvertimeBookingInput,
   type PayrunSnapshotLink,
   type PayrunSnapshotPerson,
@@ -59,21 +59,7 @@ export function payrunSnapshotRowsFor(input: {
   ) => (TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }) | null
 }): PayrunSnapshotRow[] {
   const list = input.users.filter((user) => user && user.id)
-  const sheets = input.loaded.sheets.map((row): PayrunSnapshotSheet => {
-    // 1.55.0: the stored id and signed-off state travel with the sheet (versions; J4 revision state).
-    const sheet: PayrunSnapshotSheet = {
-      userId: row.userId,
-      startDayKey: row.startDayKey,
-      endDayKey: row.endDayKey,
-      status: row.status,
-      documentId: row.documentId ?? null,
-      signedOff: row.signedOff ?? null,
-    }
-    const change = input.bookingsChange?.(row) ?? null
-    return change
-      ? { ...sheet, bookingsChange: reportChangeFields(change) }
-      : sheet
-  })
+  const sheets = input.loaded.sheets.map((row) => payrunSnapshotSheetWithChange(row, input.bookingsChange?.(row)))
   return payrunSnapshotRows({
     ...input.loaded,
     sheets,

@@ -17,15 +17,20 @@ import {
   PAYRUN_SNAPSHOT_EMPTY_MESSAGE,
   PAYRUN_SNAPSHOT_LABEL,
   PAYRUN_SNAPSHOT_PERIOD_LABELS,
+  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
+  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
+  payrunSnapshotChangeReader,
   payrunSnapshotCustomPeriod,
   payrunSnapshotPeriods,
+  payrunSnapshotRowHasUnreadSheet,
   type PayrunSnapshotCell,
   type PayrunSnapshotRow,
   type PayrunSnapshotPeriodKind,
   type PayrunSnapshotTone,
   personSignatureName,
 } from '@/lib/canonical'
-import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgInvoicingSettings, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
@@ -36,12 +41,6 @@ import { payrunSnapshotHref, payrunSnapshotRowsFor } from '@/lib/weekly-report/p
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
-import {
-  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
-  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
-  payrunSnapshotChangeReader,
-  payrunSnapshotRowHasUnreadSheet,
-} from '@/lib/weekly-report/payrunSnapshotChanges'
 import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking, Operative, Project, User } from '@/types'
@@ -190,17 +189,24 @@ export function PayrunSnapshot({
   // Owner 7 Dec: one sheet whose booking changes cannot be read (no stored end, or the rule throws) keeps its stored
   // state and marks its person's row; if the rows themselves cannot be worked out, the Snapshot says so here instead of
   // replacing the whole Weekly report with the error screen.
-  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadOwnerIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
-    if (!(orgPayReady && loaded && period)) return { rows: [], unreadOwnerIds: new Set<string>(), error: null, sheetErrors: [] }
+  const roster = useMemo(() => rulebookRoster(users), [users])
+  const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users])
+  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadPersonIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
+    if (!(orgPayReady && loaded && period)) return { rows: [], unreadPersonIds: new Set<string>(), error: null, sheetErrors: [] }
     // Collected here and reported in an effect (never a side effect inside the memo).
     const sheetErrors: unknown[] = []
     const reader = changeCatalogue
-      ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<LoadedSheet['draft']>, ReturnType<typeof periodBookingChanges>>({
-          users,
+      ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<ReturnType<typeof periodBookingChanges>>>({
+          roster,
           invoicing: changeInputs?.invoicing ?? null,
           timeZone,
           todayKey,
-          read: (person, draft, run) => periodBookingChanges(changeCatalogue, person, draft, run),
+          readable: (sheet) => Boolean(sheet.draft),
+          read: (personId, sheet, run) =>
+            periodBookingChanges(changeCatalogue, usersById.get(personId)!, sheet.draft!, {
+              start: dateFromDayKeyInZone(run.startDayKey, timeZone),
+              end: dateFromDayKeyInZone(run.endDayKey, timeZone),
+            }),
           onError: (error) => sheetErrors.push(error),
         })
       : null
@@ -216,10 +222,10 @@ export function PayrunSnapshot({
         viewer,
         bookingsChange: reader ? reader.change : undefined,
       })
-      return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null, sheetErrors }
+      return { rows, unreadPersonIds: reader?.unreadPersonIds ?? new Set<string>(), error: null, sheetErrors }
     } catch (error) {
       // As `guardedReportBuild`: a thrown null / undefined is still a failure.
-      return { rows: [], unreadOwnerIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
+      return { rows: [], unreadPersonIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
     }
   }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs, viewer]) // eslint-disable-line react-hooks/exhaustive-deps
   const candidateRows = computed.rows
@@ -241,7 +247,7 @@ export function PayrunSnapshot({
   const payStatus = payGate.status
   const payReady = payStatus === 'ready'
   const rows = payReady ? candidateRows : []
-  const unreadOwnerIds = computed.unreadOwnerIds
+  const unreadPersonIds = computed.unreadPersonIds
 
   const choice = (value: PayrunSnapshotPeriodKind, disabled: boolean, sub: string | null) => (
     <button key={value} type="button" className={kind === value ? 'on' : ''} disabled={disabled} title={sub ?? undefined} onClick={() => setKind(value)}>
@@ -331,7 +337,7 @@ export function PayrunSnapshot({
                     <td>
                       {row.name}
                       {!row.active ? <span className="muted small"> · not active</span> : null}
-                      {payrunSnapshotRowHasUnreadSheet(row.personId, users, unreadOwnerIds) ? (
+                      {payrunSnapshotRowHasUnreadSheet({ personId: row.personId, roster, unreadPersonIds }) ? (
                         <div className="small" role="note" style={{ color: 'var(--red, #b91c1c)' }}>
                           {PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE}
                         </div>

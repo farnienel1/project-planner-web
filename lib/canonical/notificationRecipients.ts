@@ -218,7 +218,9 @@ export function holidayRequestRecipients(requester: NotificationPerson, roster: 
 
 /**
  * `holiday_request_approved` / `holiday_request_declined`, and from 1.10.0 `holiday_cancelled_by_manager` /
- * `holiday_booked_for_you`: the person whose leave it is, unless they are the actor.
+ * `holiday_booked_for_you`: the person whose leave it is, unless they are the actor. Nobody for leave filed under an
+ * `operatives` row with no account (`leaveDecisionRequester` gives the row's id, which the roster does not hold), so no
+ * app writes a row nobody can read (P500; needs the loaded roster — with none, the id is returned as given).
  */
 export function holidayDecisionRecipients(requester: NotificationPerson, decider: NotificationPerson, roster: Roster): string[] {
   const id = personId(requester)

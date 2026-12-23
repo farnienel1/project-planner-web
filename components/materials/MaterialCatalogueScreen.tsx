@@ -8,14 +8,14 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CubeIcon } from '@heroicons/react/24/solid'
 import type { MaterialCatalogItem } from '@/types'
-import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
+import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialCatalogueDuplicate, materialCatalogueDuplicateMessage, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
 import { canManageMaterialCatalogue } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { duplicateKey, filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
+import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
   CATALOGUE_CSV_FILENAME,
   CATALOGUE_TEMPLATE_FILENAME,
@@ -302,14 +302,7 @@ export function MaterialCatalogueScreen() {
           onCancel={() => setEditor(null)}
           onSave={async (next, force) => {
             if (!organization?.id || !user) return
-            const key = duplicateKey(next.name, next.productCode)
-            const dup = items.find((item) => item.id !== next.id && duplicateKey(item.name, item.productCode) === key)
-            if (dup && !force) {
-              const ok = window.confirm(
-                `"${next.name}" with code "${next.productCode || ''}" is already in your catalogue. Add anyway?`
-              )
-              if (!ok) return
-            }
+            if (!force && materialCatalogueDuplicate(next, items) && !window.confirm(materialCatalogueDuplicateMessage(next))) return
             try {
               await saveItem(organization.id, {
                 ...next,

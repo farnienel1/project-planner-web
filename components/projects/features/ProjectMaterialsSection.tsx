@@ -16,13 +16,13 @@ import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { MaterialsAddSheet } from '@/components/projects/materials/MaterialsAddSheet'
 import { MaterialsSendListSheet } from '@/components/projects/materials/MaterialsSendListSheet'
-import { materialStatusLabel } from '@/lib/maps/siteLocation'
 import {
   canViewMaterialOrderHistory,
   formatMaterialDeliveryRequired,
   materialBrandStored,
   materialSendLineText,
   materialSizeText,
+  materialStatusLabel,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import type { Project, ProjectMaterialLine } from '@/types'

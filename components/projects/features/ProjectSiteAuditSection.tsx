@@ -6,7 +6,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
-import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditJobAllowed, siteAuditsVisibleToViewer } from '@/lib/siteAudit/siteAuditCreateDraft'
+import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditJobAllowed, siteAuditStatsRows } from '@/lib/siteAudit/siteAuditCreateDraft'
+import { siteAuditListStats, siteAuditsVisibleToViewer, siteAuditTypeChip } from '@/lib/canonical'
 import { format } from 'date-fns'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -21,7 +22,6 @@ import {
   FeatureCard,
   FeatureScreen,
   FilterChipsRow,
-  SITE_AUDIT_TYPES,
   SiteAuditTypeFilter,
   StatusPill,
   siteAuditTypeTone,
@@ -141,23 +141,29 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
 
   const filteredAudits = useMemo(() => {
     if (typeFilter === 'All') return projectAudits
-    return projectAudits.filter((a) => a.type === typeFilter)
+    return projectAudits.filter((a) => siteAuditTypeChip(a.type, 'stored') === typeFilter)
   }, [projectAudits, typeFilter])
 
-  const photoCount = projectAudits.reduce((n, a) => n + a.items.length, 0)
-  const lastSubmitted = projectAudits[0]
-    ? `Last submitted ${format(projectAudits[0].createdAt, 'd MMM yyyy')} by ${projectAudits[0].authorName}`
-    : undefined
+  const stats = useMemo(
+    () => siteAuditListStats(siteAuditStatsRows(projectAudits), { typeReading: 'stored' }),
+    [projectAudits]
+  )
+  // This page counts every item and dates the audit with the newest audit date (owner question J-Q1, J-Q2).
+  const photoCount = stats.itemCount
+  const lastSubmitted =
+    stats.lastByDate?.createdAtMs != null
+      ? `Last submitted ${format(stats.lastByDate.createdAtMs, 'd MMM yyyy')} by ${stats.lastByDate.authorName}`
+      : undefined
 
   const chips = useMemo(() => {
     const list: { id: SiteAuditTypeFilter; label: string; count: number }[] = [
-      { id: 'All', label: 'All', count: projectAudits.length },
+      { id: 'All', label: 'All', count: stats.auditCount },
     ]
-    for (const t of SITE_AUDIT_TYPES) {
-      list.push({ id: t, label: t, count: projectAudits.filter((a) => a.type === t).length })
+    for (const { type, count } of stats.chips) {
+      if (type !== 'Other') list.push({ id: type, label: type, count })
     }
     return list
-  }, [projectAudits])
+  }, [stats])
 
   if (loading) return <LoadingSpinner />
 

@@ -2,7 +2,6 @@ import {
   catalogueRecordFromItem,
   materialBrandStored,
   materialIdentityKey,
-  materialSearchScore,
   rankMaterialRecords,
 } from '@/lib/canonical'
 import type { MaterialCatalogItem, MaterialContentMeasure, MaterialOrderUnit, ProjectMaterialLine } from '@/types'
@@ -142,16 +141,4 @@ export function filterCatalogueItems(query: string, catalogue: MaterialCatalogIt
   return rankMaterialRecords(query, catalogue.map((item) => catalogueRecordFromItem(item))).map(
     (hit) => catalogue[hit.index]
   )
-}
-
-export function lineMatchesMaterialQuery(
-  query: string,
-  line: { name?: string; brand?: string; productCode?: string; lengthDisplay?: string }
-): boolean {
-  return materialSearchScore(query, {
-    name: line.name,
-    brand: line.brand,
-    productCode: line.productCode,
-    length: line.lengthDisplay,
-  }) > 0
 }

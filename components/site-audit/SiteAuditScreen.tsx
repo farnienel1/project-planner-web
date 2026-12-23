@@ -9,7 +9,6 @@ import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { deriveWorkStatus } from '@/lib/projects/workStatus'
-import { jobWorkStatus, normalizeDocumentId, worksInTab, worksListMembership, worksTab, type WorksTab } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { SiteAuditCreateFlow } from '@/components/projects/siteAudit/SiteAuditCreateFlow'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
@@ -20,13 +19,12 @@ import {
   SITE_AUDIT_JOB_TABS,
   SITE_AUDIT_JOBS_FAILED_MESSAGE,
   SITE_AUDIT_LEAVE_CONFIRM_MESSAGE,
-  siteAuditAuthoredJobIds,
   siteAuditBrowseJobs,
   siteAuditJobAllowed,
   siteAuditJobChoice,
-  siteAuditsVisibleToViewer,
   type SiteAuditJobChoice,
   siteAuditJobTabCounts,
+  siteAuditStatsRows,
   siteAuditJobsInTab,
 } from '@/lib/siteAudit/siteAuditCreateDraft'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
@@ -36,10 +34,22 @@ import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons
 import type { Project, SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { PersonalSiteAuditsView, usePersonalSiteAudits } from '@/components/site-audit/PersonalSiteAudits'
-import { PERSONAL_SITE_AUDIT_SECTION_LABEL } from '@/lib/canonical'
+import {
+  jobWorkStatus,
+  normalizeDocumentId,
+  PERSONAL_SITE_AUDIT_SECTION_LABEL,
+  siteAuditAuthoredJobIds,
+  siteAuditListStats,
+  siteAuditsVisibleToViewer,
+  siteAuditTypeChip,
+  worksInTab,
+  worksListMembership,
+  worksTab,
+  type SiteAuditTypeName,
+  type WorksTab,
+} from '@/lib/canonical'
 
-const AUDIT_TYPES = ['All', 'Pre-Start', 'General', 'Variations', 'Snags', 'Other'] as const
-type AuditTypeFilter = (typeof AUDIT_TYPES)[number]
+type AuditTypeFilter = 'All' | SiteAuditTypeName | 'Other'
 
 const TYPE_CONFIG: Record<string, { bg: string; text: string; border: string; icon: string }> = {
   'Pre-Start': {
@@ -78,18 +88,8 @@ function getTypeConfig(type: string) {
   return TYPE_CONFIG[type] || TYPE_CONFIG.Other
 }
 
-function normaliseType(type: string): string {
-  const lower = type.toLowerCase()
-  if (lower.includes('pre') || lower.includes('start')) return 'Pre-Start'
-  if (lower.includes('snag')) return 'Snags'
-  if (lower.includes('variation')) return 'Variations'
-  if (lower.includes('general')) return 'General'
-  return 'Other'
-}
-
 function TypeBadge({ type }: { type: string }) {
-  const norm = normaliseType(type)
-  const cfg = getTypeConfig(norm)
+  const cfg = getTypeConfig(siteAuditTypeChip(type, 'grouped') ?? 'Other')
   return (
     <span
       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${cfg.bg} ${cfg.text} ${cfg.border}`}
@@ -100,8 +100,7 @@ function TypeBadge({ type }: { type: string }) {
 }
 
 function TypeIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
-  const norm = normaliseType(type)
-  const cfg = getTypeConfig(norm)
+  const cfg = getTypeConfig(siteAuditTypeChip(type, 'grouped') ?? 'Other')
   const sz = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'
   return (
     <div
@@ -291,22 +290,17 @@ function ProjectAuditsView({
 
   const filtered = useMemo(() => {
     if (typeFilter === 'All') return projectAudits
-    return projectAudits.filter((a) => normaliseType(a.type) === typeFilter)
+    return projectAudits.filter((a) => siteAuditTypeChip(a.type, 'grouped') === typeFilter)
   }, [projectAudits, typeFilter])
 
-  const typeCounts = useMemo(() => {
-    const counts: Record<string, number> = { All: projectAudits.length }
-    for (const t of AUDIT_TYPES.filter((t) => t !== 'All')) {
-      counts[t] = projectAudits.filter((a) => normaliseType(a.type) === t).length
-    }
-    return counts
-  }, [projectAudits])
-
-  const photoCount = projectAudits.reduce(
-    (sum, a) => sum + a.items.filter((i) => i.imageURL).length,
-    0
+  const stats = useMemo(
+    () => siteAuditListStats(siteAuditStatsRows(projectAudits), { typeReading: 'grouped' }),
+    [projectAudits]
   )
-  const lastSubmitted = projectAudits[0]
+  const typeChips: Array<{ type: AuditTypeFilter; count: number }> = [{ type: 'All', count: stats.auditCount }, ...stats.chips]
+  // This page counts the items with a photo and dates the audit with the newest audit date (owner question J-Q1, J-Q2).
+  const photoCount = stats.photoCount
+  const lastSubmitted = stats.lastByDate
 
   return (
     <div className="space-y-4">
@@ -350,17 +344,16 @@ function ProjectAuditsView({
             · {photoCount} photo{photoCount !== 1 ? 's' : ''}
           </span>
         </p>
-        {lastSubmitted && (
+        {lastSubmitted?.dateMs != null && (
           <p className="mt-1 text-xs text-blue-200">
-            Last submitted {formatDistanceToNow(lastSubmitted.date, { addSuffix: true })} by{' '}
+            Last submitted {formatDistanceToNow(lastSubmitted.dateMs, { addSuffix: true })} by{' '}
             {lastSubmitted.authorName}
           </p>
         )}
       </div>
 
       <div className="scrollbar-none flex gap-2 overflow-x-auto pb-1">
-        {AUDIT_TYPES.map((type) => {
-          const count = typeCounts[type] || 0
+        {typeChips.map(({ type, count }) => {
           const active = typeFilter === type
           return (
             <button
@@ -646,8 +639,9 @@ export function SiteAuditScreen() {
   )
 
   if (view.type === 'hub') {
-    const totalAudits = hubAudits.length
-    const totalPhotos = hubAudits.reduce((sum, a) => sum + a.items.filter((i) => i.imageURL).length, 0)
+    const { auditCount: totalAudits, photoCount: totalPhotos } = siteAuditListStats(siteAuditStatsRows(hubAudits), {
+      typeReading: 'grouped',
+    })
 
     return shell(
       <div className="space-y-5">

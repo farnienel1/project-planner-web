@@ -5,11 +5,14 @@
  * The row is written through `saveInboxNotification` → `notificationCreateFields` (server-time `createdAt`).
  */
 
-import { PUSH_TEST_NOTICE_TYPE, pushTestRecipients } from '@/lib/canonical'
+import {
+  PUSH_TEST_NOTICE_MESSAGE,
+  PUSH_TEST_NOTICE_TITLE,
+  PUSH_TEST_NOTICE_TYPE,
+  pushTestRecipients,
+} from '@/lib/canonical'
 import type { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 
-export const PUSH_TEST_TITLE = 'Test notification'
-export const PUSH_TEST_MESSAGE = 'If you can read this on your phone, notifications are working.'
 export const PUSH_TEST_SENT_MESSAGE = 'Sent — check your phone in a minute.'
 
 export type PushTestWrite = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<void>
@@ -27,8 +30,8 @@ export async function sendPushTestToSelf(
     await send({
       organizationId,
       type: PUSH_TEST_NOTICE_TYPE,
-      title: PUSH_TEST_TITLE,
-      message: PUSH_TEST_MESSAGE,
+      title: PUSH_TEST_NOTICE_TITLE,
+      message: PUSH_TEST_NOTICE_MESSAGE,
       userId,
     })
   }

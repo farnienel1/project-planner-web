@@ -147,6 +147,17 @@ export function canOpenQualificationsHub(user: unknown): boolean {
   return level === 'admin' || flags.manager === true || flags.qualifications === true
 }
 
+/**
+ * Rulebook 1.156.0 §38 (P27 item 44): who adds, edits and deletes the company's qualification library. Above operative
+ * level with the Qualifications toggle in effect, so every admin. Others with the page (`canOpenQualificationsHub`) see
+ * the people's qualifications, not the library.
+ */
+export function canManageOrganisationQualifications(user: unknown): boolean {
+  if (!known(user)) return false
+  const level = permissionLevelOf(user)
+  return level !== 'operative' && effectivePermissions(user, level).qualifications === true
+}
+
 /** Add a project or small works (§16 `canCreateJob`): admins, and managers with that kind's toggle. */
 export function canAddWork(user: unknown, kind: 'projects' | 'smallWorks'): boolean {
   if (!known(user)) return false

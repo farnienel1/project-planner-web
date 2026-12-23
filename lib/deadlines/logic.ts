@@ -10,7 +10,13 @@ import {
   deadlineCreatedAt,
   deadlineDayText,
   deadlineDisplay,
-  deadlineReopenFields,
+  deadlineReopened,
+  deadlineRescheduled,
+  deadlineProgressed,
+  deadlineCompleted,
+  deadlineCreatedHistory,
+  deadlineEditedHistory,
+  deadlineFileAttached,
   deadlineFloorGroup,
   deadlineMovedNote,
   deadlineOnLocation,
@@ -18,6 +24,7 @@ import {
   dueDayKey,
 } from '@/lib/canonical'
 import type { DeadlineDisplay, DeadlineTabKey } from '@/lib/canonical'
+import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type {
   Deadline,
@@ -403,118 +410,52 @@ export function offsetDays(windowStart: Date, date: Date): number {
   return dayIndex(date) - dayIndex(windowStart)
 }
 
-function change(author: string, at: Date, kind: DeadlineChange['kind'], id = newUuid()): DeadlineChange {
-  return { id, at, author, kind }
+/** Who is changing a deadline, when, and ids for the history lines it adds. */
+function changedBy(author: string, now: Date) {
+  return { author, atMs: now.getTime(), newIds: [newUuid(), newUuid(), newUuid()] }
 }
 
-export function rescheduleDeadline(
-  item: Deadline,
-  to: Date,
-  reason: string,
-  author: string,
-  now: Date
-): Deadline | null {
-  const text = reason.trim()
-  if (!text || dayKey(item.due) === dayKey(to)) return null
-  return {
-    ...item,
-    originalDue: item.originalDue ?? item.due,
-    due: to,
-    history: [change(author, now, { type: 'rescheduled', from: item.due, to, reason: text }), ...item.history],
-  }
+/** Rulebook §23 `deadlineRescheduled`; null when it is refused (the same day, or no reason). */
+export function rescheduleDeadline(item: Deadline, to: Date, reason: string, author: string, now: Date): Deadline | null {
+  const result = deadlineRescheduled(deadlineToDocument(item), { dueDayKey: dayKey(to), reason }, changedBy(author, now), organizationZoneOr())
+  return result.ok ? deadlineFromDocument(result.item) : null
 }
 
 export function setDeadlineProgress(item: Deadline, pct: number, author: string, now: Date): Deadline {
-  const progress = pct / 100
-  const status = pct > 0 && item.status === 'notStarted' ? 'inProgress' : item.status
-  return {
-    ...item,
-    progress,
-    status,
-    history: [change(author, now, { type: 'progress', progress: pct }), ...item.history],
-  }
+  return deadlineFromDocument(deadlineProgressed(deadlineToDocument(item), pct, changedBy(author, now)))
 }
 
 export function completeDeadline(item: Deadline, author: string, now: Date): Deadline {
-  return {
-    ...item,
-    status: 'complete',
-    progress: 1,
-    completedAt: now,
-    history: [change(author, now, { type: 'completed', completedOn: now }), ...item.history],
-  }
+  return deadlineFromDocument(deadlineCompleted(deadlineToDocument(item), changedBy(author, now)))
+}
+
+export function reopenDeadline(item: Deadline, author: string, now: Date): Deadline {
+  return deadlineFromDocument(deadlineReopened(deadlineToDocument(item), changedBy(author, now)))
 }
 
 /**
- * Rulebook 1.95.0 §23 `deadlineReopenFields`: a completed deadline goes back to the last progress recorded before it
- * was completed (else 0) and In progress / Not started. Web history is newest first; the rulebook reads oldest first.
- * The history line is a `note` entry ("Reopened at 50%"), an existing stored kind.
+ * A one-press change on a deadline's sheet, made on the copy the save gives it. Pressing the same button again before
+ * the first press has saved changes nothing more.
  */
-export function reopenDeadline(item: Deadline, author: string, now: Date): Deadline {
-  const oldestFirst = [...item.history].reverse().map((entry) => ({
-    type: entry.kind.type,
-    progress: entry.kind.type === 'progress' ? entry.kind.progress : null,
-  }))
-  const reopened = deadlineReopenFields(oldestFirst)
-  return {
-    ...item,
-    status: reopened.status,
-    progress: reopened.progressPercent / 100,
-    completedAt: null,
-    history: [change(author, now, { type: 'note', note: reopened.note }), ...item.history],
+export function pressedDeadline(press: 'complete' | 'reopen' | { progress: number }, author: string, now: Date): (from: Deadline) => Deadline {
+  return (from) => {
+    const complete = from.status === 'complete'
+    if (press === 'complete') return complete ? from : completeDeadline(from, author, now)
+    if (press === 'reopen') return complete ? reopenDeadline(from, author, now) : from
+    return complete || progressPercent(from) === press.progress ? from : setDeadlineProgress(from, press.progress, author, now)
   }
-}
-
-export function replaceDeadline(items: Deadline[], next: Deadline): Deadline[] {
-  const index = items.findIndex((item) => item.id === next.id)
-  if (index === -1) return [next, ...items]
-  return items.map((item) => (item.id === next.id ? next : item))
 }
 
 export function applyCreatedHistory(item: Deadline, author: string, now: Date): Deadline {
-  const history: DeadlineChange[] = [change(author, now, { type: 'created', due: item.due })]
-  if (item.assignees.length > 0) {
-    history.unshift(change(author, now, { type: 'assigned', assignedTo: item.assignees.join(', ') }))
-  }
-  return { ...item, history }
+  return deadlineFromDocument(deadlineCreatedHistory(deadlineToDocument(item), changedBy(author, now)))
 }
 
 export function applyEditHistory(previous: Deadline, next: Deadline, author: string, now: Date): Deadline {
-  let history = next.history
-  const previousIds = new Set(previous.assigneeUserIds)
-  const nextIds = new Set(next.assigneeUserIds)
-  const samePeople =
-    previousIds.size === nextIds.size && [...previousIds].every((id) => nextIds.has(id))
-  if (!samePeople && next.assignees.length > 0) {
-    history = [change(author, now, { type: 'assigned', assignedTo: next.assignees.join(', ') }), ...history]
-  }
-  if (next.siteAuditId && next.siteAuditId !== previous.siteAuditId && next.siteAuditTitle) {
-    history = [change(author, now, { type: 'siteAuditAttached', name: next.siteAuditTitle }), ...history]
-  }
-  return { ...next, history }
+  return deadlineFromDocument(deadlineEditedHistory(deadlineToDocument(previous), deadlineToDocument(next), changedBy(author, now)))
 }
 
 export function withFileAttached(item: Deadline, fileName: string, fileURL: string, author: string, now: Date): Deadline {
-  return {
-    ...item,
-    fileName,
-    fileURL,
-    history: [change(author, now, { type: 'fileAttached', name: fileName }), ...item.history],
-  }
-}
-
-/**
- * Another device saved the list after this screen loaded it: its versions win, except the deadlines this save is for
- * (`ownIds`) — the person's own edit is written, never silently dropped (owner 25 Nov: a deadline saved with a file
- * attached lost the file and the edits when the list changed during the upload).
- */
-export function mergeDeadlinesFirstWriterWins(remote: Deadline[], local: Deadline[], ownIds: ReadonlyArray<string> = []): Deadline[] {
-  const own = new Set(ownIds)
-  const byId = new Map(remote.map((item) => [item.id, item]))
-  for (const item of local) {
-    if (!byId.has(item.id) || own.has(item.id)) byId.set(item.id, item)
-  }
-  return [...byId.values()].sort((a, b) => a.due.getTime() - b.due.getTime())
+  return deadlineFromDocument(deadlineFileAttached(deadlineToDocument(item), { name: fileName, url: fileURL }, changedBy(author, now)))
 }
 
 export function projectNotificationName(siteName: string, jobNumber: string): string {

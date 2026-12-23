@@ -613,6 +613,55 @@ export function taskAttachmentCheck(input: {
   return { result: 'ok', storedMime: 'storeAs' in accepted ? accepted.storeAs : accepted.mime, message: null }
 }
 
+/** The five stored attachment fields, as `taskFields` takes them. `null` removes a stored value on a partial save. */
+export type TaskAttachmentFields = {
+  attachedImageURLs: string[]
+  attachedFileURL: string | null
+  attachedFileName: string | null
+  attachedSiteAuditId: string | null
+  attachedSiteAuditTitle: string | null
+}
+
+/**
+ * New task and Edit (Android P238): the attachment fields once every file is up. The photos still on the form come
+ * first, then the new ones; a newly uploaded document replaces the one there (a task holds one). A removed photo or
+ * document only leaves the task: the stored file is kept (§24).
+ */
+export function taskAttachmentFields(input: {
+  imageURLs?: ReadonlyArray<string> | null
+  file?: { url?: string | null; name?: string | null } | null
+  siteAudit?: { id?: string | null; title?: string | null } | null
+  uploaded?: { images?: ReadonlyArray<string> | null; document?: { url: string; name?: string | null } | null } | null
+}): TaskAttachmentFields {
+  const file = input?.uploaded?.document?.url ? input.uploaded.document : input?.file?.url ? input.file : null
+  const audit = input?.siteAudit?.id ? input.siteAudit : null
+  return {
+    attachedImageURLs: [...(input?.imageURLs ?? []), ...(input?.uploaded?.images ?? [])],
+    attachedFileURL: file?.url || null,
+    attachedFileName: file?.name || null,
+    attachedSiteAuditId: audit?.id || null,
+    attachedSiteAuditTitle: audit?.title || null,
+  }
+}
+
+/**
+ * The complete step (Android P238): the proof fields for both Save progress and Complete task. New proof is added
+ * after what is stored, never in its place. The status and who completed it are `taskStatusChangeFields`.
+ */
+export function taskProofFields(input: {
+  task?: { completionImages?: ReadonlyArray<string> | null; completionFiles?: ReadonlyArray<string> | null } | null
+  uploaded?: { images?: ReadonlyArray<string> | null; documents?: ReadonlyArray<string> | null } | null
+  notes?: unknown
+  completedItemIds?: ReadonlyArray<string> | null
+}): { completionImages: string[]; completionFiles: string[]; completionNotes: string | null; completedItemIds: string[] } {
+  return {
+    completionImages: [...(input?.task?.completionImages ?? []), ...(input?.uploaded?.images ?? [])],
+    completionFiles: [...(input?.task?.completionFiles ?? []), ...(input?.uploaded?.documents ?? [])],
+    completionNotes: String(input?.notes ?? '').trim() || null,
+    completedItemIds: [...(input?.completedItemIds ?? [])],
+  }
+}
+
 /** The limits line under every attachment picker. */
 export const TASK_ATTACHMENT_HELP = `Photos (JPG, PNG, WebP, HEIC) or PDF, up to ${TASK_ATTACHMENT_RULES.maxSizeMb} MB each, ${TASK_ATTACHMENT_RULES.maxFiles} files max`
 

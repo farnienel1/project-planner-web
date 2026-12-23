@@ -186,6 +186,11 @@ function MySchedulePageContent() {
   )
   const clashViewer = useMemo(() => (user ? webJobAccessViewer(user) : null), [user])
   const clashProjects = useMemo(() => [...projects, ...smallWorks], [projects, smallWorks])
+  // Rulebook §10 "Add this week to Calendar": the same rows, as stored.
+  const calendarRows = useMemo(
+    () => ({ labour: ownLabourBookings, managerSchedule: ownManagerBookings, jobs: clashProjects }),
+    [ownLabourBookings, ownManagerBookings, clashProjects]
+  )
   const clashMarkers = useMyScheduleClashMarkers({
     organizationId: organization?.id,
     labourBookings: ownLabourBookings,
@@ -323,6 +328,7 @@ function MySchedulePageContent() {
         payrollPolicy={payrollPolicy}
         assignedBookings={assignedBookings}
         labourClashBookings={labourClashBookings}
+        labourBookings={ownLabourBookings}
         canEditBookings={canBookWork(user)}
         clashMarkers={clashMarkers}
       />
@@ -347,6 +353,7 @@ function MySchedulePageContent() {
       canDeleteBookingFor={canDeleteBookingFor}
       payrollPolicy={payrollPolicy}
       clashMarkers={clashMarkers}
+      calendarRows={calendarRows}
     />
   )
 }

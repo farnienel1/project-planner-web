@@ -1,12 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { visibleJobs, worksInTab, worksTabCounts, type JobAccessViewer } from '@/lib/canonical'
+import {
+  siteAuditAuthoredJobIds,
+  siteAuditsVisibleToViewer,
+  visibleJobs,
+  worksInTab,
+  worksTabCounts,
+  type JobAccessViewer,
+} from '@/lib/canonical'
 import type { Project } from '@/types'
 import {
   siteAuditAfterSend,
-  siteAuditAuthoredJobIds,
   siteAuditBrowseJobs,
-  siteAuditsVisibleToViewer,
   siteAuditDateText,
   siteAuditDefaultDate,
   siteAuditHasUnsavedWork,

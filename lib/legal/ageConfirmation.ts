@@ -1,5 +1,6 @@
 /** Shared age-confirmation copy and account-create checks. Do not collect a date of birth. */
 import { passwordPolicyError } from '@/lib/canonical/passwordPolicy'
+import { SIGN_IN_EMAIL_REQUIRED_MESSAGE } from '@/lib/canonical/signInForm'
 
 export const AGE_CONFIRMATION_LABEL = 'I confirm that I am 16 or over.'
 
@@ -36,7 +37,7 @@ export function validateAccountStep(input: {
   signedInWithoutProfile?: boolean
 }): string | null {
   if (!input.firstName.trim() || !input.surname.trim()) return 'Please enter your first and last name.'
-  if (!input.email.trim()) return 'Please enter your email address.'
+  if (!input.email.trim()) return SIGN_IN_EMAIL_REQUIRED_MESSAGE
   if (input.email.trim() && !/^\S+@\S+\.\S+$/.test(input.email.trim())) return 'Enter a valid email address.'
   if (input.creatingAdditionalOrg) return null
   if (!input.signedInWithoutProfile) {

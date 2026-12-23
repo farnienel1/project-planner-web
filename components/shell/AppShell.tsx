@@ -59,6 +59,7 @@ import {
   notificationShowsInInbox,
   unreadNotificationBadgeCount,
   personSignatureName,
+  LAST_SEEN_TIMINGS,
 } from '@/lib/canonical'
 import { loadUserNotificationPreferences } from '@/lib/settings/notificationPreferences'
 import { hueForCreateId, hueForNavId } from '@/lib/ui/sectionHue'
@@ -86,7 +87,7 @@ import { FeedbackSoundsUnlock } from '@/components/client/FeedbackSoundsUnlock'
 import { confirmChosenSignOut } from '@/lib/siteAudit/siteAuditSignOut'
 
 /** While the tab is visible, `lastSeenAt` is refreshed this often (owner 24 Nov). */
-const LAST_SEEN_VISIBLE_INTERVAL_MS = 15 * 60_000
+const LAST_SEEN_VISIBLE_INTERVAL_MS = LAST_SEEN_TIMINGS.intervalSeconds * 1000
 
 function NavGlyph({ path, className }: { path: string; className?: string }) {
   return (

@@ -60,12 +60,6 @@
     "reason": "Operatives page search: the phone on the person's catalogue row, display and search only (was OperativesListScreen)."
   },
   {
-    "path": "components/overtime/PayeClaimsScreen.tsx",
-    "pattern": "toLocaleDateString",
-    "count": 1,
-    "reason": "FU-6: 'report made on' label in the browser zone; display only, should use the organisation zone."
-  },
-  {
     "path": "components/projects/scheduling/SubcontractorBookingEditSheet.tsx",
     "pattern": "toLocaleDateString",
     "count": 1,
@@ -184,12 +178,6 @@
     "pattern": "london-zone-constant",
     "count": 3,
     "reason": "The pre-load fallback zone (rulebook §1: missing or unknown country → Europe/London) before the organisation listener sets the real zone."
-  },
-  {
-    "path": "lib/scheduling/bookingCalendarExport.ts",
-    "pattern": "getHours",
-    "count": 1,
-    "reason": "ICS export writes floating local times for the user's own calendar app; device clock is intended for the calendar file."
   },
   {
     "path": "lib/scheduling/bookingClashUtils.ts",

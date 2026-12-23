@@ -1110,3 +1110,41 @@ export function payeClaimReportsOfKind<T extends Pick<PayeClaimReportSnapshot, '
  * "Report ready.").
  */
 export const PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE = 'The report was saved but the PDF could not be made.'
+
+/**
+ * What the person reads once a price work or expenses report is made (P94, §26 Reports): `delivery` picks the app's own
+ * first words (owner decision 20 Dec, row 13: web `downloaded`, a phone `shared`); a report saved without its PDF reads
+ * the one shared sentence. `notDrawn` is how many pieces of evidence the PDF only lists.
+ */
+export function payeClaimReportNotice(input: { pdfMade: boolean; notDrawn?: number | null; delivery: 'downloaded' | 'shared' }): string {
+  if (!input.pdfMade) return PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE
+  const first = input.delivery === 'downloaded' ? 'Report downloaded.' : 'Report ready.'
+  const notDrawn = Number(input.notDrawn ?? 0)
+  return notDrawn > 0
+    ? `${first} ${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.`
+    : `${first} Send it to payroll yourself.`
+}
+
+/** The line on an evidence page before a PDF's own pages (P94). */
+export function payeClaimEvidencePagesText(pages: number): string {
+  return pages === 1 ? "The file's page follows." : `The file's ${pages} pages follow.`
+}
+
+/**
+ * The captions of a claim report PDF (P94); both apps print them in capitals. The header, the counts under the table,
+ * and the heading of an evidence page (`approvedBy` on PAYE price work, `agreedWith` on a timesheet's price work, only
+ * when it names someone). The page number is `siteAuditReportPageLabel`, the logo and company name `documentBrandRow`.
+ */
+export const PAYE_CLAIM_REPORT_CAPTIONS = {
+  company: 'Company',
+  name: 'Name',
+  generated: 'Generated',
+  period: 'Period',
+  items: 'Items',
+  evidence: 'Evidence',
+  date: 'Date',
+  jobNumber: 'Job number',
+  amount: 'Amount',
+  approvedBy: 'Approved by',
+  agreedWith: 'Agreed with',
+} as const

@@ -43,6 +43,9 @@ export const OFFLINE_ACTIONS = {
   // 1.96.0 (owner 26 Nov): signing a toolbox talk or RAMS on iOS / Android is queued (`healthSafetySignatureWriteFields`
   // is a field-path update plus arrayUnion, safe to replay); shows `HEALTH_SAFETY_SIGNED_OFFLINE_LABEL` until confirmed.
   'health_safety.sign_toolbox_talk': 'allowedOffline',
+  // P10 (§29): submitting a site audit (project or personal) is kept on the device with its photos and sent when the
+  // connection returns; it reads "Not sent" until the audit document is saved.
+  'site_audit.submit': 'allowedOffline',
   // 1.124.0 (Android P59, owner decision 9 Dec): the person's My Projects / My Small works picks (`worksListPicks/{uid}`).
   'works.my_list': 'allowedOffline',
   // 1.124.0 (Android P39, owner decision 14 Dec): marking one of your own notifications read (`notificationReadWriteFields`).
@@ -64,6 +67,21 @@ export const OFFLINE_ACTIONS = {
   'works.edit': 'onlineOnly',
   'wholesalers.save': 'onlineOnly',
   'wholesalers.delete': 'onlineOnly',
+  // Named so every app greys out the same controls (Android P113, P240). An unlisted id was already online only, so
+  // nothing changes: no app saves any of these offline.
+  'tasks.save': 'onlineOnly',
+  'tasks.delete': 'onlineOnly',
+  'deadlines.save': 'onlineOnly',
+  'jobs.visibility': 'onlineOnly',
+  'settings.job_types': 'onlineOnly',
+  'clients.save': 'onlineOnly',
+  'subcontractors.save': 'onlineOnly',
+  'subcontractors.documents': 'onlineOnly',
+  'qualifications.save': 'onlineOnly',
+  'qualifications.library': 'onlineOnly',
+  'compliance.save': 'onlineOnly',
+  'compliance.share': 'onlineOnly',
+  'compliance.zip': 'onlineOnly',
   // Online only: organisation settings
   'settings.company_details': 'onlineOnly',
   'settings.currency': 'onlineOnly',
@@ -72,6 +90,7 @@ export const OFFLINE_ACTIONS = {
   'settings.payment_runs': 'onlineOnly',
   'settings.material_order_cut_off': 'onlineOnly',
   'settings.schedule_options': 'onlineOnly',
+  'settings.annual_leave': 'onlineOnly',
   // Online only: Manage Users
   'users.role': 'onlineOnly',
   'users.line_manager': 'onlineOnly',
@@ -80,12 +99,30 @@ export const OFFLINE_ACTIONS = {
   'users.exclusions': 'onlineOnly',
   'users.inactive': 'onlineOnly',
   'users.invites': 'onlineOnly',
+  'users.edit_profile': 'onlineOnly',
+  'users.ghost_create': 'onlineOnly',
+  'users.delete': 'onlineOnly',
+  'users.super_admin': 'onlineOnly',
   // Online only: approvals
   'approvals.annual_leave': 'onlineOnly',
   // 1.137.0 (Android P411): a manager or admin removing someone else's approved leave (`OTHER_LEAVE_REMOVE_COPY`).
   'annual_leave.remove_for_other': 'onlineOnly',
   'approvals.timesheet_signing': 'onlineOnly',
   'approvals.clash': 'onlineOnly',
+  // Online only: overtime, PAYE claims, timesheets and the weekly report (Android P91). Named, not changed: an unlisted
+  // id was already online only. The iPhone greys the overtime actions and timesheet signing offline; its claim screens,
+  // adding timesheet price work or expenses, and weekly report Generate have no offline check today.
+  'overtime.send': 'onlineOnly',
+  'overtime.withdraw': 'onlineOnly',
+  'overtime.decide': 'onlineOnly',
+  'overtime.report': 'onlineOnly',
+  'paye_claims.save': 'onlineOnly',
+  'paye_claims.review': 'onlineOnly',
+  'paye_claims.report': 'onlineOnly',
+  'timesheets.save': 'onlineOnly',
+  'timesheets.export': 'onlineOnly',
+  'timesheets.revision': 'onlineOnly',
+  'weekly_report.generate': 'onlineOnly',
   // Online only: account actions
   'account.sign_in': 'onlineOnly',
   'account.password': 'onlineOnly',

@@ -8,7 +8,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
 import { INVOICE_PDF_STYLE, pdfMoneyText, winAnsiCanDraw } from '@/lib/timesheets/invoicePdf'
 import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
-import { documentBrandRow } from '@/lib/canonical'
+import { documentBrandRow, siteAuditReportPageLabel } from '@/lib/canonical'
 
 const S = INVOICE_PDF_STYLE
 const PAGE: [number, number] = [S.pageWidth, S.pageHeight]
@@ -308,7 +308,7 @@ export class InvoiceFamilyPdf {
       const top = S.pageHeight - S.margin - 12
       this.rect(S.margin, top - 6, this.width, 0.8, S.hairline)
       this.text(left, S.margin, top, { size: 8.5, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.7 })
-      this.text(`Page ${index + 1} of ${pages.length}`, S.margin + this.width * 0.7, top, { size: 8.5, bold: true, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.3, align: 'right' })
+      this.text(siteAuditReportPageLabel(index + 1, pages.length), S.margin + this.width * 0.7, top, { size: 8.5, bold: true, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.3, align: 'right' })
       this.page = previous
     })
   }
