@@ -35,7 +35,7 @@ const WHO: WhosOnRow[] = [
   ['Fin Donovan', 'C1095 · 2 Union Street Northampton', 'booked', 'Booked', 'blue'],
   ['Bluebell · Eddie Dighton', 'C1095 · 2 Union Street Northampton', 'subcontractor', 'Subcontractor', 'teal'],
   ['Jo Office', 'Office', 'other', 'Office', 'grey'],
-  ['Sam Unbooked', '—', 'unbooked', 'Unbooked', 'red'],
+  ['Sam Unbooked', 'Nothing booked', 'unbooked', 'Unbooked', 'red'],
   ['Lee Leave', 'Annual leave', 'leave', 'Annual leave', 'amber'],
 ].map(([name, booking, kind, typeLabel, tone], i) => ({
   key: `r${i}`,
@@ -44,8 +44,9 @@ const WHO: WhosOnRow[] = [
   kind,
   typeLabel,
   tone,
+  missingHours: kind === 'unbooked' ? '8h' : undefined,
   hours: kind === 'unbooked' || kind === 'leave' ? '—' : '8h',
-  time: kind === 'unbooked' ? 'Nothing booked' : kind === 'leave' ? 'Full day' : 'Full standard day · 07:30–16:00',
+  time: kind === 'unbooked' ? '—' : kind === 'leave' ? 'Full day' : 'Full standard day · 07:30–16:00',
 })) as WhosOnRow[]
 
 const TASKS: TaskRowView[] = [

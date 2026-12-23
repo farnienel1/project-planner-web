@@ -13,6 +13,7 @@ import { formatClockMinutes, parseClockMinutes } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import { ghostBadgeLabel } from './ghostOperatives'
 import { isPlaceholderOperativeRow } from './operativeQualifications'
+import { compareOperativeRows } from './operativeRowPreference'
 import { overtimeMultiplierCreateFields, overtimeMultiplierValid, OVERTIME_MULTIPLIER_MESSAGE } from './payeOvertime'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { unpaidBreakAppliesOnDay } from './payrollHours'
@@ -81,12 +82,6 @@ function badgeOf(user: Row | undefined): SchedulablePerson['badge'] {
   if (!user) return 'Operative'
   if (permissionLevelOf(user) === 'admin') return 'Admin'
   return schedulablePersonKind(user) === 'manager' ? 'Manager' : 'Operative'
-}
-
-/** How much an Operatives row holds: the row with the qualifications is the one used, never an empty duplicate. */
-function rowWeight(row: Row): number {
-  const size = (value: unknown) => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : 0)
-  return size(row.qualifications) + size(row.qualificationCertificateURLs) + size(row.qualificationExpiryDates)
 }
 
 function compareIds(a: Row, b: Row): number {
@@ -181,12 +176,7 @@ export function schedulablePeople(input: {
     const emails = new Set(accounts.filter((user) => !personSignUpPending(user)).map((user) => idKey(user.email)).filter(Boolean))
     const activeRows = rows
       .filter((row) => row.isActive !== false)
-      .sort(
-        (a, b) =>
-          rowWeight(b) - rowWeight(a) ||
-          (documentInstantMs(b.updatedAt) ?? 0) - (documentInstantMs(a.updatedAt) ?? 0) ||
-          compareIds(a, b)
-      )
+      .sort(compareOperativeRows)
     const listed = activeRows.filter((row) => accounts.length === 0 || emails.has(idKey(row.email)))
     const kind = account ? schedulablePersonKind(account) : null
     const rowName = (row: Row) => rosterDisplayName({ firstName: text(row.firstName), surname: text(row.lastName), email: text(row.email) })

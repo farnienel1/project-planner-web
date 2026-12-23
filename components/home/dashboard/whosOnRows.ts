@@ -2,9 +2,10 @@
  * The rows of Home's "Who's on today" (admins; owner decisions 3 and 4, 5 Nov 2026): Daily Overview's own model for
  * today, laid out as one table. Display mapping only — every name, job, time and hours label is what Daily Overview
  * shows for the same day (`buildDailyOverview` → `projectCards[].people`, office / WFH / custom / site survey
- * bookings, `unbookedNames`, approved leave with `leaveHalfDayLabel`).
+ * bookings, `unbookedRows`, approved leave with `leaveHalfDayLabel`).
  */
 
+import { bookingHoursCountText } from '@/lib/canonical'
 import type { DailyOverviewModel } from '@/lib/daily-overview/buildDailyOverview'
 import { overviewPersonName } from '@/lib/daily-overview/dailyOverviewToday'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
@@ -21,6 +22,10 @@ export type WhosOnRow = {
   typeLabel: string
   tone: WhosOnTone
   hours: string
+  /** The hours a person still has to be booked, as text ("8h"); the Hours column shows it in red with a minus. */
+  missingHours?: string
+  /** The same for a screen reader, "8 hours missing" (the minus is a sign, not a word). */
+  missingHoursSpoken?: string
   time: string
 }
 
@@ -78,16 +83,18 @@ export function whosOnRows(input: {
   for (const group of model.customGroups) other(group.name, group.bookings)
   other('Site survey', model.siteSurveyBookings)
   if (input.unbookedReady) {
-    model.unbookedNames.forEach((name, index) => {
+    model.unbookedRows.forEach((person, index) => {
       rows.push({
         // Index keeps two people with the same display name as two rows.
-        key: `unbooked-${index}-${name}`,
-        name,
-        booking: 'Nothing booked',
+        key: `unbooked-${index}-${person.personKey}`,
+        name: person.name,
+        booking: person.bookingText,
         kind: 'unbooked',
         typeLabel: 'Unbooked',
         tone: 'red',
         hours: '—',
+        missingHours: person.missingHoursText,
+        missingHoursSpoken: `${bookingHoursCountText(person.missingHours)} missing`,
         time: '—',
       })
     })

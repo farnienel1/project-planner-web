@@ -2586,6 +2586,25 @@ export function ruleCallCases(): RuleCallCase[] {
   const entry544 = { job: clash544.jobs[0], day: clash544.day, timeZone: clash544.timeZone }
   call1125('clashCardEntry', 'a labour booking', [clash544.bookings[0], { ...entry544, kind: 'operative' }], rule1124.clashCardEntry as never)
   call1125('clashCardEntry', 'a manager booking off a job', [clash544.managerBookings[0], { ...entry544, kind: 'manager' }], rule1124.clashCardEntry as never)
+  // 1.161.0 §11: Keep one row for a person with several Operatives rows.
+  const tidyRow = (id: string, data: Record<string, unknown>) => ({ id, data: { email: 'fin@x.test', isActive: true, firstName: 'Fin', lastName: 'Donovan', ...data } })
+  const tidyInput = {
+    organizationId: 'org1',
+    timeZone: zone,
+    currency: 'GBP',
+    rowIds: ['row-a', 'row-b'],
+    rows: [
+      tidyRow('row-a', { phone: '07700 900111', dayRate: 180, payBasis: 'day', qualifications: [{ id: 'q-first', name: 'First aid' }], qualificationExpiryDates: { 'q-first': Date.UTC(2027, 4, 1) } }),
+      tidyRow('row-b', { dayRate: 200, payBasis: 'day', qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }], qualificationExpiryDates: { 'q-cscs': Date.UTC(2027, 2, 10) } }),
+    ],
+    users: [{ id: 'fin', data: { organizationId: 'org1', email: 'fin@x.test', firstName: 'Fin', surname: 'Donovan', passwordSet: true, payBasis: 'day', dayRate: 210 } }],
+  }
+  call1123('duplicateOperativeRowsTidyPlan', 'a qualification and a phone are carried, pay is only mentioned', tidyInput, rule1124.duplicateOperativeRowsTidyPlan as never)
+  call1123('duplicateOperativeRowsTidyPlan', 'one of the rows is gone', { ...tidyInput, rows: tidyInput.rows.slice(1) }, rule1124.duplicateOperativeRowsTidyPlan as never)
+  call1125('preferredOperativeRow', 'the active row, whatever the other one holds', [{ id: 'a', isActive: false, qualifications: [{ id: 'q', name: 'CSCS' }] }, { id: 'b', isActive: true }], rule1124.preferredOperativeRow as never)
+  call1125('preferredOperativeRow', 'of two active rows, the one with the most qualifications', [{ id: 'a', updatedAt: Date.UTC(2026, 11, 1) }, { id: 'B', qualifications: [{ id: 'q', name: 'CSCS' }], updatedAt: Date.UTC(2026, 0, 1) }], rule1124.preferredOperativeRow as never)
+  call1125('preferredOperativeRow', 'level rows: the lowest id, without case', [{ id: 'b' }, { id: 'A' }], rule1124.preferredOperativeRow as never)
+  call1123('operativeRowsTidyConfirmText', 'the question before the save', { name: 'Fin Donovan', retire: [{ id: 'row-a', set: { isActive: false } }], carried: ['Phone: 07700 900111'], conflicts: [] }, rule1124.operativeRowsTidyConfirmText as never)
   return out
 }
 

@@ -31,6 +31,7 @@ import {
   USER_DOCUMENT_KEYS,
   type DocumentWriteFields,
 } from './peopleDocuments'
+import { compareOperativeRows } from './operativeRowPreference'
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
@@ -110,7 +111,10 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
     matchUsersByEmail: true,
   }
   const linkOf = (data: Record<string, unknown>) => text(data.linkedUserId) || text(data.userId) || text(data.uid)
-  const pick = (rows: T[]) => rows.find((row) => record(row.data).isActive !== false) ?? rows[0] ?? null
+  // The preferred row (`compareOperativeRows`: active, then most qualifications, then newest, then the lowest id), so
+  // reactivating a person whose rows are all off turns their kept row on again, never one switched off by Keep one row.
+  const read = (row: T) => ({ ...record(row.data), id: row.id })
+  const pick = (rows: T[]) => [...rows].sort((a, b) => compareOperativeRows(read(a), read(b)))[0] ?? null
   const matches = input.rows.filter((row) => {
     const data = record(row.data)
     if (input.actor === 'self' && (!ownEmail || text(data.email).toLowerCase() !== ownEmail)) return false

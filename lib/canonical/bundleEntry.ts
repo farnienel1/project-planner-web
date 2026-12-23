@@ -2330,6 +2330,14 @@ export {
   operativeRowAccount,
   operativeRowDuplicateOf,
 } from './bookingPersonId'
+export {
+  duplicateOperativeRowsTidyPlan,
+  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
+  OPERATIVE_ROWS_TIDY_LABEL,
+  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
+  operativeRowsTidyConfirmText,
+} from './operativeRowsTidy'
+export { preferredOperativeRow } from './operativeRowPreference'
 
 // Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): the server's pay-change marker, read by every list.
 export {

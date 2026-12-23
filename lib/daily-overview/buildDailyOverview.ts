@@ -23,6 +23,7 @@ import {
   normalizeWorkId,
   type DailyOverviewDayInput,
   type DailyOverviewLeaveRow,
+  type DailyOverviewUnbookedRow,
   type JobAccessViewer,
   type PayrollTimePolicyState,
   type ScheduleCellKind,
@@ -133,6 +134,8 @@ export type DailyOverviewModel = {
   bookedPeopleCount: number
   unbookedCount: number
   unbookedNames: string[]
+  /** The same people, name and missing hours apart (rulebook `DailyOverviewUnbookedRow`). */
+  unbookedRows: DailyOverviewUnbookedRow[]
   /**
    * The day's "Half-day unbooked" rows (`leaveCoverageRows` kind `leave_cover`, rulebook §5 / §9), the same
    * rows Warnings lists for this day, in the viewer's Daily Overview scope (`dailyOverviewScopeFor`).
@@ -397,6 +400,7 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
     bookedPeopleCount: day.bookedPeopleCount,
     unbookedCount: day.unbookedCount,
     unbookedNames: day.unbookedNames,
+    unbookedRows: day.unbookedRows,
     leaveCoverRows: day.leaveCoverRows.map((row) => ({ ...row, date: dateFromDayKey(row.dayKey, zone) })),
     officeCount: day.officeCount,
     wfhCount: day.wfhCount,

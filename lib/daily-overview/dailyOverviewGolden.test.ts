@@ -3,7 +3,7 @@
  * `dailyOverviewGolden.expected.json` were recorded from `buildDailyOverview` on `main` (dc136e15, rulebook 1.117.1)
  * and are never edited: a move that changes any number, name, text, row or order on Daily Overview or the Home team
  * panels fails here. Later rulebook versions only add keys (1.120.0 `overtimeText`; 1.121.3 `labourHoursText`,
- * `standardWorkedHoursText`, `overtimeWorkedHoursText`, `leaveRows`); every key recorded before stays as it was.
+ * `standardWorkedHoursText`, `overtimeWorkedHoursText`, `leaveRows`; 1.161.0 `unbookedRows`); every key recorded before stays as it was.
  */
 
 import assert from 'node:assert/strict'

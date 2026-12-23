@@ -130,6 +130,29 @@ onPayProfileCacheChange((organizationId) => {
     .catch(() => undefined)
 })
 
+/**
+ * Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that keeps
+ * its email (reactivate, rename, pay) and a row with no email are never refused.
+ * Review of #485: the check fails open — an unexpected error here never blocks a pay or rename save.
+ */
+async function refuseDuplicateOperativeRow(organizationId: string, operative: Operative, rows: ReadonlyArray<Operative>): Promise<void> {
+  let duplicate: ReturnType<typeof operativeRowDuplicateOf> = null
+  try {
+    const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
+    const context = await storeBookingPersonContext(organizationId)
+    duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+  } catch (error) {
+    console.warn('Operatives row duplicate check skipped:', error)
+  }
+  if (!duplicate) return
+  const existing = rows.find((row) => row.id === duplicate.existingRowId)
+  const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
+  throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
+}
+
+/** A person's row is created only once the list is known: before that, their existing row cannot be seen. */
+export const OPERATIVE_ROWS_NOT_LOADED_MESSAGE = 'The Operatives list is still loading. Wait a moment, then save again.'
+
 export const useOperativeStore = create<OperativeState>((set, get) => ({
   operatives: [],
   managers: [],
@@ -313,22 +336,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
   },
 
   saveOperative: async (organizationId, operative) => {
-    // Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that
-    // keeps its email (reactivate, rename, pay) and a row with no email are never refused.
-    // Review of #485: the check fails open — an unexpected error here never blocks a pay or rename save.
-    let duplicate: ReturnType<typeof operativeRowDuplicateOf> = null
-    try {
-      const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
-      const context = await storeBookingPersonContext(organizationId)
-      duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
-    } catch (error) {
-      console.warn('Operatives row duplicate check skipped:', error)
-    }
-    if (duplicate) {
-      const existing = get().operatives.find((row) => row.id === duplicate.existingRowId)
-      const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
-      throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
-    }
+    await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
     const id = operative.id || newUuid()
     await securitySwitchesReady()
     // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, pay goes only to the pay profile.
@@ -361,6 +369,11 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     const id = operative.id
     if (!id) throw new Error('Operative profile is missing.')
     const existing = get().operatives.find((row) => row.id === id)
+    if (!existing) {
+      // This save would create the person's row (they have none yet), so the duplicate check runs here as in saveOperative.
+      if (get().operativesLoadedOrgId !== organizationId) throw new Error(OPERATIVE_ROWS_NOT_LOADED_MESSAGE)
+      await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
+    }
     const patch = operativeQualificationPatch({ baseline, draft: operative, live: existing })
     const mergedOperative: Operative = {
       ...existing,

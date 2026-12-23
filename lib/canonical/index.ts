@@ -2932,6 +2932,16 @@ export {
   operativeRowAccount,
   operativeRowDuplicateOf,
 } from './bookingPersonId'
+export {
+  duplicateOperativeRowsTidyPlan,
+  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
+  OPERATIVE_ROWS_TIDY_LABEL,
+  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
+  operativeRowsTidyConfirmText,
+} from './operativeRowsTidy'
+export { preferredOperativeRow } from './operativeRowPreference'
+export type { OperativeRowPreferenceInput } from './operativeRowPreference'
+export type { OperativeRowsTidyConflict, OperativeRowsTidyInput, OperativeRowsTidyPlan, OperativeRowsTidyRefusal } from './operativeRowsTidy'
 export type { OperativeRowRelinkDecision, OperativeRowRelinkInput } from './operativeRowRelink'
 export type { BookingPersonContext, BookingPersonDocument, DuplicateOperativeRowsGroup, OperativeRowAccountResult, OperativeRowDuplicate } from './bookingPersonId'
 
@@ -2973,6 +2983,7 @@ export type {
   DailyOverviewJobCard,
   DailyOverviewLabourBooking,
   DailyOverviewLeaveRow,
+  DailyOverviewUnbookedRow,
   DailyOverviewPersonRow,
   DailyOverviewPlaceBooking,
   DailyOverviewSettings,

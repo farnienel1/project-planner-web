@@ -23589,7 +23589,7 @@ test('1.125.0 P193 review: one entry per person, whichever records they have', (
   // Two accounts on one email, two rows on one email: the same choice whatever the order.
   const accounts = [user('old1', { updatedAt: new Date(1000) }), user('live1', { role: 'manager', manager: true, updatedAt: new Date(2000) })]
   for (const users of [accounts, [...accounts].reverse()]) assert.deepEqual(list([], users, on('OLD1')).map(([id, kind, , , job]) => [id, kind, job]), [['live1', 'manager', true]])
-  const rows = [row('R1', { email: 'pat@x.test' }), row('R2', { email: 'pat@x.test', qualifications: [{ id: 'q' }] })]
+  const rows = [row('R1', { email: 'pat@x.test' }), row('R2', { email: 'pat@x.test', qualifications: [{ id: 'q', name: 'CSCS' }] })]
   for (const operatives of [rows, [...rows].reverse()]) assert.deepEqual(list(operatives, [], on('R1')).map(([id, , , , job]) => [id, job]), [['R2', true]])
   // A wrong link on a row with its own email never merges two people.
   const alice = user('U-A', { email: 'alice@x.test', firstName: 'Alice' })
@@ -25129,4 +25129,336 @@ test('1.145.0 §8: a declined-then-edited item — made stale by the person, cha
     const restored = { ...saved, extraEntryReviews: { 'EXP-1': review } }
     assert.equal(R112.timesheetEntryDecision(restored, (restored as unknown as { expenseEntries: Record<string, unknown>[] }).expenseEntries[0], 'expense', 'fp-1').decision, 'declined')
   }
+})
+
+// MARK: - 1.161.0 Keep one row for a person with several Operatives rows (owner 23 Dec); Home's missing hours
+
+const tidyDay = (key: string) => Date.parse(`${key}T00:00:00Z`)
+const tidyUsers = (over: Record<string, unknown> = {}) => r1101Ctx().users.map((user) => (user.id === 'acct' ? { ...user, data: { ...user.data, ...over } } : user))
+const tidyInput = (over: Record<string, unknown> = {}, b: Record<string, unknown> = {}, a: Record<string, unknown> = {}) => ({
+  organizationId: R1101_ORG,
+  timeZone: 'Europe/London',
+  currency: 'GBP',
+  rows: [
+    {
+      id: 'rowA',
+      data: {
+        email: 'Fin@X.com', isActive: true, firstName: 'Fin', lastName: 'Donovan', phone: '07700 900111', notes: 'Has a van',
+        dayRate: 180, payBasis: 'day', employmentType: 'self_employed', startDate: tidyDay('2025-03-01'), tradeTypePreset: 'Electrician',
+        qualifications: [{ id: 'Q-CSCS', name: 'CSCS' }, { id: 'q-first', name: 'First aid' }],
+        qualificationExpiryDates: { 'Q-CSCS': tidyDay('2027-01-10'), 'q-first': tidyDay('2027-05-01'), 'q-orphan': tidyDay('2020-01-01') },
+        qualificationCertificateURLs: { 'q-first': 'https://f/first.pdf' }, skills: ['s1', { id: 's2', name: 'Testing' }],
+        ...a,
+      },
+    },
+    {
+      id: 'rowB',
+      data: {
+        email: 'fin@x.com', isActive: true, linkedUserId: 'acct', firstName: 'Fin', lastName: 'Donovan', dayRate: 200, payBasis: 'day', employmentType: 'self_employed', updatedAt: tidyDay('2026-12-01'),
+        qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }, { id: 'q-harness', name: 'Harness' }],
+        qualificationExpiryDates: { 'q-cscs': tidyDay('2027-03-10'), 'q-ipaf': tidyDay('2028-01-01') },
+        qualificationCertificateURLs: { 'q-cscs': 'https://f/cscs.pdf' }, skills: ['S1'],
+        ...b,
+      },
+    },
+  ],
+  users: tidyUsers({ payBasis: 'day', dayRate: 250 }),
+  ...over,
+})
+const tidyPlan = (input: ReturnType<typeof tidyInput>) => {
+  const before = JSON.stringify(input)
+  const plan = R112.duplicateOperativeRowsTidyPlan(input as never)
+  assert.equal(JSON.stringify(input), before) // the rows passed in are never changed
+  return plan
+}
+
+test('1.161.0: Keep one row keeps the fullest row, carries only what it lacks and never writes pay', () => {
+  const plan = tidyPlan(tidyInput())
+  assert.ok(plan.ok)
+  assert.deepEqual([plan.userId, plan.name, plan.keepRowId, plan.retire], ['acct', 'Fin Donovan', 'rowB', [{ id: 'rowA', set: { isActive: false } }]])
+  assert.deepEqual(plan.keepSet, {
+    qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }, { id: 'q-harness', name: 'Harness' }, { id: 'q-first', name: 'First aid' }],
+    qualificationExpiryDates: { 'q-cscs': tidyDay('2027-03-10'), 'q-ipaf': tidyDay('2028-01-01'), 'q-first': tidyDay('2027-05-01') },
+    qualificationCertificateURLs: { 'q-cscs': 'https://f/cscs.pdf', 'q-first': 'https://f/first.pdf' },
+    skills: ['S1', { id: 's2', name: 'Testing' }],
+    phone: '07700 900111',
+    tradeTypePreset: 'Electrician',
+    notes: 'Has a van',
+    startDate: tidyDay('2025-03-01'),
+  })
+  assert.deepEqual(plan.carried, [
+    'Qualification: First aid (expiry 1 May 2027, certificate)', '1 skill', 'Phone: 07700 900111', 'Trade: Electrician', 'Notes: copied', 'Start date: 1 Mar 2025',
+  ])
+  assert.deepEqual(plan.conflicts, [
+    { kind: 'expiry', text: 'CSCS expires 10 Mar 2027 on the row that is kept and 10 Jan 2027 on the other. The later date is used, with its own certificate.' },
+    { kind: 'pay', text: 'Pay on the list is £200.00 a day, self-employed on the row that is kept and £180.00 a day, self-employed on the other. Neither is changed: this person is paid from their own profile and rate history.' },
+  ])
+  assert.deepEqual([plan.notCopied, plan.loginNameNote], [['An expiry date (1 Jan 2020) that belongs to no qualification'], null])
+  assert.match(R112.operativeRowsTidyConfirmText(plan), /^Keep one row for Fin Donovan\?\n\nThe other row is switched off, not deleted\. Their bookings, leave and pay history stay as they are\.\n\nCopied to the row that is kept:\n• Qualification: First aid/)
+  assert.deepEqual([R112.OPERATIVE_ROWS_TIDY_LABEL], ['Keep one row'])
+
+  // Values the kept row has always stay; the same value in other words is no difference.
+  const full = tidyPlan(tidyInput({}, { phone: '07700 900222', mobile: 'x', notes: 'has a VAN', tradeTypeCustom: 'electrician', startDate: tidyDay('2024-01-01'), dayRate: 180 }))
+  assert.ok(full.ok)
+  assert.deepEqual(['phone', 'notes', 'tradeTypePreset', 'startDate'].filter((key) => key in full.keepSet), [])
+  assert.deepEqual(full.conflicts.map((conflict) => conflict.kind), ['expiry', 'phone', 'startDate'])
+  // Nothing to carry: only the other row is written.
+  const bare = tidyPlan(tidyInput({}, {}, { qualifications: [], qualificationExpiryDates: {}, qualificationCertificateURLs: {}, skills: [], phone: '', notes: '', startDate: null, tradeTypePreset: '', dayRate: 200 }))
+  assert.ok(bare.ok)
+  assert.deepEqual([bare.keepSet, bare.carried, bare.conflicts], [{}, [], []])
+  // The answer never depends on the order of the rows or of their fields.
+  const turned = tidyInput()
+  turned.rows = [...turned.rows].reverse().map((row) => ({ id: row.id, data: Object.fromEntries(Object.entries(row.data).reverse()) })) as never
+  assert.deepEqual(tidyPlan(turned), plan)
+  // Level rows: the newest, then the lowest id.
+  const level = { qualifications: [], qualificationExpiryDates: {}, qualificationCertificateURLs: {}, updatedAt: null }
+  const keptOf = (b: object, a: object) => { const p = tidyPlan(tidyInput({}, { ...level, ...b }, { ...level, ...a })); return p.ok ? p.keepRowId : p.reason }
+  assert.deepEqual([keptOf({ updatedAt: 5 }, { updatedAt: 4 }), keptOf({ updatedAt: 4 }, { updatedAt: 5 }), keptOf({}, {})], ['rowB', 'rowA', 'rowA'])
+})
+
+test('1.161.0: Keep one row refuses rows with different emails, no login, or already tidied', () => {
+  const reason = (input: ReturnType<typeof tidyInput>) => { const plan = tidyPlan(input); return plan.ok ? 'ok' : [plan.reason, plan.message === R112.OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES[plan.reason]] }
+  assert.deepEqual(reason(tidyInput({}, { isActive: false })), ['notDuplicate', true])
+  assert.deepEqual(reason(tidyInput({ rowIds: ['ROWA', 'rowB'] })), 'ok')
+  assert.deepEqual(reason(tidyInput({ rowIds: ['rowA', 'rowB', 'rowC'] })), ['gone', true])
+  assert.deepEqual(reason(tidyInput({}, { email: 'fin2@x.com' })), ['differentEmail', true])
+  assert.deepEqual(reason(tidyInput({}, { email: '' }, { email: '' })), ['differentEmail', true])
+  assert.deepEqual(reason(tidyInput({ users: [] })), ['noAccount', true])
+  assert.deepEqual(reason(tidyInput({}, { linkedUserId: 'someoneElse' })), ['noAccount', true])
+})
+
+test('1.161.0: Keep one row refuses rows whose names differ, whatever email and login they share', () => {
+  const asked = (b: Record<string, unknown>, a: Record<string, unknown> = {}) => {
+    const plan = tidyPlan(tidyInput({}, b, a))
+    return plan.ok ? 'ok' : [plan.reason, plan.message]
+  }
+  assert.deepEqual(asked({ firstName: 'Jane', lastName: 'Smith', phone: '1' }, { firstName: 'John', lastName: 'Smith' }), [
+    'differentName',
+    'One row is John Smith and another is Jane Smith, so they may be two people. Correct the name or the email address on one of them first. Nothing was changed.',
+  ])
+  // The same name in other words: spaces and case never count, and a row with only `name` reads as first and last.
+  assert.equal(asked({ firstName: ' fin ', lastName: 'DONOVAN' }), 'ok')
+  assert.equal(asked({ firstName: 'Mary  Ann', lastName: "O'Neil" }, { firstName: 'mary ann', lastName: "o'neil" }), 'ok')
+  assert.equal(asked({ firstName: '', lastName: '', name: 'Fin Donovan' }), 'ok')
+  // A blank name is no name: fine beside the full one, refused when no row has it, refused when its half is another's.
+  assert.equal(asked({ firstName: '', lastName: '' }), 'ok')
+  assert.equal(asked({ lastName: '' }), 'ok')
+  assert.equal((asked({ firstName: 'Jane', lastName: '' }) as string[])[0], 'differentName')
+  assert.deepEqual(asked({ lastName: '' }, { lastName: '' }), [
+    'differentName', 'No row has a first name and a last name, so they may be two people. Add the full name to one of them first. Nothing was changed.',
+  ])
+  // Another name on the login is said in the question, never refused.
+  const plan = tidyPlan(tidyInput({ users: tidyUsers({ payBasis: 'day', dayRate: 250, firstName: 'Finlay' }) }))
+  assert.ok(plan.ok)
+  assert.equal(plan.loginNameNote, 'The app login is in the name of Finlay Donovan; the rows say Fin Donovan. Check this is one person.')
+  assert.match(R112.operativeRowsTidyConfirmText(plan), /^Keep one row for Finlay Donovan\?\n\nThe app login is in the name of Finlay Donovan; the rows say Fin Donovan\./)
+})
+
+test('1.161.0: Keep one row refuses different pay when the login has no rate of its own', () => {
+  const asked = (b: Record<string, unknown>, users: unknown = tidyUsers()) => {
+    const plan = tidyPlan(tidyInput({ users }, b))
+    return plan.ok ? 'ok' : [plan.reason, plan.message]
+  }
+  const refusal = ['noRate', 'This person has no rate on their own profile and these rows have different pay, so their pay could change. Set this person\u2019s rate in Edit user first. Nothing was changed.']
+  assert.deepEqual([asked({}), asked({ dayRate: 180, payBasis: 'hourly', hourlyRate: 180 }), asked({ dayRate: null })], [refusal, refusal, refusal])
+  assert.equal(asked({ dayRate: 180 }), 'ok')
+  assert.equal(asked({}, tidyUsers({ payBasis: 'day', dayRate: 250 })), 'ok')
+})
+
+test('1.161.0: Keep one row: an entry stored without a name never hides the other row\u2019s qualification; a blank name is filled', () => {
+  const nameless = { linkedUserId: 'acct', dayRate: 180, phone: '', notes: '', firstName: '', lastName: '', updatedAt: tidyDay('2026-12-01'), skills: ['s1', 's2'], startDate: tidyDay('2025-03-01'), tradeTypePreset: 'Electrician',
+    qualifications: [{ id: 'q1', name: '', hasEndDate: true }, { id: 'q2', name: 'IPAF' }, { id: 'q3', name: 'First aid' }, { id: 'q4', name: 'Harness' }], qualificationExpiryDates: {}, qualificationCertificateURLs: {} }
+  const named = { qualifications: [{ id: 'Q1', name: 'CSCS' }, { name: 'Asbestos' }], qualificationExpiryDates: { Q1: tidyDay('2027-02-01') }, qualificationCertificateURLs: { Q1: 'cscs.pdf' }, phone: '', notes: '' }
+  const plan = tidyPlan(tidyInput({}, nameless, named))
+  assert.ok(plan.ok)
+  assert.equal(plan.keepRowId, 'rowB')
+  // The entry keeps its place and its own id, so the date and the certificate are read under it.
+  assert.deepEqual(plan.keepSet, {
+    qualifications: [{ id: 'q1', name: 'CSCS', hasEndDate: true }, { id: 'q2', name: 'IPAF' }, { id: 'q3', name: 'First aid' }, { id: 'q4', name: 'Harness' }],
+    qualificationExpiryDates: { q1: tidyDay('2027-02-01') }, qualificationCertificateURLs: { q1: 'cscs.pdf' }, firstName: 'Fin', lastName: 'Donovan',
+  })
+  assert.deepEqual([plan.carried, plan.conflicts, plan.notCopied], [
+    ['Qualification: CSCS (expiry 1 Feb 2027, certificate)', 'First name: Fin', 'Last name: Donovan'], [], ['Asbestos: stored without its library id'],
+  ])
+  // A date on one row and the name on a third are still one qualification, said once.
+  const three = tidyInput({}, nameless, { ...named, qualifications: [{ id: 'Q1', name: '' }] })
+  three.rows = [...three.rows, { id: 'rowC', data: { ...three.rows[0].data, qualifications: [{ id: 'q1', name: 'CSCS' }], qualificationExpiryDates: { q1: tidyDay('2028-02-01') }, qualificationCertificateURLs: {} } }] as never
+  const both = tidyPlan(three)
+  assert.ok(both.ok)
+  assert.deepEqual((both.keepSet.qualifications as unknown[]).length, 4)
+  assert.deepEqual(both.keepSet.qualificationExpiryDates, { q1: tidyDay('2028-02-01') })
+  assert.deepEqual(both.carried.filter((line) => /CSCS/.test(line)), ['Qualification: CSCS (expiry 1 Feb 2027, certificate)'])
+  // The first date came from another row, so it is not said to be on the row that is kept.
+  assert.deepEqual(both.conflicts.map((conflict) => conflict.text), ['CSCS expires 1 Feb 2027 on one row and 1 Feb 2028 on another row. The later date is used. It has no certificate of its own, so the one for 1 Feb 2027 stays.'])
+})
+
+test('1.161.0: Keep one row: filling one name part never loses the other; a different start date is said', () => {
+  const full = { qualifications: [{ id: 'q1', name: 'CSCS' }, { id: 'q2', name: 'IPAF' }, { id: 'q3', name: 'Harness' }], updatedAt: tidyDay('2026-12-01') }
+  // A row stored with one word in `name` is read from it only while both parts are blank, so both are written.
+  const oneWord = tidyPlan(tidyInput({}, { ...full, firstName: '', lastName: '', name: 'Fin' }, {}))
+  assert.ok(oneWord.ok)
+  assert.equal(oneWord.keepRowId, 'rowB')
+  assert.deepEqual([oneWord.keepSet.firstName, oneWord.keepSet.lastName, oneWord.keepSet.name], ['Fin', 'Donovan', 'Fin Donovan'])
+  assert.deepEqual(oneWord.carried.filter((line) => /name/i.test(line)), ['Last name: Donovan'])
+  const start = tidyPlan(tidyInput({}, { ...full, startDate: tidyDay('2020-01-01') }, { startDate: tidyDay('2015-01-01') }))
+  assert.ok(start.ok)
+  assert.equal('startDate' in start.keepSet, false)
+  assert.deepEqual(start.conflicts.filter((conflict) => conflict.kind === 'startDate').map((conflict) => conflict.text), ['Start date is 1 Jan 2020 on the row that is kept and 1 Jan 2015 on the other. 1 Jan 2020 is kept.'])
+})
+
+test('1.161.0: the later expiry wins with its own certificate; nothing is dropped without being said', () => {
+  const q = (expiry: string | null, url: string | null, id = 'q1') => ({
+    qualifications: [{ id, name: 'CSCS' }],
+    qualificationExpiryDates: expiry ? { [id]: tidyDay(expiry) } : {}, qualificationCertificateURLs: url ? { [id]: url } : {},
+  })
+  // Row B is always the one kept (it also holds a harness entry and is newer).
+  const kept = (over: Record<string, unknown[] | object>) => ({ ...over, qualifications: [...(over.qualifications as unknown[]), { id: 'x1', name: 'A' }, { id: 'x2', name: 'B' }, { id: 'x3', name: 'C' }], dayRate: 180, skills: ['s1', 's2'] })
+  const run = (b: ReturnType<typeof q>, a: ReturnType<typeof q>) => {
+    const plan = tidyPlan(tidyInput({}, kept(b), { ...a, phone: '', notes: '', startDate: null, tradeTypePreset: '' }))
+    assert.ok(plan.ok)
+    assert.equal(plan.keepRowId, 'rowB')
+    return [plan.keepSet, plan.carried, plan.conflicts.map((conflict) => conflict.text), plan.notCopied]
+  }
+  const old = '2027-01-10'
+  const later = '2030-01-10'
+  assert.deepEqual(run(q(old, 'old.pdf'), q(later, 'new.pdf', 'Q1')), [
+    { qualificationExpiryDates: { q1: tidyDay(later) }, qualificationCertificateURLs: { q1: 'new.pdf' } }, [],
+    ['CSCS expires 10 Jan 2027 on the row that is kept and 10 Jan 2030 on the other. The later date is used, with its own certificate.'], [],
+  ])
+  assert.deepEqual(run(q(old, 'old.pdf'), q(later, null)), [
+    { qualificationExpiryDates: { q1: tidyDay(later) } }, [],
+    ['CSCS expires 10 Jan 2027 on the row that is kept and 10 Jan 2030 on the other. The later date is used. It has no certificate of its own, so the one for 10 Jan 2027 stays.'], [],
+  ])
+  assert.deepEqual(run(q(later, 'new.pdf'), q(old, 'old.pdf')), [
+    {}, [], ['CSCS expires 10 Jan 2030 on the row that is kept and 10 Jan 2027 on the other. The later date is used, with its own certificate.'], [],
+  ])
+  // An older certificate is never put beside a later date.
+  assert.deepEqual(run(q(later, null), q(old, 'old.pdf')), [
+    {}, [], ['CSCS expires 10 Jan 2030 on the row that is kept and 10 Jan 2027 on the other. The later date is used.'],
+    ['CSCS: the certificate for 10 Jan 2027'],
+  ])
+  // An expiry beats none, with its own certificate.
+  assert.deepEqual(run(q(null, 'undated.pdf'), q(old, 'old.pdf')), [
+    { qualificationExpiryDates: { q1: tidyDay(old) }, qualificationCertificateURLs: { q1: 'old.pdf' } }, [],
+    ['CSCS has no expiry date on the row that is kept and 10 Jan 2027 on the other. The date is used, with its own certificate.'], [],
+  ])
+  assert.deepEqual(run(q(null, null), q(old, 'old.pdf')), [
+    { qualificationExpiryDates: { q1: tidyDay(old) }, qualificationCertificateURLs: { q1: 'old.pdf' } }, ['CSCS: expiry 10 Jan 2027, certificate'], [], [],
+  ])
+  // The same date (or none on the other): a blank certificate is filled, a different one stays as it is and is said.
+  assert.deepEqual(run(q(old, null), q(old, 'c.pdf')), [{ qualificationCertificateURLs: { q1: 'c.pdf' } }, ['CSCS: certificate'], [], []])
+  assert.deepEqual(run(q(old, 'a.pdf'), q(old, 'b.pdf'))[2], ['CSCS has a different certificate on each row. The one on the row that is kept is used; the other stays on the row that is switched off.'])
+
+  // An expiry or certificate with no qualification, and an account link, are never lost in silence.
+  const loose = tidyPlan(tidyInput({}, { linkedUserId: undefined }, { linkedUserId: 'acct', qualificationCertificateURLs: { 'q-zz': 'https://f/gone.pdf' } }))
+  assert.ok(loose.ok)
+  assert.deepEqual(loose.notCopied, [
+    'An expiry date (1 Jan 2020) that belongs to no qualification', 'A certificate that belongs to no qualification',
+    'The stored link to the app login (the row that is kept is matched to the login by its email address)',
+  ])
+  assert.match(R112.operativeRowsTidyConfirmText(loose), /Not copied \(it stays on the row that is switched off\):\n• An expiry date/)
+
+  // Three rows: "the other" is never said of one of two.
+  const three = tidyInput({}, {}, {})
+  three.rows = [...three.rows, { id: 'rowC', data: { ...three.rows[0].data, phone: '07700 900333', dayRate: 170 } }] as never
+  const asked = tidyPlan(three)
+  assert.ok(asked.ok)
+  const words = R112.operativeRowsTidyConfirmText(asked)
+  assert.match(words, /The other 2 rows are switched off/)
+  assert.match(words, /Different on the rows:/)
+  assert.match(words, /on another row/)
+  assert.doesNotMatch(words, /two rows|on the other\b/)
+})
+
+test('1.161.0: one preference for the row a person has, on stored and on parsed rows', () => {
+  const stored = (id: string, data: Record<string, unknown>) => ({ id, email: 'fin@x.com', firstName: 'Fin', lastName: 'Donovan', isActive: true, qualifications: [], ...data })
+  const pick = (rows: Array<Record<string, unknown>>) => [
+    (R112.preferredOperativeRow(rows[0], rows[1]) as { id: string }).id,
+    (R112.preferredOperativeRow(rows[1], rows[0]) as { id: string }).id,
+    R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: r1101Ctx().users.find((user) => user.id === 'acct')!.data }, rows: rows.map((row) => ({ id: String(row.id), data: row })), users: r1101Ctx().users })?.id,
+    (() => { const plan = tidyPlan(tidyInput({ rows: rows.map((row) => ({ id: String(row.id), data: row })) })); return plan.ok ? plan.keepRowId : plan.reason })(),
+  ]
+  // An empty date or certificate counts for nothing, as the reader drops it.
+  assert.deepEqual(pick([stored('a', { qualificationExpiryDates: { q1: null, q2: '' }, qualificationCertificateURLs: { q1: ' ' } }), stored('b', { qualificationExpiryDates: { q1: tidyDay('2027-01-01') } })]), ['b', 'b', 'b', 'b'])
+  // No `updatedAt` is the oldest; level rows go to the lowest id, whatever order they are given in.
+  assert.deepEqual(pick([stored('a', {}), stored('b', { updatedAt: 1_700_000_000_000 })]), ['b', 'b', 'b', 'b'])
+  assert.deepEqual(pick([stored('B', {}), stored('a', {})]), ['a', 'a', 'a', 'a'])
+})
+
+test('1.161.0: the live pay rate\u2019s last fallback keeps the row it has always read, so nobody\u2019s pay moves', () => {
+  const person = { id: 'acct', email: 'fin@x.com' }
+  const read = (rows: Array<Record<string, unknown>>) => R112.timesheetLinkedOperative(person, rows as never)?.id
+  const row = (id: string, data: Record<string, unknown> = {}) => ({ id, email: 'fin@x.com', isActive: true, qualifications: [], ...data })
+  // Two active rows holding the same amount: the newest, else the first in the list (not the lowest id).
+  assert.deepEqual([read([row('B'), row('a')]), read([row('a'), row('B')])], ['B', 'a'])
+  assert.deepEqual([read([row('a', { updatedAt: 1 }), row('b', { updatedAt: 2 })]), read([row('a', { updatedAt: 2 }), row('b', { updatedAt: 1 })])], ['b', 'a'])
+  assert.deepEqual([read([row('a', { isActive: false }), row('b')]), read([row('a'), row('b', { qualifications: [{ id: 'q', name: 'CSCS' }] })])], ['b', 'b'])
+})
+
+test('1.161.0: after Keep one row the person reads the same everywhere, under either row id or the account', () => {
+  const input = tidyInput()
+  const plan = tidyPlan(input)
+  assert.ok(plan.ok)
+  type Flat = Record<string, unknown> & { id: string; email: string; isActive: boolean }
+  const rows = (stage: 'before' | 'after'): Flat[] =>
+    input.rows.map(({ id, data }) => ({
+      ...data, id, ...(stage === 'after' ? (id === plan.keepRowId ? plan.keepSet : { isActive: false }) : {}),
+    })) as never
+  const account = { id: 'acct', organizationId: R1101_ORG, email: 'fin@x.com', firstName: 'Fin', surname: 'Donovan', passwordSet: true, isActive: true, role: 'operative', operativeMode: true, permissions: { operativeMode: true } }
+  const labour = { id: 'acct', email: 'fin@x.com', name: 'Fin', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false }
+  const read = (stage: 'before' | 'after') => {
+    const list = rows(stage)
+    const light = list.map((row) => ({ id: row.id, email: row.email }))
+    const keys = R112.taskPersonKeys({ managers: [], operatives: list as never, roster: [account] as never }).keys
+    const offered = R112.taskAssigneeCandidates({ managers: [], operatives: list as never, roster: [account] as never })
+    const ids = bookingIdsForAccount({ id: 'acct', email: 'fin@x.com' }, light)
+    const history = [
+      { id: 'h1', userId: '', operativeId: 'rowA', dayRate: 210, payBasis: 'day', effectiveAt: '2026-01-01T00:00:00Z' },
+      { id: 'h2', userId: 'acct', operativeId: 'rowB', dayRate: 230, payBasis: 'day', effectiveAt: '2026-11-10T00:00:00Z' },
+    ]
+    const historyIds = R112.personRateHistoryIds(account as never, light)
+    return {
+      ids, historyIds,
+      schedule: ['rowA', 'rowB', 'acct'].map((id) => R112.scheduleRowPerson(id, { accounts: [account], operatives: light } as never)),
+      clashes: R112.operativeClashGroups({
+        people: { accounts: [{ id: 'acct', email: 'fin@x.com' }], operatives: light },
+        operativeBookings: [{ id: 'b1', operativeId: 'rowA', dayKey: '2026-11-04', timeSlot: 'FULL DAY' }, { id: 'b2', operativeId: 'rowB', dayKey: '2026-11-04', timeSlot: 'AM' }],
+      }),
+      unbooked: ['2026-11-04', '2026-11-05', '2026-11-06'].map((dayKey) => R112.unbookedLabourRowsOnDay({
+        dayKey, includeWeekends: false, people: [labour],
+        operatives: list.map((row) => ({ id: row.id, email: row.email, name: 'Fin', isActive: row.isActive, isPlaceholder: false, profileWeight: 1 })),
+        bookings: [{ personId: 'rowA', dayKey: '2026-11-04', kind: 'operative', timeSlot: 'AM' }, { personId: 'rowB', dayKey: '2026-11-04', kind: 'operative', timeSlot: 'PM' }],
+        holidays: [{ id: 'L', operativeId: 'rowA', startDayKey: '2026-11-05', endDayKey: '2026-11-05', timeSlot: 'FULL DAY', approved: true }],
+      } as never).map((row) => [row.personKey, row.missingHours])),
+      leave: R112.leaveRecordsForAccount([{ id: 'l1', operativeId: 'rowA' }, { id: 'l2', operativeId: 'rowB' }, { id: 'l3', userId: 'acct' }], { id: 'acct', email: 'fin@x.com' }, light).map((row) => row.id),
+      rate: ['2026-11-04', '2026-11-12'].map((dayKey) => R112.payRateOnDay({ history, dayKey, timeZone: 'Europe/London', person: account, roster: [account], userIds: historyIds.userIds, operativeIds: historyIds.operativeIds, liveProfile: account } as never)),
+      tasks: ['rowA', 'rowB', 'acct'].map((id) => keys[id.toLowerCase()] ?? keys[id] ?? null),
+      assigned: list.map((row) => R112.taskAssigneeDisplay(row as never)),
+      offered: [offered.operativeIds.map((id) => keys[id.toLowerCase()] ?? keys[id]), offered.goneIds, offered.leftovers],
+      bookable: R112.schedulablePeople({ operatives: list, users: [account], jobId: 'p1', bookings: [{ operativeId: 'rowA', projectId: 'p1', status: 'Confirmed' }] } as never)
+        .map((person) => ({ ...person, trade: null })), // the trade may fill in: it is carried to the kept row
+      profileRow: R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: account }, rows: list.map((row) => ({ id: row.id, data: row })), users: [{ id: 'acct', data: account }] })?.id,
+      payRow: R112.timesheetLinkedOperative(account as never, list as never)?.id,
+      duplicates: R112.duplicateOperativeRows({ organizationId: R1101_ORG, operatives: list.map((row) => ({ id: row.id, data: row })), users: [{ id: 'acct', data: account }], matchUsersByEmail: true }).length,
+    }
+  }
+  const before = read('before')
+  const after = read('after')
+  assert.deepEqual([before.duplicates, after.duplicates], [1, 0])
+  assert.deepEqual({ ...after, duplicates: 0 }, { ...before, duplicates: 0 })
+  assert.deepEqual([before.profileRow, before.payRow, before.leave], ['rowB', 'rowB', ['l1', 'l2', 'l3']])
+  assert.deepEqual(before.unbooked.map((day) => day.length), [0, 0, 1])
+
+  // Qualification warnings: each qualification once, on the kept row, with the kept row's date.
+  const expiring = (stage: 'before' | 'after') =>
+    R112.qualificationExpiryRows({
+      referenceIso: '2027-04-20T09:00:00Z', timeZone: 'Europe/London',
+      operatives: rows(stage).map((row) => ({ id: row.id, isActive: row.isActive, name: 'Fin', email: row.email, expiries: R112.assignedQualificationExpiries(row as never) })),
+    } as never).map((row) => [row.operativeId, row.qualificationName, row.dayKey])
+  assert.deepEqual(expiring('before').sort(), [['rowA', 'CSCS', '2027-01-10'], ['rowA', 'First aid', '2027-05-01'], ['rowB', 'CSCS', '2027-03-10']])
+  assert.deepEqual(expiring('after').sort(), [['rowB', 'CSCS', '2027-03-10'], ['rowB', 'First aid', '2027-05-01']])
+
+  // Reactivating the person later switches the kept row on again, never the one that was switched off.
+  const off = rows('after').map((row) => ({ id: row.id, data: { ...row, isActive: false } }))
+  assert.equal(R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: account }, rows: off, users: [{ id: 'acct', data: account }] })?.id, 'rowB')
 })

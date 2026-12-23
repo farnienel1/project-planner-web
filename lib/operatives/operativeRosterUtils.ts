@@ -1,5 +1,6 @@
 import type { Operative, User } from '@/types'
 import { isAnonymisedDeletedProfile } from '@/lib/canonical/userRosterSegment'
+import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
@@ -20,29 +21,7 @@ export function filterRealOperatives(operatives: Operative[]): Operative[] {
   return operatives.filter((operative) => !isPlaceholderOperative(operative))
 }
 
-function profileWeight(operative: Operative): number {
-  const quals = operative.qualifications?.length ?? 0
-  const certs = Object.keys(operative.qualificationCertificateURLs || {}).length
-  const expiries = Object.keys(operative.qualificationExpiryDates || {}).length
-  return quals + certs + expiries
-}
-
-/**
- * Same email can exist on more than one operative document. Keep the active row
- * that actually holds qualifications and certificates. A newer empty duplicate
- * must not hide those files. This choice is display-only.
- */
-function choosePreferredOperative(a: Operative, b: Operative): Operative {
-  if (a.isActive !== b.isActive) return a.isActive ? a : b
-  const aWeight = profileWeight(a)
-  const bWeight = profileWeight(b)
-  if (aWeight !== bWeight) return aWeight > bWeight ? a : b
-  const aTime = a.updatedAt?.getTime?.() ?? 0
-  const bTime = b.updatedAt?.getTime?.() ?? 0
-  return aTime >= bTime ? a : b
-}
-
-/** Collapse duplicate roster rows that share the same email. */
+/** One row per email: the rulebook's `preferredOperativeRow`, so a newer empty duplicate never hides a certificate. Display only. */
 export function dedupeOperativesByEmail(operatives: Operative[]): Operative[] {
   const byEmail = new Map<string, Operative>()
 
@@ -50,7 +29,7 @@ export function dedupeOperativesByEmail(operatives: Operative[]): Operative[] {
     const email = normalizeEmail(operative.email)
     if (!email) continue
     const existing = byEmail.get(email)
-    byEmail.set(email, existing ? choosePreferredOperative(existing, operative) : operative)
+    byEmail.set(email, existing ? preferredOperativeRow(existing, operative) : operative)
   }
 
   return Array.from(byEmail.values())

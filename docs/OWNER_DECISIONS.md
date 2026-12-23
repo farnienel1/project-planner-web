@@ -2709,3 +2709,23 @@ Two questions of 23 Dec (1.144.0) are still open and hold up the rest of P570 an
 | 23 Dec | An admin invitation sent before this version may still store a trade; the person made from it gets none. People already saved are not changed. | done, owner confirmed 23 Dec |
 | 23 Dec | Found and fixed under the same answer (saving unchanged hours keeps them): the website's sub contractor Edit booking turned an untouched Full day into custom hours, 1.06 days on the Weekly report instead of 1.00 (an AM 1.06 instead of 0.5). The iPhone does the same. | done web + rulebook (1.160.0); iOS open (hand-off v1.160.0) |
 | 23 Dec | Found, not changed: who decided an overtime line falls back to nothing, not the email, when they have no name (`lib/overtime/overtimeData.ts`); leave dates on the website's cards use the computer's time zone. | follow-up |
+
+## 23 Dec: 1.161.0, missing hours on Home and one Operatives row per person
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **Home "Who's on today": the missing hours go in the Hours column, in red with a minus** (owner, verbatim: "Love this table of info. but rather than saying their name then (missing hours 8) in the same field. put their missing hours in red text with a minus in the hours column. this is a home page detail for users who have daily overview access ( i think just admins)"). It is admins only (owner decision 5 Nov). | done web + rulebook (1.161.0, `dailyOverviewDay` `unbookedRows`); iPhone n/a (no such table) |
+| 23 Dec | **People with more than one Operatives row** (Data health; owner: "Check this and fix this please"). Built as a button per person, **Keep one row**: one row stays active, the others are switched off, nothing is deleted, pay is never written. The owner asked for the fix, not for this button, so the button itself is to confirm. | done web + rulebook (1.161.0, `duplicateOperativeRowsTidyPlan`), the button to confirm; iPhone hand-off v1.161.0 (it can switch the other row back on until fixed) |
+
+## 1.161.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | The row kept: the active one with the most qualifications, certificates and expiry dates, then the newest. The app already prefers that row for the person. | done, to confirm |
+| 23 Dec | The same qualification on both rows: the later expiry date is used, with its own certificate. Before saving, the question lists it, and every other difference (pay, phone, trade, notes, certificate). | done, to confirm |
+| 23 Dec | Refused with a plain message, because they may be two people: rows with different names, different email addresses, or no app login. Also refused when the person has no rate of their own and the rows have different pay, because their pay could change. | done, to confirm |
+| 23 Dec | A qualification held on both rows gave two expiry warnings; it gives one after tidying. One held only on the switched-off row keeps its warning under the kept row; if someone had dismissed it, it can show once more. | done, to confirm |
+| 23 Dec | "Who's on today" says "Not fully booked" for someone with part of the day booked (it said "Nothing booked"), and shows the exact hours, the same as Daily Overview ("−3.75h"). | done, to confirm |
+| 23 Dec | A profile save on a person with two active rows now updates the row above, not the first in the list. | done, to confirm |
+| 23 Dec | A qualification stored without a name on one row takes the name from another row; a blank first or last name on the kept row is filled from another row. | done, to confirm |
+| 23 Dec | **Question:** someone with two active rows that hold the same amount, and no rate anywhere except on those rows: whose rate counts? Today it is the newest row's, else the first in the list. Nothing was changed, because it is pay. Recommended: leave it; Keep one row refuses such a person until their pay matches. | question |

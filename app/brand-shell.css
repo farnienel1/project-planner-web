@@ -1167,6 +1167,10 @@ button.tb-new:hover {
   color: var(--ho-ink);
   font-weight: 800;
 }
+/* Missing hours ("−8h"): 5.2:1 on the card in light, 5.8:1 in dark. */
+.dash-home .dash-table .missing {
+  color: var(--dash-tag-red-ink);
+}
 .dash-home .dash-table td.time {
   color: var(--ho-muted);
   min-width: 140px;
