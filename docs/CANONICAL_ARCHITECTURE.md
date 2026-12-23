@@ -493,3 +493,10 @@ New modules: `bookingSaveText.ts` (double-booking row words, save outcome, refus
 `lib/notifications/bookingNotices.ts`, `lib/annualLeave/notifyHolidayRequestSubmitted.ts`,
 `components/annual-leave/PersonalLeave.tsx`, `components/timesheets/TimesheetsScreen.tsx`,
 `lib/bookings/bookingReplaceWrite.ts`, `lib/staff/staffTradeTypes.ts`. Rule text: RULEBOOK §37.
+
+Annual leave rows and deadline scope (Android P166, P21, P26 item 37): `dailyOverviewPeople.ts` now also packs
+`leaveCoverageRowsForDays`, `leavePeopleFrom` and `managerSiteBookingDisplayTitle` (the jobs as a plain list or an id →
+title object; web may still pass a Map). `deadlineScope.ts` (new) owns `scopedDeadlines` and `deadlineCreatedAt`, moved
+from web `lib/deadlines/logic.ts`. Web callers: `lib/warnings/leaveCoverageWarnings.ts`,
+`components/projects/features/ProjectDeadlinesSection.tsx`, `lib/deadlines/logic.ts` (`deadlineView`). Fixtures:
+`leaveRowsAndDeadlines.samples.ts` in the cross-platform contract's `ruleCalls`. Rule text: RULEBOOK §5, §23.

@@ -19,11 +19,11 @@ import {
   groupDeadlines,
   historyLine,
   mergeDeadlinesFirstWriterWins,
-  scopedDeadlines,
   timelineItems,
   rescheduleDeadline,
   setDeadlineProgress,
 } from './logic.ts'
+import { scopedDeadlines } from '../canonical/deadlineScope.ts'
 import type { Deadline } from './types.ts'
 
 const NOW = new Date('2026-06-11T11:00:00Z')
@@ -233,8 +233,11 @@ test('owner 25 Nov: a person sees deadlines under every id they go by, without c
     item({ id: 'a', title: 'A', due: NOW, assigneeUserIds: ['GHOST-1'] }),
     item({ id: 'b', title: 'B', due: NOW, assigneeUserIds: ['other'] }),
   ]
-  assert.deepEqual(scopedDeadlines(rows, ['user-1', 'ghost-1']).map((row) => row.id), ['a'])
-  assert.equal(scopedDeadlines(rows, null).length, 2)
+  assert.deepEqual(scopedDeadlines({ deadlines: rows, viewer: { id: 'user-1', role: 'operative' }, viewerIds: ['user-1', 'ghost-1'] }).map((row) => row.id), ['a'])
+  const viaFormerId = { id: 'user-1', role: 'operative', formerUserIds: ['ghost-1'] }
+  assert.deepEqual(scopedDeadlines({ deadlines: rows, viewer: viaFormerId, roster: [viaFormerId] }).map((row) => row.id), ['a'])
+  assert.equal(scopedDeadlines({ deadlines: rows, viewer: { id: 'm', role: 'manager' }, viewerIds: ['m'] }).length, 2)
+  assert.equal(scopedDeadlines({ deadlines: rows, viewer: null }).length, 2)
 })
 
 test('owner 25 Nov: the save keeps the person own edit when the stored list moved on', () => {

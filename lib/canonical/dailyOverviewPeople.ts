@@ -281,10 +281,37 @@ export function bookingRowUserId(operativeId: string | null | undefined, input: 
 
 // MARK: - Places (web lib/scheduling/managerSiteBookingUtils.ts)
 
-/** The title of a manager site booking: its place, or its job's "number site" (`projectsById`). */
+/** A job as the place title reads it. */
+type TitledJob = { id: string; jobNumber?: string | null; siteName?: string | null }
+
+/**
+ * How a caller names the jobs of a manager site booking: the job list (title "number site"), an object of job id →
+ * title, or a Map of the same (web). The packed script takes the first two (plain JSON).
+ */
+export type ManagerSiteBookingJobs = ReadonlyArray<TitledJob> | Readonly<Record<string, string>> | ReadonlyMap<string, string>
+
+/** A job's "number site" ("C123 Station Rd"); the part it has when the other is blank. */
+function jobNumberSite(job: { jobNumber?: string | null; siteName?: string | null }): string {
+  return `${job.jobNumber ?? ''} ${job.siteName ?? ''}`.trim()
+}
+
+function managerSiteJobTitle(jobs: ManagerSiteBookingJobs | null | undefined, jobId: string): string | undefined {
+  if (!jobs) return undefined
+  if (jobs instanceof Map) return jobs.get(jobId)
+  if (Array.isArray(jobs)) {
+    const job = (jobs as ReadonlyArray<TitledJob>).find((row) => row?.id === jobId)
+    return job && jobNumberSite(job)
+  }
+  return Object.prototype.hasOwnProperty.call(jobs, jobId) ? (jobs as Readonly<Record<string, string>>)[jobId] : undefined
+}
+
+/**
+ * The title of a manager site booking: "Office", "Working from home", "Site survey", the custom place, or its job's
+ * title from `jobs` ("Project" / "Small work" for a job not in it).
+ */
 export function managerSiteBookingDisplayTitle(
   booking: { locationType?: string | null; locationId?: string | null; customLocationName?: string | null },
-  projectsById: Map<string, string>
+  jobs?: ManagerSiteBookingJobs | null
 ): string {
   switch (booking.locationType) {
     case 'office':
@@ -298,7 +325,7 @@ export function managerSiteBookingDisplayTitle(
     case 'project':
     case 'small_work':
       if (booking.locationId) {
-        return projectsById.get(booking.locationId) || (booking.locationType === 'small_work' ? 'Small work' : 'Project')
+        return managerSiteJobTitle(jobs, booking.locationId) || (booking.locationType === 'small_work' ? 'Small work' : 'Project')
       }
       return booking.locationType === 'small_work' ? 'Small work' : 'Project'
     default:
@@ -395,7 +422,8 @@ export function leavePeopleFrom(
       name,
       userId: user.id,
       operativeIds: email ? operativeIdsByEmail.get(email) || [] : [],
-      aliasUserIds: [...(user.formerUserIds || []), ...(user.sameEmailUserIds || []), ...(aliasesByKept.get(user.id) || [])].filter(
+      // The fold's aliases are sorted: `userIdAliases` is an object, and a phone does not keep its fields' order.
+      aliasUserIds: [...(user.formerUserIds || []), ...(user.sameEmailUserIds || []), ...(aliasesByKept.get(user.id) || []).sort()].filter(
         (id) => id && id !== user.id
       ),
     })
@@ -408,7 +436,7 @@ export function leavePeopleFrom(
     if (email) claimedEmails.add(email)
     people.push({
       personKey: operative.id,
-      name: `${operative.firstName} ${operative.lastName}`.trim() || operative.email || 'Operative',
+      name: `${operative.firstName ?? ''} ${operative.lastName ?? ''}`.trim() || operative.email || 'Operative',
       userId: null,
       operativeIds: email ? operativeIdsByEmail.get(email) || [operative.id] : [operative.id],
     })
@@ -428,7 +456,7 @@ export type LeaveCoverageLabourBooking = {
   workEndTime?: string | null
 }
 
-/** A manager site booking with its organisation-zone day key. */
+/** A manager site booking with its organisation-zone day key. It stores no status, so none is read (§8). */
 export type LeaveCoveragePlaceBooking = {
   id: string
   userId?: string | null
@@ -472,7 +500,7 @@ export type LeaveCoverageRowsForDaysInput = {
 export function leaveCoverageRowsForDays(input: LeaveCoverageRowsForDaysInput): LeaveCoverageRow[] {
   const { startDayKey, endDayKey } = input
   const inRange = (key: string): boolean => key >= startDayKey && key <= endDayKey
-  const projectsById = new Map(input.projects.map((project) => [project.id, `${project.jobNumber} ${project.siteName}`.trim()]))
+  const projectsById = new Map(input.projects.map((project) => [project.id, jobNumberSite(project)]))
   return leaveCoverageRows({
     timeZone: input.timeZone,
     startDayKey,

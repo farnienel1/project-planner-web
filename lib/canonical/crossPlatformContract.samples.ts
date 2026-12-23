@@ -54,6 +54,7 @@ import { warningResolutionWriteFields } from './scheduleSources'
 import { sensitiveProfileWriteFields } from './sensitiveProfile'
 import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
+import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
@@ -1883,6 +1884,8 @@ export function ruleCallCases(): RuleCallCase[] {
     ['marked Super Admin, no viewer', [null, { id: 's', role: 'admin', isSuperAdmin: true }, {}]],
     ['an ordinary admin', [boss147, { id: 'b', role: 'admin', adminAccess: true }, { creatorUserId: 'founder' }]],
   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
+  // P166, P21, P26 item 37: Warnings' leave rows and an operative's deadlines.
+  out.push(...leaveRowsAndDeadlineCases())
   return out
 }
 

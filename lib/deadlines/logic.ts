@@ -7,6 +7,7 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import {
   DEADLINE_GROUPS,
   calendarDaysBetween,
+  deadlineCreatedAt,
   deadlineDayText,
   deadlineDisplay,
   deadlineReopenFields,
@@ -56,17 +57,16 @@ export function urgency(item: Pick<Deadline, 'status' | 'due'>, now: Date): Dead
 
 /**
  * Rulebook 1.94.0 §23 `deadlineDisplay` for one stored deadline, on the organisation day: status, colour, tab, group
- * and words. The start is the start date, else the day it was created (its `created` history entry).
+ * and words. The start is the start date, else the day it was created (`deadlineCreatedAt`).
  */
 export function deadlineView(item: Deadline, now: Date): DeadlineDisplay {
-  const created = item.history.find((entry) => entry.kind.type === 'created')
   return deadlineDisplay(
     {
       status: item.status,
       progress: item.progress,
       due: item.due,
       start: item.start,
-      createdAt: created?.at ?? null,
+      createdAt: deadlineCreatedAt(item.history),
       completedAt: item.completedAt,
     },
     now.getTime(),
@@ -195,21 +195,6 @@ export function deadlineLocationList(item: Pick<Deadline, 'location' | 'location
 /** "Ground Floor, 1st Floor" — every floor of the deadline, for cards and the detail sheet. */
 export function deadlineLocationText(item: Pick<Deadline, 'location' | 'locations'>): string {
   return deadlineLocationList(item).join(', ')
-}
-
-/**
- * The deadlines a non-manager sees: those assigned to them under any id they go by (rulebook §8 `personIdSet`, so a
- * ghost given app access later keeps the deadlines filed under the ghost id, now on `formerUserIds`). Ids compare
- * without case.
- */
-export function scopedDeadlines(items: Deadline[], restrictToAssigneeUserIds?: string | ReadonlyArray<string> | null): Deadline[] {
-  if (!restrictToAssigneeUserIds || restrictToAssigneeUserIds.length === 0) return items
-  const ids = new Set(
-    (typeof restrictToAssigneeUserIds === 'string' ? [restrictToAssigneeUserIds] : restrictToAssigneeUserIds)
-      .map((id) => id.trim().toLowerCase())
-      .filter(Boolean)
-  )
-  return items.filter((item) => item.assigneeUserIds.some((id) => ids.has(id.trim().toLowerCase())))
 }
 
 export function deadlineTrades(items: Deadline[]): string[] {

@@ -2943,11 +2943,14 @@ export type {
   LeaveCoverageLabourBooking,
   LeaveCoveragePlaceBooking,
   LeaveCoverageRowsForDaysInput,
+  ManagerSiteBookingJobs,
   OverviewHolidayDates,
   OverviewOperative,
   OverviewUser,
   SubcontractorFirmContacts,
 } from './dailyOverviewPeople'
+// P21, P26 item 37: an operative's deadlines, and when a deadline was added.
+export * from './deadlineScope'
 export {
   bookingClockMinutes,
   bookingPayrollHours,
