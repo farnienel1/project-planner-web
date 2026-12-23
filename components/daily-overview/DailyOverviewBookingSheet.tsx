@@ -254,7 +254,7 @@ export function DailyOverviewBookingSheet({
   const timesChanged = !row.bookingId || workStartTime !== row.workStartTime || workEndTime !== row.workEndTime
   const timesError = slot === 'CUSTOM' && timesChanged ? customHoursTimesError(workStartTime, workEndTime) : null
   const hoursValid = timesError === null
-  const slotOptions = sheetSlotOptions(day, payroll, storedSlot)
+  const slotOptions = sheetSlotOptions(day, storedSlot)
 
   // The slot fields for the collection the booking is written to (labour `FULL DAY`, manager site `FULL_DAY`).
   // An unchanged booking whose stored slot word the sheet does not offer (`Evening`, `Overtime`) is written back as

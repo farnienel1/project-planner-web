@@ -4,6 +4,7 @@ import { bookingBookedByText } from '@/lib/canonical'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { createSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
+import { pickedPeopleFields } from '@/lib/subcontractors/bookingPeople'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import {
@@ -187,13 +188,7 @@ export function ScheduleSubcontractorForm({
     setSaving(true)
     setError(null)
     try {
-      const payloadNames = useGeneralAttendance
-        ? []
-        : selectedSubcontractor?.contacts
-            .filter((contact) => selectedContactIds.has(contact.id))
-            .map((contact) => contact.name)
-            .filter(Boolean) || []
-      const payloadIds = useGeneralAttendance ? [] : Array.from(selectedContactIds)
+      const people = pickedPeopleFields(useGeneralAttendance ? [] : Array.from(selectedContactIds), selectedSubcontractor)
       await Promise.all(
         slotsList.map((slot) => {
           const firestoreSlot = slotToFirestore(slot)
@@ -208,8 +203,7 @@ export function ScheduleSubcontractorForm({
               workStartTime: firestoreSlot.workStartTime ?? null,
               workEndTime: firestoreSlot.workEndTime ?? null,
               bookedBy: bookingBookedByText(user),
-              bookedContactIds: payloadIds as string[],
-              bookedOperativeNames: payloadNames as string[],
+              ...people,
             },
             { userId: user.id }
           )

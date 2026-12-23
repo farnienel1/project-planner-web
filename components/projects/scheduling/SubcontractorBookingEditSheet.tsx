@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
 import { auth, db } from '@/lib/firebase/config'
 import { updateSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
+import { pickedPeopleFields } from '@/lib/subcontractors/bookingPeople'
 import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
@@ -75,17 +76,14 @@ export function SubcontractorBookingEditSheet({
     setSaving(true)
     setError(null)
     try {
-      const names =
-        subcontractor?.contacts.filter((contact) => selectedIds.includes(contact.id)).map((contact) => contact.name).filter(Boolean) ||
-        []
+      const people = pickedPeopleFields(selectedIds, subcontractor)
       const next: DiarySubBooking = {
         ...booking,
         timeSlot: 'CUSTOM_HOURS',
         workStartTime,
         workEndTime,
         isBreakRemoved: true,
-        bookedContactIds: selectedIds,
-        bookedOperativeNames: names,
+        ...people,
       }
       await updateSubcontractorBooking(
         db,
@@ -96,8 +94,7 @@ export function SubcontractorBookingEditSheet({
           workStartTime,
           workEndTime,
           isBreakRemoved: true,
-          bookedContactIds: selectedIds,
-          bookedOperativeNames: names,
+          ...people,
         },
         { userId: auth?.currentUser?.uid ?? null },
         booking.projectId

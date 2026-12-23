@@ -2699,3 +2699,14 @@ export * from './weeklyReportData'
 export * from './weeklyReportFeed'
 export * from './weeklyReportPeople'
 export * from './weeklyReportSections'
+
+// 1.144.0 (P20): annual leave as the apps show it — a person's rows, away soon, also off, the calendar colour key,
+// the team list's search, trade and order.
+export * from './leaveDisplay'
+// 1.144.0 (P32): a job's Active users and who may open them.
+export * from './jobActiveUsers'
+// 1.144.0 (P74): the slot chips on an Edit booking screen and what a save writes.
+export * from './editBookingSlot'
+// 1.144.0 (P75, P218): the people on a sub contractor booking, as a save writes them and as screens show them.
+export * from './subcontractorBookingPeople'
+export { formatSubcontractorBookingLabel, parseBookedPeopleFields, resolveSubcontractorBookingPeople } from './dailyOverviewPeople'
