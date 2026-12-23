@@ -1,5 +1,5 @@
 import type { User } from '@/types'
-import { bankHolidayCountryTitle, normalizeDocumentAbbreviation } from '@/lib/canonical'
+import { bankHolidayCountryTitle, normalizeDocumentAbbreviation, personSignatureName } from '@/lib/canonical'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -21,9 +21,7 @@ export function orgBadgeText(documentAbbreviation: string | null | undefined, na
 }
 
 export function personDisplayName(user: Pick<User, 'firstName' | 'surname' | 'email'>): string {
-  const joined = [user.firstName, user.surname].map((s) => s.trim()).filter(Boolean).join(' ')
-  if (joined) return joined
-  return user.email || '—'
+  return personSignatureName({ firstName: user.firstName?.trim(), surname: user.surname?.trim(), email: user.email }) || '—'
 }
 
 export function orgCountryLabel(code?: string): string {

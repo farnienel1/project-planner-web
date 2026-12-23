@@ -1,4 +1,7 @@
-/** Rulebook 1.144.0 (P20, P32, P74, P75, P218): web shows and writes exactly what it did at 1.143.0. */
+/**
+ * Rulebook 1.144.0 (P20, P32, P74, P75, P218): web shows and writes what it did at 1.143.0, except the owner's answers
+ * of 23 Dec built in 1.160.0, each listed in its test.
+ */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -6,31 +9,61 @@ import * as f from './r1144Golden.fixtures.ts'
 import { leaveDayClass } from '@/components/annual-leave/leaveDayClass'
 import { ownLeaveLists } from '@/lib/annualLeave/ownLeaveLists'
 import { annualLeaveTeamFilter, annualLeaveTeamTrades, holidayCancellationRequested, leaveRowStatus, type LeaveDayKind } from '@/lib/canonical'
-import { pickedPeopleFields } from '@/lib/subcontractors/bookingPeople'
+import { subcontractorBookingPeopleWriteFields as people } from '@/lib/subcontractors/bookingPeople'
 import type { HolidayBooking } from '@/types'
 
 const golden = JSON.parse(readFileSync(new URL('./r1144Golden.json', import.meta.url), 'utf8'))
 
-test('Active users: the same rows, hours and day rows as before the move', () => {
-  assert.deepEqual(f.activeUsersRecord(), golden.activeUsers)
+type ActiveRow = { id: string; displayName: string; subtitle: string; bookingCount: number; days?: number; totalHours: number; dayRows: { id: string; date: string; hours: number }[] }
+
+test('Active users: only the rows the owner answered changed', () => {
+  const was = new Map((golden.activeUsers as ActiveRow[]).map((row) => [row.id, row]))
+  const now = new Map((f.activeUsersRecord() as ActiveRow[]).map((row) => [row.id, row]))
+  const same = ['sub-sub-2', 'op-u-noname', 'staff-u-pat', 'sub-sub-1', 'op-op-solo']
+  for (const id of same) {
+    const row = now.get(id)
+    // 1.160.0: the row also says how many different days were booked.
+    assert.equal(row?.days, new Set(row?.dayRows.map((day) => String(day.date).slice(0, 10))).size, id)
+    assert.deepEqual({ ...row, days: undefined }, { ...was.get(id), days: undefined }, id)
+  }
+  // One row for Ada (labour and manager schedule); her Saturday 08:00–13:00 is priced by the weekend rule.
+  assert.deepEqual([was.get('op-op-ada')?.totalHours, was.get('staff-u-ada')?.totalHours], [31, 8])
+  const ada = now.get('op-u-ada')
+  assert.deepEqual(ada?.dayRows.map((row) => [row.id, Math.round(row.hours * 100) / 100]), [['m5', 8], ['b4', 7.27], ['b2', 11], ['b10', 3], ['b3', 4], ['b1', 8]])
+  // People and firms nobody finds are listed, as the tile already counted them.
+  assert.equal(was.get('staff-gone')?.displayName, 'Staff member')
+  const named = ['staff-gone', 'op-nobody', 'sub-missing'].map((id) => [now.get(id)?.displayName, now.get(id)?.subtitle])
+  assert.deepEqual(named, [['Unknown person · GONE', 'Not linked to a person'], ['Unknown person · NOBODY', 'Not linked to a person'], ['Subcontractor', 'Subcontractor']])
+  assert.equal(now.size, same.length + 1 + named.length)
 })
 
-test('Active users: the same people may open the screen (321 cases)', () => {
+test('Active users: only managers of the job gain the screen (321 cases)', () => {
   assert.equal(Object.keys(golden.canView).length, 321)
-  assert.deepEqual(f.canViewRecord(), golden.canView)
+  const now = f.canViewRecord()
+  const changed = Object.keys(now).filter((key) => now[key] !== golden.canView[key])
+  assert.ok(changed.every((key) => now[key]), 'nobody loses it')
+  // Linked by a Managers row without the stored manager switch, or only by their account (`norow`).
+  assert.deepEqual(changed, [
+    'assigned|manager|false|0', 'assigned||false|0', 'assigned2|manager|false|0', 'assigned2||false|0',
+    'norow|manager|false|0', 'norow|manager|false|2', 'norow||false|0', 'norow||false|2',
+  ])
 })
 
-test('Edit booking slot: the same chips and the same saved fields', () => {
-  assert.deepEqual(f.editSlotRecord(), golden.editSlot)
+test('Edit booking slot: the same chips, the same one selected', () => {
+  assert.deepEqual(f.editSlotRecord(), (golden.editSlot as Record<string, unknown>[]).map((row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'saves'))))
 })
 
-test('Sub contractor booking people: both forms write what they wrote before', () => {
-  for (const firm of [f.FIRM, null]) {
-    for (const picks of f.CONTACT_PICKS) {
-      assert.deepEqual(pickedPeopleFields(picks, firm), f.wasEditSheetPeople(firm, picks))
-      assert.deepEqual(pickedPeopleFields(picks, firm), f.wasCreateFormPeople(firm, new Set(picks), false))
-      assert.deepEqual(pickedPeopleFields([], firm), f.wasCreateFormPeople(firm, new Set(picks), true))
+test('Sub contractor booking people: a loaded firm writes what both forms wrote before', () => {
+  for (const picks of f.CONTACT_PICKS) {
+    const now = people(picks, f.FIRM)
+    assert.deepEqual(people([], f.FIRM), f.wasCreateFormPeople(f.FIRM, new Set(picks), true))
+    // 1.160.0: a contact is matched without letter case (§1); every other pick is as before.
+    if (picks.every((id) => f.FIRM.contacts.some((row) => row.id === id) || !f.FIRM.contacts.some((row) => row.id.toLowerCase() === id.toLowerCase()))) {
+      assert.deepEqual(now, f.wasEditSheetPeople(f.FIRM, picks))
+      assert.deepEqual(now, f.wasCreateFormPeople(f.FIRM, new Set(picks), false))
     }
+    // Before the firm loads the names were cleared; an edit now leaves them.
+    if (picks.length > 0) assert.deepEqual(people(picks, null, { bookedContactIds: [...picks].reverse() }), {})
   }
 })
 
@@ -54,7 +87,9 @@ test('My leave: the same lists, in the same order, with the same words', () => {
   const lists = ownLeaveLists(rows, 'Europe/London', new Date('2026-12-21T09:00:00Z'))
   assert.deepEqual(lists.months.flatMap((month) => month.rows.map((row) => row.id)), was.upcoming)
   assert.deepEqual(lists.months.map((month) => [month.label, month.daysText]), [['December 2026', '4.5 days'], ['January 2027', '4.5 days']])
-  assert.deepEqual(lists.awaiting.map((row) => row.id), was.awaiting)
+  // 1.160.0: requests are newest first (they were in stored order).
+  assert.deepEqual([...lists.awaiting.map((row) => row.id)].sort(), [...was.awaiting].sort())
+  assert.deepEqual(lists.awaiting.map((row) => row.id), ['same-day-pm', 'today', 'running', 'asked-by-only', 'old-request'])
   assert.deepEqual(lists.declined.map((row) => row.id), was.declined)
   for (const row of rows) assert.equal(leaveRowStatus(row).text, f.wasStatusLabel(row, holidayCancellationRequested(row)))
 })

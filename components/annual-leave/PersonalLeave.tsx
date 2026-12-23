@@ -13,8 +13,8 @@ import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/daySt
 import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck } from '@/lib/annualLeave/leaveBalance'
 import { DEFAULT_ANNUAL_LEAVE, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
 import {
-  bookingDayCount,
   daysLabel,
+  leaveBookingYears,
   formatLeaveDate,
   formatLeaveRange,
 } from '@/lib/annualLeave/formatLeaveDays'
@@ -214,10 +214,12 @@ export function PersonalLeave({
   // range My Profile and Edit User load.
   const bankRange = userLeaveBankHolidayRange({ user, employment: leaveEmployment.employment, orgDefaults: orgLeaveDefaults ?? DEFAULT_ANNUAL_LEAVE, timeZone })
   const bank = useOrgBankHolidays(dateFromDayKey(bankRange.startDayKey), dateFromDayKey(bankRange.endDayKey), {
-    years: bankRange.years,
+    years: [...bankRange.years, ...leaveBookingYears(myBookings)],
   })
   // Rulebook 1.53.0 (B7): the region's bank holidays — a bank holiday inside a multi-day record is not a leave day.
-  const bankDayKeys = bank.holidays.map((holiday) => holiday.date)
+  const bankDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
+  // Rulebook 1.160.0 §9: a day count waits for the bank holidays, which are not leave days.
+  const shownBankDayKeys = bank.loaded ? bankDayKeys : null
   // Rulebook 1.40.0: the person's manual adjustments (shown below with their reason and date).
   const adjustmentsRead = useAnnualLeaveAdjustments(organization?.id, user?.id)
   const adjustments = adjustmentsRead.adjustments
@@ -260,7 +262,7 @@ export function PersonalLeave({
   })
   const editBooking = editDay ? getBookingForDay(editDay, myBookings, 'approved', bankDayKeys) : null
   // Rulebook 1.144.0 §9 (`leaveRowsForPerson`): what is upcoming (grouped by month), waiting for an answer, and declined.
-  const lists = useMemo(() => ownLeaveLists(myBookings, timeZone), [myBookings, timeZone])
+  const lists = useMemo(() => ownLeaveLists(myBookings, timeZone, undefined, bankDayKeys), [myBookings, timeZone, bankDayKeys])
   const { awaiting, declined } = lists
 
   const flash = (message: string) => {
@@ -461,7 +463,7 @@ export function PersonalLeave({
           <div className="card pad">
             <p className="text-sm font-bold text-slate-900">Change approved booking</p>
             <p className="mt-0.5 text-xs text-slate-500">
-              {formatLeaveRange(editBooking)} · currently {editBooking.timeSlot}
+              {formatLeaveRange(editBooking, shownBankDayKeys)} · currently {editBooking.timeSlot}
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2">
               {(['FULL DAY', 'AM', 'PM'] as HolidayTimeSlot[]).map((slot) => (
@@ -483,7 +485,7 @@ export function PersonalLeave({
               onClick={() =>
                 setConfirm({
                   title: 'Change this booking?',
-                  body: `${formatLeaveRange(editBooking)} becomes ${changeSlot}.`,
+                  body: `${formatLeaveRange(editBooking, shownBankDayKeys)} becomes ${changeSlot}.`,
                   confirmLabel: 'Save change',
                   run: async () => {
                     if (!organization?.id) return
@@ -511,12 +513,14 @@ export function PersonalLeave({
           lists.months.map(({ label, daysText, rows }) => (
             <div key={label} className="space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                {label} · {daysText}
+                {label}
+                {shownBankDayKeys ? ` · ${daysText}` : ''}
               </p>
               {rows.map((booking) => (
                 <BookingCard
                   key={booking.id}
                   booking={booking}
+                  bankDayKeys={shownBankDayKeys}
                   onCancel={
                     mode === 'operative' && ownLeaveRowAction(booking, { selfBooks: false }) === 'requestCancellation' && requestCancellation
                       ? () =>
@@ -550,7 +554,7 @@ export function PersonalLeave({
                       ? () =>
                           setConfirm({
                             title: OWN_LEAVE_REMOVE_COPY.confirmTitle,
-                            body: formatLeaveRange(booking),
+                            body: formatLeaveRange(booking, shownBankDayKeys),
                             confirmLabel: OWN_LEAVE_REMOVE_COPY.confirmLabel,
                             run: async () => {
                               if (!organization?.id) return
@@ -583,13 +587,13 @@ export function PersonalLeave({
               Nothing is waiting. A request you send, or a cancellation you ask for, will show here until it is decided.
             </p>
           ) : (
-            awaiting.map((booking) => <BookingCard key={booking.id} booking={booking} />)
+            awaiting.map((booking) => <BookingCard key={booking.id} booking={booking} bankDayKeys={shownBankDayKeys} />)
           )}
           {declined.length > 0 ? (
             <>
               <h3 className="pt-2 text-sm font-bold text-slate-900">Declined</h3>
               {declined.map((booking) => (
-                <BookingCard key={booking.id} booking={booking} />
+                <BookingCard key={booking.id} booking={booking} bankDayKeys={shownBankDayKeys} />
               ))}
             </>
           ) : null}
@@ -641,10 +645,12 @@ const LEAVE_TONE_CLASS = { amber: 'text-amber-700', red: 'text-(--red)', green: 
 
 function BookingCard({
   booking,
+  bankDayKeys,
   onCancel,
   onDelete,
 }: {
   booking: HolidayBooking
+  bankDayKeys: ReadonlyArray<string> | null
   onCancel?: () => void
   onDelete?: () => void
 }) {
@@ -654,7 +660,7 @@ function BookingCard({
     <div className="card pad">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-bold text-slate-900">{formatLeaveRange(booking)}</p>
+          <p className="text-sm font-bold text-slate-900">{formatLeaveRange(booking, bankDayKeys)}</p>
           <p className="mt-0.5 text-xs text-slate-500">{booking.timeSlot}</p>
           <p
             className={`mt-0.5 text-xs font-semibold ${LEAVE_TONE_CLASS[tone]}`}

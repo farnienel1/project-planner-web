@@ -15,6 +15,7 @@ import {
   effectivePayrollTimePolicy,
   weekendBookingNotes,
   customHoursPrefillForDays,
+  editSlotChoices,
   bookingHoursBreakdownDays,
   type BookingHoursBreakdownBooking,
   type BookingHoursBreakdownDays,
@@ -160,6 +161,26 @@ export function customHoursPrefillForDate(
   // Not a valid day: the canonical standard day (`halfDayWindows`), never a window computed here.
   const day = halfDayWindows(policy ?? null).day
   return { start: formatClockMinutes(day.start), end: formatClockMinutes(day.end) }
+}
+
+/**
+ * The start and finish a screen with no slot chips opens a stored booking on (`editSlotChoices`): its own times, else
+ * its slot's clock range that day (an AM opens on the morning), else the day's prefill.
+ */
+export function storedBookingTimesForDate(
+  booking: { date: Date; timeSlot?: string | null; workStartTime?: string | null; workEndTime?: string | null },
+  policy?: OrgPayrollTimePolicy | null
+): { start: string; end: string } {
+  const { openedTimes } = editSlotChoices({
+    storedTimeSlot: booking.timeSlot,
+    workStartTime: booking.workStartTime,
+    workEndTime: booking.workEndTime,
+    dayKey: bookingDayKey(booking.date),
+    timeZone: openOrganizationZone(),
+    policyState: livePayrollState() ?? policy ?? null,
+  })
+  const opened = openedTimes ?? customHoursPrefillForDate(booking.date, policy)
+  return { start: booking.workStartTime || opened.start, end: booking.workEndTime || opened.end }
 }
 
 /**

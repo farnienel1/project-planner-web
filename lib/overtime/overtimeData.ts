@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore'
 import {
   noticePersonName,
+  personSignatureName,
   bookingHoursChangedNotice,
   BOOKING_TOMBSTONE_COLLECTION,
   OVERTIME_REQUEST_REVIEWED_TYPE,
@@ -513,7 +514,7 @@ export async function saveOvertimeReport(input: {
 }): Promise<OvertimeReportSnapshot & { id: string }> {
   const snapshot = overtimeReportSnapshot({
     userId: input.person.id,
-    userName: [input.person.firstName, input.person.surname].filter(Boolean).join(' ') || input.person.email || '',
+    userName: personSignatureName(input.person),
     companyName: input.companyName,
     rangeStart: input.rangeStart,
     rangeEnd: input.rangeEnd,

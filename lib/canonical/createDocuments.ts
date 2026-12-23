@@ -10,6 +10,7 @@
 
 import { normalizeEmploymentType } from './userProfile'
 import { readStoredRates } from './payRate'
+import { inviteNeedsTrade } from './staffTrade'
 import { sensitiveProfileWriteFields } from './sensitiveProfile'
 
 function text(value: unknown): string {
@@ -81,7 +82,7 @@ function inviteRoleFor(role: unknown, permissions: Record<string, unknown>): str
  * level, else the kind its permissions give), `inviteType: 'new_user'`,
  * `createdAt`, `isUsed: false`. When given: `mobileNumber`; the line manager (`hasNoLineManager: true`, or
  * `assignedManagerUserIds` with `assignedManagerUserId` = the first and `hasNoLineManager: false`); one pay basis with
- * its amount (`readStoredRates`); `tradeTypePreset` / `tradeTypeCustom`; `timesheetsEnabled` for a manager or an
+ * its amount (`readStoredRates`); `tradeTypePreset` / `tradeTypeCustom` (never for an admin, 1.160.0); `timesheetsEnabled` for a manager or an
  * operative; the leave figures. Never UTR or VAT number (the invitation is readable by link; tax ids go to
  * `users/{uid}/private/taxIds`). Null without an email or organisation. Written once (a create), never merged over.
  */
@@ -90,6 +91,7 @@ export function invitationCreateFields(input: InvitationCreateInput): Record<str
   const organizationId = text(input?.organizationId)
   if (!email || !organizationId) return null
   const permissions = input.permissions && typeof input.permissions === 'object' ? { ...input.permissions } : {}
+  const role = inviteRoleFor(input.role, permissions)
   const out: Record<string, unknown> = {
     email,
     organizationId,
@@ -98,7 +100,7 @@ export function invitationCreateFields(input: InvitationCreateInput): Record<str
     surname: text(input.surname),
     employmentType: normalizeEmploymentType(input.employmentType),
     permissions,
-    role: inviteRoleFor(input.role, permissions),
+    role,
     inviteType: 'new_user',
     createdAt: input.createdAt,
     isUsed: false,
@@ -126,8 +128,10 @@ export function invitationCreateFields(input: InvitationCreateInput): Record<str
     out.payBasis = 'day'
     out.dayRate = rates.dayRate
   }
-  if (text(input.tradeTypePreset)) out.tradeTypePreset = text(input.tradeTypePreset)
-  if (text(input.tradeTypeCustom)) out.tradeTypeCustom = text(input.tradeTypeCustom)
+  // 1.160.0 (owner, 23 Dec): an admin is invited with no trade.
+  const needsTrade = inviteNeedsTrade(role)
+  if (needsTrade && text(input.tradeTypePreset)) out.tradeTypePreset = text(input.tradeTypePreset)
+  if (needsTrade && text(input.tradeTypeCustom)) out.tradeTypeCustom = text(input.tradeTypeCustom)
   if (permissions.manager === true || permissions.operativeMode === true) {
     out.timesheetsEnabled = input.timesheetsEnabled === true
   }

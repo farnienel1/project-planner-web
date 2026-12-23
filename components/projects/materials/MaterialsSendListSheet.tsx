@@ -41,7 +41,8 @@ import {
   materialDeliveryInstant,
   materialOneOffNeedsName,
   materialOrderIncludesDeliveryRequired,
-  materialRecipientAdded,
+  materialOneOffRecipientsWith,
+  materialOrderRecipientCheck,
   materialRecipientEmailKey,
   materialSendFailureMessage,
   materialSendLineQuantityFields,
@@ -140,17 +141,18 @@ export function MaterialsSendListSheet({
 
   const siteAddress = formatSiteAddress(project)
   // A filled-in one-off row counts without pressing Add, so Quote / Order enable as soon as it is valid.
-  const pendingOneOff = useMemo(() => {
-    const parsed = parseOneOffRecipient(newRecipientName, newEmail, newPhone)
-    if (!parsed) return null
-    if (materialRecipientAdded(oneOffRecipients, parsed.email)) return null
-    if (oneOffRecipients.length >= MATERIAL_ORDER_TYPED_RECIPIENTS_MAX) return null
-    return parsed
-  }, [newRecipientName, newEmail, newPhone, oneOffRecipients])
-  const effectiveOneOffRecipients = useMemo(
-    () => (pendingOneOff ? [...oneOffRecipients, pendingOneOff] : oneOffRecipients),
-    [oneOffRecipients, pendingOneOff]
+  // Rulebook 1.160.0 `materialOneOffRecipientsWith`: an email already on the list is replaced; at most three.
+  // A fourth is refused with its message, on Add and on Quote / Order.
+  const typedOneOff = useMemo(() => parseOneOffRecipient(newRecipientName, newEmail, newPhone), [newRecipientName, newEmail, newPhone])
+  const knownEmails = useMemo(
+    () => ({ savedContactEmails: wholesalers.flatMap((firm) => firm.contacts.map((contact) => contact.email)), senderEmail: user?.email }),
+    [wholesalers, user?.email]
   )
+  const oneOffAdded = useMemo(
+    () => materialOneOffRecipientsWith(oneOffRecipients, typedOneOff, knownEmails),
+    [oneOffRecipients, typedOneOff, knownEmails]
+  )
+  const effectiveOneOffRecipients = oneOffAdded.rows
   const oneOffNeedsName = materialOneOffNeedsName(newRecipientName, newEmail)
   const recipientCount = selectedContactIds.size + effectiveOneOffRecipients.length
   const selectedMaterials = useMemo(
@@ -177,16 +179,17 @@ export function MaterialsSendListSheet({
   }
 
   // Rulebook 1.15.0 `materialOrderRecipientCheck`: at most 3 typed addresses not saved on a wholesaler per send.
-  const oneOffLimitReached = oneOffRecipients.length >= MATERIAL_ORDER_TYPED_RECIPIENTS_MAX
+  const oneOffLimitReached =
+    materialOrderRecipientCheck({ recipients: oneOffRecipients.map((row) => row.email), ...knownEmails }).typed.length >=
+    MATERIAL_ORDER_TYPED_RECIPIENTS_MAX
   const addOneOff = () => {
-    const parsed = parseOneOffRecipient(newRecipientName, newEmail, newPhone)
-    if (!parsed) return
-    const replacing = materialRecipientAdded(oneOffRecipients, parsed.email)
-    if (!replacing && oneOffLimitReached) {
-      setError(MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE)
+    if (!typedOneOff) return
+    if (oneOffAdded.message) {
+      setError(oneOffAdded.message)
+      toast(oneOffAdded.message)
       return
     }
-    setOneOffRecipients((prev) => [...prev.filter((row) => !materialRecipientAdded([row], parsed.email)), parsed])
+    setOneOffRecipients(oneOffAdded.rows)
     setNewRecipientName('')
     setNewEmail('')
     setNewPhone('')
@@ -307,6 +310,12 @@ export function MaterialsSendListSheet({
 
   const beginSend = (type: MaterialSendRequestType) => {
     if (selectedMaterials.length === 0 || recipientCount === 0) return
+    // Rulebook 1.160.0: a fourth typed address is said, and nothing is sent — never sent to the first three alone.
+    if (oneOffAdded.message) {
+      setError(oneOffAdded.message)
+      toast(oneOffAdded.message)
+      return
+    }
     if (orderBlockedForMultipleWholesalers(type, wholesalers, selectedContactIds)) {
       setMultiWholesalerAlert(true)
       return
@@ -764,7 +773,7 @@ export function MaterialsSendListSheet({
                   <button
                     type="button"
                     onClick={addOneOff}
-                    disabled={!parseOneOffRecipient(newRecipientName, newEmail) || oneOffLimitReached}
+                    disabled={!typedOneOff}
                     className="text-sm font-semibold text-(--blue) disabled:opacity-40"
                   >
                     Add

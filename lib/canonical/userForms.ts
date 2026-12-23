@@ -10,7 +10,7 @@ import { defaultTimesheetsEnabled } from './peopleDocuments'
 import { readStoredRates } from './payRate'
 import { canManageOperatives, permissionLevelOf, userPermissionFlag } from './permissionLevels'
 import { normalizeDocumentId } from './scheduleSources'
-import { staffTradeComplete } from './staffTrade'
+import { inviteNeedsTrade, staffTradeComplete } from './staffTrade'
 import { normalizeEmploymentType } from './userProfile'
 import { isGhostUser } from './userRosterSegment'
 
@@ -144,11 +144,6 @@ export function editUserTradeError(before: StaffTradeFields, after: StaffTradeFi
   return same || staffTradeComplete(after?.tradeTypePreset, after?.tradeTypeCustom) ? null : EDIT_USER_TRADE_REQUIRED_MESSAGE
 }
 
-/** 1.147.0 (P285): whether Add user needs a trade: an operative or a manager, never an admin (no level yet: yes). */
-export function inviteNeedsTrade(level: 'admin' | 'manager' | 'operative' | null | undefined): boolean {
-  return level !== 'admin'
-}
-
 /** What stops Add user going past the person's details, or null. A trade is needed when `inviteNeedsTrade`. */
 export function inviteDetailsError(
   draft: {
@@ -239,7 +234,9 @@ export function invitePlaceholderUserCreateFields(
         ? row.timesheetsEnabled
         : defaultTimesheetsEnabled({ operativeMode: permissions.operativeMode === true, employmentType }),
   }
-  for (const key of ['mobileNumber', 'tradeTypePreset', 'tradeTypeCustom', 'annualLeaveYearAllowanceKey']) if (text(row[key])) set[key] = text(row[key])
+  // 1.160.0: an admin is saved with no trade, whatever an older invitation stores.
+  const tradeKeys = inviteNeedsTrade(level) ? ['tradeTypePreset', 'tradeTypeCustom'] : []
+  for (const key of ['mobileNumber', ...tradeKeys, 'annualLeaveYearAllowanceKey']) if (text(row[key])) set[key] = text(row[key])
   const listed = (Array.isArray(row.assignedManagerUserIds) ? row.assignedManagerUserIds : []).map(text).filter(Boolean)
   const managers = listed.length > 0 ? listed : [text(row.assignedManagerUserId)].filter(Boolean)
   if (row.hasNoLineManager === true) set.hasNoLineManager = true

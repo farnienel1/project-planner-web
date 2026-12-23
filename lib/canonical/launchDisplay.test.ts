@@ -115,16 +115,21 @@ test('P32 jobActiveUsers: one person under every id, their own day policy, overt
     } as never,
     timeZone: zone,
   })
-  assert.equal(result.people.length, 2)
-  const [first, second] = [...result.people].sort((a, b) => a.kind.localeCompare(b.kind))
-  assert.deepEqual([first.kind, first.personId, first.name, first.initials, first.bookingCount, first.days, first.hours, first.hoursText, first.firstDayKey, first.lastDayKey], ['operative', 'u-1', 'Jo Hall', 'JH', 3, 2, 21, '21', '2026-11-16', '2026-11-18'])
+  assert.deepEqual(Object.keys(result), ['people'])
+  const [first, second] = result.people
+  assert.deepEqual([first.kind, first.personId, first.name, first.initials, first.bookingCount, first.days, first.hours, first.hoursText, first.firstDayKey, first.lastDayKey], ['staff', 'u-1', 'Jo Hall', 'JH', 5, 4, 39, '39', '2026-11-16', '2026-11-23'])
+  assert.deepEqual([first.id, first.personIds, first.unresolved], ['staff-u-1', ['OLD-1', 'op-1', 'u-1', 'TWIN-1'], false])
   assert.deepEqual(first.dayRows.map((row) => [row.bookingId, row.dayKey, row.hours, row.timeText]), [
+    ['m2', '2026-11-23', 9, 'FULL DAY'],
+    ['m1', '2026-11-20', 9, 'FULL DAY'],
     ['b', '2026-11-18', 9, 'FULL DAY'],
     ['c', '2026-11-18', 4, '17:00–19:00'],
     ['a', '2026-11-16', 8, 'FULL DAY'],
   ])
-  assert.deepEqual([second.kind, second.id, second.bookingCount, second.subtitle], ['staff', 'staff-u-1', 2, 'Manager / staff'])
-  assert.deepEqual(result.unlinked.map((row) => row.name), ['Unknown person · 6A9632BA'])
+  assert.deepEqual([second.name, second.subtitle, second.unresolved, second.bookingCount], ['Unknown person · 6A9632BA', 'Not linked to a person', true, 1])
+  // Links made from an older list, whichever id they were keyed by, still open the one row.
+  for (const id of ['op-op-1', 'op-old-1', 'staff-u-1', 'staff-TWIN-1']) assert.equal(R.findJobActiveUser(result.people, id)?.id, 'staff-u-1', id)
+  assert.equal(R.findJobActiveUser(result.people, 'op-else'), null)
 })
 
 test('P32 jobActiveUsers: days are the organisation zone', () => {
@@ -157,13 +162,13 @@ test('P74 editSlotChoices: chips per day, the stored slot, and the times to open
 
 test('P74 editSlotSave: words, breaks, and an unchanged Evening booking kept as stored', () => {
   const times = { workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: true }
-  assert.deepEqual(R.editSlotSave({ chip: 'CUSTOM', collection: 'bookings', times }), { timeSlot: 'CUSTOM_HOURS', ...times })
-  assert.deepEqual(R.editSlotSave({ chip: 'FULL DAY', collection: 'managerSiteBookings', times }), { timeSlot: 'FULL_DAY', workStartTime: null, workEndTime: null, isBreakRemoved: false })
+  assert.deepEqual(R.editSlotSave({ chip: 'CUSTOM', collection: 'bookings', times }), { timeSlot: 'CUSTOM_HOURS', ...times, hoursChanged: true })
+  assert.deepEqual(R.editSlotSave({ chip: 'FULL DAY', collection: 'managerSiteBookings', times }), { timeSlot: 'FULL_DAY', workStartTime: null, workEndTime: null, isBreakRemoved: false, hoursChanged: true })
   assert.equal(R.editSlotSave({ chip: 'FULL DAY', collection: 'bookings', times, fullDayBreakRemoved: true }).isBreakRemoved, true)
   assert.equal(R.editSlotSave({ chip: 'AM', collection: 'bookings', times, fullDayBreakRemoved: true }).isBreakRemoved, false)
-  const stored = { collection: 'bookings' as const, timeSlot: 'Evening', workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: false }
+  const stored = { collection: 'bookings' as const, timeSlot: 'Evening', workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: true }
   const openedTimes = { start: '18:00', end: '22:00' }
-  assert.deepEqual(R.editSlotSave({ chip: 'CUSTOM', collection: 'bookings', times, openedTimes, stored }), { timeSlot: 'Evening', workStartTime: '18:00', workEndTime: '22:00', isBreakRemoved: false })
+  assert.deepEqual(R.editSlotSave({ chip: 'CUSTOM', collection: 'bookings', times, openedTimes, stored }), { timeSlot: 'Evening', ...times, hoursChanged: false })
   assert.equal(R.editSlotSave({ chip: 'CUSTOM', collection: 'bookings', times: { ...times, workEndTime: '23:00' }, openedTimes, stored }).timeSlot, 'CUSTOM_HOURS')
   assert.equal(R.editSlotSave({ chip: 'CUSTOM', collection: 'managerSiteBookings', times, openedTimes, stored }).timeSlot, 'CUSTOM_HOURS')
 })
@@ -173,10 +178,10 @@ test('P75, P218 subcontractorBookingPeopleWriteFields', () => {
   const people = R.subcontractorBookingPeopleWriteFields
   assert.deepEqual(people(['c2', 'c1', '', 'c3'], firm as never), { bookedContactIds: ['c2', 'c1', 'c3'], bookedOperativeNames: ['Sam Steele', 'Ann Steele'] })
   assert.deepEqual(people([], null), { bookedContactIds: [], bookedOperativeNames: [] })
-  assert.deepEqual(people(['c1'], null), { bookedContactIds: ['c1'] })
+  assert.deepEqual(people(['c1'], null), { bookedContactIds: ['c1'], bookedOperativeNames: [] })
   // An edit with the firm not loaded leaves the stored names alone.
   const stored = { bookedContactIds: ['c1'], bookedOperativeNames: ['Sam Steele'], timeSlot: 'AM' }
-  assert.equal('bookedOperativeNames' in R.subcontractorBookingWriteFields(stored, { ...stored, ...people(['c1'], null) }).set, false)
+  assert.equal('bookedOperativeNames' in R.subcontractorBookingWriteFields(stored, { ...stored, ...people(['c1'], null, stored) }).set, false)
 })
 
 test('the packed script answers every 1.144.0 contract sample as the source does', () => {

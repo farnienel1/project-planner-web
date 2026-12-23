@@ -53,7 +53,7 @@ import { feedback } from '@/lib/feedbackSounds/feedback'
 import {
   sheetSlotChoiceFromRaw,
   sheetSlotOptions,
-  sheetSlotWriteFields,
+  sheetSlotSave,
   type SheetBookingCollection,
 } from '@/lib/daily-overview/bookingSheetSlot'
 import type { ScheduleSlotChoice } from '@/lib/scheduling/scheduleUtils'
@@ -120,6 +120,8 @@ export function DailyOverviewBookingSheet({
   const [workStartTime, setWorkStartTime] = useState(row.workStartTime || DEFAULT_PAYROLL_POLICY.standardDayStart)
   const [workEndTime, setWorkEndTime] = useState(row.workEndTime || DEFAULT_PAYROLL_POLICY.standardDayEnd)
   const [breakRemoved, setBreakRemoved] = useState(false)
+  // The break as the sheet opened: a change made elsewhere while it is open is not this person's change.
+  const [openedBreakRemoved, setOpenedBreakRemoved] = useState(false)
   // Full day / Custom (rulebook §4.3 `allowedTimeSlotsOnDay`; a stored AM / PM keeps its own slot). Opens on the
   // booking's stored slot, so saving a Full day booking without changes keeps it a Full day.
   const storedSlot = sheetSlotChoiceFromRaw(row.timeSlotRaw, row)
@@ -142,7 +144,7 @@ export function DailyOverviewBookingSheet({
       organizationMultiplier: organizationOvertimeMultiplier(rateOrgDocument ?? {}, bookingDayKey(day), timeZone),
       newDocument,
     })
-  // Whether the person changed the hours on screen.
+  // Whether the person touched the times on screen (only stops the prefill below from following the day).
   const [hoursEdited, setHoursEdited] = useState(false)
   const leaveCheck = useLeaveConflictCheck(payroll)
   const leaveGate = useBookingConflictGate('Save')
@@ -170,7 +172,9 @@ export function DailyOverviewBookingSheet({
     setHoursEdited(false)
     const operative = bookings.find((entry) => entry.id === row.bookingId)
     const manager = managerSiteBookings.find((entry) => entry.id === row.bookingId)
-    setBreakRemoved(operative?.isBreakRemoved === true || manager?.isBreakRemoved === true)
+    const storedBreakRemoved = operative?.isBreakRemoved === true || manager?.isBreakRemoved === true
+    setBreakRemoved(storedBreakRemoved)
+    setOpenedBreakRemoved(storedBreakRemoved)
     setSlot(sheetSlotChoiceFromRaw(row.timeSlotRaw, row))
     setWorkStartTime(row.workStartTime || prefill.start)
     setWorkEndTime(row.workEndTime || prefill.end)
@@ -256,23 +260,24 @@ export function DailyOverviewBookingSheet({
   const hoursValid = timesError === null
   const slotOptions = sheetSlotOptions(day, storedSlot)
 
-  // The slot fields for the collection the booking is written to (labour `FULL DAY`, manager site `FULL_DAY`).
-  // An unchanged booking whose stored slot word the sheet does not offer (`Evening`, `Overtime`) is written back as
-  // stored (`sheetSlotWriteFields` `stored`). Declared before the Hours breakdown below, which calls it while
-  // rendering: `sourceCollection` must be initialised first (a `const` read before its line throws).
+  // Rulebook 1.160.0 §4.3 (`editSlotSave`): the hours for the collection the booking is written to. A booking whose
+  // hours were not changed keeps its stored slot, times and "No unpaid break": `write` is then empty, and a move to the
+  // other collection carries them. Declared before the Hours breakdown below, which calls it while rendering:
+  // `sourceCollection` must be initialised first (a `const` read before its line throws).
   const sourceCollection: SheetBookingCollection = row.kind === 'operative' ? 'bookings' : 'managerSiteBookings'
-  function hoursFields(collection: SheetBookingCollection = sourceCollection) {
-    const storedBooking =
-      sourceCollection === 'bookings'
-        ? bookings.find((entry) => entry.id === row.bookingId)
-        : managerSiteBookings.find((entry) => entry.id === row.bookingId)
-    return sheetSlotWriteFields(slot, collection, { workStartTime, workEndTime, isBreakRemoved: breakRemoved }, {
-      collection: sourceCollection,
-      timeSlot: row.timeSlotRaw,
-      workStartTime: row.workStartTime,
-      workEndTime: row.workEndTime,
-      isBreakRemoved: storedBooking?.isBreakRemoved === true,
-      hoursTouched: hoursEdited,
+  function hoursSave(collection: SheetBookingCollection = sourceCollection) {
+    return sheetSlotSave({
+      choice: slot,
+      collection,
+      times: { workStartTime, workEndTime, isBreakRemoved: breakRemoved },
+      openedTimes: { start: row.workStartTime || prefill.start, end: row.workEndTime || prefill.end },
+      stored: {
+        collection: sourceCollection,
+        timeSlot: row.timeSlotRaw,
+        workStartTime: row.workStartTime,
+        workEndTime: row.workEndTime,
+        isBreakRemoved: openedBreakRemoved,
+      },
     })
   }
 
@@ -282,15 +287,15 @@ export function DailyOverviewBookingSheet({
     () =>
       hoursBreakdownForDates(
         [day],
-        { ...hoursFields(), otMultiplierOverride: overtimeRate },
+        { ...hoursSave().shown, otMultiplierOverride: overtimeRate },
         payroll
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [slot, workStartTime, workEndTime, breakRemoved, overtimeRate, payroll, day, hoursEdited, row.timeSlotRaw]
+    [slot, workStartTime, workEndTime, breakRemoved, overtimeRate, payroll, day, row.timeSlotRaw, row.workStartTime, row.workEndTime]
   )
 
   // 1.13.0 lunch warning (`customHoursBreakWarning`): the confirm step before custom hours are saved.
-  const breakConfirmed = () => confirmCustomHoursBreak(payroll, day, hoursFields())
+  const breakConfirmed = () => confirmCustomHoursBreak(payroll, day, hoursSave().shown)
 
   // Rulebook 1.16.0 §5 (`bookingLeaveConflicts`): annual leave on this day is asked before the change saves; ✕ drops
   // the day, so nothing is saved. 1.41.0: Replace on the orange row gives the bookings to remove in the same batch
@@ -317,7 +322,7 @@ export function DailyOverviewBookingSheet({
       },
       day,
       row.bookingId ? [row.bookingId] : []
-    )(hoursFields())
+    )(hoursSave().shown)
     const choices = await leaveGate.choose(rows)
     if (choices === null) return null
     if (choices.dropped.size > 0) {
@@ -336,9 +341,9 @@ export function DailyOverviewBookingSheet({
     setError(null)
     try {
       if (row.kind === 'operative') {
-        await updateBooking(row.bookingId, { projectId: project.id, ...hoursFields('bookings'), ...rateFields(false) }, replace)
+        await updateBooking(row.bookingId, { projectId: project.id, ...hoursSave('bookings').write, ...rateFields(false) }, replace)
       } else if (linkedOperative) {
-        const hours = hoursFields('bookings')
+        const hours = hoursSave('bookings').shown
         if (replace.replaces?.length) throw new Error(REPLACE_ON_MOVE_MESSAGE)
         // Owner answer 11 Nov (item 4): the new labour booking and the manager site booking's delete with its
         // tombstone are one batch, so a refused write leaves both bookings as they were.
@@ -361,7 +366,7 @@ export function DailyOverviewBookingSheet({
           locationType: asSmallWork ? 'small_work' : 'project',
           locationId: project.id,
           customLocationName: undefined,
-          ...hoursFields('managerSiteBookings'),
+          ...hoursSave('managerSiteBookings').write,
           ...rateFields(false),
         }, replace)
       }
@@ -389,7 +394,7 @@ export function DailyOverviewBookingSheet({
     setSaving(true)
     setError(null)
     try {
-      const hours = hoursFields('managerSiteBookings')
+      const { shown: hours, write } = hoursSave('managerSiteBookings')
       if (row.kind === 'operative' && row.bookingId) {
         if (replace.replaces?.length) throw new Error(REPLACE_ON_MOVE_MESSAGE)
         // The labour booking moves to the manager schedule: the new manager site booking and the labour booking's
@@ -411,7 +416,7 @@ export function DailyOverviewBookingSheet({
           locationType: pick.locationType,
           locationId: undefined,
           customLocationName: pick.customLocationName,
-          ...hours,
+          ...write,
           ...rateFields(false),
         }, replace)
       }
@@ -432,7 +437,7 @@ export function DailyOverviewBookingSheet({
     setSaving(true)
     setError(null)
     try {
-      const hours = hoursFields()
+      const hours = hoursSave().write
       if (row.kind === 'operative') {
         await updateBooking(row.bookingId, { ...hours, ...rateFields(false) }, replace)
       } else {

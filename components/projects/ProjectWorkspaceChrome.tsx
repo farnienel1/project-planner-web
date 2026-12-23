@@ -133,9 +133,9 @@ export function ProjectWorkspaceChrome({
   const showViewTile = canConfigureProjectVisibility(user, isSmallWork)
   const isOperative = isOperativeMode(user)
   const { managers: rosterManagers, loadManagers } = useOperativeStore()
-  const { loadUsers } = useOrgUserStore()
+  const { users: orgUsers, loadUsers } = useOrgUserStore()
   const managerRoster = useRosterDocuments(organization?.id)
-  const showActiveUsers = canViewProjectActiveUsers(user, rosterManagers, project)
+  const showActiveUsers = canViewProjectActiveUsers(user, rosterManagers, project, orgUsers)
   const activeUserCount = useActiveUserBadge(project, showActiveUsers)
 
   useEffect(() => {

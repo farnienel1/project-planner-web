@@ -12,7 +12,7 @@ import {
   isDayLocked,
   type AnnualLeaveDayKind,
 } from '@/lib/annualLeave/dayStatus'
-import { formatLeaveDate, formatLeaveRange } from '@/lib/annualLeave/formatLeaveDays'
+import { formatLeaveDate, formatLeaveRange, leaveBookingYears } from '@/lib/annualLeave/formatLeaveDays'
 import { leaveDayBlockedReason } from '@/lib/annualLeave/leaveRequestDecision'
 import { canDecideHoliday, leaveSaveStatus } from '@/lib/annualLeave/holidayApprovalUtils'
 import {
@@ -46,10 +46,6 @@ function dayFromKey(key: string): Date {
 
 function fmtDate(d: Date) {
   return formatLeaveDate(d)
-}
-
-function fmtRange(booking: HolidayBooking) {
-  return formatLeaveRange(booking)
 }
 
 function monthOfNextBooking(person: AnnualLeavePerson, bookings: HolidayBooking[]): Date {
@@ -129,7 +125,13 @@ export function OperativeAnnualLeaveCalendar({
 
   const [month, setMonth] = useState(() => monthOfNextBooking(person, bookings))
   const bankYear = month.getFullYear()
-  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31))
+  const personBookings = useMemo(
+    () => bookings.filter((booking) => bookingMatchesPerson(booking, person)),
+    [bookings, person]
+  )
+  // The month shown and every year this person's leave touches (a card's day count leaves its bank holidays out).
+  const bankYears = useMemo(() => [...new Set([bankYear, ...leaveBookingYears(personBookings)])], [bankYear, personBookings])
+  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), { years: bankYears })
   // Rulebook 1.53.0 (B7): the region's bank holidays — a bank holiday inside a multi-day record is not a leave day.
   const bankDayKeys = bank.holidays.map((holiday) => holiday.date)
   const [holidayNote, setHolidayNote] = useState<string | null>(null)
@@ -139,11 +141,6 @@ export function OperativeAnnualLeaveCalendar({
   const [changeSlot, setChangeSlot] = useState<HolidayTimeSlot>('FULL DAY')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-
-  const personBookings = useMemo(
-    () => bookings.filter((booking) => bookingMatchesPerson(booking, person)),
-    [bookings, person]
-  )
 
   // Rulebook 1.40.0: this person's balance (PAYE days only), their adjustments, and who may adjust them.
   const timeZone = useOrganizationTimeZone()
@@ -651,7 +648,7 @@ export function OperativeAnnualLeaveCalendar({
             <div key={booking.id} className="card pad">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900">{fmtRange(booking)}</p>
+                  <p className="text-sm font-bold text-slate-900">{formatLeaveRange(booking, bank.loaded ? bankDayKeys : null)}</p>
                   <p className="mt-0.5 text-xs text-slate-500">{booking.timeSlot}</p>
                   <p className={`mt-0.5 text-xs font-semibold ${booking.status === 'pending' || holidayCancellationRequested(booking) ? 'text-amber-700' : 'text-emerald-600'}`}>
                     {holidayCancellationRequested(booking)
@@ -697,7 +694,7 @@ export function OperativeAnnualLeaveCalendar({
           <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl">
             <p className="text-base font-bold text-slate-900">Remove annual leave?</p>
             <p className="mt-1 text-sm text-slate-600">
-              {person.displayName} · {fmtRange(pendingDelete)}
+              {person.displayName} · {formatLeaveRange(pendingDelete, bank.loaded ? bankDayKeys : null)}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold" onClick={() => setPendingDelete(null)}>

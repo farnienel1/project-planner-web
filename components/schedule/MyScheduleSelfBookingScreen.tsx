@@ -31,6 +31,7 @@ import {
   type OrgPayrollTimePolicy,
 } from '@/lib/settings/organizationSettings'
 import {
+  bookingHoursOfUpdates,
   managerSiteBookingDisplayTitle,
   managerSiteBookingToScheduleBooking,
   type ManagerLocationType,
@@ -595,12 +596,7 @@ export function MyScheduleSelfBookingScreen({
   async function saveEditedBooking(booking: ManagerSiteBooking, updates: Partial<Booking>) {
     setSavingEdit(true)
     try {
-      await updateManagerSiteBooking(organizationId, booking.id, {
-        timeSlot: String(updates.timeSlot || booking.timeSlot),
-        workStartTime: updates.workStartTime,
-        workEndTime: updates.workEndTime,
-        isBreakRemoved: updates.isBreakRemoved,
-      })
+      await updateManagerSiteBooking(organizationId, booking.id, bookingHoursOfUpdates(updates))
       flash('success', 'Booking updated.')
     } finally {
       setSavingEdit(false)

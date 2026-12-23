@@ -4,7 +4,7 @@ import { bookingBookedByText } from '@/lib/canonical'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { createSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
-import { pickedPeopleFields } from '@/lib/subcontractors/bookingPeople'
+import { subcontractorBookingPeopleWriteFields } from '@/lib/subcontractors/bookingPeople'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import {
@@ -188,7 +188,7 @@ export function ScheduleSubcontractorForm({
     setSaving(true)
     setError(null)
     try {
-      const people = pickedPeopleFields(useGeneralAttendance ? [] : Array.from(selectedContactIds), selectedSubcontractor)
+      const people = subcontractorBookingPeopleWriteFields(useGeneralAttendance ? [] : Array.from(selectedContactIds), selectedSubcontractor)
       await Promise.all(
         slotsList.map((slot) => {
           const firestoreSlot = slotToFirestore(slot)

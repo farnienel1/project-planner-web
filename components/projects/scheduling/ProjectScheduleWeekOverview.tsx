@@ -63,7 +63,7 @@ import { bookableWorks } from '@/lib/access/workAccess'
 import { UserRole, type User } from '@/types'
 import { SubcontractorBookingEditSheet } from '@/components/projects/scheduling/SubcontractorBookingEditSheet'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
-import { managerSiteBookingToScheduleBooking } from '@/lib/scheduling/managerSiteBookingUtils'
+import { bookingHoursOfUpdates, managerSiteBookingToScheduleBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking, Project } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -686,12 +686,7 @@ export function ProjectScheduleWeekOverview({
         await updateManagerSiteBooking(
           organizationId,
           editingRow.managerBooking.id,
-          {
-            timeSlot: String(updates.timeSlot || editingRow.managerBooking.timeSlot),
-            workStartTime: updates.workStartTime,
-            workEndTime: updates.workEndTime,
-            isBreakRemoved: updates.isBreakRemoved,
-          },
+          bookingHoursOfUpdates(updates),
           options
         )
       }

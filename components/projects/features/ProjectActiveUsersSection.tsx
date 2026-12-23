@@ -18,10 +18,12 @@ import { loadSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractor
 import {
   DEFAULT_PAYROLL_POLICY,
   loadOrganizationDetails,
-  type OrgPayrollTimePolicy,
 } from '@/lib/settings/organizationSettings'
+import { permissionLevelOf, type PayrollTimePolicyState } from '@/lib/canonical'
+import { useFormerPeople } from '@/lib/people/formerPeople'
 import {
   activeUserDayRows,
+  activeUserSummaryFor,
   buildProjectActiveUsers,
   canViewProjectActiveUsers,
   countProjectActiveUsers,
@@ -70,10 +72,11 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
-  const { users, loadUsers } = useOrgUserStore()
+  const { users, userIdAliases, loadUsers } = useOrgUserStore()
+  const formerPeople = useFormerPeople(organization?.id, enabled)
   const { subcontractors, loadSubcontractors } = useSubcontractorStore()
   const [subBookings, setSubBookings] = useState<SubcontractorBookingRow[]>([])
-  const [payroll, setPayroll] = useState<OrgPayrollTimePolicy>(DEFAULT_PAYROLL_POLICY)
+  const [payroll, setPayroll] = useState<PayrollTimePolicyState | null>(null)
   const [loading, setLoading] = useState(enabled)
   // Loading starts again whenever the load below restarts (turned on, or another company).
   const loadKey = enabled && organization?.id ? organization.id : null
@@ -98,7 +101,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
         if (!cancelled) setSubBookings(rows)
       }),
       loadOrganizationDetails(orgId).then((details) => {
-        if (!cancelled && details?.payrollTimePolicy) setPayroll(details.payrollTimePolicy)
+        if (!cancelled) setPayroll(details?.payrollTimePolicyState ?? null)
       }),
     ])
       .catch(() => {})
@@ -119,40 +122,27 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
     loadSubcontractors,
   ])
 
-  const allowed = canViewProjectActiveUsers(user, managers, project)
+  const allowed = canViewProjectActiveUsers(user, managers, project, users)
   const input = useMemo(
     () => ({
       projectId: project.id,
       operativeBookings: bookings,
       operatives,
+      managers,
       managerBookings: managerSiteBookings,
       users,
+      userIdAliases,
+      formerPeople,
       subcontractorBookings: subBookings,
       subcontractors,
-      payrollPolicy: payroll,
+      payrollPolicy: payroll ?? DEFAULT_PAYROLL_POLICY,
     }),
-    [project.id, bookings, operatives, managerSiteBookings, users, subBookings, subcontractors, payroll]
+    [project.id, bookings, operatives, managers, managerSiteBookings, users, userIdAliases, formerPeople, subBookings, subcontractors, payroll]
   )
 
   const summaries = useMemo(() => (enabled ? buildProjectActiveUsers(input) : []), [enabled, input])
-  const count = useMemo(
-    () =>
-      enabled
-        ? countProjectActiveUsers({
-            projectId: project.id,
-            operativeBookings: bookings,
-            managerBookings: managerSiteBookings,
-            subcontractorBookings: subBookings,
-            // Rulebook 1.23.0: one person once under all their ids.
-            people: [
-              ...users.map((row) => ({ id: row.id, email: row.email, formerUserIds: row.formerUserIds ?? [] })),
-              ...operatives.map((row) => ({ id: row.id, email: row.email ?? null })),
-              ...managers.map((row) => ({ id: row.id, email: row.email ?? null })),
-            ],
-          })
-        : 0,
-    [enabled, project.id, bookings, managerSiteBookings, subBookings, users, operatives, managers]
-  )
+  // The same people as the list (`jobTileBadges`), so the tile and the list agree.
+  const count = useMemo(() => (enabled ? countProjectActiveUsers(input) : 0), [enabled, input])
 
   return { loading, allowed, summaries, count, input, user, managers }
 }
@@ -164,12 +154,14 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
   const { organization, user } = useAuthStore()
   const { managers, loadManagers } = useOperativeStore()
   const [rosterReady, setRosterReady] = useState(() => hasAdminAccess(user))
+  const { users } = useOrgUserStore()
   // No manager roster needed: ready at once (and it stays ready, as before).
-  const rosterNotNeeded = !organization?.id || hasAdminAccess(user) || !user?.permissions.manager
+  const isManagerLevel = Boolean(user) && permissionLevelOf(user) === 'manager'
+  const rosterNotNeeded = !organization?.id || !isManagerLevel
   if (rosterNotNeeded && !rosterReady) setRosterReady(true)
 
   useEffect(() => {
-    if (!organization?.id || hasAdminAccess(user) || !user?.permissions.manager) return
+    if (!organization?.id || !isManagerLevel) return
     let cancelled = false
     loadManagers(organization.id).finally(() => {
       if (!cancelled) setRosterReady(true)
@@ -177,9 +169,9 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
     return () => {
       cancelled = true
     }
-  }, [organization?.id, user, loadManagers])
+  }, [organization?.id, isManagerLevel, loadManagers])
 
-  const allowed = rosterReady && canViewProjectActiveUsers(user, managers, project)
+  const allowed = rosterReady && canViewProjectActiveUsers(user, managers, project, users)
   const data = useProjectActiveUserData(project, allowed)
 
   if (!rosterReady || (allowed && data.loading && data.summaries.length === 0)) {
@@ -200,7 +192,7 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
     )
   }
 
-  const selected = personId ? data.summaries.find((row) => row.id === personId) : null
+  const selected = activeUserSummaryFor(personId, data.summaries, data.input)
   if (personId && selected) {
     return (
       <PersonHistory
@@ -278,7 +270,7 @@ function PersonRow({ summary }: { summary: ActiveUserSummary }) {
           {summary.subtitle}
         </span>
         <span className="muted small" style={{ display: 'block', marginTop: 2 }}>
-          {summary.bookingCount} day{summary.bookingCount === 1 ? '' : 's'} · {formatActiveUserHours(summary.totalHours)}h
+          {summary.days} day{summary.days === 1 ? '' : 's'} · {formatActiveUserHours(summary.totalHours)}h
         </span>
         <span className="muted small" style={{ display: 'block' }}>
           {formatRangeDay(summary.firstDate)} – {formatRangeDay(summary.lastDate)}
@@ -317,7 +309,7 @@ function PersonHistory({
         <div className="row">
           <span>Days booked</span>
           <span className="grow" />
-          <b>{rows.length}</b>
+          <b>{summary.days}</b>
         </div>
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <span>Job</span>

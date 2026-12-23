@@ -17,7 +17,9 @@
  * Job ids compare without case. Pure, JSON in / JSON out.
  */
 
+import type { BookingPersonInput } from './bookingPerson'
 import { normalizeBookingStatus, isOpenBookingStatus } from './bookings'
+import { formerPersonForId } from './formerPeople'
 import { holidayDocumentDayKey } from './holidayDocument'
 import { isSiteLocationType, personFolder, type FoldPersonRow } from './homeOverview'
 import { idKey, idText } from './personIds'
@@ -89,6 +91,27 @@ export function siteMapPins(input: {
     })
 }
 
+/**
+ * Rulebook 1.160.0 §21: one key per person booked on a job, for the Active users list and its tile alike, so the two
+ * always agree. Current people fold under every id they go by (`personFolder`); a deleted person's ids are one former
+ * person (`deletedPeople`); an id that names nobody stands for itself.
+ */
+export function jobBookedPersonFolder(
+  people: ReadonlyArray<FoldPersonRow> | null | undefined,
+  formerPeople?: BookingPersonInput['formerPeople']
+): (personId: unknown) => string {
+  const rows = (people || []).filter((row) => row && idText(row.id))
+  const fold = personFolder(rows)
+  const known = new Set<string>()
+  for (const row of rows) for (const id of [row.id, ...(row.formerUserIds || []), ...(row.sameEmailUserIds || [])]) known.add(idKey(id))
+  return (personId) => {
+    const key = idKey(personId)
+    if (!key || known.has(key) || !formerPeople?.length) return fold(personId)
+    const former = formerPersonForId(personId, formerPeople)
+    return former ? `former:${idKey(former.id)}` : fold(personId)
+  }
+}
+
 export type JobTileBadges = {
   /** Tentative labour bookings on the job (Scheduling tile). */
   tentativeBookings: number
@@ -106,9 +129,11 @@ export function jobTileBadges(input: {
   subcontractorBookings?: ReadonlyArray<{ projectId?: string | null; subcontractorId?: string | null; status?: string | null }> | null
   tasks?: ReadonlyArray<{ projectId?: string | null; status?: string | null }> | null
   people?: ReadonlyArray<FoldPersonRow> | null
+  /** 1.160.0: deleted people (`deletedPeople`), so one former person's ids count once, as on the list. */
+  formerPeople?: BookingPersonInput['formerPeople']
 }): JobTileBadges {
   const job = idKey(input.jobId)
-  const fold = personFolder(input.people || [])
+  const fold = jobBookedPersonFolder(input.people, input.formerPeople)
   let tentativeBookings = 0
   const people = new Set<string>()
   for (const booking of input.bookings || []) {

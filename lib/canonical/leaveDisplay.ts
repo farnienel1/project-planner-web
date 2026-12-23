@@ -109,12 +109,13 @@ const byStart = (a: LeaveDisplayRecord, b: LeaveDisplayRecord): number =>
   a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)
 
 /**
- * The lists on a person's own leave page. `records` are that person's (`leaveRecordsForAccount`). One row per record.
+ * The lists on a person's own leave page. `records` are that person's (`leaveRecordsForAccount`). One row per record,
+ * never several joined because their days run on (owner, 23 Dec): each can then be cancelled on its own.
  *
  * - `upcoming`: not declined and not over before today, earliest first; `months` is the same rows under each start
  *   month with the days in it ("December 2026", "3 days").
- * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, latest
- *   start first (as the iPhone, and as web's list has always been handed over).
+ * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, newest
+ *   first: the latest start on top (as the iPhone; two on one day keep the later stored start, then the given order).
  * - `declined`: declined and not over before today, earliest first.
  */
 export function leaveRowsForPerson(input: {

@@ -2694,12 +2694,11 @@ export {
   addUserLeaveDays,
   editUserAccess,
   inviteDetailsError,
-  inviteNeedsTrade,
   inviteEmailValid,
   invitePlaceholderUserCreateFields,
   operativeCreatedNotices,
 } from './userForms'
-export { STAFF_TRADE_TYPES, staffTradeComplete } from './staffTrade'
+export { STAFF_TRADE_TYPES, inviteNeedsTrade, inviteTradeFields, staffTradeComplete } from './staffTrade'
 export { WHOLESALER_CONTACT_REQUIRED_MESSAGE, WHOLESALER_NAME_REQUIRED_MESSAGE, wholesalerFields } from './operationsDocuments'
 export { canManageWholesalers } from './staffAccess'
 
