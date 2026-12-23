@@ -14,6 +14,7 @@
  * `remove` lists the field paths each app deletes (web `deleteField()`, iOS `FieldValue.delete()`).
  * Currency is separate: `organizationCurrencyWriteFields` in `money.ts`.
  */
+import { companyLogoWriteFields } from './companyLogo'
 import { organizationNameWriteFields, parseOrganizationName } from './organizationSettings'
 import {
   DEFAULT_BANK_HOLIDAY_REGION_ID,
@@ -191,9 +192,9 @@ export function companyDetailsWriteFields(input: CompanyDetailsInput): CompanyDe
   else remove.push('documentAbbreviation')
 
   if (input.companyLogoURL !== undefined) {
-    const logo = text(input.companyLogoURL)
-    if (logo) set.companyLogoURL = logo
-    else remove.push('companyLogoURL')
+    const logo = companyLogoWriteFields(input.companyLogoURL)
+    Object.assign(set, logo.set)
+    remove.push(...logo.remove)
   }
 
   const lat = finiteNumber(input.defaultLatitude)

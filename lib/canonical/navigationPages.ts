@@ -101,3 +101,24 @@ export function canOpenNavigationPage(
 ): boolean {
   return navigationPages(user, options).includes(page)
 }
+
+/** The person is not known: no users document yet, or it is still being read. */
+function unknownPerson(user: unknown, options?: NavigationPagesOptions | null): boolean {
+  return !user || typeof user !== 'object' || Array.isArray(user) || options?.profileLoading === true
+}
+
+/**
+ * 1.141.0 (P36): the Clients page, its menu row and its Home tile. Everyone above operative level, a person with no
+ * level included. Until the person is known: yes, as both apps show it.
+ */
+export function canOpenClients(user: unknown, options?: NavigationPagesOptions | null): boolean {
+  return unknownPerson(user, options) || permissionLevelOf(user as object) !== 'operative'
+}
+
+/**
+ * 1.141.0 (P36): the Job types page, its menu row and its Home tile. Admins and super admins; never until the person
+ * is known. It is not the gate of a job form's own "Manage job types" (rulebook §35).
+ */
+export function canOpenJobTypes(user: unknown, options?: NavigationPagesOptions | null): boolean {
+  return !unknownPerson(user, options) && permissionLevelOf(user as object) === 'admin'
+}

@@ -44673,6 +44673,185 @@
       }
     },
     {
+      "function": "onboardingTeamCount",
+      "name": "the creator under a former id is not their own team",
+      "input": {
+        "roster": [
+          {
+            "id": "UID-PAT-2",
+            "email": "pat@site.test",
+            "formerUserIds": [
+              "UID-PAT"
+            ]
+          },
+          {
+            "id": "UID-SAM",
+            "email": "sam@site.test"
+          }
+        ],
+        "creatorUserId": "uid-pat"
+      },
+      "expected": 1
+    },
+    {
+      "function": "onboardingTeamCount",
+      "name": "the creator kept under another id by the roster fold",
+      "input": {
+        "roster": [
+          {
+            "id": "UID-PAT-2"
+          }
+        ],
+        "creatorUserId": "UID-PAT",
+        "userIdAliases": {
+          "UID-PAT": "UID-PAT-2"
+        }
+      },
+      "expected": 0
+    },
+    {
+      "function": "onboardingTeamCount",
+      "name": "the roster has not loaded",
+      "input": {
+        "roster": null,
+        "creatorUserId": "UID-PAT"
+      },
+      "expected": null
+    },
+    {
+      "function": "companyLogoStoragePath",
+      "name": "a new object per upload",
+      "input": {
+        "organizationId": "ORG",
+        "uid": "UID-PAT",
+        "fileName": "Our Logo.PNG",
+        "nowMs": 1766361600000
+      },
+      "expected": "organizations/ORG/branding/company_logo/UID-PAT_1766361600000.png"
+    },
+    {
+      "function": "companyLogoWriteFields",
+      "name": "a new logo",
+      "input": "https://files.test/logo.png",
+      "expected": {
+        "set": {
+          "companyLogoURL": "https://files.test/logo.png"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "companyLogoWriteFields",
+      "name": "the logo removed",
+      "input": "",
+      "expected": {
+        "set": {},
+        "remove": [
+          "companyLogoURL"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "canOpenClients",
+      "name": "an admin",
+      "input": {
+        "adminAccess": true
+      },
+      "expected": true
+    },
+    {
+      "function": "canOpenJobTypes",
+      "name": "an admin",
+      "input": {
+        "adminAccess": true
+      },
+      "expected": true
+    },
+    {
+      "function": "canOpenClients",
+      "name": "a manager",
+      "input": {
+        "manager": true,
+        "role": "manager"
+      },
+      "expected": true
+    },
+    {
+      "function": "canOpenJobTypes",
+      "name": "a manager",
+      "input": {
+        "manager": true,
+        "role": "manager"
+      },
+      "expected": false
+    },
+    {
+      "function": "canOpenClients",
+      "name": "someone with no user type",
+      "input": {
+        "firstName": "Lee"
+      },
+      "expected": true
+    },
+    {
+      "function": "canOpenJobTypes",
+      "name": "someone with no user type",
+      "input": {
+        "firstName": "Lee"
+      },
+      "expected": false
+    },
+    {
+      "function": "canOpenClients",
+      "name": "an operative",
+      "input": {
+        "role": "operative",
+        "operativeMode": true
+      },
+      "expected": false
+    },
+    {
+      "function": "canOpenJobTypes",
+      "name": "an operative",
+      "input": {
+        "role": "operative",
+        "operativeMode": true
+      },
+      "expected": false
+    },
+    {
+      "function": "canOpenClients",
+      "name": "not known yet",
+      "input": null,
+      "expected": true
+    },
+    {
+      "function": "canOpenJobTypes",
+      "name": "not known yet",
+      "input": null,
+      "expected": false
+    },
+    {
+      "function": "homeQuickActionOrderStorageKey",
+      "name": "one account",
+      "input": "UID-PAT",
+      "expected": "homeQuickActionOrder.UID-PAT"
+    },
+    {
+      "function": "homeQuickActionHintStorageKey",
+      "name": "one account",
+      "input": "UID-PAT",
+      "expected": "homeQuickActionCustomizeHint.UID-PAT"
+    },
+    {
       "function": "timesheetEntryAmountEdit",
       "name": "approved, another amount: edited",
       "input": {

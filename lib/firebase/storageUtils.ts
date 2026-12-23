@@ -1,6 +1,7 @@
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } from 'firebase/storage'
 import { qualificationCertificateStoragePath } from '@/lib/canonical/operativeQualifications'
 import { timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
+import { companyLogoStoragePath } from '@/lib/canonical/companyLogo'
 import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
 import { storage, auth } from '@/lib/firebase/config'
 import { TimeoutError, isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
@@ -337,8 +338,8 @@ export function healthSafetyFilePath(
 }
 
 export function companyLogoPath(organizationId: string, fileName: string): string {
-  const uid = auth.currentUser?.uid || 'web'
-  return `organizations/${organizationId}/branding/company_logo/${generatedObjectName(fileName, uid)}`
+  // Rulebook 1.141.0 §24.
+  return companyLogoStoragePath({ organizationId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
 }
 
 /** iOS: organizations/{orgId}/userProfiles/{uid}/profile.jpg */

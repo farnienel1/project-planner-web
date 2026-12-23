@@ -17,6 +17,8 @@ import {
   canManageMaterialCatalogue as canonicalCanManageMaterialCatalogue,
   canScheduleOperatives,
   canManageOperatives as canonicalCanManageOperatives,
+  canOpenClients,
+  canOpenJobTypes,
   canOpenQualificationsHub,
   canOpenSiteAudit,
   canOpenTimesheets,
@@ -356,8 +358,9 @@ export function canViewReports(user: PermissionUser): boolean {
   return !isOperativeMode(user)
 }
 
+/** The Clients page, menu row, + New entry and Home tile: rulebook 1.141.0 §35 `canOpenClients`. */
 export function canViewClients(user: PermissionUser): boolean {
-  return !isOperativeMode(user)
+  return canOpenClients(user)
 }
 
 export function canViewSiteMap(user: PermissionUser): boolean {
@@ -368,8 +371,9 @@ export function canViewMyQualifications(user: PermissionUser): boolean {
   return isOperativeMode(user)
 }
 
+/** The Job types page, menu row, + New entry and Home tile: rulebook 1.141.0 §35 `canOpenJobTypes`. */
 export function canManageJobTypes(user: PermissionUser): boolean {
-  return hasAdminAccess(user)
+  return canOpenJobTypes(user)
 }
 
 export function canManageOperativesOnly(user: PermissionUser): boolean {

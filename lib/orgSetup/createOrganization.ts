@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import { withTimeout } from '@/lib/client/withTimeout'
+import { companyLogoWriteFields } from '@/lib/canonical/companyLogo'
 import { organizationCreateFields } from '@/lib/canonical/createDocuments'
 import { seedOrgDefaultDashboard } from '@/lib/dashboard/dashboardLayoutStorage'
 import { STARTER_CATALOGUE_VERSION, seedStarterMaterialCatalogue } from '@/lib/materials/starterCatalogue'
@@ -227,7 +228,7 @@ export async function createPendingOrganization(
         'Logo upload is taking too long.'
       )
       await updateDoc(doc(db, 'organizations', organizationId), {
-        companyLogoURL,
+        ...companyLogoWriteFields(companyLogoURL).set,
         updatedAt: now,
       })
     } catch {
