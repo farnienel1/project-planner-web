@@ -2341,3 +2341,17 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | **P430 question: whose clock.** Some times follow the phone (Google and Outlook on the iPhone) or the browser (the website), so they can be wrong abroad. Recommended: always the company's time zone. | question |
 | 23 Dec | **P430 question: the words on the button and messages** differ between the apps. Recommended: the iPhone's everywhere ("Add this week to Calendar", "No bookings this week to add."). | question |
 | 23 Dec | **P430 question: Android.** Recommended: share a calendar file that Google Calendar and Outlook both open. | question |
+
+## 23 Dec: P235 (1.142.0), the timesheet export email and PDF moved into the rulebook
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 21 Dec | **P235: exporting signed timesheets by email, and the timesheet PDF, through the rulebook** (`timesheetExportStampDecision`, `timesheetExportRunGroups`, `timesheetExportEmailData`, `timesheetDocumentLines`, `timesheetDocument`), moved from web unchanged so Android calls them. No figure, reason, recipient or word changes on the website. | done web + rulebook (1.142.0); iOS unchanged (hand-off v1.142.0) |
+| 23 Dec | **Question: exporting a version that has been replaced.** If a newer revision of the timesheet was made while the list was open, the iPhone refuses to export the old one; the website does not look. Recommended: the website looks too. | question |
+| 23 Dec | **Question: PDFs too big for one email** (over 10 MB in all, or over 80 files). The iPhone sends download links instead, or says the files are too large; the website still tries to attach them, so a file can be left off or the email can fail. Recommended: the iPhone's way. | question |
+| 23 Dec | **Question: dates on the PDF and in the file name.** The iPhone uses the phone's own time zone and format ("16.09.26 – 30.09.26", "16 Sep 2026"); the website uses the company's time zone ("16 – 30 September 2026", "Wed 16 Sept"). Recommended: the website's. | question |
+| 23 Dec | **Question: the sum on each line.** The website shows the whole sum ("1.00 day × £225.00/day = £225.00"); the iPhone shows hours and rate only. Recommended: the website's. | question |
+| 23 Dec | **Question: why a timesheet was left out of an export.** The website gives the exact reason; the iPhone gives one general message. Recommended: the website's. | question |
+| 23 Dec | **Question: the "Rebuilt on…" line on an old export's PDF.** First in the notes on the iPhone, last on the website. Recommended: the website's (last). | question |
+| 23 Dec | Judgement call: a line stored with no date at all prints no date (the website would have printed today's). No such line was found in the test sheets. | done, owner to confirm |
+| 23 Dec | Found, not changed: the export email's text says the timesheets are attached even when an iPhone sent only links. It is the server's text. | follow-up |

@@ -38,7 +38,9 @@ import {
   weekdayPaidHours,
   timesheetExportOwnSheetNotice,
   TIMESHEET_EXPORT_PAY_LOADING_MESSAGE,
-  timesheetExportEmailBatches,
+  TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL,
+  timesheetExportEmailData,
+  timesheetExportRunGroups,
   timesheetExportPayWait,
 } from '@/lib/canonical'
 import { isOperativeMode, staffAccountRole } from '@/lib/permissions'
@@ -702,7 +704,7 @@ export function TimesheetsScreen({
       lines,
       notes: [...signatureNotes(agreed, timeZone), ...extraNotes],
       documentTitle: 'Timesheet',
-      periodMetaLabel: 'PAYMENT RUN',
+      periodMetaLabel: TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL,
       totalLabel: 'Total timesheet amount',
       emptyStateMessage: 'No work entries were found for this timesheet period.',
       currencyCode: currency,
@@ -874,26 +876,28 @@ export function TimesheetsScreen({
           if (pdfAttachments.length === 0) return
           // Rulebook 1.134.0 (row 10, the iPhone's way): ONE email per pay run, oldest run first, each naming only its
           // own run and carrying only its own PDFs (review of #368: only runs whose sheets were actually exported).
-          const batches = timesheetExportEmailBatches(
+          const groups = timesheetExportRunGroups(
             rows.map((row) => ({ startDayKey: dayKey(row.sheet.period.start, timeZone), endDayKey: dayKey(row.sheet.period.end, timeZone) }))
           )
-          for (const batch of batches) {
-            const runBuilt = batch.indexes.map((index) => built[index])
-            const runAttachments = runBuilt.flatMap((result) => (result.attachment ? [result.attachment] : []))
-            if (runAttachments.length === 0) continue
-            const runLinks = runBuilt.flatMap((result) => (result.link ? [result.link] : []))
-            const runPeriod = rows[batch.indexes[0]].sheet.period
+          for (const group of groups) {
+            // Rulebook 1.142.0 (P235): a run whose PDFs could not be built sends no email.
+            const runBuilt = group.indexes.map((index) => built[index])
+            const email = timesheetExportEmailData({
+              run: group,
+              files: runBuilt.map((result) => (result.attachment ? { fileName: result.attachment.fileName, downloadUrl: result.link?.url } : null)),
+            })
+            if (!email) continue
             const body = JSON.stringify({
               organizationId: organization.id,
               recipientEmail,
               recipientName: `${user.firstName} ${user.surname}`.trim() || user.email,
               organizationName: organization.name || 'Organisation',
-              weekTitle: batch.periodText,
-              paymentRunStamp: paymentRunDateStamp(runPeriod.start, runPeriod.end, timeZone),
-              timesheetCount: runAttachments.length,
-              attachmentNames: runAttachments.map((attachment) => attachment.fileName),
-              downloadLinks: runLinks,
-              pdfAttachments: runAttachments,
+              weekTitle: email.weekTitle,
+              paymentRunStamp: email.paymentRunStamp,
+              timesheetCount: email.timesheetCount,
+              attachmentNames: email.attachmentNames,
+              downloadLinks: email.downloadLinks,
+              pdfAttachments: email.fileIndexes.map((index) => runBuilt[index].attachment),
             })
             try {
               // Review of #576: a 429 (too many requests) is waited out once — the sheets are already exported.
@@ -901,13 +905,13 @@ export function TimesheetsScreen({
                 fetch('/api/timesheets/export-email', { method: 'POST', headers: await jsonAuthHeaders(), body })
               )
               if (response.ok) {
-                emailRuns.push({ run: batch.periodText, sent: true, count: runAttachments.length })
+                emailRuns.push({ run: email.weekTitle, sent: true, count: email.timesheetCount })
               } else {
                 const payload = (await response.json().catch(() => ({}))) as { error?: string }
-                emailRuns.push({ run: batch.periodText, sent: false, count: runAttachments.length, reason: payload.error || 'email delivery failed' })
+                emailRuns.push({ run: email.weekTitle, sent: false, count: email.timesheetCount, reason: payload.error || 'email delivery failed' })
               }
             } catch (error) {
-              emailRuns.push({ run: batch.periodText, sent: false, count: runAttachments.length, reason: reasonOf(error) })
+              emailRuns.push({ run: email.weekTitle, sent: false, count: email.timesheetCount, reason: reasonOf(error) })
             }
           }
         },

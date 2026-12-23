@@ -44,6 +44,7 @@ export type EnglishDayTextStyle =
   | 'dayMonthYear'
   | 'dayShortMonthYear'
   | 'weekdayDayShortMonth'
+  | 'shortWeekdayDayShortMonth'
 
 export type CalendarDay = { y: number; m: number; d: number }
 
@@ -79,6 +80,8 @@ export function englishDayText(day: CalendarDay, style: EnglishDayTextStyle): st
       return `${day.d} ${ENGLISH_SHORT_MONTH_NAMES[day.m - 1]} ${day.y}`
     case 'weekdayDayShortMonth':
       return `${weekday} ${day.d} ${ENGLISH_SHORT_MONTH_NAMES[day.m - 1]}`
+    case 'shortWeekdayDayShortMonth':
+      return `${weekday.slice(0, 3)} ${day.d} ${ENGLISH_SHORT_MONTH_NAMES[day.m - 1]}`
   }
 }
 

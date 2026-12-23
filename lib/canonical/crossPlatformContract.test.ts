@@ -287,6 +287,19 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'canOpenJobTypes',
     'homeQuickActionOrderStorageKey',
     'homeQuickActionHintStorageKey',
+    'timesheetExportStampDecision',
+    'timesheetExportRunGroups',
+    'timesheetExportEmailData',
+    'timesheetExportRecipientCheck',
+    'timesheetExportSkipReason',
+    'timesheetExportSkipLines',
+    'timesheetExportSummaryMessage',
+    'timesheetDocumentLines',
+    'timesheetDocumentTotal',
+    'timesheetSignatureNotes',
+    'timesheetRateChangeNotes',
+    'timesheetRevisionCopy',
+    'timesheetDocument',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
