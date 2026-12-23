@@ -9,10 +9,25 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Pushes to main share one queue: the running one finishes and only the newest waits (GitHub drops an older waiting
+# run). Manual runs stand alone: the rules deploy reads the push run of main, so nothing else may replace it.
+# Pull requests cancel their older run job by job (`concurrency` on each job below), not here: the final check always
+# runs, so a whole-run cancel would hold the new push back until that last job had found a free machine.
+concurrency:
+  group: web-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
-  build-and-test:
+  # build-and-test is two parts of about the same length that run at the same time, then one final check that keeps the
+  # old name (the main ruleset and the rules deploy both ask for `build-and-test`). lib/testing/webCiParts.test.ts holds
+  # the parts to the full list of steps.
+  typecheck-and-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      # A new push to a pull request stops this job of the older push; on main and by hand the group is this run's own.
+      group: web-ci-typecheck-and-tests-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       # Tests must not depend on the runner's zone.
@@ -27,9 +42,6 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npx tsc --noEmit
-      - name: Lint
-        # Errors fail the build (the React hooks rules included); warnings are reported only.
-        run: npm run lint
       - name: No second calculators outside lib/canonical
         # Own weekend cut-offs, browser / London business dates, single-id person matching (feature-completeness.md).
         run: npm run check:calculators
@@ -43,6 +55,28 @@ jobs:
       - name: Full test suite
         timeout-minutes: 10
         run: npm test
+
+  lint-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: web-ci-lint-and-build-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      # Tests must not depend on the runner's zone.
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # `xlsx` installs from the cdn.sheetjs.com tarball named in package.json.
+      - run: npm ci
+      - name: Lint
+        # Errors fail the build (the React hooks rules included); warnings are reported only.
+        run: npm run lint
       - name: Production build
         # Placeholder public config so the build can prerender; no secrets, nothing is called. Only the build gets it:
         # with a Firebase config the test suite initialises Firestore and a test that writes (trackEvent) never exits.
@@ -56,10 +90,36 @@ jobs:
           NEXT_PUBLIC_APP_URL: http://localhost:3000
         run: npm run build
 
+  build-and-test:
+    # Green only when every part is exactly `success`: a failed, cancelled, skipped or missing part is red. `always()`
+    # matters: without it a failed part would skip this job, and GitHub counts a skipped required check as passed.
+    needs: [typecheck-and-tests, lint-and-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          TYPECHECK_AND_TESTS: ${{ needs.typecheck-and-tests.result }}
+          LINT_AND_BUILD: ${{ needs.lint-and-build.result }}
+        run: |
+          failed=0
+          for part in "typecheck-and-tests=$TYPECHECK_AND_TESTS" "lint-and-build=$LINT_AND_BUILD"; do
+            echo "$part"
+            if [ "${part#*=}" != "success" ]; then
+              echo "::error::${part%%=*} did not pass (${part#*=})"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   rules-typecheck:
     # The console refuses rules its type checker reports as "Invalid type" (1.31.2). Same compiler as the emulator.
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    concurrency:
+      group: web-ci-rules-typecheck-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,6 +137,9 @@ jobs:
     # The Storage rules suite is not added yet: it fails 20 of 28 on the emulator today (audit §1, pre-existing).
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: web-ci-rules-tests-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     env:
       TZ: UTC
     steps:
@@ -98,6 +161,9 @@ jobs:
     # Owner console end-to-end suite (spec §6.3.5): emulators + seed + the built app + Playwright (Chromium).
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: web-ci-owner-e2e-${{ github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     env:
       TZ: UTC
       CI: 'true'
