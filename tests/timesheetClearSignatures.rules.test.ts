@@ -241,8 +241,8 @@ test('a left-over export time: the rules take a late extra from a person with a 
   for (const [over, open] of [[LEFT, true], [{ ...LEFT, invoiceGeneratedAt: Timestamp.fromMillis(AT.toMillis() - 120_000) }, false]] as const) {
     const sheet = stored(over)
     await reset(false, sheet)
-    // The app offers it exactly when the rules take it.
-    assert.equal(timesheetOwnerCanAddLateExtras(plain(sheet) as Row, { selfSigned: false }).allowed, open)
+    // The rules would take it with a left-over time, but the apps offer it only when no export time is stored at all.
+    assert.equal(timesheetOwnerCanAddLateExtras(plain(sheet) as Row, { selfSigned: false }).allowed, false)
     const { write } = await save(false, PERSON, (held) => ({ ...held, lateExtras: late }))
     await (open ? assertSucceeds(write()) : assertFails(write()))
   }
