@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEFAULT_INVOICING } from './organizationSettings.ts'
-import { paymentRunModeChange } from './invoicingValidation.ts'
+import { paymentRunModeChange } from '../canonical/organizationSettings.ts'
 
 test('choosing the payment-run mode that is already on does not replace the saved ranges', () => {
   const current = {

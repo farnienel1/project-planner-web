@@ -23,7 +23,7 @@ import {
 } from '@/components/settings/SettingsDirty'
 import {
   DAY_OF_MONTH_OPTIONS,
-  paymentRunModeChange,
+  paymentRunSettingsAfterModeChange,
   validateInvoicingSettings,
 } from '@/lib/settings/invoicingValidation'
 import { ordinalDay, settingsHeader } from '@/lib/settings/settingsHeader'
@@ -163,9 +163,9 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
   }
 
   function setPaymentRunMode(mode: OrgInvoicingSettings['paymentRunMode']) {
-    const next = paymentRunModeChange(draft, mode)
-    if (Object.keys(next).length === 0) return
-    patch(next)
+    if (mode === draft.paymentRunMode) return
+    // Rulebook 1.146.0: `draft` keeps the reminders while editing; `source` and Save rebuild them for the mode.
+    setDraft((current) => paymentRunSettingsAfterModeChange(current, mode).draft)
   }
 
   const ranges =

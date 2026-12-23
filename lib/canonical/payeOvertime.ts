@@ -35,7 +35,8 @@ import { hasActiveLineManager, isAdminOutsideOperativeMode, isSuperAdminAccount,
 import { bookingIdsForAccount } from './bookingPerson'
 import { bookingTombstoneWriteFields, type BookingTombstoneWriteFields } from './bookingTombstones'
 import { payePayrunPeriod } from './payePayrun'
-import { excludeActor, notificationRecipientAccountId, type NotificationPerson, type NotificationRosterMember } from './notificationRecipients'
+import { excludeActor, noticePersonName, notificationRecipientAccountId, type NotificationPerson, type NotificationRosterMember } from './notificationRecipients'
+import type { NotificationCreateInput } from './recordsDocuments'
 import { formatPaymentRunDay } from './paymentRuns'
 import { payrollDayWindows, payrollHoursResult, payrollMultipliedHours, payrollOutsideMultiplier } from './payrollHours'
 import { effectivePayrollTimePolicy } from './payrollPolicySchedule'
@@ -1742,6 +1743,80 @@ export function overtimeReopenedMessage(input: { dayKey: string; jobNumber?: str
     return { title: 'Overtime line reopened', message: `${who}'s booking on ${day}${job} changed after you returned their overtime. They need to check it and send it again.` }
   }
   return { title: 'Overtime line reopened', message: `Your booking on ${day}${job} changed. Check that overtime line and send it again.` }
+}
+
+export type OvertimeReopenedNotification = Pick<
+  NotificationCreateInput,
+  'organizationId' | 'type' | 'title' | 'message' | 'userId' | 'actorUserId' | 'relatedId' | 'deepLinkUserId' | 'dayKey'
+> & { userId: string; type: string; title: string; message: string }
+
+/**
+ * 1.146.0 (P72): the inbox rows a booking change writes when it reopens an overtime line — one
+ * `notificationCreateFields` input per recipient (`overtimeReopenedRecipients`), none when nothing reopened
+ * (`overtimeLineReopened`) or the booked id is nobody's account. The person gets `overtime_request_reviewed` (their own
+ * Overtime); their line managers `overtime_request_submitted`, opening that person (`deepLinkUserId`). `dayKey` is the
+ * booking's day before the change. `reviews` / `requests` are null when the editor may not read them. The app adds the
+ * document id and `createdAt`, and a failed notice never blocks the booking save.
+ */
+export function overtimeReopenedNotifications(input: {
+  organizationId: string
+  before: OvertimeBookingInput | null | undefined
+  /** Null when the booking was deleted. */
+  after: OvertimeBookingInput | null | undefined
+  organization: OvertimeOrganization
+  timeZone?: string | null
+  roster: ReadonlyArray<NotificationRosterMember> | null | undefined
+  operatives?: ReadonlyArray<{ id?: string | null; email?: string | null }> | null
+  /** The users documents, for the person's name; missing → the roster rows. */
+  users?: ReadonlyArray<unknown> | null
+  /** The signed-in person who changed the booking. */
+  actorUserId?: string | null
+  /** Missing → the booking's own `jobNumber`. */
+  jobNumber?: string | null
+  /** Missing → `noticePersonName` of the person. */
+  personName?: string | null
+  reviews?: ReadonlyArray<OvertimeReviewRecord> | null
+  requests?: ReadonlyArray<OvertimeRequestRecord> | null
+}): OvertimeReopenedNotification[] {
+  const { before, after } = input
+  if (!before) return []
+  const outcome = overtimeLineReopened({
+    before,
+    after,
+    organization: input.organization,
+    timeZone: input.timeZone,
+    reviews: input.reviews,
+    requests: input.requests,
+  })
+  if (!outcome.reopened) return []
+  const roster = (input.roster || []).filter((member) => member && idText(member.id))
+  const catalogue = (input.operatives || []).filter((row) => row && idText(row.id)).map((row) => ({ id: idText(row.id), email: row.email ?? null }))
+  const accountId = notificationRecipientAccountId(before.personId, roster, catalogue as never)
+  if (!accountId) return []
+  const actorUserId = idText(input.actorUserId)
+  const byId = (rows: ReadonlyArray<unknown>, id: string) => rows.find((row) => idKey((row as { id?: unknown } | null)?.id) === idKey(id))
+  const recipients = overtimeReopenedRecipients({
+    bookedId: before.personId as string,
+    actor: actorUserId ? ((byId(roster, actorUserId) as NotificationPerson) ?? actorUserId) : null,
+    roster,
+    operatives: catalogue,
+    returned: outcome.returned,
+  })
+  const personName = text(input.personName) || noticePersonName((byId(input.users ?? [], accountId) ?? byId(roster, accountId)) as never)
+  return recipients.map((userId) => {
+    const forPerson = userId === accountId
+    const jobNumber = input.jobNumber ?? before.jobNumber
+    return {
+      organizationId: input.organizationId,
+      type: forPerson ? OVERTIME_REQUEST_REVIEWED_TYPE : OVERTIME_REQUEST_SUBMITTED_TYPE,
+      ...overtimeReopenedMessage({ dayKey: before.dayKey, jobNumber, forLineManager: !forPerson, personName }),
+      userId,
+      actorUserId: actorUserId || null,
+      relatedId: before.id,
+      deepLinkUserId: forPerson ? null : accountId,
+      dayKey: before.dayKey,
+    }
+  })
 }
 
 /**

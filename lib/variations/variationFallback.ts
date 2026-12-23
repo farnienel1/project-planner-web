@@ -1,16 +1,6 @@
 import { mergeVariationSources as canonicalMergeVariationSources } from '@/lib/canonical'
 import type { Variation } from '@/lib/variations/variationModel'
 
-/** iOS settings log while `variations/{id}` writes are denied. */
-export function variationsLogDocId(parentId: string): string {
-  return `variations_${parentId}`
-}
-
-/** iOS one-document fallback. Document id is `variationItem_{variationId}`. */
-export function variationItemDocId(variationId: string): string {
-  return `variationItem_${variationId}`
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

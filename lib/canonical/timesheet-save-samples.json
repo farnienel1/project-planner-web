@@ -3384,16 +3384,16 @@
     ],
     "lateExtrasLayout": [
      {
-      "unread": "{\"kind\":\"expense\",\"id\":\"hidden-blank\",\"title\":\"  \",\"amount\":5,\"date\":{\"seconds\":1795305600,\"nanoseconds\":1500}}"
+      "unread": "{\"amount\":5,\"date\":{\"nanoseconds\":1500,\"seconds\":1795305600},\"id\":\"hidden-blank\",\"kind\":\"expense\",\"title\":\"  \"}"
      },
      {
       "read": "late-1"
      },
      {
-      "unread": "{\"kind\":\"expense\",\"id\":\"LATE-1\",\"title\":\"Fuel copy\",\"amount\":41,\"date\":{\"seconds\":1795305600,\"nanoseconds\":0}}"
+      "unread": "{\"amount\":41,\"date\":{\"nanoseconds\":0,\"seconds\":1795305600},\"id\":\"LATE-1\",\"kind\":\"expense\",\"title\":\"Fuel copy\"}"
      },
      {
-      "unread": "{\"id\":\"no-kind\",\"title\":\"No kind\",\"nested\":{\"at\":{\"seconds\":1795305600,\"nanoseconds\":0},\"list\":[1,null]}}"
+      "unread": "{\"id\":\"no-kind\",\"nested\":{\"at\":{\"nanoseconds\":0,\"seconds\":1795305600},\"list\":[1,null]},\"title\":\"No kind\"}"
      }
     ],
     "payrollLineReviews": {
@@ -3663,16 +3663,16 @@
     ],
     "lateExtrasLayout": [
      {
-      "unread": "{\"kind\":\"expense\",\"id\":\"hidden-blank\",\"title\":\"  \",\"amount\":5,\"date\":{\"seconds\":1795305600,\"nanoseconds\":1500}}"
+      "unread": "{\"amount\":5,\"date\":{\"nanoseconds\":1500,\"seconds\":1795305600},\"id\":\"hidden-blank\",\"kind\":\"expense\",\"title\":\"  \"}"
      },
      {
       "read": "late-1"
      },
      {
-      "unread": "{\"kind\":\"expense\",\"id\":\"LATE-1\",\"title\":\"Fuel copy\",\"amount\":41,\"date\":{\"seconds\":1795305600,\"nanoseconds\":0}}"
+      "unread": "{\"amount\":41,\"date\":{\"nanoseconds\":0,\"seconds\":1795305600},\"id\":\"LATE-1\",\"kind\":\"expense\",\"title\":\"Fuel copy\"}"
      },
      {
-      "unread": "{\"id\":\"no-kind\",\"title\":\"No kind\",\"nested\":{\"at\":{\"seconds\":1795305600,\"nanoseconds\":0},\"list\":[1,null]}}"
+      "unread": "{\"id\":\"no-kind\",\"nested\":{\"at\":{\"nanoseconds\":0,\"seconds\":1795305600},\"list\":[1,null]},\"title\":\"No kind\"}"
      }
     ],
     "payrollLineReviews": {

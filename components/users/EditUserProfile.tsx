@@ -700,6 +700,8 @@ export function EditUserProfile({
       isManageableOperative(target, currentUser.organizationId)
   )
 
+  // This card holds the trade too. The rulebook's `editUserAccess(...).sections.trade` is true for everyone the viewer
+  // may edit; the card leaves out a person with no user level, so using it would show them a trade (owner question 8).
   const showSetupCard =
     target &&
     canEditMatrix &&

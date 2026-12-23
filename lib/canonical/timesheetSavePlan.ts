@@ -199,9 +199,15 @@ export function unreadLateExtraRows(data: Record<string, unknown>, read: Readonl
   return rows.flatMap((row, index) => (row && !readIndexes.has(index) ? [row] : []))
 }
 
-/** A kept late-extra row's identity for `lateExtrasLayout` (its stored content; identical rows are interchangeable). */
+/**
+ * A kept late-extra row's identity for `lateExtrasLayout` (its stored content; identical rows are interchangeable).
+ * 1.146.0: the fields' order never counts — a phone's maps keep none, so the same row read twice can list its fields
+ * in two orders. Still the row as JSON.
+ */
 export function lateExtraRowKey(row: Record<string, unknown>): string {
-  return JSON.stringify(row)
+  return JSON.stringify(row, (_key, value: unknown) =>
+    isRow(value) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value
+  )
 }
 
 /**

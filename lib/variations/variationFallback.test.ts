@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fallbackItemMaps, mergeVariationSources, variationItemDocId, variationsLogDocId } from './variationFallback.ts'
+import { fallbackItemMaps, mergeVariationSources } from './variationFallback.ts'
+import { variationCopyDocumentIds } from '../canonical/index.ts'
 import type { Variation } from './variationModel.ts'
 
 function row(partial: Pick<Variation, 'id' | 'updatedAt'> & Partial<Variation>): Variation {
@@ -34,8 +35,7 @@ function row(partial: Pick<Variation, 'id' | 'updatedAt'> & Partial<Variation>):
 }
 
 test('settings document ids match iOS', () => {
-  assert.equal(variationsLogDocId('JOB'), 'variations_JOB')
-  assert.equal(variationItemDocId('VAR'), 'variationItem_VAR')
+  assert.deepEqual(variationCopyDocumentIds({ variationId: 'VAR', parentId: 'JOB' }), { item: 'variationItem_VAR', log: 'variations_JOB' })
 })
 
 test('fallback items accept an array or a map keyed by id', () => {

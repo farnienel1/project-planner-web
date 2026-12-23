@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { variationRenumberPlan, variationTrackerOrder } from '@/lib/canonical'
-import { variationFromFirestore, variationToFirestore } from '@/lib/variations/variationCodec'
+import { variationRenumberCopyWrites, variationRenumberPlan, variationTrackerOrder } from '@/lib/canonical'
+import { variationFromFirestore } from '@/lib/variations/variationCodec'
 import {
   VariationNumberChangeConfirmError,
   VariationNumberChangeRefusedError,
@@ -164,11 +164,13 @@ test('changeVariationNumber: stale lock cleared first, then ONE transaction that
     'transaction.update(variationRef(input.organizationId, id), writes.variationSet)',
     'if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)',
     'else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))',
-    'stored: item.data() as Record<string, unknown>,',
-    'variations: outcome.rows,',
-    'if (itemWrite) await updateDoc(itemRef, sequence != null ? { ...itemWrite.set, sequence } : itemWrite.set)',
+    'variationRenumberCopyWrites({',
+    'numberChange: { variations: outcome.rows, tracker: outcome.tracker },',
+    'copies(item.data() as Record<string, unknown>).item',
+    'if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })',
+    'const { log } = copies(null)',
     'await saveVariationSettingsLog(',
-    "type: 'variation_renumbered',",
+    'variationRenumberedNotices({',
   ]
   let at = -1
   for (const needle of order) {
@@ -177,7 +179,7 @@ test('changeVariationNumber: stale lock cleared first, then ONE transaction that
     at = next
   }
   assert.equal((fn.match(/runTransaction\(/g) || []).length, 1, 'one transaction for the change (the stale lock clear has its own)')
-  assert.ok(fn.includes('excludeActor(input.notifyUserIds || [], input.actor.uid)'))
+  assert.ok(fn.includes('actorUserId: input.actor.uid,') && fn.includes('recipientUserIds: input.notifyUserIds || [],'))
 })
 
 // ---- Rulebook 1.108.0: a changed number moves to its number's place ------------------------------------------------
@@ -232,14 +234,15 @@ test('sequence goes to both places: variations/{id} (set) and the settings copie
   ])
   const out = run({ ask: ask('9', 'v3'), stored: stores })
   assert.equal(out.variationSet.sequence, 3)
-  // The settings log entry is `variationToFirestore` of the stored copy with `set` laid over it (as in the storage).
-  const logEntry = variationToFirestore(variationFromFirestore('v3', { ...stores.get('v3'), ...out.variationSet }))
-  assert.equal(logEntry.sequence, 3)
-  assert.equal(logEntry.voNumber, 'VO-009')
-  // The settings item copy takes the transaction's `sequence` over its own write (and the source lock below).
-  const source = fs.readFileSync(path.join(process.cwd(), 'lib/variations/variationStorage.ts'), 'utf8')
-  assert.ok(source.includes('const sequence = outcome.writes.variationSet.sequence'))
-  assert.ok(source.includes('{ ...outcome.stored, ...outcome.writes.variationSet }'))
+  // The settings item copy takes the transaction's `sequence` over its own write (1.146.0 `variationRenumberCopyWrites`).
+  const item = { ...stores.get('v3'), sequence: 7 }
+  const copy = variationRenumberCopyWrites({ variationId: 'v3', stored: stores.get('v3'), set: out.variationSet, item, actorUserId: 'u1', atMs: 1, numberChange: { variations: [], tracker: null } })
+  assert.equal(copy.item?.fields.sequence, 3)
+  assert.equal(copy.item?.fields.voNumber, 'VO-009')
+  // The settings log entry is the whole stored variation with `set` laid over it.
+  assert.equal(copy.log?.fields.sequence, 3)
+  assert.equal(copy.log?.fields.voNumber, 'VO-009')
+  assert.equal(copy.log?.fields.heading, stores.get('v3')?.heading)
 })
 
 test('a job never given places (all sequence 0) writes no sequence: it already sorts by number', () => {
