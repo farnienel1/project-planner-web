@@ -1,0 +1,2256 @@
+diff --git a/components/annual-leave/OperativeAnnualLeaveCalendar.tsx b/components/annual-leave/OperativeAnnualLeaveCalendar.tsx
+index 1bffeb22..6d11d545 100644
+--- a/components/annual-leave/OperativeAnnualLeaveCalendar.tsx
++++ b/components/annual-leave/OperativeAnnualLeaveCalendar.tsx
+@@ -293,7 +293,7 @@ export function OperativeAnnualLeaveCalendar({
+             organizationId: organization.id,
+             booking,
+             kind: 'booked',
+-            actorName: holidayDecisionActorName(user),
++            actor: user,
+             actorUserId: user.id,
+             users,
+             operatives,
+@@ -386,7 +386,7 @@ export function OperativeAnnualLeaveCalendar({
+           organizationId: organization.id,
+           booking,
+           kind: 'removed',
+-          actorName: holidayDecisionActorName(user),
++          actor: user,
+           actorUserId: user.id,
+           users,
+           operatives,
+diff --git a/components/projects/features/ProjectHealthSafetySection.tsx b/components/projects/features/ProjectHealthSafetySection.tsx
+index 99b5b99a..42373943 100644
+--- a/components/projects/features/ProjectHealthSafetySection.tsx
++++ b/components/projects/features/ProjectHealthSafetySection.tsx
+@@ -25,7 +25,7 @@ import {
+   isCustomUploadedTalk,
+   toolboxTalkPdfFilename,
+ } from '@/lib/healthSafety/toolboxTalkFiles'
+-import { findTalkForIssue, issueSignatures, trackingAwaitingCount } from '@/lib/healthSafety/hsTracking'
++import { findTalkForIssue, issueIsScheduled, issueSignatures, trackingAwaitingCount } from '@/lib/healthSafety/hsTracking'
+ import {
+   HsIssueDetail,
+   HsSignedTalkBody,
+@@ -215,13 +215,13 @@ export function ProjectHealthSafetySection({
+   const scheduledIssues = useMemo(() => {
+     // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
+     const now = Date.now()
+-    return projectIssues.filter((i) => i.publishAt && i.publishAt.getTime() > now)
++    return projectIssues.filter((i) => issueIsScheduled(i, now))
+   }, [projectIssues])
+ 
+   const activeIssues = useMemo(() => {
+     // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
+     const now = Date.now()
+-    return projectIssues.filter((i) => !i.publishAt || i.publishAt.getTime() <= now)
++    return projectIssues.filter((i) => !issueIsScheduled(i, now))
+   }, [projectIssues])
+ 
+   // Rulebook §1 (`personIdSet`): every id the signed-in person goes by (own, former invite and same-email ids), lower
+@@ -243,7 +243,7 @@ export function ProjectHealthSafetySection({
+         const issue = data.issues.find((i) => i.id === sig.issueId)
+         if (!issue || !projectIdsMatch(issue.projectId, project.id)) return null
+         // eslint-disable-next-line react-hooks/purity -- compares publish times with the time this list is recomputed, as before; a fixed or ticking clock would move talks between Scheduled and Active at different times
+-        if (issue.publishAt && issue.publishAt.getTime() > Date.now()) return null
++        if (issueIsScheduled(issue, Date.now())) return null
+         return {
+           issue,
+           signature: sig,
+@@ -270,8 +270,9 @@ export function ProjectHealthSafetySection({
+   )
+ 
+   const awaitingSignatures = useMemo(
+-    () => trackingAwaitingCount(activeIssues, data?.signatures || []),
+-    [activeIssues, data?.signatures]
++    // eslint-disable-next-line react-hooks/purity -- as the lists above: the time this count is recomputed
++    () => trackingAwaitingCount(activeIssues, data?.signatures || [], Date.now(), rulebookRoster(users)),
++    [activeIssues, data?.signatures, users]
+   )
+ 
+   const pendingForCurrentUser = (signatures: { userId: string; status: string }[]) =>
+diff --git a/components/projects/features/hsTalkScreens.tsx b/components/projects/features/hsTalkScreens.tsx
+index 6c1e1c77..043e1361 100644
+--- a/components/projects/features/hsTalkScreens.tsx
++++ b/components/projects/features/hsTalkScreens.tsx
+@@ -1,6 +1,7 @@
+ 'use client'
+ 
+-import { personSignatureName } from '@/lib/canonical'
++import { personSignatureName, toolboxRowsStillToSign } from '@/lib/canonical'
++import { rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import { useEffect, useState } from 'react'
+ import { format } from 'date-fns'
+ import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
+@@ -362,7 +363,8 @@ export function HsIssueDetail({
+   onRemind?: () => void
+   onAddRecipients?: () => void
+ }) {
+-  const pending = signatures.filter((signature) => signature.status !== 'signed').length
++  // Rulebook §39: the people Remind pending asks; someone who signed under another of their ids is not one.
++  const pending = toolboxRowsStillToSign(signatures, rulebookRoster(users)).length
+   return (
+     <div className="space-y-4">
+       <button type="button" onClick={onBack} className="btn sm ghost">
+diff --git a/docs/CANONICAL_ARCHITECTURE.md b/docs/CANONICAL_ARCHITECTURE.md
+index 23aefbbf..d0eee7ae 100644
+--- a/docs/CANONICAL_ARCHITECTURE.md
++++ b/docs/CANONICAL_ARCHITECTURE.md
+@@ -54,6 +54,7 @@ Web and iOS are separate repositories and separate languages. They share one exe
+ | Rulebook 1.144.0 | `leaveDisplay.ts` (new, P20): `leaveRowsForPerson`, `leaveCalendarDayColour`, `annualLeaveTeamFilter` (web `PersonalLeave.tsx`, `LeaveDayCalendar.tsx`, `OperativeAnnualLeaveManagement.tsx`), and `teamLeaveSoon`, `leaveAlsoOff`, new rules based on the iPhone that only the phones call; `jobActiveUsers.ts` (new, P32): `jobActiveUsers`, `canViewJobActiveUsers` (web `lib/projects/activeUsers.ts` is a thin wrapper); `editBookingSlot.ts` (new, P74): `editSlotSave`, `editSlotChips`, `editSlotSelected` (web Daily Overview booking sheet) and `editSlotChoices`, the same parts together, for the phones; `subcontractorBookingPeople.ts` (new, P75, P218): `subcontractorBookingPeopleWriteFields` (web's sub contractor create and edit forms) |
+ | Rulebook 1.146.0 | `bookLabour.ts` (new, P214–P216): `bookLabourCandidates`, `warningScopeListsUnbookedLabour`, `personRoleChips` (web `lib/book-labour/candidates.ts` is a thin wrapper), and `bookLabourOperativeDraft`, new, only the phones call it; `payeOvertime.ts` `overtimeReopenedNotifications` (P72; web `lib/overtime/overtimeReopenNotice.ts`); `variationSaves.ts` (new, P132, P133, P247, P248; web `lib/variations/variationCodec.ts` and `variationStorage.ts`, which keep no copy); `organizationSettings.ts` `paymentRunSettingsAfterModeChange` (P116; web `PaymentRunsPanel.tsx`, `PaymentRunsSetupSection.tsx`); `userForms.ts` `sections.trade`, `editUserTradeError` (P303), for the phones |
+ | Rulebook 1.147.0 | `personSignatureName` (`timesheetNotices.ts`, unchanged) replaces every inline "first name and surname, else the email" on web (guarded by `launchR5.test.ts`). `materialSend.ts` (new, P79, P402, P404, P405; web `components/projects/materials/MaterialsSendListSheet.tsx`, `lib/materials/sendListLogic.ts` and `lib/stores/materialProjectStore.ts` call it and keep no copy); `materialOrderAccess.ts` `materialRecipientEmailKey` (P403, also used by `materialSafeSender.ts` and web's material email path); `writeRules.ts` `OFFLINE_RETRY_DELAYS_SECONDS`, `offlineRetryDelaySeconds` (P150, phones only); `userForms.ts` `editUserAccess(...).targetIsSuperAdmin` (P282, web Edit user) and `inviteNeedsTrade` (P285). Phones only: `materialSendRetryStep`, `MATERIAL_SEND_RETRY_POLICY`, `MATERIAL_SEND_UNCONFIRMED_SAFE_MESSAGE`. |
++| Rulebook x.y.z | `leaveLists.ts` (new, P482, P20): `annualLeaveTeamPersonRow` (web `lib/annualLeave/annualLeavePerson.ts`), and `leavePhoneLists`, `leavePersonPageLists`, `teamLeaveHero`, `leaveRemainingAfterText`, based on the iPhone, only the phones call them. `leaveDecisions.ts` (P500): the leave notices take the person (`bookedBy`, `manager`, `decidedBy`); web `lib/annualLeave/notifyHolidayRequestDecision.ts` `buildLeaveChangedForPersonNotification` calls the two rulebook notices. `toolboxTalkSigning.ts` (new, P360, P472): `toolboxIssueIsScheduled`, `toolboxTalkAwaitingCount` (web `lib/healthSafety/hsTracking.ts`), `isPlaceholderTalkTitle`, `displayTalkTitle`, `talkFileNameHint` (web `mergeToolboxTalks.ts`), `toolboxTalkReminder` (web `healthSafetyStore.remindPending`), `toolboxRowsStillToSign` (web `hsTalkScreens.tsx`); `toolboxTalksToSign`, `toolboxScheduledTalks`, `toolboxTalkSignOffTotals`, `toolboxIssueTitle`, `toolboxIssueIsOverdue`, `toolboxReminderTalkTitle` only the phones call. |
+ | Rulebook 1.142.0 | `timesheetExport.ts` (new, P235): `timesheetExportStampDecision` (web `stampTimesheetExport`), `timesheetExportRunGroups`, `timesheetExportEmailData` (`TimesheetsScreen.tsx`), `timesheetExportRecipientCheck` (`/api/timesheets/export-email`), the skip reasons and messages; `timesheetDocument.ts` (new): `timesheetDocumentLines`, `timesheetDocument`, the notes, `timesheetRevisionCopy` (web `timesheetExport.ts`, `invoicePdf.ts`, `invoiceGenerator.ts`); `timesheetPayLineText.ts` (new): how a pay line reads |
+ | Rulebook 1.141.0 | `companyLogo.ts` (new, P111 b): `companyLogoStoragePath`, `companyLogoWriteFields` (web `lib/firebase/storageUtils.ts`, `lib/orgSetup/createOrganization.ts`, `companyDetailsWriteFields`); `onboardingTeamCount` (P35, `HomeScreen.tsx`); `canOpenClients`, `canOpenJobTypes` (P36, `lib/permissions.ts`, `homeQuickActionEligible`); `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey` (P301) |
+ | Rulebook 1.140.0 | `timesheetAmountEdit.ts` (new, P233): `timesheetEntryAmountEdit`, `timesheetReviewAmountEdit` (web `lib/timesheets/managerReviewSave.ts` `draftAfterAmountEdit` is the wrapper `TimesheetPeriodPage.tsx` calls) |
+diff --git a/docs/RULEBOOK.md b/docs/RULEBOOK.md
+index bffc4900..9fd0ed7a 100644
+--- a/docs/RULEBOOK.md
++++ b/docs/RULEBOOK.md
+@@ -506,18 +506,20 @@ One document per request at `organizations/{orgId}/holidayBookings/{id}`: a run
+ 
+ **Who decides** (`canDecideLeave(viewer, requester, roster)`): never the requester under any of their ids, admins included. An admin or super admin not in operative mode may decide any request in the organisation; anyone else only when they are in `leaveApproverIds(requester)` (an admin in operative mode decides only as a line manager). The list a person sees to decide — pending requests and cancellation requests — is `leaveDecisionQueue(viewer, requests, roster)`. Enforced by security rules. **1.131.0 (Android P272, P274, P275; `lib/canonical/leaveDecisions.ts`):** whether a cancellation has been asked for is one test, `holidayCancellationRequested` (`cancellationRequestedAt` set, or `cancellationRequestedByUserId` set), used by the reader (`parseHolidayDocument` `cancellationRequested`, which before 1.131.0 read the time only), the queue and the row actions. The person's own row offers `ownLeaveRowAction(record, { selfBooks, todayDayKey })` → `remove` (a self-booker; 1.133.0, P300, owner decision 20 Dec, web's behaviour: their upcoming leave that is not rejected — a rejected record, or with `todayDayKey` one whose `endDayKey` is before today, offers nothing) / `requestCancellation` (approved, none asked yet) / `none`. **1.133.0 removing your own leave (P300):** every app asks first, `OWN_LEAVE_REMOVE_COPY` ("Remove this booking?", Keep it / Remove), and says `OWN_LEAVE_REMOVE_COPY.removed` ("Annual leave removed.") only once the server confirms the delete; queued offline on iOS / Android (§2, `annual_leave.remove_own`) the row shows "Pending sync" and the message is `PENDING_SYNC_MESSAGE`; refused or failed, `OWN_LEAVE_REMOVE_FAILED_MESSAGE` (`ownLeaveRemoveOutcomeText(outcome)`). **Decision note (1.133.0, P159):** a record's `decisionNote` is shown on every app as `leaveDecisionNoteText(note)` → "Manager note: {note}" (`LEAVE_DECISION_NOTE_LABEL`), for any status; nothing when blank. A decider's buttons are `leaveDecisionActions(viewer, record, roster)` — only when `canDecideLeave` allows it: pending → `approve` / `decline`; approved with a cancellation asked → `approveCancellation` (the record is removed) / `keepBooking`. Keep booking writes `holidayCancellationRefusalWriteFields()` (both request fields null, write metadata; nothing else). A decision stamps `HOLIDAY_DECISION_SERVER_TIME_FIELDS` (`approvedAt`) with the server time. The requester's notice is `holidayDecisionNotice({ kind: approved | declined | cancellationApproved | cancellationDeclined, holidayId, recipientUserId, decidedByName, startDayKey, endDayKey, timeSlot, reason })` → `{ id, type, title, message, userId, relatedId }` in web's words ("Pat Lee approved your annual leave request for 8 Dec 2026 (FULL DAY).", dates `holidayDecisionDateText`), its id the synthetic UUID of `holidayDecision|{id}|{user}|{true|false}[|cancellation]` (recipient still `holidayDecisionRecipients`). **1.132.0 (P299):** `parseHolidayDocument` returns `cancellationRequestedAt` (epoch ms, `documentInstantMs`) when stored, so `holidayCancellationRequested` reads every stored request; a parsed `cancellationRequested: true` counts too.
+ 
+-**Annual leave → Team** (1.40.0, owner decisions 11 Nov F18–F23; `lib/canonical/annualLeaveTeam.ts`). Who a viewer's Team list holds is `annualLeaveTeamPeople({ viewer, people, roster })`: admins and the Super Admin outside operative mode — every current person, people who book their own leave included, never themselves (their own leave is on My leave); anyone else — only the people they line-manage (`lineManagerIds` over the roster, matched under every id the viewer goes by, `personIdSet`; an operative-level person is never a line manager, 1.31.0). Never an anonymised deleted profile, an inactive person or a pending invite (`annualLeaveTeamPersonIsCurrent`); a catalogue `operatives` row with no account is listed for admins while active. The Team tab shows for admins and for anyone who line-manages at least one current person (`annualLeaveTeamTabVisible`) — the Operatives toggle plays no part. Header figures and counts come from that list only; the header year is the organisation's leave year (`leaveYearBounds` from `annualLeaveDefaults.startMonth`), never the viewer's own. Each person's leave is matched under every id they go by (`leaveRecordsForAccount`); away today / away soon use `leaveDayKind`. The empty state is `annualLeaveTeamEmptyMessage`. **The Team calendar** (1.93.1, owner decision 25 Nov): a day shows the leave of the people on that list, approved **and pending** (rejected never; each person's day by `leaveDayKind`, a pending request counts as leave on it) — one person green when approved, amber when pending; two or more people solid blue with white text, with an amber inner ring when any of it is pending; Saturday and Sunday a neutral grey. Tapping a day (admins, and line managers for their reports) lists below the calendar each person on leave that day with Full day / AM / PM and Approved or Pending, or "No annual leave". Display only. Before 1.93.1 the calendar coloured approved leave only (23 Nov). Before 1.40.0 both apps had their own list builder, hid everyone who books their own leave and listed deleted people; iOS listed everyone for every manager, and web gave a line manager without the Operatives toggle no Team tab. **Leave filed only under an `operatives` row** (no users document on `userId`; owner decision 13 Nov, item 17): only admins decide it. A decision is judged on the users document the record's `userId` (else `operativeId`) names (`leaveDecisionRequester`), never on the person a row's email points at, because an Operatives manager may change a row's email (§16 Roster rows). **Notices** (§13): a manager or admin booking approved leave for someone writes `holiday_booked_for_you`, removing someone's leave writes `holiday_cancelled_by_manager`, to `holidayDecisionRecipients` — web from 1.40.0 (iOS already). iOS offers "book leave for someone" only when `canDecideLeave` allows it (`canBookLeaveFor`); otherwise it sends a pending request, never a save the rules refuse afterwards. **1.137.0 (Android P410, P411):** the two notices are `holidayBookedForYouNotice({ holidayId, recipientUserId, bookedByName, startDayKey, endDayKey, timeSlot, person })` (also when a manager changes the slot, as the iPhone) and `holidayCancelledByManagerNotice({ …, managerName })` → `{ id, type, title, message, userId, relatedId }` or null, the iPhone's words — "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave." (title "Annual Leave Booking Confirmation"; a blank name "Your manager") and "Pat Lee has cancelled your annual leave request for 8 Dec 2026 – 10 Dec 2026 (AM)." ("Annual Leave Cancelled"; a blank name "Manager") — dates `holidayDecisionDateText` (organisation days), the message always has "for " before the dates, as the iPhone; ids `notificationDocumentId` of `annualLeaveBooked|{LEAVE ID upper case}|{recipient}` / `annualLeaveCancelled|…` (the iPhone's keys) and `relatedId` the leave id upper case; null for no recipient or a ghost (`ghostLeaveBooking.notify`). Leave booked for someone carries `operativeId` = `leaveOperativeRowIdForAccount({ account, operatives })`: the first `operatives` row (in the order given, placeholders skipped by `isPlaceholderOperativeRosterRow`) on the account's email (trimmed, without case), else, for an account with no email, the row whose id is the account's id (without case); the row id as stored. Removing someone else's approved leave (a manager or admin `canDecideLeave` allows) asks with `OTHER_LEAVE_REMOVE_COPY` ("Remove this annual leave day"; "Remove annual leave?" / "Are you sure you want to remove this user's annual leave booking? It has already been approved and booked in.", Keep it / Remove; then "Annual leave deleted.") and is online only (§2 `annual_leave.remove_for_other`). Web's calendar keeps its own words ("Delete annual leave", "Annual leave removed.").
++**Annual leave → Team** (1.40.0, owner decisions 11 Nov F18–F23; `lib/canonical/annualLeaveTeam.ts`). Who a viewer's Team list holds is `annualLeaveTeamPeople({ viewer, people, roster })`: admins and the Super Admin outside operative mode — every current person, people who book their own leave included, never themselves (their own leave is on My leave); anyone else — only the people they line-manage (`lineManagerIds` over the roster, matched under every id the viewer goes by, `personIdSet`; an operative-level person is never a line manager, 1.31.0). Never an anonymised deleted profile, an inactive person or a pending invite (`annualLeaveTeamPersonIsCurrent`); a catalogue `operatives` row with no account is listed for admins while active. The Team tab shows for admins and for anyone who line-manages at least one current person (`annualLeaveTeamTabVisible`) — the Operatives toggle plays no part. Header figures and counts come from that list only; the header year is the organisation's leave year (`leaveYearBounds` from `annualLeaveDefaults.startMonth`), never the viewer's own. Each person's leave is matched under every id they go by (`leaveRecordsForAccount`); away today / away soon use `leaveDayKind`. The empty state is `annualLeaveTeamEmptyMessage`. **The Team calendar** (1.93.1, owner decision 25 Nov): a day shows the leave of the people on that list, approved **and pending** (rejected never; each person's day by `leaveDayKind`, a pending request counts as leave on it) — one person green when approved, amber when pending; two or more people solid blue with white text, with an amber inner ring when any of it is pending; Saturday and Sunday a neutral grey. Tapping a day (admins, and line managers for their reports) lists below the calendar each person on leave that day with Full day / AM / PM and Approved or Pending, or "No annual leave". Display only. Before 1.93.1 the calendar coloured approved leave only (23 Nov). Before 1.40.0 both apps had their own list builder, hid everyone who books their own leave and listed deleted people; iOS listed everyone for every manager, and web gave a line manager without the Operatives toggle no Team tab. **Leave filed only under an `operatives` row** (no users document on `userId`; owner decision 13 Nov, item 17): only admins decide it. A decision is judged on the users document the record's `userId` (else `operativeId`) names (`leaveDecisionRequester`), never on the person a row's email points at, because an Operatives manager may change a row's email (§16 Roster rows). **Notices** (§13): a manager or admin booking approved leave for someone writes `holiday_booked_for_you`, removing someone's leave writes `holiday_cancelled_by_manager`, to `holidayDecisionRecipients` — web from 1.40.0 (iOS already). iOS offers "book leave for someone" only when `canDecideLeave` allows it (`canBookLeaveFor`); otherwise it sends a pending request, never a save the rules refuse afterwards. **1.137.0 (Android P410, P411):** the two notices are `holidayBookedForYouNotice({ holidayId, recipientUserId, bookedByName, startDayKey, endDayKey, timeSlot, person })` (also when a manager changes the slot, as the iPhone) and `holidayCancelledByManagerNotice({ …, managerName })` → `{ id, type, title, message, userId, relatedId }` or null, the iPhone's words — "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave." (title "Annual Leave Booking Confirmation"; a blank name "Your manager") and "Pat Lee has cancelled your annual leave request for 8 Dec 2026 – 10 Dec 2026 (AM)." ("Annual Leave Cancelled"; a blank name "Manager") — dates `holidayDecisionDateText` (organisation days), the message always has "for " before the dates, as the iPhone; ids `notificationDocumentId` of `annualLeaveBooked|{LEAVE ID upper case}|{recipient}` / `annualLeaveCancelled|…` (the iPhone's keys) and `relatedId` the leave id upper case; null for no recipient or a ghost (`ghostLeaveBooking.notify`). x.y.z (P500): these two and `holidayDecisionNotice` take the person themself (`bookedBy`, `manager`, `decidedBy`), named by name, else email (`noticePersonName`, §13), else the notice's own word ("Your manager", "Manager", "Manager"); the older name fields still work. Web's booked and removed notices call the same two functions (a blank name read "Manager" on both before; the id and `relatedId` used the leave id as stored). Leave of someone with only an Operatives list row and no account tells nobody (`holidayDecisionRecipients`), so an app calls it only with the people loaded. Leave booked for someone carries `operativeId` = `leaveOperativeRowIdForAccount({ account, operatives })`: the first `operatives` row (in the order given, placeholders skipped by `isPlaceholderOperativeRosterRow`) on the account's email (trimmed, without case), else, for an account with no email, the row whose id is the account's id (without case); the row id as stored. Removing someone else's approved leave (a manager or admin `canDecideLeave` allows) asks with `OTHER_LEAVE_REMOVE_COPY` ("Remove this annual leave day"; "Remove annual leave?" / "Are you sure you want to remove this user's annual leave booking? It has already been approved and booked in.", Keep it / Remove; then "Annual leave deleted.") and is online only (§2 `annual_leave.remove_for_other`). Web's calendar keeps its own words ("Delete annual leave", "Annual leave removed.").
+ 
+ **The leave calendar** (1.23.0, audit finding 19). What a person's annual-leave calendar shows on a day is `leaveDayKind(records, dayKey, timeZone, nonWorkingDayKeys)` → `{ kind, recordId, isLocked }`: a record covers the day only when the day is one of its leave days (`leaveRecordDayKeys` — a multi-day record skips weekends and the bank holidays given, the days the allowance counts); rejected records never show; approved leave with a pending cancellation request still shows as approved (as everywhere in §9); and the order is fixed, never the list order — a full day beats a half day, and at the same length pending beats approved (pendingFull, approvedFull, pendingHalf, approvedHalf, none). A full day is locked (`isLocked`): no more leave is requested on it. Before 1.23.0 web read the whole start–end range on the browser day and iOS hid leave with a pending cancellation.
+ 
+ **Annual leave report** (1.22.0, called the Holiday Report before 1.54.0) — one person's leave in one leave year — is `leaveReportRows({ records, personIds, onDayKey, startMonth, timeZone, nonWorkingDayKeys, statuses })` → `{ startDayKey, endDayKey, yearKey, rows: [{ id, startDayKey, endDayKey, timeSlot, status, days }], totalDays }` on every platform, with the year picker from `leaveReportYears({ firstDayKey, todayDayKey, startMonth })` and one record's days from `leaveReportDayCount(record, range, timeZone, nonWorkingDayKeys)` (`leaveDaysInRange`). The year is **the same leave year as the balance on that page** (1.54.0, owner decision 16 Nov): `annualLeaveReportYearMonths({ annualLeaveEnabled, startMonth, endMonth, orgStartMonth, orgEndMonth, onDayKey, timeZone, employment })` → `{ startMonth, endMonth }` — the person's own leave year while they have an allowance on that day, else the organisation's (`annualLeaveDefaults`), exactly `annualLeaveBalance`'s year — and its `startMonth` is what `leaveReportRows` and `leaveReportYears` take; never the calendar or device year, and never a screen's own pick (before 1.54.0 this said the organisation year while the balance used the person's own, so a person with an April–March year in a January–December company saw two different totals); a multi-day record counts its working days only (weekends and the region's bank holidays out, `leaveRecordDayKeys`), each inside the year; AM / PM count 0.5; records are `parseHolidayDocument` rows matched under every id the person goes by (`personIdSet` plus their operative ids) without case; approved only unless `statuses` says otherwise. The report's total equals the `taken` figure of `annualLeaveBalance` for the same year. Before 1.22.0 iOS counted every calendar day from start to end, a half day as 1, the device's January–December year and exact ids only. **1.133.0 (P29 pt 3, owner decision 20 Dec):** the year list starts at `leaveReportFirstDayKey({ employmentStartDayKey, records, todayDayKey })` — the earliest of the person's `employmentStartDate` and the start of any of their leave records (any status), else today — passed as `firstDayKey` to `leaveReportYears`, so all their leave can be reached (web's rule, moved unchanged; the iPhone used the Operatives row's start date, else the account's creation date). Web has an Annual leave report screen from web PR #335; iOS `HolidayReportView` passes `annualLeaveYearStartMonth` whether or not the person has an allowance and must call `annualLeaveReportYearMonths` (1.54.0 hand-off).
+ 
+-**Leave as the apps show it** (1.144.0, Android launch P20; `lib/canonical/leaveDisplay.ts`). Display only: nothing here decides leave. The rows, day colours and Team list are web's, moved unchanged; `teamLeaveSoon`, `leaveAlsoOff` and `leaveRecordColour` are new rules based on the iPhone, for Android and the iPhone (web has no such screens and does not call them). Leave days are always `leaveRecordDayKeys`.
+-- **A person's own rows:** `leaveRowsForPerson({ records, todayDayKey, timeZone, nonWorkingDayKeys })` → `{ upcoming, requests, declined, months }`; `records` are that person's (`leaveRecordsForAccount`). `upcoming`: not declined, last day today or later, earliest first; `months` groups them by start month with the days in it. `requests`: pending, or a cancellation asked for (`holidayCancellationRequested`), whatever the dates, in the order given. `declined`: declined, last day today or later. One row per record; two records side by side are never joined. A row has `title` ("Mon 8 Dec – Fri 12 Dec · 5 days"), `spanText`, `days`, `slotText` ("Full day", "AM", "PM") and `statusText` with its tone (`LEAVE_ROW_STATUS_LABELS`: "Cancellation pending" first, "Approved", "Awaiting approval", "Declined").
++**Leave as the apps show it** (1.144.0, Android launch P20; `lib/canonical/leaveDisplay.ts`). Display only: nothing here decides leave. The rows, day colours and Team list are web's, moved unchanged; `teamLeaveSoon`, `leaveAlsoOff`, `leaveRecordColour` and (x.y.z) the phone lists and figures are based on the iPhone, for Android and the iPhone (web has no such screens and does not call them). Leave days are always `leaveRecordDayKeys`.
++- **A person's own rows:** `leaveRowsForPerson({ records, todayDayKey, timeZone, nonWorkingDayKeys })` → `{ upcoming, requests, declined, months }`; `records` are that person's (`leaveRecordsForAccount`). `upcoming`: not declined, last day today or later, earliest first; `months` groups them by start month with the days in it. `requests`: pending, or a cancellation asked for (`holidayCancellationRequested`), whatever the dates, latest start day first (x.y.z: part of the rule; both apps already showed them so; two that start on one day keep the order given). `declined`: declined, last day today or later. One row per record; two records side by side are never joined. A row has `title` ("Mon 8 Dec – Fri 12 Dec · 5 days"), `spanText`, `days`, `slotText` ("Full day", "AM", "PM") and `statusText` with its tone (`LEAVE_ROW_STATUS_LABELS`: "Cancellation pending" first, "Approved", "Awaiting approval", "Declined").
+ - **"N soon":** `teamLeaveSoon({ records, people, todayDayKey, … })` counts the people of `annualLeaveTeamPeople` with approved leave on a leave day (`leaveDayKind`) today, and from today to `TEAM_LEAVE_SOON_DAYS` (14) days ahead; each person once, under every id they go by. A cancellation still waiting counts as leave; a pending request does not.
+ - **"Also off: …" beside a request:** `leaveAlsoOff({ record, teamRecords, people, roster, … })` → `{ names, text }`: the other people who share a line manager with the person asking (`lineManagerIds`) and have approved leave on one of the same leave days, by name. Nobody for a request to cancel leave.
+ - **Calendar colours:** `leaveCalendarDayColour` gives one key per day, first match wins: another month; a chosen day; the Team calendar's one / two or more people (with any pending); a bank holiday; the person's own leave; a weekend. `leaveRecordColour` is one record's. Each app maps the keys to its own colours.
+-- **The Team list's** search (name, the line under it, trade; without case), trade choice and order (first name, surname, trade then name) are `annualLeaveTeamFilter`, `annualLeaveTeamSorted` and `annualLeaveTeamTrades`.
++- **The Team list's** search (name, the line under it, trade; without case), trade choice and order (first name, surname, trade then name) are `annualLeaveTeamFilter`, `annualLeaveTeamSorted` and `annualLeaveTeamTrades`. A row's name, second line ("Operative · sam@example.com", "Operative · No app login") and trade are `annualLeaveTeamPersonRow({ user, operative })` (x.y.z, web's, moved unchanged): the trade is the `operatives` row's, else "Management" for a person with the manager flag, else the account's own, else "General".
++- **The lists as a phone lays them out** (x.y.z, P482, P20; `lib/canonical/leaveLists.ts`; built on the same rows). `leavePhoneLists({ records, todayDayKey, timeZone, nonWorkingDayKeys, selfBooks })` → `{ upcoming, requests }`. `upcoming`: not declined, last day today or later, earliest first; records that follow straight on (the next starts the day after the last ends, same status, slot and cancellation answer) are **one row** ("Mon 8 Dec – Fri 12 Dec · 5 days", with "· AM" on a half day), whose button (`ownLeaveRowAction`: Remove / Request cancellation) acts on its first record. `requests`: pending, or a cancellation asked for, whatever the dates, and declined ones whose last day is today or later; latest start first, one row per record, no button. The status words are the iPhone's (`LEAVE_PHONE_STATUS_LABELS`: "Cancellation requested", "Approved", "Pending approval", "Rejected"). Web's My leave keeps one row per record and its own words (`leaveRowsForPerson`); one layout and one set of words for every app is an owner question (23 Dec). One person's leave page is `leavePersonPageLists` (`booked`, `pending`, `upcomingBooked`; one row per record).
++- **Figures at the top of Team, on a phone:** `teamLeaveHero` ("TEAM · Apr 2026 – Mar 2027", away today, "3 soon", requests waiting, people, days booked = the listed people's `annualLeaveBalance` `taken` added up). **"Remaining after: 12 of 25"** on a request card is `leaveRemainingAfterText`: `remaining` already has pending requests taken off, so approving one leaves it; accepting a cancellation gives the days back; nothing without an allowance.
+ 
+ ## 10. My Schedule
+ 
+@@ -616,7 +618,7 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
+ - Which toggles a person sees depends on role and features (`visibleNotificationPreferenceKeys`). People who can see variations (`canSeeVariations`: admins and managers) have a **Variations** toggle (`variations`, on by default) covering all five variation types. Admins and super admins have a **Company activity** toggle (`companyActivity`, on by default: "People, clients, jobs added, warnings removed and annual leave adjusted.") covering the company activity types (1.40.0: `annual_leave_adjusted` too); the older per-type toggles for them (`projectCreated`, `smallWorksCreated`, `operativeCreated`, `managerCreated`, `clientCreated`, `warningDismissed`) are retired — still parsed, never shown. 1.29.0: everyone has an **Overtime** toggle (`overtime`, on by default: "Overtime requests and updates, and hours changed on bookings you manage.") covering `overtime_request_submitted`, `overtime_request_reviewed` and `booking_hours_changed_by_owner` (§25); like every toggle it stops the push only. 1.138.0: admins and managers have a **Booking cancelled** toggle (`bookingCancelled`, on by default and for saved preferences without the key: "When a booking you made, or one on a job you manage, is cancelled.") covering `booking_cancelled`; operatives never see it (they book nobody and manage no job).
+ - A toggle turned off stops that notification type's **device push** everywhere (`notificationPreferenceAllowsDelivery`, `devicePushAllowed`; enforced by the push Cloud Function). It **never hides the inbox row**: every notice addressed to the person stays in the notification centre and the unread count, on every platform (`notificationShowsInInbox`, `NOTIFICATION_TOGGLE_HIDES_INBOX_ROW = false`). The app-icon badge counts the same unread rows. **The iPhone icon number is that count, always** (1.79.0, owner decision 24 Nov; `NOTIFICATION_ICON_BADGE_CLEARS_ON_FOREGROUND = false`): opening the app never clears it; it goes down only when rows are read (`unreadNotificationBadgeCount`). Before 1.79.0 opening the app set it to 0 and a force-close (the push function's count) brought it back.
+ - **Inbox-only detail** (1.40.0, review r306 #10): an inbox row may carry `detail`, text shown under its message in the notification centre and never pushed (the push sends `title` and `message` only; `notificationCreateFields` writes it when not blank, at most 300 characters; `parseNotificationDocument` returns it, null when none). Used for the reason of an annual-leave adjustment.
+-- **A person's name in a notice** (1.134.0, owner decision 20 Dec, row 14): `noticePersonName(person)` — first name and surname (else a stored `displayName` or `name`), else their **email**, and `NOTICE_PERSON_UNKNOWN_NAME` ("Someone") only when there is no email either. Never "Someone" for a person with an email (web's "Hours changed", overtime request and task completed notices said "Someone" before 1.134.0). Pay-run dates in notices are `paymentRunPeriodText` (§8).
++- **A person's name in a notice** (1.134.0, owner decision 20 Dec, row 14): `noticePersonName(person)` — first name and surname (else a stored `displayName` or `name`), else their **email**, and `NOTICE_PERSON_UNKNOWN_NAME` ("Someone") only when there is no email either. Never "Someone" for a person with an email (web's "Hours changed", overtime request and task completed notices said "Someone" before 1.134.0). Pay-run dates in notices are `paymentRunPeriodText` (§8). x.y.z: web's "toolbox talk issued" notice follows it too (a sender with no name saved read "Your manager"; that word now shows only while the sender's record has not loaded).
+ - **Reading inbox rows** is `parseNotificationDocument(docId, data, { role })` on every platform: the type is kept as the stored text (a type the app does not know is still listed, `known: false`), `relatedId` keeps any shape (UUID, day key, uid, job id), title / message / read flag default instead of dropping the row, and `destination` is `notificationDestination` for the role. Every app's type list (the iOS enum) accepts every type in `KNOWN_NOTIFICATION_TYPES` (the table below, the push allow-list and the legacy `material_added`); no row is dropped for its type. Marking read writes `isRead` only (`notificationReadWriteFields`).
+ - Types that send a device push are `DEVICE_PUSH_NOTIFICATION_TYPES`, including every variation type (`variation`, `variation_renumbered`, `variation_added`, `variation_from_tracker`, `variation_numbers_updated`).
+ - Organisation settings (material cut-off, schedule options) never appear in My notifications.
+@@ -626,12 +628,12 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
+ - Timesheets: `timesheetSubmittedRecipients(subject, roster)` — the subject's active line managers, else the active admins (never the subject); nobody when the sheet is self-signed. `timesheetSignedRecipients(subject, signer, roster)` — the subject, unless they signed. `lineManagerPeerRecipients(subject, actor, roster)` — the subject's other active line managers (no admin fallback).
+ - Annual leave: `holidayRequestRecipients(requester, roster)` — `leaveApproverIds` without the requester; nobody when the leave is self-booked. `holidayDecisionRecipients(requester, decider, roster)` — the requester, unless they decided.
+ - `bookingCreatedRecipients`, `deadlineAssignedRecipients`, `toolboxTalkRecipients`, `ideaRecipients` — the given ids without the actor.
+-- **People added to an issued toolbox talk** (1.111.0, "Send to further operatives"): `toolboxTalkAddedRecipients(currentIds, addedIds, issuer, roster)` — the added people as `toolboxTalkRecipients` returns them, minus anyone already a recipient of that issue under any of their ids. Each gets one `toolbox_talk_issued`, the same notice as at first issue; the people already on it get nothing ("Remind pending" chases them with `hs_toolbox_reminder`). "Already on it" is the issue's recipients at the moment of the add: someone removed from a talk and then added again gets a fresh notice.
++- **People added to an issued toolbox talk** (1.111.0, "Send to further operatives"): `toolboxTalkAddedRecipients(currentIds, addedIds, issuer, roster)` — the added people as `toolboxTalkRecipients` returns them, minus anyone already a recipient of that issue under any of their ids. Each gets one `toolbox_talk_issued`, the same notice as at first issue; the people already on it get nothing ("Remind pending" chases them with `hs_toolbox_reminder`). "Already on it" is the issue's recipients at the moment of the add: someone removed from a talk and then added again gets a fresh notice. What a person is asked to sign, and reminding, are §39.
+ - **Company activity** (`operative_created`, `manager_created`, `client_created`, `project_created`, `small_works_created`, `warning_removed`, `COMPANY_ACTIVITY_NOTICE_TYPES`): `companyActivityRecipients(actor, roster)` — the active admins and super admins outside operative mode, without the actor. One row per admin with `userId` and `actorUserId`; a row without `userId` is never written.
+ - **PAYE overtime** (1.29.0, §25): `overtimeRequestRecipients(requester, roster)` — the requester's active line managers and every active admin outside operative mode, never the requester (push; `deepLinkUserId` the requester, opens Users' → that person → Overtime, `notificationDestination` kind `overtimeUser`); `overtimeReviewedRecipients(requester, decider, roster)` — "Overtime update", the requester unless they decided (push; opens their Overtime page, kind `overtimeMine`); `bookingHoursChangedRecipients(owner, jobManagerIds, roster)` — when a PAYE manager or admin changes their own booking directly, the job's managers and their line managers, never them (inbox only; opens the booking day). `relatedId` is the request id (`overtimeRequest`) or the booking id (`booking`).
+ - **Push test** (`push_test`, Settings "send a test notification"): `pushTestRecipients(actor)` — the signed-in user only. It is the one type pushed to its actor (`notificationPushesToActor`); no toggle turns it off. On web its only effect is the inbox row.
+ - Job notices keep `materialOrderRecipients` and `receivesJobNotification`, then `excludeActor`. Neither has an "all admins" fallback: a job with no managers notifies no manager.
+-- **`relatedId`** (1.9.0) is the stored id of the record the notice is about, chosen per type by `NOTIFICATION_RELATED_ID` and written with `notificationRelatedId(type, ids)`: leave notices the holiday booking id; job, booking, material and project / small-works notices and `variation_renumbered` / `variation_numbers_updated` the job id; `variation` / `variation_added` / `variation_from_tracker` the variation id; `client_created` the client id; `operative_created` / `manager_created` the user id; tasks the task id; deadlines the deadline id; toolbox notices (1.79.0) the job id the talk is on, with the job's `catalogue` (1.10.0–1.78.0: the talk's issue id, which no screen opens); `warning_removed` the warning key; `timesheet_submission_reminder` the payment day key; feedback notices the idea id; `line_manager_peer_update` the holiday booking id when it is about leave. Timesheet notices and `push_test` carry none (null) — timesheets are identified by `deepLinkUserId` + `deepLinkWeekStart`. Never a random id. A new row is `notificationCreateFields` (§1). 1.10.0: an app holding the one id the type names writes `notificationRelatedIdFor(type, id)` (null for a type that carries none) — the single source for every web and iOS write. `notificationDestination` opens a variation notice on the variation (`variationDetail`, relatedId the variation id) or the job's variations (`variations`, relatedId the job id); operatives get the inbox. **Job sections** (1.79.0, owner decision 24 Nov): a toolbox talk notice (`toolbox_talk_issued`, `hs_toolbox_reminder`) opens that job's Health & safety (`healthSafety`, relatedId the job id); a material line notice (`material_order_placed`, `material_order_created`) that job's Materials (`jobMaterials`, relatedId the job id; with no job id Wholesalers, `materialOrders`); a variation notice that variation on its job (both apps read the job from the variation they load). Each such destination carries the row's `catalogue` (`projects` | `smallWorks`) when it names one; without it the app looks the job up (web reads `projects/{id}` then `smallWorks/{id}`, a read every member may make, §17; iOS its loaded jobs). Toolbox and material writers on both apps write the job's `catalogue`. A toolbox row written before 1.79.0 carries the talk's issue id: an app opens the job when the id names one; otherwise (1.82.0, owner answer 24 Nov, item 4) it reads the health & safety documents of the jobs it holds (the settings copies `healthSafetyDocumentIds` and the web nested copy; single-document reads every member may make) and opens the job whose issues hold that id — `healthSafetyIssueJob({ issueId, candidates })` → `{ jobId, collection }` or null; only when no job holds it does web say the job could not be found and iOS open the job list. The notice row is never changed. No new field (the security rules' notification create shape is unchanged).
++- **`relatedId`** (1.9.0) is the stored id of the record the notice is about, chosen per type by `NOTIFICATION_RELATED_ID` and written with `notificationRelatedId(type, ids)`: leave notices the holiday booking id (as stored; x.y.z: in upper case on `holiday_booked_for_you` and `holiday_cancelled_by_manager`, as the iPhone has always written them; ids compare without case, §1); job, booking, material and project / small-works notices and `variation_renumbered` / `variation_numbers_updated` the job id; `variation` / `variation_added` / `variation_from_tracker` the variation id; `client_created` the client id; `operative_created` / `manager_created` the user id; tasks the task id; deadlines the deadline id; toolbox notices (1.79.0) the job id the talk is on, with the job's `catalogue` (1.10.0–1.78.0: the talk's issue id, which no screen opens); `warning_removed` the warning key; `timesheet_submission_reminder` the payment day key; feedback notices the idea id; `line_manager_peer_update` the holiday booking id when it is about leave. Timesheet notices and `push_test` carry none (null) — timesheets are identified by `deepLinkUserId` + `deepLinkWeekStart`. Never a random id. A new row is `notificationCreateFields` (§1). 1.10.0: an app holding the one id the type names writes `notificationRelatedIdFor(type, id)` (null for a type that carries none) — the single source for every web and iOS write. `notificationDestination` opens a variation notice on the variation (`variationDetail`, relatedId the variation id) or the job's variations (`variations`, relatedId the job id); operatives get the inbox. **Job sections** (1.79.0, owner decision 24 Nov): a toolbox talk notice (`toolbox_talk_issued`, `hs_toolbox_reminder`) opens that job's Health & safety (`healthSafety`, relatedId the job id); a material line notice (`material_order_placed`, `material_order_created`) that job's Materials (`jobMaterials`, relatedId the job id; with no job id Wholesalers, `materialOrders`); a variation notice that variation on its job (both apps read the job from the variation they load). Each such destination carries the row's `catalogue` (`projects` | `smallWorks`) when it names one; without it the app looks the job up (web reads `projects/{id}` then `smallWorks/{id}`, a read every member may make, §17; iOS its loaded jobs). Toolbox and material writers on both apps write the job's `catalogue`. A toolbox row written before 1.79.0 carries the talk's issue id: an app opens the job when the id names one; otherwise (1.82.0, owner answer 24 Nov, item 4) it reads the health & safety documents of the jobs it holds (the settings copies `healthSafetyDocumentIds` and the web nested copy; single-document reads every member may make) and opens the job whose issues hold that id — `healthSafetyIssueJob({ issueId, candidates })` → `{ jobId, collection }` or null; only when no job holds it does web say the job could not be found and iOS open the job list. The notice row is never changed. No new field (the security rules' notification create shape is unchanged).
+ - **Leave notices other than a decision** (1.10.0). A manager or admin removing someone's approved leave writes `holiday_cancelled_by_manager`; a manager or admin booking approved leave for someone writes `holiday_booked_for_you`; both go to `holidayDecisionRecipients(person, actor)` (never the actor) under the annual-leave-decision toggle, and neither reuses `holiday_request_approved` / `holiday_request_declined`. Switching someone's self-book permission off writes no notice. No leave notice goes to every admin.
+ - **Booking and leave request notice words** (1.123.0, Android P55; owner decisions 14 Dec). The title, message and row id of `booking_created` and `holiday_request_submitted` are the rulebook's, so every app writes the same row: `bookingCreatedNotice({ recipientUserId, bookedPersonId, bookedBy, job, dayKeys })` — one row per person per save (web wrote one per booked day before), "Sam Lee booked you for C123 Station Rd on 14 Dec 2026, 15 Dec 2026." (the job number and site name; the iPhone wrote the site name only), `dayKey` the first day, `relatedId` the job; `holidayRequestNotice({ approverUserId, holidayId, requesterName, startDayKey, endDayKey, cancellation })` — "Ann Lee requested annual leave 1 Sept 2026 – 2 Sept 2026. Tap to review." (or "annual leave cancellation", title `HOLIDAY_CANCELLATION_NOTICE_TITLE`), no `dayKey`, `relatedId` the leave record. Dates are the organisation's days in the "11 Dec 2026" style (`englishDayKeyText` `dayShortMonthYear`), never the phone's format or zone (the iPhone used the phone's). Row ids are `notificationDocumentId(key)` — SHA-256 of the key, first 16 bytes, version 4 / variant bits, upper case: the UUID iOS `syntheticNotificationId` and web `syntheticUuidFromKey` already derive — with the keys `bookedUsers|{recipient}|{BOOKED PERSON ID}|{job text lower case}|{date text lower case}`, `holidaySubmitted|{HOLIDAY ID}|{approver}` and `holidayCancellation|{HOLIDAY ID}|{approver}`. Recipients are unchanged (`bookingCreatedRecipients`, `holidayRequestRecipients`); the document is `notificationCreateFields`.
+ - **Booking cancelled** (1.138.0, owner request 22 Dec; `lib/canonical/bookingCancelledNotice.ts`). There is no Cancel action (§2, 1.33.0): a booking is cancelled when a live booking is **deleted**. The person who booked it and the job's managers each get one `booking_cancelled` row, titled `BOOKING_CANCELLED_NOTICE_TITLE` ("Booking cancelled"): "Pat Lee has cancelled Sam Smith's booking for C123 Station Rd on 22 Dec 2026.", or "Pat Lee has cancelled their booking for …" when the person who deleted it was the one booked. **Who** is `bookingCancelledRecipients({ booking, job, actor, roster, operatives, managers, alreadyNotifiedUserIds })`: the booker — the stored `bookedByUserId` (§1); on an older labour booking the stored `bookedBy` read as an id, then an email (web stored those before 14 Dec), then a name that exactly one person has (an inactive person with the name makes it ambiguous and nobody is guessed; a ghost is ignored); a manager schedule booking made before 1.138.0 stores nobody, so off a job nobody is told — and the managers stored on the job (`jobManagerIds`; anyone now at the operative level is left out). 1.138.1: pass every users document of the organisation, not one per email: an active account whose id is exactly the stored `bookedByUserId`, or a signed-up one in the job's `managerUserIds`, is used as it is, before any other document on the same email. Each person is told once, on one signed-in account, and is never the person who deleted the booking under any of their ids, never an inactive person or a ghost. There is no "all admins" fallback, and the booked person is not told as such. A booking off a job (Office, Working from home, Site survey, a custom place) names the place and goes to its booker only. **Nothing is sent** for a booking on a day before today in the organisation zone (`todayDayKey`: tidying history), for a stored status that does not occupy the day (`bookingOccupiesDay`), or while no roster is loaded. **The rows** are `bookingCancelledNotices(…)` → `{ recipientUserId, id, type, title, message, dayKey, relatedId, catalogue }[]`, written with `notificationCreateFields` / `notificationCreateDocument`; the id is `notificationDocumentId` of `bookingCancelled|{BOOKING ID upper case}|{recipient}`, so a retry never writes a second row. The names are the Operatives list's first, then the account's, then the email. **When:** only once the delete is confirmed by the server and only by the device whose delete it was — a queued offline delete or Replace writes it after its replay is applied, a refused or already-gone delete writes nothing — and it never holds up or fails the delete. **Which deletes:** a booking deleted on any booking screen or Warnings, each booking a Replace removes (§5), the line manager's ✕ on a timesheet under review (§8) and a PAYE overtime delete, direct or by a Return (§25; anyone that action already told — "Hours changed", or the person whose request was returned — is passed as `alreadyNotifiedUserIds`). **Never:** a move between the two booking collections, the bookings removed when a person or a job is deleted, a Data health clean-up, a reviewer's undo, or a subcontractor booking.
+@@ -666,7 +668,7 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
+ | `variation_renumbered` | Variation renumbered | `receivesJobNotification`, then `excludeActor` | yes | web, ios | ok. relatedId is the job id. |
+ | `variation_added` | Variation added to a job | `receivesJobNotification`, then `excludeActor` | yes | web, ios | 1.79.0: opens that variation on its job (web `/dashboard/variations?open=`, iOS reads the variation's job); iOS writes the job's `catalogue`. |
+ | `toolbox_talk_issued` | Toolbox talk issued, or people added to an issued talk (1.111.0) | `toolboxTalkRecipients`; `toolboxTalkAddedRecipients` for people added later | yes | web, ios | 1.79.0: relatedId the job id with the job's `catalogue`; opens that job's Health & safety. 1.111.0: Send to further operatives notifies only the newly added people, once. |
+-| `hs_toolbox_reminder` | Reminder to the people who have not signed a toolbox talk | `toolboxTalkRecipients` | yes | web, ios | 1.79.0: as `toolbox_talk_issued`. |
++| `hs_toolbox_reminder` | Reminder to the people who have not signed a toolbox talk | `toolboxTalkRecipients` | yes | web, ios | 1.79.0: as `toolbox_talk_issued`. x.y.z: `toolboxTalkReminder` (§39). |
+ | `booking_created` | People booked onto a job | `bookingCreatedRecipients` | yes | web, ios | web writes it from 1.10.0. iOS: the "New Booking Created" batch row has no `userId` (never an inbox row) — stop writing it. |
+ | `booking_cancelled` | A booking is deleted (1.138.0) | `bookingCancelledRecipients` | yes | web | words and id `bookingCancelledNotices`; one row per booking per recipient. relatedId is the job id (none off a job); opens as `booking_created`. Toggle: `bookingCancelled`. iOS: write it after a confirmed delete, offline replays included. |
+ | `task_created` | Task assigned | `excludeActor` (the assignees) | yes | web, ios | web writes it from 1.10.0. The Settings diagnostic writes `push_test`, not this type. |
+@@ -1147,6 +1149,19 @@ P207 from the Android chat; owner decisions 16 Dec. `lib/canonical/homeQuickActi
+ - **The order:** `homeQuickActionDefaults` — an operative's standard tiles, or up to 14 staff tiles. `homeQuickActionChoices` is everything the person may have.
+ - **A saved layout** (on the device): `homeQuickActionLayout(saved, user)` shows each id once while the person may have it; nothing left gives the defaults. **An operative's standard tiles always show** (owner): one that is missing goes back at the end, and Customise offers no remove for it (`homeQuickActionRemovable`). Everyone else's removed tiles stay off. The device keeps it under `homeQuickActionOrderStorageKey(uid)` (`homeQuickActionOrder.{uid}`) and, once the Customise hint has been shown, `homeQuickActionHintStorageKey(uid)` (`homeQuickActionCustomizeHint.{uid}`); no signed-in account reads `anonymous` (1.141.0, Android P301; the keys both apps already used).
+ 
++## 39. Toolbox talks: what a person is asked to sign, and reminding (x.y.z)
++
++Android P360, P472. `lib/canonical/toolboxTalkSigning.ts`. Issuing a talk, the talk library, the signed PDF and uploads are not here yet (P470, P471, P473).
++
++- **Scheduled or issued:** an issue whose `publishAt` is later than now is scheduled (`toolboxIssueIsScheduled`); at the instant itself, or with none, it is issued. Nobody is asked to sign, counted or reminded for a scheduled one.
++- **What a person signs:** `toolboxTalksToSign({ issues, signatures, talks, libraryTalks, ramsDocuments, personIds, weekDayKey, nowMs, timeZone })`: every issued talk or RAMS with a signature row under any id they go by (§1, without case), one row per issue (a row they signed under any of those ids decides it, whatever the order of the rows). `weeks` are the organisation weeks they have one in, newest first; `rows` the chosen week's (the newest unless one is chosen; an issue with no stored week always shows); `assigned` all of them, newest issued first; `openCount` what they can sign now. A row reads "W/C 14 Dec 2026" ("Sent 14 Dec 2026" for RAMS), Signed / Overdue / Awaiting, "Open to sign" / "View signed". Signing writes `healthSafetySignatureWriteFields` with the row's `signatureId` and `signatureUserId`. `bannerCount` is the issues with a row of theirs and none signed; like the iPhone's banner today it also counts a scheduled talk's row; whether it should is an owner question (23 Dec).
++- **Overdue:** not complete, and seven organisation days after the day the talk's week starts on have passed (`toolboxIssueIsOverdue`); never a fixed 168 hours, so a week with a clock change ends at midnight.
++- **Counts for staff:** `toolboxTalkAwaitingCount` (the rows still to sign on issued talks) and `toolboxTalkSignOffTotals` (`{ signed, total }`, every row).
++- **Still to sign** (`toolboxRowsStillToSign(signatures, roster)`): the unsigned rows of people who have not signed that issue under **any** id they go by (§1 `personIdSet` over the roster: a former invite id, a second account on their email). The awaiting count (given the `roster`) and Remind pending use it, so someone who signed is never chased for a second row.
++- **Scheduled talks** on a phone: `toolboxScheduledTalks`, soonest first, "Scheduled for 17 Dec 2026, 08:00" in the organisation's time.
++- **A talk's name** (`toolboxIssueTitle`): for RAMS sent for signature the RAMS document's title; else the built-in library's title; else the job's stored title, unless it is blank, "Untitled" or a code (`isPlaceholderTalkTitle`); else the uploaded file's name (`talkFileNameHint`), with the same test; else "Toolbox talk". `displayTalkTitle` drops an upload's id and time from the front of a title.
++- **Remind pending:** `toolboxTalkReminder({ issue, signatures, talkTitle, sender, roster, jobId, jobCollection, nowMs, words })` → `{ pendingUserIds, signatureWrites, timestampFields, notices }`: each row still to sign on an issued talk is stamped `reminderSentAt` (a field-path write per signer, so a signature made meanwhile is never lost), and each of those people gets one `hs_toolbox_reminder`, never the sender (`toolboxTalkRecipients`). Nothing for a scheduled talk or one everyone signed. The two apps word the notice differently today (`TOOLBOX_REMINDER_COPY` `phone`, `web`); one text is an owner question (23 Dec). The talk's name in it is `toolboxReminderTalkTitle`.
++
+ ## How the rulebook changes
+ 
+ 1. A rule change starts in `project-planner-web`: edit the function in `lib/canonical`, add a test in `lib/canonical/canonical.test.ts`, and edit this file.
+diff --git a/docs/SCREEN_MAP.md b/docs/SCREEN_MAP.md
+index ec314b90..84f9bc80 100644
+--- a/docs/SCREEN_MAP.md
++++ b/docs/SCREEN_MAP.md
+@@ -84,9 +84,9 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| My annual leave (calendar, request) | `app/dashboard/annual-leave/page.tsx` → `components/annual-leave/AnnualLeaveScreen.tsx`, `PersonalLeave.tsx`, `LeaveDayCalendar.tsx` | `HolidayView.swift` (Tab 8 / sheet), `HalfDayHolidayBookingEditorSheet` | W: `leaveRowsForPerson`, `leaveCalendarDayColour` (1.144.0), `leavePicksSummary`, `leaveRequesterName` (1.125.0), `holidayRequestRanges`, `leaveRecordsForAccount`, `canSelfBookAnnualLeave`, `leaveSubmitLabel`, `annualLeaveBalance`, `holidayRequestRecipients`, `normalizeHolidayStatus`, `leaveDayKind` +14. i: `leaveDayKind`, `leaveDayAnswer`, `leaveSubmitLabel`, `parseHolidayDecisionNote`, `resolvedBankHolidayRegion` | Web: Home, Warnings, *QA*, *Nav*, Help, notif `annualLeave`. iOS: *Menu* "holiday", notif `annualLeave` (`openHoliday`) | 1.40.0: balance with `employment` (PAYE days only) and the person's adjustments (`useAnnualLeaveAdjustments`, `LeaveAdjustmentsList`); iOS `HolidayView.swift` My leave (`AnnualLeaveAdjustmentsCard`). 1.53.0: day states pass the region's bank holidays (`leaveDayKind` `nonWorkingDayKeys`). 16 Nov: "Annual leave report" button on My leave (see Annual leave report); the submit message reads "Annual leave request submitted for …". |
++| My annual leave (calendar, request) | `app/dashboard/annual-leave/page.tsx` → `components/annual-leave/AnnualLeaveScreen.tsx`, `PersonalLeave.tsx`, `LeaveDayCalendar.tsx` | `HolidayView.swift` (Tab 8 / sheet), `HalfDayHolidayBookingEditorSheet` | W: `leaveRowsForPerson`, `leaveCalendarDayColour` (1.144.0; `leavePhoneLists`, x.y.z, is for the phones), `leavePicksSummary`, `leaveRequesterName` (1.125.0), `holidayRequestRanges`, `leaveRecordsForAccount`, `canSelfBookAnnualLeave`, `leaveSubmitLabel`, `annualLeaveBalance`, `holidayRequestRecipients`, `normalizeHolidayStatus`, `leaveDayKind` +14. i: `leaveDayKind`, `leaveDayAnswer`, `leaveSubmitLabel`, `parseHolidayDecisionNote`, `resolvedBankHolidayRegion` | Web: Home, Warnings, *QA*, *Nav*, Help, notif `annualLeave`. iOS: *Menu* "holiday", notif `annualLeave` (`openHoliday`) | 1.40.0: balance with `employment` (PAYE days only) and the person's adjustments (`useAnnualLeaveAdjustments`, `LeaveAdjustmentsList`); iOS `HolidayView.swift` My leave (`AnnualLeaveAdjustmentsCard`). 1.53.0: day states pass the region's bank holidays (`leaveDayKind` `nonWorkingDayKeys`). 16 Nov: "Annual leave report" button on My leave (see Annual leave report); the submit message reads "Annual leave request submitted for …". |
+ | Team leave requests (decide) | `AnnualLeaveScreen.tsx` (`?tab=team`), queue `lib/annualLeave/teamLeaveQueue.ts` (shared with Home "Waiting for you") | `HolidayView.swift` (`showRequests: true`), `AnnualLeaveDashboardUI.swift` | W: `leaveDecisionQueue`, `canDecideLeave`, `leaveApproverIds`, `holidayDecisionRecipients`, `lineManagerPeerRecipients`. i: `lineManagerPeerRecipients`; Core `Rulebook+AnnualLeave.swift` | Web: notif `annualLeavePending`, Home "Waiting for you" (leave requests to decide). iOS: notif `annualLeavePending` | 1.40.0: the Team tab and list are `annualLeaveTeamTabVisible` / `annualLeaveTeamPeople` on both apps (admins everyone but themselves, managers their reports; the Operatives toggle plays no part); header year = organisation leave year (iOS); away today / soon `leaveDayKind` (iOS). |
+-| Operatives' leave (directory + calendar) | `app/dashboard/annual-leave/operatives/page.tsx` → `OperativeAnnualLeaveManagement.tsx`, `OperativeAnnualLeaveCalendar.tsx` | `OperativeAnnualLeaveViews.swift` (`OperativeAnnualLeaveHubView`, `OperativeAnnualLeaveDirectoryView`, `OperativeAnnualLeaveCalendarView`) | W: `annualLeaveTeamFilter`, `annualLeaveTeamTrades` (1.144.0; `teamLeaveSoon`, `leaveAlsoOff` are for the phones, web does not call them), `leaveDecisionQueue`, `canDecideLeave`, `leaveRecordDayKeys`, `lineManagerIds` +14. i: `leaveDayKind`, `resolvedBankHolidayRegion` | Web: `TasksScreen`, `OperativeAnnualLeaveManagement`. iOS: Holiday hub | 1.40.0: person page shows the balance, Adjust leave (`canAdjustAnnualLeave`, `annualLeaveAdjustmentCreateFields`) and the adjustment history; web writes `holiday_booked_for_you` / `holiday_cancelled_by_manager`; iOS books for someone only when `canDecideLeave`; notif `annualLeavePerson` (`?tab=team&person=`, iOS `AnnualLeaveDeepLinkContext`). 1.53.0: the balance waits for the organisation's leave-year settings; day states pass bank holidays. 16 Nov: "Annual leave report" button on the person page (see Annual leave report). |
++| Operatives' leave (directory + calendar) | `app/dashboard/annual-leave/operatives/page.tsx` → `OperativeAnnualLeaveManagement.tsx`, `OperativeAnnualLeaveCalendar.tsx` | `OperativeAnnualLeaveViews.swift` (`OperativeAnnualLeaveHubView`, `OperativeAnnualLeaveDirectoryView`, `OperativeAnnualLeaveCalendarView`) | W: `annualLeaveTeamFilter`, `annualLeaveTeamTrades` (1.144.0; `teamLeaveSoon`, `leaveAlsoOff`, `leavePersonPageLists`, `teamLeaveHero`, `leaveRemainingAfterText` are for the phones, web does not call them), `annualLeaveTeamPersonRow`, `holidayBookedForYouNotice`, `holidayCancelledByManagerNotice` (x.y.z), `leaveDecisionQueue`, `canDecideLeave`, `leaveRecordDayKeys`, `lineManagerIds` +14. i: `leaveDayKind`, `resolvedBankHolidayRegion` | Web: `TasksScreen`, `OperativeAnnualLeaveManagement`. iOS: Holiday hub | 1.40.0: person page shows the balance, Adjust leave (`canAdjustAnnualLeave`, `annualLeaveAdjustmentCreateFields`) and the adjustment history; web writes `holiday_booked_for_you` / `holiday_cancelled_by_manager`; iOS books for someone only when `canDecideLeave`; notif `annualLeavePerson` (`?tab=team&person=`, iOS `AnnualLeaveDeepLinkContext`). 1.53.0: the balance waits for the organisation's leave-year settings; day states pass bank holidays. 16 Nov: "Annual leave report" button on the person page (see Annual leave report). |
+ | Annual leave report | `components/annual-leave/AnnualLeaveReport.tsx` (dialog), `lib/annualLeave/annualLeaveReport.ts` (adapter only) | `HolidayReportView.swift` | W: `leaveReportRows`, `leaveReportYears`, `canViewAnnualLeaveAdjustments` (Team person page), `leaveRecordsForAccount` / `bookingIdsForAccount` ids (`leaveIdKeys`). i: `leaveReportRows`, `leaveReportYears` | Web: Annual leave → My leave (the person), Annual leave → Team → a person (`OperativeAnnualLeaveCalendar.tsx`; with an account `canViewAnnualLeaveAdjustments`, a catalogue row only on an admin's list). iOS: Manage Users → Edit user (admins) | 16 Nov (owner): web screen added, named "Annual leave report" (owner wording: Annual leave, never Holiday). Organisation leave year (`annualLeaveDefaults.startMonth`), the region's bank holidays; total = `annualLeaveBalance.taken` (test `lib/annualLeave/annualLeaveReport.test.ts`). No new Firestore read (the leave pages' records). ✗ iOS titles its screen "Holiday Report" and uses the person's own leave-year month (follow-up); web has no Edit user entry (iOS's only way in). |
+ | Entitlement editor | inside Edit user (`EditUserProfile.tsx`) | `AnnualLeaveEntitlementEditor.swift` | W: `leaveYearStartMonth`, `leaveYearEndMonth`, `applyRemainingOverride`. i: `leaveYearStartMonth`, `leaveYearEndMonth`, `leaveYearMonthsError` | Edit user | 1.40.0: the "set remaining" box is gone on Add User and Edit User (both apps): a read-only remaining figure and a pointer to Adjust leave. |
+ 
+@@ -157,7 +157,7 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| Job health & safety (RAMS, toolbox talks, documents) | `app/dashboard/{projects,small-works}/[id]/health-safety/page.tsx` → `components/projects/features/ProjectHealth*`; store `lib/stores/healthSafetyStore.ts` | `ProjectHealthSafetyView.swift` (`HSToolboxTalkDetailView`, `HSIssueTalkSheet`, `HSSignTalkView`, `HSSignedTalkView`, `HSScheduledTalksView`, `HSScheduledTalkDetailView`, `HSTrackIssueView`, `HSAddRecipientsSheet`), `HSHealthSafetyDocuments.swift` | W: (store) `toolboxTalkAddedRecipients` (1.111.0: Send to further operatives notifies the added people, via `lib/healthSafety/toolboxTalkNotices.ts`), `toolboxTalkRecipients`, `healthSafetyIssueStatus`. i: `toolboxTalkRecipients`, `healthSafetyIssueStatus`, `healthSafetyDocumentIds` | Web: job hub, Job tabs. iOS: job tile, notif `healthSafety` (`openJob(section: "healthSafety")`) | ✗ web `lib/notifications/notificationHref.ts:87-88` sends notif `healthSafety` to `/dashboard` (Home), not the job's H&S page. ✗ iOS `ProjectHealthSafetyView.swift` `Calendar.current` (4). 1.50.0: uploads `uploadAllowed` (health_safety; photos and PDF only — the talk Excel only fills the fields); file links `safeExternalUrl` (`storedFileTarget`). 7 Dec (owner, UI only, `w-audit-add`): My toolbox talks rows — "Sign now" / "Signed" one width and height, so View lines up (web); iOS `HSTalkCard` primary as wide as "Sign now" / "View signed" (`HSWidestTitle`), `HSRowFileButton` "No file" takes the View width. |
++| Job health & safety (RAMS, toolbox talks, documents) | `app/dashboard/{projects,small-works}/[id]/health-safety/page.tsx` → `components/projects/features/ProjectHealth*`; store `lib/stores/healthSafetyStore.ts` | `ProjectHealthSafetyView.swift` (`HSToolboxTalkDetailView`, `HSIssueTalkSheet`, `HSSignTalkView`, `HSSignedTalkView`, `HSScheduledTalksView`, `HSScheduledTalkDetailView`, `HSTrackIssueView`, `HSAddRecipientsSheet`), `HSHealthSafetyDocuments.swift` | W: (store) `toolboxTalkAddedRecipients` (1.111.0: Send to further operatives notifies the added people, via `lib/healthSafety/toolboxTalkNotices.ts`), `toolboxTalkReminder`, `toolboxIssueIsScheduled`, `toolboxTalkAwaitingCount` (x.y.z; `toolboxTalksToSign`, `toolboxScheduledTalks` are for the phones), `healthSafetyIssueStatus`. i: `toolboxTalkRecipients`, `healthSafetyIssueStatus`, `healthSafetyDocumentIds` | Web: job hub, Job tabs. iOS: job tile, notif `healthSafety` (`openJob(section: "healthSafety")`) | ✗ web `lib/notifications/notificationHref.ts:87-88` sends notif `healthSafety` to `/dashboard` (Home), not the job's H&S page. ✗ iOS `ProjectHealthSafetyView.swift` `Calendar.current` (4). 1.50.0: uploads `uploadAllowed` (health_safety; photos and PDF only — the talk Excel only fills the fields); file links `safeExternalUrl` (`storedFileTarget`). 7 Dec (owner, UI only, `w-audit-add`): My toolbox talks rows — "Sign now" / "Signed" one width and height, so View lines up (web); iOS `HSTalkCard` primary as wide as "Sign now" / "View signed" (`HSWidestTitle`), `HSRowFileButton` "No file" takes the View width. |
+ 
+ ## Deadlines and tasks
+ 
+diff --git a/lib/annualLeave/annualLeavePerson.ts b/lib/annualLeave/annualLeavePerson.ts
+index 51263652..43a39936 100644
+--- a/lib/annualLeave/annualLeavePerson.ts
++++ b/lib/annualLeave/annualLeavePerson.ts
+@@ -3,8 +3,8 @@ import { isPendingPerson } from '@/lib/staff/pendingPeople'
+ import {
+   annualLeaveTeamPeople,
+   annualLeaveTeamPersonIsCurrent,
++  annualLeaveTeamPersonRow,
+   annualLeaveTeamTabVisible,
+-  ghostBadgeLabel,
+   normalizeDocumentId,
+   type AnnualLeaveTeamCandidate,
+   type AnnualLeaveTeamSort,
+@@ -33,34 +33,6 @@ export interface AnnualLeavePerson {
+ /** Rulebook 1.144.0 §9 (`annualLeaveTeamFilter`). */
+ export type AnnualLeavePersonSort = AnnualLeaveTeamSort
+ 
+-function operativeTradeLabel(op: Operative): string {
+-  const data = op as Operative & { tradeTypeCustom?: string; tradeTypePreset?: string }
+-  const custom = data.tradeTypeCustom?.trim() ?? ''
+-  if (custom) return custom
+-  const preset = data.tradeTypePreset?.trim() ?? ''
+-  return preset || 'General'
+-}
+-
+-function userTradeLabel(user: User, operative?: Operative): string {
+-  if (operative) return operativeTradeLabel(operative)
+-  if (user.permissions.manager) return 'Management'
+-  const custom = user.tradeTypeCustom?.trim() ?? ''
+-  if (custom) return custom
+-  const preset = user.tradeTypePreset?.trim() ?? ''
+-  return preset || 'General'
+-}
+-
+-function nameParts(display: string, operative?: Operative): { first: string; last: string } {
+-  if (operative?.firstName) {
+-    return { first: operative.firstName, last: operative.lastName }
+-  }
+-  const parts = display.split(/\s+/).filter(Boolean)
+-  if (parts.length >= 2) {
+-    return { first: parts[0], last: parts[parts.length - 1] }
+-  }
+-  return { first: display, last: display }
+-}
+-
+ type TeamCandidate = AnnualLeaveTeamCandidate & { source: { user?: User; operative?: Operative } }
+ 
+ /**
+@@ -109,13 +81,6 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
+   if (user) {
+     const email = (user.email || '').toLowerCase()
+     const linkedOp = email ? operatives.find((op) => (op.email || '').trim().toLowerCase() === email) : operatives.find((op) => op.id === user.id)
+-    const trade = userTradeLabel(user, linkedOp)
+-    const display = personSignatureName(user)
+-    const { first, last } = nameParts(display, linkedOp)
+-    let roleHint = 'Team member'
+-    if (user.permissions.operativeMode || user.role === 'operative') roleHint = 'Operative'
+-    else if (user.permissions.adminAccess || user.role === 'admin' || user.isSuperAdmin) roleHint = 'Admin'
+-    else if (user.permissions.manager) roleHint = 'Manager'
+     const account = {
+       id: user.id,
+       email: user.email,
+@@ -124,25 +89,16 @@ function teamRow(candidate: TeamCandidate, users: User[], operatives: Operative[
+     }
+     return {
+       id: `user-${user.id}`,
+-      displayName: display,
+-      subtitle: `${roleHint} · ${user.email || ghostBadgeLabel(user)}`,
+-      tradeLabel: trade,
+-      firstNameSort: first,
+-      surnameSort: last,
++      ...annualLeaveTeamPersonRow({ user, operative: linkedOp }),
+       userId: user.id,
+       operativeId: linkedOp?.id,
+       leaveIds: leaveIdKeys(account, operatives),
+     }
+   }
+   const op = candidate.source.operative!
+-  const display = personSignatureName({ firstName: op.firstName, surname: op.lastName, email: op.email })
+   return {
+     id: `op-${op.id}`,
+-    displayName: display,
+-    subtitle: `Operative · ${op.email || 'No email'}`,
+-    tradeLabel: operativeTradeLabel(op),
+-    firstNameSort: op.firstName,
+-    surnameSort: op.lastName,
++    ...annualLeaveTeamPersonRow({ operative: op }),
+     userId: undefined,
+     operativeId: op.id,
+     leaveIds: [normalizeDocumentId(op.id), (op.email || '').trim().toLowerCase()].filter(Boolean),
+diff --git a/lib/annualLeave/notifyHolidayRequestDecision.test.ts b/lib/annualLeave/notifyHolidayRequestDecision.test.ts
+index 503992e4..2717631c 100644
+--- a/lib/annualLeave/notifyHolidayRequestDecision.test.ts
++++ b/lib/annualLeave/notifyHolidayRequestDecision.test.ts
+@@ -9,11 +9,15 @@ import {
+   notificationPreferenceAllowsDelivery,
+   parseUserNotificationPreferences,
+ } from '../canonical/notificationPreferences.ts'
++import { notificationDocumentId } from '../canonical/index.ts'
+ import {
++  HOLIDAY_BOOKED_FOR_YOU,
++  HOLIDAY_CANCELLED_BY_MANAGER,
+   HOLIDAY_REQUEST_APPROVED,
+   HOLIDAY_REQUEST_DECLINED,
+   annualLeaveDecisionDateText,
+   buildHolidayRequestDecisionNotification,
++  buildLeaveChangedForPersonNotification,
+   buildLeaveDecisionPeerNotifications,
+   holidayDecisionDedupeKey,
+   holidayDecisionRecipientUserId,
+@@ -287,3 +291,43 @@ test('1.9.0 M6: a decision on a cancellation request notifies the requester as i
+     null
+   )
+ })
++
++test('x.y.z P500: leave booked for someone, or taken off, is the rulebook’s notice under the id every app writes', () => {
++  const person = operativeUser()
++  const actor = operativeUser({ id: 'mgr-1', email: 'alex@example.com', firstName: 'Alex', surname: 'Manager' })
++  const input = {
++    organizationId: 'org-1',
++    booking: booking({ id: 'book-1', endDate: end, timeSlot: 'AM' }),
++    actor,
++    actorUserId: actor.id,
++    users: [person, actor],
++    operatives: [],
++  }
++  const booked = buildLeaveChangedForPersonNotification({ ...input, kind: 'booked' })
++  assert.deepEqual(booked, {
++    id: notificationDocumentId('annualLeaveBooked|BOOK-1|op-user-1'),
++    type: HOLIDAY_BOOKED_FOR_YOU,
++    title: 'Annual Leave Booking Confirmation',
++    message: `Alex Manager booked your annual leave for ${annualLeaveDecisionDateText(input.booking)}. Tap to view your annual leave.`,
++    userId: 'op-user-1',
++    relatedId: 'BOOK-1',
++    organizationId: 'org-1',
++  })
++  const removed = buildLeaveChangedForPersonNotification({ ...input, kind: 'removed' })
++  assert.equal(removed?.type, HOLIDAY_CANCELLED_BY_MANAGER)
++  assert.equal(removed?.message, `Alex Manager has cancelled your annual leave request for ${annualLeaveDecisionDateText(input.booking)}.`)
++  // No name stored: the email; nothing at all: each notice's own word (owner decision 21 Dec, P410).
++  const nameless = { ...actor, firstName: '', surname: '' }
++  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: nameless, kind: 'booked' })!.message, /^alex@example\.com booked/)
++  const blank = { ...nameless, email: '' }
++  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: blank, kind: 'booked' })!.message, /^Your manager booked/)
++  assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: null, kind: 'removed' })!.message, /^Manager has cancelled/)
++})
++
++test('x.y.z P500: nobody is told about a list row with no account, a ghost or their own booking', () => {
++  const person = operativeUser()
++  const input = { organizationId: 'org-1', kind: 'booked' as const, actor: person, actorUserId: 'mgr-1', users: [person], operatives: [] }
++  assert.equal(buildLeaveChangedForPersonNotification({ ...input, booking: booking({ userId: 'op-row-9' }) }), null)
++  assert.equal(buildLeaveChangedForPersonNotification({ ...input, users: [operativeUser({ ghost: true })], booking: booking() }), null)
++  assert.equal(buildLeaveChangedForPersonNotification({ ...input, actorUserId: person.id, booking: booking() }), null)
++})
+diff --git a/lib/annualLeave/notifyHolidayRequestDecision.ts b/lib/annualLeave/notifyHolidayRequestDecision.ts
+index 899a7a07..dceb048f 100644
+--- a/lib/annualLeave/notifyHolidayRequestDecision.ts
++++ b/lib/annualLeave/notifyHolidayRequestDecision.ts
+@@ -10,7 +10,17 @@
+ import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+ import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
+ import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+-import { holidayCancellationRequested, holidayDecisionNotice, holidayDecisionRecipients, lineManagerPeerRecipients, notificationDestination, personSignatureName } from '@/lib/canonical'
++import {
++  holidayBookedForYouNotice,
++  holidayCancellationRequested,
++  holidayCancelledByManagerNotice,
++  holidayDecisionNotice,
++  holidayDecisionRecipients,
++  lineManagerPeerRecipients,
++  notificationDestination,
++  personSignatureName,
++  type LeaveChangedForPersonNotice,
++} from '@/lib/canonical'
+ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import type { HolidayBooking, Operative, User } from '@/types'
+ import { normalizeDocumentId } from '@/lib/canonical'
+@@ -301,11 +311,12 @@ export function buildLeaveChangedForPersonNotification(input: {
+   organizationId: string
+   booking: HolidayBooking
+   kind: 'booked' | 'removed'
+-  actorName: string
++  /** The signed-in manager or admin who did it, by record: a blank one reads "Your manager" / "Manager". */
++  actor: User | null | undefined
+   actorUserId?: string | null
+   users?: ReadonlyArray<User>
+   operatives?: ReadonlyArray<Operative>
+-}): { dedupeKey: string; organizationId: string; type: string; title: string; message: string; userId: string; relatedId: string } | null {
++}): (LeaveChangedForPersonNotice & { organizationId: string }) | null {
+   const organizationId = trimmed(input.organizationId)
+   const personId = holidayDecisionRecipientUserId(input.booking, input.users, input.operatives)
+   if (!organizationId || !personId) return null
+@@ -319,28 +330,21 @@ export function buildLeaveChangedForPersonNotification(input: {
+     rulebookRoster(users)
+   )
+   if (!userId) return null
+-  const who = trimmed(input.actorName) || 'Manager'
+-  const dateText = annualLeaveDecisionDateText(input.booking)
+-  if (input.kind === 'booked') {
+-    return {
+-      dedupeKey: `annualLeaveBooked|${input.booking.id}|${userId}`,
+-      organizationId,
+-      type: HOLIDAY_BOOKED_FOR_YOU,
+-      title: 'Annual Leave Booking Confirmation',
+-      message: `${who} booked your annual leave for ${dateText}. Tap to view your annual leave.`,
+-      userId,
+-      relatedId: input.booking.id,
+-    }
+-  }
+-  return {
+-    dedupeKey: `annualLeaveCancelled|${input.booking.id}|${userId}`,
+-    organizationId,
+-    type: HOLIDAY_CANCELLED_BY_MANAGER,
+-    title: 'Annual Leave Cancelled',
+-    message: `${who} has cancelled your annual leave request for ${dateText}.`,
+-    userId,
+-    relatedId: input.booking.id,
++  // `holidayBookedForYouNotice` / `holidayCancelledByManagerNotice`: the words, id and `relatedId` every app writes.
++  const timeZone = currentOrganizationTimeZone()
++  const shared = {
++    holidayId: input.booking.id,
++    recipientUserId: userId,
++    startDayKey: zoneDayKey(input.booking.startDate, timeZone),
++    endDayKey: zoneDayKey(input.booking.endDate, timeZone),
++    timeSlot: input.booking.timeSlot,
++    person: personUser,
+   }
++  const notice =
++    input.kind === 'booked'
++      ? holidayBookedForYouNotice({ ...shared, bookedBy: input.actor })
++      : holidayCancelledByManagerNotice({ ...shared, manager: input.actor })
++  return notice ? { ...notice, organizationId } : null
+ }
+ 
+ export async function notifyLeaveChangedForPerson(input: Parameters<typeof buildLeaveChangedForPersonNotification>[0]): Promise<void> {
+@@ -348,7 +352,7 @@ export async function notifyLeaveChangedForPerson(input: Parameters<typeof build
+   if (!payload) return
+   try {
+     await saveInboxNotification({
+-      id: await syntheticUuidFromKey(payload.dedupeKey),
++      id: payload.id,
+       organizationId: payload.organizationId,
+       type: payload.type,
+       title: payload.title,
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index e13a7cbb..0d815b95 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -2726,3 +2726,8 @@ export { paymentRunModeChange, paymentRunSettingsAfterModeChange } from './organ
+ 
+ // 1.147.0 (P79, P402–P405): the material send sheet: a one-off recipient, a sent line, what a send writes and a failed send.
+ export * from './materialSend'
++
++// x.y.z (P482, P20): the annual leave lists as the phones lay them out, Team's figures and a Team row's words.
++export * from './leaveLists'
++// x.y.z (P360, P472): the toolbox talks a person is asked to sign, scheduled talks and reminding.
++export * from './toolboxTalkSigning'
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 07cc586d..ef588e99 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -1653,6 +1653,9 @@ export function ruleCallCases(): RuleCallCase[] {
+     ],
+     todayDayKey: '2026-12-23', timeZone: 'Europe/London', nonWorkingDayKeys: holidays144,
+   }, rule1124.leaveRowsForPerson)
++  call1123('leaveRowsForPerson', 'requests latest start first, two on one day as given', {
++    records: ['2027-01-04', '2027-05-04', '2027-05-04', '2026-11-02'].map((day, i) => leave144(`r${i}`, day, day, 'pending')), todayDayKey: '2026-12-23', timeZone: 'Europe/London',
++  }, rule1124.leaveRowsForPerson)
+   call1123('leaveRowsForPerson', 'no leave', { records: [], todayDayKey: '2026-12-23', timeZone: 'Pacific/Auckland' }, rule1124.leaveRowsForPerson)
+   const team144 = [
+     { id: 'U-1', name: 'Ann Lee', email: 'ann@site.test', isActive: true, assignedManagerUserId: 'boss', formerUserIds: ['old-1'] },
+@@ -1883,6 +1886,96 @@ export function ruleCallCases(): RuleCallCase[] {
+     ['marked Super Admin, no viewer', [null, { id: 's', role: 'admin', isSuperAdmin: true }, {}]],
+     ['an ordinary admin', [boss147, { id: 'b', role: 'admin', adminAccess: true }, { creatorUserId: 'founder' }]],
+   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
++  // x.y.z (P482, P20, P500): the annual leave lists as the phones lay them out, Team, and the leave notices.
++  const lv = (id: string, startDayKey: string, endDayKey: string | null, status = 'approved', extra: object = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
++  const lv148 = [
++    lv('over', '2026-12-04', '2026-12-07'),
++    lv('running', '2026-12-05', '2026-12-08'),
++    lv('a', '2026-12-08', '2026-12-09'),
++    lv('b', '2026-12-10', '2026-12-10'),
++    lv('am1', '2026-12-16', '2026-12-16', 'pending', { timeSlot: 'AM' }),
++    lv('am2', '2026-12-17', '2026-12-17', 'pending', { timeSlot: 'morning' }),
++    lv('asked', '2026-12-23', '2026-12-29', 'approved', { cancellationRequestedAt: 1765188000000 }),
++    lv('declined', '2026-12-29', '2026-12-29', 'rejected', { decisionNote: ' Too busy ' }),
++    lv('new-year', '2026-12-31', '2027-01-01'),
++  ]
++  for (const selfBooks of [false, true]) {
++    call1123('leavePhoneLists', selfBooks ? 'books their own leave, bank holidays out' : 'asks for leave', { records: lv148, todayDayKey: '2026-12-08', timeZone: zone, selfBooks, ...(selfBooks ? { nonWorkingDayKeys: ['2026-12-25', '2026-12-28', '2027-01-01'] } : {}) }, rule1124.leavePhoneLists)
++  }
++  call1123('leavePhoneLists', 'no leave', { records: [], todayDayKey: '2026-12-08', timeZone: zone, selfBooks: false }, rule1124.leavePhoneLists)
++  call1123('leavePersonPageLists', 'booked, pending and upcoming booked', { records: lv148, todayDayKey: '2026-12-08', timeZone: zone }, rule1124.leavePersonPageLists)
++  call1123('teamLeaveHero', 'a team of eight', { awayTodayCount: 2, soonCount: 3, requestsWaiting: 1, peopleCount: 8, takenDays: [10.5, null, 4], leaveYearLabel: 'Apr 2026 – Mar 2027' }, rule1124.teamLeaveHero)
++  call1123('teamLeaveHero', 'nobody', { awayTodayCount: 0, soonCount: 0, requestsWaiting: 0, peopleCount: 0, takenDays: [] }, rule1124.teamLeaveHero)
++  for (const [name, extra] of [['a request', {}], ['a cancellation gives the days back', { cancellationRequested: true, days: 0.5 }], ['no allowance', { hasAllowance: false }], ['not loaded', { remaining: null }]] as const) {
++    call1123('leaveRemainingAfterText', name, { hasAllowance: true, remaining: 12, allowance: 25, days: 2, cancellationRequested: false, ...extra }, rule1124.leaveRemainingAfterText)
++  }
++  const teamUser = { firstName: 'Sam', surname: 'Lee', email: 'sam@x.test', role: 'operative', permissions: { operativeMode: true, adminAccess: false, manager: false } }
++  for (const [name, input] of [
++    ['an operative with a row', { user: teamUser, operative: { firstName: 'Samuel', lastName: 'Lee', email: 'sam@x.test', tradeTypePreset: 'Electrician' } }],
++    ['a manager', { user: { ...teamUser, role: 'manager', permissions: { operativeMode: false, adminAccess: false, manager: true } } }],
++    ['no app login', { user: { ...teamUser, email: '', ghost: true, tradeTypeCustom: 'Rigger' } }],
++    ['a list row with no account', { operative: { firstName: 'Jo', lastName: 'Bell', email: '' } }],
++  ] as const) call1123('annualLeaveTeamPersonRow', name, input, rule1124.annualLeaveTeamPersonRow)
++  const notice148 = { holidayId: 'h-1', recipientUserId: 'u-1', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM' }
++  for (const [name, person] of [['a name', { firstName: 'Pat', surname: 'Lee', email: 'pat@x.test' }], ['no name: the email', { firstName: ' ', email: 'pat@x.test' }], ['nothing saved', {}]] as const) {
++    call1123('holidayBookedForYouNotice', `x.y.z by record, ${name}`, { ...notice148, bookedBy: person }, rule1124.holidayBookedForYouNotice)
++    call1123('holidayCancelledByManagerNotice', `x.y.z by record, ${name}`, { ...notice148, manager: person }, rule1124.holidayCancelledByManagerNotice)
++    call1123('holidayDecisionNotice', `x.y.z by record, ${name}`, { ...notice148, kind: 'declined', decidedBy: person }, rule1124.holidayDecisionNotice)
++  }
++  const leaveRoster148 = [{ id: 'u-1', email: 'a@x.test' }, { id: 'mgr', email: 'm@x.test' }]
++  call1125('holidayDecisionRecipients', 'x.y.z a list row with no account: nobody', ['op-row-9', 'mgr', leaveRoster148], rule1124.holidayDecisionRecipients as never)
++  // x.y.z (P360, P472): the toolbox talks a person is asked to sign, scheduled talks and reminding.
++  const talks148 = [
++    { id: 'TBT-ELE-004', title: 'TBT-ELE-004', trades: ['Electrical'] },
++    { id: 'up-1', title: 'Untitled', fileURL: 'https://x.test/o/organizations%2Fo%2FSite_induction.pdf?alt=media', isGeneral: true },
++  ]
++  const libraryTalks148 = [{ id: 'TBT-ELE-004', title: 'Safe Isolation', trades: ['Electrical'] }]
++  const rams148 = [{ id: 'rams-1', title: 'Roof RAMS', trade: 'Roofing' }]
++  const ms = (iso: string) => Date.parse(iso)
++  const issue148 = (id: string, extra: object = {}) => ({ id, talkId: 'TBT-ELE-004', status: 'awaiting', weekCommencingMs: ms('2026-12-14T00:00:00Z'), issuedAtMs: ms('2026-12-14T09:00:00Z'), recipientUserIds: ['u-1', 'u-2'], ...extra })
++  const sig148 = (issueId: string, userId: string, status = 'pending') => ({ id: `${issueId}-${userId}`, issueId, userId, status })
++  const signing148 = {
++    issues: [
++      issue148('this-week'),
++      issue148('rams', { talkId: '', ramsDocumentId: 'rams-1', issuedAtMs: ms('2026-12-15T23:30:00Z') }),
++      issue148('last-week', { weekCommencingMs: ms('2026-12-07T00:00:00Z'), issuedAtMs: ms('2026-12-07T09:00:00Z') }),
++      issue148('signed', { talkId: 'up-1', weekCommencingMs: ms('2026-10-19T00:00:00+01:00'), issuedAtMs: ms('2026-10-19T09:00:00Z') }),
++      issue148('scheduled', { status: 'scheduled', publishAtMs: ms('2026-12-17T08:00:00Z') }),
++      { id: 'no-week', talkId: 'gone' },
++    ],
++    signatures: [sig148('this-week', 'U-1'), sig148('this-week', 'u-2', 'signed'), sig148('rams', 'old-u-1'), sig148('last-week', 'u-1'), sig148('signed', 'u-1', 'signed'), sig148('scheduled', 'u-1'), sig148('no-week', 'u-1')],
++    talks: talks148, libraryTalks: libraryTalks148, ramsDocuments: rams148, personIds: ['u-1', 'old-u-1'], nowMs: ms('2026-12-16T12:00:00Z'), timeZone: zone,
++  }
++  call1123('toolboxTalksToSign', 'newest week, a former id, RAMS, scheduled never listed', signing148, rule1124.toolboxTalksToSign)
++  call1123('toolboxTalksToSign', 'an older week', { ...signing148, weekDayKey: '2026-10-19' }, rule1124.toolboxTalksToSign)
++  call1123('toolboxTalksToSign', 'nothing for this person', { ...signing148, personIds: ['u-9'] }, rule1124.toolboxTalksToSign)
++  call1123('toolboxScheduledTalks', 'soonest first', { ...signing148, issues: [...signing148.issues, issue148('june', { publishAtMs: ms('2027-06-02T07:00:00Z'), recipientUserIds: ['u-1'] })] }, rule1124.toolboxScheduledTalks)
++  call1123('toolboxTalkAwaitingCount', 'issued talks only', signing148, rule1124.toolboxTalkAwaitingCount)
++  call1123('toolboxTalkSignOffTotals', 'issued talks only', signing148, rule1124.toolboxTalkSignOffTotals)
++  for (const publishAtMs of [null, signing148.nowMs, signing148.nowMs + 1]) call1125('toolboxIssueIsScheduled', `published ${publishAtMs === null ? 'at once' : publishAtMs - signing148.nowMs}`, [{ publishAtMs }, signing148.nowMs], rule1124.toolboxIssueIsScheduled as never)
++  for (const nowIso of ['2026-10-25T23:30:00Z', '2026-10-26T00:00:01Z']) call1125('toolboxIssueIsOverdue', `a week that loses an hour, ${nowIso}`, [{ status: 'awaiting', weekCommencingMs: ms('2026-10-18T23:00:00Z') }, ms(nowIso), zone], rule1124.toolboxIssueIsOverdue as never)
++  for (const issue of [{ talkId: 'TBT-ELE-004' }, { talkId: 'up-1' }, { talkId: '', ramsDocumentId: 'rams-1' }, { talkId: 'gone' }]) call1123('toolboxIssueTitle', JSON.stringify(issue), { issue, talks: talks148, libraryTalks: libraryTalks148, ramsDocuments: rams148 }, rule1124.toolboxIssueTitle)
++  for (const title of ['TBT-ELE-004', 'Untitled', 'Safe Isolation', '']) call1125('isPlaceholderTalkTitle', title || 'blank', [title], rule1124.isPlaceholderTalkTitle as never)
++  for (const title of ['dul1tDjfQfMX6ruXPHb8kJX5P7g2 1789399717 Pre-Start 2Jun26', 'Ladders']) call1125('displayTalkTitle', title, [title], rule1124.displayTalkTitle as never)
++  for (const url of [talks148[1].fileURL!, 'gs://bucket/organizations/o/a_b+c.docx', null]) call1125('talkFileNameHint', url ?? 'no file', [url], rule1124.talkFileNameHint as never)
++  for (const talk of [{ isGeneral: true, trades: ['Electrical'] }, { trades: ['Electrical', ' ', 'Plumbing'] }, {}]) call1125('toolboxTalkTradeText', JSON.stringify(talk), [talk], rule1124.toolboxTalkTradeText as never)
++  for (const issue of [{ talkId: 'up-1' }, { talkId: '', ramsDocumentId: 'rams-1' }, { talkId: 'gone' }]) call1123('toolboxReminderTalkTitle', JSON.stringify(issue), { issue, talks: talks148, ramsDocuments: rams148 }, rule1124.toolboxReminderTalkTitle)
++  const reminder148 = {
++    issue: { id: 'this-week', publishAtMs: null }, signatures: [sig148('this-week', 'u-1'), sig148('this-week', 'mgr'), sig148('this-week', 'u-2', 'signed')],
++    talkTitle: 'Safe Isolation', sender: 'mgr', roster: [...leaveRoster148, { id: 'u-2', email: 'b@x.test' }], jobId: 'JOB-1', jobCollection: 'projects', nowMs: signing148.nowMs,
++  }
++  call1123('toolboxTalkReminder', 'the phones: never the sender, never someone who signed', reminder148, rule1124.toolboxTalkReminder)
++  call1123('toolboxTalkReminder', 'web’s words', { ...reminder148, words: 'web', jobCollection: 'smallWorks' }, rule1124.toolboxTalkReminder)
++  const twoIds148 = {
++    signatures: [sig148('this-week', 'u-1'), sig148('this-week', 'OLD-U-1', 'signed'), sig148('last-week', 'u-1'), sig148('last-week', 'old-u-1'), sig148('last-week', 'u-2')],
++    roster: [{ id: 'u-1', email: 'a@x.test', formerUserIds: ['old-u-1'] }, { id: 'u-2', email: 'b@x.test' }],
++  }
++  call1125('toolboxRowsStillToSign', 'signed under a former id', [twoIds148.signatures, twoIds148.roster], rule1124.toolboxRowsStillToSign as never)
++  call1125('toolboxRowsStillToSign', 'no roster', [twoIds148.signatures, null], rule1124.toolboxRowsStillToSign as never)
++  call1123('toolboxTalkAwaitingCount', 'not someone who signed under another id', { ...signing148, ...twoIds148 }, rule1124.toolboxTalkAwaitingCount)
++  call1123('toolboxTalksToSign', 'signed under a former id, and one talk sent to two ids', { ...signing148, ...twoIds148 }, rule1124.toolboxTalksToSign)
++  call1123('toolboxTalkReminder', 'not someone who signed under a former id', { ...reminder148, ...twoIds148 }, rule1124.toolboxTalkReminder)
++  call1123('toolboxTalkReminder', 'a scheduled talk: nobody', { ...reminder148, issue: { id: 'this-week', publishAtMs: signing148.nowMs + 1 } }, rule1124.toolboxTalkReminder)
+   return out
+ }
+ 
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index cbb53434..316a5864 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -3414,3 +3414,8 @@ export { paymentRunModeChange, paymentRunSettingsAfterModeChange } from './organ
+ 
+ // 1.147.0 (P79, P402–P405): the material send sheet: a one-off recipient, a sent line, what a send writes and a failed send.
+ export * from './materialSend'
++
++// x.y.z (P482, P20): the annual leave lists as the phones lay them out, Team's figures and a Team row's words.
++export * from './leaveLists'
++// x.y.z (P360, P472): the toolbox talks a person is asked to sign, scheduled talks and reminding.
++export * from './toolboxTalkSigning'
+diff --git a/lib/canonical/leaveDecisions.ts b/lib/canonical/leaveDecisions.ts
+index c4e6525d..525c4458 100644
+--- a/lib/canonical/leaveDecisions.ts
++++ b/lib/canonical/leaveDecisions.ts
+@@ -14,6 +14,7 @@ import { englishDayKeyText } from './englishText'
+ import { isGhostUser } from './userRosterSegment'
+ import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
+ import { PENDING_SYNC_MESSAGE } from './writeRules'
++import { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'
+ import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
+ import {
+   canDecideLeave,
+@@ -126,6 +127,19 @@ export function leaveDecisionActions(
+   return cancellation ? ['approveCancellation', 'keepBooking'] : ['approve', 'decline']
+ }
+ 
++/** Who a notice names: a name, or the person themself (named with `noticePersonName`: name, else email). */
++type NoticeActor = Parameters<typeof noticePersonName>[0]
++
++/**
++ * P500: the name a leave notice starts with. The passed name, else the person's, else the notice's own word.
++ * `noticePersonName`'s "Someone" counts as no name, so an app that passes its answer still gets "Your manager" /
++ * "Manager" (owner decision 21 Dec, P410).
++ */
++function noticeActorName(name: unknown, person: NoticeActor, blankWord: string): string {
++  const known = (value: string) => (value && value !== NOTICE_PERSON_UNKNOWN_NAME ? value : '')
++  return known(text(name)) || known(noticePersonName(person)) || blankWord
++}
++
+ export type HolidayDecisionNoticeKind = 'approved' | 'declined' | 'cancellationApproved' | 'cancellationDeclined'
+ 
+ export const HOLIDAY_DECISION_NOTICE_TITLES: Readonly<Record<HolidayDecisionNoticeKind, string>> = {
+@@ -159,6 +173,8 @@ export function holidayDecisionNotice(input: {
+   holidayId: string
+   recipientUserId: string
+   decidedByName?: unknown
++  /** The decider's own record, instead of a name (P500); a blank one reads "Manager". */
++  decidedBy?: NoticeActor
+   startDayKey: unknown
+   endDayKey?: unknown
+   timeSlot?: unknown
+@@ -170,7 +186,7 @@ export function holidayDecisionNotice(input: {
+   if (!holidayId || !userId || !Object.prototype.hasOwnProperty.call(HOLIDAY_DECISION_NOTICE_TITLES, kind)) return null
+   const approved = kind === 'approved' || kind === 'cancellationApproved'
+   const cancellation = kind === 'cancellationApproved' || kind === 'cancellationDeclined'
+-  const who = text(input.decidedByName) || 'Manager'
++  const who = noticeActorName(input.decidedByName, input.decidedBy, 'Manager')
+   const dates = holidayDecisionDateText(input)
+   const when = dates ? ` for ${dates}` : ''
+   let message: string
+@@ -342,10 +358,10 @@ function leaveChangedNotice(
+ /**
+  * P410 (a): the inbox row when a manager or admin books approved leave for someone, or changes its slot
+  * (`holiday_booked_for_you`), in the iPhone's words: "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to
+- * view your annual leave." Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
++ * view your annual leave." Pass `bookedByName`, or the person as `bookedBy` (P500). Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
+  * blank name reads "Your manager". De-dupe key `annualLeaveBooked|{LEAVE ID}|{recipient}`. Null for a ghost.
+  */
+-export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown }): LeaveChangedForPersonNotice | null {
++export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown; bookedBy?: NoticeActor }): LeaveChangedForPersonNotice | null {
+   return leaveChangedNotice(
+     input,
+     {
+@@ -354,16 +370,16 @@ export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { boo
+       title: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
+       message: (who, when) => `${who} booked your annual leave${when}. Tap to view your annual leave.`,
+     },
+-    text(input?.bookedByName) || 'Your manager'
++    noticeActorName(input?.bookedByName, input?.bookedBy, 'Your manager')
+   )
+ }
+ 
+ /**
+  * P410 (a): the inbox row when a manager or admin removes someone's approved leave (`holiday_cancelled_by_manager`),
+- * the iPhone's words: "Pat Lee has cancelled your annual leave request for 8 Dec 2026 (FULL DAY)." A blank name reads
+- * "Manager". De-dupe key `annualLeaveCancelled|{LEAVE ID}|{recipient}`. Null for a ghost.
++ * the iPhone's words: "Pat Lee has cancelled your annual leave request for 8 Dec 2026 (FULL DAY)." Pass
++ * `managerName`, or the person as `manager` (P500). A blank name reads "Manager". De-dupe key `annualLeaveCancelled|{LEAVE ID}|{recipient}`. Null for a ghost.
+  */
+-export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput & { managerName?: unknown }): LeaveChangedForPersonNotice | null {
++export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput & { managerName?: unknown; manager?: NoticeActor }): LeaveChangedForPersonNotice | null {
+   return leaveChangedNotice(
+     input,
+     {
+@@ -372,7 +388,7 @@ export function holidayCancelledByManagerNotice(input: LeaveChangedNoticeInput &
+       title: HOLIDAY_CANCELLED_BY_MANAGER_NOTICE_TITLE,
+       message: (who, when) => `${who} has cancelled your annual leave request${when}.`,
+     },
+-    text(input?.managerName) || 'Manager'
++    noticeActorName(input?.managerName, input?.manager, 'Manager')
+   )
+ }
+ 
+diff --git a/lib/canonical/leaveDisplay.ts b/lib/canonical/leaveDisplay.ts
+index da39f821..e99340c3 100644
+--- a/lib/canonical/leaveDisplay.ts
++++ b/lib/canonical/leaveDisplay.ts
+@@ -59,18 +59,19 @@ export function leaveDaysText(days: number): string {
+   return `${leaveAllowanceDaysText(days)} ${Math.abs(days - 1) < 0.0001 ? 'day' : 'days'}`
+ }
+ 
+-function lastDayKey(record: LeaveCalendarRecord): string {
++/** A record's last day: its end day, or its start day when the end is missing or before it. */
++export function leaveLastDayKey(record: LeaveCalendarRecord): string {
+   return record.endDayKey && record.endDayKey >= record.startDayKey ? record.endDayKey : record.startDayKey
+ }
+ 
+ /** A record's days: "Mon 8 Dec", or "Mon 8 Dec – Fri 12 Dec". */
+ export function leaveSpanText(record: LeaveCalendarRecord): string {
+   const from = englishDayKeyText(record.startDayKey, 'shortWeekdayDayShortMonth')
+-  const end = lastDayKey(record)
++  const end = leaveLastDayKey(record)
+   return end === record.startDayKey ? from : `${from} – ${englishDayKeyText(end, 'shortWeekdayDayShortMonth')}`
+ }
+ 
+-const SLOT_WORDS = { 'FULL DAY': 'Full day', AM: 'AM', PM: 'PM' } as const
++export const LEAVE_SLOT_WORDS = { 'FULL DAY': 'Full day', AM: 'AM', PM: 'PM' } as const
+ 
+ export type LeavePersonRow = {
+   id: string
+@@ -85,29 +86,35 @@ export type LeavePersonRow = {
+   tone: LeaveRowTone
+ }
+ 
+-function personRow(record: LeaveDisplayRecord, timeZone: string, nonWorking: readonly string[] | null | undefined): LeavePersonRow {
++/** One record as a row: its days, slot and status words. */
++export function leavePersonRow(record: LeaveDisplayRecord, timeZone: string, nonWorking: readonly string[] | null | undefined): LeavePersonRow {
+   const { status, text, tone } = leaveRowStatus(record)
+   const spanText = leaveSpanText(record)
+-  const end = lastDayKey(record)
++  const end = leaveLastDayKey(record)
+   const days = leaveDaysInRange(record, { startDayKey: record.startDayKey, endDayKey: end }, timeZone, nonWorking)
+   return {
+     id: record.id,
+     title: end === record.startDayKey ? spanText : `${spanText} · ${leaveDaysText(days)}`,
+     spanText,
+     days,
+-    slotText: SLOT_WORDS[normalizeHolidayTimeSlot(record.timeSlot)],
++    slotText: LEAVE_SLOT_WORDS[normalizeHolidayTimeSlot(record.timeSlot)],
+     status,
+     statusText: text,
+     tone,
+   }
+ }
+ 
++/** By start day, earliest first (`startMs` only parts records that start on the same day; `parseHolidayDocument` gives none). */
++const byStart = (a: LeaveDisplayRecord, b: LeaveDisplayRecord): number =>
++  a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)
++
+ /**
+  * The lists on a person's own leave page. `records` are that person's (`leaveRecordsForAccount`). One row per record.
+  *
+  * - `upcoming`: not declined and not over before today, earliest first; `months` is the same rows under each start
+  *   month with the days in it ("December 2026", "3 days").
+- * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, in the given order.
++ * - `requests`: waiting for an answer — pending, or a cancellation asked for — whatever the dates, latest
++ *   start first (as the iPhone, and as web's list has always been handed over).
+  * - `declined`: declined and not over before today, earliest first.
+  */
+ export function leaveRowsForPerson(input: {
+@@ -122,10 +129,10 @@ export function leaveRowsForPerson(input: {
+   months: Array<{ monthKey: string; label: string; days: number; daysText: string; rowIds: string[] }>
+ } {
+   const zone = zoneOrLondon(input.timeZone)
+-  const row = (record: LeaveDisplayRecord) => personRow(record, zone, input.nonWorkingDayKeys)
++  const row = (record: LeaveDisplayRecord) => leavePersonRow(record, zone, input.nonWorkingDayKeys)
+   const current = input.records
+-    .filter((record) => lastDayKey(record) >= input.todayDayKey)
+-    .sort((a, b) => (a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)))
++    .filter((record) => leaveLastDayKey(record) >= input.todayDayKey)
++    .sort(byStart)
+   const upcomingRecords = current.filter((record) => normalizeHolidayStatus(record.status) !== 'rejected')
+   const upcoming = upcomingRecords.map(row)
+   const months: ReturnType<typeof leaveRowsForPerson>['months'] = []
+@@ -144,7 +151,10 @@ export function leaveRowsForPerson(input: {
+   })
+   return {
+     upcoming,
+-    requests: input.records.filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record)).map(row),
++    requests: input.records
++      .filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record))
++      .sort((a, b) => byStart(b, a))
++      .map(row),
+     declined: current.filter((record) => normalizeHolidayStatus(record.status) === 'rejected').map(row),
+     months,
+   }
+diff --git a/lib/canonical/leaveLists.test.ts b/lib/canonical/leaveLists.test.ts
+new file mode 100644
+index 00000000..72c0ba8b
+--- /dev/null
++++ b/lib/canonical/leaveLists.test.ts
+@@ -0,0 +1,195 @@
++/** Rulebook x.y.z (P482, P20, P500): the annual leave lists as the phones lay them out, Team, and the notices. */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import * as R from './index.ts'
++
++const zone = 'Europe/London'
++const leave = (id: string, startDayKey: string, endDayKey: string | null, status = 'approved', extra: object = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
++const lists = (records: ReturnType<typeof leave>[], extra: object = {}) =>
++  R.leavePhoneLists({ records, todayDayKey: '2026-12-08', timeZone: zone, selfBooks: false, ...extra })
++
++test('P482 upcoming: records that follow straight on are one row; a gap, status, slot or cancellation splits them', () => {
++  const { upcoming } = lists([
++    leave('late', '2026-12-21', '2026-12-22'),
++    leave('b', '2026-12-10', '2026-12-10'),
++    leave('a', '2026-12-08', '2026-12-09'),
++    leave('gap', '2026-12-14', '2026-12-14'),
++    leave('pending', '2026-12-15', '2026-12-15', 'pending'),
++    leave('am1', '2026-12-16', '2026-12-16', 'pending', { timeSlot: 'AM' }),
++    leave('am2', '2026-12-17', '2026-12-17', 'pending', { timeSlot: 'morning' }),
++    leave('asked', '2026-12-23', '2026-12-23', 'approved', { cancellationRequestedByUserId: 'u1' }),
++    leave('declined', '2026-12-29', '2026-12-29', 'rejected'),
++    leave('over', '2026-12-04', '2026-12-07'),
++    leave('running', '2026-12-05', '2026-12-08'),
++  ])
++  assert.deepEqual(
++    upcoming.rows.map((row) => [row.recordIds.join('+'), row.title, row.days, row.statusText, row.actionText, row.waitingText]),
++    [
++      ['running', 'Sat 5 Dec – Tue 8 Dec · 2 days', 2, 'Approved', 'Request cancellation', ''],
++      ['a+b', 'Tue 8 Dec – Thu 10 Dec · 3 days', 3, 'Approved', 'Request cancellation', ''],
++      ['gap', 'Mon 14 Dec', 1, 'Approved', 'Request cancellation', ''],
++      ['pending', 'Tue 15 Dec', 1, 'Pending approval', '', ''],
++      ['am1+am2', 'Wed 16 Dec – Thu 17 Dec · 1 day · AM', 1, 'Pending approval', '', ''],
++      ['late', 'Mon 21 Dec – Tue 22 Dec · 2 days', 2, 'Approved', 'Request cancellation', ''],
++      ['asked', 'Wed 23 Dec', 1, 'Cancellation requested', '', 'Cancellation pending manager approval'],
++    ]
++  )
++})
++
++test('P482 upcoming: a joined row across the end of March and October keeps its days; one half day names its half', () => {
++  for (const [from, next] of [['2026-03-28', '2026-03-29'], ['2026-10-24', '2026-10-25'], ['2026-12-31', '2027-01-01']]) {
++    const { upcoming } = lists([leave('a', from, from), leave('b', next, next)], { todayDayKey: '2026-01-01' })
++    assert.deepEqual(upcoming.rows.map((row) => row.recordIds), [['a', 'b']])
++  }
++  const half = lists([leave('a', '2026-12-09', null, 'approved', { timeSlot: 'PM' })]).upcoming.rows[0]
++  assert.deepEqual([half.title, half.days, half.slotText], ['Wed 9 Dec · PM', 0.5, 'PM'])
++})
++
++test('P482 requests: pending and cancellations whatever the date, declined ones not over; latest first, no button', () => {
++  const { requests } = lists(
++    [
++      leave('old-pending', '2026-11-02', '2026-11-02', 'pending'),
++      leave('old-declined', '2026-12-07', '2026-12-07', 'rejected', { decisionNote: 'x' }),
++      leave('declined', '2026-12-08', '2026-12-08', 'declined', { decisionNote: ' Too busy ' }),
++      leave('asked', '2026-12-09', '2026-12-11', 'approved', { cancellationRequestedAt: 5 }),
++      leave('booked', '2026-12-14', '2026-12-14'),
++    ],
++    { selfBooks: true }
++  )
++  assert.deepEqual(requests.rows.map((row) => [row.id, row.statusText, row.tone, row.action, row.noteText]), [
++    ['asked', 'Cancellation requested', 'green', 'none', ''],
++    ['declined', 'Rejected', 'red', 'none', 'Manager note: Too busy'],
++    ['old-pending', 'Pending approval', 'amber', 'none', ''],
++  ])
++  const own = lists([leave('booked', '2026-12-14', '2026-12-14')], { selfBooks: true }).upcoming.rows[0]
++  assert.deepEqual([own.action, own.actionText], ['remove', 'Remove'])
++})
++
++test('P482: lists are the same whatever order the records arrive in, and never change them', () => {
++  const records = Array.from({ length: 30 }, (_, i) => {
++    const day = `2026-12-${String(8 + ((i * 7) % 23)).padStart(2, '0')}`
++    return leave(`r${i}`, day, day, i % 3 ? 'approved' : 'pending', { startMs: i })
++  })
++  const before = JSON.stringify(records)
++  const expected = lists(records)
++  assert.deepEqual(lists([...records].reverse()), expected)
++  assert.equal(JSON.stringify(records), before)
++  assert.deepEqual(expected.upcoming.rows.flatMap((row) => row.recordIds).sort(), records.map((row) => row.id).sort())
++})
++
++test('P482 a person’s leave page: booked, pending and upcoming booked', () => {
++  const page = R.leavePersonPageLists({
++    records: [
++      leave('past', '2026-10-05', '2026-10-05'),
++      leave('next', '2026-12-10', '2026-12-10'),
++      leave('later', '2026-12-14', '2026-12-14'),
++      leave('asked', '2026-12-15', '2026-12-15', 'approved', { cancellationRequested: true }),
++      leave('wait', '2026-12-16', '2026-12-16', 'pending'),
++      leave('no', '2026-12-17', '2026-12-17', 'rejected'),
++    ],
++    todayDayKey: '2026-12-08',
++    timeZone: zone,
++  })
++  assert.deepEqual(
++    [page.booked, page.pending, page.upcomingBooked].map((list) => [list.title, list.rows.map((row) => row.id).join()]),
++    [
++      ['Booked annual leave', 'asked,later,next,past'],
++      ['Pending requests', 'wait'],
++      ['Upcoming booked annual leave', 'next,later'],
++    ]
++  )
++})
++
++test('P20 Team’s figures and "Remaining after"', () => {
++  const hero = R.teamLeaveHero({ awayTodayCount: 2, soonCount: 3, requestsWaiting: 1, peopleCount: 8, takenDays: [10.5, null, 4, undefined, NaN], leaveYearLabel: 'Apr 2026 – Mar 2027' })
++  assert.deepEqual([hero.eyebrow, hero.awayToday, hero.ringFraction, hero.soonText], ['TEAM · Apr 2026 – Mar 2027', '2', 0.25, '3 soon'])
++  assert.deepEqual(hero.tiles.map((tile) => [tile.label, tile.value]), [['Requests waiting', '1'], ['People', '8'], ['Days booked', '14.5']])
++  const empty = R.teamLeaveHero({ awayTodayCount: 0, soonCount: 0, requestsWaiting: 0, peopleCount: 0, takenDays: [] })
++  assert.deepEqual([empty.eyebrow, empty.ringFraction, empty.tiles[2].value], ['TEAM · This leave year', 0, '0'])
++  const after = (extra: object) => R.leaveRemainingAfterText({ hasAllowance: true, remaining: 12, allowance: 25, days: 2, cancellationRequested: false, ...extra })
++  assert.equal(after({}), 'Remaining after: 12 of 25')
++  assert.equal(after({ cancellationRequested: true, days: 0.5 }), 'Remaining after: 12.5 of 25')
++  assert.equal(after({ hasAllowance: false }), '')
++  assert.equal(after({ remaining: null }), '')
++})
++
++test('P20 a Team row reads exactly as web’s own code did before the move (every mix of fields)', () => {
++  type Row = Record<string, unknown>
++  const s = (value: unknown) => (value ?? '') as string
++  const oldTrade = (op: Row) => s(op.tradeTypeCustom).trim() || s(op.tradeTypePreset).trim() || 'General'
++  const oldRow = (user: Row | null, op: Row | null) => {
++    if (!user) {
++      return {
++        displayName: R.personSignatureName({ firstName: s(op!.firstName), surname: s(op!.lastName), email: s(op!.email) }),
++        subtitle: `Operative · ${op!.email || 'No email'}`,
++        tradeLabel: oldTrade(op!),
++        firstNameSort: op!.firstName,
++        surnameSort: op!.lastName,
++      }
++    }
++    const flags = user.permissions as Row
++    const display = R.personSignatureName(user as never)
++    const parts = display.split(/\s+/).filter(Boolean)
++    const names = op?.firstName ? [op.firstName, op.lastName] : parts.length >= 2 ? [parts[0], parts[parts.length - 1]] : [display, display]
++    let role = 'Team member'
++    if (flags.operativeMode || user.role === 'operative') role = 'Operative'
++    else if (flags.adminAccess || user.role === 'admin' || user.isSuperAdmin) role = 'Admin'
++    else if (flags.manager) role = 'Manager'
++    return {
++      displayName: display,
++      subtitle: `${role} · ${user.email || R.ghostBadgeLabel(user as never)}`,
++      tradeLabel: op ? oldTrade(op) : flags.manager ? 'Management' : oldTrade(user),
++      firstNameSort: names[0],
++      surnameSort: names[1],
++    }
++  }
++  let seed = 7
++  const pick = <T,>(values: readonly T[]): T => values[(seed = (seed * 48271) % 2147483647) % values.length]
++  for (let i = 0; i < 4000; i++) {
++    const user = pick([0, 1, 1, 1])
++      ? {
++          firstName: pick(['Sam', '', 'Mary Ann ', ' Jo']), surname: pick(['Lee', '', 'van der Berg']), email: pick(['a@b.com', '']), role: pick(['operative', 'admin', 'manager', undefined]),
++          isSuperAdmin: pick([true, false, undefined]), ghost: pick([true, false]), tradeTypePreset: pick(['Electrician', ' ', undefined]), tradeTypeCustom: pick(['Rigger', '', undefined]),
++          permissions: { operativeMode: pick([true, false]), adminAccess: pick([true, false]), manager: pick([true, false]) },
++        }
++      : null
++    const operative = !user || pick([0, 1])
++      ? { firstName: pick(['Samuel', '']), lastName: pick(['Lees', '']), email: pick(['a@b.com', '']), tradeTypePreset: pick(['Plumber', undefined]), tradeTypeCustom: pick(['', ' Fixer ']) }
++      : null
++    assert.deepEqual(R.annualLeaveTeamPersonRow({ user, operative }), oldRow(user, operative), JSON.stringify({ user, operative }))
++  }
++})
++
++test('P500: leave of a list row with no account tells nobody, once the people have loaded', () => {
++  const roster = [{ id: 'u1', email: 'a@b.com' }, { id: 'mgr', email: 'm@b.com' }]
++  assert.deepEqual(R.holidayDecisionRecipients('op-row-9', 'mgr', roster), [])
++  assert.deepEqual(R.holidayDecisionRecipients({ id: 'op-row-9', email: 'none@b.com' }, 'mgr', roster), [])
++  assert.deepEqual(R.holidayDecisionRecipients('U1', 'mgr', roster), ['u1'])
++})
++
++test('P500: leave notices name the person by record: name, else email, else the notice’s own word', () => {
++  const base = { holidayId: 'h1', recipientUserId: 'u1', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY' }
++  const booked = (bookedBy: object | null) => R.holidayBookedForYouNotice({ ...base, bookedBy })?.message.split(' booked')[0]
++  const cancelled = (manager: object | null) => R.holidayCancelledByManagerNotice({ ...base, manager })?.message.split(' has cancelled')[0]
++  const decided = (decidedBy: object | null) => R.holidayDecisionNotice({ ...base, kind: 'approved', decidedBy })?.message.split(' approved')[0]
++  assert.deepEqual([booked, cancelled, decided].map((say) => say({ firstName: 'Pat', surname: 'Lee' })), ['Pat Lee', 'Pat Lee', 'Pat Lee'])
++  assert.deepEqual([booked, cancelled, decided].map((say) => say({ firstName: ' ', email: 'pat@x.com' })), ['pat@x.com', 'pat@x.com', 'pat@x.com'])
++  assert.deepEqual([booked, cancelled, decided].map((say) => say({ email: '' })), ['Your manager', 'Manager', 'Manager'])
++  assert.deepEqual([booked, cancelled, decided].map((say) => say(null)), ['Your manager', 'Manager', 'Manager'])
++  assert.equal(R.holidayBookedForYouNotice({ ...base, bookedByName: 'Someone' })?.message, 'Your manager booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to view your annual leave.')
++})
++
++test('P20: a person’s requests are latest start first, whatever order the records come in', () => {
++  // As `parseHolidayDocument` gives them: no startMs. Two on one day keep the order given.
++  const records = [
++    leave('mar', '2027-03-01', '2027-03-02', 'pending'),
++    leave('jan', '2027-01-04', '2027-01-04', 'pending'),
++    leave('may-1', '2027-05-04', '2027-05-04', 'pending'),
++    leave('may-2', '2027-05-04', '2027-05-04', 'pending'),
++    leave('past', '2026-11-02', '2026-11-02', 'approved', { cancellationRequested: true }),
++  ]
++  const ids = (input: typeof records) => R.leaveRowsForPerson({ records: input, todayDayKey: '2026-12-23', timeZone: 'Europe/London' }).requests.map((row) => row.id)
++  assert.deepEqual(ids(records), ['may-1', 'may-2', 'mar', 'jan', 'past'])
++  // Web hands them over latest first already, so its list does not change.
++  assert.deepEqual(ids(['may-1', 'may-2', 'mar', 'jan', 'past'].map((id) => records.find((record) => record.id === id)!)), ['may-1', 'may-2', 'mar', 'jan', 'past'])
++})
+diff --git a/lib/canonical/leaveLists.ts b/lib/canonical/leaveLists.ts
+new file mode 100644
+index 00000000..6ae62862
+--- /dev/null
++++ b/lib/canonical/leaveLists.ts
+@@ -0,0 +1,312 @@
++/**
++ * Rulebook §9 (P482, P20): the annual leave lists as the iPhone lays them out, for the phones — My leave's "Upcoming
++ * leave" and "Your requests", the lists on one person's leave page, the figures at the top of Team, "Remaining after"
++ * on a request card, and the name, line and trade on a Team row.
++ *
++ * The rows are `leaveRowsForPerson`'s (one wording for days, spans and slots). Web's My leave shows one row per record
++ * and calls `leaveRowsForPerson` directly; whether back-to-back records are joined on every app is still an owner
++ * question (23 Dec), so the two layouts sit side by side. Display only: nothing here decides leave.
++ */
++import { leaveDaysText, leaveLastDayKey, leavePersonRow, type AnnualLeaveTeamRow, type LeaveDisplayRecord, type LeavePersonRow } from './leaveDisplay'
++import { zoneOrLondon } from './dayKeys'
++import { addCalendarDayKeys } from './dueDates'
++import { ghostBadgeLabel } from './ghostOperatives'
++import { leaveAllowanceDaysText } from './leaveRequestCheck'
++import { leaveDecisionNoteText, ownLeaveRowAction, type OwnLeaveRowAction } from './leaveDecisions'
++import { holidayCancellationRequested, normalizeHolidayStatus, normalizeHolidayTimeSlot } from './leaveRequests'
++import { personSignatureName } from './timesheetNotices'
++
++// MARK: - My leave
++
++/** The iPhone's status words, which differ from `LEAVE_ROW_STATUS_LABELS` (web's) until the owner picks one set. */
++export const LEAVE_PHONE_STATUS_LABELS = {
++  cancelling: 'Cancellation requested',
++  approved: 'Approved',
++  pending: 'Pending approval',
++  rejected: 'Rejected',
++} as const
++
++export const LEAVE_CANCELLATION_WAITING_TEXT = 'Cancellation pending manager approval'
++
++export const LEAVE_PHONE_LIST_COPY = {
++  upcoming: {
++    title: 'Upcoming leave',
++    note: '',
++    emptyText: 'Approved and pending leave from today onwards will show here, grouped by the days you booked.',
++  },
++  requests: {
++    title: 'Your requests',
++    note: 'These are waiting on your line manager, including cancellations.',
++    emptyText: 'Nothing is waiting on a decision. New requests and cancellation requests will appear here.',
++  },
++  booked: { title: 'Booked annual leave', note: '', emptyText: 'No booked annual leave.' },
++  pending: { title: 'Pending requests', note: '', emptyText: 'No pending requests.' },
++  upcomingBooked: {
++    title: 'Upcoming booked annual leave',
++    note: '',
++    emptyText: 'No upcoming approved leave for this person.',
++  },
++} as const
++
++export type LeavePhoneRecord = LeaveDisplayRecord & { decisionNote?: unknown }
++
++export type LeavePhoneRow = {
++  /** The first record; the row's button, note and "Pending sync" are this record's. */
++  id: string
++  /** Every record the row stands for, earliest first. */
++  recordIds: string[]
++  /** "Mon 8 Dec", "Mon 8 Dec · AM", "Mon 8 Dec – Fri 12 Dec · 5 days". */
++  title: string
++  days: number
++  /** "Full day", "AM" or "PM". */
++  slotText: string
++  status: LeavePersonRow['status']
++  statusText: string
++  /** The stored status's colour: approved leave stays green while its cancellation waits. */
++  tone: 'green' | 'amber' | 'red'
++  /** What the row's button does (`ownLeaveRowAction`); `none` hides it. Always `none` outside `upcoming`. */
++  action: OwnLeaveRowAction
++  /** "Remove", "Request cancellation", or ''. */
++  actionText: string
++  /** `LEAVE_CANCELLATION_WAITING_TEXT` on approved leave whose cancellation waits and that has no button, else ''. */
++  waitingText: string
++  /** "Manager note: …" (`leaveDecisionNoteText`), or ''. */
++  noteText: string
++}
++
++export type LeavePhoneList = { title: string; note: string; emptyText: string; rows: LeavePhoneRow[] }
++
++const byStart = (a: LeaveDisplayRecord, b: LeaveDisplayRecord) =>
++  a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)
++const newestFirst = (a: LeaveDisplayRecord, b: LeaveDisplayRecord) => byStart(b, a)
++
++/** `next` starts the day after `last` ends, with the same status, slot and cancellation answer. */
++function followsOn(last: LeaveDisplayRecord, next: LeaveDisplayRecord): boolean {
++  return (
++    normalizeHolidayStatus(last.status) === normalizeHolidayStatus(next.status) &&
++    normalizeHolidayTimeSlot(last.timeSlot) === normalizeHolidayTimeSlot(next.timeSlot) &&
++    holidayCancellationRequested(last) === holidayCancellationRequested(next) &&
++    addCalendarDayKeys(leaveLastDayKey(last), 1) === next.startDayKey
++  )
++}
++
++function phoneRow(
++  records: readonly LeavePhoneRecord[],
++  timeZone: string,
++  nonWorking: readonly string[] | null | undefined,
++  own: { selfBooks: boolean; todayDayKey: string } | null
++): LeavePhoneRow {
++  const first = records[0]
++  const row = leavePersonRow(first, timeZone, nonWorking)
++  const days = records.reduce((sum, record) => sum + leavePersonRow(record, timeZone, nonWorking).days, 0)
++  const slot = normalizeHolidayTimeSlot(first.timeSlot)
++  const oneDay = records.length === 1 && leaveLastDayKey(first) === first.startDayKey
++  let title = row.title
++  if (records.length > 1) {
++    const spanText = leavePersonRow({ ...first, endDayKey: leaveLastDayKey(records[records.length - 1]) }, timeZone, nonWorking).spanText
++    title = `${spanText} · ${leaveDaysText(days)}`
++  }
++  if (slot !== 'FULL DAY' && (oneDay || records.length > 1)) title = `${title} · ${row.slotText}`
++  const stored = normalizeHolidayStatus(first.status)
++  const action: OwnLeaveRowAction = own ? ownLeaveRowAction(first, own) : 'none'
++  return {
++    id: first.id,
++    recordIds: records.map((record) => record.id),
++    title,
++    days,
++    slotText: row.slotText,
++    status: row.status,
++    statusText: LEAVE_PHONE_STATUS_LABELS[row.status],
++    tone: stored === 'approved' ? 'green' : stored === 'rejected' ? 'red' : 'amber',
++    action,
++    actionText: action === 'none' ? '' : action === 'remove' ? 'Remove' : 'Request cancellation',
++    waitingText: action === 'none' && stored === 'approved' && holidayCancellationRequested(first) ? LEAVE_CANCELLATION_WAITING_TEXT : '',
++    noteText: leaveDecisionNoteText(first.decisionNote),
++  }
++}
++
++type LeavePhoneListsInput = {
++  /** The person's own records (`leaveRecordsForAccount`), read with `parseHolidayDocument`. */
++  records: readonly LeavePhoneRecord[]
++  todayDayKey: string
++  timeZone?: string | null
++  nonWorkingDayKeys?: readonly string[] | null
++}
++
++/**
++ * My leave's two lists on a phone.
++ *
++ * - `upcoming`: not declined and not over before today, earliest first; records that follow straight on (same status,
++ *   slot and cancellation answer, the next starting the day after the last ends) are one row, and its button acts on
++ *   the first of them.
++ * - `requests`: pending or with a cancellation asked, whatever the dates, and declined ones not over before today;
++ *   latest start first, one row per record.
++ */
++export function leavePhoneLists(input: LeavePhoneListsInput & { selfBooks: boolean }): {
++  upcoming: LeavePhoneList
++  requests: LeavePhoneList
++} {
++  const zone = zoneOrLondon(input.timeZone)
++  const own = { selfBooks: input.selfBooks === true, todayDayKey: input.todayDayKey }
++  const over = (record: LeaveDisplayRecord) => leaveLastDayKey(record) < input.todayDayKey
++  const rejected = (record: LeaveDisplayRecord) => normalizeHolidayStatus(record.status) === 'rejected'
++  const spans: LeavePhoneRecord[][] = []
++  for (const record of input.records.filter((entry) => !rejected(entry) && !over(entry)).sort(byStart)) {
++    const span = spans[spans.length - 1]
++    if (span && followsOn(span[span.length - 1], record)) span.push(record)
++    else spans.push([record])
++  }
++  const requests = input.records
++    .filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record) || (rejected(record) && !over(record)))
++    .sort(newestFirst)
++  return {
++    upcoming: { ...LEAVE_PHONE_LIST_COPY.upcoming, rows: spans.map((span) => phoneRow(span, zone, input.nonWorkingDayKeys, own)) },
++    requests: { ...LEAVE_PHONE_LIST_COPY.requests, rows: requests.map((record) => phoneRow([record], zone, input.nonWorkingDayKeys, null)) },
++  }
++}
++
++/**
++ * The lists on one person's leave page (Team, or an admin's page of them), one row per record: every approved record
++ * and every pending one, latest start first; and the approved ones still to come with no cancellation asked, earliest
++ * first. Whether a row may be removed is `canDecideLeave`, asked by the app.
++ */
++export function leavePersonPageLists(input: LeavePhoneListsInput): {
++  booked: LeavePhoneList
++  pending: LeavePhoneList
++  upcomingBooked: LeavePhoneList
++} {
++  const zone = zoneOrLondon(input.timeZone)
++  const rows = (records: readonly LeavePhoneRecord[]) => records.map((record) => phoneRow([record], zone, input.nonWorkingDayKeys, null))
++  const withStatus = (status: string) => input.records.filter((record) => normalizeHolidayStatus(record.status) === status)
++  return {
++    booked: { ...LEAVE_PHONE_LIST_COPY.booked, rows: rows(withStatus('approved').sort(newestFirst)) },
++    pending: { ...LEAVE_PHONE_LIST_COPY.pending, rows: rows(withStatus('pending').sort(newestFirst)) },
++    upcomingBooked: {
++      ...LEAVE_PHONE_LIST_COPY.upcomingBooked,
++      rows: rows(
++        withStatus('approved')
++          .filter((record) => !holidayCancellationRequested(record) && leaveLastDayKey(record) >= input.todayDayKey)
++          .sort(byStart)
++      ),
++    },
++  }
++}
++
++// MARK: - Team
++
++/**
++ * The figures at the top of Team. `awayTodayCount` and `soonCount` are `teamLeaveSoon`'s; `requestsWaiting` the length
++ * of `leaveDecisionQueue`; `peopleCount` the Team list's length (before search); `takenDays` each listed person's
++ * `annualLeaveBalance` `taken` for the current leave year (null when they have no account or it has not loaded);
++ * `leaveYearLabel` the organisation's (`leaveYearLabel`).
++ */
++export function teamLeaveHero(input: {
++  awayTodayCount: number
++  soonCount: number
++  requestsWaiting: number
++  peopleCount: number
++  takenDays: ReadonlyArray<number | null | undefined>
++  leaveYearLabel?: string | null
++}): {
++  eyebrow: string
++  awayToday: string
++  awayTodayLabel: string
++  /** 0 to 1: the share of the team away today. */
++  ringFraction: number
++  soonText: string
++  tiles: Array<{ key: 'requestsWaiting' | 'people' | 'daysBooked'; label: string; value: string }>
++} {
++  const booked = input.takenDays.reduce<number>((sum, days) => sum + (typeof days === 'number' && Number.isFinite(days) ? days : 0), 0)
++  return {
++    eyebrow: `TEAM · ${String(input.leaveYearLabel ?? '').trim() || 'This leave year'}`,
++    awayToday: String(input.awayTodayCount),
++    awayTodayLabel: 'Away today',
++    ringFraction: input.peopleCount > 0 ? Math.min(1, input.awayTodayCount / input.peopleCount) : 0,
++    soonText: `${input.soonCount} soon`,
++    tiles: [
++      { key: 'requestsWaiting', label: 'Requests waiting', value: String(input.requestsWaiting) },
++      { key: 'people', label: 'People', value: String(input.peopleCount) },
++      { key: 'daysBooked', label: 'Days booked', value: leaveAllowanceDaysText(booked) },
++    ],
++  }
++}
++
++/**
++ * "Remaining after: 12 of 25" on a request card, from the person's `annualLeaveBalance`. `remaining` already takes
++ * pending requests off, so approving one leaves it as it is; accepting a cancellation gives the record's days back.
++ * '' when the person has no allowance or the balance is not known.
++ */
++export function leaveRemainingAfterText(input: {
++  hasAllowance: boolean
++  remaining: number | null | undefined
++  allowance: number | null | undefined
++  /** The record's leave days (`leaveDaysInRange`). */
++  days: number
++  cancellationRequested: boolean
++}): string {
++  if (!input.hasAllowance || typeof input.remaining !== 'number' || typeof input.allowance !== 'number') return ''
++  const after = input.cancellationRequested ? input.remaining + input.days : input.remaining
++  return `Remaining after: ${leaveAllowanceDaysText(after)} of ${leaveAllowanceDaysText(input.allowance)}`
++}
++
++type TeamRowUser = {
++  firstName?: string | null
++  surname?: string | null
++  email?: string | null
++  role?: unknown
++  isSuperAdmin?: boolean | null
++  permissions?: { operativeMode?: boolean | null; adminAccess?: boolean | null; manager?: boolean | null } | null
++  tradeTypePreset?: string | null
++  tradeTypeCustom?: string | null
++  ghost?: boolean | null
++}
++
++type TeamRowOperative = {
++  firstName?: string | null
++  lastName?: string | null
++  email?: string | null
++  tradeTypePreset?: string | null
++  tradeTypeCustom?: string | null
++}
++
++const tradeOf = (row: { tradeTypePreset?: string | null; tradeTypeCustom?: string | null }) =>
++  String(row.tradeTypeCustom ?? '').trim() || String(row.tradeTypePreset ?? '').trim() || 'General'
++
++/**
++ * A Team row's words (web's, moved here): the name, the line under it ("Operative · sam@example.com", "Operative · No
++ * app login"), the trade and the names it is sorted by. `user` is their account; `operative` the `operatives` row on
++ * its email, or the row itself for someone with no account. The trade is the row's, else "Management" for a person with
++ * the manager flag, else the account's own.
++ */
++export function annualLeaveTeamPersonRow(input: { user?: TeamRowUser | null; operative?: TeamRowOperative | null }): AnnualLeaveTeamRow {
++  const { user, operative } = input
++  if (!user) {
++    const row = operative ?? {}
++    return {
++      displayName: personSignatureName({ firstName: row.firstName ?? '', surname: row.lastName ?? '', email: row.email ?? '' }),
++      subtitle: `Operative · ${row.email || 'No email'}`,
++      tradeLabel: tradeOf(row),
++      firstNameSort: row.firstName ?? '',
++      surnameSort: row.lastName ?? '',
++    }
++  }
++  const flags = user.permissions ?? {}
++  const displayName = personSignatureName({ firstName: user.firstName ?? '', surname: user.surname ?? '', email: user.email ?? '' })
++  const parts = displayName.split(/\s+/).filter(Boolean)
++  const split = parts.length >= 2 ? [parts[0], parts[parts.length - 1]] : [displayName, displayName]
++  const level =
++    flags.operativeMode || user.role === 'operative'
++      ? 'Operative'
++      : flags.adminAccess || user.role === 'admin' || user.isSuperAdmin
++        ? 'Admin'
++        : flags.manager
++          ? 'Manager'
++          : 'Team member'
++  return {
++    displayName,
++    subtitle: `${level} · ${user.email || ghostBadgeLabel(user)}`,
++    tradeLabel: operative ? tradeOf(operative) : flags.manager ? 'Management' : tradeOf(user),
++    firstNameSort: operative?.firstName ? operative.firstName : split[0],
++    surnameSort: operative?.firstName ? (operative.lastName ?? '') : split[1],
++  }
++}
+diff --git a/lib/canonical/notificationRecipients.ts b/lib/canonical/notificationRecipients.ts
+index 7ae8157c..62e83790 100644
+--- a/lib/canonical/notificationRecipients.ts
++++ b/lib/canonical/notificationRecipients.ts
+@@ -218,7 +218,9 @@ export function holidayRequestRecipients(requester: NotificationPerson, roster:
+ 
+ /**
+  * `holiday_request_approved` / `holiday_request_declined`, and from 1.10.0 `holiday_cancelled_by_manager` /
+- * `holiday_booked_for_you`: the person whose leave it is, unless they are the actor.
++ * `holiday_booked_for_you`: the person whose leave it is, unless they are the actor. Nobody for leave filed under an
++ * `operatives` row with no account (`leaveDecisionRequester` gives the row's id, which the roster does not hold), so no
++ * app writes a row nobody can read (P500; needs the loaded roster — with none, the id is returned as given).
+  */
+ export function holidayDecisionRecipients(requester: NotificationPerson, decider: NotificationPerson, roster: Roster): string[] {
+   const id = personId(requester)
+diff --git a/lib/canonical/recordsDocuments.ts b/lib/canonical/recordsDocuments.ts
+index 68e71b6c..f9b27440 100644
+--- a/lib/canonical/recordsDocuments.ts
++++ b/lib/canonical/recordsDocuments.ts
+@@ -1396,8 +1396,8 @@ export type NotificationRelatedIdKind =
+   | 'none'
+ 
+ /**
+- * `relatedId` per notification type (§13). The value is the stored id of that record in its stored case — never a
+- * random id. Timesheet notices identify the sheet with `deepLinkUserId` + `deepLinkWeekStart` (and the dedupe
++ * `relatedId` per notification type (§13). The value is the stored id of that record in its stored case (the two notices
++ * of leave booked or removed for someone carry the leave id in upper case, as the iPhone) — never a random id. Timesheet notices identify the sheet with `deepLinkUserId` + `deepLinkWeekStart` (and the dedupe
+  * document id), not `relatedId`; a `line_manager_peer_update` about leave carries the holiday booking id.
+  */
+ export const NOTIFICATION_RELATED_ID: Readonly<Record<string, NotificationRelatedIdKind>> = {
+diff --git a/lib/canonical/toolboxTalkSigning.test.ts b/lib/canonical/toolboxTalkSigning.test.ts
+new file mode 100644
+index 00000000..91307fa9
+--- /dev/null
++++ b/lib/canonical/toolboxTalkSigning.test.ts
+@@ -0,0 +1,187 @@
++/** Rulebook x.y.z (P360, P472): what a person is asked to sign on a job, scheduled talks and reminding. */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import * as R from './index.ts'
++
++const zone = 'Europe/London'
++const at = (iso: string) => Date.parse(iso)
++const now = at('2026-12-16T12:00:00Z')
++const talks = [
++  { id: 'TBT-ELE-004', title: 'TBT-ELE-004', trades: ['Electrical', ' '] },
++  { id: 'up-1', title: 'Untitled', fileURL: 'https://x.test/o/organizations%2Fo%2FSite_induction.pdf?alt=media', isGeneral: true },
++]
++const libraryTalks = [{ id: 'TBT-ELE-004', title: 'Safe Isolation', trades: ['Electrical'] }]
++const ramsDocuments = [{ id: 'rams-1', title: 'Roof RAMS', trade: 'Roofing' }]
++const issue = (id: string, extra: object = {}) => ({
++  id, talkId: 'TBT-ELE-004', status: 'awaiting', weekCommencingMs: at('2026-12-14T00:00:00Z'), issuedAtMs: at('2026-12-14T09:00:00Z'), publishAtMs: null, recipientUserIds: ['u1'], ...extra,
++})
++const sig = (issueId: string, userId: string, status = 'pending', id = `${issueId}-${userId}`) => ({ id, issueId, userId, status })
++const input = {
++  issues: [
++    issue('this-week'),
++    issue('rams', { talkId: '', ramsDocumentId: 'rams-1', issuedAtMs: at('2026-12-15T23:30:00Z') }),
++    issue('last-week', { weekCommencingMs: at('2026-12-07T00:00:00Z'), issuedAtMs: at('2026-12-07T09:00:00Z') }),
++    issue('signed', { talkId: 'up-1', weekCommencingMs: at('2026-12-02T10:00:00Z'), issuedAtMs: at('2026-12-02T10:00:00Z') }),
++    issue('scheduled', { status: 'scheduled', publishAtMs: at('2026-12-17T08:00:00Z') }),
++    issue('someone-else'),
++  ],
++  signatures: [
++    sig('this-week', 'U1'), sig('this-week', 'u2', 'signed'),
++    sig('rams', 'old-u1'), sig('LAST-WEEK', 'u1'), sig('signed', 'u1', 'complete'), sig('scheduled', 'u1'), sig('someone-else', 'u2'), sig('gone', 'u1'),
++  ],
++  talks, libraryTalks, ramsDocuments, personIds: ['u1', 'OLD-U1'], nowMs: now, timeZone: zone,
++}
++
++test('P360: a person is asked to sign issued talks and RAMS under any id they go by; never a scheduled one', () => {
++  const list = R.toolboxTalksToSign(input)
++  assert.deepEqual(list.weeks, [
++    { dayKey: '2026-12-14', label: '14 Dec 2026' },
++    { dayKey: '2026-12-07', label: '7 Dec 2026' },
++    { dayKey: '2026-11-30', label: '30 Nov 2026' },
++  ])
++  assert.equal(list.weekDayKey, '2026-12-14')
++  assert.deepEqual(list.rows.map((row) => [row.issueId, row.signatureId, row.title, row.reference, row.trade, row.whenText, row.stateText, row.actionText, row.signedCount, row.recipientCount]), [
++    ['this-week', 'this-week-U1', 'Safe Isolation', 'TBT-ELE-004', 'Electrical', 'W/C 14 Dec 2026', 'Awaiting', 'Open to sign', 1, 2],
++    ['rams', 'rams-old-u1', 'Roof RAMS', 'rams-1', 'Roofing', 'Sent 15 Dec 2026', 'Awaiting', 'Open to sign', 0, 1],
++  ])
++  assert.deepEqual(list.assigned.map((row) => [row.issueId, row.state, row.canSign]), [
++    ['rams', 'awaiting', true], ['this-week', 'awaiting', true], ['last-week', 'overdue', true], ['signed', 'signed', false],
++  ])
++  assert.equal(list.openCount, 3)
++  // The iPhone's banner also counts the scheduled talk and the row whose issue is gone (owner question, 23 Dec).
++  assert.deepEqual([list.bannerCount, list.bannerText], [5, '5 toolbox talks to sign'])
++})
++
++test('P360: a chosen week, the signed row’s name from its file, and nothing for someone not on the job', () => {
++  const older = R.toolboxTalksToSign({ ...input, weekDayKey: '2026-11-30' }).rows
++  assert.deepEqual(older.map((row) => [row.issueId, row.title, row.trade, row.actionText]), [['signed', 'Site induction', 'General', 'View signed']])
++  assert.deepEqual(R.toolboxTalksToSign({ ...input, weekDayKey: '2026-10-05' }).rows, [])
++  const none = R.toolboxTalksToSign({ ...input, personIds: ['u9', ''] })
++  assert.deepEqual([none.weeks, none.weekDayKey, none.rows, none.assigned, none.bannerText], [[], null, [], [], ''])
++  assert.equal(none.emptyTitle, 'No talks this week')
++})
++
++test('P360: an issue with no stored week is never hidden, dated or overdue', () => {
++  const bare = { id: 'bare', talkId: 'missing' }
++  const list = R.toolboxTalksToSign({ ...input, issues: [...input.issues, bare], signatures: [...input.signatures, sig('bare', 'u1')] })
++  const row = list.rows.find((entry) => entry.issueId === 'bare')!
++  assert.deepEqual([row.title, row.whenText, row.reference, row.state], ['Toolbox talk', '', '', 'awaiting'])
++})
++
++test('P360 overdue: a week after the organisation day the talk’s week starts on, across a clock change and in New York', () => {
++  const overdue = (week: string, nowIso: string, timeZone = zone, status = 'awaiting') => R.toolboxIssueIsOverdue({ status, weekCommencingMs: at(week) }, at(nowIso), timeZone)
++  // Week from Mon 26 Oct 2026 (GMT) ends Mon 2 Nov 00:00.
++  assert.equal(overdue('2026-10-26T15:00:00Z', '2026-11-02T00:00:00Z'), false)
++  assert.equal(overdue('2026-10-26T15:00:00Z', '2026-11-02T00:00:01Z'), true)
++  // Week from Mon 19 Oct (BST) ends Mon 26 Oct 00:00 GMT, an hour later than seven times 24 hours.
++  assert.equal(overdue('2026-10-18T23:00:00Z', '2026-10-25T23:30:00Z'), false)
++  assert.equal(overdue('2026-10-18T23:00:00Z', '2026-10-26T00:00:01Z'), true)
++  assert.equal(overdue('2026-12-07T05:00:00Z', '2026-12-14T04:59:00Z', 'America/New_York'), false)
++  assert.equal(overdue('2026-12-07T05:00:00Z', '2026-12-14T05:01:00Z', 'America/New_York'), true)
++  assert.equal(overdue('2026-01-05T00:00:00Z', '2026-12-14T05:01:00Z', zone, 'completed'), false)
++})
++
++test('P360: the counts and the scheduled list are web’s old answers for every mix of publish times', () => {
++  let seed = 11
++  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n
++  for (let round = 0; round < 400; round++) {
++    const issues = Array.from({ length: next(6) }, (_, i) => ({ id: `i${i}`, publishAtMs: [null, now - 1, now, now + 1, now + 9e7][next(5)] }))
++    // One row per person and issue, as both apps write them; a person with two rows on one issue is the §1 test below.
++    const signatures = [...new Map(Array.from({ length: next(12) }, () => sig(`i${next(7)}`, `u${next(4)}`, ['pending', 'signed'][next(2)])).map((row) => [row.id, row])).values()]
++    const active = new Set(issues.filter((row) => !row.publishAtMs || row.publishAtMs <= now).map((row) => row.id))
++    assert.equal(R.toolboxTalkAwaitingCount({ issues, signatures, nowMs: now }), signatures.filter((row) => active.has(row.issueId) && row.status !== 'signed').length)
++    const totals = R.toolboxTalkSignOffTotals({ issues, signatures, nowMs: now })
++    assert.equal(totals.total - totals.signed, R.toolboxTalkAwaitingCount({ issues, signatures, nowMs: now }))
++    assert.equal(R.toolboxScheduledTalks({ issues, nowMs: now }).rows.length, issues.length - active.size)
++  }
++})
++
++test('P360 scheduled talks: soonest first, in the organisation’s time', () => {
++  const list = R.toolboxScheduledTalks({
++    issues: [
++      issue('b', { publishAtMs: at('2027-06-02T07:00:00Z'), recipientUserIds: ['u1', 'u2'] }),
++      issue('a', { publishAtMs: at('2026-12-17T08:00:00Z') }),
++      issue('now', { publishAtMs: now }),
++    ],
++    talks, libraryTalks, nowMs: now, timeZone: zone,
++  })
++  assert.deepEqual(list.rows.map((row) => [row.issueId, row.title, row.whenText, row.recipientsText]), [
++    ['a', 'Safe Isolation', 'Scheduled for 17 Dec 2026, 08:00', '1 recipient'],
++    ['b', 'Safe Isolation', 'Scheduled for 2 Jun 2027, 08:00', '2 recipients'],
++  ])
++  assert.deepEqual([list.title, list.emptyText], ['Scheduled Toolbox Talks', 'No scheduled toolbox talks.'])
++})
++
++test('a stored file’s name reads as web’s URL-based code read it', () => {
++  const old = (fileURL: string) => {
++    let path = fileURL.trim().split('?')[0].split('#')[0]
++    try { path = new URL(fileURL.trim()).pathname } catch { /* not absolute */ }
++    let decoded = path
++    try { decoded = decodeURIComponent(path) } catch { decoded = path }
++    const name = (decoded.split('/').filter(Boolean).pop() || '').replace(/\.[a-z0-9]+$/i, '').replace(/\+/g, ' ').replace(/_/g, ' ').replace(/%20/g, ' ').trim()
++    return name ? R.displayTalkTitle(name) : null
++  }
++  for (const url of [
++    'https://firebasestorage.googleapis.com/v0/b/x/o/organizations%2Fo%2FhealthSafety%2Fdul1tDjfQfMX6ruXPHb8kJX5P7g2%201789399717%20Pre-Start%202Jun26.pdf?alt=media&token=1',
++    'gs://bucket/organizations/o/a_b+c.docx', 'organizations/o/plain name.pdf', 'https://x.test/', 'https://x.test', 'https://x.test/%zz.pdf', 'https://x.test/a%2520b.pdf#p', 'Résumé.pdf',
++  ]) assert.equal(R.talkFileNameHint(url), old(url), url)
++  assert.equal(R.talkFileNameHint(null), null)
++})
++
++const roster = [{ id: 'u1', email: '1@x.com' }, { id: 'u2', email: '2@x.com', formerUserIds: ['inv-2'] }, { id: 'mgr', email: 'm@x.com' }]
++const remind = (extra: object = {}) =>
++  R.toolboxTalkReminder({
++    issue: { id: 'i1', publishAtMs: null },
++    signatures: [sig('i1', 'u1'), sig('I1', 'inv-2'), sig('i1', 'mgr'), sig('i1', 'u3', 'signed'), sig('i2', 'u1')],
++    talkTitle: 'Ladders', sender: 'mgr', roster, jobId: 'JOB-1', jobCollection: 'smallWorks', nowMs: now, ...extra,
++  })
++
++test('P472: everyone still to sign is stamped and told, never the sender, each account once', () => {
++  const reminder = remind()
++  assert.deepEqual(reminder.pendingUserIds, ['u1', 'inv-2', 'mgr'])
++  assert.deepEqual(reminder.signatureWrites[0], {
++    fieldPath: ['signatureRecords', R.healthSafetySignatureKey('i1', 'u1')],
++    value: { id: 'i1-u1', issueId: 'i1', userId: 'u1', status: 'pending', readConfirmed: false, reminderSentAt: now },
++    arrayRow: { id: 'i1-u1', issueId: 'i1', userId: 'u1', status: 'pending', readConfirmed: false, reminderSentAt: now },
++  })
++  assert.equal(reminder.signatureWrites.length, 3)
++  assert.deepEqual(reminder.notices, ['u1', 'u2'].map((userId) => ({
++    type: 'hs_toolbox_reminder', title: 'Toolbox Talk Reminder', message: 'Ladders is still awaiting your signature.', userId, relatedId: 'JOB-1', catalogue: 'smallWorks',
++  })))
++  assert.deepEqual(remind({ words: 'web', talkTitle: 'A $& B' }).notices.map((row) => [row.title, row.message])[0], ['Toolbox talk reminder', 'Please sign “A $& B”.'])
++})
++
++test('P472: nobody is reminded of a scheduled talk or one everyone signed', () => {
++  for (const reminder of [remind({ issue: { id: 'i1', publishAtMs: now + 1 } }), remind({ signatures: [sig('i1', 'u1', 'signed')] }), remind({ issue: { id: '' } })]) {
++    assert.deepEqual([reminder.pendingUserIds, reminder.signatureWrites, reminder.notices], [[], [], []])
++  }
++  assert.equal(R.toolboxReminderTalkTitle({ issue: { talkId: 'up-1' }, talks: [{ id: 'up-1', title: 'Dust' }] }), 'Dust')
++  assert.equal(R.toolboxReminderTalkTitle({ issue: { talkId: '', ramsDocumentId: 'rams-1' }, talks, ramsDocuments }), 'Roof RAMS')
++  assert.equal(R.toolboxReminderTalkTitle({ issue: { talkId: 'x' }, talks }), 'H&S sign-off')
++})
++
++test('§1: someone who signed under another id is not asked again (a former id, any letter case, a second account on the email)', () => {
++  const twoIds = [{ id: 'NEW', email: 'n@x.com', formerUserIds: ['OLD'] }, { id: 'acc-1', email: 'P@x.com' }, { id: 'acc-2', email: 'p@x.com ' }, { id: 'u5', email: '5@x.com' }]
++  const signatures = [
++    sig('i1', 'NEW'), sig('i1', 'old', 'signed'), // signed as the old invite
++    sig('i1', 'acc-1'), sig('I1', 'ACC-2', 'signed'), // signed on the other account
++    sig('i1', 'u5'), sig('i2', 'u5', 'signed'), // signed another talk only
++  ]
++  const reminder = remind({ signatures, roster: twoIds, sender: null })
++  assert.deepEqual(reminder.pendingUserIds, ['u5'])
++  assert.deepEqual(reminder.signatureWrites.map((write) => write.value.userId), ['u5'])
++  assert.deepEqual(reminder.notices.map((notice) => notice.userId), ['u5'])
++  assert.deepEqual(R.toolboxRowsStillToSign(signatures, twoIds).map((row) => [row.issueId, row.userId]), [['i1', 'u5']])
++  const issues = [{ id: 'i1' }, { id: 'i2' }]
++  assert.equal(R.toolboxTalkAwaitingCount({ issues, signatures, nowMs: now, roster: twoIds }), 1)
++  // With no roster only the id itself is known.
++  assert.equal(R.toolboxTalkAwaitingCount({ issues, signatures, nowMs: now }), 3)
++})
++
++test('§1: a talk I signed under any of my ids is signed, whatever the order of the rows', () => {
++  for (const mine of [[sig('this-week', 'u1'), sig('this-week', 'old-u1', 'signed')], [sig('this-week', 'old-u1', 'signed'), sig('this-week', 'u1')]]) {
++    const list = R.toolboxTalksToSign({ ...input, issues: [issue('this-week'), issue('rams')], signatures: [...mine, sig('rams', 'u1'), sig('rams', 'OLD-u1')] })
++    assert.deepEqual(list.rows.map((row) => [row.issueId, row.signatureUserId, row.state, row.canSign]), [['this-week', 'old-u1', 'signed', false], ['rams', 'u1', 'awaiting', true]])
++    assert.deepEqual([list.openCount, list.bannerCount, list.bannerText], [1, 1, '1 toolbox talk to sign'])
++  }
++})
+diff --git a/lib/canonical/toolboxTalkSigning.ts b/lib/canonical/toolboxTalkSigning.ts
+new file mode 100644
+index 00000000..dca9f7a1
+--- /dev/null
++++ b/lib/canonical/toolboxTalkSigning.ts
+@@ -0,0 +1,483 @@
++/**
++ * Rulebook §1 health & safety signing (P360, P472): which toolbox talks and RAMS a person is asked to sign on a job,
++ * the lists the phones show them in, the scheduled talks a manager still has waiting, and who is reminded.
++ *
++ * An issue is **scheduled** while its publish time is ahead: nobody is asked to sign it, it is in no signer's list and
++ * nobody is reminded. Everything else is **issued**. A person's issues are the issued ones with a signature row under
++ * any id they go by (`personIdSet`), without case. Rows are read with `parseHealthSafetyDocument`; signing itself is
++ * `healthSafetySignatureWriteFields`. The lists are the iPhone's (`ProjectHealthSafetyView`); web lists one row per
++ * signature and has no overdue mark or week chips (owner questions of 23 Dec), and calls the scheduled test, the
++ * waiting count and the reminder here.
++ */
++import { addDaysInZone, dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
++import { organizationWeekDayKeys, zoneOrLondon } from './dayKeys'
++import { englishDayKeyText, englishInstantStampText } from './englishText'
++import { normalizeDocumentId } from './scheduleSources'
++import { toolboxTalkRecipients } from './notificationRecipients'
++import { personIdSet, type PersonRosterRow } from './personIds'
++import {
++  healthSafetySignatureWriteFields,
++  normalizeHSIssueStatus,
++  normalizeHSSignatureStatus,
++  notificationRelatedIdFor,
++  type HealthSafetySignatureWrite,
++} from './recordsDocuments'
++
++const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
++const instant = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
++
++// MARK: - Issued or scheduled
++
++export type ToolboxIssueRow = {
++  id: string
++  talkId?: string | null
++  ramsDocumentId?: string | null
++  status?: string | null
++  weekCommencingMs?: number | null
++  issuedAtMs?: number | null
++  publishAtMs?: number | null
++  recipientUserIds?: ReadonlyArray<string> | null
++}
++export type ToolboxSignatureRow = { id?: string | null; issueId: string; userId: string; status?: string | null }
++export type ToolboxTalkRow = {
++  id: string
++  title?: string | null
++  isGeneral?: boolean | null
++  trades?: ReadonlyArray<string> | null
++  fileURL?: string | null
++}
++export type ToolboxRamsRow = { id: string; title?: string | null; trade?: string | null }
++
++/** True while the issue's publish time is still ahead (`publishAtMs > nowMs`; an issue with none is issued already). */
++export function toolboxIssueIsScheduled(issue: { publishAtMs?: number | null }, nowMs: number): boolean {
++  const publishAt = instant(issue?.publishAtMs)
++  return publishAt != null && publishAt > nowMs
++}
++
++/**
++ * The rows still to sign: unsigned, and the person has not signed that issue under another id they go by (§1
++ * `personIdSet` over the roster: a former invite id, a second account on their email). Someone sent a talk under two ids
++ * signs it once. Without a roster only the id itself is known.
++ */
++export function toolboxRowsStillToSign<T extends ToolboxSignatureRow>(
++  signatures: ReadonlyArray<T>,
++  roster?: ReadonlyArray<PersonRosterRow> | null
++): T[] {
++  const rows = signatures || []
++  const isSigned = (row: T) => normalizeHSSignatureStatus(row.status) === 'signed'
++  const signedByIssue = new Map<string, Set<string>>()
++  for (const row of rows) {
++    if (!isSigned(row)) continue
++    const issue = normalizeDocumentId(row.issueId)
++    const people = signedByIssue.get(issue) ?? new Set<string>()
++    signedByIssue.set(issue, people.add(normalizeDocumentId(row.userId)))
++  }
++  return rows.filter((row) => {
++    if (isSigned(row)) return false
++    const people = signedByIssue.get(normalizeDocumentId(row.issueId))
++    return !people || !personIdSet({ id: row.userId }, roster).some((id) => people.has(normalizeDocumentId(id)))
++  })
++}
++
++/** The signatures still waited for on the job: the rows still to sign on issued (not scheduled) issues. */
++export function toolboxTalkAwaitingCount(input: {
++  issues: ReadonlyArray<Pick<ToolboxIssueRow, 'id' | 'publishAtMs'>>
++  signatures: ReadonlyArray<ToolboxSignatureRow>
++  nowMs: number
++  /** The organisation's people, so someone who signed under another of their ids is not waited for. */
++  roster?: ReadonlyArray<PersonRosterRow> | null
++}): number {
++  const issued = new Set(
++    (input.issues || []).filter((issue) => !toolboxIssueIsScheduled(issue, input.nowMs)).map((issue) => normalizeDocumentId(issue.id))
++  )
++  return toolboxRowsStillToSign(
++    (input.signatures || []).filter((row) => issued.has(normalizeDocumentId(row.issueId))),
++    input.roster
++  ).length
++}
++
++/** Signed out of everyone the job's issued talks and RAMS were sent to. */
++export function toolboxTalkSignOffTotals(input: {
++  issues: ReadonlyArray<Pick<ToolboxIssueRow, 'id' | 'publishAtMs'>>
++  signatures: ReadonlyArray<ToolboxSignatureRow>
++  nowMs: number
++}): { signed: number; total: number } {
++  const issued = new Set(
++    (input.issues || []).filter((issue) => !toolboxIssueIsScheduled(issue, input.nowMs)).map((issue) => normalizeDocumentId(issue.id))
++  )
++  const rows = (input.signatures || []).filter((row) => issued.has(normalizeDocumentId(row.issueId)))
++  return { signed: rows.filter((row) => normalizeHSSignatureStatus(row.status) === 'signed').length, total: rows.length }
++}
++
++// MARK: - A talk's name
++
++/** Filler titles an app or an upload left behind: a talk is never shown by one. */
++const PLACEHOLDER_TITLES = new Set([
++  'tbt',
++  'custom',
++  'toolbox talk',
++  'untitled talk',
++  'untitled',
++  'uploaded toolbox talk',
++  'custom toolbox talk',
++  'uploaded talk',
++])
++
++export function isPlaceholderTalkTitle(title: string): boolean {
++  const trimmed = String(title ?? '').trim()
++  if (!trimmed) return true
++  const lower = trimmed.toLowerCase()
++  if (PLACEHOLDER_TITLES.has(lower)) return true
++  return lower.startsWith('tbt-') && !lower.includes(' ')
++}
++
++/** A title without the `{uploader id} {time} ` a stored file name starts with; the title itself when nothing is left. */
++export function displayTalkTitle(title: string): string {
++  const trimmed = String(title ?? '').trim()
++  const stripped = trimmed.replace(/^[A-Za-z0-9]{20,36}\s+\d{9,13}\s+/, '').trim()
++  return stripped || trimmed
++}
++
++/** The name in an uploaded file's link, without its extension; null when the link has none. */
++export function talkFileNameHint(fileURL?: string | null): string | null {
++  const raw = String(fileURL ?? '').trim()
++  if (!raw) return null
++  const path = raw.split('?')[0].split('#')[0].replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '')
++  let decoded = path
++  try {
++    decoded = decodeURIComponent(path)
++  } catch {
++    decoded = path
++  }
++  const last = decoded.split('/').filter(Boolean).pop() || ''
++  const name = last
++    .replace(/\.[a-z0-9]+$/i, '')
++    .replace(/\+/g, ' ')
++    .replace(/_/g, ' ')
++    .replace(/%20/g, ' ')
++    .trim()
++  return name ? displayTalkTitle(name) : null
++}
++
++export const TOOLBOX_TALK_DEFAULT_TITLE = 'Toolbox talk'
++
++/**
++ * The name an issue is listed under: the RAMS document's title for RAMS sent for signature, else the talk's — the
++ * built-in library's title first (a stored copy may hold only its code), then the job's stored title, then the
++ * uploaded file's name, then "Toolbox talk".
++ */
++export function toolboxIssueTitle(input: {
++  issue: Pick<ToolboxIssueRow, 'talkId' | 'ramsDocumentId'>
++  talks?: ReadonlyArray<ToolboxTalkRow> | null
++  libraryTalks?: ReadonlyArray<ToolboxTalkRow> | null
++  ramsDocuments?: ReadonlyArray<ToolboxRamsRow> | null
++}): string {
++  const rams = rowById(input.ramsDocuments, input.issue?.ramsDocumentId)
++  if (rams) return String(rams.title ?? '')
++  const library = rowById(input.libraryTalks, input.issue?.talkId)
++  if (library) return String(library.title ?? '')
++  const stored = rowById(input.talks, input.issue?.talkId)
++  if (stored) {
++    const title = displayTalkTitle(String(stored.title ?? ''))
++    if (!isPlaceholderTalkTitle(String(stored.title ?? '')) && !isPlaceholderTalkTitle(title)) return title
++    const file = talkFileNameHint(stored.fileURL)
++    if (file && !isPlaceholderTalkTitle(file)) return file
++  }
++  return TOOLBOX_TALK_DEFAULT_TITLE
++}
++
++function rowById<T extends { id: string }>(rows: ReadonlyArray<T> | null | undefined, id: unknown): T | null {
++  const key = normalizeDocumentId(id)
++  if (!key) return null
++  return (rows || []).find((row) => normalizeDocumentId(row.id) === key) ?? null
++}
++
++/** "General", or the talk's trades joined with ", ". */
++export function toolboxTalkTradeText(talk: Pick<ToolboxTalkRow, 'isGeneral' | 'trades'>): string {
++  if (talk?.isGeneral) return 'General'
++  const joined = (talk?.trades || []).map((trade) => String(trade ?? '').trim()).filter(Boolean).join(', ')
++  return joined || 'General'
++}
++
++// MARK: - What a person is asked to sign
++
++export type ToolboxSignState = 'signed' | 'overdue' | 'awaiting'
++
++export const TOOLBOX_SIGN_STATE_LABELS: Readonly<Record<ToolboxSignState, string>> = {
++  signed: 'Signed',
++  overdue: 'Overdue',
++  awaiting: 'Awaiting',
++}
++
++export const TOOLBOX_SIGNER_COPY = {
++  listTitle: 'Your talks',
++  emptyTitle: 'No talks this week',
++  emptyMessage: 'When a toolbox talk is issued to you, it will show here to preview, download and sign.',
++  openToSign: 'Open to sign',
++  viewSigned: 'View signed',
++  assignedTitle: 'Assigned to me',
++  signNow: 'Sign now',
++} as const
++
++/**
++ * Whether an unfinished issue's week is over: the organisation day its week starts on, plus seven days, is behind
++ * `nowMs`. A finished issue, or one with no stored week, never is.
++ */
++export function toolboxIssueIsOverdue(
++  issue: Pick<ToolboxIssueRow, 'status' | 'weekCommencingMs'>,
++  nowMs: number,
++  timeZone?: string | null
++): boolean {
++  if (normalizeHSIssueStatus(issue?.status) === 'complete') return false
++  const week = instant(issue?.weekCommencingMs)
++  if (week == null) return false
++  const zone = zoneOrLondon(timeZone)
++  const start = dateFromDayKeyInZone(dayKeyInZone(new Date(week), zone), zone)
++  return addDaysInZone(start, 7, zone).getTime() < nowMs
++}
++
++export type ToolboxSignerRow = {
++  issueId: string
++  /** The stored signature row, for `healthSafetySignatureWriteFields` (`signatureId`, `userId`). */
++  signatureId: string
++  signatureUserId: string
++  title: string
++  /** The talk's or RAMS document's id, shown as its reference; '' when neither is stored any more. */
++  reference: string
++  trade: string
++  /** "W/C 7 Dec 2026", or "Sent 7 Dec 2026" for RAMS; '' with no stored date. */
++  whenText: string
++  state: ToolboxSignState
++  stateText: string
++  canSign: boolean
++  /** "Open to sign" / "View signed". */
++  actionText: string
++  signedCount: number
++  recipientCount: number
++}
++
++export type ToolboxSignerLists = {
++  /** One chip per organisation week the person has an issued talk in, newest first. */
++  weeks: { dayKey: string; label: string }[]
++  /** The week shown: the one asked for, else the newest; null when the person has none. */
++  weekDayKey: string | null
++  title: string
++  emptyTitle: string
++  emptyMessage: string
++  /** The shown week's issues, in stored order (newest issued is stored first). */
++  rows: ToolboxSignerRow[]
++  /** Every issued talk the person is on, newest issued first: a manager's "Assigned to me". */
++  assigned: ToolboxSignerRow[]
++  /** What the person can sign now. */
++  openCount: number
++  /** The iPhone's banner and tab badge: every unsigned row of the person's, a scheduled talk's included. */
++  bannerCount: number
++  bannerText: string
++}
++
++/**
++ * The toolbox talks and RAMS one person is asked to sign on a job. `personIds` is every id they go by. One row per
++ * issue: a row they signed, under any of those ids, else their first row. `libraryTalks` is the built-in library, for titles only.
++ */
++export function toolboxTalksToSign(input: {
++  issues: ReadonlyArray<ToolboxIssueRow>
++  signatures: ReadonlyArray<ToolboxSignatureRow>
++  talks?: ReadonlyArray<ToolboxTalkRow> | null
++  libraryTalks?: ReadonlyArray<ToolboxTalkRow> | null
++  ramsDocuments?: ReadonlyArray<ToolboxRamsRow> | null
++  personIds: ReadonlyArray<string>
++  weekDayKey?: string | null
++  nowMs: number
++  timeZone?: string | null
++}): ToolboxSignerLists {
++  const zone = zoneOrLondon(input.timeZone)
++  const mine = new Set((input.personIds || []).map(normalizeDocumentId).filter(Boolean))
++  const byIssue = new Map<string, ToolboxSignatureRow[]>()
++  for (const row of input.signatures || []) {
++    const key = normalizeDocumentId(row.issueId)
++    if (!key) continue
++    const list = byIssue.get(key)
++    if (list) list.push(row)
++    else byIssue.set(key, [row])
++  }
++  const isMine = (row: ToolboxSignatureRow) => mine.has(normalizeDocumentId(row.userId))
++  const isSigned = (row: ToolboxSignatureRow) => normalizeHSSignatureStatus(row.status) === 'signed'
++  const entries: { row: ToolboxSignerRow; week: string; issuedAt: number }[] = []
++  for (const issue of input.issues || []) {
++    if (toolboxIssueIsScheduled(issue, input.nowMs)) continue
++    const signatures = byIssue.get(normalizeDocumentId(issue.id)) || []
++    const own = signatures.find((row) => isMine(row) && isSigned(row)) ?? signatures.find(isMine)
++    if (!own) continue
++    const signed = isSigned(own)
++    const state: ToolboxSignState = signed ? 'signed' : toolboxIssueIsOverdue(issue, input.nowMs, zone) ? 'overdue' : 'awaiting'
++    const talk = rowById(input.talks, issue.talkId) ?? rowById(input.libraryTalks, issue.talkId)
++    const rams = rowById(input.ramsDocuments, issue.ramsDocumentId)
++    const isRams = Boolean(text(issue.ramsDocumentId))
++    const shownAt = isRams ? instant(issue.issuedAtMs) : instant(issue.weekCommencingMs)
++    const day = shownAt == null ? '' : englishDayKeyText(dayKeyInZone(new Date(shownAt), zone), 'dayShortMonthYear')
++    const week = instant(issue.weekCommencingMs)
++    entries.push({
++      week: week == null ? '' : organizationWeekDayKeys(dayKeyInZone(new Date(week), zone), zone).startDayKey,
++      issuedAt: instant(issue.issuedAtMs) ?? 0,
++      row: {
++        issueId: issue.id,
++        signatureId: text(own.id),
++        signatureUserId: own.userId,
++        title: toolboxIssueTitle({ issue, talks: input.talks, libraryTalks: input.libraryTalks, ramsDocuments: input.ramsDocuments }),
++        reference: talk?.id ?? text(issue.ramsDocumentId),
++        trade: talk ? toolboxTalkTradeText(talk) : text(rams?.trade),
++        whenText: day ? `${isRams ? 'Sent' : 'W/C'} ${day}` : '',
++        state,
++        stateText: TOOLBOX_SIGN_STATE_LABELS[state],
++        canSign: !signed,
++        actionText: signed ? TOOLBOX_SIGNER_COPY.viewSigned : TOOLBOX_SIGNER_COPY.openToSign,
++        signedCount: signatures.filter(isSigned).length,
++        recipientCount: signatures.length,
++      },
++    })
++  }
++  const weekKeys = [...new Set(entries.map((entry) => entry.week).filter(Boolean))].sort().reverse()
++  const weekDayKey = text(input.weekDayKey) || weekKeys[0] || null
++  // Issues, not rows: one talk sent to two of my ids is one to sign.
++  const bannerCount = [...byIssue.values()].filter((rows) => rows.some(isMine) && !rows.some((row) => isMine(row) && isSigned(row))).length
++  return {
++    weeks: weekKeys.map((dayKey) => ({ dayKey, label: englishDayKeyText(dayKey, 'dayShortMonthYear') })),
++    weekDayKey,
++    title: TOOLBOX_SIGNER_COPY.listTitle,
++    emptyTitle: TOOLBOX_SIGNER_COPY.emptyTitle,
++    emptyMessage: TOOLBOX_SIGNER_COPY.emptyMessage,
++    // An issue with no stored week is never hidden by a chosen week.
++    rows: entries.filter((entry) => !weekDayKey || !entry.week || entry.week === weekDayKey).map((entry) => entry.row),
++    assigned: entries
++      .map((entry, index) => ({ ...entry, index }))
++      .sort((a, b) => b.issuedAt - a.issuedAt || a.index - b.index)
++      .map((entry) => entry.row),
++    openCount: entries.filter((entry) => entry.row.canSign).length,
++    bannerCount,
++    bannerText: bannerCount > 0 ? `${bannerCount} toolbox talk${bannerCount === 1 ? '' : 's'} to sign` : '',
++  }
++}
++
++// MARK: - Scheduled talks
++
++export const TOOLBOX_SCHEDULED_COPY = { title: 'Scheduled Toolbox Talks', emptyText: 'No scheduled toolbox talks.' } as const
++
++/** The talks waiting for their publish time, the soonest first, as the phones list them. */
++export function toolboxScheduledTalks(input: {
++  issues: ReadonlyArray<ToolboxIssueRow>
++  talks?: ReadonlyArray<ToolboxTalkRow> | null
++  libraryTalks?: ReadonlyArray<ToolboxTalkRow> | null
++  ramsDocuments?: ReadonlyArray<ToolboxRamsRow> | null
++  nowMs: number
++  timeZone?: string | null
++}): {
++  title: string
++  emptyText: string
++  rows: { issueId: string; title: string; whenText: string; recipientsText: string; recipientUserIds: string[] }[]
++} {
++  const zone = zoneOrLondon(input.timeZone)
++  const rows = (input.issues || [])
++    .map((issue, index) => ({ issue, index, at: instant(issue.publishAtMs) ?? 0 }))
++    .filter((entry) => toolboxIssueIsScheduled(entry.issue, input.nowMs))
++    .sort((a, b) => a.at - b.at || a.index - b.index)
++    .map(({ issue, at }) => {
++      const recipients = [...(issue.recipientUserIds || [])]
++      return {
++        issueId: issue.id,
++        title: toolboxIssueTitle({ issue, talks: input.talks, libraryTalks: input.libraryTalks, ramsDocuments: input.ramsDocuments }),
++        whenText: `Scheduled for ${englishInstantStampText(new Date(at), zone)}`,
++        recipientsText: `${recipients.length} recipient${recipients.length === 1 ? '' : 's'}`,
++        recipientUserIds: recipients,
++      }
++    })
++  return { ...TOOLBOX_SCHEDULED_COPY, rows }
++}
++
++// MARK: - Reminding people who have not signed
++
++/** The two apps word the reminder differently today; one text for both is an owner question (23 Dec). */
++export const TOOLBOX_REMINDER_COPY = {
++  phone: { title: 'Toolbox Talk Reminder', message: '{title} is still awaiting your signature.' },
++  web: { title: 'Toolbox talk reminder', message: 'Please sign “{title}”.' },
++} as const
++
++export const TOOLBOX_REMINDER_DEFAULT_TITLE = 'H&S sign-off'
++
++/** The name a reminder uses: the talk's stored title, else the RAMS document's, else "H&S sign-off". */
++export function toolboxReminderTalkTitle(input: {
++  issue: Pick<ToolboxIssueRow, 'talkId' | 'ramsDocumentId'>
++  talks?: ReadonlyArray<ToolboxTalkRow> | null
++  ramsDocuments?: ReadonlyArray<ToolboxRamsRow> | null
++}): string {
++  return (
++    text(rowById(input.talks, input.issue?.talkId)?.title) ||
++    text(rowById(input.ramsDocuments, input.issue?.ramsDocumentId)?.title) ||
++    TOOLBOX_REMINDER_DEFAULT_TITLE
++  )
++}
++
++export type ToolboxReminder = {
++  /** The people asked again, as stored on their signature rows (the sender's own unsigned row is stamped too). */
++  pendingUserIds: string[]
++  /** One write per unsigned row: its `reminderSentAt`. The fields in `timestampFields` are written as SDK Timestamps. */
++  signatureWrites: HealthSafetySignatureWrite[]
++  timestampFields: ['reminderSentAt']
++  /** One inbox row per person still to sign, never the sender (`toolboxTalkRecipients`). */
++  notices: {
++    type: 'hs_toolbox_reminder'
++    title: string
++    message: string
++    userId: string
++    relatedId: string | null
++    catalogue: 'projects' | 'smallWorks'
++  }[]
++}
++
++/**
++ * "Remind pending" on one issue: who is asked again, the stamp on each of their rows and their notices (§13
++ * `hs_toolbox_reminder`; they open the job's Health & safety). Never someone who signed it under another of their ids
++ * (`toolboxRowsStillToSign`). Nothing for a scheduled issue, or when everyone signed.
++ */
++export function toolboxTalkReminder(input: {
++  issue: Pick<ToolboxIssueRow, 'id' | 'publishAtMs'>
++  signatures: ReadonlyArray<ToolboxSignatureRow>
++  talkTitle: string
++  sender: Parameters<typeof toolboxTalkRecipients>[1]
++  roster: Parameters<typeof toolboxTalkRecipients>[2]
++  jobId: string
++  jobCollection: 'projects' | 'smallWorks'
++  nowMs: number
++  words?: keyof typeof TOOLBOX_REMINDER_COPY | null
++}): ToolboxReminder {
++  const issueKey = normalizeDocumentId(input.issue?.id)
++  const pending =
++    !issueKey || toolboxIssueIsScheduled(input.issue, input.nowMs)
++      ? []
++      : toolboxRowsStillToSign((input.signatures || []).filter((row) => normalizeDocumentId(row.issueId) === issueKey), input.roster)
++  const copy = TOOLBOX_REMINDER_COPY[input.words === 'web' ? 'web' : 'phone']
++  const pendingUserIds = pending.map((row) => row.userId)
++  return {
++    pendingUserIds,
++    signatureWrites: pending
++      .map((row) =>
++        healthSafetySignatureWriteFields({
++          issueId: row.issueId,
++          userId: row.userId,
++          signatureId: row.id,
++          status: 'pending',
++          readConfirmed: false,
++          reminderSentAt: input.nowMs,
++        })
++      )
++      .filter((write): write is HealthSafetySignatureWrite => write !== null),
++    timestampFields: ['reminderSentAt'],
++    notices: toolboxTalkRecipients(pendingUserIds, input.sender, input.roster).map((userId) => ({
++      type: 'hs_toolbox_reminder',
++      title: copy.title,
++      message: copy.message.split('{title}').join(input.talkTitle),
++      userId,
++      relatedId: notificationRelatedIdFor('hs_toolbox_reminder', input.jobId),
++      catalogue: input.jobCollection,
++    })),
++  }
++}
+diff --git a/lib/healthSafety/hsTracking.ts b/lib/healthSafety/hsTracking.ts
+index 356ac346..b51d3516 100644
+--- a/lib/healthSafety/hsTracking.ts
++++ b/lib/healthSafety/hsTracking.ts
+@@ -1,4 +1,4 @@
+-import { isPlaceholderTalkTitle } from '@/lib/healthSafety/mergeToolboxTalks'
++import { isPlaceholderTalkTitle, toolboxIssueIsScheduled, toolboxTalkAwaitingCount, type PersonRosterRow } from '@/lib/canonical'
+ import type { HSToolboxIssue, HSToolboxSignature, HSToolboxTalk } from '@/types'
+ 
+ export function issueSignatures(signatures: HSToolboxSignature[], issueId: string): HSToolboxSignature[] {
+@@ -39,18 +39,27 @@ export function findTalkForIssue(
+   )
+ }
+ 
+-/** Pending signatures for issued (not scheduled) talks on this job — shared tracking count for iOS + web. */
++/**
++ * Pending signatures for issued (not scheduled) talks on this job — the rulebook's `toolboxTalkAwaitingCount`. With the
++ * `roster`, someone who signed under another of their ids is not waited for.
++ */
+ export function trackingAwaitingCount(
+   issues: HSToolboxIssue[],
+   signatures: HSToolboxSignature[],
+-  now = Date.now()
++  now = Date.now(),
++  roster: PersonRosterRow[] | null = null
+ ): number {
+-  const activeIds = new Set(
+-    issues
+-      .filter((issue) => !issue.publishAt || issue.publishAt.getTime() <= now)
+-      .map((issue) => issue.id)
+-  )
+-  return signatures.filter((signature) => activeIds.has(signature.issueId) && signature.status !== 'signed').length
++  return toolboxTalkAwaitingCount({
++    issues: issues.map((issue) => ({ id: issue.id, publishAtMs: issue.publishAt?.getTime() ?? null })),
++    signatures,
++    nowMs: now,
++    roster,
++  })
++}
++
++/** True while the issue's publish time is ahead (rulebook `toolboxIssueIsScheduled`). */
++export function issueIsScheduled(issue: Pick<HSToolboxIssue, 'publishAt'>, now = Date.now()): boolean {
++  return toolboxIssueIsScheduled({ publishAtMs: issue.publishAt?.getTime() ?? null }, now)
+ }
+ 
+ export function pendingSignatureForUser(
+diff --git a/lib/healthSafety/mergeToolboxTalks.test.ts b/lib/healthSafety/mergeToolboxTalks.test.ts
+index 98396581..97b6d355 100644
+--- a/lib/healthSafety/mergeToolboxTalks.test.ts
++++ b/lib/healthSafety/mergeToolboxTalks.test.ts
+@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
+ import { test } from 'node:test'
+ import assert from 'node:assert/strict'
+ import type { HSToolboxTalk } from '../../types/index.ts'
+-import { displayTalkTitle, isPlaceholderTalkTitle, mergeToolboxTalks, talkFileNameHint } from './mergeToolboxTalks.ts'
++import { displayTalkTitle, isPlaceholderTalkTitle, talkFileNameHint } from '../canonical/index.ts'
++import { mergeToolboxTalks } from './mergeToolboxTalks.ts'
+ 
+ function talk(partial: Partial<HSToolboxTalk> & Pick<HSToolboxTalk, 'id' | 'title'>): HSToolboxTalk {
+   return {
+diff --git a/lib/healthSafety/mergeToolboxTalks.ts b/lib/healthSafety/mergeToolboxTalks.ts
+index 7a87be11..4d248703 100644
+--- a/lib/healthSafety/mergeToolboxTalks.ts
++++ b/lib/healthSafety/mergeToolboxTalks.ts
+@@ -1,61 +1,6 @@
++import { displayTalkTitle, isPlaceholderTalkTitle, talkFileNameHint } from '@/lib/canonical'
+ import type { HSToolboxTalk } from '@/types'
+ 
+-const PLACEHOLDER_TITLES = new Set([
+-  'tbt',
+-  'custom',
+-  'toolbox talk',
+-  'untitled talk',
+-  'untitled',
+-  'uploaded toolbox talk',
+-  'custom toolbox talk',
+-  'uploaded talk',
+-])
+-
+-/** iOS ToolboxTalkLibrary.isPlaceholderTitle — bare codes and filler titles are not talks. */
+-export function isPlaceholderTalkTitle(title: string): boolean {
+-  const trimmed = title.trim()
+-  if (!trimmed) return true
+-  const lower = trimmed.toLowerCase()
+-  if (PLACEHOLDER_TITLES.has(lower)) return true
+-  return lower.startsWith('tbt-') && !lower.includes(' ')
+-}
+-
+-/**
+- * Storage object names are `{uploader id} {unix seconds} {document name}`.
+- * The uploader id is not the talk title.
+- */
+-export function displayTalkTitle(title: string): string {
+-  const trimmed = title.trim()
+-  const stripped = trimmed.replace(/^[A-Za-z0-9]{20,36}\s+\d{9,13}\s+/, '').trim()
+-  return stripped || trimmed
+-}
+-
+-/** Last path segment of an uploaded file, without the extension. */
+-export function talkFileNameHint(fileURL?: string): string | null {
+-  const raw = (fileURL || '').trim()
+-  if (!raw) return null
+-  let path = raw.split('?')[0].split('#')[0]
+-  try {
+-    path = new URL(raw).pathname
+-  } catch {
+-    // Keep the raw path when it is not an absolute URL.
+-  }
+-  let decoded = path
+-  try {
+-    decoded = decodeURIComponent(path)
+-  } catch {
+-    decoded = path
+-  }
+-  const last = decoded.split('/').filter(Boolean).pop() || ''
+-  const name = last
+-    .replace(/\.[a-z0-9]+$/i, '')
+-    .replace(/\+/g, ' ')
+-    .replace(/_/g, ' ')
+-    .replace(/%20/g, ' ')
+-    .trim()
+-  return name ? displayTalkTitle(name) : null
+-}
+-
+ function repairedLibraryTalk(stored: HSToolboxTalk, catalog: HSToolboxTalk): HSToolboxTalk {
+   const repaired: HSToolboxTalk = {
+     ...stored,
+diff --git a/lib/healthSafety/toolboxTalkNotices.test.ts b/lib/healthSafety/toolboxTalkNotices.test.ts
+index dcf71885..389cc554 100644
+--- a/lib/healthSafety/toolboxTalkNotices.test.ts
++++ b/lib/healthSafety/toolboxTalkNotices.test.ts
+@@ -80,3 +80,11 @@ test('a blank title or site falls back to the existing wording', () => {
+   const [row] = toolboxTalkIssuedNotices(['op-1'], { users, actor: issuer, talkTitle: ' ', siteName: '' })
+   assert.equal(row.message, 'Mia Manager issued a toolbox talk on a job.')
+ })
++
++test('x.y.z: a sender with no name saved is named by their email, never "Your manager" (rulebook §13 `noticePersonName`)', () => {
++  const nameless = user({ id: 'mgr', firstName: '', surname: ' ', role: UserRole.MANAGER })
++  assert.equal(toolboxTalkIssuedNotices(['op-1'], { ...audience, actor: nameless })[0].message, 'mgr@example.com issued Ladders on Station Road.')
++  assert.equal(toolboxTalkAddedNotices(['op-1'], ['op-2'], { ...audience, actor: nameless })[0].message, 'mgr@example.com issued Ladders on Station Road.')
++  // The sender's record has not loaded: as before.
++  assert.equal(toolboxTalkIssuedNotices(['op-1'], { ...audience, actor: null }, 'mgr')[0].message, 'Your manager issued Ladders on Station Road.')
++})
+diff --git a/lib/healthSafety/toolboxTalkNotices.ts b/lib/healthSafety/toolboxTalkNotices.ts
+index bd12a95b..146610ee 100644
+--- a/lib/healthSafety/toolboxTalkNotices.ts
++++ b/lib/healthSafety/toolboxTalkNotices.ts
+@@ -4,7 +4,7 @@
+  * talk already issued ("Send to further operatives"). This file only builds the copy both cases share.
+  */
+ 
+-import { toolboxTalkAddedRecipients, toolboxTalkRecipients } from '@/lib/canonical'
++import { noticePersonName, toolboxTalkAddedRecipients, toolboxTalkRecipients } from '@/lib/canonical'
+ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import type { User } from '@/types'
+ 
+@@ -27,7 +27,8 @@ export type ToolboxTalkIssuedNotice = {
+ function notices(recipients: string[], audience: ToolboxTalkNoticeAudience): ToolboxTalkIssuedNotice[] {
+   const detail = audience.talkTitle?.trim() || 'a toolbox talk'
+   const place = audience.siteName?.trim() || 'a job'
+-  const by = audience.actor ? `${audience.actor.firstName ?? ''} ${audience.actor.surname ?? ''}`.trim() || 'Your manager' : 'Your manager'
++  // Rulebook §13 `noticePersonName`: the name, else the email. "Your manager" only while the sender has not loaded.
++  const by = audience.actor ? noticePersonName(audience.actor) : 'Your manager'
+   return recipients.map((userId) => ({
+     type: 'toolbox_talk_issued',
+     title: 'Toolbox talk issued',
+diff --git a/lib/healthSafety/toolboxTalkSeed.test.ts b/lib/healthSafety/toolboxTalkSeed.test.ts
+index f4c885b6..471dd056 100644
+--- a/lib/healthSafety/toolboxTalkSeed.test.ts
++++ b/lib/healthSafety/toolboxTalkSeed.test.ts
+@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import { test } from 'node:test'
+ import assert from 'node:assert/strict'
+-import { isPlaceholderTalkTitle } from './mergeToolboxTalks.ts'
++import { isPlaceholderTalkTitle } from '../canonical/index.ts'
+ 
+ test('bundled toolbox talk seed matches the iOS master library', () => {
+   const path = join(dirname(fileURLToPath(import.meta.url)), 'toolboxTalkSeed.json')
+diff --git a/lib/stores/healthSafetyStore.ts b/lib/stores/healthSafetyStore.ts
+index ebe458e9..73dec374 100644
+--- a/lib/stores/healthSafetyStore.ts
++++ b/lib/stores/healthSafetyStore.ts
+@@ -32,7 +32,7 @@ import {
+   healthSafetySignatureWriteFields,
+   normalizeHSIssueStatus,
+   normalizeHSSignatureStatus,
+-  toolboxTalkRecipients,
++  toolboxTalkReminder,
+   type HealthSafetySignatureWrite,
+ } from '@/lib/canonical'
+ import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
+@@ -409,31 +409,29 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
+   remindPending: async (organizationId, projectId, isSmallWorks, issueId, talkTitle, audience) => {
+     const current = get().data ?? emptyData()
+     const now = new Date()
+-    const pending = current.signatures.filter((sig) => sig.issueId === issueId && sig.status !== 'signed')
++    const users = audience?.users ?? []
++    const issue = current.issues.find((row) => row.id === issueId)
++    // Rulebook §1 / §13 (P472, `toolboxTalkReminder`): who is asked again, the stamp on their rows and one notice each,
++    // never the sender. Web keeps its own words until both apps use one text (owner question, 23 Dec).
++    const reminder = toolboxTalkReminder({
++      issue: { id: issueId, publishAtMs: issue?.publishAt?.getTime() ?? null },
++      signatures: current.signatures,
++      talkTitle,
++      sender: audience?.actor ? rulebookPerson(audience.actor, users) : inboxActorUserId() || null,
++      roster: rulebookRoster(users),
++      jobId: projectId,
++      jobCollection: isSmallWorks ? 'smallWorks' : 'projects',
++      nowMs: now.getTime(),
++      words: 'web',
++    })
++    const remindedKeys = new Set(reminder.signatureWrites.map((write) => write.fieldPath[1]))
+     const signatures = current.signatures.map((sig) =>
+-      sig.issueId === issueId && sig.status !== 'signed' ? { ...sig, reminderSentAt: now } : sig
++      remindedKeys.has(healthSafetySignatureKey(sig.issueId, sig.userId)) ? { ...sig, reminderSentAt: now } : sig
+     )
+     await get().save(organizationId, projectId, isSmallWorks, { ...current, signatures })
+-    // `toolboxTalkRecipients`: the people still to sign, never the person sending the reminder.
+-    const users = audience?.users ?? []
+-    const actor = audience?.actor ? rulebookPerson(audience.actor, users) : inboxActorUserId() || null
+-    const recipients = toolboxTalkRecipients(
+-      pending.map((sig) => sig.userId),
+-      actor,
+-      rulebookRoster(users)
+-    )
+     await Promise.all(
+-      recipients.map((userId) =>
+-        saveInboxNotification({
+-          organizationId,
+-          type: 'hs_toolbox_reminder',
+-          title: 'Toolbox talk reminder',
+-          message: `Please sign “${talkTitle}”.`,
+-          userId,
+-          // 1.79.0: the job (and its collection), so the reminder opens that job's Health & safety.
+-          relatedId: projectId,
+-          catalogue: isSmallWorks ? 'smallWorks' : 'projects',
+-        })
++      reminder.notices.map((notice) =>
++        saveInboxNotification({ organizationId, ...notice, relatedId: notice.relatedId ?? projectId })
+       )
+     )
+   },

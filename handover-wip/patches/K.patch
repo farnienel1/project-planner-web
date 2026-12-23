@@ -1,0 +1,1955 @@
+diff --git a/components/materials/MaterialCatalogueScreen.tsx b/components/materials/MaterialCatalogueScreen.tsx
+index 17ad51cc..7149960a 100644
+--- a/components/materials/MaterialCatalogueScreen.tsx
++++ b/components/materials/MaterialCatalogueScreen.tsx
+@@ -8,14 +8,14 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+ import { useRouter } from 'next/navigation'
+ import { CubeIcon } from '@heroicons/react/24/solid'
+ import type { MaterialCatalogItem } from '@/types'
+-import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
++import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialCatalogueDuplicate, materialCatalogueDuplicateMessage, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
+ import { useAuthStore } from '@/lib/stores/authStore'
+ import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
+ import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
+ import { canManageMaterialCatalogue } from '@/lib/permissions'
+ import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
+ import { newUuid } from '@/lib/firebase/firestoreUtils'
+-import { duplicateKey, filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
++import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
+ import {
+   CATALOGUE_CSV_FILENAME,
+   CATALOGUE_TEMPLATE_FILENAME,
+@@ -302,14 +302,7 @@ export function MaterialCatalogueScreen() {
+           onCancel={() => setEditor(null)}
+           onSave={async (next, force) => {
+             if (!organization?.id || !user) return
+-            const key = duplicateKey(next.name, next.productCode)
+-            const dup = items.find((item) => item.id !== next.id && duplicateKey(item.name, item.productCode) === key)
+-            if (dup && !force) {
+-              const ok = window.confirm(
+-                `"${next.name}" with code "${next.productCode || ''}" is already in your catalogue. Add anyway?`
+-              )
+-              if (!ok) return
+-            }
++            if (!force && materialCatalogueDuplicate(next, items) && !window.confirm(materialCatalogueDuplicateMessage(next))) return
+             try {
+               await saveItem(organization.id, {
+                 ...next,
+diff --git a/components/subcontractors/SubcontractorsScreen.tsx b/components/subcontractors/SubcontractorsScreen.tsx
+index cf1eca14..da7a07bc 100644
+--- a/components/subcontractors/SubcontractorsScreen.tsx
++++ b/components/subcontractors/SubcontractorsScreen.tsx
+@@ -16,8 +16,20 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
+ import { IosFormModal } from '@/components/ios/primitives'
+ import { SubcontractorDocumentsSection } from '@/components/subcontractors/SubcontractorDocumentsSection'
+ import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
+-
+-const POSITIONS = ['Finance', 'Contract Manager', 'Project Manager', 'Site Manager', 'Supervisor', 'Installer']
++import {
++  SUBCONTRACTOR_ALL_TRADES,
++  SUBCONTRACTOR_CONTACT_POSITIONS,
++  SUBCONTRACTOR_DEFAULT_POSITION,
++  subcontractorContactFields,
++  subcontractorContactNameParts,
++  subcontractorContactReady,
++  subcontractorContactsWith,
++  subcontractorFirmInTrade,
++  subcontractorFirmList,
++  subcontractorFirmMatches,
++  subcontractorFirmReady,
++  subcontractorTrades,
++} from '@/lib/canonical'
+ 
+ export function SubcontractorsScreen({ selectedId }: { selectedId?: string }) {
+   return (
+@@ -35,7 +47,7 @@ export function SubcontractorsScreen({ selectedId }: { selectedId?: string }) {
+ 
+ function firmHref(id: string | undefined, trade: string) {
+   const base = id ? `/dashboard/sub-contractors/${id}` : '/dashboard/sub-contractors'
+-  if (!trade || trade === 'All') return base
++  if (!trade || trade === SUBCONTRACTOR_ALL_TRADES) return base
+   return `${base}?trade=${encodeURIComponent(trade)}`
+ }
+ 
+@@ -46,7 +58,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+   const { subcontractors, loading, error, loadSubcontractors, saveSubcontractor, deleteSubcontractor } =
+     useSubcontractorStore()
+   const [search, setSearch] = useState('')
+-  const trade = searchParams.get('trade') || 'All'
++  const trade = searchParams.get('trade') || SUBCONTRACTOR_ALL_TRADES
+   const [editor, setEditor] = useState<Subcontractor | null>(null)
+   const [operativeEditor, setOperativeEditor] = useState<{ firm: Subcontractor; contact?: SubcontractorContact } | null>(
+     null
+@@ -63,47 +75,26 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+     if (organization?.id) loadSubcontractors(organization.id)
+   }, [organization?.id, loadSubcontractors])
+ 
+-  const trades = useMemo(() => {
+-    const set = new Set(subcontractors.map((row) => row.subcontractorType).filter(Boolean))
+-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))]
+-  }, [subcontractors])
+-
+-  const sorted = useMemo(
+-    () => [...subcontractors].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+-    [subcontractors]
+-  )
+-
+-  const filtered = useMemo(() => {
+-    const query = search.trim().toLowerCase()
+-    return sorted.filter((row) => {
+-      if (trade !== 'All' && row.subcontractorType.toLowerCase() !== trade.toLowerCase()) return false
+-      if (!query) return true
+-      return row.name.toLowerCase().includes(query) || row.subcontractorType.toLowerCase().includes(query)
+-    })
+-  }, [sorted, search, trade])
++  const trades = useMemo(() => subcontractorTrades(subcontractors), [subcontractors])
++  const filtered = useMemo(() => subcontractorFirmList(subcontractors, { trade, query: search }), [subcontractors, search, trade])
+ 
+   const selected = filtered.find((row) => row.id === selectedId) || filtered[0] || null
+   const operativeCount = subcontractors.reduce((sum, row) => sum + row.contacts.length, 0)
+ 
+   function chooseTrade(next: string) {
+-    const query = search.trim().toLowerCase()
+-    const list = sorted.filter((row) => {
+-      if (next !== 'All' && row.subcontractorType.toLowerCase() !== next.toLowerCase()) return false
+-      if (!query) return true
+-      return row.name.toLowerCase().includes(query) || row.subcontractorType.toLowerCase().includes(query)
+-    })
+-    if (list[0]) router.push(firmHref(list[0].id, next))
++    const first = subcontractorFirmList(subcontractors, { trade: next, query: search })[0]
++    if (first) router.push(firmHref(first.id, next))
+     else router.push(firmHref(undefined, next))
+   }
+ 
+   useEffect(() => {
+-    if (loading || sorted.length === 0) return
++    if (loading || subcontractors.length === 0) return
+     const inFilter = selectedId ? filtered.some((row) => row.id === selectedId) : false
+     if (inFilter) return
+     const first = filtered[0]
+     if (first) router.replace(firmHref(first.id, trade))
+     else if (selectedId) router.replace(firmHref(undefined, trade))
+-  }, [loading, sorted.length, selectedId, trade, filtered, router])
++  }, [loading, subcontractors.length, selectedId, trade, filtered, router])
+ 
+   if (!user || !canManage) return null
+   if (loading && subcontractors.length === 0) {
+@@ -259,7 +250,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+       {error ? <p className="banner" data-hue="red">{error}</p> : null}
+       <div className="row wrap" style={{ marginBottom: 2 }}>
+         <div className="chips">
+-          {trades.map((item) => (
++          {[SUBCONTRACTOR_ALL_TRADES, ...trades].map((item) => (
+             <button
+               key={item}
+               type="button"
+@@ -288,7 +279,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+       {editor ? (
+         <FirmEditor
+           value={editor}
+-          tradeSuggestions={trades.filter((item) => item !== 'All')}
++          tradeSuggestions={trades}
+           onCancel={() => setEditor(null)}
+           onSave={async (next) => {
+             if (!organization?.id) return
+@@ -296,12 +287,8 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+             setEditor(null)
+             // A firm the current trade chip or search would hide is not selectable, so the page used to jump to
+             // another firm and its documents panel (owner report 25 Nov). Show the saved firm.
+-            const query = search.trim().toLowerCase()
+-            if (query && !next.name.toLowerCase().includes(query) && !next.subcontractorType.toLowerCase().includes(query)) {
+-              setSearch('')
+-            }
+-            const keepTrade = trade === 'All' || next.subcontractorType.toLowerCase() === trade.toLowerCase()
+-            router.push(firmHref(next.id, keepTrade ? trade : 'All'))
++            if (!subcontractorFirmMatches(next, search)) setSearch('')
++            router.push(firmHref(next.id, subcontractorFirmInTrade(next, trade) ? trade : SUBCONTRACTOR_ALL_TRADES))
+           }}
+           onDelete={
+             subcontractors.some((row) => row.id === editor.id)
+@@ -324,10 +311,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
+           onSave={async (contact) => {
+             if (!organization?.id) return
+             const firm = operativeEditor.firm
+-            const contacts = firm.contacts.some((row) => row.id === contact.id)
+-              ? firm.contacts.map((row) => (row.id === contact.id ? contact : row))
+-              : [...firm.contacts, contact]
+-            await saveSubcontractor(organization.id, { ...firm, contacts, updatedAt: new Date() })
++            await saveSubcontractor(organization.id, { ...firm, contacts: subcontractorContactsWith(firm.contacts, contact), updatedAt: new Date() })
+             setOperativeEditor(null)
+           }}
+         />
+@@ -364,7 +348,7 @@ function FirmEditor({
+ }) {
+   const [draft, setDraft] = useState(value)
+   const [saving, setSaving] = useState(false)
+-  const valid = draft.name.trim() && draft.subcontractorType.trim()
++  const valid = subcontractorFirmReady(draft)
+   return (
+     <IosFormModal
+       title={value.name ? 'Edit sub contractor' : 'New sub contractor'}
+@@ -457,14 +441,14 @@ function OperativeEditor({
+   onCancel: () => void
+   onSave: (contact: SubcontractorContact) => Promise<void>
+ }) {
+-  const [first, setFirst] = useState(value?.name.split(' ')[0] || '')
+-  const [last, setLast] = useState(value?.name.split(' ').slice(1).join(' ') || '')
++  const [first, setFirst] = useState(() => subcontractorContactNameParts(value?.name).firstName)
++  const [last, setLast] = useState(() => subcontractorContactNameParts(value?.name).lastName)
+   const [email, setEmail] = useState(value?.email || '')
+   const [phone, setPhone] = useState(value?.contactNumber || '')
+-  const [position, setPosition] = useState(value?.position || 'Installer')
++  const [position, setPosition] = useState<string>(value?.position || SUBCONTRACTOR_DEFAULT_POSITION)
+   const [tradeType, setTradeType] = useState(value?.tradeType || '')
+   const [saving, setSaving] = useState(false)
+-  const valid = first.trim() && last.trim()
++  const valid = subcontractorContactReady({ firstName: first, lastName: last })
+   return (
+     <IosFormModal
+       title={value ? 'Edit operative' : 'Add operative'}
+@@ -484,18 +468,24 @@ function OperativeEditor({
+         id="op-editor"
+         onSubmit={async (event: FormEvent) => {
+           event.preventDefault()
+-          if (!valid) return
+-          setSaving(true)
+-          try {
+-            await onSave({
++          const contact = subcontractorContactFields(
++            {
+               id: value?.id || newUuid(),
+-              name: `${first.trim()} ${last.trim()}`,
+-              email: email.trim(),
+-              contactNumber: phone.trim(),
++              firstName: first,
++              lastName: last,
++              email,
++              contactNumber: phone,
+               position,
+-              tradeType: tradeType.trim(),
+-              createdAt: value?.createdAt || new Date(),
+-            })
++              tradeType,
++              createdAtMs: value?.createdAt?.getTime(),
++            },
++            { nowMs: Date.now() }
++          )
++          if (!contact) return
++          const { createdAtMs, ...rest } = contact
++          setSaving(true)
++          try {
++            await onSave({ ...rest, tradeType: rest.tradeType ?? '', createdAt: new Date(createdAtMs) })
+           } finally {
+             setSaving(false)
+           }
+@@ -522,7 +512,7 @@ function OperativeEditor({
+         <label className="block text-sm font-medium">
+           Position
+           <select value={position} onChange={(e) => setPosition(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2">
+-            {POSITIONS.map((item) => (
++            {SUBCONTRACTOR_CONTACT_POSITIONS.map((item) => (
+               <option key={item} value={item}>
+                 {item}
+               </option>
+diff --git a/components/wholesalers/WholesalersScreen.tsx b/components/wholesalers/WholesalersScreen.tsx
+index 0bf1dfc1..e9c0d74e 100644
+--- a/components/wholesalers/WholesalersScreen.tsx
++++ b/components/wholesalers/WholesalersScreen.tsx
+@@ -5,7 +5,15 @@
+ 'use client'
+ 
+ import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+-import { dayKeyInOrganizationZone, materialBrandStored, materialSendLineText, wholesalerFields } from '@/lib/canonical'
++import {
++  materialBrandStored,
++  materialSendLineText,
++  wholesalerActivity,
++  wholesalerFields,
++  wholesalerHistoryMatches,
++  wholesalerList,
++  wholesalerSendSummary,
++} from '@/lib/canonical'
+ import { FormEvent, useEffect, useMemo, useState } from 'react'
+ import { useRouter } from 'next/navigation'
+ import { BuildingOffice2Icon, PlusIcon } from '@heroicons/react/24/solid'
+@@ -17,16 +25,9 @@ import { canAccessWholesalers, canViewWholesalerOrderHistory } from '@/lib/permi
+ import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
+ import { newUuid } from '@/lib/firebase/firestoreUtils'
+ import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
+-import { lineMatchesMaterialQuery } from '@/lib/materials/materialCatalogSearch'
+ import { settingsDraftIsDirty } from '@/lib/settings/settingsDirty'
+ import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
+ 
+-function cityFromAddress(address?: string) {
+-  if (!address) return ''
+-  const parts = address.split(',').map((part) => part.trim()).filter(Boolean)
+-  return parts.length > 1 ? parts[parts.length - 2] || parts[parts.length - 1] : address
+-}
+-
+ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
+   const router = useRouter()
+   const { user, organization } = useAuthStore()
+@@ -50,39 +51,21 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
+     loadSendRecords(organization.id)
+   }, [organization?.id, loadWholesalers, loadSendRecords])
+ 
+-  const filtered = useMemo(() => {
+-    const query = search.trim().toLowerCase()
+-    const list = [...wholesalers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+-    if (!query) return list
+-    return list.filter((row) => {
+-      const city = cityFromAddress(row.address).toLowerCase()
+-      return (
+-        row.name.toLowerCase().includes(query) ||
+-        (row.trade || '').toLowerCase().includes(query) ||
+-        city.includes(query) ||
+-        row.contacts.some(
+-          (contact) =>
+-            contact.name.toLowerCase().includes(query) ||
+-            contact.email.toLowerCase().includes(query) ||
+-            (contact.phone || '').toLowerCase().includes(query)
+-        )
+-      )
+-    })
+-  }, [wholesalers, search])
++  const filtered = useMemo(() => wholesalerList(wholesalers, search), [wholesalers, search])
+ 
+   const selected = filtered.find((row) => row.id === selectedId) || wholesalers.find((row) => row.id === selectedId) || null
+   const contactCount = wholesalers.reduce((sum, row) => sum + row.contacts.length, 0)
+-  const history = useMemo(() => {
+-    if (!selected) return []
+-    const emails = new Set(selected.contacts.map((c) => c.email.toLowerCase()))
+-    return sendRecords.filter((record) =>
+-      record.recipients.some(
+-        (recipient) =>
+-          emails.has((recipient.email || '').toLowerCase()) ||
+-          (recipient.wholesalerName || '').toLowerCase() === selected.name.toLowerCase()
+-      )
++  // Rulebook x.y.z `wholesalerActivity`: the quotes and orders sent to this wholesaler, newest first, and its figures.
++  const { history, activity } = useMemo(() => {
++    if (!selected) return { history: [], activity: null }
++    const activity = wholesalerActivity(
++      selected,
++      sendRecords.map((record) => ({ ...record, sentAtMs: record.sentAt.getTime() }))
+     )
++    const byId = new Map(sendRecords.map((record) => [record.id, record]))
++    return { history: activity.recordIds.map((id) => byId.get(id)!), activity }
+   }, [sendRecords, selected])
++  const recent = history.slice(0, activity?.recentRecordIds.length ?? 0)
+ 
+   if (!user || !canManage) return null
+   if (loading && wholesalers.length === 0) {
+@@ -173,9 +156,9 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
+         {selected.trade ? <p className="mt-1 text-[15px] text-(--ink3)">{selected.trade}</p> : null}
+       </div>
+       <div className="grid grid-cols-3 gap-2.5">
+-        <Stat label="Total orders" value={history.filter((r) => r.requestType === 'order').length} />
++        <Stat label="Total orders" value={activity?.totalOrders ?? 0} />
+         <Stat label="Contacts" value={selected.contacts.length} />
+-        <Stat label="Last order" value={history[0] ? history[0].sentAt.toLocaleDateString('en-GB') : '—'} />
++        <Stat label="Last order" value={activity?.lastSendMs != null ? new Date(activity.lastSendMs).toLocaleDateString('en-GB') : '—'} />
+       </div>
+       {canHistory ? (
+         <button
+@@ -225,25 +208,19 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
+       </section>
+       <section>
+         <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.4px] text-slate-500">Recent activity</p>
+-        {history.slice(0, 5).length === 0 ? (
++        {recent.length === 0 ? (
+           <p className="text-sm text-(--ink3)">No recent sends.</p>
+         ) : (
+           <div className="space-y-2">
+-            {history.slice(0, 5).map((record) => (
+-              <div key={record.id} className="rounded-xl bg-white px-4 py-3 text-sm shadow-xs">
+-                <p className="font-medium">
+-                  {record.requestType === 'order' ? 'Order' : 'Quote'} · {record.lines.length} item
+-                  {record.lines.length === 1 ? '' : 's'}
+-                </p>
+-                <p className="mt-1 text-(--ink3)">
+-                  {record.lines
+-                    .slice(0, 3)
+-                    .map((line) => `${line.name} × ${line.quantity}`)
+-                    .join(' · ') || 'No line items'}
+-                  {record.lines.length > 3 ? ` · +${record.lines.length - 3} more` : ''}
+-                </p>
+-              </div>
+-            ))}
++            {recent.map((record) => {
++              const summary = wholesalerSendSummary(record)
++              return (
++                <div key={record.id} className="rounded-xl bg-white px-4 py-3 text-sm shadow-xs">
++                  <p className="font-medium">{summary.title}</p>
++                  <p className="mt-1 text-(--ink3)">{summary.lines}</p>
++                </div>
++              )
++            })}
+           </div>
+         )}
+       </section>
+@@ -334,7 +311,7 @@ function WholesalerEditor({
+   const [draft, setDraft] = useState(value)
+   const [saving, setSaving] = useState(false)
+   // Rulebook 1.128.0 `wholesalerFields`: the name and one contact with a name and an email.
+-  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString() }).error
++  const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString(), wholesalerId: value.id }).error
+   const canSave = formError === null
+   // A new wholesaler can always be saved; an existing one only once something differs from what is stored.
+   const changed = !value.name || settingsDraftIsDirty(value, draft)
+@@ -467,23 +444,12 @@ function HistorySheet({
+   const [query, setQuery] = useState('')
+   const [date, setDate] = useState('')
+   const timeZone = useOrganizationTimeZone()
+-  const filtered = records.filter((record) => {
+-    if (record.requestType !== type) return false
+-    if (date) {
+-      // Organisation day, not the UTC date: a send late in the evening belongs to that day.
+-      const key = dayKeyInOrganizationZone((record.materialsDate || record.sentAt).toISOString(), timeZone)
+-      if (key !== date) return false
+-    }
+-    if (!query.trim()) return true
+-    return record.lines.some((line) =>
+-      lineMatchesMaterialQuery(query, {
+-        name: line.name,
+-        brand: line.brand,
+-        productCode: line.productCode,
+-        lengthDisplay: line.lengthDisplay,
+-      })
++  const filtered = records.filter((record) =>
++    wholesalerHistoryMatches(
++      { ...record, sentAtMs: record.sentAt.getTime(), materialsDateMs: record.materialsDate?.getTime() },
++      { requestType: type, dayKey: date, query, timeZone }
+     )
+-  })
++  )
+ 
+   return (
+     <IosFormModal title={`${name} history`} onCancel={onClose} width="md">
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index f8d8eec3..352408b9 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -2729,3 +2729,10 @@ export { paymentRunModeChange, paymentRunSettingsAfterModeChange } from './organ
+ 
+ // 1.147.0 (P79, P402–P405): the material send sheet: a one-off recipient, a sent line, what a send writes and a failed send.
+ export * from './materialSend'
++
++// x.y.z (P106, P107): the sub contractor firm and operative editors and the firms list.
++export * from './subcontractorForms'
++// x.y.z (P27): the Wholesalers page — search, town, sends and figures.
++export * from './wholesalerScreen'
++// x.y.z (P82, P340, P341, P342): category chips, who may change a material line, "Material added", the catalogue item a line becomes.
++export * from './materialLines'
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 96026124..6ec57231 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -1886,6 +1886,82 @@ export function ruleCallCases(): RuleCallCase[] {
+   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
+   // P166, P21, P26 item 37: Warnings' leave rows and an operative's deadlines.
+   out.push(...leaveRowsAndDeadlineCases())
++  // x.y.z, Android launch P106, P107, P27, P290, P82, P340–P342: the sub contractor, wholesaler and material forms.
++  const nowForms = Date.UTC(2026, 11, 22, 9)
++  const firmInput = { id: 'F1', name: ' Steele Roofing ', subcontractorType: 'Roofing', website: ' ', address: ' 1 High St ', createdAtMs: nowForms - 86400000, contacts: [{ id: 'C1', name: ' Sam Lee ', email: 'sam@x.test ', contactNumber: '', position: 'Finance', tradeType: '', createdAtMs: nowForms - 3600000 }, { id: 'C2', name: 'Pat', position: null }] }
++  call1125('subcontractorFirmReady', 'no trade', [{ name: 'Steele', subcontractorType: ' ' }], rule1124.subcontractorFirmReady)
++  call1125('subcontractorFirmFields', 'an edit: blank website null, contacts whole', [firmInput, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
++  call1125('subcontractorFirmFields', 'a new firm', [{ id: 'F2', name: 'Zed', subcontractorType: 'M&E' }, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
++  call1125('subcontractorFirmFields', 'no name', [{ ...firmInput, name: '' }, { nowMs: nowForms }], rule1124.subcontractorFirmFields)
++  call1125('subcontractorContactReady', 'no last name', [{ firstName: 'Sam', lastName: ' ' }], rule1124.subcontractorContactReady)
++  call1125('subcontractorContactFields', 'a new operative', [{ id: 'C3', firstName: ' Sam ', lastName: 'van der Berg', email: ' s@x.test', contactNumber: ' 07 ', position: 'Supervisor', tradeType: ' Roofing ' }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
++  call1125('subcontractorContactFields', 'an edit keeps its created time; no position is Installer', [{ id: 'C1', firstName: 'Sam', lastName: 'Lee', createdAtMs: nowForms - 3600000 }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
++  call1125('subcontractorContactFields', 'no first name', [{ id: 'C1', lastName: 'Lee' }, { nowMs: nowForms }], rule1124.subcontractorContactFields)
++  call1125('subcontractorContactNameParts', 'three words', ['Sam van der Berg'], rule1124.subcontractorContactNameParts)
++  call1125('subcontractorContactNameParts', 'none stored', [null], rule1124.subcontractorContactNameParts)
++  call1125('subcontractorContactsWith', 'in its place', [[{ id: 'C1', name: 'old' }, { id: 'C2', name: 'Pat' }], { id: 'C1', name: 'new' }], rule1124.subcontractorContactsWith)
++  call1125('subcontractorContactsWith', 'at the end', [[{ id: 'C1', name: 'old' }], { id: 'C9', name: 'new' }], rule1124.subcontractorContactsWith)
++  const firmRows = [{ id: '1', name: 'Zed', subcontractorType: 'Roofing' }, { id: '2', name: 'acme', subcontractorType: 'Electrical' }, { id: '3', name: 'Beta', subcontractorType: 'roofing' }]
++  call1125('subcontractorTrades', 'each once', [[...firmRows, firmRows[0], { subcontractorType: '' }]], rule1124.subcontractorTrades)
++  call1125('subcontractorFirmMatches', 'by trade', [firmRows[0], ' ROOF '], rule1124.subcontractorFirmMatches)
++  call1125('subcontractorFirmInTrade', 'another trade', [firmRows[0], 'Electrical'], rule1124.subcontractorFirmInTrade)
++  call1125('subcontractorFirmList', 'every firm, by name', [firmRows, { trade: 'All', query: '' }], rule1124.subcontractorFirmList)
++  call1125('subcontractorFirmList', 'a chip and a search', [firmRows, { trade: 'Roofing', query: 'be' }], rule1124.subcontractorFirmList)
++  const wholesalerRows = [
++    { id: 'W1', name: 'Zed Electrical', trade: 'Electrical', address: '1 High St, London, E1 6AN', contacts: [{ name: 'Sam', email: 'sam@x.test', phone: '0113 900' }] },
++    { id: 'W2', name: 'acme', trade: null, address: 'Leeds', contacts: [{ name: 'Orders', email: 'orders@y.test', phone: null }] },
++  ]
++  for (const [name, address] of [['the part before the postcode', '1 High St, London, E1 6AN'], ['one part', 'Leeds'], ['none', null]]) call1125('wholesalerCity', name!, [address], rule1124.wholesalerCity)
++  call1125('wholesalerMatches', 'by a contact’s phone', [wholesalerRows[0], '900'], rule1124.wholesalerMatches)
++  call1125('wholesalerMatches', 'not by the street', [wholesalerRows[0], 'high st'], rule1124.wholesalerMatches)
++  call1125('wholesalerList', 'by name', [wholesalerRows, ' '], rule1124.wholesalerList)
++  call1125('wholesalerList', 'by town', [wholesalerRows, 'LEEDS'], rule1124.wholesalerList)
++  const sends = [
++    { id: 'S1', requestType: 'order', sentAtMs: nowForms - 5000, recipients: [{ email: 'SAM@x.test' }] },
++    { id: 'S2', requestType: 'quote', sentAtMs: nowForms, recipients: [{ email: 'gone@x.test', wholesalerName: 'ZED electrical' }] },
++    { id: 'S3', requestType: 'order', sentAtMs: nowForms - 1000, recipients: [{ email: 'orders@y.test', wholesalerName: 'acme' }] },
++  ]
++  call1125('wholesalerActivity', 'by email or name, newest first', [wholesalerRows[0], sends], rule1124.wholesalerActivity)
++  call1125('wholesalerActivity', 'nothing sent', [wholesalerRows[0], []], rule1124.wholesalerActivity)
++  const sentLines = [{ name: 'Cable', quantity: 2 }, { name: 'Copper pipe', quantity: 12.5, productCode: 'CP22' }, { name: 'Tray', quantity: 1 }, { name: 'Clip', quantity: 100 }]
++  call1125('wholesalerSendSummary', 'three lines then the rest', [{ requestType: 'order', lines: sentLines }], rule1124.wholesalerSendSummary)
++  call1125('wholesalerSendSummary', 'one line', [{ requestType: 'quote', lines: sentLines.slice(0, 1) }], rule1124.wholesalerSendSummary)
++  call1125('wholesalerSendSummary', 'no lines', [{ requestType: 'quote', lines: [] }], rule1124.wholesalerSendSummary)
++  const sentLate = { requestType: 'order', sentAtMs: Date.UTC(2026, 6, 1, 23, 30), lines: sentLines }
++  const historyFilter = { requestType: 'order', dayKey: '2026-07-02', query: '', timeZone: 'Europe/London' }
++  call1125('wholesalerHistoryMatches', 'the organisation’s day, not the UTC day', [sentLate, historyFilter], rule1124.wholesalerHistoryMatches)
++  call1125('wholesalerHistoryMatches', 'the materials day wins over the day it was sent', [{ ...sentLate, materialsDateMs: Date.UTC(2026, 6, 5) }, historyFilter], rule1124.wholesalerHistoryMatches)
++  call1125('wholesalerHistoryMatches', 'by a sent line’s code', [sentLate, { ...historyFilter, dayKey: '', query: 'cp22' }], rule1124.wholesalerHistoryMatches)
++  call1125('wholesalerHistoryMatches', 'the other kind', [sentLate, { ...historyFilter, requestType: 'quote' }], rule1124.wholesalerHistoryMatches)
++  const idless = [{ name: 'Sam', email: 'sam@x.test', createdAt: { seconds: 1766000000, nanoseconds: 0 }, fax: '1' }, { id: 'K2', name: 'Al', email: 'al@x.test' }]
++  const idlessContact = rule1124.wholesalerContactId('W1', 0, idless[0])
++  call1125('wholesalerFields', 'x.y.z: a contact stored without an id keeps its created time and other fields', [{ name: 'City', contacts: [{ id: idlessContact, name: 'Sam', email: 'sam@x.test', phone: '07' }] }, idless, { nowIso: '2026-12-22T09:00:00Z', wholesalerId: 'W1' }], rule1124.wholesalerFields)
++  const usedCategories = ['Pipe', ' Cable ', 'Tray', '', null, 'Fixings', 'Lighting', 'Ducting', 'Pipe', 'Valves']
++  call1125('materialCategoryChips', 'nothing typed', [usedCategories, ''], rule1124.materialCategoryChips)
++  call1125('materialCategoryChips', 'typed', [usedCategories, 'IN'], rule1124.materialCategoryChips)
++  call1125('materialCategoryChips', 'the typed one is not offered', [usedCategories, 'cable'], rule1124.materialCategoryChips)
++  const operativeViewer = { userId: 'U-1', person: { firstName: 'Sam', surname: 'Lee', email: 'sam@x.test', operativeMode: true } }
++  call1125('canManageMaterialLine', 'an operative, their own line', [operativeViewer, { addedByUserId: 'U-1', addedBy: 'Sam Lee' }], rule1124.canManageMaterialLine)
++  call1125('canManageMaterialLine', 'an operative, someone else’s line', [operativeViewer, { addedByUserId: 'U-2', addedBy: 'Sam Lee' }], rule1124.canManageMaterialLine)
++  call1125('canManageMaterialLine', 'an operative, an older line by name', [operativeViewer, { addedBy: 'sam lee' }], rule1124.canManageMaterialLine)
++  call1125('canManageMaterialLine', 'a manager, any line', [{ userId: 'U-9', person: { manager: true } }, { addedByUserId: 'U-2' }], rule1124.canManageMaterialLine)
++  const materialRoster = [
++    { id: 'U-1', email: 'ada@x.test', isActive: true, passwordSet: true, manager: true },
++    { id: 'U-2', email: 'pat@x.test', isActive: true, passwordSet: true, manager: true },
++    { id: 'U-3', email: 'lee@x.test', isActive: true, passwordSet: true, adminAccess: true },
++    { id: 'U-4', email: 'gone@x.test', isActive: false, passwordSet: true, manager: true },
++  ]
++  const added = { organizationId: 'org', job: { id: 'J1', siteName: 'Station Rd', managerIds: ['ROW-PAT', 'U-1', 'U-4'], collection: 'projects' }, materialName: ' Pipe ', addedByName: 'Ada Booked', adder: 'U-1', managers: [{ id: 'row-pat', email: 'Pat@x.test' }], roster: materialRoster }
++  call1123('materialAddedNotices', 'the job’s managers, never the adder or an inactive one', added, rule1124.materialAddedNotices)
++  call1123('materialAddedNotices', 'a job with no managers', { ...added, job: { id: 'J1', siteName: 'Station Rd' } }, rule1124.materialAddedNotices)
++  const catalogueRows = [{ id: 'M1', name: 'Copper  pipe', productCode: 'CP22' }, { id: 'M2', name: 'Cable', productCode: '' }]
++  call1125('materialCatalogueDuplicate', 'the same name and code', [{ id: 'new', name: 'copper pipe', productCode: 'cp22 ' }, catalogueRows], rule1124.materialCatalogueDuplicate)
++  call1125('materialCatalogueDuplicate', 'itself', [{ id: 'M2', name: 'Cable' }, catalogueRows], rule1124.materialCatalogueDuplicate)
++  call1125('materialCatalogueDuplicateMessage', 'no code', [{ name: 'Cable' }], rule1124.materialCatalogueDuplicateMessage)
++  const typedLine = { line: { material: ' Gate valve ', productCode: 'GV1', orderUnit: 'Reel', contentAmount: 50, contentMeasure: 'm', category: 'Valves' }, catalogue: catalogueRows, viewer: { level: 'admin' }, newId: 'M9', nowMs: nowForms, createdByUserId: 'U-3', createdByName: 'Lee Admin' }
++  call1123('materialCatalogueItemFromLine', 'a new item', typedLine, rule1124.materialCatalogueItemFromLine)
++  call1123('materialCatalogueItemFromLine', 'the code is already there', { ...typedLine, line: { ...typedLine.line, productCode: 'cp22' } }, rule1124.materialCatalogueItemFromLine)
++  call1123('materialCatalogueItemFromLine', 'a manager does not keep the catalogue', { ...typedLine, viewer: { level: 'manager' } }, rule1124.materialCatalogueItemFromLine)
+   return out
+ }
+ 
+diff --git a/lib/canonical/crossPlatformContract.test.ts b/lib/canonical/crossPlatformContract.test.ts
+index 3cf9ddf4..f6a77b92 100644
+--- a/lib/canonical/crossPlatformContract.test.ts
++++ b/lib/canonical/crossPlatformContract.test.ts
+@@ -333,6 +333,28 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
+     'managerSiteBookingDisplayTitle',
+     'scopedDeadlines',
+     'deadlineCreatedAt',
++    'subcontractorFirmReady',
++    'subcontractorFirmFields',
++    'subcontractorContactReady',
++    'subcontractorContactFields',
++    'subcontractorContactNameParts',
++    'subcontractorContactsWith',
++    'subcontractorTrades',
++    'subcontractorFirmList',
++    'subcontractorFirmMatches',
++    'subcontractorFirmInTrade',
++    'wholesalerCity',
++    'wholesalerMatches',
++    'wholesalerList',
++    'wholesalerActivity',
++    'wholesalerSendSummary',
++    'wholesalerHistoryMatches',
++    'materialCategoryChips',
++    'canManageMaterialLine',
++    'materialAddedNotices',
++    'materialCatalogueDuplicate',
++    'materialCatalogueDuplicateMessage',
++    'materialCatalogueItemFromLine',
+   ])
+     assert.ok(functions.has(name), name)
+   for (const entry of onDisk.ruleCalls) {
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index 6e6e5331..6c2b9e02 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -3417,3 +3417,10 @@ export { paymentRunModeChange, paymentRunSettingsAfterModeChange } from './organ
+ 
+ // 1.147.0 (P79, P402–P405): the material send sheet: a one-off recipient, a sent line, what a send writes and a failed send.
+ export * from './materialSend'
++
++// x.y.z (P106, P107): the sub contractor firm and operative editors and the firms list.
++export * from './subcontractorForms'
++// x.y.z (P27): the Wholesalers page — search, town, sends and figures.
++export * from './wholesalerScreen'
++// x.y.z (P82, P340, P341, P342): category chips, who may change a material line, "Material added", the catalogue item a line becomes.
++export * from './materialLines'
+diff --git a/lib/canonical/launchForms.test.ts b/lib/canonical/launchForms.test.ts
+new file mode 100644
+index 00000000..d3f3a92e
+--- /dev/null
++++ b/lib/canonical/launchForms.test.ts
+@@ -0,0 +1,121 @@
++/** The Android launch forms: sub contractor editors (P106, P107), wholesalers (P27, P290), materials (P82, P340–P342). */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import * as R from './index.ts'
++
++const NOW = Date.UTC(2026, 11, 22, 9)
++
++test('P106: a firm needs a name and a trade; its text is trimmed and a blank website or address is removed on an edit', () => {
++  assert.equal(R.subcontractorFirmFields({ id: 'F1', name: 'Steele', subcontractorType: ' ' }, { nowMs: NOW }), null)
++  const write = R.subcontractorFirmFields({ id: 'F1', name: ' Steele ', subcontractorType: 'Roofing ', website: ' ', contacts: [{ id: 'c1', name: 'Sam Lee' }] }, { nowMs: NOW })!
++  assert.deepEqual(write, {
++    fields: {
++      id: 'F1', name: 'Steele', subcontractorType: 'Roofing', website: null, address: null,
++      contacts: [{ id: 'c1', name: 'Sam Lee', email: '', contactNumber: '', position: 'Installer', tradeType: null, createdAt: NOW }],
++      createdAt: NOW, updatedAt: NOW,
++    },
++    timestampFields: ['createdAt', 'updatedAt'],
++    contactTimestampFields: ['createdAt'],
++  })
++  const edit = R.subcontractorWriteFields({ ...write.fields, website: 'https://old.test', createdAt: 5 }, { ...write.fields, createdAt: 5 })
++  assert.deepEqual(edit.remove, ['website'])
++  assert.ok(!('documents' in write.fields), 'a firm save never carries its insurance and RAMS documents (1.80.0)')
++})
++
++test('P106: what the app reads back is what it saved, and the read firm can be saved again unchanged', () => {
++  const write = R.subcontractorFirmFields({ id: 'F1', name: 'Steele', subcontractorType: 'Roofing', contacts: [{ id: 'c1', name: 'Sam Lee', position: 'Finance', createdAtMs: NOW - 9000 }], createdAtMs: NOW - 7000 }, { nowMs: NOW })!
++  const read = R.parseSubcontractorDocument('F1', write.fields)!
++  assert.deepEqual(R.subcontractorFirmFields(read, { nowMs: NOW }), write)
++})
++
++test('P106: the trades are the company’s own, each once, and the list filters by chip and text', () => {
++  const firms = [
++    { id: '1', name: 'Zed', subcontractorType: 'Roofing' },
++    { id: '2', name: 'acme', subcontractorType: 'Electrical' },
++    { id: '3', name: 'Beta', subcontractorType: 'roofing' },
++  ]
++  assert.deepEqual(R.subcontractorTrades([...firms, { subcontractorType: '' }]), ['Electrical', 'roofing', 'Roofing'])
++  assert.deepEqual(R.subcontractorFirmList(firms).map((row) => row.id), ['2', '3', '1'])
++  assert.deepEqual(R.subcontractorFirmList(firms, { trade: 'Roofing' }).map((row) => row.id), ['3', '1'])
++  assert.deepEqual(R.subcontractorFirmList(firms, { trade: 'All', query: ' ELEC ' }).map((row) => row.id), ['2'])
++})
++
++test('P107: an operative needs a first and a last name, and an edit keeps their id and created time', () => {
++  assert.equal(R.subcontractorContactFields({ id: 'c1', firstName: 'Sam', lastName: ' ' }, { nowMs: NOW }), null)
++  assert.deepEqual(R.subcontractorContactFields({ id: 'c1', firstName: ' Sam ', lastName: 'van der Berg', tradeType: ' ', createdAtMs: 9 }, { nowMs: NOW }), {
++    id: 'c1', name: 'Sam van der Berg', email: '', contactNumber: '', position: 'Installer', tradeType: null, createdAtMs: 9,
++  })
++  assert.deepEqual(R.subcontractorContactNameParts('Sam van der Berg'), { firstName: 'Sam', lastName: 'van der Berg' })
++  assert.deepEqual([...R.SUBCONTRACTOR_CONTACT_POSITIONS], ['Finance', 'Contract Manager', 'Project Manager', 'Site Manager', 'Supervisor', 'Installer'])
++})
++
++test('P290: a wholesaler contact stored without an id keeps its created time and unknown fields on a save', () => {
++  const stored = [
++    null as unknown as Record<string, unknown>,
++    { name: 'Sam', email: 'Sam@x.test', createdAt: NOW - 5000, fax: '1' },
++    { name: 'Orders', email: '', createdAt: NOW - 6000 },
++  ]
++  const read = R.parseWholesalerDocument('W1', { name: 'City', contacts: stored })!
++  assert.deepEqual(read.contacts.map((row) => row.idStored), [false, false])
++  const context = { nowIso: '2026-12-22T09:00:00Z', wholesalerId: 'W1' }
++  const contacts = read.contacts.map((row) => ({ ...row, id: row.id.toUpperCase() }))
++  const saved = R.wholesalerFields({ name: 'City', contacts: [{ ...contacts[0], phone: '07' }, contacts[1]] }, stored, context).fields!.contacts as Array<Record<string, unknown>>
++  assert.equal(saved.length, 2, 'the contact stored without an email stays')
++  assert.deepEqual(saved[0], { name: 'Sam', email: 'Sam@x.test', createdAt: NOW - 5000, fax: '1', id: contacts[0].id, isPrimary: true, phone: '07' })
++  assert.equal(saved[1].createdAt, NOW - 6000)
++  // An older app that gives no wholesaler id saves as before: a new created time, the unknown field gone.
++  const before = R.wholesalerFields({ name: 'City', contacts: [contacts[0]] }, stored, { nowIso: context.nowIso }).fields!.contacts as Array<Record<string, unknown>>
++  assert.deepEqual([before[0].createdAt, 'fax' in before[0]], [NOW, false])
++  // A contact with a stored id is never matched by position, and a new contact is new.
++  const fresh = R.wholesalerFields({ name: 'City', contacts: [{ id: 'new', name: 'Al', email: 'al@x.test' }] }, stored, context).fields!.contacts as Array<Record<string, unknown>>
++  assert.deepEqual([fresh[0].id, fresh[0].createdAt], ['new', NOW])
++})
++
++test('P27: the last order counts orders, the last send either kind', () => {
++  const wholesaler = { name: 'City', contacts: [{ name: 'Sam', email: 'sam@x.test' }] }
++  const to = (email: string, wholesalerName?: string) => [{ email, wholesalerName }]
++  const activity = R.wholesalerActivity(wholesaler, [
++    { id: 'old', requestType: 'order', sentAtMs: 1, recipients: to('SAM@x.test') },
++    { id: 'quote', requestType: 'quote', sentAtMs: 9, recipients: to('gone@x.test', 'CITY') },
++    { id: 'other', requestType: 'order', sentAtMs: 10, recipients: to('pat@y.test', 'Town') },
++  ])
++  assert.deepEqual(activity, { recordIds: ['quote', 'old'], recentRecordIds: ['quote', 'old'], totalOrders: 1, lastSendMs: 9, lastOrderMs: 1 })
++  assert.equal(R.wholesalerCity('1 High St, London, E1 6AN'), 'London')
++})
++
++test('P82: up to six category chips, matching what is typed and never the typed one itself', () => {
++  const used = ['Pipe', ' Cable ', 'Tray', 'pipe', '', null, 'Fixings', 'Lighting', 'Ducting', 'Pipe']
++  assert.deepEqual(R.materialCategoryChips(used), ['Cable', 'Ducting', 'Fixings', 'Lighting', 'Pipe', 'pipe'])
++  assert.deepEqual(R.materialCategoryChips(used, 'IN'), ['Ducting', 'Fixings', 'Lighting'])
++  assert.deepEqual(R.materialCategoryChips(used, 'cable '), [])
++  assert.deepEqual(R.materialCategoryChips(null, 'x'), [])
++})
++
++test('P340: an operative changes only the lines they added; everyone above that level any line', () => {
++  const sam = { firstName: 'Sam', surname: 'Lee', email: 'sam@x.test', operativeMode: true }
++  const can = (line: Record<string, unknown>, person: Record<string, unknown> | null = sam, userId: string | null = 'U-1', extra = {}) => R.canManageMaterialLine({ userId, person, ...extra }, line)
++  assert.equal(can({ addedByUserId: 'U-1', addedBy: 'Pat' }), true)
++  assert.equal(can({ addedByUserId: 'U-2', addedBy: 'Sam Lee' }), false, 'the stored id decides')
++  assert.equal(can({ addedBy: ' sam LEE ' }), true)
++  assert.equal(can({ addedBy: 'SAM@x.test' }), true)
++  assert.equal(can({ addedBy: '' }, { operativeMode: true }), false)
++  assert.equal(can({ addedBy: 'Sammy' }, sam, 'U-1', { accountName: 'Sammy' }), true)
++  for (const person of [{ manager: true }, { adminAccess: true, operativeMode: true }, {}]) assert.equal(can({ addedByUserId: 'U-2' }, person), true)
++  assert.equal(can({ addedByUserId: 'U-1' }, null), false)
++  assert.equal(can({ addedByUserId: 'U-1' }, sam, null), false)
++})
++
++test('P342: a typed line becomes a catalogue item only for the catalogue’s keepers, and never a second one', () => {
++  const line = { material: ' Copper pipe ', productCode: 'CP22', orderUnit: 'Reel', contentAmount: 50, contentMeasure: 'm', category: 'Pipe' }
++  const make = (over: Record<string, unknown> = {}) =>
++    R.materialCatalogueItemFromLine({ line, catalogue: [], viewer: { level: 'admin' }, newId: 'M1', nowMs: NOW, createdByUserId: 'U-1', createdByName: 'Ada', ...over })
++  const made = make()!
++  assert.deepEqual([made.documentId, made.set.name, made.set.productCode, made.set.orderUnit, made.set.contentAmount, made.set.createdAt, made.timestampFields], ['M1', 'Copper pipe', 'CP22', 'Reel', 50, NOW, ['createdAt']])
++  assert.equal(make({ viewer: { level: 'manager' } }), null, 'the catalogue is admins only')
++  assert.equal(make({ line: { ...line, catalogueItemId: 'M0' } }), null, 'picked from the catalogue')
++  assert.equal(make({ line: { ...line, material: ' ' } }), null)
++  assert.equal(make({ catalogue: [{ id: 'M0', name: 'COPPER  pipe', productCode: 'other' }] }), null, 'the same name')
++  assert.equal(make({ catalogue: [{ id: 'M0', name: 'Other', productCode: 'cp22' }] }), null, 'the same code')
++  assert.ok(make({ line: { ...line, productCode: '' }, catalogue: [{ id: 'M0', name: 'Other', productCode: '' }] }), 'two blank codes are not the same material')
++  assert.equal(R.materialCatalogueDuplicate({ id: 'M0', name: 'Pipe' }, [{ id: 'M0', name: 'pipe' }]), null, 'never itself')
++})
+diff --git a/lib/canonical/materialLines.ts b/lib/canonical/materialLines.ts
+new file mode 100644
+index 00000000..6aa6c1ee
+--- /dev/null
++++ b/lib/canonical/materialLines.ts
+@@ -0,0 +1,213 @@
++/**
++ * Rulebook x.y.z §28 (Android P82, P340, P341, P342): a job's material lines and the catalogue — the category chips, who
++ * may change a line, the "Material added" notice, the duplicate check and the catalogue item a typed line becomes.
++ * The notice and the duplicate words are web's, moved unchanged; the chips, the line's owner test and the catalogue
++ * item are the iPhone's (`MaterialsCatalogueFlow`, `materialCanBeManagedByCurrentUser`,
++ * `upsertMaterialCatalogueFromMaterial`).
++ */
++import { materialCatalogueItemFields } from './operationsDocuments'
++import { materialIdentityKey } from './materialCatalogueImport'
++import { canManageMaterialCatalogue, materialRecipientEmailKey } from './materialOrderAccess'
++import { materialOrderRecipients } from './materialOrderRecipients'
++import { excludeActor, type NotificationPerson, type NotificationRosterMember } from './notificationRecipients'
++import { permissionLevelOf } from './permissionLevels'
++import { taskViewerRole } from './taskRules'
++import type { StaffAccountRole } from './staffAccess'
++
++const text = (value: unknown): string => (value == null ? '' : String(value).trim())
++const key = (value: unknown): string => text(value).toLowerCase()
++
++// MARK: - Category chips (P82)
++
++export const MATERIAL_CATEGORY_CHIPS_MAX = 6
++
++/**
++ * The category chips under a material's Category box: the categories already used (each once, trimmed, A to Z). The
++ * first six when nothing is typed, else the first six that contain the typed text and are not it, without case.
++ */
++export function materialCategoryChips(used: ReadonlyArray<string | null | undefined> | null | undefined, typed?: string | null): string[] {
++  const needle = key(typed)
++  return [...new Set((used ?? []).map(text).filter(Boolean))]
++    .sort((a, b) => key(a).localeCompare(key(b)) || (a < b ? -1 : 1))
++    .filter((category) => !needle || (key(category).includes(needle) && key(category) !== needle))
++    .slice(0, MATERIAL_CATEGORY_CHIPS_MAX)
++}
++
++// MARK: - Who may change a line (P340)
++
++/**
++ * Whether a person may edit or delete a material line on a job. Above the operative level: any line. An operative: only
++ * the lines they added — `addedByUserId`, and for an older line without one, its `addedBy` text being their name or
++ * email. Nobody signed in: none. `userId` is the signed-in account; `person` their users document in this company.
++ */
++export function canManageMaterialLine(
++  viewer:
++    | {
++        userId: string | null | undefined
++        person: { firstName?: unknown; surname?: unknown; lastName?: unknown; email?: unknown } | null | undefined
++        /** The signed-in account's own name and email, when they may differ from the users document's. */
++        accountName?: string | null
++        accountEmail?: string | null
++      }
++    | null
++    | undefined,
++  line: { addedByUserId?: unknown; addedBy?: unknown } | null | undefined
++): boolean {
++  const userId = text(viewer?.userId)
++  const person = viewer?.person
++  if (!userId || !person || !line) return false
++  if (permissionLevelOf(person) !== 'operative') return true
++  const owner = text(line.addedByUserId)
++  if (owner) return owner === userId
++  const addedBy = key(line.addedBy)
++  if (!addedBy) return false
++  const name = [text(person.firstName), text(person.surname) || text(person.lastName)].filter(Boolean).join(' ')
++  return [name, person.email, viewer?.accountName, viewer?.accountEmail].some((value) => key(value) === addedBy)
++}
++
++// MARK: - The "Material added" notice (P341)
++
++export type MaterialAddedNotice = {
++  organizationId: string
++  type: string
++  title: string
++  message: string
++  userId: string
++  relatedId: string
++  catalogue: 'projects' | 'smallWorks' | null
++  actorUserId: string | null
++}
++
++/**
++ * "Ada added Pipe on Station Rd." to the job's managers once a NEW line is saved, never on an edit and never to the
++ * person who added it (`materialOrderRecipients`, then `excludeActor`). A job with no managers tells nobody. Each row is
++ * a `notificationCreateFields` input; the app makes its id.
++ */
++export function materialAddedNotices(input: {
++  organizationId: string
++  job: { id: string; siteName?: string | null; managerIds?: ReadonlyArray<string> | null; collection?: 'projects' | 'smallWorks' | null }
++  materialName?: string | null
++  /** The name stored on the line as `addedBy`. */
++  addedByName: string
++  /** The person who added the line: their roster row, or their account id. */
++  adder: NotificationPerson
++  /** The company's `managers` rows. */
++  managers: ReadonlyArray<{ id: string; email?: string | null }>
++  /** The company's people, each with its resolved role (or its users-document flags, read by level). */
++  roster: ReadonlyArray<NotificationRosterMember | (Omit<NotificationRosterMember, 'role'> & { role?: unknown })>
++}): MaterialAddedNotice[] {
++  const roster = (input.roster ?? []).map(
++    (person) =>
++      ({ ...person, role: person.role && typeof person.role === 'object' ? (person.role as StaffAccountRole) : taskViewerRole(person) }) as NotificationRosterMember
++  )
++  const sameEmail = (person: { id?: string | null; email?: string | null }) => {
++    const email = materialRecipientEmailKey(person.email)
++    return email ? roster.filter((row) => row.id !== person.id && materialRecipientEmailKey(row.email) === email).map((row) => text(row.id)) : []
++  }
++  const adder = typeof input.adder === 'string' ? (roster.find((row) => key(row.id) === key(input.adder)) ?? { id: input.adder }) : (input.adder ?? {})
++  const recipients = materialOrderRecipients({
++    jobManagerIds: input.job.managerIds ?? [],
++    managers: input.managers ?? [],
++    accounts: roster.map((person) => ({
++      id: text(person.id),
++      email: person.email,
++      isActive: person.isActive !== false,
++      formerIds: person.formerUserIds ?? [],
++      aliasIds: sameEmail(person),
++      role: person.role,
++    })),
++    adderIds: [text(adder.id), ...(adder.formerUserIds ?? []), ...sameEmail(adder)],
++  }).map((row) => row.userId)
++  return excludeActor(recipients, adder as NotificationPerson, roster).map((userId) => ({
++    organizationId: input.organizationId,
++    type: 'material_order_placed',
++    title: 'Material added',
++    message: `${input.addedByName} added ${text(input.materialName) || 'a material'} on ${input.job.siteName ?? ''}.`,
++    userId,
++    relatedId: input.job.id,
++    catalogue: input.job.collection ?? null,
++    actorUserId: text(adder.id) || null,
++  }))
++}
++
++// MARK: - The catalogue (P342, P68 b)
++
++type CatalogueRow = { id: string; name?: string | null; productCode?: string | null }
++
++/**
++ * The catalogue item that is already this material: the same name and product code (`materialIdentityKey`; the brand is
++ * not compared), leaving out the item being edited. Null when there is none, or no name.
++ */
++export function materialCatalogueDuplicate<T extends CatalogueRow>(
++  item: { id?: string | null; name?: string | null; productCode?: string | null },
++  catalogue: ReadonlyArray<T> | null | undefined
++): T | null {
++  if (!text(item?.name)) return null
++  const identity = materialIdentityKey(item.name, item.productCode)
++  return (catalogue ?? []).find((row) => row.id !== item.id && materialIdentityKey(row.name, row.productCode) === identity) ?? null
++}
++
++/** What the app asks before saving a duplicate anyway. */
++export function materialCatalogueDuplicateMessage(item: { name?: string | null; productCode?: string | null }): string {
++  return `"${item.name ?? ''}" with code "${item.productCode || ''}" is already in your catalogue. Add anyway?`
++}
++
++/**
++ * The new catalogue item a typed job line becomes, or null. Only when the line was not picked from the catalogue, has a
++ * name, and the person keeps the catalogue (`canManageMaterialCatalogue`; `viewer` is `{ level }` or the resolved role); never when an item already has that name, or
++ * that product code — an existing item is never changed. `set` is the whole document (`materialCatalogueItemFields`),
++ * its `timestampFields` in epoch milliseconds. Give the catalogue as just read; `newId` is the app's new document id.
++ */
++export function materialCatalogueItemFromLine(input: {
++  line: {
++    material?: string | null
++    catalogueItemId?: string | null
++    brand?: string | null
++    productCode?: string | null
++    unit?: unknown
++    orderUnit?: unknown
++    contentAmount?: unknown
++    contentMeasure?: unknown
++    size?: string | null
++    length?: string | null
++    lengthUnit?: unknown
++    category?: string | null
++  }
++  catalogue: ReadonlyArray<CatalogueRow>
++  viewer: Parameters<typeof canManageMaterialCatalogue>[0]
++  newId: string
++  nowMs: number
++  createdByUserId: string
++  createdByName: string
++}): { documentId: string; set: Record<string, unknown>; timestampFields: string[] } | null {
++  const { line } = input
++  const name = text(line?.material)
++  if (!name || text(line.catalogueItemId) || !text(input.newId) || !canManageMaterialCatalogue(input.viewer)) return null
++  const nameKey = materialIdentityKey(name)
++  const codeKey = materialIdentityKey('', line.productCode)
++  const known = (input.catalogue ?? []).some(
++    (row) => materialIdentityKey(row.name) === nameKey || (codeKey !== '|' && materialIdentityKey('', row.productCode) === codeKey)
++  )
++  if (known) return null
++  return {
++    documentId: input.newId,
++    set: materialCatalogueItemFields({
++      id: input.newId,
++      name,
++      brand: line.brand,
++      productCode: line.productCode,
++      defaultUnit: line.unit,
++      orderUnit: line.orderUnit,
++      contentAmount: line.contentAmount,
++      contentMeasure: line.contentMeasure,
++      size: line.size,
++      length: line.length,
++      lengthUnit: line.lengthUnit,
++      category: line.category,
++      createdAt: input.nowMs,
++      createdByUserId: input.createdByUserId,
++      createdByName: input.createdByName,
++    }),
++    timestampFields: ['createdAt'],
++  }
++}
+diff --git a/lib/canonical/operationsDocuments.ts b/lib/canonical/operationsDocuments.ts
+index 08f5c0a5..28970fb7 100644
+--- a/lib/canonical/operationsDocuments.ts
++++ b/lib/canonical/operationsDocuments.ts
+@@ -872,6 +872,10 @@ export type WholesalerContactInput = {
+  * contact's `createdAt` is `nowIso` in epoch milliseconds, like every `createdAt` here (`contactTimestampFields`: the
+  * app turns it into its own timestamp). A phone that was stored and is now blank is ''. `error` is the one message to
+  * show, with no fields.
++ *
++ * x.y.z (Android P290): a contact stored without an id is found by the id every reader gives it (`wholesalerContactId`)
++ * when `context.wholesalerId` is the wholesaler's document id and `storedContacts` is the stored list as it is. The save
++ * writes that id onto it, and its `createdAt` and other fields stay.
+  */
+ export function wholesalerFields(
+   input: {
+@@ -882,12 +886,17 @@ export function wholesalerFields(
+     contacts?: ReadonlyArray<WholesalerContactInput> | null
+   } | null | undefined,
+   storedContacts: ReadonlyArray<Record<string, unknown>> | null | undefined,
+-  context: { nowIso: string }
++  context: { nowIso: string; wholesalerId?: string | null }
+ ): { fields: Record<string, unknown> | null; contactTimestampFields: string[]; error: string | null } {
+   const refused = (error: string) => ({ fields: null, contactTimestampFields: [], error })
+   const name = text(input?.name)
+   if (!name) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE)
+-  const storedRow = (id: unknown) => rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id))
++  const wholesalerId = text(context?.wholesalerId)
++  const storedRow = (id: unknown) =>
++    rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id)) ??
++    (wholesalerId
++      ? rows((storedContacts ?? []).filter((row, index) => !text(record(row).id) && normalizeDocumentId(wholesalerContactId(wholesalerId, index, row)) === normalizeDocumentId(id)))[0]
++      : undefined)
+   const kept = (input?.contacts ?? []).filter((contact) => {
+     const [contactName, email] = [text(contact?.name), text(contact?.email)]
+     if (!text(contact?.id) || (!contactName && !email)) return false
+diff --git a/lib/canonical/subcontractorForms.ts b/lib/canonical/subcontractorForms.ts
+new file mode 100644
+index 00000000..fd8c84b1
+--- /dev/null
++++ b/lib/canonical/subcontractorForms.ts
+@@ -0,0 +1,156 @@
++/**
++ * Rulebook x.y.z §30 (Android P106, P107): the sub contractor firm and operative editors, moved from web
++ * `components/subcontractors/SubcontractorsScreen.tsx` and `lib/stores/subcontractorStore.ts` unchanged. Who may open
++ * them is `canManageSubcontractors`; the stored document is read with `parseSubcontractorDocument` and an edit is
++ * written with `subcontractorWriteFields`.
++ */
++const text = (value: unknown): string => (value == null ? '' : String(value).trim())
++const lower = (value: unknown): string => (typeof value === 'string' ? value : '').toLowerCase()
++
++/** The positions a sub contractor's operative can have, in the order the editor lists them. */
++export const SUBCONTRACTOR_CONTACT_POSITIONS = ['Finance', 'Contract Manager', 'Project Manager', 'Site Manager', 'Supervisor', 'Installer'] as const
++/** The position a new operative starts on (and `parseSubcontractorDocument` reads when none is stored). */
++export const SUBCONTRACTOR_DEFAULT_POSITION = 'Installer'
++
++export type SubcontractorContactInput = {
++  id: string
++  name?: unknown
++  email?: unknown
++  contactNumber?: unknown
++  position?: unknown
++  tradeType?: unknown
++  /** Epoch milliseconds, as `parseSubcontractorDocument` gives it; none → `nowMs`. */
++  createdAtMs?: number | null
++}
++
++export type SubcontractorFirmInput = {
++  id: string
++  name?: unknown
++  subcontractorType?: unknown
++  website?: unknown
++  address?: unknown
++  contacts?: ReadonlyArray<SubcontractorContactInput> | null
++  createdAtMs?: number | null
++}
++
++/** Whether the firm editor can save: a name and a trade. */
++export function subcontractorFirmReady(firm: { name?: unknown; subcontractorType?: unknown } | null | undefined): boolean {
++  return Boolean(text(firm?.name) && text(firm?.subcontractorType))
++}
++
++/** Whether the operative editor can save: a first name and a last name. */
++export function subcontractorContactReady(contact: { firstName?: unknown; lastName?: unknown } | null | undefined): boolean {
++  return Boolean(text(contact?.firstName) && text(contact?.lastName))
++}
++
++/** The first word of a stored name, and the rest: the operative editor's two boxes. */
++export function subcontractorContactNameParts(name: unknown): { firstName: string; lastName: string } {
++  const [firstName = '', ...rest] = (typeof name === 'string' ? name : '').split(' ')
++  return { firstName, lastName: rest.join(' ') }
++}
++
++/**
++ * An operative as the editor saves them: "First Last", every text trimmed, a blank trade null, the position the
++ * default when none is chosen. Null until there is a first and a last name. The app makes the id of a new operative;
++ * an existing one keeps its id and `createdAtMs`.
++ */
++export function subcontractorContactFields(
++  input: {
++    id: string
++    firstName?: unknown
++    lastName?: unknown
++    email?: unknown
++    contactNumber?: unknown
++    position?: unknown
++    tradeType?: unknown
++    createdAtMs?: number | null
++  },
++  context: { nowMs: number }
++): { id: string; name: string; email: string; contactNumber: string; position: string; tradeType: string | null; createdAtMs: number } | null {
++  if (!subcontractorContactReady(input)) return null
++  return {
++    id: input.id,
++    name: `${text(input.firstName)} ${text(input.lastName)}`,
++    email: text(input.email),
++    contactNumber: text(input.contactNumber),
++    position: text(input.position) || SUBCONTRACTOR_DEFAULT_POSITION,
++    tradeType: text(input.tradeType) || null,
++    createdAtMs: input.createdAtMs ?? context.nowMs,
++  }
++}
++
++/** The firm's operatives with one saved: in its place when it is already there, else at the end. */
++export function subcontractorContactsWith<T extends { id: string }>(contacts: ReadonlyArray<T> | null | undefined, contact: T): T[] {
++  const list = [...(contacts ?? [])]
++  return list.some((row) => row.id === contact.id) ? list.map((row) => (row.id === contact.id ? contact : row)) : [...list, contact]
++}
++
++/**
++ * The whole stored firm, for a create and as the `next` of `subcontractorWriteFields` on an edit. Text is trimmed; a
++ * blank website, address or trade type is null (removed on an edit). The operatives list is written whole. Instants are
++ * epoch milliseconds: the app writes each field in `timestampFields`, and `contactTimestampFields` of every contact, as
++ * its SDK Timestamp. `null` without a name or a trade.
++ */
++export function subcontractorFirmFields(
++  firm: SubcontractorFirmInput,
++  context: { nowMs: number }
++): { fields: Record<string, unknown>; timestampFields: string[]; contactTimestampFields: string[] } | null {
++  if (!subcontractorFirmReady(firm)) return null
++  const nowMs = context.nowMs
++  return {
++    fields: {
++      id: firm.id,
++      name: text(firm.name),
++      subcontractorType: text(firm.subcontractorType),
++      website: text(firm.website) || null,
++      address: text(firm.address) || null,
++      contacts: (firm.contacts ?? []).map((contact) => ({
++        id: contact.id,
++        name: text(contact.name),
++        email: text(contact.email),
++        contactNumber: text(contact.contactNumber),
++        position: contact.position ?? SUBCONTRACTOR_DEFAULT_POSITION,
++        tradeType: text(contact.tradeType) || null,
++        createdAt: contact.createdAtMs ?? nowMs,
++      })),
++      createdAt: firm.createdAtMs ?? nowMs,
++      updatedAt: nowMs,
++    },
++    timestampFields: ['createdAt', 'updatedAt'],
++    contactTimestampFields: ['createdAt'],
++  }
++}
++
++// MARK: - The firms list
++
++type FirmRow = { name: string; subcontractorType: string }
++
++/** The trade chip that shows every firm. */
++export const SUBCONTRACTOR_ALL_TRADES = 'All'
++
++/** The trades of the company's own firms, each once, A to Z: the trade chips, and what the firm's Trade box suggests. */
++export function subcontractorTrades(firms: ReadonlyArray<{ subcontractorType?: string | null }> | null | undefined): string[] {
++  return [...new Set((firms ?? []).map((row) => row.subcontractorType ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b))
++}
++
++/** Whether a firm shows for the search text: its name or its trade contains it, without case. Blank shows every firm. */
++export function subcontractorFirmMatches(firm: FirmRow, query: unknown): boolean {
++  const needle = text(query).toLowerCase()
++  return !needle || lower(firm.name).includes(needle) || lower(firm.subcontractorType).includes(needle)
++}
++
++/** Whether a firm is under a trade chip (without case); a blank chip and "All" show every firm. */
++export function subcontractorFirmInTrade(firm: FirmRow, trade: unknown): boolean {
++  const chip = typeof trade === 'string' ? trade : ''
++  return !chip || chip === SUBCONTRACTOR_ALL_TRADES || lower(firm.subcontractorType) === chip.toLowerCase()
++}
++
++/** The firms list: by name without case, under the trade chip, matching the search text. */
++export function subcontractorFirmList<T extends FirmRow>(
++  firms: ReadonlyArray<T> | null | undefined,
++  filter?: { trade?: string | null; query?: string | null } | null
++): T[] {
++  return [...(firms ?? [])]
++    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
++    .filter((row) => subcontractorFirmInTrade(row, filter?.trade) && subcontractorFirmMatches(row, filter?.query))
++}
+diff --git a/lib/canonical/wholesalerScreen.ts b/lib/canonical/wholesalerScreen.ts
+new file mode 100644
+index 00000000..de37ecc3
+--- /dev/null
++++ b/lib/canonical/wholesalerScreen.ts
+@@ -0,0 +1,130 @@
++/**
++ * Rulebook x.y.z §28 (Android P27): the Wholesalers page, moved from web `components/wholesalers/WholesalersScreen.tsx`
++ * unchanged — the search, the town in an address, which quotes and orders were sent to a wholesaler, and its figures.
++ * An address is shown with `tidyUkPostcodesInText`; a sent line's quantity in the history is `materialSendLineText`.
++ */
++import { dayKeyInOrganizationZone } from './engine'
++import { materialRecordMatches } from './materialSearch'
++
++const lower = (value: unknown): string => (typeof value === 'string' ? value : '').toLowerCase()
++
++type WholesalerRow = {
++  name: string
++  trade?: string | null
++  address?: string | null
++  contacts: ReadonlyArray<{ name: string; email: string; phone?: string | null }>
++}
++
++/** The town in a one-line address: the part before the last comma, or the whole text when it has only one part. */
++export function wholesalerCity(address: string | null | undefined): string {
++  if (!address) return ''
++  const parts = address
++    .split(',')
++    .map((part) => part.trim())
++    .filter(Boolean)
++  return parts.length > 1 ? parts[parts.length - 2] : address
++}
++
++/** Whether a wholesaler shows for the search text: name, trade, town, or a contact's name, email or phone, without case. */
++export function wholesalerMatches(row: WholesalerRow, query: unknown): boolean {
++  const needle = (typeof query === 'string' ? query : '').trim().toLowerCase()
++  if (!needle) return true
++  const has = (value: unknown) => lower(value).includes(needle)
++  return (
++    has(row.name) ||
++    has(row.trade) ||
++    has(wholesalerCity(row.address)) ||
++    (row.contacts ?? []).some((contact) => has(contact.name) || has(contact.email) || has(contact.phone))
++  )
++}
++
++/** The wholesalers list: by name without case, matching the search text. */
++export function wholesalerList<T extends WholesalerRow>(rows: ReadonlyArray<T> | null | undefined, query?: string | null): T[] {
++  return [...(rows ?? [])]
++    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
++    .filter((row) => wholesalerMatches(row, query))
++}
++
++/** A send record as `parseMaterialSendRecordDocument` gives it. */
++type SendRow = {
++  id: string
++  requestType: string
++  sentAtMs: number
++  recipients: ReadonlyArray<{ email?: string | null; wholesalerName?: string | null }>
++}
++
++/** How many sends "Recent activity" shows. */
++export const WHOLESALER_RECENT_SENDS = 5
++
++/**
++ * What was sent to one wholesaler: every quote or order with a recipient on one of its contacts' emails, or stored
++ * under its name (both without case). `recordIds` is newest first and `recentRecordIds` its first five. `totalOrders`
++ * counts orders only. `lastSendMs` is the newest send of either kind and `lastOrderMs` the newest order.
++ */
++export function wholesalerActivity(
++  wholesaler: Pick<WholesalerRow, 'name' | 'contacts'>,
++  records: ReadonlyArray<SendRow> | null | undefined
++): { recordIds: string[]; recentRecordIds: string[]; totalOrders: number; lastSendMs: number | null; lastOrderMs: number | null } {
++  const emails = new Set((wholesaler.contacts ?? []).map((contact) => lower(contact.email)).filter(Boolean))
++  const name = lower(wholesaler.name)
++  const sent = (records ?? [])
++    .filter((record) =>
++      (record.recipients ?? []).some((recipient) => emails.has(lower(recipient.email)) || (name !== '' && lower(recipient.wholesalerName) === name))
++    )
++    .sort((a, b) => b.sentAtMs - a.sentAtMs)
++  const orders = sent.filter((record) => record.requestType === 'order')
++  const recordIds = sent.map((record) => record.id)
++  return {
++    recordIds,
++    recentRecordIds: recordIds.slice(0, WHOLESALER_RECENT_SENDS),
++    totalOrders: orders.length,
++    lastSendMs: sent[0]?.sentAtMs ?? null,
++    lastOrderMs: orders[0]?.sentAtMs ?? null,
++  }
++}
++
++const SUMMARY_LINES = 3
++
++/** One "Recent activity" row: "Order · 2 items" over "Cable × 2 · Pipe × 1", three lines then "+N more". */
++export function wholesalerSendSummary(record: {
++  requestType: string
++  lines: ReadonlyArray<{ name: string; quantity: number }>
++}): { title: string; lines: string } {
++  const lines = record.lines ?? []
++  const shown = lines
++    .slice(0, SUMMARY_LINES)
++    .map((line) => `${line.name} × ${line.quantity}`)
++    .join(' · ')
++  return {
++    title: `${record.requestType === 'order' ? 'Order' : 'Quote'} · ${lines.length} item${lines.length === 1 ? '' : 's'}`,
++    lines: `${shown || 'No line items'}${lines.length > SUMMARY_LINES ? ` · +${lines.length - SUMMARY_LINES} more` : ''}`,
++  }
++}
++
++/**
++ * Whether a send shows in the quote and order history: the chosen kind, the materials day (the organisation's day of
++ * the materials list, else of the send) when one is picked, and a sent line that matches the material search.
++ */
++export function wholesalerHistoryMatches(
++  record: {
++    requestType: string
++    sentAtMs: number
++    materialsDateMs?: number | null
++    lines: ReadonlyArray<{ name?: string | null; brand?: string | null; productCode?: string | null; lengthDisplay?: string | null }>
++  },
++  filter: { requestType: string; dayKey?: string | null; query?: string | null; timeZone: string | null | undefined }
++): boolean {
++  if (record.requestType !== filter.requestType) return false
++  if (filter.dayKey && dayKeyInOrganizationZone(new Date(record.materialsDateMs ?? record.sentAtMs).toISOString(), filter.timeZone) !== filter.dayKey) {
++    return false
++  }
++  if (!(filter.query ?? '').trim()) return true
++  return (record.lines ?? []).some((line) =>
++    materialRecordMatches(filter.query, {
++      name: line.name ?? undefined,
++      brand: line.brand ?? undefined,
++      productCode: line.productCode ?? undefined,
++      length: line.lengthDisplay ?? undefined,
++    })
++  )
++}
+diff --git a/lib/materials/materialAddedNotices.test.ts b/lib/materials/materialAddedNotices.test.ts
+new file mode 100644
+index 00000000..1a3c5f06
+--- /dev/null
++++ b/lib/materials/materialAddedNotices.test.ts
+@@ -0,0 +1,65 @@
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { materialAddedNotices } from '../canonical/materialLines.ts'
++import { rulebookPerson, rulebookRoster } from '../staff/rulebookPeople.ts'
++import type { User } from '../../types/index.ts'
++
++function person(id: string, email: string, extra: Partial<User> = {}): User {
++  return {
++    id,
++    email,
++    firstName: 'TEST',
++    surname: id,
++    organizationId: 'org',
++    role: 'manager',
++    isActive: true,
++    passwordSet: true,
++    isSuperAdmin: false,
++    policyAccepted: true,
++    createdAt: new Date(),
++    updatedAt: new Date(),
++    permissions: { manager: true } as User['permissions'],
++    ...extra,
++  } as User
++}
++
++test('a new web material line notifies the job managers only, never an admin off the job or the adder', () => {
++  const pat = person('pat-uid', 'pat@test.com')
++  const admin = person('admin-uid', 'admin@test.com', {
++    role: 'admin',
++    permissions: { adminAccess: true } as User['permissions'],
++  })
++  const adder = person('adder-uid', 'adder@test.com', { formerUserIds: ['adder-invite'] })
++  const adderTwin = person('adder-twin', 'ADDER@test.com')
++  const users = [admin, pat, adder, adderTwin]
++  const notices = materialAddedNotices({
++    organizationId: 'org',
++    job: { id: 'J1', siteName: 'TEST-Site', managerIds: ['ROW-PAT', 'ROW-ADDER'], collection: 'smallWorks' },
++    materialName: 'Pipe',
++    addedByName: 'Ada',
++    managers: [
++      { id: 'row-pat', email: 'Pat@test.com' },
++      { id: 'row-adder', email: 'adder@test.com' },
++    ],
++    roster: rulebookRoster(users),
++    adder: rulebookPerson(adder, users),
++  })
++  assert.deepEqual(notices.map((row) => row.userId), ['pat-uid'])
++  assert.deepEqual([notices[0].type, notices[0].relatedId, notices[0].catalogue, notices[0].actorUserId], ['material_order_placed', 'J1', 'smallWorks', 'adder-uid'])
++  // The adder is the job's manager under each of their ids: a former invite id and the account on the same email.
++  for (const managerId of ['adder-uid', 'adder-invite', 'adder-twin']) {
++    const own = materialAddedNotices({ organizationId: 'org', job: { id: 'J1', siteName: 'S', managerIds: [managerId] }, addedByName: 'Ada', managers: [], roster: rulebookRoster(users), adder: rulebookPerson(adder, users) })
++    assert.deepEqual(own, [], managerId)
++  }
++})
++
++test('material_order_placed copy matches iOS', () => {
++  const pat = person('pat-uid', 'pat@test.com')
++  const adder = person('adder-uid', 'adder@test.com')
++  const copy = (materialName: string, siteName: string) => {
++    const [row] = materialAddedNotices({ organizationId: 'org', job: { id: 'J1', siteName, managerIds: ['pat-uid'] }, materialName, addedByName: 'Ada', managers: [], roster: rulebookRoster([pat, adder]), adder: 'adder-uid' })
++    return { title: row.title, message: row.message }
++  }
++  assert.deepEqual(copy(' Pipe ', 'TEST-Site'), { title: 'Material added', message: 'Ada added Pipe on TEST-Site.' })
++  assert.equal(copy('', 'S').message, 'Ada added a material on S.')
++})
+diff --git a/lib/materials/materialCatalogSearch.ts b/lib/materials/materialCatalogSearch.ts
+index 50decf25..85778d7f 100644
+--- a/lib/materials/materialCatalogSearch.ts
++++ b/lib/materials/materialCatalogSearch.ts
+@@ -2,7 +2,6 @@ import {
+   catalogueRecordFromItem,
+   materialBrandStored,
+   materialIdentityKey,
+-  materialSearchScore,
+   rankMaterialRecords,
+ } from '@/lib/canonical'
+ import type { MaterialCatalogItem, MaterialContentMeasure, MaterialOrderUnit, ProjectMaterialLine } from '@/types'
+@@ -143,15 +142,3 @@ export function filterCatalogueItems(query: string, catalogue: MaterialCatalogIt
+     (hit) => catalogue[hit.index]
+   )
+ }
+-
+-export function lineMatchesMaterialQuery(
+-  query: string,
+-  line: { name?: string; brand?: string; productCode?: string; lengthDisplay?: string }
+-): boolean {
+-  return materialSearchScore(query, {
+-    name: line.name,
+-    brand: line.brand,
+-    productCode: line.productCode,
+-    length: line.lengthDisplay,
+-  }) > 0
+-}
+diff --git a/lib/materials/materialOrderNotifications.ts b/lib/materials/materialOrderNotifications.ts
+index a30beef7..333eb07a 100644
+--- a/lib/materials/materialOrderNotifications.ts
++++ b/lib/materials/materialOrderNotifications.ts
+@@ -2,25 +2,14 @@
+  * iOS parity source: Core/NotificationService.swift notifyMaterialAdded,
+  * Views/MaterialsAddWithCatalogueSheet.swift (MaterialOrderRecipientsRulebook).
+  *
+- * A new material line on a job notifies that job's managers. Who they are is
+- * the rulebook's `materialOrderRecipients`; this only gathers its input and
+- * writes the `material_order_placed` inbox rows, which the device-push
+- * function already sends (`notificationDeliversDevicePush`).
++ * A new material line on a job notifies that job's managers. Who they are and what the notice says is the
++ * rulebook's `materialAddedNotices` (x.y.z); this only gathers its input and writes the `material_order_placed`
++ * inbox rows, which the device-push function already sends (`notificationDeliversDevicePush`).
+  */
+ 
+-import {
+-  captureOrganizationContext,
+-  excludeActor,
+-  materialOrderRecipients,
+-  organizationContextStillCurrent,
+-} from '@/lib/canonical'
++import { captureOrganizationContext, materialAddedNotices, organizationContextStillCurrent } from '@/lib/canonical'
+ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+-import {
+-  MATERIAL_ORDER_PLACED_TYPE,
+-  materialOrderPlacedCopy,
+-  materialOrderRecipientsInput,
+-} from '@/lib/materials/materialOrderRecipientsInput'
+ import { useOperativeStore } from '@/lib/stores/operativeStore'
+ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+ import type { Project, User } from '@/types'
+@@ -49,37 +38,27 @@ export async function notifyMaterialOrderPlaced(params: {
+   if (!organizationContextStillCurrent(organizationId, captured)) return 0
+ 
+   const users = useOrgUserStore.getState().users
+-  // `materialOrderRecipients`, then `excludeActor` (never the adder under any of their ids, no inactive
+-  // account). No "all admins" fallback: a job with no managers notifies nobody.
+-  const recipientIds = excludeActor(
+-    materialOrderRecipients(
+-      materialOrderRecipientsInput({
+-        project: params.project,
+-        managers: useOperativeStore.getState().managers,
+-        users,
+-        adder: params.adder,
+-      })
+-    ).map((row) => row.userId),
+-    rulebookPerson(params.adder, users),
+-    rulebookRoster(users)
+-  )
+-  const copy = materialOrderPlacedCopy({
+-    addedByName: params.addedByName,
++  const notices = materialAddedNotices({
++    organizationId,
++    job: params.project,
+     materialName: params.materialName,
+-    siteName: params.project.siteName,
++    addedByName: params.addedByName,
++    adder: rulebookPerson(params.adder, users),
++    managers: useOperativeStore.getState().managers,
++    roster: rulebookRoster(users),
+   })
+   let written = 0
+-  for (const userId of recipientIds) {
++  for (const { type, title, message, userId, relatedId, catalogue } of notices) {
+     if (!organizationContextStillCurrent(organizationId, captured)) break
+     await saveInboxNotification({
+       organizationId,
+-      type: MATERIAL_ORDER_PLACED_TYPE,
+-      title: copy.title,
+-      message: copy.message,
++      type,
++      title,
++      message,
+       userId,
+-      relatedId: params.project.id,
++      relatedId,
+       // 1.79.0: the job's collection, so the notice opens that job's Materials.
+-      ...(params.project.collection ? { catalogue: params.project.collection } : {}),
++      ...(catalogue ? { catalogue } : {}),
+     })
+     written += 1
+   }
+diff --git a/lib/materials/materialOrderRecipientsInput.test.ts b/lib/materials/materialOrderRecipientsInput.test.ts
+deleted file mode 100644
+index 2c429ece..00000000
+--- a/lib/materials/materialOrderRecipientsInput.test.ts
++++ /dev/null
+@@ -1,53 +0,0 @@
+-import assert from 'node:assert/strict'
+-import test from 'node:test'
+-import { materialOrderRecipients } from '../canonical/materialOrderRecipients.ts'
+-import { materialOrderPlacedCopy, materialOrderRecipientsInput } from './materialOrderRecipientsInput.ts'
+-import type { User } from '../../types/index.ts'
+-
+-function person(id: string, email: string, extra: Partial<User> = {}): User {
+-  return {
+-    id,
+-    email,
+-    firstName: 'TEST',
+-    surname: id,
+-    organizationId: 'org',
+-    role: 'manager',
+-    isActive: true,
+-    passwordSet: true,
+-    isSuperAdmin: false,
+-    policyAccepted: true,
+-    createdAt: new Date(),
+-    updatedAt: new Date(),
+-    permissions: { manager: true } as User['permissions'],
+-    ...extra,
+-  } as User
+-}
+-
+-test('a new web material line notifies the job managers only, never an admin off the job or the adder', () => {
+-  const pat = person('pat-uid', 'pat@test.com')
+-  const admin = person('admin-uid', 'admin@test.com', {
+-    role: 'admin',
+-    permissions: { adminAccess: true } as User['permissions'],
+-  })
+-  const adder = person('adder-uid', 'adder@test.com', { formerUserIds: ['adder-invite'] })
+-  const adderTwin = person('adder-twin', 'ADDER@test.com')
+-  const input = materialOrderRecipientsInput({
+-    project: { managerIds: ['ROW-PAT', 'ROW-ADDER'] },
+-    managers: [
+-      { id: 'row-pat', email: 'Pat@test.com' },
+-      { id: 'row-adder', email: 'adder@test.com' },
+-    ],
+-    users: [admin, pat, adder, adderTwin],
+-    adder,
+-  })
+-  assert.deepEqual(new Set(input.adderIds), new Set(['adder-uid', 'adder-invite', 'adder-twin']))
+-  assert.deepEqual(materialOrderRecipients(input).map((row) => row.userId), ['pat-uid'])
+-})
+-
+-test('material_order_placed copy matches iOS', () => {
+-  assert.deepEqual(materialOrderPlacedCopy({ addedByName: 'Ada', materialName: ' Pipe ', siteName: 'TEST-Site' }), {
+-    title: 'Material added',
+-    message: 'Ada added Pipe on TEST-Site.',
+-  })
+-  assert.equal(materialOrderPlacedCopy({ addedByName: 'Ada', materialName: '', siteName: 'S' }).message, 'Ada added a material on S.')
+-})
+diff --git a/lib/materials/materialOrderRecipientsInput.ts b/lib/materials/materialOrderRecipientsInput.ts
+deleted file mode 100644
+index d3688ba4..00000000
+--- a/lib/materials/materialOrderRecipientsInput.ts
++++ /dev/null
+@@ -1,46 +0,0 @@
+-/**
+- * Input for the rulebook's `materialOrderRecipients` and the inbox copy for a
+- * new material line, from web types. No Firebase here, so it is testable.
+- */
+-
+-import { materialRecipientEmailKey, type MaterialOrderRecipientsInput } from '@/lib/canonical'
+-import { staffAccountRole } from '@/lib/permissions'
+-import type { Manager, Project, User } from '@/types'
+-
+-export const MATERIAL_ORDER_PLACED_TYPE = 'material_order_placed'
+-
+-/** The rulebook input: the job's `managerIds`, the managers rows, this organisation's accounts, and every id of the adder. */
+-export function materialOrderRecipientsInput(params: {
+-  project: Pick<Project, 'managerIds'>
+-  managers: ReadonlyArray<Pick<Manager, 'id' | 'email'>>
+-  users: readonly User[]
+-  adder: Pick<User, 'id' | 'email' | 'formerUserIds'>
+-}): MaterialOrderRecipientsInput {
+-  const sameEmail = (user: Pick<User, 'id' | 'email'>) => {
+-    const key = materialRecipientEmailKey(user.email)
+-    return key ? params.users.filter((row) => row.id !== user.id && materialRecipientEmailKey(row.email) === key).map((row) => row.id) : []
+-  }
+-  return {
+-    jobManagerIds: params.project.managerIds ?? [],
+-    managers: params.managers.map((row) => ({ id: row.id, email: row.email })),
+-    accounts: params.users.map((user) => ({
+-      id: user.id,
+-      email: user.email,
+-      isActive: user.isActive !== false,
+-      formerIds: user.formerUserIds ?? [],
+-      aliasIds: sameEmail(user),
+-      role: staffAccountRole(user),
+-    })),
+-    adderIds: [params.adder.id, ...(params.adder.formerUserIds ?? []), ...sameEmail(params.adder)],
+-  }
+-}
+-
+-/** Same title and message as iOS: "<adder> added <material> on <site>." */
+-export function materialOrderPlacedCopy(params: { addedByName: string; materialName: string; siteName: string }) {
+-  const material = params.materialName.trim() || 'a material'
+-  return {
+-    title: 'Material added',
+-    message: `${params.addedByName} added ${material} on ${params.siteName}.`,
+-  }
+-}
+-
+diff --git a/lib/stores/subcontractorStore.ts b/lib/stores/subcontractorStore.ts
+index 1c42b8bf..31c7f1ac 100644
+--- a/lib/stores/subcontractorStore.ts
++++ b/lib/stores/subcontractorStore.ts
+@@ -9,6 +9,7 @@ import {
+ import { auth, db } from '@/lib/firebase/config'
+ import { savePartialDocument } from '@/lib/firebase/partialWrite'
+ import { parseSubcontractorDocument, subcontractorWriteFields } from '@/lib/canonical/peopleDocuments'
++import { subcontractorFirmFields } from '@/lib/canonical/subcontractorForms'
+ import { parseSubcontractorDocuments } from '@/lib/canonical/subcontractorDocuments'
+ import type { Subcontractor, SubcontractorContact } from '@/types'
+ import { newUuid } from '@/lib/firebase/firestoreUtils'
+@@ -48,25 +49,25 @@ function mapSubcontractor(docId: string, data: Record<string, unknown>, organiza
+   }
+ }
+ 
+-function subcontractorPayload(subcontractor: Subcontractor) {
+-  return {
+-    id: subcontractor.id,
+-    name: subcontractor.name.trim(),
+-    subcontractorType: subcontractor.subcontractorType.trim(),
+-    website: subcontractor.website?.trim() || null,
+-    address: subcontractor.address?.trim() || null,
+-    contacts: subcontractor.contacts.map((contact) => ({
+-      id: contact.id,
+-      name: contact.name.trim(),
+-      email: contact.email.trim(),
+-      contactNumber: contact.contactNumber.trim(),
+-      position: contact.position,
+-      tradeType: contact.tradeType?.trim() || null,
+-      createdAt: Timestamp.fromDate(contact.createdAt),
+-    })),
+-    createdAt: Timestamp.fromDate(subcontractor.createdAt),
+-    updatedAt: Timestamp.fromDate(subcontractor.updatedAt),
+-  }
++/** Rulebook x.y.z `subcontractorFirmFields`: the whole firm, with its instants as Firestore Timestamps. */
++function subcontractorPayload(subcontractor: Subcontractor): Record<string, unknown> {
++  const write = subcontractorFirmFields(
++    {
++      ...subcontractor,
++      createdAtMs: subcontractor.createdAt.getTime(),
++      contacts: subcontractor.contacts.map((contact) => ({ ...contact, createdAtMs: contact.createdAt.getTime() })),
++    },
++    { nowMs: subcontractor.updatedAt.getTime() }
++  )
++  if (!write) throw new Error('Add the sub contractor’s name and trade.')
++  const withTimestamps = (row: Record<string, unknown>, keys: string[]) => ({
++    ...row,
++    ...Object.fromEntries(keys.map((key) => [key, Timestamp.fromMillis(row[key] as number)])),
++  })
++  return withTimestamps(
++    { ...write.fields, contacts: (write.fields.contacts as Record<string, unknown>[]).map((row) => withTimestamps(row, write.contactTimestampFields)) },
++    write.timestampFields
++  )
+ }
+ 
+ interface SubcontractorState {
+@@ -120,7 +121,7 @@ export const useSubcontractorStore = create<SubcontractorState>((set, get) => ({
+       // Rulebook 1.9.0: an edit of a subcontractor deleted elsewhere is refused, never re-created.
+       { userId: auth?.currentUser?.uid, missing: get().subcontractors.some((row) => row.id === id) ? 'refuse' : 'create' }
+     )
+-    const mapped = mapSubcontractor(id, payload as unknown as Record<string, unknown>, organizationId)
++    const mapped = mapSubcontractor(id, payload, organizationId)
+     if (!mapped) return
+     const { subcontractors } = get()
+     // A firm save never carries its documents (1.80.0); keep the ones on screen until the listener sends them.
+diff --git a/lib/stores/wholesalerStore.ts b/lib/stores/wholesalerStore.ts
+index b355545c..02dc3f9e 100644
+--- a/lib/stores/wholesalerStore.ts
++++ b/lib/stores/wholesalerStore.ts
+@@ -45,7 +45,7 @@ function wholesalerPayload(wholesaler: Wholesaler, stored: Wholesaler | null): R
+   const { fields, contactTimestampFields, error } = wholesalerFields(
+     wholesaler,
+     (stored?.contacts ?? []).map((contact) => ({ ...contact })),
+-    { nowIso: new Date().toISOString() }
++    { nowIso: new Date().toISOString(), wholesalerId: wholesaler.id }
+   )
+   if (!fields) throw new Error(error ?? 'This wholesaler could not be saved.')
+   return {
+diff --git a/lib/testing/launchFormsWebToday.test.ts b/lib/testing/launchFormsWebToday.test.ts
+new file mode 100644
+index 00000000..28e5069e
+--- /dev/null
++++ b/lib/testing/launchFormsWebToday.test.ts
+@@ -0,0 +1,319 @@
++/**
++ * The Sub contractors, Wholesalers and Materials rules moved into the rulebook answer exactly as the website did.
++ * Each `was…` function is the website's own code, copied word for word before the move; both sides get the same
++ * random input.
++ */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import {
++  dayKeyInOrganizationZone,
++  excludeActor,
++  materialAddedNotices,
++  materialCatalogueDuplicate,
++  materialCatalogueDuplicateMessage,
++  materialIdentityKey,
++  materialOrderRecipients,
++  materialRecipientEmailKey,
++  materialSearchScore,
++  subcontractorContactFields,
++  subcontractorContactNameParts,
++  subcontractorContactReady,
++  subcontractorContactsWith,
++  subcontractorFirmFields,
++  subcontractorFirmList,
++  subcontractorFirmReady,
++  subcontractorTrades,
++  wholesalerActivity,
++  wholesalerCity,
++  wholesalerHistoryMatches,
++  wholesalerList,
++  wholesalerSendSummary,
++} from '../canonical/index.ts'
++import { staffAccountRole } from '../permissions.ts'
++import { rulebookPerson, rulebookRoster } from '../staff/rulebookPeople.ts'
++import type { User } from '../../types/index.ts'
++
++let seed = 59
++const random = () => {
++  seed = (seed * 1103515245 + 12345) % 2147483648
++  return seed / 2147483648
++}
++const pick = <T,>(values: readonly T[]): T => values[Math.floor(random() * values.length)]
++const some = <T,>(values: readonly T[], max: number): T[] => Array.from({ length: Math.floor(random() * (max + 1)) }, () => pick(values))
++const RUNS = 3000
++
++const NAMES = ['Steele Roofing', 'steele roofing', 'Émile Drylining', 'Zed Ltd', ' Acme ', 'acme', 'O’Neil & Co']
++const TRADES = ['Roofing', 'roofing', 'Dry lining', 'Electrical', ' M&E ', 'All']
++const WORDS = ['', ' ', 'Sam', ' Sam ', 'Lee', 'van der  Berg', 'sam@x.test', ' 07700 900123 ']
++const QUERIES = ['', '  ', 'steele', 'ROOF', ' lining', 'é', 'zzz', 'a', 'london', '900', 'sam@']
++
++// MARK: - Sub contractors
++
++type WasContact = { id: string; name: string; email: string; contactNumber: string; position: string; tradeType?: string; createdAt: Date }
++type WasFirm = { id: string; name: string; subcontractorType: string; website?: string; address?: string; contacts: WasContact[]; createdAt: Date; updatedAt: Date }
++
++function wasSubcontractorPayload(subcontractor: WasFirm) {
++  return {
++    id: subcontractor.id,
++    name: subcontractor.name.trim(),
++    subcontractorType: subcontractor.subcontractorType.trim(),
++    website: subcontractor.website?.trim() || null,
++    address: subcontractor.address?.trim() || null,
++    contacts: subcontractor.contacts.map((contact) => ({
++      id: contact.id,
++      name: contact.name.trim(),
++      email: contact.email.trim(),
++      contactNumber: contact.contactNumber.trim(),
++      position: contact.position,
++      tradeType: contact.tradeType?.trim() || null,
++      createdAt: contact.createdAt.getTime(),
++    })),
++    createdAt: subcontractor.createdAt.getTime(),
++    updatedAt: subcontractor.updatedAt.getTime(),
++  }
++}
++
++test('Sub contractors: the stored firm, the trades and the list are as the website had them', () => {
++  const contact = (): WasContact => ({ id: pick(['c1', 'c2', 'C1']), name: pick(WORDS), email: pick(WORDS), contactNumber: pick(WORDS), position: pick(['Finance', 'Installer']), tradeType: pick([undefined, ...WORDS]), createdAt: new Date(1.7e12 + Math.floor(random() * 1e9)) })
++  for (let run = 0; run < RUNS; run += 1) {
++    const firm: WasFirm = { id: 'F1', name: pick([...NAMES, '', ' ']), subcontractorType: pick([...TRADES, '']), website: pick([undefined, ...WORDS]), address: pick([undefined, ...WORDS]), contacts: some([0, 1, 2], 3).map(contact), createdAt: new Date(1.6e12), updatedAt: new Date(1.7e12) }
++    const write = subcontractorFirmFields(
++      { ...firm, createdAtMs: firm.createdAt.getTime(), contacts: firm.contacts.map((row) => ({ ...row, createdAtMs: row.createdAt.getTime() })) },
++      { nowMs: firm.updatedAt.getTime() }
++    )
++    const wasReady = Boolean(firm.name.trim() && firm.subcontractorType.trim())
++    assert.equal(subcontractorFirmReady(firm), wasReady)
++    assert.deepEqual(write?.fields ?? null, wasReady ? wasSubcontractorPayload(firm) : null)
++
++    const firms = some(NAMES, 6).map((name, index) => ({ id: String(index), name, subcontractorType: pick(TRADES) }))
++    const [trade, search] = [pick([...TRADES, 'All', 'ELECTRICAL']), pick(QUERIES)]
++    const wasTrades = Array.from(new Set(firms.map((row) => row.subcontractorType).filter(Boolean))).sort((a, b) => a.localeCompare(b))
++    assert.deepEqual(subcontractorTrades(firms), wasTrades)
++    const query = search.trim().toLowerCase()
++    const wasList = [...firms]
++      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
++      .filter((row) => {
++        if (trade !== 'All' && row.subcontractorType.toLowerCase() !== trade.toLowerCase()) return false
++        if (!query) return true
++        return row.name.toLowerCase().includes(query) || row.subcontractorType.toLowerCase().includes(query)
++      })
++    assert.deepEqual(subcontractorFirmList(firms, { trade, query: search }), wasList)
++  }
++})
++
++test('Sub contractors: an operative is saved as the website saved them', () => {
++  for (let run = 0; run < RUNS; run += 1) {
++    const [first, last, email, phone, tradeType] = [pick(WORDS), pick(WORDS), pick(WORDS), pick(WORDS), pick(WORDS)]
++    const position = pick(['Finance', 'Installer', 'Supervisor'])
++    const createdAtMs = pick([undefined, 1.6e12])
++    const was = {
++      id: 'c9',
++      name: `${first.trim()} ${last.trim()}`.trim(),
++      email: email.trim(),
++      contactNumber: phone.trim(),
++      position,
++      tradeType: tradeType.trim() || null,
++      createdAtMs: createdAtMs ?? 1.7e12,
++    }
++    const wasValid = Boolean(first.trim() && last.trim())
++    assert.equal(subcontractorContactReady({ firstName: first, lastName: last }), wasValid)
++    assert.deepEqual(subcontractorContactFields({ id: 'c9', firstName: first, lastName: last, email, contactNumber: phone, position, tradeType, createdAtMs }, { nowMs: 1.7e12 }), wasValid ? was : null)
++
++    const name = pick(['Sam Lee', 'Sam', 'Sam van der Berg', '', 'Sam  Lee'])
++    assert.deepEqual(subcontractorContactNameParts(name), { firstName: name.split(' ')[0] || '', lastName: name.split(' ').slice(1).join(' ') || '' })
++
++    const contacts = some(['a', 'b', 'c'], 3).map((id) => ({ id, name: 'old' }))
++    const saved = { id: pick(['a', 'b', 'd']), name: 'new' }
++    const exists = contacts.some((row) => row.id === saved.id)
++    assert.deepEqual(subcontractorContactsWith(contacts, saved), exists ? contacts.map((row) => (row.id === saved.id ? saved : row)) : [...contacts, saved])
++  }
++})
++
++// MARK: - Wholesalers
++
++function wasCityFromAddress(address?: string) {
++  if (!address) return ''
++  const parts = address.split(',').map((part) => part.trim()).filter(Boolean)
++  return parts.length > 1 ? parts[parts.length - 2] || parts[parts.length - 1] : address
++}
++
++test('Wholesalers: the search, the town, the figures and the history are as the website had them', () => {
++  const ADDRESSES = [undefined, '', '1 High St, London, E1 6AN', 'London', 'London, ', ' , ', '1 High St, , Leeds', 'Unit 4, Leeds,LS1 1AA']
++  const EMAILS = ['sam@x.test', 'SAM@x.test', 'orders@y.test', 'pat@z.test']
++  const LINES = [
++    { name: 'Copper pipe 22mm', brand: 'Acme', productCode: 'CP22', lengthDisplay: '3 M', quantity: 2 },
++    { name: 'Cable', brand: undefined, productCode: '', lengthDisplay: undefined, quantity: 12.5 },
++    { name: 'Tray', brand: 'Swift', productCode: 'T-100', lengthDisplay: '', quantity: 1 },
++  ]
++  for (let run = 0; run < RUNS; run += 1) {
++    const wholesalers = some(NAMES, 5).map((name, index) => ({
++      id: String(index),
++      name,
++      trade: pick([undefined, ...TRADES]),
++      address: pick(ADDRESSES),
++      contacts: some(EMAILS, 3).map((email) => ({ name: pick(['Sam Lee', 'Orders']), email, phone: pick([undefined, '0113 900 900', '']) })),
++    }))
++    for (const row of wholesalers) assert.equal(wholesalerCity(row.address), wasCityFromAddress(row.address))
++    const search = pick(QUERIES)
++    const query = search.trim().toLowerCase()
++    const wasSorted = [...wholesalers].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
++    const wasFiltered = !query
++      ? wasSorted
++      : wasSorted.filter((row) => {
++          const city = wasCityFromAddress(row.address).toLowerCase()
++          return (
++            row.name.toLowerCase().includes(query) ||
++            (row.trade || '').toLowerCase().includes(query) ||
++            city.includes(query) ||
++            row.contacts.some(
++              (contact) =>
++                contact.name.toLowerCase().includes(query) ||
++                contact.email.toLowerCase().includes(query) ||
++                (contact.phone || '').toLowerCase().includes(query)
++            )
++          )
++        })
++    assert.deepEqual(wholesalerList(wholesalers, search), wasFiltered)
++
++    // The store gives the send records newest first.
++    const records = Array.from({ length: Math.floor(random() * 9) }, (_, index) => ({
++      id: `r${index}`,
++      requestType: pick(['order', 'quote']),
++      sentAtMs: Date.UTC(2026, 9, 24) + Math.floor(random() * 72) * 3_600_000,
++      materialsDateMs: pick([undefined, Date.UTC(2026, 9, 25, 23, 30)]),
++      recipients: [{ email: pick(EMAILS), wholesalerName: pick([undefined, ...NAMES]) }],
++      lines: some(LINES, 5),
++    })).sort((a, b) => b.sentAtMs - a.sentAtMs)
++    for (const selected of wholesalers) {
++      const emails = new Set(selected.contacts.map((c) => c.email.toLowerCase()))
++      const history = records.filter((record) =>
++        record.recipients.some(
++          (recipient) =>
++            emails.has((recipient.email || '').toLowerCase()) || (recipient.wholesalerName || '').toLowerCase() === selected.name.toLowerCase()
++        )
++      )
++      const activity = wholesalerActivity(selected, records)
++      assert.deepEqual(activity.recordIds, history.map((r) => r.id))
++      assert.deepEqual(activity.recentRecordIds, history.slice(0, 5).map((r) => r.id))
++      assert.equal(activity.totalOrders, history.filter((r) => r.requestType === 'order').length)
++      assert.equal(activity.lastSendMs, history[0]?.sentAtMs ?? null)
++      assert.equal(activity.lastOrderMs, history.find((r) => r.requestType === 'order')?.sentAtMs ?? null)
++    }
++    const type = pick(['order', 'quote'])
++    const date = pick(['', '2026-10-24', '2026-10-25', '2026-10-26'])
++    const material = pick(['', ' ', 'copper', '22mm', 'swift', 't100', 'nothing here'])
++    const timeZone = pick(['Europe/London', 'America/New_York'])
++    for (const record of records) {
++      assert.deepEqual(wholesalerSendSummary(record), {
++        title: `${record.requestType === 'order' ? 'Order' : 'Quote'} · ${record.lines.length} item${record.lines.length === 1 ? '' : 's'}`,
++        lines: `${record.lines.slice(0, 3).map((line) => `${line.name} × ${line.quantity}`).join(' · ') || 'No line items'}${record.lines.length > 3 ? ` · +${record.lines.length - 3} more` : ''}`,
++      })
++      const was = (() => {
++        if (record.requestType !== type) return false
++        if (date) {
++          const key = dayKeyInOrganizationZone(new Date(record.materialsDateMs || record.sentAtMs).toISOString(), timeZone)
++          if (key !== date) return false
++        }
++        if (!material.trim()) return true
++        return record.lines.some((line) => materialSearchScore(material, { name: line.name, brand: line.brand, productCode: line.productCode, length: line.lengthDisplay }) > 0)
++      })()
++      assert.equal(wholesalerHistoryMatches(record, { requestType: type, dayKey: date, query: material, timeZone }), was)
++    }
++  }
++})
++
++// MARK: - Materials
++
++function wasMaterialOrderRecipientsInput(params: {
++  project: { managerIds?: string[] }
++  managers: ReadonlyArray<{ id: string; email?: string }>
++  users: readonly User[]
++  adder: Pick<User, 'id' | 'email' | 'formerUserIds'>
++}) {
++  const sameEmail = (user: Pick<User, 'id' | 'email'>) => {
++    const key = materialRecipientEmailKey(user.email)
++    return key ? params.users.filter((row) => row.id !== user.id && materialRecipientEmailKey(row.email) === key).map((row) => row.id) : []
++  }
++  return {
++    jobManagerIds: params.project.managerIds ?? [],
++    managers: params.managers.map((row) => ({ id: row.id, email: row.email })),
++    accounts: params.users.map((user) => ({
++      id: user.id,
++      email: user.email,
++      isActive: user.isActive !== false,
++      formerIds: user.formerUserIds ?? [],
++      aliasIds: sameEmail(user),
++      role: staffAccountRole(user),
++    })),
++    adderIds: [params.adder.id, ...(params.adder.formerUserIds ?? []), ...sameEmail(params.adder)],
++  }
++}
++
++test('Materials: "Material added" reaches the people the website told, with the same words', () => {
++  const ROLES: Array<Partial<User>> = [
++    { role: 'manager', permissions: { manager: true } as User['permissions'] },
++    { role: 'admin', permissions: { adminAccess: true } as User['permissions'] },
++    { role: 'operative', permissions: { operativeMode: true } as User['permissions'] },
++    { role: 'manager', permissions: {} as User['permissions'] },
++    { isSuperAdmin: true, role: 'admin', permissions: {} as User['permissions'] },
++  ]
++  let told = 0
++  for (let run = 0; run < RUNS; run += 1) {
++    const users = ['u1', 'u2', 'U3', 'u4', 'u5', 'u6'].slice(0, 2 + Math.floor(random() * 5)).map(
++      (id) =>
++        ({
++          id,
++          email: pick(['pat@x.test', 'PAT@x.test ', 'ada@x.test', 'lee@x.test', '', 'kim@x.test']),
++          firstName: 'T',
++          surname: id,
++          organizationId: 'org',
++          isActive: random() > 0.15,
++          passwordSet: random() > 0.1,
++          isSuperAdmin: false,
++          policyAccepted: true,
++          createdAt: new Date(0),
++          updatedAt: new Date(0),
++          formerUserIds: some(['old-1', 'old-2'], 1),
++          ...pick(ROLES),
++        }) as User
++    )
++    const adder = pick(users)
++    const managers = [
++      { id: 'row-pat', email: 'pat@x.test' },
++      { id: 'row-ada', email: 'Ada@x.test' },
++      { id: 'row-none', email: undefined },
++    ]
++    const project = { id: 'J1', siteName: 'Station Rd', managerIds: some(['ROW-PAT', 'row-ada', 'u1', 'U2', 'u3', 'old-1', 'row-none', 'gone'], 4), collection: pick(['projects', 'smallWorks', undefined] as const) }
++    const materialName = pick(['', ' ', ' Pipe ', 'Cable'])
++    const wasIds = excludeActor(
++      materialOrderRecipients(wasMaterialOrderRecipientsInput({ project, managers, users, adder })).map((row) => row.userId),
++      rulebookPerson(adder, users),
++      rulebookRoster(users)
++    )
++    const was = wasIds.map((userId) => ({
++      organizationId: 'org',
++      type: 'material_order_placed',
++      title: 'Material added',
++      message: `Ada added ${materialName.trim() || 'a material'} on ${project.siteName}.`,
++      userId,
++      relatedId: 'J1',
++      catalogue: project.collection ?? null,
++    }))
++    const now = materialAddedNotices({ organizationId: 'org', job: project, materialName, addedByName: 'Ada', adder: rulebookPerson(adder, users), managers, roster: rulebookRoster(users) })
++    assert.deepEqual(now.map(({ actorUserId: _actor, ...row }) => row), was)
++    told += was.length
++  }
++  assert.ok(told > RUNS / 4, `the random companies must tell someone (${told})`)
++})
++
++test('Materials: the catalogue asks about the same duplicate with the same words', () => {
++  const codes = [undefined, '', 'AB1', 'ab1 ', 'AB 1']
++  for (let run = 0; run < RUNS; run += 1) {
++    const items = some(['Pipe', ' pipe', 'Cable', 'Copper  pipe', 'copper pipe'], 5).map((name, index) => ({ id: String(index), name, productCode: pick(codes) }))
++    const next = { id: pick(['0', '1', 'new']), name: pick(['Pipe', 'PIPE ', 'Copper pipe', 'Tray']), productCode: pick(codes) }
++    const key = materialIdentityKey(next.name, next.productCode)
++    const dup = items.find((item) => item.id !== next.id && materialIdentityKey(item.name, item.productCode) === key)
++    assert.equal(materialCatalogueDuplicate(next, items), dup ?? null)
++    assert.equal(materialCatalogueDuplicateMessage(next), `"${next.name}" with code "${next.productCode || ''}" is already in your catalogue. Add anyway?`)
++  }
++})

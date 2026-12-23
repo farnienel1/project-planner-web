@@ -1,0 +1,3120 @@
+diff --git a/components/projects/features/ProjectDeadlinesSection.tsx b/components/projects/features/ProjectDeadlinesSection.tsx
+index 95a7e16e..0b38a9dd 100644
+--- a/components/projects/features/ProjectDeadlinesSection.tsx
++++ b/components/projects/features/ProjectDeadlinesSection.tsx
+@@ -53,7 +53,6 @@ import {
+   groupDeadlines,
+   offsetDays,
+   projectNotificationName,
+-  replaceDeadline,
+   rescheduleDeadline,
+   setDeadlineProgress,
+   slippageDays,
+@@ -206,24 +205,23 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+     setCriticalOnly(false)
+   }
+ 
+-  async function persist(nextItems: Deadline[], notifyFrom: Deadline | null, draftId: string) {
+-    if (!organization?.id) return
+-    const written = await save(organization.id, project.id, isSmallWorks, nextItems)
+-    const saved = written.find((item) => item.id === draftId)
+-    if (saved) {
+-      void notifyNewDeadlineAssignees({
+-        organizationId: organization.id,
+-        previous: notifyFrom,
+-        current: saved,
+-        projectName: projectNotificationName(project.siteName, project.jobNumber),
+-        createdBy: authorName,
+-        actorUserId: user?.id ?? null,
+-        users,
+-      }).catch(() => {})
+-    }
++  /** Saves one deadline; `opened` is the copy the person opened (null: a new one). */
++  async function persist(next: Deadline, opened: Deadline | null): Promise<Deadline | null> {
++    if (!organization?.id) return null
++    const saved = await save(organization.id, project.id, isSmallWorks, next, opened)
++    void notifyNewDeadlineAssignees({
++      organizationId: organization.id,
++      previous: opened,
++      current: saved,
++      projectName: projectNotificationName(project.siteName, project.jobNumber),
++      createdBy: authorName,
++      actorUserId: user?.id ?? null,
++      users,
++    }).catch(() => {})
++    return saved
+   }
+ 
+-  async function commit(draft: Deadline, file: File | null) {
++  async function commit(draft: Deadline, opened: Deadline | null, file: File | null) {
+     if (!organization?.id || !user) throw new Error('Sign in again, then add the deadline.')
+     setBanner(null)
+     if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
+@@ -244,27 +242,11 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+         throw new Error(message)
+       }
+     }
+-    // Owner 25 Nov: read the list after the upload, never the copy from before it — the upload can take a while and
+-    // the live list may have moved on (a save then wrote a stale list or lost this edit).
++    // The save reads the stored list itself, so a slow upload never writes the list from before it.
+     if (!useDeadlineStore.getState().loaded) await load(organization.id, project.id, isSmallWorks)
+-    const currentItems = useDeadlineStore.getState().items
+-    const previous = currentItems.find((item) => item.id === next.id) || null
+     try {
+-      const written = await save(organization.id, project.id, isSmallWorks, replaceDeadline(currentItems, next), [next.id])
+-      const saved = written.find((item) => item.id === next.id)
+-      if (!saved) throw new Error('The deadline did not stay on the list. Try saving it again.')
+-      if (file && !saved.fileURL) throw new Error('The file uploaded but was not saved on the deadline. Try saving it again.')
+-      if (saved) {
+-        void notifyNewDeadlineAssignees({
+-          organizationId: organization.id,
+-          previous,
+-          current: saved,
+-          projectName: projectNotificationName(project.siteName, project.jobNumber),
+-          createdBy: authorName,
+-          actorUserId: user?.id ?? null,
+-          users,
+-        }).catch(() => {})
+-      }
++      const saved = await persist(next, opened)
++      if (file && !saved?.fileURL) throw new Error('The file uploaded but was not saved on the deadline. Try saving it again.')
+       setBanner(null)
+       setEditing(null)
+     } catch (err: unknown) {
+@@ -274,10 +256,9 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+     }
+   }
+ 
+-  async function mutate(next: Deadline) {
+-    const previous = items.find((item) => item.id === next.id) || null
++  async function mutate(next: Deadline, opened: Deadline) {
+     try {
+-      await persist(replaceDeadline(items, next), previous, next.id)
++      await persist(next, opened)
+     } catch (err: unknown) {
+       setBanner(err instanceof Error ? err.message : 'Could not save the deadline.')
+     }
+@@ -480,9 +461,9 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+           onEdit={() => setEditing(openItem)}
+           onReschedule={() => setRescheduleId(openItem.id)}
+           onOpen={setOpenId}
+-          onProgress={(pct) => mutate(setDeadlineProgress(openItem, pct, authorName, new Date()))}
+-          onComplete={() => mutate(completeDeadline(openItem, authorName, new Date()))}
+-          onReopen={() => mutate(reopenDeadline(openItem, authorName, new Date()))}
++          onProgress={(pct) => mutate(setDeadlineProgress(openItem, pct, authorName, new Date()), openItem)}
++          onComplete={() => mutate(completeDeadline(openItem, authorName, new Date()), openItem)}
++          onReopen={() => mutate(reopenDeadline(openItem, authorName, new Date()), openItem)}
+         />
+       ) : null}
+       {editing ? (
+@@ -493,7 +474,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+           audits={jobAudits}
+           authorName={authorName}
+           onClose={() => setEditing(null)}
+-          onSave={(draft, file) => commit(draft, file)}
++          onSave={(draft, file) => commit(draft, editing === 'new' ? null : editing, file)}
+         />
+       ) : null}
+       {rescheduleItem ? (
+@@ -505,7 +486,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
+             const next = rescheduleDeadline(rescheduleItem, date, reason, authorName, new Date())
+             if (!next) return
+             setRescheduleId(null)
+-            void mutate(next)
++            void mutate(next, rescheduleItem)
+           }}
+         />
+       ) : null}
+diff --git a/components/projects/features/deadlines/DeadlinePanels.tsx b/components/projects/features/deadlines/DeadlinePanels.tsx
+index d7c87bef..e9af353a 100644
+--- a/components/projects/features/deadlines/DeadlinePanels.tsx
++++ b/components/projects/features/deadlines/DeadlinePanels.tsx
+@@ -7,8 +7,6 @@ import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
+ import { isPlausibleDayKey } from '@/lib/security/boundedValue'
+ import { uploadPickError } from '@/lib/security/uploadLimits'
+ import {
+-  applyCreatedHistory,
+-  applyEditHistory,
+   daysRemaining,
+   deadlineLocationList,
+   deadlineLocationText,
+@@ -28,30 +26,29 @@ import {
+   DEADLINE_REOPEN_LABEL,
+   DEADLINE_RESCHEDULE_OTHER_REASON,
+   DEADLINE_RESCHEDULE_REASONS,
++  deadlineFormSave,
+   deadlineRescheduleReasonError,
+   deadlineRescheduleReasonText,
++  deadlineSiteAuditTitle,
+ } from '@/lib/canonical'
+ import {
+   DEADLINE_LOCATION_PRESETS,
+   DEADLINE_TRADE_OPTIONS,
+ } from '@/lib/deadlines/types'
++import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
+ import type { Deadline } from '@/lib/deadlines/types'
++import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+ import type { SiteAudit } from '@/types'
+ import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
+ import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
+ import { storedFileDirectHref } from '@/lib/healthSafety/storedFile'
+ import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
+-import { deadlineLocationWriteFields } from '@/lib/canonical/workDocumentReaders'
+ import { TaskDialog } from '@/components/tasks/upgrade/TaskDialog'
+ 
+ export type DeadlinePerson = { id: string; name: string; subtitle: string; isLive: boolean }
+ 
+ const PROGRESS_STEPS = [0, 25, 50, 75, 100]
+ 
+-export function auditTitle(audit: SiteAudit): string {
+-  return audit.customTitle?.trim() || audit.type
+-}
+-
+ export function Sheet({
+   title,
+   subtitle,
+@@ -298,7 +295,7 @@ export function DetailSheet({
+               {item.siteAuditId ? (
+                 <div className="px-4 py-3">
+                   <a className="text-sm font-semibold text-(--blue)" href="/dashboard/site-audit">
+-                    {audit ? auditTitle(audit) : item.siteAuditTitle || 'Attached site audit'}
++                    {audit ? deadlineSiteAuditTitle(audit) : item.siteAuditTitle || 'Attached site audit'}
+                   </a>
+                   {audit ? (
+                     <div className="mt-3 space-y-3">
+@@ -471,8 +468,31 @@ export function EditorSheet({
+ 
+   async function submit(event?: FormEvent) {
+     event?.preventDefault()
+-    if (!title.trim()) {
+-      setFormError('Give the deadline a title to continue.')
++    const audit = audits.find((row) => row.id === auditId)
++    const now = new Date()
++    // Rulebook §23 `deadlineFormSave`: the checks, the fields and the history lines.
++    const result = deadlineFormSave({
++      existing: existing ? deadlineToDocument(existing) : null,
++      form: {
++        title,
++        locations: [...locations, customLocation],
++        trade,
++        detail,
++        dueDayKey: due,
++        startDayKey: hasStart && isPlausibleDayKey(start) ? start : null,
++        isCritical: critical,
++        reminder,
++        assignees: people.filter((person) => selected.includes(person.id)).map((person) => ({ id: person.id, name: person.name })),
++        siteAudit: audit ? { id: audit.id, title: deadlineSiteAuditTitle(audit) } : null,
++        pickedFileName: file?.name ?? null,
++      },
++      // The page fills in the job and who created it.
++      context: { id: newUuid(), projectId: existing?.projectId ?? '', contextKind, userId: '' },
++      by: { author: authorName, atMs: now.getTime(), newIds: [newUuid(), newUuid(), newUuid()] },
++      timeZone: organizationZoneOr(),
++    })
++    if (!result.ok) {
++      setFormError(result.message)
+       return
+     }
+     if (file && file.name.length > 180) {
+@@ -486,80 +506,10 @@ export function EditorSheet({
+         return
+       }
+     }
+-    if (!isPlausibleDayKey(due)) {
+-      setFormError('Choose a due date.')
+-      return
+-    }
+-    const dueDate = dateFromDayKey(due)
+-    if (Number.isNaN(dueDate.getTime())) {
+-      setFormError('Choose a due date.')
+-      return
+-    }
+-    const chosen = people.filter((person) => selected.includes(person.id))
+-    const audit = audits.find((row) => row.id === auditId)
+-    const base: Deadline = existing
+-      ? { ...existing }
+-      : {
+-          id: newUuid(),
+-          title: '',
+-          location: null,
+-          trade: null,
+-          detail: null,
+-          start: null,
+-          due: dueDate,
+-          completedAt: null,
+-          assignees: [],
+-          assigneeUserIds: [],
+-          company: null,
+-          status: 'notStarted',
+-          progress: 0,
+-          isCritical: false,
+-          dependsOn: [],
+-          blockedReason: null,
+-          reminderDaysBefore: 2,
+-          originalDue: null,
+-          history: [],
+-          contextKind,
+-          projectId: '',
+-          createdByUserId: '',
+-          fileURL: null,
+-          fileName: null,
+-          siteAuditId: null,
+-          siteAuditTitle: null,
+-        }
+-    const next: Deadline = {
+-      ...base,
+-      title: title.trim(),
+-      ...(() => {
+-        const floors = deadlineLocationWriteFields([...locations, customLocation])
+-        return { location: floors.location || null, locations: floors.locations }
+-      })(),
+-      trade,
+-      detail: detail.trim() || null,
+-      start: hasStart && isPlausibleDayKey(start) ? dateFromDayKey(start) : null,
+-      due: dueDate,
+-      isCritical: critical,
+-      reminderDaysBefore: reminder ? 2 : null,
+-      contextKind,
+-      assigneeUserIds: chosen.map((person) => person.id),
+-      assignees: chosen.map((person) => person.name),
+-      siteAuditId: audit?.id || null,
+-      siteAuditTitle: audit ? auditTitle(audit) : null,
+-      fileName: file?.name || base.fileName,
+-    }
+-    if (hasStart && Number.isNaN(next.start?.getTime())) {
+-      setFormError('Choose a start date, or turn the start date off.')
+-      return
+-    }
+-    if (hasStart && next.start && dueDate.getTime() < next.start.getTime()) {
+-      setFormError('The due date is before the start date.')
+-      return
+-    }
+-    const stamped = existing ? applyEditHistory(existing, next, authorName, new Date()) : applyCreatedHistory(next, authorName, new Date())
+     setSaving(true)
+     setFormError(null)
+     try {
+-      await onSave(stamped, file)
++      await onSave(deadlineFromDocument(result.item), file)
+     } catch (err: unknown) {
+       setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
+     } finally {
+@@ -706,7 +656,7 @@ export function EditorSheet({
+                 <option value="">None — tap to attach one</option>
+                 {audits.map((audit) => (
+                   <option key={audit.id} value={audit.id}>
+-                    {auditTitle(audit)} · {formatDay(audit.date)}
++                    {deadlineSiteAuditTitle(audit)} · {formatDay(audit.date)}
+                   </option>
+                 ))}
+               </select>
+diff --git a/components/tasks/upgrade/TaskComplete.tsx b/components/tasks/upgrade/TaskComplete.tsx
+index c0d08cb5..749de7c1 100644
+--- a/components/tasks/upgrade/TaskComplete.tsx
++++ b/components/tasks/upgrade/TaskComplete.tsx
+@@ -14,6 +14,7 @@ import {
+   TASK_FIELD_LIMITS,
+   taskCompleteStep,
+   taskItemTicked,
++  taskProofFields,
+   taskStatusChangeFields,
+   taskToggleChecklistItem,
+   taskUploadProgressText,
+@@ -75,20 +76,21 @@ export function TaskComplete({
+         setError('A file didn’t upload. Retry it or remove it, then try again.')
+         return
+       }
+-      const proof = {
+-        completionImages: [...(task.completionImages ?? []), ...up.images],
+-        completionFiles: [...(task.completionFiles ?? []), ...up.documents.map((doc) => doc.url)],
+-        completionNotes: notes.trim() || undefined,
++      const fields = taskProofFields({
++        task,
++        uploaded: { images: up.images, documents: up.documents.map((doc) => doc.url) },
++        notes,
+         completedItemIds: ticks,
+-      }
++      })
++      const proof = { ...fields, completionNotes: fields.completionNotes ?? undefined }
+       if (kind === 'complete') {
+-        const fields = taskStatusChangeFields(task, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() })
++        const done = taskStatusChangeFields(task, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() })
+         await useTaskStore.getState().saveTask({
+           ...task,
+           ...proof,
+-          status: fields.status as ProjectTaskStatus,
+-          completedAt: fields.completedAt ?? undefined,
+-          completedBy: fields.completedBy ?? undefined,
++          status: done.status as ProjectTaskStatus,
++          completedAt: done.completedAt ?? undefined,
++          completedBy: done.completedBy ?? undefined,
+           updatedAt: new Date(),
+         })
+       } else {
+diff --git a/components/tasks/upgrade/TaskForm.tsx b/components/tasks/upgrade/TaskForm.tsx
+index 8622ba36..4931d2b6 100644
+--- a/components/tasks/upgrade/TaskForm.tsx
++++ b/components/tasks/upgrade/TaskForm.tsx
+@@ -18,6 +18,7 @@ import {
+   TASK_FIELD_LIMITS,
+   TASK_PRIORITY_OPTIONS,
+   jobTaskLimitError,
++  taskAttachmentFields,
+   taskChecklistAfterEdit,
+   taskEditStatus,
+   taskFormErrors,
+@@ -179,7 +180,12 @@ export function TaskForm({
+         return
+       }
+       if (!uploads.isCurrent(up.run)) return
+-      const document = up.documents[0]
++      const attachments = taskAttachmentFields({
++        imageURLs: images,
++        file,
++        siteAudit: audit,
++        uploaded: { images: up.images, document: up.documents[0] ?? null },
++      })
+       const nextTicks = taskChecklistAfterEdit({ items: cleanRows, completedItemIds: ticks })
+       const managerIds = [...managers]
+       const operativeIds = [...operatives]
+@@ -213,11 +219,11 @@ export function TaskForm({
+         assignedOperativeId: operativeIds[0],
+         items: cleanRows.map((row) => ({ id: row.id, title: row.title, description: row.description })),
+         completedItemIds: nextTicks,
+-        attachedImageURLs: [...images, ...up.images],
+-        attachedFileURL: document ? document.url : file.url || undefined,
+-        attachedFileName: document ? document.name : file.url ? file.name || undefined : undefined,
+-        attachedSiteAuditId: audit.id || undefined,
+-        attachedSiteAuditTitle: audit.id ? audit.title || undefined : undefined,
++        attachedImageURLs: attachments.attachedImageURLs,
++        attachedFileURL: attachments.attachedFileURL ?? undefined,
++        attachedFileName: attachments.attachedFileName ?? undefined,
++        attachedSiteAuditId: attachments.attachedSiteAuditId ?? undefined,
++        attachedSiteAuditTitle: attachments.attachedSiteAuditTitle ?? undefined,
+         updatedAt: now,
+       })
+       uploads.clear()
+diff --git a/docs/CANONICAL_ARCHITECTURE.md b/docs/CANONICAL_ARCHITECTURE.md
+index 18d40a33..cee0c322 100644
+--- a/docs/CANONICAL_ARCHITECTURE.md
++++ b/docs/CANONICAL_ARCHITECTURE.md
+@@ -501,3 +501,13 @@ title object; web may still pass a Map). `deadlineScope.ts` (new) owns `scopedDe
+ from web `lib/deadlines/logic.ts`. Web callers: `lib/warnings/leaveCoverageWarnings.ts`,
+ `components/projects/features/ProjectDeadlinesSection.tsx`, `lib/deadlines/logic.ts` (`deadlineView`). Fixtures:
+ `leaveRowsAndDeadlines.samples.ts` in the cross-platform contract's `ruleCalls`. Rule text: RULEBOOK §5, §23.
++
++Rulebook x.y.z, deadlines, task files and notices, the trial lock (Android P13, P113, P238 to P242): new modules
++`deadlineWrites.ts` (deadline changes, the form, the stored row, the two-people save plan), `taskNotices.ts` (task and
++deadline inbox rows), `jobFilePaths.ts` (health & safety, deadline and task file paths) and `trialAccess.ts` (why a
++company does not open); `taskRules.ts` gains `taskAttachmentFields` and `taskProofFields`; `offlinePolicy.ts` names 18
++online-only actions. Web callers: `lib/deadlines/{codec,document,logic,notify}.ts`, `lib/stores/deadlineStore.ts` (one
++transaction per save), `lib/firebase/storageUtils.ts`, `lib/notifications/taskNotices.ts`,
++`lib/orgMembership/{membershipService,organizationTrialPolicy}.ts`, `components/tasks/upgrade/{TaskForm,TaskComplete}.tsx`,
++`components/projects/features/ProjectDeadlinesSection.tsx`. Fixtures: `deadlinesAndTasks.samples.ts` in the
++cross-platform contract's `ruleCalls`. Rule text: RULEBOOK §2, §13, §23, §24, §34, §36.
+diff --git a/docs/RULEBOOK.md b/docs/RULEBOOK.md
+index cad3210f..f956d7c8 100644
+--- a/docs/RULEBOOK.md
++++ b/docs/RULEBOOK.md
+@@ -95,6 +95,7 @@ The table below is `OFFLINE_ACTIONS` (stable action ids, e.g. `booking.create`,
+ - Adding or taking off annual leave days (`annual_leave.adjust`, 1.131.0).
+ - Removing someone else's approved leave (`annual_leave.remove_for_other`, 1.137.0, Android P411): a manager or admin who may decide it (`canDecideLeave`) removes the whole record online only, as an approval; the words are `OTHER_LEAVE_REMOVE_COPY` (§9).
+ - Deleting a subcontractor booking (`booking.delete_subcontractor`; `bookingDeleteOfflineAction(collection)` picks the action id for a delete, and any collection other than `bookings` / `managerSiteBookings` is online only).
++- Named so an app never needs its own list (Android P113, P241, P242); each was already online only, as an action that is not listed is: creating, editing, completing and deleting a task (`tasks.save`, `tasks.delete`), every deadline change (`deadlines.save`), a job's View page (`jobs.visibility`), job types (`job_types.save`), clients (`clients.save`), subcontractors and their documents (`subcontractors.save`, `subcontractors.documents`), qualifications and their library (`qualifications.save`, `qualifications.library`), insurance and accreditations (`compliance.save`, `compliance.share`, `compliance.zip`), annual leave settings (`settings.annual_leave`), Edit user, adding a ghost, deleting a person and Change Super Admin (`users.edit_profile`, `users.ghost_create`, `users.delete`, `users.super_admin`).
+ 
+ **Read-only offline.** Daily Overview, warnings, weekly reports and My Schedule show the last synced data, labelled "Last updated [date/time]" in the organisation zone (`offlineLastUpdatedLabel`, e.g. "Last updated 24 Oct 2026, 14:05"), and are never recalculated from unsynced local changes.
+ 
+@@ -640,6 +641,7 @@ Each figure links to its screen (Annual leave, My Schedule, Tasks, qualification
+ - **Booking and leave request notice words** (1.123.0, Android P55; owner decisions 14 Dec). The title, message and row id of `booking_created` and `holiday_request_submitted` are the rulebook's, so every app writes the same row: `bookingCreatedNotice({ recipientUserId, bookedPersonId, bookedBy, job, dayKeys })` — one row per person per save (web wrote one per booked day before), "Sam Lee booked you for C123 Station Rd on 14 Dec 2026, 15 Dec 2026." (the job number and site name; the iPhone wrote the site name only), `dayKey` the first day, `relatedId` the job; `holidayRequestNotice({ approverUserId, holidayId, requesterName, startDayKey, endDayKey, cancellation })` — "Ann Lee requested annual leave 1 Sept 2026 – 2 Sept 2026. Tap to review." (or "annual leave cancellation", title `HOLIDAY_CANCELLATION_NOTICE_TITLE`), no `dayKey`, `relatedId` the leave record. Dates are the organisation's days in the "11 Dec 2026" style (`englishDayKeyText` `dayShortMonthYear`), never the phone's format or zone (the iPhone used the phone's). Row ids are `notificationDocumentId(key)` — SHA-256 of the key, first 16 bytes, version 4 / variant bits, upper case: the UUID iOS `syntheticNotificationId` and web `syntheticUuidFromKey` already derive — with the keys `bookedUsers|{recipient}|{BOOKED PERSON ID}|{job text lower case}|{date text lower case}`, `holidaySubmitted|{HOLIDAY ID}|{approver}` and `holidayCancellation|{HOLIDAY ID}|{approver}`. Recipients are unchanged (`bookingCreatedRecipients`, `holidayRequestRecipients`); the document is `notificationCreateFields`.
+ - **Booking cancelled** (1.138.0, owner request 22 Dec; `lib/canonical/bookingCancelledNotice.ts`). There is no Cancel action (§2, 1.33.0): a booking is cancelled when a live booking is **deleted**. The person who booked it and the job's managers each get one `booking_cancelled` row, titled `BOOKING_CANCELLED_NOTICE_TITLE` ("Booking cancelled"): "Pat Lee has cancelled Sam Smith's booking for C123 Station Rd on 22 Dec 2026.", or "Pat Lee has cancelled their booking for …" when the person who deleted it was the one booked. **Who** is `bookingCancelledRecipients({ booking, job, actor, roster, operatives, managers, alreadyNotifiedUserIds })`: the booker — the stored `bookedByUserId` (§1); on an older labour booking the stored `bookedBy` read as an id, then an email (web stored those before 14 Dec), then a name that exactly one person has (an inactive person with the name makes it ambiguous and nobody is guessed; a ghost is ignored); a manager schedule booking made before 1.138.0 stores nobody, so off a job nobody is told — and the managers stored on the job (`jobManagerIds`; anyone now at the operative level is left out). 1.138.1: pass every users document of the organisation, not one per email: an active account whose id is exactly the stored `bookedByUserId`, or a signed-up one in the job's `managerUserIds`, is used as it is, before any other document on the same email. Each person is told once, on one signed-in account, and is never the person who deleted the booking under any of their ids, never an inactive person or a ghost. There is no "all admins" fallback, and the booked person is not told as such. A booking off a job (Office, Working from home, Site survey, a custom place) names the place and goes to its booker only. **Nothing is sent** for a booking on a day before today in the organisation zone (`todayDayKey`: tidying history), for a stored status that does not occupy the day (`bookingOccupiesDay`), or while no roster is loaded. **The rows** are `bookingCancelledNotices(…)` → `{ recipientUserId, id, type, title, message, dayKey, relatedId, catalogue }[]`, written with `notificationCreateFields` / `notificationCreateDocument`; the id is `notificationDocumentId` of `bookingCancelled|{BOOKING ID upper case}|{recipient}`, so a retry never writes a second row. The names are the Operatives list's first, then the account's, then the email. **When:** only once the delete is confirmed by the server and only by the device whose delete it was — a queued offline delete or Replace writes it after its replay is applied, a refused or already-gone delete writes nothing — and it never holds up or fails the delete. **Which deletes:** a booking deleted on any booking screen or Warnings, each booking a Replace removes (§5), the line manager's ✕ on a timesheet under review (§8) and a PAYE overtime delete, direct or by a Return (§25; anyone that action already told — "Hours changed", or the person whose request was returned — is passed as `alreadyNotifiedUserIds`). **Never:** a move between the two booking collections, the bookings removed when a person or a job is deleted, a Data health clean-up, a reviewer's undo, or a subcontractor booking.
+ - Every inbox row an app writes carries `actorUserId` (the signed-in user who caused it; security rules require it to be that user when present). Scheduled notices nobody caused (`timesheet_submission_reminder`, `deadline_reminder`, `deadline_due`) leave it out. Notice dates shown in leave notices (`annualLeaveDecisionDateText` on web, `AnnualLeaveNoticeText.decisionDateText` on iOS) use the organisation business time zone. The push Cloud Function never pushes a row whose `userId` is its `actorUserId`, except a type whose push is for the actor (`notificationPushesToActor`: `push_test`).
++- **Task and deadline notices** (Android P239, P241; `lib/canonical/taskNotices.ts`, moved from web). `taskCreatedNotices({ task, roster, users, operatives, managers, actor })`, `taskCompletedNotices` and `deadlineAssignedNotices` give the rows to write, `{ id, title, message, dayKey, relatedId, recipientUserId }`, one per recipient and never one for the person who did it; the app stores each with `notificationCreateFields`. A task's assignees are accounts through `taskAssigneeAccountIds`: an active account whose id is assigned, or whose email is on an assigned `operatives` / `managers` row. The row id is made from the task or deadline and the recipient, so saving again writes nothing twice.
+ - **The inbox is the rows addressed to the person, from their `createdAt`.** `inboxNotificationVisibleToUser(row, ids, now)` and `unreadNotificationBadgeCount(rows, ids, now)` count only rows whose `userId` is one of the person's ids; a scheduled row (`SCHEDULED_NOTIFICATION_TYPES`: `deadline_reminder`, `deadline_due`, `timesheet_submission_reminder`) only once its `createdAt` is not after now (1.10.0), any other row unless its `createdAt` is more than `INBOX_CREATED_AT_SKEW_MS` (5 minutes) after now (1.16.0); a row whose server time is not back yet is listed; the push function neither pushes nor badges a hidden row. A row with no `userId` is not an inbox row and is never listed, counted or pushed.
+ - **`createdAt` is server time** (1.16.0). A row due now is written with the app's SDK server timestamp, passed to `notificationCreateFields` as `serverTimestamp` (`notificationCreatedAtIsServerTime`); only a scheduled type written ahead of time keeps its own due instant. A writer's or reader's clock no longer hides a row or drops it out of the newest 150.
+ - **Recipients are accounts** (1.16.0). Every recipient function returns signed-in account ids only, one per person: each given id — an operatives catalogue id, an invite placeholder or former id, a same-email id, any letter case — goes through `notificationRecipientAccountId(id, roster, catalogue)` (the person's active users document that has signed up, not another row's former id, first in roster order) inside `excludeActor`; an id the roster cannot resolve is dropped; 1.34.0: a ghost operative (§11) is never a recipient (no inbox, no device). `bookingCreatedRecipients(bookedIds, booker, roster, catalogue)` takes the operatives rows. No app resolves recipients itself. (The inbox reads `userId == auth uid`, so a row addressed to any other id was pushed to whatever device held that document's token and never listed.)
+@@ -902,6 +904,8 @@ Audit findings 12 and 18: each app counted these on its own day (web London or t
+ - **Deadlines** — `deadlineUrgency(item, nowMs, timeZone)`: complete → overdue (before today, even when blocked) → blocked → today → tomorrow → soon (2–3 days) → this week (4–7 days) → later; `deadlineDaysRemaining` for the days. The rule both apps used, on the organisation day.
+ - **How a deadline reads** (1.94.0, owner decision 25 Nov, deadlines UI upgrade; `lib/canonical/deadlineDisplay.ts`) — every deadline list, card, timeline and detail on web and iOS shows `deadlineDisplay(item, nowMs, timeZone)` → `{ status, statusLabel, tone, group, tabs, daysRemaining, dueText, pill, progressPercent, expectedPercent, paceText }`, display only, never stored: complete → `met` ("Met on time") when completed on or before the due day, else `late` ("Done 3 days late"), progress 100; a due day before today → `overdue` ("2 days overdue"); stored `blocked` → Blocked; expected % = (today − start) ÷ (due − start) × 100, 0–100 (start = the start date, else the created date; due ≤ start → 100 once due has arrived, else 0) and progress more than `DEADLINE_BEHIND_PACE_POINTS` (10) points below it → `behindPace` ("Behind pace", "25% · expected 64%"), else On track. Groups, each deadline in one (`DEADLINE_GROUPS`): Overdue, This week (to this Sunday, Monday–Sunday organisation week), Next week, Later (also no due date), Completed. Tabs, overlapping (`DEADLINE_TABS`, counts `deadlineTabCounts`): All, Overdue, This week, Behind pace, Completed. Colour (`tone`): red overdue; amber this week, behind pace or blocked; primary on track; green met; grey completed late, and location / trade tags. One summary line `deadlineSummaryLine` ("2 of 3 complete · 1 on time · Next: Fit-out, Fri 27 Nov"), dates `deadlineDayText` ("Fri 27 Nov"), a reschedule `deadlineMovedNote` ("Moved 1 day from 27 Nov" / "Brought forward 2 days from 27 Nov"). **Reopen and reasons** (1.95.0, owner 25 Nov): a completed deadline has **Reopen** (`DEADLINE_REOPEN_LABEL`) on both apps — progress goes back to the last progress recorded before completion, else 0, status In progress (Not started at 0), one history line "Reopened at 50%" (`deadlineReopenFields`, `deadlineReopenedNote`); a reschedule needs a reason from `DEADLINE_RESCHEDULE_REASONS` (Materials, Preceding trade, Access, Weather, Labour, Client change, Design change, Inspection, Other), "Other" needs a note (`deadlineRescheduleReasonError`), and the history stores `deadlineRescheduleReasonText` ("Weather — road closed"). Replaces web's own at-risk rule (15 points, `isAtRisk`) and the mixed words ("At risk", "Complete" / "Done", "Moved 1 days", "Done to go").
+ - **Which deadlines a person sees, and when one was added** (Android P21, P26 item 37; `lib/canonical/deadlineScope.ts`, moved from web, no change to who sees what) — `scopedDeadlines({ deadlines, viewer, roster, viewerIds })` → the deadlines of the job that person sees, in the order given: an operative (`permissionLevelOf`) those assigned to them under any id they go by (`personIdSet` over `roster`, or `viewerIds` when the app has already worked them out), without case; an admin, a manager and a viewer not known yet, every deadline. Every list, count, tab and filter of a job's deadlines is taken from its result. `deadlineCreatedAt(history)` → the moment of the deadline's `created` history entry (the first in the list) as ISO-8601 UTC, or null; it is passed to `deadlineDisplay` as `createdAt`, which counts the pace from that organisation-zone day when the deadline has no start date.
++- **Changing and saving deadlines** (Android P241; `lib/canonical/deadlineWrites.ts`, moved from web `lib/deadlines/logic.ts` and `codec.ts`). Every change is a function from the deadline as read (`parseDeadlineItem`) and `by` (`{ author, atMs, newIds }`) to the whole deadline with its history: `deadlineRescheduled`, `deadlineProgressed`, `deadlineCompleted`, `deadlineReopened`, `deadlineFileAttached`. New deadline and Edit are `deadlineFormSave({ existing, form, context, by, timeZone })` → `{ ok, item, message }`: a title, a due date and a start date are needed, and the due date may not be before the start unless the app passes `allowDueBeforeStart` (the iPhone allows it today). An edit keeps every field the form does not show and its history (`deadlineEditedHistory`). The stored row is `deadlineItemWriteFields(item)` → `{ item, timestampFields }`: moments are epoch milliseconds and the app turns the fields named in `timestampFields` into its SDK timestamps.
++- **Two people at once** (owner decision 20 Dec, row 18, the iPhone's rule on every app). A save is `deadlineListSavePlan({ projectId, stored, base, next })` inside one transaction: `stored` is the list the transaction read, `base` the list the person's screen loaded, `next` what they made of it. Only the deadlines they added, changed or removed are applied to `stored`; everyone else's rows and order stay. A deadline deleted meanwhile never comes back, and one changed by both is left as the other person saved it; `notApplied` names each and `message` is what the person sees (`deadlineNotAppliedMessage`). Ids are compared without letter case and stored rows keep theirs (§1). The result's `rows` replace `items` whole, with `set` (`projectId`) and the server's time in `updatedAt`; `assignments` is what `settings/deadlineAssignments` takes through `deadlineAssignmentWriteFields`. Online only (`deadlines.save`, §2).
+ 
+ **Home's header date** (1.121.3, P18 addendum A3) is `homeHeaderDayLabel(atMs, timeZone)` (packed): the calendar day of now in the organisation zone (`organizationTimeZone`, never the device's) as "Tuesday 8 Dec" — weekday, day, short month, no comma, September "Sept" (§1 `englishText.ts`, style `weekdayDayShortMonth`). An unknown zone or an invalid instant throws. Before 1.121.3 web printed it with `Intl` (`en-GB`, weekday long, day numeric, month short), the same text on Node (every day of 2026–2028 at four clocks in six zones compared), and iOS with its own formatter.
+ 
+@@ -913,6 +917,7 @@ Launch checklist 2.2: an uploaded file is never deleted outright or lost by some
+ - **The company logo** (1.141.0, Android P111 b; `lib/canonical/companyLogo.ts`, as web and iOS already did): `companyLogoStoragePath({ organizationId, uid, fileName, nowMs })` → `organizations/{orgId}/branding/company_logo/{uid}_{ms}.{ext}`, a new object for every upload ('' when it cannot be named); the write is `companyLogoWriteFields(url)` → `companyLogoURL` (or its removal for a blank URL), server `updatedAt` and write metadata, the same field a Company details save writes (`companyDetailsWriteFields`).
+ - **Where files live.** Every upload is under `organizations/{orgId}/…` (`storedFileKind(path)` → `{ kind, organizationId, objectName, ownerUserId }`, `STORED_FILE_KINDS`): profile photos `userProfiles/{userId}/profile.jpg`; the company logo `branding/company_logo/{name}`; timesheet exports `timesheetExports/{uid}_{seconds}_{name}` (1.54.1, the exporter's uid first, `timesheetExportStoragePath`; `{seconds}_{name}` before), read by admins and the exporter only (§16); qualification certificates `operatives/{operativeId}/qualifications/{qualificationId}/certificates/{name}`; variation evidence `healthSafety/{jobId}/variations/{name}` (web), `healthSafety/{jobId}/variationEvidence/{name}` and `variations/{variationId}/{name}` (iOS; 1.52.0: uploaded and read by staff only, never operatives — the member-wide health & safety match leaves these folders out); site audit photos `siteAudits/{auditId}/images/{name}`; task files `tasks/{taskId}/{name}` (web), `tasks/{taskId}/files|images/{name}` (iOS); health & safety files (talks, RAMS, other, deadlines) `healthSafety/{jobId}/{category}/{name}`; (1.30.0, §26) PAYE price work / expense evidence `payeClaims/{userId}/{name}` (`paye_claim_evidence`, the person's own folder: they upload; they, their line managers and admins read; deleted as any other file; 1.45.0: also the evidence on their own timesheet price work and expense entries, §8) and personal site audit photos `personalSiteAudits/{ownerUserId}/{auditId}/{name}` (`personal_site_audit`: the owner only reads, writes and deletes — `fileDeletePermission` gives admins `owner_only`); (1.80.0, §30) subcontractor insurance and RAMS documents `subcontractors/{subcontractorId}/documents/{uid}_{ms}.{ext}` (`subcontractor_document`: staff only — admins and managers outside operative mode upload and read; photos or PDF, 10 MB; deleted as any other file); (1.83.0, §31) organisation insurance and accreditation certificates `compliance/{uid}_{ms}.{ext}` (`org_compliance_document`: admins of the organisation only upload, read and delete — `fileDeletePermission` gives everyone else `admin_only`; photos or PDF, 10 MB; a removed or replaced file is deleted and kept 30 days by the bucket's soft delete). Any other prefix is refused for everyone.
+ - **Every upload is a new object.** Its name is `storedFileObjectName({ uid, unixMs, extension })` → `{uid}_{unixMs}.{ext}` (the uploader's Auth uid; the original file name is never copied in), so a replacement — a new certificate, a new RAMS, a new logo — never overwrites the file it replaces and every stored link keeps working. `storedFileUploader(path)` reads the uploader and upload time back from the name. Two exceptions keep their fixed names because both apps read them: the profile photo (`profile.jpg`, replaced by the person or an admin; the replaced version is kept by the bucket's soft delete) and timesheet exports (`{seconds}_{name}`, no uploader in the name).
++- **The path of a job's file** (Android P238, P242; `lib/canonical/jobFilePaths.ts`, moved from web): `healthSafetyFileStoragePath({ organizationId, jobId, category, uid, fileName, nowMs })` (categories `talks`, `rams`, `other`, `deadlines`) and `taskFileStoragePath({ organizationId, taskId, uid, fileName, nowMs, kind })` (`kind` `image` or `file` is the iPhone's folder; none is web's). Both give '' when a part is missing or cannot be one folder name, and then nothing is uploaded.
+ - **What may be uploaded** (1.50.0, owner decisions 15 Nov; `lib/canonical/uploadPolicy.ts`). Photos — JPEG, PNG, HEIC/HEIF, WebP — and PDFs only, per kind, and CSV only for the material catalogue import (read on the device, never stored, §28). **Never** SVG, GIF, Word, Excel (macro-enabled `.xlsm` or not), ZIP or `application/octet-stream`, anywhere. `UPLOAD_ALLOWED_TYPES` (per kind `{ contentTypes, extensions, maxBytes, accepts }`): profile photo photos 2 MB; company logo photos or PDF 5 MB; timesheet export PDF 10 MB; qualification certificate photos or PDF 10 MB (it took PDF and JPEG only); variation evidence photos or PDF **10 MB (was 20 MB)**; site audit photo and personal site audit photos 10 MB; task attachment, health & safety file and PAYE claim evidence photos or PDF 10 MB; `material_catalogue_import` CSV 2 MB (`MATERIAL_CATALOGUE_CSV_MAX_BYTES`, its own 1.48.0 checks unchanged). Every upload asks `uploadAllowed({ kind, fileName, contentType, sizeBytes, headBytes })` → `{ allowed, reason, message, contentType, contentChecked }` first (`reason` `unknown_kind` | `empty` | `too_large` | `type_not_allowed` | `content_unknown` | `content_mismatch`; `message` from `uploadRefusalMessage`, e.g. "This type of file cannot be uploaded. Use a photo (JPEG, PNG, HEIC or WebP) or a PDF, up to 10 MB."): the size, the claimed type (`normalizeUploadContentType`: `image/jpg` → `image/jpeg`, octet-stream and blank say nothing) and the extension (`uploadFileExtension`) must be ones the kind allows, then the file's **real** type read from its first bytes (`detectUploadContentType`, magic numbers; `headBytes` = the first `UPLOAD_HEAD_BYTES` (1024)) must be one the kind allows and the same as the claimed type and the extension's (HEIC and HEIF count as one) — so an SVG or a workbook renamed `.jpg` / `.pdf` is refused. A file whose first non-blank character is `<` is markup (HTML / SVG), never a PDF, and `%PDF-` counts only with no `<` before it (an HTML/PDF polyglot is refused). The upload is written with the returned `contentType` (the detected type), never `application/octet-stream`. A pick-time check without `headBytes` judges names and types only (`contentChecked: false`); the upload always passes them. `uploadKindForStoragePath` gives the kind for a path; `uploadAllowedHint` / `uploadAcceptAttribute` the picker hint and `accept` list. Photos are redrawn before upload (EXIF / GPS dropped) and scaled to at most 2560 px on the long edge, about 2.5 MB (web `stripPhotoLocation`; site audit and claim photos stay 1280 px JPEG); a size check at pick time leaves a photo's size to the redraw, up to a ceiling: a photo over `UPLOAD_PHOTO_PICK_MAX_BYTES` (40 MB), or whose header says it is over `UPLOAD_PHOTO_MAX_PIXELS` (50 megapixels; `imageDimensionsFromHeader` for PNG, JPEG, WebP and HEIC, reading `UPLOAD_DIMENSION_HEAD_BYTES`), is refused before it is decoded (`photoPrepareRefusal`, `PHOTO_TOO_LARGE_TO_PREPARE_MESSAGE`, `PHOTO_TOO_MANY_PIXELS_MESSAGE`). A photo encoded as JPEG is drawn on white, so transparency never turns black; a company logo is never turned into a JPEG (a JPEG stays JPEG, anything else becomes PNG). **The 1.50.0 Storage rules are live** (published after iOS 1.50 and the `minimumIosBuild` raise; web PR #333 removed the interim guard): qualification certificates take every allowed photo type and PDF, exactly as `UPLOAD_ALLOWED_TYPES` lists them, and are no longer redrawn to JPEG first; every other kind is unchanged. Files already stored (a `.docx` RAMS, an SVG logo, a 15 MB variation PDF) stay as they are and keep opening; only new uploads are refused. `storage.rules` carries the same types and caps per path (it reads the declared type only; the byte check runs in the apps).
+ - **Links from stored or typed URLs** (1.50.0). A URL read from Firestore or typed by a user (task attachment and completion files, site audit and deadline photos, variation evidence, certificates, material `websiteURL`, health & safety file links) is put on a link or opened only through `safeExternalUrl(url, { allowHttp })` → the trimmed URL when it is `https:` with a host, else null (no link). `http:` only to `localhost`, `127.0.0.1` or `[::1]` (Storage emulator download URLs), or anywhere with `allowHttp: true`, which only a material line's supplier `websiteURL` passes (owner brief: links are https only). `javascript:`, `data:`, `vbscript:`, `file:`, `blob:` and bare domains never become links.
+ - **Who may delete** — (1.27.0, owner decision 3: kept as it is — an admin or super admin outside operative mode may still delete any file of their organisation; a deleted object is recoverable for `FILE_RECOVERY_RETENTION_DAYS`.) `fileDeletePermission({ storagePath, organizationId, viewerUserId, viewerRole, nowMs, uploadedAtMs? })` → `{ allowed, reason, undoEndsAtMs }`: an admin or super admin of that organisation outside operative mode (`reason: 'admin'`); for a profile photo also the person it belongs to (`own_profile_photo`); company logos and timesheet exports admins only (`admin_only`); every other file also its uploader, within `FILE_UNDO_WINDOW_MINUTES` (15) of the upload (`uploader_undo`; after that `undo_expired`) — for a retried upload or a file that uploaded but failed to link. Nobody else, managers included (`not_uploader`); never a file in another organisation (`other_organization`). Uploader ids compare exactly (Auth uids are case-sensitive). The server uses the object's `timeCreated`; an app passes the stored upload time when it has one, else the time in the name. A file whose name does not follow the pattern (uploaded before October 2026) has no provable uploader: admins only.
+@@ -1075,7 +1080,7 @@ Owner tasks pack, 24 Nov (`docs/features/tasks-upgrade/`; "before launch, in one
+ - **The role tasks read** (review of #452, guardrail 3) — `taskViewerRole(user)` → the `StaffAccountRole` from the person's level (`permissionLevelOf`, §11): a legacy user with no level flag is a manager and sees every task; an admin with a stray operative-mode flag stays an admin. Both apps pass it to `taskAccess` / `taskScopeFor`, never their own role flags. Names on tasks wait for the rosters to load (never a false "Removed user"), read placeholder `managers` rows as stored, and the reassign note shows only to people who can edit. A `?task=` link opens only a task the person can see in the list (`TASK_COPY.errors.noAccess`). Cancel during a save stops every upload, deletes any file that finishes afterwards and never writes the task; once the write has started Cancel is off.
+ - **Removed people** (bug B11) — `taskAssigneeDisplay(row)`: an assignee whose row is gone, or an anonymised deleted profile, reads "Removed user" (`TASK_REMOVED_USER_LABEL`) and the task shows a reassign prompt to staff.
+ - **Form** (F12, F21, bug B10, B3) — `TASK_FORM_ORDER`: Task → Details → Project or small works (required; filled in and locked when opened from a project or small works; locked in Edit) → Assign to → Due date + Priority → Checklist → Attachments → Status (Edit only). `taskFormErrors(draft)` puts each error under its field; a due date is required for a new task and an Edit save of a task without one asks for it. Limits `TASK_FIELD_LIMITS`. No "Create a new task" banner in either mode.
+-- **Attachments** (issue 1, issue 2, F10, F13, F16) — `TASK_ATTACHMENT_SOURCES` / `taskAttachmentSources(platform)`: iOS and Android camera, library, files, site audit; **web files and site audit only** (no camera button and no `capture` input — a phone browser's picker already offers Take photo). `TASK_ATTACHMENT_RULES`: at most 10 files a task and one PDF (the task document holds photos as `attachedImageURLs` and one document as `attachedFileURL` / `attachedFileName`, the shape older iPhones read), 10 MB each; uploads 3 at a time; an upload that sends nothing for 45 s is stopped and shown with Retry and Remove; the SDK retries a failing request for at most 60 s (it retries for 10 minutes by default). `taskAttachmentCheck` decides a picked file (count, type, size) with the pack's messages; the §24 upload check (`uploadAllowed`, `task_attachment`) still checks the bytes before every upload, and photos go through each app's §24 photo pipeline. The task id exists before any upload (the paths are final, `organizations/{orgId}/tasks/{taskId}/{uid}_{ms}.{ext}`, §24 — unchanged), and the task is written once, after every file is up; Cancel stops the uploads and deletes what was just uploaded (uploader within 15 minutes, §24). Deleting a task never deletes its files (§24). `taskUploadProgressText` ("Uploading 1 of 3 · 57%").
++- **Attachments** (issue 1, issue 2, F10, F13, F16) — `TASK_ATTACHMENT_SOURCES` / `taskAttachmentSources(platform)`: iOS and Android camera, library, files, site audit; **web files and site audit only** (no camera button and no `capture` input — a phone browser's picker already offers Take photo). `TASK_ATTACHMENT_RULES`: at most 10 files a task and one PDF (the task document holds photos as `attachedImageURLs` and one document as `attachedFileURL` / `attachedFileName`, the shape older iPhones read), 10 MB each; uploads 3 at a time; an upload that sends nothing for 45 s is stopped and shown with Retry and Remove; the SDK retries a failing request for at most 60 s (it retries for 10 minutes by default). `taskAttachmentCheck` decides a picked file (count, type, size) with the pack's messages; the §24 upload check (`uploadAllowed`, `task_attachment`) still checks the bytes before every upload, and photos go through each app's §24 photo pipeline. The task id exists before any upload (the paths are final, `organizations/{orgId}/tasks/{taskId}/{uid}_{ms}.{ext}`, §24 — unchanged), and the task is written once, after every file is up; Cancel stops the uploads and deletes what was just uploaded (uploader within 15 minutes, §24). Deleting a task never deletes its files (§24). `taskUploadProgressText` ("Uploading 1 of 3 · 57%"). What a save stores is `taskAttachmentFields({ imageURLs, file, siteAudit, uploaded })` for New task and Edit (photos still on the form first, then the new ones; a new document replaces the one there), and `taskProofFields({ task, uploaded, notes, completedItemIds })` for Save progress and Complete task (new proof is added after what is stored). Tasks are saved online only (`tasks.save`, `tasks.delete`, §2).
+ - **Who sees which task** (1.91.0, owner decision 25 Nov, A; `lib/canonical/taskViewing.ts`) — `visibleTasksForViewer({ viewer, tasks, jobs, roster, operatives, managers })` (with the reason per task, `taskVisibility` → `admin` | `managesJob` | `assigned` | `created`): admins and the Super Admin outside operative mode see every task; a manager — a legacy user with no level flag included (`permissionLevelOf`) — sees the tasks on the projects and small works they manage (`isJobManager` over the job's stored manager fields, under every id they go by, `taskViewerIdKeys` = the `tasksAssignedToViewer` id set), plus the tasks assigned to them and the tasks they created (`createdByUserId`, any id they go by); operatives the tasks assigned to them. Every task list and count reads it: the Tasks page and its tabs and counts, a job's Tasks tab (a manager who does not manage the job sees only their own tasks there), the Home task figures and "Tasks to do" (`homeOverviewMetrics` is given this list), the job's Tasks figure (`jobTileBadges`), and a `?task=` link (a task outside it shows `TASK_COPY.errors.noAccess`). My Profile's open tasks are the person's own (always visible). Display only: the security rules still let every member read every task (not narrowed; a rules change is a separate decision). Guardrail 3: a manager no longer sees tasks on jobs they do not manage unless assigned to or created by them; a task stored before 1.10.0 with no `createdByUserId` counts as theirs only through a job they manage or an assignment.
+ - **Filters and sorts** (1.91.0, owner decision 25 Nov, B) — `filterTasks(tasks, filters, { locations, personKeys, nowMs, timeZone })` over `TaskFilters { projectId, smallWorksId, creatorKey, assigneeKey, priority, due }` (all together; a project filter never keeps a small works task and the reverse; ids without case; due on the organisation day, `TASK_DUE_FILTERS` Overdue / Due today / Next 7 days / No due date), the choices with counts over the list shown `taskFilterOptions({ tasks, locations, personKeys, roster })` → `{ projects, smallWorks, creators }` (who assigned a task: `taskCreatorKey` — the person key of `createdByUserId` from `taskPersonKeys`, else `name:<createdBy>` for an older task, named from the users document, else the stored name, else "Unknown person"), `taskActiveFilterCount`, and the sorts `TASK_SORTS` / `sortTasks(tasks, sort, tab, nowMs, timeZone)`: `overdue_first` (the default, `TASK_DEFAULT_SORT` — the 1.89.0 tab order `sortTasksForTab`), `due_earliest` and `due_latest` (by due day, no due date last, then higher priority, title, id). A remembered choice is read back with `parseTaskFilters` / `parseTaskSort` (unknown values dropped); each app keeps the choice on its device (web per page kind, like the scope). A location tab ignores the project / small works filters. On the Completed tab `overdue_first` sorts by completion date and is labelled `taskSortLabel(key, tab)` — "Most recently completed" (`TASK_SORT_COMPLETED_DEFAULT_LABEL`), the same words on both apps. A screen that lists or counts tasks for someone who is not an admin waits until the job lists (unless it holds the job it shows), the Managers / Operatives rows and the users roster as the server answered it have loaded, and shows them as loading until then — never a short list, "No tasks" or a false "no access" (review of #458).
+ - **Assignee pickers offer current people only** (1.91.0, owner report 25 Nov: iPhone Edit task listed a deleted user) — `taskAssigneeCandidates({ managers, operatives, roster })` → `{ managerIds, operativeIds, goneIds, leftovers }`, the one rule for New task and Edit (managers and operatives) on both apps. A row is offered when it is active, not a placeholder (`isPlaceholderOperativeRow`), not an anonymised deleted profile (`isAnonymisedDeletedProfile`), and its person (`taskPersonKeys`, every record of them) has a current users document — Active (`rosterSegment`: never inactive, pending or anonymised), not a ghost, and for a `managers` row at the manager or admin level; one row per person per kind. A row whose person no longer exists (a `managers` row with no users document — left behind by an older delete — or an anonymised row) is in `goneIds`: a task already assigned to it reads "Removed user" with remove and the reassign banner (bug B11), never offered again. Catalogue rows with no person are `leftovers` (`{ kind, id, name, email, active, reason: noAccount | deletedAccount }`), listed for admins in Settings → Data health, read only. An `operatives` row with no app account (a no-login operative not yet converted to a ghost) is not offered but keeps its name on tasks.
+@@ -1113,7 +1118,7 @@ Android release 2 (Android chat P37–P59, owner decisions 9 and 14 Dec). Each r
+ - **Which writes carry write metadata** (P40): `WRITE_METADATA_BY_BUILDER` / `builderWritesMetadata(name)` — not booking tombstones, inbox rows (create and read marks), `worksListPicks` or `private/taxIds` (the security rules refuse the keys there); every other builder does.
+ - **Offline** (P39, P59): marking one of your own notifications read (`notifications.mark_read`) and your My Projects / My Small works picks (`works.my_list`) are allowed offline (§2).
+ - **Opening another company** (P46): `organizationSessionProfile` — the level (`organizationLevelFor`), the company's toggles (its membership, else by level from the `members` map), active (`accountActive`), self-manage toggles (`organizationSelfManageFlags`) and line manager (`organizationLineManagerFields`). In the person's home company (their users document names it, a founder included) the users document's own toggles, a toggle never stored reading as its default (Daily Overview, Site audit, Wholesalers on). Elsewhere: the membership's toggles when there is one, else by level, Daily Overview always on and Wholesalers on for admins and managers. A `members` role the rulebook does not know (`member`) reads as operative; the iPhone gave such a person no toggles and changes. Every account stores its home company when it is made.
+-- **Company switcher** (P47): `organizationSwitcherRows` (open company first, then by name; role from the `members` entry, the creator, the membership, else "Member" — `organizationRoleDisplayName`; enter only when the trial is not blocked and `hasAccess`) and `ORGANIZATION_SWITCHER_TEXT`. 1.132.0: the trial test is `organizationIsTrial` (`isTrial`, or `subscriptionStatus` / `billingStatus` trimmed and without case equal to `trial`) and `organizationAccessBlocked`; both apps' trial policy calls them.
++- **Company switcher** (P47): `organizationSwitcherRows` (open company first, then by name; role from the `members` entry, the creator, the membership, else "Member" — `organizationRoleDisplayName`; enter only when the trial is not blocked and `hasAccess`) and `ORGANIZATION_SWITCHER_TEXT`. 1.132.0: the trial test is `organizationIsTrial` (`isTrial`, or `subscriptionStatus` / `billingStatus` trimmed and without case equal to `trial`) and `organizationAccessBlocked`; both apps' trial policy calls them. **Why a company does not open** (Android P13; `lib/canonical/trialAccess.ts`, moved from web): `trialAccessBlocked(orgData)` → `{ blocked, message }` (the company's own `trialAccessBlockedMessage`, else `accessBlockedMessage`, else `TRIAL_BLOCKED_LOGIN_MESSAGE`), and `trialLoginBlockMessage({ organizationId, orgData, memberships, membershipsComplete })` → the message or null: a locked company never opens, and a person in more than one trial company opens only the earliest created (no date last, then by id). `membershipsComplete: false` (the list could not be read in full) applies the lock only. Web asks when switching company; the iPhone also asks at sign-in.
+ - **Settings header** (P43): `settingsHeaderText` (name, else the email before "@" capitalised, else "Account"; the company, else "No organisation linked"; the badge by level — Admin, Manager, Operative) and `nameInitials`.
+ - **Delete my account** (P48, owner go-ahead 14 Dec): `accountDeletionOutcome({ status, body, passwordConfirmedLocally, bearerTokenAttached })` reads every answer of `POST /api/account/delete` (`deleted`, `error`, `handoverRequired`, `companyNamesRequired`); the request and its 20 s limit are described there.
+ - **Job location** (P49, owner decision 14 Dec: the website's rule): `formatSiteAddress`, `formatPostcodeForDisplay` and the other postcode helpers, `isMappableSiteAddress`, `openMapsForProject` (the pin when the job uses one, else the address), `appleMapsUrlForProject`, `projectLocalityText` — moved from web unchanged.
+diff --git a/docs/SCREEN_MAP.md b/docs/SCREEN_MAP.md
+index 957c8b82..0844605e 100644
+--- a/docs/SCREEN_MAP.md
++++ b/docs/SCREEN_MAP.md
+@@ -163,8 +163,8 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| Job deadlines | `app/dashboard/{projects,small-works}/[id]/deadlines/page.tsx` → `components/projects/features/ProjectDeadlines*`, `lib/deadlines/logic.ts` | `ProjectDeadlinesView.swift` → `DLScreens.swift` (`DLDeadlinesScreen`, `DLDeadlineDetailSheet`, `DLEditDeadlineScreen`, `DLRescheduleSheet`, `DLSiteAuditAttachSheet`), `DLModels.swift`, `DLComponents.swift` | W: `deadlineUrgency`, `dueDayKey`, `deadlineAssignedRecipients`, `calendarDaysBetween`, `resolveBookingPerson` (live people on the job, `liveUserIdsOnJob`, #262), `scopedDeadlines`, `deadlineCreatedAt` (P21, P26). i: `deadlinesDocumentId`; `DLModels.swift` `deadlineUrgency`, `deadlineDaysRemaining` | Web: Job tabs. iOS: job tile | Web `lib/deadlines/logic.ts:189` London display fixed in #266 (`organizationZoneOr`); `:216` `getUTCDay()` runs on an organisation-zone day index (not ✗). ✗ iOS `DLModels.swift` (5), `DLScreens.swift` (4), `DLComponents.swift` (3) `Calendar.current`. 1.50.0: attachment `uploadAllowed` (health_safety); site audit photo links `safeExternalUrl`. 25 Nov (1.92.0, `w-deadlines-fixes`): several floors (`deadlineLocationWriteFields`, `parseDeadlineItem` `locations`), ghosts assignable (never notified), my deadlines by `personIdSet`, timeline keeps completed, a filter clears the rail day, a save with a file reads the live list after the upload and keeps its own edit. 25 Nov (1.94.0, `w-deadlines-ui`, UI only): status, colour, tabs, groups and words from `deadlineDisplay` (via `deadlineView`), `deadlineTabCounts`, `deadlineSummaryLine`, `deadlineMovedNote`, `deadlineDayText`; one summary line, tabs All / Overdue / This week / Behind pace / Completed, List / Timeline switch, the three-week strip, stat cards and web's own 15-point at-risk rule removed; timeline today line, solid / pale bars, ◆ at due; popup subtitle is the project; a completed deadline shows 100% with no progress steps. Styles `app/deadlines-ui.css`. ✗ iOS `DLModels.swift` `scopedItems` and `createdAt` are its own copies of `scopedDeadlines` / `deadlineCreatedAt` (hand-off). |
+-| Tasks (all jobs) | `app/dashboard/tasks/page.tsx` → `components/tasks/TasksScreen.tsx` | `TasksDetailView.swift` (+ `CompletedTaskDetailView`) | W: (leave queue) `leaveDecisionQueue`, `canDecideLeave`, `notificationDestination`. i: `isTaskOverdue` | Web: Home, *Hero*, *QA*, *Nav*, notif `tasks`. iOS: Home surface `tasksDetail`, notif `tasks` (`openTasksDetail`) | ✗ iOS `TasksDetailView.swift` `Calendar.current` (8). 1.36.0: My tasks is `tasksAssignedToViewer` (`isTaskAssignedToUser` delegates; never fewer than before). 1.50.0: task file links `safeExternalUrl` (detail sheet). 16 Nov wording: "Annual leave approvals", "Annual leave cancellation request" (owner: Annual leave, never Holiday). 1.89.0 (owner tasks pack): the same `TaskList` grouped by project / small works, a location filter, New task with a required Project or small works; the leave approvals are an Approvals tab shown only with items (unchanged rules). iOS 1.89: list words, default scope by role, due words from `taskDueLabel`. 1.91.0 (owner 25 Nov, A + B): the list, tabs and counts are `visibleTasksForViewer`; a Filters panel (project, small works, assigned by, assigned to, priority, due; `filterTasks`, `taskFilterOptions`) with chips and Clear all, and Sort (`TASK_SORTS`, `sortTasks`), remembered on the device; the people field offers `taskAssigneeCandidates`. |
++| Job deadlines | `app/dashboard/{projects,small-works}/[id]/deadlines/page.tsx` → `components/projects/features/ProjectDeadlines*`, `lib/deadlines/logic.ts` | `ProjectDeadlinesView.swift` → `DLScreens.swift` (`DLDeadlinesScreen`, `DLDeadlineDetailSheet`, `DLEditDeadlineScreen`, `DLRescheduleSheet`, `DLSiteAuditAttachSheet`), `DLModels.swift`, `DLComponents.swift` | W: `deadlineUrgency`, `dueDayKey`, `deadlineAssignedRecipients`, `calendarDaysBetween`, `resolveBookingPerson` (live people on the job, `liveUserIdsOnJob`, #262), `scopedDeadlines`, `deadlineCreatedAt` (P21, P26), `deadlineFormSave`, `deadlineRescheduled` / `Progressed` / `Completed` / `Reopened` / `FileAttached`, `deadlineListSavePlan`, `deadlineAssignedNotices`, `healthSafetyFileStoragePath` (P241). i: `deadlinesDocumentId`; `DLModels.swift` `deadlineUrgency`, `deadlineDaysRemaining` | Web: Job tabs. iOS: job tile | Web `lib/deadlines/logic.ts:189` London display fixed in #266 (`organizationZoneOr`); `:216` `getUTCDay()` runs on an organisation-zone day index (not ✗). ✗ iOS `DLModels.swift` (5), `DLScreens.swift` (4), `DLComponents.swift` (3) `Calendar.current`. 1.50.0: attachment `uploadAllowed` (health_safety); site audit photo links `safeExternalUrl`. 25 Nov (1.92.0, `w-deadlines-fixes`): several floors (`deadlineLocationWriteFields`, `parseDeadlineItem` `locations`), ghosts assignable (never notified), my deadlines by `personIdSet`, timeline keeps completed, a filter clears the rail day, a save with a file reads the live list after the upload and keeps its own edit. 25 Nov (1.94.0, `w-deadlines-ui`, UI only): status, colour, tabs, groups and words from `deadlineDisplay` (via `deadlineView`), `deadlineTabCounts`, `deadlineSummaryLine`, `deadlineMovedNote`, `deadlineDayText`; one summary line, tabs All / Overdue / This week / Behind pace / Completed, List / Timeline switch, the three-week strip, stat cards and web's own 15-point at-risk rule removed; timeline today line, solid / pale bars, ◆ at due; popup subtitle is the project; a completed deadline shows 100% with no progress steps. Styles `app/deadlines-ui.css`. ✗ iOS `DLModels.swift` `scopedItems` and `createdAt` are its own copies of `scopedDeadlines` / `deadlineCreatedAt` (hand-off). |
++| Tasks (all jobs) | `app/dashboard/tasks/page.tsx` → `components/tasks/TasksScreen.tsx` | `TasksDetailView.swift` (+ `CompletedTaskDetailView`) | W: (leave queue) `leaveDecisionQueue`, `canDecideLeave`, `notificationDestination`, `taskAttachmentFields`, `taskProofFields`, `taskCreatedNotices`, `taskCompletedNotices`, `taskFileStoragePath` (P238, P239). i: `isTaskOverdue` | Web: Home, *Hero*, *QA*, *Nav*, notif `tasks`. iOS: Home surface `tasksDetail`, notif `tasks` (`openTasksDetail`) | ✗ iOS `TasksDetailView.swift` `Calendar.current` (8). 1.36.0: My tasks is `tasksAssignedToViewer` (`isTaskAssignedToUser` delegates; never fewer than before). 1.50.0: task file links `safeExternalUrl` (detail sheet). 16 Nov wording: "Annual leave approvals", "Annual leave cancellation request" (owner: Annual leave, never Holiday). 1.89.0 (owner tasks pack): the same `TaskList` grouped by project / small works, a location filter, New task with a required Project or small works; the leave approvals are an Approvals tab shown only with items (unchanged rules). iOS 1.89: list words, default scope by role, due words from `taskDueLabel`. 1.91.0 (owner 25 Nov, A + B): the list, tabs and counts are `visibleTasksForViewer`; a Filters panel (project, small works, assigned by, assigned to, priority, due; `filterTasks`, `taskFilterOptions`) with chips and Clear all, and Sort (`TASK_SORTS`, `sortTasks`), remembered on the device; the people field offers `taskAssigneeCandidates`. |
+ 
+ ## Notifications
+ 
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index dfcd2c33..461a2835 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -1984,6 +1984,8 @@ export {
+   taskActions,
+   taskAssigneeDisplay,
+   taskAttachmentCheck,
++  taskAttachmentFields,
++  taskProofFields,
+   taskAttachmentSources,
+   taskChecklistAfterEdit,
+   taskCompleteStep,
+@@ -2240,6 +2242,36 @@ export {
+   deadlineSummaryLine,
+   deadlineTabCounts,
+ } from './deadlineDisplay'
++export {
++  DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE,
++  DEADLINE_DUE_REQUIRED_MESSAGE,
++  DEADLINE_REMINDER_DAYS_BEFORE,
++  DEADLINE_TITLE_REQUIRED_MESSAGE,
++  DEADLINE_START_REQUIRED_MESSAGE,
++  DEADLINE_DUE_BEFORE_START_MESSAGE,
++  deadlineItemWriteFields,
++  deadlineRescheduled,
++  deadlineProgressed,
++  deadlineCompleted,
++  deadlineReopened,
++  deadlineFileAttached,
++  deadlineSiteAuditTitle,
++  deadlineCreatedHistory,
++  deadlineEditedHistory,
++  deadlineFormSave,
++  deadlineNotAppliedMessage,
++  deadlineListSavePlan,
++} from './deadlineWrites'
++export { healthSafetyFileStoragePath, taskFileStoragePath } from './jobFilePaths'
++export {
++  DEADLINE_ASSIGNED_NOTICE_TITLE,
++  TASK_COMPLETED_NOTICE_TITLE,
++  TASK_CREATED_NOTICE_TITLE,
++  deadlineAssignedNotices,
++  taskAssigneeAccountIds,
++  taskCompletedNotices,
++  taskCreatedNotices,
++} from './taskNotices'
+ export type { DeadlineDisplay, DeadlineDisplayInput, DeadlineDisplayStatus, DeadlineGroupKey, DeadlineTabKey, DeadlineTone } from './deadlineDisplay'
+ export {
+   DEADLINE_REOPEN_LABEL,
+@@ -2407,6 +2439,7 @@ export {
+   nameInitials,
+   settingsHeaderText,
+ } from './orgSession'
++export { TRIAL_BLOCKED_LOGIN_MESSAGE, trialAccessBlocked, trialLoginBlockMessage } from './trialAccess'
+ export {
+   ACCOUNT_DELETION_TIMEOUT_SECONDS,
+   ACCOUNT_DELETION_GENERIC_MESSAGE,
+diff --git a/lib/canonical/canonical.test.ts b/lib/canonical/canonical.test.ts
+index af95471b..ab7ccff0 100644
+--- a/lib/canonical/canonical.test.ts
++++ b/lib/canonical/canonical.test.ts
+@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
+ 
+ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
+   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
+-  assert.equal(ids.length, 46) // 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
++  assert.equal(ids.length, 64) // Android P113, P240: 18 online-only ids named (tasks, deadlines, clients and others); 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
+   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
+   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 3731abdb..b468f8ac 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -54,6 +54,7 @@ import { warningResolutionWriteFields } from './scheduleSources'
+ import { sensitiveProfileWriteFields } from './sensitiveProfile'
+ import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
+ import { subcontractorBookingCreateFields } from './workDocumentReaders'
++import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
+ import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
+ import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
+ 
+@@ -2010,6 +2011,8 @@ export function ruleCallCases(): RuleCallCase[] {
+     { id: 'k2', dayKey: '2026-11-17', operativeName: 'Bo Fox', missingHours: 8 },
+     { id: 'k1', dayKey: '2026-11-17', operativeName: 'Ann Lee', missingHours: 3.5 },
+   ]], rule1124.unbookedWarningDays as never)
++  // P241, P242, P238, P239, P240, P113, P13: deadline changes and saves, task files, notices, online-only ids, trials.
++  out.push(...deadlinesAndTasksCases())
+   return out
+ }
+ 
+diff --git a/lib/canonical/crossPlatformContract.test.ts b/lib/canonical/crossPlatformContract.test.ts
+index 53ff1a2f..e73bcae6 100644
+--- a/lib/canonical/crossPlatformContract.test.ts
++++ b/lib/canonical/crossPlatformContract.test.ts
+@@ -355,6 +355,28 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
+     'qualificationDismissWriteFields',
+     'warningRemovedNotice',
+     'unbookedWarningDays',
++    'deadlineItemWriteFields',
++    'deadlineRescheduled',
++    'deadlineProgressed',
++    'deadlineCompleted',
++    'deadlineReopened',
++    'deadlineFileAttached',
++    'deadlineSiteAuditTitle',
++    'deadlineCreatedHistory',
++    'deadlineEditedHistory',
++    'deadlineFormSave',
++    'deadlineNotAppliedMessage',
++    'deadlineListSavePlan',
++    'healthSafetyFileStoragePath',
++    'taskFileStoragePath',
++    'taskAttachmentFields',
++    'taskProofFields',
++    'taskAssigneeAccountIds',
++    'taskCreatedNotices',
++    'taskCompletedNotices',
++    'deadlineAssignedNotices',
++    'trialAccessBlocked',
++    'trialLoginBlockMessage',
+   ])
+     assert.ok(functions.has(name), name)
+   for (const entry of onDisk.ruleCalls) {
+diff --git a/lib/canonical/deadlineWrites.ts b/lib/canonical/deadlineWrites.ts
+new file mode 100644
+index 00000000..eb2c8783
+--- /dev/null
++++ b/lib/canonical/deadlineWrites.ts
+@@ -0,0 +1,518 @@
++/**
++ * Rulebook §23 (Android P241, P242): what changing a job's deadlines writes. The words, the history lines and the
++ * fields moved from web `lib/deadlines/logic.ts` and `codec.ts`; laying one person's changes over the stored list is
++ * the iPhone's rule (`mergeDeadlineItemMaps`), which the website follows too (owner 20 Dec, row 18).
++ *
++ * A job's deadlines are one document (`deadlinesDocumentId`) with an `items` list, so a save is always a transaction:
++ * read the list as stored, ask `deadlineListSavePlan`, write its rows. Never the whole list from the screen.
++ */
++
++import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
++import { zoneOrLondon } from './dayKeys'
++import { deadlineReopenFields, deadlineRescheduleReasonError, deadlineRescheduleReasonText } from './deadlineDisplay'
++import { derivedRowId } from './derivedIds'
++import { dueDayKey } from './dueDates'
++import {
++  DEADLINE_ASSIGNMENTS_DOCUMENT_ID,
++  deadlineAssignmentWriteFields,
++  deadlineLocationWriteFields,
++  deadlineProjectKey,
++  parseDeadlineItem,
++  type DeadlineAssignmentWriteFields,
++  type DeadlineChangeDocument,
++  type DeadlineItemDocument,
++} from './workDocumentReaders'
++
++function text(value: unknown): string {
++  return typeof value === 'string' ? value.trim() : ''
++}
++
++function msOrNull(value: unknown): number | null {
++  return typeof value === 'number' && Number.isFinite(value) ? value : null
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// One deadline as stored
++// ---------------------------------------------------------------------------------------------------------------
++
++export type DeadlineItemWrite = {
++  /** The row to put in `items`. */
++  item: Record<string, unknown>
++  /** Dotted paths in `item` holding epoch milliseconds that the app writes as its SDK Timestamp (`history.0.at`). */
++  timestampFields: string[]
++}
++
++function changeFields(change: DeadlineChangeDocument): { row: Record<string, unknown>; dates: string[] } {
++  const row: Record<string, unknown> = { id: change.id, at: msOrNull(change.atMs), author: change.author ?? '', type: change.type }
++  const dates = ['at']
++  const date = (field: string, value: number | null) => {
++    row[field] = msOrNull(value) ?? msOrNull(change.atMs)
++    dates.push(field)
++  }
++  if (change.type === 'created') date('due', change.dueMs)
++  else if (change.type === 'rescheduled') {
++    date('from', change.fromMs)
++    date('to', change.toMs)
++    row.reason = change.reason ?? ''
++  } else if (change.type === 'progress') row.progress = change.progress ?? 0
++  else if (change.type === 'status') row.status = change.status ?? 'notStarted'
++  else if (change.type === 'completed') date('completedOn', change.completedOnMs)
++  else if (change.type === 'assigned') row.assignedTo = change.assignedTo ?? ''
++  else if (change.type === 'fileAttached' || change.type === 'siteAuditAttached') row.name = change.name ?? ''
++  else row.note = change.note ?? ''
++  return { row, dates: dates.filter((field) => row[field] !== null) }
++}
++
++/**
++ * One deadline as both apps store it: every field, no text as '', no date or reminder as null, floors through
++ * `deadlineLocationWriteFields`. Ids are written as given.
++ */
++export function deadlineItemWriteFields(deadline: DeadlineItemDocument): DeadlineItemWrite {
++  const floors = deadline.locations?.length ? deadline.locations : deadline.location ? [deadline.location] : []
++  const item: Record<string, unknown> = {
++    id: deadline.id,
++    title: deadline.title,
++    ...deadlineLocationWriteFields(floors),
++    trade: deadline.trade ?? '',
++    detail: deadline.detail ?? '',
++    start: msOrNull(deadline.startMs),
++    due: msOrNull(deadline.dueMs),
++    completedAt: msOrNull(deadline.completedAtMs),
++    assignees: [...(deadline.assignees ?? [])],
++    assigneeUserIds: [...(deadline.assigneeUserIds ?? [])],
++    company: deadline.company ?? '',
++    status: deadline.status,
++    progress: deadline.progress,
++    isCritical: deadline.isCritical === true,
++    dependsOn: [...(deadline.dependsOn ?? [])],
++    blockedReason: deadline.blockedReason ?? '',
++    reminderDaysBefore: deadline.reminderDaysBefore ?? null,
++    originalDue: msOrNull(deadline.originalDueMs),
++    contextKind: deadline.contextKind || 'Project',
++    projectId: deadline.projectId ?? '',
++    createdByUserId: deadline.createdByUserId ?? '',
++    fileURL: deadline.fileURL ?? '',
++    fileName: deadline.fileName ?? '',
++    siteAuditId: deadline.siteAuditId ?? '',
++    siteAuditTitle: deadline.siteAuditTitle ?? '',
++  }
++  const timestampFields = ['start', 'due', 'completedAt', 'originalDue'].filter((field) => item[field] !== null)
++  item.history = (deadline.history ?? []).map((change, index) => {
++    const { row, dates } = changeFields(change)
++    timestampFields.push(...dates.map((field) => `history.${index}.${field}`))
++    return row
++  })
++  return { item, timestampFields }
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// The changes a person makes
++// ---------------------------------------------------------------------------------------------------------------
++
++export type DeadlineChangeBy = {
++  /** The person's name, as history lines show it. */
++  author: string
++  /** Now, in epoch milliseconds. */
++  atMs: number
++  /** New ids (`NEW_DOCUMENT_ID_FORM`) for the history lines, used in order. A form save needs up to three. */
++  newIds?: ReadonlyArray<string> | null
++}
++
++export type DeadlineChangeResult = { ok: true; item: DeadlineItemDocument; message: null } | { ok: false; item: null; message: string }
++
++type HistoryLine = Partial<DeadlineChangeDocument> & { type: string }
++
++/** `lines` in the order they happened; the newest is first in the stored history. */
++function withHistory(item: DeadlineItemDocument, by: DeadlineChangeBy, lines: HistoryLine[]): DeadlineItemDocument {
++  let history = item.history ?? []
++  lines.forEach((line, index) => {
++    const id = text(by.newIds?.[index]) || derivedRowId(item.id, 'history', history.length, [line.type, by.atMs, by.author])
++    history = [
++      {
++        id,
++        atMs: by.atMs,
++        author: by.author,
++        dueMs: null,
++        fromMs: null,
++        toMs: null,
++        reason: null,
++        progress: null,
++        status: null,
++        note: null,
++        completedOnMs: null,
++        assignedTo: null,
++        name: null,
++        ...line,
++      },
++      ...history,
++    ]
++  })
++  return { ...item, history }
++}
++
++export const DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE = 'Pick a different date to continue'
++export const DEADLINE_DUE_REQUIRED_MESSAGE = 'Choose a due date.'
++
++const refused = (message: string): DeadlineChangeResult => ({ ok: false, item: null, message })
++const changed = (item: DeadlineItemDocument): DeadlineChangeResult => ({ ok: true, item, message: null })
++
++/** The first instant of a "YYYY-MM-DD" day in the organisation zone, or null for anything else. */
++function dayMs(dayKey: unknown, timeZone?: string | null): number | null {
++  const key = text(dayKey)
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null
++  const [year, month, day] = key.split('-').map(Number)
++  const check = new Date(Date.UTC(year, month - 1, day))
++  if (year < 1970 || year > 2100 || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null
++  return dateFromDayKeyInZone(key, zoneOrLondon(timeZone)).getTime()
++}
++
++/**
++ * A new due day. Refused without a day, on the same day, or without a reason ("Other" needs a note,
++ * `deadlineRescheduleReasonError`). The first due day is kept as `originalDue`.
++ */
++export function deadlineRescheduled(
++  item: DeadlineItemDocument,
++  to: { dueDayKey: string; reason: string; note?: string | null },
++  by: DeadlineChangeBy,
++  timeZone?: string | null
++): DeadlineChangeResult {
++  const toMs = dayMs(to?.dueDayKey, timeZone)
++  if (toMs === null) return refused(DEADLINE_DUE_REQUIRED_MESSAGE)
++  if (item.dueMs !== null && dueDayKey(item.dueMs, timeZone) === text(to.dueDayKey)) {
++    return refused(DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE)
++  }
++  const error = deadlineRescheduleReasonError(to.reason, to.note)
++  if (error) return refused(error)
++  return changed(
++    withHistory({ ...item, originalDueMs: item.originalDueMs ?? item.dueMs, dueMs: toMs, dueDayKey: text(to.dueDayKey) }, by, [
++      { type: 'rescheduled', fromMs: item.dueMs, toMs, reason: deadlineRescheduleReasonText(to.reason, to.note) },
++    ])
++  )
++}
++
++/** Progress 0–100. Above 0 starts a deadline not started yet; 100 does not complete it. */
++export function deadlineProgressed(item: DeadlineItemDocument, percent: number, by: DeadlineChangeBy): DeadlineItemDocument {
++  const progress = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)))
++  const status = progress > 0 && item.status === 'notStarted' ? 'inProgress' : item.status
++  return withHistory({ ...item, progress: progress / 100, status }, by, [{ type: 'progress', progress }])
++}
++
++/** Complete, at 100%, now. */
++export function deadlineCompleted(item: DeadlineItemDocument, by: DeadlineChangeBy): DeadlineItemDocument {
++  return withHistory({ ...item, status: 'complete', progress: 1, completedAtMs: by.atMs }, by, [{ type: 'completed', completedOnMs: by.atMs }])
++}
++
++/**
++ * Open again at the last progress before it was completed (`deadlineReopenFields`), with "Reopened at 50%" in the
++ * history. `statusLine: true` also records the new status under it, as the iPhone does today.
++ */
++export function deadlineReopened(item: DeadlineItemDocument, by: DeadlineChangeBy, options?: { statusLine?: boolean | null } | null): DeadlineItemDocument {
++  const fields = deadlineReopenFields([...(item.history ?? [])].reverse())
++  const lines: HistoryLine[] = options?.statusLine === true ? [{ type: 'status', status: fields.status }] : []
++  return withHistory({ ...item, status: fields.status, progress: fields.progressPercent / 100, completedAtMs: null }, by, [
++    ...lines,
++    { type: 'note', note: fields.note },
++  ])
++}
++
++/** The uploaded file on the deadline (one at a time; the file it replaces stays in Storage, §24). */
++export function deadlineFileAttached(item: DeadlineItemDocument, file: { name: string; url: string }, by: DeadlineChangeBy): DeadlineItemDocument {
++  return withHistory({ ...item, fileName: file.name, fileURL: file.url }, by, [{ type: 'fileAttached', name: file.name }])
++}
++
++export type DeadlineForm = {
++  title: string
++  /** Every floor / area picked or typed. */
++  locations?: ReadonlyArray<string> | null
++  trade?: string | null
++  detail?: string | null
++  dueDayKey: string
++  /** Null or '' when the start date is switched off. */
++  startDayKey?: string | null
++  isCritical?: boolean | null
++  /** The reminder switch: two days before. */
++  reminder?: boolean | null
++  /** The people picked, in the order shown, by users id and name. */
++  assignees?: ReadonlyArray<{ id: string; name: string }> | null
++  /** The site audit attached, or null for none (`deadlineSiteAuditTitle` is its title). */
++  siteAudit?: { id: string; title: string } | null
++  /** The name of a file picked and not uploaded yet; `deadlineFileAttached` follows the upload. */
++  pickedFileName?: string | null
++}
++
++export const DEADLINE_REMINDER_DAYS_BEFORE = 2
++export const DEADLINE_TITLE_REQUIRED_MESSAGE = 'Give the deadline a title to continue.'
++export const DEADLINE_START_REQUIRED_MESSAGE = 'Choose a start date, or turn the start date off.'
++export const DEADLINE_DUE_BEFORE_START_MESSAGE = 'The due date is before the start date.'
++
++/** A site audit's title on a deadline: its own title, else its type. */
++export function deadlineSiteAuditTitle(audit: { customTitle?: string | null; type?: string | null } | null | undefined): string {
++  return text(audit?.customTitle) || text(audit?.type)
++}
++
++/** The deadline a saved form gives, before any history line. Dates are midnight of the organisation's day. */
++function deadlineFromForm(
++  existing: DeadlineItemDocument | null,
++  form: DeadlineForm,
++  context: { id: string; projectId: string; contextKind: string; userId: string },
++  days: { dueMs: number; startMs: number | null }
++): DeadlineItemDocument {
++  const floors = deadlineLocationWriteFields(form.locations)
++  const base: DeadlineItemDocument = existing ?? {
++    id: context.id,
++    title: '',
++    location: null,
++    locations: [],
++    trade: null,
++    detail: null,
++    startMs: null,
++    startDayKey: null,
++    dueMs: null,
++    dueDayKey: null,
++    completedAtMs: null,
++    assignees: [],
++    assigneeUserIds: [],
++    company: null,
++    status: 'notStarted',
++    progress: 0,
++    isCritical: false,
++    dependsOn: [],
++    blockedReason: null,
++    reminderDaysBefore: null,
++    originalDueMs: null,
++    history: [],
++    contextKind: context.contextKind,
++    projectId: context.projectId,
++    createdByUserId: '',
++    fileURL: null,
++    fileName: null,
++    siteAuditId: null,
++    siteAuditTitle: null,
++  }
++  const people = form.assignees ?? []
++  return {
++    ...base,
++    title: text(form.title),
++    location: floors.location || null,
++    locations: floors.locations,
++    trade: text(form.trade) || null,
++    detail: text(form.detail) || null,
++    startMs: days.startMs,
++    startDayKey: days.startMs === null ? null : text(form.startDayKey),
++    dueMs: days.dueMs,
++    dueDayKey: text(form.dueDayKey),
++    isCritical: form.isCritical === true,
++    reminderDaysBefore: form.reminder === true ? DEADLINE_REMINDER_DAYS_BEFORE : null,
++    contextKind: context.contextKind,
++    projectId: context.projectId,
++    createdByUserId: base.createdByUserId || context.userId,
++    assigneeUserIds: people.map((person) => person.id),
++    assignees: people.map((person) => person.name),
++    fileName: text(form.pickedFileName) || base.fileName,
++    siteAuditId: form.siteAudit?.id || null,
++    siteAuditTitle: form.siteAudit ? form.siteAudit.title : null,
++  }
++}
++
++/** The history lines a new deadline starts with: created, then who it was given to. */
++export function deadlineCreatedHistory(item: DeadlineItemDocument, by: DeadlineChangeBy, options?: { siteAuditLine?: boolean | null } | null): DeadlineItemDocument {
++  const lines: HistoryLine[] = [{ type: 'created', dueMs: item.dueMs }]
++  if (item.assignees.length > 0) lines.push({ type: 'assigned', assignedTo: item.assignees.join(', ') })
++  if (options?.siteAuditLine === true && item.siteAuditId && item.siteAuditTitle) lines.push({ type: 'siteAuditAttached', name: item.siteAuditTitle })
++  return withHistory({ ...item, history: [] }, by, lines)
++}
++
++/** The history lines an edit adds: who it is given to now (when that changed and somebody is picked), a new site audit. */
++export function deadlineEditedHistory(previous: DeadlineItemDocument, next: DeadlineItemDocument, by: DeadlineChangeBy): DeadlineItemDocument {
++  const before = new Set(previous.assigneeUserIds)
++  const after = new Set(next.assigneeUserIds)
++  const samePeople = before.size === after.size && [...before].every((id) => after.has(id))
++  const lines: HistoryLine[] = []
++  if (!samePeople && next.assignees.length > 0) lines.push({ type: 'assigned', assignedTo: next.assignees.join(', ') })
++  if (next.siteAuditId && next.siteAuditId !== previous.siteAuditId && next.siteAuditTitle) lines.push({ type: 'siteAuditAttached', name: next.siteAuditTitle })
++  return withHistory(next, by, lines)
++}
++
++/**
++ * The New / Edit deadline form's Save: the deadline with its history lines, or why it cannot be saved. A site audit is
++ * attached here; a file is uploaded after this and added with `deadlineFileAttached`.
++ *
++ * The apps differ today, so each says which it does: `allowDueBeforeStart` (the iPhone saves a due day before the
++ * start day, the website refuses it) and `siteAuditLineOnCreate` (the iPhone writes "Attached site audit" on a new
++ * deadline too).
++ */
++export function deadlineFormSave(input: {
++  /** The deadline being edited, as it was opened; null for a new one. */
++  existing: DeadlineItemDocument | null
++  form: DeadlineForm
++  /** A new deadline's id, the job's document id, "Project" or "Small Work", and the signed-in account. */
++  context: { id: string; projectId: string; contextKind: string; userId: string }
++  by: DeadlineChangeBy
++  timeZone?: string | null
++  allowDueBeforeStart?: boolean | null
++  siteAuditLineOnCreate?: boolean | null
++}): DeadlineChangeResult {
++  const { existing, form, context, by } = input
++  if (!text(form?.title)) return refused(DEADLINE_TITLE_REQUIRED_MESSAGE)
++  const dueMs = dayMs(form.dueDayKey, input.timeZone)
++  if (dueMs === null) return refused(DEADLINE_DUE_REQUIRED_MESSAGE)
++  const startMs = text(form.startDayKey) ? dayMs(form.startDayKey, input.timeZone) : null
++  if (text(form.startDayKey) && startMs === null) return refused(DEADLINE_START_REQUIRED_MESSAGE)
++  if (startMs !== null && dueMs < startMs && input.allowDueBeforeStart !== true) return refused(DEADLINE_DUE_BEFORE_START_MESSAGE)
++  const next = deadlineFromForm(existing, form, context, { dueMs, startMs })
++  return changed(existing ? deadlineEditedHistory(existing, next, by) : deadlineCreatedHistory(next, by, { siteAuditLine: input.siteAuditLineOnCreate }))
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// The save
++// ---------------------------------------------------------------------------------------------------------------
++
++export type DeadlineListRow =
++  | { source: 'stored'; index: number }
++  | ({ source: 'next'; id: string } & DeadlineItemWrite)
++
++export type DeadlineListSavePlan = {
++  /** False: write nothing. */
++  changed: boolean
++  /** The new `items`, in order: a stored row exactly as stored (`index` into `stored`), or a row to write. */
++  rows: DeadlineListRow[]
++  /** The person's changes that were not applied: somebody else changed or deleted that deadline meanwhile. */
++  notApplied: { id: string; title: string }[]
++  /** `deadlineNotAppliedMessage(notApplied)`, null when everything was applied. */
++  message: string | null
++  /** The other fields of the document, written with `items` as a merge; `updatedAt` is the server time. */
++  set: { projectId: string }
++  serverTimeFields: ['updatedAt']
++  /** Then, as its own partial update: this job's people in `settings/deadlineAssignments`. */
++  assignments: ({ documentId: string } & DeadlineAssignmentWriteFields) | null
++}
++
++export function deadlineNotAppliedMessage(notApplied: ReadonlyArray<{ title: string }> | null | undefined): string | null {
++  const titles = (notApplied ?? []).map((row) => row.title)
++  return titles.length === 0 ? null : `Not saved — changed or deleted on another device: ${titles.join(', ')}. Check it and try again.`
++}
++
++/** A row's text with its fields in name order, so two rows with the same values are equal whoever wrote them. */
++function sameText(value: unknown): string {
++  if (Array.isArray(value)) return `[${value.map(sameText).join(',')}]`
++  if (value && typeof value === 'object') {
++    const row = value as Record<string, unknown>
++    return `{${Object.keys(row).sort().map((key) => `${JSON.stringify(key)}:${sameText(row[key])}`).join(',')}}`
++  }
++  return JSON.stringify(value) ?? 'null'
++}
++
++const rowId = (id: string) => id.trim().toLowerCase()
++
++type ReadRow = { item: DeadlineItemDocument; text: string }
++
++function readRow(raw: unknown, projectId: string): ReadRow | null {
++  const item = parseDeadlineItem(raw, { projectId })
++  // An id in another letter case is the same deadline (§1).
++  return item ? { item, text: sameText({ ...item, id: rowId(item.id) }) } : null
++}
++
++/** Rows by id (trimmed, any letter case); the first of two rows with one id wins. */
++function rowsById(list: ReadonlyArray<unknown>, projectId: string): Map<string, ReadRow> {
++  const out = new Map<string, ReadRow>()
++  for (const raw of list) {
++    const row = readRow(raw, projectId)
++    if (row && !out.has(rowId(row.item.id))) out.set(rowId(row.item.id), row)
++  }
++  return out
++}
++
++/**
++ * Lays one person's changes over the list as stored now (§1: never rewrite a list from a possibly stale copy).
++ *
++ * `base` is what they had loaded and `next` what they want: a deadline that differs is an edit, one only in `next` is
++ * new, one only in `base` is deleted. An edit or a delete applies only while the stored deadline is still the one they
++ * loaded; otherwise the stored one stays and it is in `notApplied`, so a deadline somebody deleted never comes back
++ * and two people's changes to different deadlines are both kept. `base` and `next` may be just the deadlines this save
++ * is about. Pass the raw stored rows they were loaded from as `loaded`, when the app kept them: they are compared
++ * instead of `base`.
++ *
++ * `base: null` with `addOnly` is a list an older build queued without the list it loaded: only its new deadlines are
++ * added.
++ */
++export function deadlineListSavePlan(input: {
++  projectId: string
++  /** The stored `items` now, read in the same transaction (`[]` when there is no document). */
++  stored: ReadonlyArray<unknown> | null | undefined
++  base: ReadonlyArray<DeadlineItemDocument> | null
++  next: ReadonlyArray<DeadlineItemDocument>
++  loaded?: ReadonlyArray<unknown> | null
++  addOnly?: boolean | null
++}): DeadlineListSavePlan {
++  const projectId = text(input?.projectId)
++  const stored = Array.isArray(input?.stored) ? input.stored : []
++  const storedRows = rowsById(stored, projectId)
++  const writes = new Map<string, DeadlineItemWrite>()
++  for (const item of input.next ?? []) {
++    if (rowId(item.id) && !writes.has(rowId(item.id))) writes.set(rowId(item.id), deadlineItemWriteFields(item))
++  }
++  const nextRows = rowsById([...writes.values()].map((write) => write.item), projectId)
++  const baseRows = input.base ? rowsById(input.base.map((item) => deadlineItemWriteFields(item).item), projectId) : storedRows
++  const loadedRows = input.loaded ? rowsById(input.loaded, projectId) : baseRows
++  const addOnly = input.addOnly === true
++
++  let rows: DeadlineListRow[] = stored.map((_, index) => ({ source: 'stored', index }))
++  const notApplied: { id: string; title: string }[] = []
++  let anyChange = false
++  const at = (id: string) =>
++    rows.findIndex((row) => {
++      if (row.source === 'next') return rowId(row.id) === id
++      const raw = stored[row.index] as { id?: unknown } | null | undefined
++      return rowId(text(raw?.id)) === id
++    })
++  const isLoadedCopy = (id: string) => storedRows.get(id)?.text === loadedRows.get(id)?.text
++  const refuse = (row: ReadRow) => notApplied.push({ id: row.item.id, title: row.item.title })
++
++  for (const [id, write] of writes) {
++    const want = nextRows.get(id)
++    if (!want) continue
++    const row: DeadlineListRow = { source: 'next', id: want.item.id, ...write }
++    const storedRow = storedRows.get(id)
++    if (!addOnly && baseRows.has(id)) {
++      if (want.text === baseRows.get(id)?.text) continue
++      if (storedRow?.text === want.text) continue // Already saved (an earlier try whose answer was lost).
++      if (!storedRow || !isLoadedCopy(id)) {
++        refuse(want)
++        continue
++      }
++      // The stored id keeps its letter case (§1).
++      rows[at(id)] = { ...row, id: storedRow.item.id, item: { ...write.item, id: storedRow.item.id } }
++      anyChange = true
++    } else if (!storedRow) {
++      rows.push(row)
++      anyChange = true
++    } else if (storedRow.text !== want.text) refuse(want)
++  }
++  if (!addOnly) {
++    for (const [id, row] of [...baseRows].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
++      if (writes.has(id) || !storedRows.has(id)) continue
++      if (!isLoadedCopy(id)) {
++        refuse(row)
++        continue
++      }
++      const index = at(id)
++      rows = rows.filter((_, position) => position !== index)
++      anyChange = true
++    }
++  }
++
++  const assigneeUserIds = rows.flatMap((row) => {
++    const read = readRow(row.source === 'stored' ? stored[row.index] : row.item, projectId)
++    return read ? read.item.assigneeUserIds : []
++  })
++  const assignments = deadlineAssignmentWriteFields({ projectId, assigneeUserIds })
++  return {
++    changed: anyChange,
++    rows,
++    notApplied,
++    message: deadlineNotAppliedMessage(notApplied),
++    set: { projectId: deadlineProjectKey(projectId) },
++    serverTimeFields: ['updatedAt'],
++    assignments: assignments ? { documentId: DEADLINE_ASSIGNMENTS_DOCUMENT_ID, ...assignments } : null,
++  }
++}
+diff --git a/lib/canonical/deadlinesAndTasks.samples.ts b/lib/canonical/deadlinesAndTasks.samples.ts
+new file mode 100644
+index 00000000..ce180bfa
+--- /dev/null
++++ b/lib/canonical/deadlinesAndTasks.samples.ts
+@@ -0,0 +1,223 @@
++/**
++ * Contract fixtures for P241 and P242 (deadline changes and saves), P238 (task files), P239 (task and deadline
++ * notices), P240 and P113 (what stays online only) and P13 (trial companies). Plain JSON in; the expected answers are
++ * the rulebook's.
++ */
++
++import * as deadlineWrites from './deadlineWrites'
++import { healthSafetyFileStoragePath, taskFileStoragePath } from './jobFilePaths'
++import { offlineAvailability } from './offlinePolicy'
++import { deadlineAssignedNotices, taskAssigneeAccountIds, taskCompletedNotices, taskCreatedNotices } from './taskNotices'
++import { taskAttachmentFields, taskProofFields } from './taskRules'
++import { trialAccessBlocked, trialLoginBlockMessage } from './trialAccess'
++import type { DeadlineItemDocument } from './workDocumentReaders'
++
++const LONDON = 'Europe/London'
++const at = (iso: string) => Date.parse(iso)
++const NOW = at('2026-12-23T14:05:00Z')
++
++export const DEADLINE_BY = { author: 'Pat Lee', atMs: NOW, newIds: ['H-1', 'H-2', 'H-3'] }
++
++/** A deadline as `parseDeadlineItem` gives it: first fix, due Fri 18 Dec 2026, at 40%, given to Olly. */
++export function deadlineSample(over: Partial<DeadlineItemDocument> = {}): DeadlineItemDocument {
++  const line = { dueMs: null, fromMs: null, toMs: null, reason: null, progress: null, status: null, note: null, completedOnMs: null, assignedTo: null, name: null }
++  return {
++    id: 'DL-1',
++    title: 'First fix',
++    location: 'Ground',
++    locations: ['Ground', 'First'],
++    trade: 'Electrical',
++    detail: null,
++    startMs: at('2026-12-01T00:00:00Z'),
++    startDayKey: '2026-12-01',
++    dueMs: at('2026-12-18T00:00:00Z'),
++    dueDayKey: '2026-12-18',
++    completedAtMs: null,
++    assignees: ['Olly Operative'],
++    assigneeUserIds: ['u-olly'],
++    company: null,
++    status: 'inProgress',
++    progress: 0.4,
++    isCritical: true,
++    dependsOn: [],
++    blockedReason: null,
++    reminderDaysBefore: 2,
++    originalDueMs: null,
++    history: [
++      { ...line, id: 'P-2', atMs: at('2026-12-10T09:00:00Z'), author: 'Olly Operative', type: 'progress', progress: 40 },
++      { ...line, id: 'P-1', atMs: at('2026-11-30T09:00:00Z'), author: 'Pat Lee', type: 'created', dueMs: at('2026-12-18T00:00:00Z') },
++    ],
++    contextKind: 'Project',
++    projectId: 'JOB-1',
++    createdByUserId: 'u-pat',
++    fileURL: null,
++    fileName: null,
++    siteAuditId: null,
++    siteAuditTitle: null,
++    ...over,
++  } as DeadlineItemDocument
++}
++
++export const DEADLINE_FORM = {
++  title: ' Second fix ',
++  locations: ['First', 'first', 'Roof'],
++  trade: 'Plumbing',
++  detail: '',
++  dueDayKey: '2026-03-30',
++  startDayKey: '2026-03-27',
++  isCritical: false,
++  reminder: true,
++  assignees: [{ id: 'u-ann', name: 'Ann Admin' }],
++  siteAudit: { id: 'SA-1', title: 'Snagging' },
++}
++const CONTEXT = { id: 'DL-NEW', projectId: 'JOB-1', contextKind: 'Project', userId: 'u-pat' }
++
++const stored = (over: Partial<DeadlineItemDocument> = {}) => deadlineWrites.deadlineItemWriteFields(deadlineSample(over)).item
++
++export const DEADLINE_SAVE_CASES = (() => {
++  const mine = deadlineSample()
++  const theirs = deadlineSample({ id: 'DL-2', title: 'Theirs', assigneeUserIds: ['u-ann'], assignees: ['Ann Admin'] })
++  const edited = deadlineSample({ title: 'First fix, both floors' })
++  const base = { projectId: 'job-1' }
++  return [
++    { name: 'a new deadline on an empty list', input: { ...base, stored: [], base: [], next: [mine] } },
++    { name: "an edit keeps somebody else's new deadline", input: { ...base, stored: [stored(), deadlineWrites.deadlineItemWriteFields(theirs).item], base: [mine], next: [edited] } },
++    { name: 'the same deadline changed on another device is not saved over', input: { ...base, stored: [stored({ title: 'Changed meanwhile' })], base: [mine], next: [edited] } },
++    { name: 'a deadline deleted on another device never comes back', input: { ...base, stored: [], base: [mine], next: [edited] } },
++    { name: 'a deleted deadline leaves the list', input: { ...base, stored: [stored()], base: [mine], next: [] } },
++    { name: 'deleting one that somebody changed meanwhile is refused', input: { ...base, stored: [stored({ title: 'Changed meanwhile' })], base: [mine], next: [] } },
++    { name: 'nothing changed writes nothing', input: { ...base, stored: [stored()], base: [mine], next: [mine] } },
++    { name: 'saved already on a try whose answer was lost', input: { ...base, stored: [deadlineWrites.deadlineItemWriteFields(edited).item], base: [mine], next: [edited] } },
++    { name: 'a queued list with no loaded copy only adds', input: { ...base, stored: [stored()], base: null, next: [edited, deadlineSample({ id: 'DL-3', title: 'Added offline' })], addOnly: true } },
++    { name: 'ids in another letter case are the same deadline', input: { ...base, stored: [stored()], base: [deadlineSample({ id: 'dl-1' })], next: [deadlineSample({ id: 'dl-1', title: 'Renamed' })] } },
++  ]
++})()
++
++const person = (id: string, email: string, over: Record<string, unknown> = {}) => ({ id, email, isActive: true, passwordSet: true, ...over })
++export const TASK_NOTICE_ORGANISATION = {
++  roster: [
++    person('u-pat', 'pat@site.test', { firstName: 'Pat', surname: 'Lee', role: 'manager' }),
++    person('u-olly', 'Olly@site.test', { firstName: 'Olly', surname: 'Operative', role: 'operative' }),
++    person('u-max', 'max@site.test', { firstName: 'Max', surname: 'Manager', role: 'manager' }),
++    person('u-ian', 'ian@site.test', { firstName: 'Ian', surname: 'Inactive', role: 'operative', isActive: false }),
++  ],
++  operatives: [
++    { id: 'OP-OLLY', email: 'olly@site.test' },
++    { id: 'OP-IAN', email: 'ian@site.test' },
++    { id: 'OP-MAX', email: 'max@site.test' },
++  ],
++  managers: [{ id: 'MG-PAT', email: 'pat@site.test' }],
++}
++
++export function deadlinesAndTasksCases() {
++  const out: Array<{ function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }> = []
++  const json = (value: unknown) => JSON.parse(JSON.stringify(value))
++  const call = <F extends (...args: never[]) => unknown>(fn: string, name: string, args: unknown[], run: F) => {
++    const plain = json(args) as unknown[]
++    out.push(json({ function: fn, name, ...(plain.length === 1 ? { input: plain[0] } : { input: null, args: plain }), expected: run(...(plain as never[])) ?? null }))
++  }
++  const w = deadlineWrites
++  const item = deadlineSample()
++
++  call('deadlineItemWriteFields', 'every field', [item], w.deadlineItemWriteFields)
++  call('deadlineItemWriteFields', 'no dates, floors or people', [deadlineSample({ locations: [], location: null, startMs: null, dueMs: null, assignees: [], assigneeUserIds: [], history: [], reminderDaysBefore: null })], w.deadlineItemWriteFields)
++  for (const [name, to, zone] of [
++    ['a later day', { dueDayKey: '2027-01-08', reason: 'Weather', note: 'Road closed' }, LONDON],
++    ['the day clocks go forward, London', { dueDayKey: '2026-03-29', reason: 'Labour' }, LONDON],
++    ['another company zone', { dueDayKey: '2026-07-01', reason: 'Labour' }, 'America/New_York'],
++    ['the same day is refused', { dueDayKey: '2026-12-18', reason: 'Weather' }, LONDON],
++    ['no reason is refused', { dueDayKey: '2027-01-08', reason: '' }, LONDON],
++    ['Other needs a note', { dueDayKey: '2027-01-08', reason: 'Other' }, LONDON],
++    ['no day is refused', { dueDayKey: '', reason: 'Weather' }, LONDON],
++  ] as const) call('deadlineRescheduled', name, [item, to, DEADLINE_BY, zone], w.deadlineRescheduled)
++  call('deadlineProgressed', '75%', [item, 75, DEADLINE_BY], w.deadlineProgressed)
++  call('deadlineProgressed', 'progress starts a deadline not started', [deadlineSample({ status: 'notStarted', progress: 0 }), 10, DEADLINE_BY], w.deadlineProgressed)
++  call('deadlineCompleted', 'complete now', [item, DEADLINE_BY], w.deadlineCompleted)
++  const done = w.deadlineCompleted(item, { ...DEADLINE_BY, newIds: ['H-0'] })
++  call('deadlineReopened', 'back to the last progress', [done, DEADLINE_BY], w.deadlineReopened)
++  call('deadlineReopened', 'with the status line', [done, DEADLINE_BY, { statusLine: true }], w.deadlineReopened)
++  call('deadlineFileAttached', 'a file', [item, { name: 'plan.pdf', url: 'https://files.test/plan.pdf' }, DEADLINE_BY], w.deadlineFileAttached)
++  call('deadlineSiteAuditTitle', 'its own title', [{ customTitle: ' Snagging ', type: 'Quality' }], w.deadlineSiteAuditTitle)
++  call('deadlineSiteAuditTitle', 'its type', [{ customTitle: '', type: 'Quality' }], w.deadlineSiteAuditTitle)
++  call('deadlineCreatedHistory', 'created and assigned', [item, DEADLINE_BY], w.deadlineCreatedHistory)
++  call('deadlineEditedHistory', 'new people and a site audit', [item, deadlineSample({ assigneeUserIds: ['u-ann'], assignees: ['Ann Admin'], siteAuditId: 'SA-1', siteAuditTitle: 'Snagging' }), DEADLINE_BY], w.deadlineEditedHistory)
++  for (const [name, over] of [
++    ['a new deadline', {}],
++    ['a new deadline with the site audit line', { siteAuditLineOnCreate: true }],
++    ['an edit', { existing: item }],
++    ['no title', { form: { ...DEADLINE_FORM, title: ' ' } }],
++    ['no due day', { form: { ...DEADLINE_FORM, dueDayKey: '' } }],
++    ['a start day that is not a day', { form: { ...DEADLINE_FORM, startDayKey: '2026-02-30' } }],
++    ['due before start is refused', { form: { ...DEADLINE_FORM, startDayKey: '2026-04-02' } }],
++    ['due before start, allowed', { form: { ...DEADLINE_FORM, startDayKey: '2026-04-02' }, allowDueBeforeStart: true }],
++  ] as const) call('deadlineFormSave', name, [{ existing: null, form: DEADLINE_FORM, context: CONTEXT, by: DEADLINE_BY, timeZone: LONDON, ...over }], w.deadlineFormSave)
++  call('deadlineNotAppliedMessage', 'two', [[{ title: 'First fix' }, { title: 'Second fix' }]], w.deadlineNotAppliedMessage)
++  call('deadlineNotAppliedMessage', 'none', [[]], w.deadlineNotAppliedMessage)
++  for (const { name, input } of DEADLINE_SAVE_CASES) call('deadlineListSavePlan', name, [input], w.deadlineListSavePlan)
++
++  const file = { organizationId: 'ORG-1', uid: 'AuthUid1', nowMs: NOW }
++  call('healthSafetyFileStoragePath', 'a deadline file', [{ ...file, jobId: 'JOB-1', category: 'deadlines', fileName: 'Plan A.PDF' }], healthSafetyFileStoragePath)
++  call('healthSafetyFileStoragePath', 'a job id that is not one folder', [{ ...file, jobId: '../x', category: 'deadlines', fileName: 'a.pdf' }], healthSafetyFileStoragePath)
++  call('taskFileStoragePath', 'the website folder', [{ ...file, taskId: 'TASK-1', fileName: 'photo.jpg' }], taskFileStoragePath)
++  call('taskFileStoragePath', 'the iPhone image folder', [{ ...file, taskId: 'TASK-1', fileName: 'photo.jpg', kind: 'image' }], taskFileStoragePath)
++  call('taskFileStoragePath', 'the iPhone file folder', [{ ...file, taskId: 'TASK-1', fileName: 'spec.pdf', kind: 'file' }], taskFileStoragePath)
++
++  for (const [name, input] of [
++    ['new photos and a document over the old one', { imageURLs: ['https://f.test/1.jpg'], file: { url: 'https://f.test/old.pdf', name: 'old.pdf' }, siteAudit: { id: 'SA-1', title: 'Snagging' }, uploaded: { images: ['https://f.test/2.jpg'], document: { url: 'https://f.test/new.pdf', name: 'new.pdf' } } }],
++    ['everything removed', { imageURLs: [], file: null, siteAudit: null, uploaded: { images: [], document: null } }],
++  ] as const) call('taskAttachmentFields', name, [input], taskAttachmentFields)
++  for (const [name, input] of [
++    ['proof is added to what is stored', { task: { completionImages: ['https://f.test/1.jpg'], completionFiles: ['https://f.test/a.pdf'] }, uploaded: { images: ['https://f.test/2.jpg'], documents: ['https://f.test/b.pdf'] }, notes: ' Done ', completedItemIds: ['i1', 'i2'] }],
++    ['nothing yet', { task: {}, uploaded: null, notes: '  ', completedItemIds: [] }],
++  ] as const) call('taskProofFields', name, [input], taskProofFields)
++
++  const { roster, operatives, managers } = TASK_NOTICE_ORGANISATION
++  const task = { id: 'TASK-1', title: 'Fit sockets', createdBy: 'Pat Lee', createdByUserId: 'u-pat', assignedOperativeIds: ['op-olly', 'OP-IAN', 'OP-MAX'], assignedManagerIds: ['MG-PAT'] }
++  const pat = { id: 'u-pat', email: 'pat@site.test' }
++  const olly = { id: 'u-olly', email: 'olly@site.test' }
++  call('taskAssigneeAccountIds', 'rows by email, an inactive account left out', [{ task, users: roster, operatives, managers }], taskAssigneeAccountIds)
++  call('taskCreatedNotices', 'never the person who created it', [{ task, actor: pat, roster, operatives, managers }], taskCreatedNotices)
++  call('taskCompletedNotices', 'the creator is told', [{ task: { ...task, completedBy: 'Olly Operative' }, actor: olly, actorName: roster[1], roster }], taskCompletedNotices)
++  call('taskCompletedNotices', 'no name stored', [{ task: { ...task, completedBy: '' }, actor: olly, actorName: roster[1], roster }], taskCompletedNotices)
++  call('taskCompletedNotices', 'the creator completed it', [{ task: { ...task, completedBy: 'Pat Lee' }, actor: pat, roster }], taskCompletedNotices)
++  call('deadlineAssignedNotices', 'only the people added', [{ deadline: { id: 'DL-1', title: 'First fix', assigneeUserIds: ['u-olly', 'u-max', 'u-pat'] }, previousAssigneeIds: ['u-olly'], projectName: 'C123 Station Rd', createdBy: 'Pat Lee', actor: pat, roster }], deadlineAssignedNotices)
++
++  for (const id of ONLINE_ONLY_IDS) call('offlineAvailability', id, [id], offlineAvailability)
++
++  const trial = (organizationId: string, createdAt: unknown) => ({ organizationId, isTrial: true, createdAt })
++  call('trialAccessBlocked', "the company's own words", [{ trialAccessBlocked: true, trialAccessBlockedMessage: ' Call us. ' }], trialAccessBlocked)
++  call('trialAccessBlocked', 'no words stored', [{ accessBlocked: true }], trialAccessBlocked)
++  call('trialAccessBlocked', 'not locked', [{ isTrial: true }], trialAccessBlocked)
++  const memberships = [trial('T2', '2026-12-02T00:00:00Z'), trial('T1', at('2026-12-01T00:00:00Z')), { organizationId: 'PAID', isTrial: false, createdAt: null }]
++  for (const [name, input] of [
++    ['the first trial opens', { organizationId: 'T1', orgData: { isTrial: true }, memberships }],
++    ['a second trial is refused', { organizationId: 'T2', orgData: { isTrial: true }, memberships }],
++    ['a paid company opens', { organizationId: 'PAID', orgData: { isTrial: false }, memberships }],
++    ['companies not all read', { organizationId: 'T2', orgData: { isTrial: true }, memberships, membershipsComplete: false }],
++    ['locked, companies not all read', { organizationId: 'T1', orgData: { isTrial: true, trialAccessBlocked: true }, memberships, membershipsComplete: false }],
++    ['no dates: by id', { organizationId: 'B', orgData: { isTrial: true }, memberships: [trial('B', null), trial('A', null)] }],
++  ] as const) call('trialLoginBlockMessage', name, [input], trialLoginBlockMessage)
++  return out
++}
++
++/** Named for P240 and P113; each was online only before it was named. */
++export const ONLINE_ONLY_IDS = [
++  'tasks.save',
++  'tasks.delete',
++  'deadlines.save',
++  'settings.annual_leave',
++  'users.edit_profile',
++  'users.ghost_create',
++  'users.delete',
++  'users.super_admin',
++  'qualifications.save',
++  'qualifications.library',
++  'subcontractors.save',
++  'subcontractors.documents',
++  'clients.save',
++  'job_types.save',
++  'jobs.visibility',
++  'compliance.save',
++  'compliance.share',
++  'compliance.zip',
++] as const
+diff --git a/lib/canonical/deadlinesAndTasks.test.ts b/lib/canonical/deadlinesAndTasks.test.ts
+new file mode 100644
+index 00000000..258e3105
+--- /dev/null
++++ b/lib/canonical/deadlinesAndTasks.test.ts
+@@ -0,0 +1,169 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import {
++  DEADLINE_ASSIGNED_NOTICE_TITLE,
++  DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE,
++  OFFLINE_ACTIONS,
++  TASK_ATTACHMENT_RULES,
++  TRIAL_BLOCKED_LOGIN_MESSAGE,
++  deadlineAssignedNotices,
++  deadlineCompleted,
++  deadlineFileAttached,
++  deadlineFormSave,
++  deadlineItemWriteFields,
++  deadlineListSavePlan,
++  deadlineProgressed,
++  deadlineReopened,
++  deadlineRescheduled,
++  healthSafetyFileStoragePath,
++  offlineAvailability,
++  parseDeadlineItem,
++  storedFileKind,
++  storedFileUploader,
++  taskAssigneeAccountIds,
++  taskAttachmentFields,
++  taskCompletedNotices,
++  taskCreatedNotices,
++  taskFileStoragePath,
++  taskProofFields,
++  trialAccessBlocked,
++  trialLoginBlockMessage,
++} from './index'
++import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
++import { DEADLINE_BY, DEADLINE_FORM, DEADLINE_SAVE_CASES, ONLINE_ONLY_IDS, TASK_NOTICE_ORGANISATION, deadlineSample } from './deadlinesAndTasks.samples'
++
++const LONDON = 'Europe/London'
++const planOf = (name: string) => {
++  const found = DEADLINE_SAVE_CASES.find((entry) => entry.name === name)
++  assert.ok(found, name)
++  const plan = deadlineListSavePlan(found.input as never)
++  const titles = plan.rows.map((row) => (row.source === 'stored' ? (found.input.stored[row.index] as { title: string }).title : row.item.title))
++  return { ...plan, titles }
++}
++
++test('P241: a deadline written and read back is the same deadline', () => {
++  const item = deadlineSample()
++  const write = deadlineItemWriteFields(item)
++  assert.deepEqual(parseDeadlineItem(write.item, { projectId: 'JOB-1', timeZone: LONDON }), item)
++  for (const path of write.timestampFields) {
++    const value = path.split('.').reduce<unknown>((at, key) => (at as Record<string, unknown>)[key], write.item)
++    assert.equal(typeof value, 'number', path)
++  }
++  assert.deepEqual(write.timestampFields.slice(0, 3), ['start', 'due', 'history.0.at'])
++})
++
++test('P241: a new due day is midnight in the company zone and keeps the first due day', () => {
++  const moved = deadlineRescheduled(deadlineSample(), { dueDayKey: '2026-03-30', reason: 'Weather' }, DEADLINE_BY, LONDON)
++  assert.ok(moved.ok)
++  assert.equal(moved.item.dueMs, dateFromDayKeyInZone('2026-03-30', LONDON).getTime())
++  assert.equal(moved.item.originalDueMs, deadlineSample().dueMs)
++  assert.deepEqual([moved.item.history[0].id, moved.item.history[0].type, moved.item.history[0].reason], ['H-1', 'rescheduled', 'Weather'])
++  const again = deadlineRescheduled(moved.item, { dueDayKey: '2026-04-06', reason: 'Labour' }, DEADLINE_BY, LONDON)
++  assert.equal(again.item?.originalDueMs, deadlineSample().dueMs)
++  assert.equal(deadlineRescheduled(deadlineSample(), { dueDayKey: '2026-12-18', reason: 'Weather' }, DEADLINE_BY, LONDON).message, DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE)
++})
++
++test('P241: progress, complete and reopen', () => {
++  const fresh = deadlineSample({ status: 'notStarted', progress: 0 })
++  assert.deepEqual([deadlineProgressed(fresh, 0, DEADLINE_BY).status, deadlineProgressed(fresh, 25, DEADLINE_BY).status], ['notStarted', 'inProgress'])
++  assert.equal(deadlineProgressed(fresh, 100, DEADLINE_BY).status, 'inProgress')
++  const done = deadlineCompleted(deadlineSample(), DEADLINE_BY)
++  assert.deepEqual([done.status, done.progress, done.completedAtMs], ['complete', 1, DEADLINE_BY.atMs])
++  const open = deadlineReopened(done, DEADLINE_BY)
++  assert.deepEqual([open.status, open.progress, open.completedAtMs, open.history[0].note], ['inProgress', 0.4, null, 'Reopened at 40%'])
++  assert.equal(open.history.length, done.history.length + 1)
++  assert.deepEqual(deadlineReopened(done, DEADLINE_BY, { statusLine: true }).history.slice(0, 2).map((line) => line.type), ['note', 'status'])
++})
++
++test('P241: the form says what is wrong, and an edit keeps what the form does not show', () => {
++  const existing = deadlineSample({ company: 'Steele', dependsOn: ['DL-9'], blockedReason: 'Access' })
++  const context = { id: 'unused', projectId: 'JOB-1', contextKind: 'Project', userId: 'u-max' }
++  const saved = deadlineFormSave({ existing, form: DEADLINE_FORM, context, by: DEADLINE_BY, timeZone: LONDON })
++  assert.ok(saved.ok)
++  assert.deepEqual([saved.item.id, saved.item.company, saved.item.dependsOn, saved.item.blockedReason, saved.item.createdByUserId], ['DL-1', 'Steele', ['DL-9'], 'Access', 'u-pat'])
++  assert.deepEqual([saved.item.title, saved.item.locations, saved.item.location, saved.item.progress], ['Second fix', ['First', 'Roof'], 'First', 0.4])
++  const late = { ...DEADLINE_FORM, startDayKey: '2026-04-02' }
++  assert.equal(deadlineFormSave({ existing: null, form: late, context, by: DEADLINE_BY, timeZone: LONDON }).ok, false)
++  assert.equal(deadlineFormSave({ existing: null, form: late, context, by: DEADLINE_BY, timeZone: LONDON, allowDueBeforeStart: true }).ok, true)
++})
++
++test('P242: a file on a deadline replaces the one before it and says so in the history', () => {
++  const item = deadlineFileAttached(deadlineSample({ fileName: 'old.pdf', fileURL: 'https://f.test/old.pdf' }), { name: 'plan.pdf', url: 'https://f.test/plan.pdf' }, DEADLINE_BY)
++  assert.deepEqual([item.fileName, item.fileURL, item.history[0].type, item.history[0].name], ['plan.pdf', 'https://f.test/plan.pdf', 'fileAttached', 'plan.pdf'])
++})
++
++test("P241, owner 20 Dec row 18: a save keeps other people's changes and never brings a deleted deadline back", () => {
++  assert.deepEqual(planOf("an edit keeps somebody else's new deadline").titles, ['First fix, both floors', 'Theirs'])
++  assert.deepEqual(planOf("an edit keeps somebody else's new deadline").assignments?.value, ['u-ann', 'u-olly'])
++  const changed = planOf('the same deadline changed on another device is not saved over')
++  assert.deepEqual([changed.changed, changed.titles, changed.notApplied.length], [false, ['Changed meanwhile'], 1])
++  const deleted = planOf('a deadline deleted on another device never comes back')
++  assert.deepEqual([deleted.changed, deleted.titles], [false, []])
++  assert.equal(deleted.message, 'Not saved — changed or deleted on another device: First fix, both floors. Check it and try again.')
++  assert.deepEqual(planOf('a deleted deadline leaves the list').rows, [])
++  assert.equal(planOf('nothing changed writes nothing').changed, false)
++  assert.deepEqual([planOf('saved already on a try whose answer was lost').changed, planOf('saved already on a try whose answer was lost').message], [false, null])
++  assert.deepEqual(planOf('a queued list with no loaded copy only adds').titles, ['First fix', 'Added offline'])
++})
++
++test('P241: an id in another letter case is the same deadline and keeps its stored case', () => {
++  const plan = planOf('ids in another letter case are the same deadline')
++  assert.deepEqual([plan.changed, plan.titles, plan.message], [true, ['Renamed'], null])
++  assert.ok(plan.rows[0].source === 'next' && plan.rows[0].item.id === 'DL-1')
++})
++
++test('P238, P242: files go where the security rules know them, named by who and when', () => {
++  const file = { organizationId: 'ORG-1', uid: 'AuthUid1', nowMs: DEADLINE_BY.atMs, fileName: 'Plan.PDF' }
++  const deadline = healthSafetyFileStoragePath({ ...file, jobId: 'JOB-1', category: 'deadlines' })
++  assert.equal(storedFileKind(deadline)?.kind, 'health_safety')
++  for (const kind of [null, 'image', 'file'] as const) {
++    const path = taskFileStoragePath({ ...file, taskId: 'TASK-1', kind })
++    assert.equal(storedFileKind(path)?.kind, 'task_attachment', path)
++    assert.deepEqual(storedFileUploader(path), { uploaderUserId: 'AuthUid1', uploadedAtMs: DEADLINE_BY.atMs })
++  }
++  assert.equal(taskFileStoragePath({ ...file, taskId: '' }), '')
++})
++
++test('P238: attachments and proof never lose what is stored', () => {
++  const kept = taskAttachmentFields({ imageURLs: ['a'], file: { url: 'old', name: 'old.pdf' }, siteAudit: null, uploaded: { images: ['b'], document: null } })
++  assert.deepEqual([kept.attachedImageURLs, kept.attachedFileURL, kept.attachedSiteAuditId], [['a', 'b'], 'old', null])
++  assert.deepEqual(taskProofFields({ task: { completionImages: ['a'], completionFiles: ['f'] }, uploaded: {}, notes: ' ', completedItemIds: ['i'] }), {
++    completionImages: ['a'],
++    completionFiles: ['f'],
++    completionNotes: null,
++    completedItemIds: ['i'],
++  })
++  assert.equal(TASK_ATTACHMENT_RULES.maxFiles, 10)
++})
++
++test('P239: who is told about a task and a deadline, once each', () => {
++  const { roster, operatives, managers } = TASK_NOTICE_ORGANISATION
++  const task = { id: 'TASK-1', title: 'Fit sockets', createdBy: '', createdByUserId: 'u-pat', assignedOperativeIds: ['OP-OLLY', 'u-olly', 'OP-IAN'], assignedManagerId: 'mg-pat' }
++  const pat = { id: 'u-pat', email: 'pat@site.test' }
++  assert.deepEqual(taskAssigneeAccountIds({ task, users: roster, operatives, managers }), ['u-pat', 'u-olly'])
++  const created = taskCreatedNotices({ task, actor: pat, roster, operatives, managers })
++  assert.deepEqual(created.map((row) => [row.recipientUserId, row.message]), [['u-olly', 'Someone assigned you a new task: Fit sockets']])
++  assert.equal(taskCreatedNotices({ task, actor: pat, roster, operatives, managers })[0].id, created[0].id)
++  assert.deepEqual(taskCompletedNotices({ task: { ...task, completedBy: null }, actor: pat, roster }), [])
++  const deadline = { id: 'DL-1', title: 'First fix', assigneeUserIds: ['u-olly', 'u-max'] }
++  const rows = deadlineAssignedNotices({ deadline, previousAssigneeIds: ['u-olly'], projectName: 'C123 Station Rd', createdBy: 'Pat Lee', actor: pat, roster })
++  assert.deepEqual(rows.map((row) => [row.recipientUserId, row.title]), [['u-max', DEADLINE_ASSIGNED_NOTICE_TITLE]])
++})
++
++test('P240, P113: naming an online-only action changes nothing', () => {
++  assert.equal(offlineAvailability('an action nobody named'), 'onlineOnly')
++  for (const id of ONLINE_ONLY_IDS) assert.equal((OFFLINE_ACTIONS as Record<string, string>)[id], 'onlineOnly', id)
++})
++
++test('P13: a locked company says why; a second trial company does not open', () => {
++  assert.deepEqual(trialAccessBlocked(null), { blocked: false, message: null })
++  assert.equal(trialAccessBlocked({ accessBlocked: true, accessBlockedMessage: 'Locked.' }).message, 'Locked.')
++  const memberships = [
++    { organizationId: 'NEW', isTrial: true, createdAt: '2026-12-02' },
++    { organizationId: 'OLD', isTrial: true, createdAt: '2026-12-01' },
++    { organizationId: 'UNDATED', isTrial: true, createdAt: null },
++  ]
++  const ask = (organizationId: string, orgData: Record<string, unknown> = { isTrial: true }) => trialLoginBlockMessage({ organizationId, orgData, memberships })
++  assert.deepEqual([ask('OLD'), ask('NEW'), ask('UNDATED'), ask('NEW', { isTrial: false })], [null, TRIAL_BLOCKED_LOGIN_MESSAGE, TRIAL_BLOCKED_LOGIN_MESSAGE, null])
++  assert.equal(trialLoginBlockMessage({ organizationId: 'NEW', orgData: { isTrial: true }, memberships, membershipsComplete: false }), null)
++})
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index 275166c4..195d2466 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -2522,6 +2522,9 @@ export {
+   taskActions,
+   taskAssigneeDisplay,
+   taskAttachmentCheck,
++  taskAttachmentFields,
++  taskProofFields,
++  type TaskAttachmentFields,
+   taskAttachmentSources,
+   taskChecklistAfterEdit,
+   taskCompleteStep,
+@@ -2831,6 +2834,43 @@ export {
+   deadlineSummaryLine,
+   deadlineTabCounts,
+ } from './deadlineDisplay'
++export {
++  DEADLINE_RESCHEDULE_SAME_DAY_MESSAGE,
++  DEADLINE_DUE_REQUIRED_MESSAGE,
++  DEADLINE_REMINDER_DAYS_BEFORE,
++  DEADLINE_TITLE_REQUIRED_MESSAGE,
++  DEADLINE_START_REQUIRED_MESSAGE,
++  DEADLINE_DUE_BEFORE_START_MESSAGE,
++  deadlineItemWriteFields,
++  deadlineRescheduled,
++  deadlineProgressed,
++  deadlineCompleted,
++  deadlineReopened,
++  deadlineFileAttached,
++  deadlineSiteAuditTitle,
++  deadlineCreatedHistory,
++  deadlineEditedHistory,
++  deadlineFormSave,
++  deadlineNotAppliedMessage,
++  deadlineListSavePlan,
++  type DeadlineItemWrite,
++  type DeadlineChangeBy,
++  type DeadlineChangeResult,
++  type DeadlineForm,
++  type DeadlineListRow,
++  type DeadlineListSavePlan,
++} from './deadlineWrites'
++export { healthSafetyFileStoragePath, taskFileStoragePath, type HealthSafetyFileCategory } from './jobFilePaths'
++export {
++  DEADLINE_ASSIGNED_NOTICE_TITLE,
++  TASK_COMPLETED_NOTICE_TITLE,
++  TASK_CREATED_NOTICE_TITLE,
++  deadlineAssignedNotices,
++  taskAssigneeAccountIds,
++  taskCompletedNotices,
++  taskCreatedNotices,
++  type TaskNoticeAssignment,
++} from './taskNotices'
+ export type { DeadlineDisplay, DeadlineDisplayInput, DeadlineDisplayStatus, DeadlineGroupKey, DeadlineTabKey, DeadlineTone } from './deadlineDisplay'
+ export {
+   DEADLINE_REOPEN_LABEL,
+@@ -3080,6 +3120,7 @@ export {
+   nameInitials,
+   settingsHeaderText,
+ } from './orgSession'
++export { TRIAL_BLOCKED_LOGIN_MESSAGE, trialAccessBlocked, trialLoginBlockMessage, type TrialMembershipRow } from './trialAccess'
+ export {
+   ACCOUNT_DELETION_TIMEOUT_SECONDS,
+   ACCOUNT_DELETION_GENERIC_MESSAGE,
+diff --git a/lib/canonical/jobFilePaths.ts b/lib/canonical/jobFilePaths.ts
+new file mode 100644
+index 00000000..279f796d
+--- /dev/null
++++ b/lib/canonical/jobFilePaths.ts
+@@ -0,0 +1,60 @@
++/**
++ * Rulebook §24 (Android P238, P242): where a job's health & safety, deadline and task files are stored. Web
++ * (`healthSafetyFilePath`, `taskAttachmentPath`) already built these; this is the one copy. The file itself is checked
++ * with `uploadAllowed` (`health_safety` / `task_attachment`), and every upload is a new object.
++ */
++
++import { storedFileObjectName } from './storedFiles'
++import { uploadFileExtension } from './uploadPolicy'
++
++function text(value: unknown): string {
++  return typeof value === 'string' ? value.trim() : ''
++}
++
++/** One folder name, or '' when it cannot be one (`.`, `..`, a slash). */
++function folder(value: unknown): string {
++  const name = text(value)
++  return !name || name === '.' || name === '..' || name.includes('/') ? '' : name
++}
++
++function objectPath(folders: string[], input: { uid: unknown; fileName?: unknown; nowMs: unknown }): string {
++  if (folders.some((name) => !name) || typeof input?.nowMs !== 'number') return ''
++  const name = storedFileObjectName({ uid: text(input.uid), unixMs: input.nowMs, extension: uploadFileExtension(text(input.fileName)) })
++  return name ? `${folders.join('/')}/${name}` : ''
++}
++
++export type HealthSafetyFileCategory = 'talks' | 'rams' | 'other' | 'deadlines'
++
++/**
++ * `organizations/{orgId}/healthSafety/{jobId}/{category}/{uid}_{nowMs}.{ext}` (category lower case; spaces read `_`).
++ * A deadline's file is category `deadlines`. `uid` is the signed-in account's Auth uid. '' when a part is missing or
++ * cannot be one folder.
++ */
++export function healthSafetyFileStoragePath(input: {
++  organizationId: unknown
++  jobId: unknown
++  category: HealthSafetyFileCategory | string
++  uid: unknown
++  fileName?: unknown
++  nowMs: unknown
++}): string {
++  const category = folder(text(input?.category).toLowerCase().replace(/ /g, '_'))
++  return objectPath(['organizations', folder(input?.organizationId), 'healthSafety', folder(input?.jobId), category], input)
++}
++
++/**
++ * A task's photos, document and proof files: `organizations/{orgId}/tasks/{taskId}/{uid}_{nowMs}.{ext}` (web), or with
++ * `kind` the iPhone's folder, `…/tasks/{taskId}/images/…` (`image`) or `…/files/…` (`file`). Both are read the same;
++ * apps store the file's address, never the path.
++ */
++export function taskFileStoragePath(input: {
++  organizationId: unknown
++  taskId: unknown
++  uid: unknown
++  fileName?: unknown
++  nowMs: unknown
++  kind?: 'image' | 'file' | null
++}): string {
++  const inside = input?.kind === 'image' ? ['images'] : input?.kind === 'file' ? ['files'] : []
++  return objectPath(['organizations', folder(input?.organizationId), 'tasks', folder(input?.taskId), ...inside], input)
++}
+diff --git a/lib/canonical/offlinePolicy.ts b/lib/canonical/offlinePolicy.ts
+index aa1728b9..f09d91b9 100644
+--- a/lib/canonical/offlinePolicy.ts
++++ b/lib/canonical/offlinePolicy.ts
+@@ -64,6 +64,21 @@ export const OFFLINE_ACTIONS = {
+   'works.edit': 'onlineOnly',
+   'wholesalers.save': 'onlineOnly',
+   'wholesalers.delete': 'onlineOnly',
++  // Named so every app greys out the same controls (Android P113, P240). An unlisted id was already online only, so
++  // nothing changes: no app saves any of these offline.
++  'tasks.save': 'onlineOnly',
++  'tasks.delete': 'onlineOnly',
++  'deadlines.save': 'onlineOnly',
++  'jobs.visibility': 'onlineOnly',
++  'job_types.save': 'onlineOnly',
++  'clients.save': 'onlineOnly',
++  'subcontractors.save': 'onlineOnly',
++  'subcontractors.documents': 'onlineOnly',
++  'qualifications.save': 'onlineOnly',
++  'qualifications.library': 'onlineOnly',
++  'compliance.save': 'onlineOnly',
++  'compliance.share': 'onlineOnly',
++  'compliance.zip': 'onlineOnly',
+   // Online only: organisation settings
+   'settings.company_details': 'onlineOnly',
+   'settings.currency': 'onlineOnly',
+@@ -72,6 +87,7 @@ export const OFFLINE_ACTIONS = {
+   'settings.payment_runs': 'onlineOnly',
+   'settings.material_order_cut_off': 'onlineOnly',
+   'settings.schedule_options': 'onlineOnly',
++  'settings.annual_leave': 'onlineOnly',
+   // Online only: Manage Users
+   'users.role': 'onlineOnly',
+   'users.line_manager': 'onlineOnly',
+@@ -80,6 +96,10 @@ export const OFFLINE_ACTIONS = {
+   'users.exclusions': 'onlineOnly',
+   'users.inactive': 'onlineOnly',
+   'users.invites': 'onlineOnly',
++  'users.edit_profile': 'onlineOnly',
++  'users.ghost_create': 'onlineOnly',
++  'users.delete': 'onlineOnly',
++  'users.super_admin': 'onlineOnly',
+   // Online only: approvals
+   'approvals.annual_leave': 'onlineOnly',
+   // 1.137.0 (Android P411): a manager or admin removing someone else's approved leave (`OTHER_LEAVE_REMOVE_COPY`).
+diff --git a/lib/canonical/taskNotices.ts b/lib/canonical/taskNotices.ts
+new file mode 100644
+index 00000000..b1f62f60
+--- /dev/null
++++ b/lib/canonical/taskNotices.ts
+@@ -0,0 +1,116 @@
++/**
++ * The inbox rows a task or a deadline writes (rulebook §13; Android P239, P241): their words, ids and recipients, so
++ * every app writes the same row once. The caller stores each row with `notificationCreateFields` (type
++ * `task_created`, `task_completed` or `deadline_assigned`), and the id makes a second save of the same task write
++ * nothing new.
++ */
++
++import { notificationDocumentId, type BookingCreatedNoticeRow } from './bookingLeaveNotices'
++import { deadlineAssignedRecipients, excludeActor, noticePersonName, taskCompletedRecipients } from './notificationRecipients'
++
++export const TASK_CREATED_NOTICE_TITLE = 'New Task Assigned'
++export const TASK_COMPLETED_NOTICE_TITLE = 'Task Completed'
++export const DEADLINE_ASSIGNED_NOTICE_TITLE = 'Deadline assigned'
++
++function text(value: unknown): string {
++  return typeof value === 'string' ? value.trim() : ''
++}
++function key(value: unknown): string {
++  return text(value).toLowerCase()
++}
++
++export type TaskNoticeAssignment = {
++  assignedOperativeId?: string | null
++  assignedOperativeIds?: ReadonlyArray<string> | null
++  assignedManagerId?: string | null
++  assignedManagerIds?: ReadonlyArray<string> | null
++}
++type AssigneeRow = { id: string; email?: string | null }
++type AssigneeAccount = { id: string; email?: string | null; isActive?: boolean | null }
++
++/**
++ * The accounts of a task's assignees, in roster order: an active account whose id is assigned, or whose email is the
++ * email of an assigned `operatives` / `managers` row. Ids and emails are compared without letter case.
++ */
++export function taskAssigneeAccountIds(input: {
++  task: TaskNoticeAssignment
++  users: ReadonlyArray<AssigneeAccount>
++  operatives?: ReadonlyArray<AssigneeRow> | null
++  managers?: ReadonlyArray<AssigneeRow> | null
++}): string[] {
++  const task = input?.task ?? {}
++  const assigned = new Set(
++    [task.assignedOperativeId, ...(task.assignedOperativeIds ?? []), task.assignedManagerId, ...(task.assignedManagerIds ?? [])]
++      .map(key)
++      .filter(Boolean)
++  )
++  const emails = new Set(
++    [...(input?.operatives ?? []), ...(input?.managers ?? [])]
++      .filter((row) => row && assigned.has(key(row.id)))
++      .map((row) => key(row.email))
++      .filter(Boolean)
++  )
++  return (input?.users ?? [])
++    .filter((user) => user && user.isActive !== false && (assigned.has(key(user.id)) || emails.has(key(user.email))))
++    .map((user) => user.id)
++}
++
++function row(prefix: string, id: string, recipientUserId: string, title: string, message: string): BookingCreatedNoticeRow {
++  return { id: notificationDocumentId(`${prefix}|${id}|${recipientUserId}`), title, message, dayKey: null, relatedId: id || null, recipientUserId }
++}
++
++/** "New Task Assigned", one row per assignee's account, never the person who created the task. */
++export function taskCreatedNotices(input: {
++  task: TaskNoticeAssignment & { id: string; title: string; createdBy?: string | null }
++  actor: Parameters<typeof excludeActor>[1]
++  roster: ReadonlyArray<NonNullable<NonNullable<Parameters<typeof excludeActor>[2]>[number]> & AssigneeAccount>
++  operatives?: ReadonlyArray<AssigneeRow> | null
++  managers?: ReadonlyArray<AssigneeRow> | null
++}): BookingCreatedNoticeRow[] {
++  const task = input?.task
++  if (!task || !text(task.id)) return []
++  const ids = taskAssigneeAccountIds({ task, users: input.roster, operatives: input.operatives, managers: input.managers })
++  const message = `${task.createdBy || 'Someone'} assigned you a new task: ${task.title}`
++  return excludeActor(ids, input.actor, input.roster).map((userId) =>
++    row('taskCreated', task.id, userId, TASK_CREATED_NOTICE_TITLE, message)
++  )
++}
++
++/**
++ * "Task Completed" for the task's creator (`taskCompletedRecipients`), never the person who completed it. The name is
++ * the stored `completedBy`, else the actor's (`noticePersonName`).
++ */
++export function taskCompletedNotices(input: {
++  task: { id: string; title: string; createdBy?: string | null; createdByUserId?: string | null; completedBy?: string | null }
++  actor: Parameters<typeof taskCompletedRecipients>[1]
++  actorName?: Parameters<typeof noticePersonName>[0]
++  roster: Parameters<typeof taskCompletedRecipients>[2]
++}): BookingCreatedNoticeRow[] {
++  const task = input?.task
++  if (!task || !text(task.id)) return []
++  const by = text(task.completedBy) ? task.completedBy : noticePersonName(input.actorName)
++  const message = `${by} completed the task: ${task.title}`
++  return taskCompletedRecipients(task, input.actor, input.roster).map((userId) =>
++    row('taskCompleted', task.id, userId, TASK_COMPLETED_NOTICE_TITLE, message)
++  )
++}
++
++/** "Deadline assigned" for each newly added assignee (`deadlineAssignedRecipients`). `previousAssigneeIds` as opened. */
++export function deadlineAssignedNotices(input: {
++  deadline: { id: string; title: string; assigneeUserIds: ReadonlyArray<string> }
++  previousAssigneeIds?: ReadonlyArray<string> | null
++  projectName: string
++  createdBy: string
++  actor: Parameters<typeof deadlineAssignedRecipients>[1]
++  roster: Parameters<typeof deadlineAssignedRecipients>[2]
++}): BookingCreatedNoticeRow[] {
++  const deadline = input?.deadline
++  if (!deadline || !text(deadline.id)) return []
++  const before = new Set(input.previousAssigneeIds ?? [])
++  const added = (deadline.assigneeUserIds ?? []).filter((id) => id && !before.has(id))
++  if (added.length === 0) return []
++  const message = `${input.createdBy} assigned you a deadline on ${input.projectName}: ${deadline.title}`
++  return deadlineAssignedRecipients(added, input.actor, input.roster).map((userId) =>
++    row('deadlineAssigned', deadline.id, userId, DEADLINE_ASSIGNED_NOTICE_TITLE, message)
++  )
++}
+diff --git a/lib/canonical/taskRules.ts b/lib/canonical/taskRules.ts
+index 4d4fd2a1..e7d4ddf9 100644
+--- a/lib/canonical/taskRules.ts
++++ b/lib/canonical/taskRules.ts
+@@ -613,6 +613,55 @@ export function taskAttachmentCheck(input: {
+   return { result: 'ok', storedMime: 'storeAs' in accepted ? accepted.storeAs : accepted.mime, message: null }
+ }
+ 
++/** The five stored attachment fields, as `taskFields` takes them. `null` removes a stored value on a partial save. */
++export type TaskAttachmentFields = {
++  attachedImageURLs: string[]
++  attachedFileURL: string | null
++  attachedFileName: string | null
++  attachedSiteAuditId: string | null
++  attachedSiteAuditTitle: string | null
++}
++
++/**
++ * New task and Edit (Android P238): the attachment fields once every file is up. The photos still on the form come
++ * first, then the new ones; a newly uploaded document replaces the one there (a task holds one). A removed photo or
++ * document only leaves the task: the stored file is kept (§24).
++ */
++export function taskAttachmentFields(input: {
++  imageURLs?: ReadonlyArray<string> | null
++  file?: { url?: string | null; name?: string | null } | null
++  siteAudit?: { id?: string | null; title?: string | null } | null
++  uploaded?: { images?: ReadonlyArray<string> | null; document?: { url: string; name?: string | null } | null } | null
++}): TaskAttachmentFields {
++  const file = input?.uploaded?.document?.url ? input.uploaded.document : input?.file?.url ? input.file : null
++  const audit = input?.siteAudit?.id ? input.siteAudit : null
++  return {
++    attachedImageURLs: [...(input?.imageURLs ?? []), ...(input?.uploaded?.images ?? [])],
++    attachedFileURL: file?.url || null,
++    attachedFileName: file?.name || null,
++    attachedSiteAuditId: audit?.id || null,
++    attachedSiteAuditTitle: audit?.title || null,
++  }
++}
++
++/**
++ * The complete step (Android P238): the proof fields for both Save progress and Complete task. New proof is added
++ * after what is stored, never in its place. The status and who completed it are `taskStatusChangeFields`.
++ */
++export function taskProofFields(input: {
++  task?: { completionImages?: ReadonlyArray<string> | null; completionFiles?: ReadonlyArray<string> | null } | null
++  uploaded?: { images?: ReadonlyArray<string> | null; documents?: ReadonlyArray<string> | null } | null
++  notes?: unknown
++  completedItemIds?: ReadonlyArray<string> | null
++}): { completionImages: string[]; completionFiles: string[]; completionNotes: string | null; completedItemIds: string[] } {
++  return {
++    completionImages: [...(input?.task?.completionImages ?? []), ...(input?.uploaded?.images ?? [])],
++    completionFiles: [...(input?.task?.completionFiles ?? []), ...(input?.uploaded?.documents ?? [])],
++    completionNotes: String(input?.notes ?? '').trim() || null,
++    completedItemIds: [...(input?.completedItemIds ?? [])],
++  }
++}
++
+ /** The limits line under every attachment picker. */
+ export const TASK_ATTACHMENT_HELP = `Photos (JPG, PNG, WebP, HEIC) or PDF, up to ${TASK_ATTACHMENT_RULES.maxSizeMb} MB each, ${TASK_ATTACHMENT_RULES.maxFiles} files max`
+ 
+diff --git a/lib/canonical/trialAccess.ts b/lib/canonical/trialAccess.ts
+new file mode 100644
+index 00000000..5e0dab48
+--- /dev/null
++++ b/lib/canonical/trialAccess.ts
+@@ -0,0 +1,65 @@
++/**
++ * Rulebook §36 (Android P13): why a person cannot open a company that is on a trial or that the platform has locked,
++ * and the words shown. Moved from web `lib/orgMembership/organizationTrialPolicy.ts`; the iPhone held the same rule in
++ * `OrganizationTrialPolicy`. Whether a company is on a trial or locked stays `organizationIsTrial` /
++ * `organizationAccessBlocked` (1.132.0). A lapsed subscription is a different test (`subscriptionAccess`, §19).
++ *
++ * Each app keeps WHEN it asks: the website asks on switching company, the iPhone on switching and at sign-in.
++ */
++
++import { organizationAccessBlocked, organizationIsTrial } from './orgSession'
++import { documentInstantMs } from './peopleDocuments'
++
++export const TRIAL_BLOCKED_LOGIN_MESSAGE = 'Email info@projectplanner.us to unlock this organisation.'
++
++function trimmed(value: unknown): string {
++  return value == null ? '' : String(value).trim()
++}
++
++/**
++ * Whether the platform has locked the company, and the message for the person: the company's own
++ * `trialAccessBlockedMessage`, else its `accessBlockedMessage`, else `TRIAL_BLOCKED_LOGIN_MESSAGE`. `message` is null
++ * when the company is not locked.
++ */
++export function trialAccessBlocked(orgData: Record<string, unknown> | null | undefined): { blocked: boolean; message: string | null } {
++  if (!organizationAccessBlocked(orgData)) return { blocked: false, message: null }
++  return {
++    blocked: true,
++    message: trimmed(orgData?.trialAccessBlockedMessage) || trimmed(orgData?.accessBlockedMessage) || TRIAL_BLOCKED_LOGIN_MESSAGE,
++  }
++}
++
++export type TrialMembershipRow = {
++  /** The organisation id. */
++  organizationId: string
++  isTrial?: boolean | null
++  /** When the organisation was created (epoch ms, ISO text or a stored timestamp). Missing sorts last. */
++  createdAt?: unknown
++}
++
++/**
++ * Why this company cannot be opened, or null. A locked company gives its own message (`trialAccessBlocked`). A trial
++ * company is refused when the person belongs to more than one trial company and this is not the first of them (the
++ * earliest created; no date sorts last; ties by id), so one person cannot run one trial after another.
++ *
++ * `memberships` is every company the person belongs to. `membershipsComplete: false` says that list could not be read
++ * in full: then only a lock refuses, never the one-trial rule.
++ */
++export function trialLoginBlockMessage(input: {
++  organizationId: string
++  orgData: Record<string, unknown> | null | undefined
++  memberships?: ReadonlyArray<TrialMembershipRow> | null
++  membershipsComplete?: boolean | null
++}): string | null {
++  const locked = trialAccessBlocked(input?.orgData)
++  if (locked.blocked) return locked.message
++  if (input?.membershipsComplete === false || !organizationIsTrial(input?.orgData)) return null
++  const trials = (input?.memberships ?? []).filter((row) => row?.isTrial === true)
++  if (trials.length <= 1) return null
++  const rows = trials.map((row) => ({
++    id: String(row.organizationId ?? ''),
++    at: documentInstantMs(row.createdAt) ?? Number.POSITIVE_INFINITY,
++  }))
++  rows.sort((a, b) => (a.at !== b.at ? (a.at < b.at ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
++  return rows[0].id === input.organizationId ? null : TRIAL_BLOCKED_LOGIN_MESSAGE
++}
+diff --git a/lib/deadlines/codec.ts b/lib/deadlines/codec.ts
+index cdcdbf53..d7f2e1e7 100644
+--- a/lib/deadlines/codec.ts
++++ b/lib/deadlines/codec.ts
+@@ -4,152 +4,60 @@
+  */
+ 
+ import { Timestamp } from 'firebase/firestore'
++import { deadlineItemWriteFields } from '@/lib/canonical'
+ import { asUppercaseUuid, isUuidString } from '@/lib/ios-parity/uuid'
+-import {
+-  deadlineLocationWriteFields,
+-  deadlinesDocumentId,
+-  parseDeadlineItem,
+-  type DeadlineChangeDocument,
+-} from '@/lib/canonical/workDocumentReaders'
+-import type { Deadline, DeadlineChange, DeadlineChangeKind, DeadlineStatus } from '@/lib/deadlines/types'
+-import { DEADLINE_STATUSES } from '@/lib/deadlines/types'
+-import { deadlineLocationList } from '@/lib/deadlines/logic'
++import { deadlinesDocumentId, parseDeadlineItem } from '@/lib/canonical/workDocumentReaders'
++import type { DeadlineItemDocument, DeadlineItemWrite } from '@/lib/canonical'
++import type { Deadline, DeadlineChange } from '@/lib/deadlines/types'
++import { deadlineChangeFromDocument, deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
+ 
+ /** UUIDs upper case as Swift writes them; any other id exactly as stored (rulebook §1). */
+ function storedId(value: string): string {
+   return isUuidString(value) ? asUppercaseUuid(value) : value.trim()
+ }
+ 
+-function emptyToNull(value: string): string | null {
+-  const trimmed = value.trim()
+-  return trimmed ? trimmed : null
+-}
+-
+-function statusOf(value: string): DeadlineStatus {
+-  return (DEADLINE_STATUSES as readonly string[]).includes(value) ? (value as DeadlineStatus) : 'notStarted'
++/** One stored history row. Reading is the rulebook's (`parseDeadlineItem`); the id keeps its stored case. */
++export function parseDeadlineChange(map: Record<string, unknown>): DeadlineChange | null {
++  const item = parseDeadlineItem({ id: 'change', history: [map] })
++  const change = item?.history[0]
++  return change ? deadlineChangeFromDocument(change) : null
+ }
+ 
+-export function serializeDeadlineChange(change: DeadlineChange): Record<string, unknown> {
+-  const map: Record<string, unknown> = {
+-    id: storedId(change.id),
+-    at: Timestamp.fromDate(change.at),
+-    author: change.author,
+-  }
+-  const kind = change.kind
+-  switch (kind.type) {
+-    case 'created':
+-      map.type = 'created'
+-      map.due = Timestamp.fromDate(kind.due)
+-      break
+-    case 'rescheduled':
+-      map.type = 'rescheduled'
+-      map.from = Timestamp.fromDate(kind.from)
+-      map.to = Timestamp.fromDate(kind.to)
+-      map.reason = kind.reason
+-      break
+-    case 'progress':
+-      map.type = 'progress'
+-      map.progress = kind.progress
+-      break
+-    case 'status':
+-      map.type = 'status'
+-      map.status = kind.status
+-      break
+-    case 'note':
+-      map.type = 'note'
+-      map.note = kind.note
+-      break
+-    case 'completed':
+-      map.type = 'completed'
+-      map.completedOn = Timestamp.fromDate(kind.completedOn)
+-      break
+-    case 'assigned':
+-      map.type = 'assigned'
+-      map.assignedTo = kind.assignedTo
+-      break
+-    case 'fileAttached':
+-      map.type = 'fileAttached'
+-      map.name = kind.name
+-      break
+-    case 'siteAuditAttached':
+-      map.type = 'siteAuditAttached'
+-      map.name = kind.name
+-      break
++/** The deadline as the website stores it: UUIDs in upper case. */
++export function deadlineForSave(item: Deadline): DeadlineItemDocument {
++  const doc = deadlineToDocument(item)
++  return {
++    ...doc,
++    id: storedId(doc.id),
++    dependsOn: doc.dependsOn.map(storedId),
++    projectId: storedId(doc.projectId),
++    siteAuditId: doc.siteAuditId ? storedId(doc.siteAuditId) : null,
++    history: doc.history.map((change) => ({ ...change, id: storedId(change.id) })),
+   }
+-  return map
+ }
+ 
+-function changeFromDocument(change: DeadlineChangeDocument): DeadlineChange {
+-  const at = change.atMs != null ? new Date(change.atMs) : new Date()
+-  const when = (ms: number | null) => (ms != null ? new Date(ms) : at)
+-  let kind: DeadlineChangeKind
+-  switch (change.type) {
+-    case 'created':
+-      kind = { type: 'created', due: when(change.dueMs) }
+-      break
+-    case 'rescheduled':
+-      kind = { type: 'rescheduled', from: when(change.fromMs), to: when(change.toMs), reason: change.reason ?? '' }
+-      break
+-    case 'progress':
+-      kind = { type: 'progress', progress: change.progress ?? 0 }
+-      break
+-    case 'status':
+-      kind = { type: 'status', status: statusOf(change.status ?? '') }
+-      break
+-    case 'completed':
+-      kind = { type: 'completed', completedOn: when(change.completedOnMs) }
+-      break
+-    case 'assigned':
+-      kind = { type: 'assigned', assignedTo: change.assignedTo ?? '' }
+-      break
+-    case 'fileAttached':
+-      kind = { type: 'fileAttached', name: change.name ?? 'File' }
+-      break
+-    case 'siteAuditAttached':
+-      kind = { type: 'siteAuditAttached', name: change.name ?? 'Site audit' }
+-      break
+-    default:
+-      kind = { type: 'note', note: change.note ?? '' }
++/** The row with each of its `timestampFields` as a Firestore Timestamp. */
++export function deadlineRowWithTimestamps(write: DeadlineItemWrite): Record<string, unknown> {
++  const item = structuredClone(write.item)
++  for (const path of write.timestampFields) {
++    const keys = path.split('.')
++    let at = item as Record<string, unknown>
++    for (const key of keys.slice(0, -1)) at = at[key] as Record<string, unknown>
++    const last = keys[keys.length - 1]
++    at[last] = Timestamp.fromMillis(at[last] as number)
+   }
+-  return { id: change.id, at, author: change.author, kind }
++  return item
+ }
+ 
+-/** One stored history row. Reading is the rulebook's (`parseDeadlineItem`); the id keeps its stored case. */
+-export function parseDeadlineChange(map: Record<string, unknown>): DeadlineChange | null {
+-  const item = parseDeadlineItem({ id: 'change', history: [map] })
+-  const change = item?.history[0]
+-  return change ? changeFromDocument(change) : null
++const storedRows = new WeakMap<Deadline, Record<string, unknown>>()
++
++/** The stored row a loaded deadline was read from, so a save can tell whether somebody changed it since. */
++export function deadlineStoredRow(item: Deadline): Record<string, unknown> | null {
++  return storedRows.get(item) ?? null
+ }
+ 
+ export function serializeDeadline(item: Deadline): Record<string, unknown> {
+-  return {
+-    id: storedId(item.id),
+-    title: item.title,
+-    ...deadlineLocationWriteFields(deadlineLocationList(item)),
+-    trade: item.trade ?? '',
+-    detail: item.detail ?? '',
+-    start: item.start ? Timestamp.fromDate(item.start) : null,
+-    due: Timestamp.fromDate(item.due),
+-    completedAt: item.completedAt ? Timestamp.fromDate(item.completedAt) : null,
+-    assignees: item.assignees,
+-    assigneeUserIds: item.assigneeUserIds,
+-    company: item.company ?? '',
+-    status: item.status,
+-    progress: item.progress,
+-    isCritical: item.isCritical,
+-    dependsOn: item.dependsOn.map(storedId),
+-    blockedReason: item.blockedReason ?? '',
+-    reminderDaysBefore: item.reminderDaysBefore,
+-    originalDue: item.originalDue ? Timestamp.fromDate(item.originalDue) : null,
+-    history: item.history.map(serializeDeadlineChange),
+-    contextKind: item.contextKind,
+-    projectId: item.projectId ? storedId(item.projectId) : '',
+-    createdByUserId: item.createdByUserId,
+-    fileURL: item.fileURL ?? '',
+-    fileName: item.fileName ?? '',
+-    siteAuditId: item.siteAuditId ? storedId(item.siteAuditId) : '',
+-    siteAuditTitle: item.siteAuditTitle ?? '',
+-  }
++  return deadlineRowWithTimestamps(deadlineItemWriteFields(deadlineForSave(item)))
+ }
+ 
+ /**
+@@ -159,36 +67,9 @@ export function serializeDeadline(item: Deadline): Record<string, unknown> {
+ export function parseDeadline(map: Record<string, unknown>, fallbackProjectId: string): Deadline | null {
+   const item = parseDeadlineItem(map, { projectId: fallbackProjectId })
+   if (!item) return null
+-  const date = (ms: number | null) => (ms != null ? new Date(ms) : null)
+-  return {
+-    id: item.id,
+-    title: item.title,
+-    location: item.location,
+-    locations: item.locations,
+-    trade: item.trade,
+-    detail: item.detail,
+-    start: date(item.startMs),
+-    due: date(item.dueMs) ?? new Date(),
+-    completedAt: date(item.completedAtMs),
+-    assignees: item.assignees,
+-    assigneeUserIds: item.assigneeUserIds,
+-    company: item.company,
+-    status: item.status,
+-    progress: item.progress,
+-    isCritical: item.isCritical,
+-    dependsOn: item.dependsOn,
+-    blockedReason: item.blockedReason,
+-    reminderDaysBefore: item.reminderDaysBefore,
+-    originalDue: date(item.originalDueMs),
+-    history: item.history.map(changeFromDocument),
+-    contextKind: item.contextKind,
+-    projectId: item.projectId,
+-    createdByUserId: item.createdByUserId,
+-    fileURL: item.fileURL,
+-    fileName: item.fileName,
+-    siteAuditId: item.siteAuditId,
+-    siteAuditTitle: item.siteAuditTitle,
+-  }
++  const deadline = deadlineFromDocument(item)
++  storedRows.set(deadline, map)
++  return deadline
+ }
+ 
+ /** `deadlinesDocumentId` (rulebook): `deadlines_{projects|smallWorks}_{KEY}`. */
+diff --git a/lib/deadlines/document.ts b/lib/deadlines/document.ts
+new file mode 100644
+index 00000000..bd02c2fa
+--- /dev/null
++++ b/lib/deadlines/document.ts
+@@ -0,0 +1,117 @@
++/**
++ * The website's `Deadline` (dates as Date) as the rulebook's `DeadlineItemDocument` (epoch milliseconds) and back.
++ * Every rule about a deadline is the rulebook's (§23); this file only changes the shape.
++ */
++
++import type { DeadlineChangeDocument, DeadlineItemDocument } from '@/lib/canonical'
++import type { Deadline, DeadlineChange, DeadlineChangeKind, DeadlineStatus } from '@/lib/deadlines/types'
++import { DEADLINE_STATUSES } from '@/lib/deadlines/types'
++
++const ms = (date: Date | null | undefined): number | null => (date ? date.getTime() : null)
++const date = (value: number | null): Date | null => (value != null ? new Date(value) : null)
++
++function statusOf(value: string): DeadlineStatus {
++  return (DEADLINE_STATUSES as readonly string[]).includes(value) ? (value as DeadlineStatus) : 'notStarted'
++}
++
++const NO_CHANGE = {
++  dueMs: null,
++  fromMs: null,
++  toMs: null,
++  reason: null,
++  progress: null,
++  status: null,
++  note: null,
++  completedOnMs: null,
++  assignedTo: null,
++  name: null,
++}
++
++export function deadlineChangeDocument(change: DeadlineChange): DeadlineChangeDocument {
++  const base = { ...NO_CHANGE, id: change.id, atMs: change.at.getTime(), author: change.author, type: change.kind.type as string }
++  const kind = change.kind
++  switch (kind.type) {
++    case 'created':
++      return { ...base, dueMs: kind.due.getTime() }
++    case 'rescheduled':
++      return { ...base, fromMs: kind.from.getTime(), toMs: kind.to.getTime(), reason: kind.reason }
++    case 'progress':
++      return { ...base, progress: kind.progress }
++    case 'status':
++      return { ...base, status: kind.status }
++    case 'note':
++      return { ...base, note: kind.note }
++    case 'completed':
++      return { ...base, completedOnMs: kind.completedOn.getTime() }
++    case 'assigned':
++      return { ...base, assignedTo: kind.assignedTo }
++    case 'fileAttached':
++    case 'siteAuditAttached':
++      return { ...base, name: kind.name }
++  }
++}
++
++/** A line with no date of its own reads as now, as the screens have always shown it. */
++export function deadlineChangeFromDocument(change: DeadlineChangeDocument): DeadlineChange {
++  const at = date(change.atMs) ?? new Date()
++  const when = (value: number | null) => date(value) ?? at
++  let kind: DeadlineChangeKind
++  switch (change.type) {
++    case 'created':
++      kind = { type: 'created', due: when(change.dueMs) }
++      break
++    case 'rescheduled':
++      kind = { type: 'rescheduled', from: when(change.fromMs), to: when(change.toMs), reason: change.reason ?? '' }
++      break
++    case 'progress':
++      kind = { type: 'progress', progress: change.progress ?? 0 }
++      break
++    case 'status':
++      kind = { type: 'status', status: statusOf(change.status ?? '') }
++      break
++    case 'completed':
++      kind = { type: 'completed', completedOn: when(change.completedOnMs) }
++      break
++    case 'assigned':
++      kind = { type: 'assigned', assignedTo: change.assignedTo ?? '' }
++      break
++    case 'fileAttached':
++      kind = { type: 'fileAttached', name: change.name ?? 'File' }
++      break
++    case 'siteAuditAttached':
++      kind = { type: 'siteAuditAttached', name: change.name ?? 'Site audit' }
++      break
++    default:
++      kind = { type: 'note', note: change.note ?? '' }
++  }
++  return { id: change.id, at, author: change.author, kind }
++}
++
++export function deadlineToDocument(item: Deadline): DeadlineItemDocument {
++  const { start, due, completedAt, originalDue, history, locations, ...rest } = item
++  return {
++    ...rest,
++    // A draft with no list is on its one floor.
++    locations: locations && locations.length > 0 ? locations : item.location ? [item.location] : [],
++    startMs: ms(start),
++    startDayKey: null,
++    dueMs: ms(due),
++    dueDayKey: null,
++    completedAtMs: ms(completedAt),
++    originalDueMs: ms(originalDue),
++    history: history.map(deadlineChangeDocument),
++  }
++}
++
++export function deadlineFromDocument(doc: DeadlineItemDocument): Deadline {
++  const { startMs, dueMs, completedAtMs, originalDueMs, history, ...rest } = doc
++  const { startDayKey: _start, dueDayKey: _due, ...fields } = rest as typeof rest & { startDayKey?: unknown; dueDayKey?: unknown }
++  return {
++    ...fields,
++    start: date(startMs),
++    due: date(dueMs) ?? new Date(),
++    completedAt: date(completedAtMs),
++    originalDue: date(originalDueMs),
++    history: history.map(deadlineChangeFromDocument),
++  }
++}
+diff --git a/lib/deadlines/logic.test.ts b/lib/deadlines/logic.test.ts
+index 7fde7624..51d6a5b6 100644
+--- a/lib/deadlines/logic.test.ts
++++ b/lib/deadlines/logic.test.ts
+@@ -1,5 +1,7 @@
+ import { test } from 'node:test'
+ import assert from 'node:assert/strict'
++import { deadlineListSavePlan } from '@/lib/canonical'
++import { deadlineForSave, deadlineRowWithTimestamps, parseDeadline, serializeDeadline } from './codec.ts'
+ import {
+   ALL_LOCATIONS,
+   EVERYONE,
+@@ -18,7 +20,6 @@ import {
+   filterDeadlines,
+   groupDeadlines,
+   historyLine,
+-  mergeDeadlinesFirstWriterWins,
+   timelineItems,
+   rescheduleDeadline,
+   setDeadlineProgress,
+@@ -175,15 +176,26 @@ test('create and edit history record assignment and a newly attached site audit'
+   assert.equal(edited.history[1]?.kind.type, 'assigned')
+ })
+ 
+-test('first writer wins keeps the remote copy and only adds local ids that are missing', () => {
++/** The list a save leaves, through the store's own steps: the stored rows, the copy opened, the deadline to save. */
++function savedOver(stored: Deadline[], next: Deadline, opened: Deadline | null, loaded: Deadline | null = opened) {
++  const rows = stored.map(serializeDeadline)
++  const plan = deadlineListSavePlan({
++    projectId: 'job',
++    stored: rows,
++    base: opened ? [deadlineForSave(opened)] : [],
++    next: [deadlineForSave(next)],
++    loaded: loaded ? [serializeDeadline(loaded)] : null,
++  })
++  return { plan, items: plan.rows.map((row) => parseDeadline(row.source === 'stored' ? rows[row.index] : deadlineRowWithTimestamps(row), 'job')) }
++}
++
++test('a save keeps the stored copy of a deadline it did not load and adds a new one', () => {
+   const remote = item({ id: 'shared', title: 'Remote', due: new Date('2026-06-12T11:00:00Z') })
+   const localShared = item({ id: 'shared', title: 'Local', due: new Date('2026-06-12T11:00:00Z') })
+   const localNew = item({ id: 'new', title: 'New', due: new Date('2026-06-18T11:00:00Z') })
+-  const merged = mergeDeadlinesFirstWriterWins([remote], [localShared, localNew])
+-  assert.deepEqual(
+-    merged.map((row) => row.title),
+-    ['Remote', 'New']
+-  )
++  assert.deepEqual(savedOver([remote], localNew, null).items.map((row) => row?.title), ['Remote', 'New'])
++  const refused = savedOver([remote], localShared, null)
++  assert.deepEqual([refused.plan.changed, refused.items.map((row) => row?.title)], [false, ['Remote']])
+ })
+ 
+ test('empty copy matches the operative and manager programmes', () => {
+@@ -240,13 +252,24 @@ test('owner 25 Nov: a person sees deadlines under every id they go by, without c
+   assert.equal(scopedDeadlines({ deadlines: rows, viewer: null }).length, 2)
+ })
+ 
+-test('owner 25 Nov: the save keeps the person own edit when the stored list moved on', () => {
++test('owner 25 Nov, 20 Dec row 18: the save keeps the person own edit when the stored list moved on', () => {
+   const remote = item({ id: 'x', title: 'Old', due: NOW })
++  const other = item({ id: 'y', title: 'Added by somebody else', due: NOW })
+   const local = item({ id: 'x', title: 'New', due: NOW, fileURL: 'https://example.test/f' })
+-  assert.equal(mergeDeadlinesFirstWriterWins([remote], [local])[0].title, 'Old')
+-  const kept = mergeDeadlinesFirstWriterWins([remote], [local], ['x'])[0]
+-  assert.equal(kept.title, 'New')
+-  assert.equal(kept.fileURL, 'https://example.test/f')
++  const kept = savedOver([remote, other], local, remote)
++  assert.deepEqual(kept.items.map((row) => row?.title), ['New', 'Added by somebody else'])
++  assert.equal(kept.items[0]?.fileURL, 'https://example.test/f')
++  assert.equal(kept.plan.message, null)
++})
++
++test('owner 20 Dec row 18: a deadline somebody changed or deleted meanwhile is not saved over, and the person is told', () => {
++  const opened = item({ id: 'x', title: 'Old', due: NOW })
++  const local = item({ id: 'x', title: 'New', due: NOW })
++  const changed = savedOver([item({ id: 'x', title: 'Theirs', due: NOW })], local, opened)
++  assert.deepEqual([changed.plan.changed, changed.items.map((row) => row?.title)], [false, ['Theirs']])
++  const deleted = savedOver([], local, opened)
++  assert.deepEqual([deleted.plan.changed, deleted.items.length], [false, 0])
++  assert.equal(deleted.plan.message, 'Not saved — changed or deleted on another device: New. Check it and try again.')
+ })
+ 
+ test('toolbar: location options once each, a several-floor deadline matches each of its floors', () => {
+diff --git a/lib/deadlines/logic.ts b/lib/deadlines/logic.ts
+index c3359a98..fa9ccd5a 100644
+--- a/lib/deadlines/logic.ts
++++ b/lib/deadlines/logic.ts
+@@ -10,7 +10,13 @@ import {
+   deadlineCreatedAt,
+   deadlineDayText,
+   deadlineDisplay,
+-  deadlineReopenFields,
++  deadlineReopened,
++  deadlineRescheduled,
++  deadlineProgressed,
++  deadlineCompleted,
++  deadlineCreatedHistory,
++  deadlineEditedHistory,
++  deadlineFileAttached,
+   deadlineFloorGroup,
+   deadlineMovedNote,
+   deadlineOnLocation,
+@@ -18,6 +24,7 @@ import {
+   dueDayKey,
+ } from '@/lib/canonical'
+ import type { DeadlineDisplay, DeadlineTabKey } from '@/lib/canonical'
++import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
+ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+ import type {
+   Deadline,
+@@ -403,118 +410,39 @@ export function offsetDays(windowStart: Date, date: Date): number {
+   return dayIndex(date) - dayIndex(windowStart)
+ }
+ 
+-function change(author: string, at: Date, kind: DeadlineChange['kind'], id = newUuid()): DeadlineChange {
+-  return { id, at, author, kind }
++/** Who is changing a deadline, when, and ids for the history lines it adds. */
++function changedBy(author: string, now: Date) {
++  return { author, atMs: now.getTime(), newIds: [newUuid(), newUuid(), newUuid()] }
+ }
+ 
+-export function rescheduleDeadline(
+-  item: Deadline,
+-  to: Date,
+-  reason: string,
+-  author: string,
+-  now: Date
+-): Deadline | null {
+-  const text = reason.trim()
+-  if (!text || dayKey(item.due) === dayKey(to)) return null
+-  return {
+-    ...item,
+-    originalDue: item.originalDue ?? item.due,
+-    due: to,
+-    history: [change(author, now, { type: 'rescheduled', from: item.due, to, reason: text }), ...item.history],
+-  }
++/** Rulebook §23 `deadlineRescheduled`; null when it is refused (the same day, or no reason). */
++export function rescheduleDeadline(item: Deadline, to: Date, reason: string, author: string, now: Date): Deadline | null {
++  const result = deadlineRescheduled(deadlineToDocument(item), { dueDayKey: dayKey(to), reason }, changedBy(author, now), organizationZoneOr())
++  return result.ok ? deadlineFromDocument(result.item) : null
+ }
+ 
+ export function setDeadlineProgress(item: Deadline, pct: number, author: string, now: Date): Deadline {
+-  const progress = pct / 100
+-  const status = pct > 0 && item.status === 'notStarted' ? 'inProgress' : item.status
+-  return {
+-    ...item,
+-    progress,
+-    status,
+-    history: [change(author, now, { type: 'progress', progress: pct }), ...item.history],
+-  }
++  return deadlineFromDocument(deadlineProgressed(deadlineToDocument(item), pct, changedBy(author, now)))
+ }
+ 
+ export function completeDeadline(item: Deadline, author: string, now: Date): Deadline {
+-  return {
+-    ...item,
+-    status: 'complete',
+-    progress: 1,
+-    completedAt: now,
+-    history: [change(author, now, { type: 'completed', completedOn: now }), ...item.history],
+-  }
++  return deadlineFromDocument(deadlineCompleted(deadlineToDocument(item), changedBy(author, now)))
+ }
+ 
+-/**
+- * Rulebook 1.95.0 §23 `deadlineReopenFields`: a completed deadline goes back to the last progress recorded before it
+- * was completed (else 0) and In progress / Not started. Web history is newest first; the rulebook reads oldest first.
+- * The history line is a `note` entry ("Reopened at 50%"), an existing stored kind.
+- */
+ export function reopenDeadline(item: Deadline, author: string, now: Date): Deadline {
+-  const oldestFirst = [...item.history].reverse().map((entry) => ({
+-    type: entry.kind.type,
+-    progress: entry.kind.type === 'progress' ? entry.kind.progress : null,
+-  }))
+-  const reopened = deadlineReopenFields(oldestFirst)
+-  return {
+-    ...item,
+-    status: reopened.status,
+-    progress: reopened.progressPercent / 100,
+-    completedAt: null,
+-    history: [change(author, now, { type: 'note', note: reopened.note }), ...item.history],
+-  }
+-}
+-
+-export function replaceDeadline(items: Deadline[], next: Deadline): Deadline[] {
+-  const index = items.findIndex((item) => item.id === next.id)
+-  if (index === -1) return [next, ...items]
+-  return items.map((item) => (item.id === next.id ? next : item))
++  return deadlineFromDocument(deadlineReopened(deadlineToDocument(item), changedBy(author, now)))
+ }
+ 
+ export function applyCreatedHistory(item: Deadline, author: string, now: Date): Deadline {
+-  const history: DeadlineChange[] = [change(author, now, { type: 'created', due: item.due })]
+-  if (item.assignees.length > 0) {
+-    history.unshift(change(author, now, { type: 'assigned', assignedTo: item.assignees.join(', ') }))
+-  }
+-  return { ...item, history }
++  return deadlineFromDocument(deadlineCreatedHistory(deadlineToDocument(item), changedBy(author, now)))
+ }
+ 
+ export function applyEditHistory(previous: Deadline, next: Deadline, author: string, now: Date): Deadline {
+-  let history = next.history
+-  const previousIds = new Set(previous.assigneeUserIds)
+-  const nextIds = new Set(next.assigneeUserIds)
+-  const samePeople =
+-    previousIds.size === nextIds.size && [...previousIds].every((id) => nextIds.has(id))
+-  if (!samePeople && next.assignees.length > 0) {
+-    history = [change(author, now, { type: 'assigned', assignedTo: next.assignees.join(', ') }), ...history]
+-  }
+-  if (next.siteAuditId && next.siteAuditId !== previous.siteAuditId && next.siteAuditTitle) {
+-    history = [change(author, now, { type: 'siteAuditAttached', name: next.siteAuditTitle }), ...history]
+-  }
+-  return { ...next, history }
++  return deadlineFromDocument(deadlineEditedHistory(deadlineToDocument(previous), deadlineToDocument(next), changedBy(author, now)))
+ }
+ 
+ export function withFileAttached(item: Deadline, fileName: string, fileURL: string, author: string, now: Date): Deadline {
+-  return {
+-    ...item,
+-    fileName,
+-    fileURL,
+-    history: [change(author, now, { type: 'fileAttached', name: fileName }), ...item.history],
+-  }
+-}
+-
+-/**
+- * Another device saved the list after this screen loaded it: its versions win, except the deadlines this save is for
+- * (`ownIds`) — the person's own edit is written, never silently dropped (owner 25 Nov: a deadline saved with a file
+- * attached lost the file and the edits when the list changed during the upload).
+- */
+-export function mergeDeadlinesFirstWriterWins(remote: Deadline[], local: Deadline[], ownIds: ReadonlyArray<string> = []): Deadline[] {
+-  const own = new Set(ownIds)
+-  const byId = new Map(remote.map((item) => [item.id, item]))
+-  for (const item of local) {
+-    if (!byId.has(item.id) || own.has(item.id)) byId.set(item.id, item)
+-  }
+-  return [...byId.values()].sort((a, b) => a.due.getTime() - b.due.getTime())
++  return deadlineFromDocument(deadlineFileAttached(deadlineToDocument(item), { name: fileName, url: fileURL }, changedBy(author, now)))
+ }
+ 
+ export function projectNotificationName(siteName: string, jobNumber: string): string {
+diff --git a/lib/deadlines/notify.ts b/lib/deadlines/notify.ts
+index 111af91f..3d454e26 100644
+--- a/lib/deadlines/notify.ts
++++ b/lib/deadlines/notify.ts
+@@ -1,13 +1,10 @@
+ /**
+- * iOS parity source: NotificationService.notifyDeadlineAssigned
+- *
+- * Recipients are `deadlineAssignedRecipients(addedIds, actor, roster)`: the newly added assignees, never the
+- * person who assigned them under any of their ids, and no inactive roster member.
++ * "Deadline assigned" for the newly added assignees. Who gets one, the words and the row ids are the rulebook's
++ * (§13 `deadlineAssignedNotices`); this file only stores them.
+  */
+ 
+-import { deadlineAssignedRecipients } from '@/lib/canonical'
++import { deadlineAssignedNotices } from '@/lib/canonical'
+ import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
+-import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
+ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import type { Deadline } from '@/lib/deadlines/types'
+ import type { User } from '@/types'
+@@ -23,29 +20,28 @@ export async function notifyNewDeadlineAssignees(params: {
+   /** The organisation roster (`users` on `organizationId`). */
+   users?: ReadonlyArray<User>
+ }): Promise<void> {
+-  const oldIds = new Set(params.previous?.assigneeUserIds ?? [])
+-  const added = params.current.assigneeUserIds.filter((id) => id && !oldIds.has(id))
+-  if (added.length === 0) return
+   const users = params.users ?? []
+   const actorId = String(params.actorUserId ?? '').trim() || inboxActorUserId()
+   const actorUser = actorId ? users.find((row) => row.id === actorId) : undefined
+-  const recipients = deadlineAssignedRecipients(
+-    added,
+-    actorUser ? rulebookPerson(actorUser, users) : actorId || null,
+-    rulebookRoster(users)
+-  )
++  const rows = deadlineAssignedNotices({
++    deadline: params.current,
++    previousAssigneeIds: params.previous?.assigneeUserIds,
++    projectName: params.projectName,
++    createdBy: params.createdBy,
++    actor: actorUser ? rulebookPerson(actorUser, users) : actorId || null,
++    roster: rulebookRoster(users),
++  })
+   await Promise.all(
+-    recipients.map(async (userId) => {
+-      const id = await syntheticUuidFromKey(`deadlineAssigned|${params.current.id}|${userId}`)
+-      await saveInboxNotification({
+-        id,
++    rows.map((row) =>
++      saveInboxNotification({
++        id: row.id,
+         organizationId: params.organizationId,
+         type: 'deadline_assigned',
+-        title: 'Deadline assigned',
+-        message: `${params.createdBy} assigned you a deadline on ${params.projectName}: ${params.current.title}`,
+-        userId,
+-        relatedId: params.current.id,
++        title: row.title,
++        message: row.message,
++        userId: row.recipientUserId,
++        relatedId: row.relatedId,
+       })
+-    })
++    )
+   )
+ }
+diff --git a/lib/firebase/storageUtils.ts b/lib/firebase/storageUtils.ts
+index 81071790..3be73cb8 100644
+--- a/lib/firebase/storageUtils.ts
++++ b/lib/firebase/storageUtils.ts
+@@ -2,6 +2,7 @@ import { ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject }
+ import { qualificationCertificateStoragePath } from '@/lib/canonical/operativeQualifications'
+ import { timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
+ import { companyLogoStoragePath } from '@/lib/canonical/companyLogo'
++import { healthSafetyFileStoragePath, taskFileStoragePath } from '@/lib/canonical/jobFilePaths'
+ import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
+ import { storage, auth } from '@/lib/firebase/config'
+ import { TimeoutError, isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
+@@ -333,8 +334,8 @@ export function healthSafetyFilePath(
+   category: string,
+   fileName: string
+ ): string {
+-  const uid = auth.currentUser?.uid || 'web'
+-  return `organizations/${organizationId}/healthSafety/${projectId}/${category}/${generatedObjectName(fileName, uid)}`
++  // Rulebook §24.
++  return healthSafetyFileStoragePath({ organizationId, jobId: projectId, category, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
+ }
+ 
+ export function companyLogoPath(organizationId: string, fileName: string): string {
+@@ -362,8 +363,8 @@ export function taskAttachmentPath(
+   taskId: string,
+   fileName: string
+ ): string {
+-  const uid = auth.currentUser?.uid || 'web'
+-  return `organizations/${organizationId}/tasks/${taskId}/${generatedObjectName(fileName, uid)}`
++  // Rulebook §24.
++  return taskFileStoragePath({ organizationId, taskId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
+ }
+ 
+ /** iOS: organizations/{orgId}/operatives/{operativeId}/qualifications/{qualificationId}/certificates/{uid}_{ts}.{ext} */
+diff --git a/lib/notifications/taskNotices.ts b/lib/notifications/taskNotices.ts
+index 750580b0..d556222a 100644
+--- a/lib/notifications/taskNotices.ts
++++ b/lib/notifications/taskNotices.ts
+@@ -1,53 +1,28 @@
+ /**
+- * Rulebook 1.10.0 §13: web writes `task_created` and `task_completed` (iOS already did).
+- *   - `task_created`: the task's assignees (operatives and managers rows, matched to accounts by email), without the
+- *     person who created it (`excludeActor`).
+- *   - `task_completed`: `taskCompletedRecipients` — the task's creator (`createdByUserId`, stored from 1.10.0; for an
+- *     older task the one active account with the stored `createdBy` name), without the person who completed it.
+- * relatedId is the task id (`notificationRelatedIdFor`); each row has a deterministic id so a re-save never repeats it.
++ * Writes the inbox rows for a new or completed task. Who gets one, the words and the row ids are the rulebook's
++ * (§13 `taskCreatedNotices`, `taskCompletedNotices`); this file only stores them.
+  */
+-import { excludeActor, noticePersonName, taskCompletedRecipients } from '@/lib/canonical'
++import { taskCompletedNotices, taskCreatedNotices, type BookingCreatedNoticeRow } from '@/lib/canonical'
+ import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+-import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
+ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import type { ProjectTask, User } from '@/types'
+ 
+ type Row = { id: string; email?: string | null }
+ 
+-function key(value: unknown): string {
+-  return typeof value === 'string' ? value.trim().toLowerCase() : ''
+-}
+-
+-/** Account ids of a task's assignees: an assignee id that is an account id, or a roster row's email account. */
+-export function taskAssigneeAccountIds(
+-  task: Pick<ProjectTask, 'assignedOperativeId' | 'assignedOperativeIds' | 'assignedManagerId' | 'assignedManagerIds'>,
+-  users: ReadonlyArray<User>,
+-  operatives: ReadonlyArray<Row>,
+-  managers: ReadonlyArray<Row>
+-): string[] {
+-  const assigned = new Set(
+-    [task.assignedOperativeId, ...(task.assignedOperativeIds ?? []), task.assignedManagerId, ...(task.assignedManagerIds ?? [])]
+-      .map(key)
+-      .filter(Boolean)
+-  )
+-  const emails = new Set(
+-    [...operatives, ...managers].filter((row) => assigned.has(key(row.id))).map((row) => key(row.email)).filter(Boolean)
++async function writeAll(organizationId: string, type: 'task_created' | 'task_completed', rows: ReadonlyArray<BookingCreatedNoticeRow>) {
++  await Promise.all(
++    rows.map((row) =>
++      saveInboxNotification({
++        id: row.id,
++        organizationId,
++        type,
++        title: row.title,
++        message: row.message,
++        userId: row.recipientUserId,
++        relatedId: row.relatedId,
++      }).catch(() => undefined)
++    )
+   )
+-  return users
+-    .filter((user) => user.isActive !== false && (assigned.has(key(user.id)) || emails.has(key(user.email))))
+-    .map((user) => user.id)
+-}
+-
+-async function write(input: { organizationId: string; type: 'task_created' | 'task_completed'; title: string; message: string; taskId: string; userId: string }) {
+-  await saveInboxNotification({
+-    id: await syntheticUuidFromKey(`${input.type === 'task_created' ? 'taskCreated' : 'taskCompleted'}|${input.taskId}|${input.userId}`),
+-    organizationId: input.organizationId,
+-    type: input.type,
+-    title: input.title,
+-    message: input.message,
+-    userId: input.userId,
+-    relatedId: input.taskId,
+-  })
+ }
+ 
+ export async function notifyTaskCreated(input: {
+@@ -57,51 +32,28 @@ export async function notifyTaskCreated(input: {
+   operatives: ReadonlyArray<Row>
+   managers: ReadonlyArray<Row>
+ }): Promise<void> {
+-  const ids = taskAssigneeAccountIds(input.task, input.users, input.operatives, input.managers)
+-  const actor = input.actor ? rulebookPerson(input.actor, input.users) : null
+-  const recipients = excludeActor(ids, actor, rulebookRoster(input.users))
+-  const by = input.task.createdBy || 'Someone'
+-  await Promise.all(
+-    recipients.map((userId) =>
+-      write({
+-        organizationId: input.task.organizationId,
+-        type: 'task_created',
+-        title: 'New Task Assigned',
+-        message: `${by} assigned you a new task: ${input.task.title}`,
+-        taskId: input.task.id,
+-        userId,
+-      }).catch(() => undefined)
+-    )
+-  )
++  const rows = taskCreatedNotices({
++    task: input.task,
++    actor: input.actor ? rulebookPerson(input.actor, input.users) : null,
++    roster: rulebookRoster(input.users),
++    operatives: input.operatives,
++    managers: input.managers,
++  })
++  await writeAll(input.task.organizationId, 'task_created', rows)
+ }
+ 
+-export async function notifyTaskCompleted(input: {
+-  task: ProjectTask
+-  actor: User | null
+-  users: ReadonlyArray<User>
+-}): Promise<void> {
+-  const actor = input.actor ? rulebookPerson(input.actor, input.users) : null
+-  const roster = rulebookRoster(input.users).map((member) => {
+-    const user = input.users.find((row) => row.id === member.id)
+-    return { ...member, firstName: user?.firstName ?? null, surname: user?.surname ?? null }
++export async function notifyTaskCompleted(input: { task: ProjectTask; actor: User | null; users: ReadonlyArray<User> }): Promise<void> {
++  // The roster also carries the names: an older task with no creator id is matched to the one person of that name.
++  const byId = new Map(input.users.map((user) => [user.id, user]))
++  const rows = taskCompletedNotices({
++    task: input.task,
++    actor: input.actor ? rulebookPerson(input.actor, input.users) : null,
++    actorName: input.actor,
++    roster: rulebookRoster(input.users).map((member) => ({
++      ...member,
++      firstName: byId.get(member.id)?.firstName ?? null,
++      surname: byId.get(member.id)?.surname ?? null,
++    })),
+   })
+-  const recipients = taskCompletedRecipients(
+-    { createdByUserId: input.task.createdByUserId ?? null, createdBy: input.task.createdBy },
+-    actor,
+-    roster
+-  )
+-  // Rulebook 1.134.0 (row 14): the actor's name, else their email, never "Someone" when there is an email.
+-  const by = input.task.completedBy || noticePersonName(input.actor)
+-  await Promise.all(
+-    recipients.map((userId) =>
+-      write({
+-        organizationId: input.task.organizationId,
+-        type: 'task_completed',
+-        title: 'Task Completed',
+-        message: `${by} completed the task: ${input.task.title}`,
+-        taskId: input.task.id,
+-        userId,
+-      }).catch(() => undefined)
+-    )
+-  )
++  await writeAll(input.task.organizationId, 'task_completed', rows)
+ }
+diff --git a/lib/orgMembership/membershipService.ts b/lib/orgMembership/membershipService.ts
+index f5f3d96c..a12f7f2d 100644
+--- a/lib/orgMembership/membershipService.ts
++++ b/lib/orgMembership/membershipService.ts
+@@ -437,10 +437,9 @@ export async function switchActiveOrganization(userId: string, organizationId: s
+         trialAccessBlocked: row.trialAccessBlocked === true,
+         createdAt: row.createdAt,
+       })),
++      membershipsComplete: !membershipListDiscoveryFailed(memberships),
+     })
+-    if (blockMessage && (!membershipListDiscoveryFailed(memberships) || isAccessBlocked(orgData))) {
+-      throw new Error(blockMessage)
+-    }
++    if (blockMessage) throw new Error(blockMessage)
+   }
+ 
+   const destinationRole =
+diff --git a/lib/orgMembership/organizationTrialPolicy.ts b/lib/orgMembership/organizationTrialPolicy.ts
+index 0daca68e..9ebf8a13 100644
+--- a/lib/orgMembership/organizationTrialPolicy.ts
++++ b/lib/orgMembership/organizationTrialPolicy.ts
+@@ -1,4 +1,5 @@
+ import { organizationAccessBlocked, organizationIsTrial } from '../canonical/orgSession'
++import { TRIAL_BLOCKED_LOGIN_MESSAGE, trialAccessBlocked, trialLoginBlockMessage } from '../canonical/trialAccess'
+ /**
+  * iOS parity source: Core/OrganizationMembershipSupport.swift
+  * Spec: docs/ios-parity/sections/26-switch-organisation.md
+@@ -15,8 +16,7 @@ export type OrgMembershipSummary = {
+   createdAt?: Date | null
+ }
+ 
+-export const TRIAL_BLOCKED_LOGIN_MESSAGE =
+-  'Email info@projectplanner.us to unlock this organisation.'
++export { TRIAL_BLOCKED_LOGIN_MESSAGE }
+ 
+ export function roleDisplayName(roleInOrg: string): string {
+   switch (roleInOrg.toLowerCase()) {
+@@ -44,12 +44,9 @@ export function isAccessBlocked(data: Record<string, unknown>): boolean {
+   return organizationAccessBlocked(data)
+ }
+ 
++/** The message for a company the platform has locked (rulebook §36 `trialAccessBlocked`). */
+ export function blockedMessage(data: Record<string, unknown>): string {
+-  const trialMessage = String(data.trialAccessBlockedMessage || '').trim()
+-  if (trialMessage) return trialMessage
+-  const accessMessage = String(data.accessBlockedMessage || '').trim()
+-  if (accessMessage) return accessMessage
+-  return TRIAL_BLOCKED_LOGIN_MESSAGE
++  return trialAccessBlocked({ ...data, accessBlocked: true }).message ?? TRIAL_BLOCKED_LOGIN_MESSAGE
+ }
+ 
+ export function membershipSummary(
+@@ -68,26 +65,19 @@ export function membershipSummary(
+   }
+ }
+ 
+-/** Blocks access when the org is explicitly locked, or when this trial is not the user's first trial membership. */
++/** Rulebook §36 `trialLoginBlockMessage`: a locked company, or a trial that is not the person's first. */
+ export function loginBlockMessage(input: {
+   organizationId: string
+   orgData: Record<string, unknown>
+   memberships: OrgMembershipSummary[]
++  membershipsComplete?: boolean
+ }): string | null {
+-  if (isAccessBlocked(input.orgData)) return blockedMessage(input.orgData)
+-
+-  const trialMemberships = input.memberships.filter((row) => row.isTrial)
+-  if (trialMemberships.length <= 1 || !isTrialOrganization(input.orgData)) return null
+-
+-  const sorted = [...trialMemberships].sort((lhs, rhs) => {
+-    const l = lhs.createdAt?.getTime() ?? Number.POSITIVE_INFINITY
+-    const r = rhs.createdAt?.getTime() ?? Number.POSITIVE_INFINITY
+-    if (l !== r) return l - r
+-    return lhs.id.localeCompare(rhs.id)
++  return trialLoginBlockMessage({
++    organizationId: input.organizationId,
++    orgData: input.orgData,
++    memberships: input.memberships.map((row) => ({ organizationId: row.id, isTrial: row.isTrial, createdAt: row.createdAt ?? null })),
++    membershipsComplete: input.membershipsComplete,
+   })
+-  const firstTrial = sorted[0]
+-  if (!firstTrial || firstTrial.id === input.organizationId) return null
+-  return TRIAL_BLOCKED_LOGIN_MESSAGE
+ }
+ 
+ export function sortMemberships<T extends {
+diff --git a/lib/stores/deadlineStore.ts b/lib/stores/deadlineStore.ts
+index 4716bcb5..f0f1a5ca 100644
+--- a/lib/stores/deadlineStore.ts
++++ b/lib/stores/deadlineStore.ts
+@@ -6,18 +6,16 @@
+ 'use client'
+ 
+ import { create } from 'zustand'
+-import { doc, FieldPath, getDoc, onSnapshot, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
+-import { deadlineAssignedProjectIds, deadlineAssignmentWriteFields, deadlineProjectKey } from '@/lib/canonical/workDocumentReaders'
++import { doc, FieldPath, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
++import { deadlineListSavePlan } from '@/lib/canonical'
++import { deadlineAssignedProjectIds, type DeadlineAssignmentWriteFields } from '@/lib/canonical/workDocumentReaders'
+ import { db } from '@/lib/firebase/config'
+ import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+ import { parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
+ import { withTimeout } from '@/lib/client/withTimeout'
+-import { deadlinesSettingsDocId, parseDeadline, serializeDeadline } from '@/lib/deadlines/codec'
+-import { mergeDeadlinesFirstWriterWins } from '@/lib/deadlines/logic'
++import { deadlineForSave, deadlineRowWithTimestamps, deadlinesSettingsDocId, deadlineStoredRow, parseDeadline } from '@/lib/deadlines/codec'
+ import type { Deadline } from '@/lib/deadlines/types'
+ 
+-const FWW_GRACE_MS = 400
+-let deadlineLoadGeneration = 0
+ let deadlineUnsub: Unsubscribe | null = null
+ let deadlineListeningKey = ''
+ 
+@@ -38,9 +36,7 @@ function isMissingDoc(error: unknown): boolean {
+  * update of the one map entry through a field path; the document is created only when it is missing. Never a
+  * merge-set with a dotted key (that stores a literal `projects.{KEY}` field).
+  */
+-async function writeAssignments(organizationId: string, projectId: string, assigneeIds: string[]): Promise<void> {
+-  const write = deadlineAssignmentWriteFields({ projectId, assigneeUserIds: assigneeIds })
+-  if (!write) return
++async function writeAssignments(organizationId: string, write: DeadlineAssignmentWriteFields): Promise<void> {
+   const ref = assignmentsRef(organizationId)
+   try {
+     await updateDoc(ref, new FieldPath(...write.fieldPath), write.value, 'updatedAt', Timestamp.now())
+@@ -50,6 +46,14 @@ async function writeAssignments(organizationId: string, projectId: string, assig
+   }
+ }
+ 
++/** The stored `items` as the screen lists them: by due day, soonest first. */
++function deadlinesFromRows(rows: unknown[], projectId: string): Deadline[] {
++  return rows
++    .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
++    .filter((row): row is Deadline => row !== null)
++    .sort((a, b) => a.due.getTime() - b.due.getTime())
++}
++
+ interface DeadlineState {
+   items: Deadline[]
+   updatedAt: Date | null
+@@ -60,8 +64,12 @@ interface DeadlineState {
+   projectKey: string | null
+   assignedProjectIds: string[]
+   load: (organizationId: string, projectId: string, isSmallWorks: boolean) => Promise<void>
+-  /** `ownIds`: the deadlines this save is for — their local version is written even when the stored list is newer. */
+-  save: (organizationId: string, projectId: string, isSmallWorks: boolean, items: Deadline[], ownIds?: string[]) => Promise<Deadline[]>
++  /**
++   * Saves one deadline over the list as stored now, in a transaction (rulebook §23 `deadlineListSavePlan`): `next` is
++   * the deadline to save and `opened` the copy the person opened (null for a new one). Refused, with the reason, when
++   * somebody changed or deleted it since. Every other deadline stays exactly as stored.
++   */
++  save: (organizationId: string, projectId: string, isSmallWorks: boolean, next: Deadline, opened: Deadline | null) => Promise<Deadline>
+   /** Stop listening (the screen closed). */
+   stopListening: () => void
+   /** `personIds`: every id the person goes by (rulebook `personIdSet`), or one id. */
+@@ -89,7 +97,6 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
+     deadlineUnsub?.()
+     deadlineUnsub = null
+     deadlineListeningKey = projectKey
+-    deadlineLoadGeneration += 1
+     set({ loading: true, error: null, projectKey })
+     await new Promise<void>((resolve) => {
+       let first = true
+@@ -111,11 +118,7 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
+           }
+           const data = snap.data() as Record<string, unknown>
+           const raw = Array.isArray(data.items) ? data.items : []
+-          const items = raw
+-            .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
+-            .filter((row): row is Deadline => row !== null)
+-            .sort((a, b) => a.due.getTime() - b.due.getTime())
+-          set({ items, updatedAt: parseFirestoreDate(data.updatedAt) ?? null, loaded: true, loading: false })
++          set({ items: deadlinesFromRows(raw, projectId), updatedAt: parseFirestoreDate(data.updatedAt) ?? null, loaded: true, loading: false })
+           done()
+         },
+         (error) => {
+@@ -137,58 +140,45 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
+     deadlineListeningKey = ''
+   },
+ 
+-  save: async (organizationId, projectId, isSmallWorks, items, ownIds = []) => {
++  save: async (organizationId, projectId, isSmallWorks, next, opened) => {
+     const projectKey = `${organizationId}:${deadlinesSettingsDocId(projectId, isSmallWorks)}`
+     if (!get().loaded || get().projectKey !== projectKey) {
+       throw new Error('Deadlines are still loading.')
+     }
+-    if (items.length === 0 && get().items.length > 0) {
+-      throw new Error('Refusing to clear the deadline programme.')
+-    }
+-    // Drop any load that started before this write, so it cannot replace the saved list.
+-    deadlineLoadGeneration += 1
+     set({ saving: true, error: null })
+     try {
+       const ref = deadlinesRef(organizationId, projectId, isSmallWorks)
+-      let itemsToWrite = items
+-      const base = get().updatedAt
+-      if (base) {
+-        const remoteSnap = await withTimeout(getDoc(ref), 8_000, 'deadline-remote').catch(() => null)
+-        if (remoteSnap && remoteSnap.exists()) {
+-          const remoteUpdated = parseFirestoreDate(remoteSnap.data()?.updatedAt)
+-          if (remoteUpdated && remoteUpdated.getTime() > base.getTime() + FWW_GRACE_MS) {
+-            const raw = Array.isArray(remoteSnap.data()?.items) ? remoteSnap.data()?.items : []
+-            const remoteItems = (raw as unknown[])
+-              .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
+-              .filter((row): row is Deadline => row !== null)
+-            itemsToWrite = mergeDeadlinesFirstWriterWins(remoteItems, items, ownIds)
+-          }
+-        }
+-      }
+-      await withTimeout(
+-        setDoc(
+-          ref,
+-          {
+-            items: itemsToWrite.map(serializeDeadline),
+-            updatedAt: Timestamp.now(),
+-            projectId: deadlineProjectKey(projectId),
+-          },
+-          { merge: true }
+-        ),
++      const loaded = opened ? deadlineStoredRow(opened) : null
++      const result = await withTimeout(
++        runTransaction(db, async (transaction) => {
++          const data = (await transaction.get(ref)).data() as Record<string, unknown> | undefined
++          const stored = Array.isArray(data?.items) ? (data.items as unknown[]) : []
++          const plan = deadlineListSavePlan({
++            projectId,
++            stored,
++            base: opened ? [deadlineForSave(opened)] : [],
++            next: [deadlineForSave(next)],
++            loaded: loaded ? [loaded] : null,
++          })
++          const rows = plan.rows.map((row) => (row.source === 'stored' ? stored[row.index] : deadlineRowWithTimestamps(row)))
++          if (plan.changed) transaction.set(ref, { items: rows, ...plan.set, updatedAt: serverTimestamp() }, { merge: true })
++          return { plan, rows }
++        }),
+         20_000,
+         'Could not save the deadline. Check your connection and try again.'
+       )
+-      const assigneeIds = Array.from(new Set(itemsToWrite.flatMap((item) => item.assigneeUserIds))).sort()
+-      void writeAssignments(organizationId, projectId, assigneeIds).catch(() => {})
+-      const updatedAt = new Date()
+-      // A load that started while setDoc was in flight must not paint the old programme.
+-      deadlineLoadGeneration += 1
++      const { plan } = result
++      if (plan.changed && plan.assignments) void writeAssignments(organizationId, plan.assignments).catch(() => {})
++      const items = deadlinesFromRows(result.rows, projectId)
+       if (get().projectKey === projectKey) {
+-        set({ items: itemsToWrite, updatedAt, loaded: true, loading: false, saving: false })
++        set({ items, updatedAt: new Date(), loaded: true, loading: false, saving: false })
+       } else {
+         set({ saving: false })
+       }
+-      return itemsToWrite
++      if (plan.message) throw new Error(plan.message)
++      const saved = items.find((item) => item.id.toLowerCase() === next.id.trim().toLowerCase())
++      if (!saved) throw new Error('The deadline did not stay on the list. Try saving it again.')
++      return saved
+     } catch (error: unknown) {
+       const message = error instanceof Error ? error.message : 'Could not save deadlines.'
+       set({ saving: false, error: message })
+diff --git a/tests/deadlineSave.rules.test.ts b/tests/deadlineSave.rules.test.ts
+index c0533f17..148a8e73 100644
+--- a/tests/deadlineSave.rules.test.ts
++++ b/tests/deadlineSave.rules.test.ts
+@@ -10,9 +10,10 @@ import path from 'node:path'
+ import { fileURLToPath } from 'node:url'
+ import test from 'node:test'
+ import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
+-import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore'
++import { doc, getDoc, runTransaction, serverTimestamp, setDoc, Timestamp } from 'firebase/firestore'
+ import { claimsContext } from './authClaimsContext.ts'
+-import { serializeDeadline } from '../lib/deadlines/codec.ts'
++import { deadlineListSavePlan } from '../lib/canonical/index.ts'
++import { deadlineForSave, deadlineRowWithTimestamps, serializeDeadline } from '../lib/deadlines/codec.ts'
+ import { applyCreatedHistory, withFileAttached } from '../lib/deadlines/logic.ts'
+ import type { Deadline } from '../lib/deadlines/types.ts'
+ 
+@@ -82,3 +83,31 @@ for (const uid of [MGR, OP]) {
+     assert.equal((snap.data()?.items as unknown[]).length, 2)
+   })
+ }
++
++// Owner 20 Dec, row 18 (P241): the save is a transaction over the list as stored now (`deadlineListSavePlan`), with the
++// server's time as `updatedAt`. The same write `lib/stores/deadlineStore.ts` makes.
++for (const uid of [MGR, OP]) {
++  test(`a deadline saved in a transaction with the server time is accepted, on a new and on a stored list (${uid})`, async () => {
++    const db = (await claimsContext(env, uid, { email: EMAILS[uid], email_verified: true })).firestore()
++    const ref = doc(db, 'organizations', ORG, 'settings', `deadlines_projects_${JOB}-TX-${uid}`)
++    const save = (next: Deadline, opened: Deadline | null) =>
++      runTransaction(db as never, async (transaction) => {
++        const data = (await transaction.get(ref as never)).data() as Record<string, unknown> | undefined
++        const stored = Array.isArray(data?.items) ? (data.items as unknown[]) : []
++        const plan = deadlineListSavePlan({ projectId: JOB, stored, base: opened ? [deadlineForSave(opened)] : [], next: [deadlineForSave(next)] })
++        const items = plan.rows.map((row) => (row.source === 'stored' ? stored[row.index] : deadlineRowWithTimestamps(row)))
++        if (plan.changed) transaction.set(ref as never, { items, ...plan.set, updatedAt: serverTimestamp() } as never, { merge: true })
++        return plan.message
++      })
++    const first = draft(`tx-${uid}`)
++    const second = draft(`tx2-${uid}`)
++    assert.equal(await save(first, null), null)
++    assert.equal(await save(second, null), null)
++    assert.equal(await save({ ...first, title: 'Second fix' }, first), null)
++    // The same edit again from the copy opened before it: the stored one is newer, so it is not saved over.
++    assert.match(String(await save({ ...first, title: 'Third fix' }, first)), /^Not saved — changed or deleted on another device: Third fix\./)
++    const stored = (await getDoc(ref)).data()
++    assert.deepEqual((stored?.items as { title: string }[]).map((row) => row.title), ['Second fix', 'First fix'])
++    assert.ok(stored?.updatedAt instanceof Timestamp)
++  })
++}

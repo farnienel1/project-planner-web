@@ -1,0 +1,1759 @@
+diff --git a/app/dashboard/my-schedule/page.tsx b/app/dashboard/my-schedule/page.tsx
+index 0936bca5..b7d34e0b 100644
+--- a/app/dashboard/my-schedule/page.tsx
++++ b/app/dashboard/my-schedule/page.tsx
+@@ -186,6 +186,11 @@ function MySchedulePageContent() {
+   )
+   const clashViewer = useMemo(() => (user ? webJobAccessViewer(user) : null), [user])
+   const clashProjects = useMemo(() => [...projects, ...smallWorks], [projects, smallWorks])
++  // Rulebook §10 "Add this week to Calendar": the same rows, as stored.
++  const calendarRows = useMemo(
++    () => ({ labour: ownLabourBookings, managerSchedule: ownManagerBookings, jobs: clashProjects }),
++    [ownLabourBookings, ownManagerBookings, clashProjects]
++  )
+   const clashMarkers = useMyScheduleClashMarkers({
+     organizationId: organization?.id,
+     labourBookings: ownLabourBookings,
+@@ -323,6 +328,7 @@ function MySchedulePageContent() {
+         payrollPolicy={payrollPolicy}
+         assignedBookings={assignedBookings}
+         labourClashBookings={labourClashBookings}
++        labourBookings={ownLabourBookings}
+         canEditBookings={canBookWork(user)}
+         clashMarkers={clashMarkers}
+       />
+@@ -347,6 +353,7 @@ function MySchedulePageContent() {
+       canDeleteBookingFor={canDeleteBookingFor}
+       payrollPolicy={payrollPolicy}
+       clashMarkers={clashMarkers}
++      calendarRows={calendarRows}
+     />
+   )
+ }
+diff --git a/components/schedule/AddWeekToCalendarButton.tsx b/components/schedule/AddWeekToCalendarButton.tsx
+index ae472b4c..4f75e8a7 100644
+--- a/components/schedule/AddWeekToCalendarButton.tsx
++++ b/components/schedule/AddWeekToCalendarButton.tsx
+@@ -2,107 +2,124 @@
+ 
+ import { useMemo, useRef, useState } from 'react'
+ import { format } from 'date-fns'
+-import { organizationCalendarWeekEnd } from '@/lib/orgTime/organizationWeek'
+-import type { Booking } from '@/types'
+-import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+-import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
+ import {
+-  bookingsInWeek,
+-  bookingsToCalendarEvents,
++  SCHEDULE_CALENDAR_COPY,
++  parsePayrollTimePolicyState,
++  scheduleCalendarEvents,
++  scheduleCalendarFileMessage,
++  scheduleCalendarFileName,
++  scheduleCalendarIcs,
++  scheduleCalendarName,
++  scheduleCalendarPackedEvent,
++  scheduleCalendarResultMessage,
++  type ScheduleCalendarDestination,
++} from '@/lib/canonical'
++import { calendarDayKey, organizationCalendarWeekEnd } from '@/lib/orgTime/organizationWeek'
++import { useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
++import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
++import {
++  calendarLabourRows,
++  calendarManagerRows,
+   downloadIcsFile,
+-  generateIcsCalendar,
+   googleCalendarEventUrl,
+   outlookWebEventUrl,
+-  weekCalendarFilename,
+ } from '@/lib/scheduling/bookingCalendarExport'
++import type { Booking, Project } from '@/types'
++import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
++
++/** The person's own bookings and the jobs they are on, as stored (`scheduleCalendarEvents` reads them). */
++export type MyScheduleCalendarRows = {
++  labour: Booking[]
++  managerSchedule: ManagerSiteBooking[]
++  jobs: Project[]
++}
+ 
+ type AddWeekToCalendarButtonProps = {
+-  bookings: Booking[]
++  rows: MyScheduleCalendarRows
+   weekStart: Date
+-  projectsById: Map<string, string>
++  organizationId?: string
+   organizationName?: string
++  /** Used until the open organisation's live document has loaded. */
+   payrollPolicy?: OrgPayrollTimePolicy
+ }
+ 
+ export function AddWeekToCalendarButton({
+-  bookings,
++  rows,
+   weekStart,
+-  projectsById,
++  organizationId,
+   organizationName,
+-  payrollPolicy = DEFAULT_PAYROLL_POLICY,
++  payrollPolicy,
+ }: AddWeekToCalendarButtonProps) {
+   const [open, setOpen] = useState(false)
+   const [message, setMessage] = useState<string | null>(null)
+   const menuRef = useRef<HTMLDivElement>(null)
++  const timeZone = useOrganizationTimeZone()
++  const liveOrganization = useOrganizationDocument()
++  const weekDayKey = calendarDayKey(weekStart)
+ 
+-  const weekBookings = useMemo(() => bookingsInWeek(bookings, weekStart), [bookings, weekStart])
+-  const events = useMemo(
+-    () => bookingsToCalendarEvents(weekBookings, projectsById, payrollPolicy),
+-    [weekBookings, projectsById, payrollPolicy]
++  // Each booking is read under the working hours in effect on its own day, so the whole state goes in.
++  const policyState = useMemo(
++    () =>
++      liveOrganization.data && (!organizationId || liveOrganization.organizationId === organizationId)
++        ? parsePayrollTimePolicyState(liveOrganization.data, timeZone)
++        : (payrollPolicy ?? null),
++    [liveOrganization.data, liveOrganization.organizationId, organizationId, timeZone, payrollPolicy]
++  )
++  const { events, leftOutMessage } = useMemo(
++    () =>
++      scheduleCalendarEvents({
++        labour: calendarLabourRows(rows.labour),
++        managerSchedule: calendarManagerRows(rows.managerSchedule),
++        places: rows.jobs.map((job) => ({ id: job.id, jobNumber: job.jobNumber, siteName: job.siteName })),
++        policyState,
++        timeZone,
++        weekDayKey,
++      }),
++    [rows, policyState, timeZone, weekDayKey]
+   )
+ 
+   const weekLabel = `${format(weekStart, 'd MMM')} – ${format(organizationCalendarWeekEnd(weekStart), 'd MMM yyyy')}`
+-  const calendarName = organizationName ? `${organizationName} – My Schedule` : 'My Schedule'
+ 
+-  const exportIcs = () => {
+-    if (events.length === 0) {
+-      setMessage('No bookings this week to add.')
+-      setOpen(false)
+-      return
+-    }
+-    const ics = generateIcsCalendar(events, calendarName)
+-    downloadIcsFile(ics, weekCalendarFilename(weekStart))
+-    setMessage(
+-      events.length === 1
+-        ? 'Calendar file downloaded — open it to add the event to your calendar app.'
+-        : `Calendar file downloaded with ${events.length} events — open it in Apple Calendar, Outlook, or import into Google Calendar.`
+-    )
++  const finish = (text: string) => {
++    setMessage([text, leftOutMessage].filter(Boolean).join(' '))
+     setOpen(false)
+   }
+ 
+-  const openGoogle = () => {
+-    if (events.length === 0) {
+-      setMessage('No bookings this week to add.')
+-      setOpen(false)
+-      return
+-    }
+-    if (events.length === 1) {
+-      window.open(googleCalendarEventUrl(events[0]), '_blank', 'noopener,noreferrer')
+-      setMessage('Opened Google Calendar.')
+-    } else {
+-      exportIcs()
+-      setMessage(
+-        `Downloaded ${events.length} bookings as a calendar file. In Google Calendar, go to Settings → Import & export → Import and select the file.`
++  const downloadWeek = (destination: ScheduleCalendarDestination) => {
++    if (events.length > 0) {
++      downloadIcsFile(
++        scheduleCalendarIcs({
++          events,
++          calendarName: scheduleCalendarName(organizationName),
++          stampIso: new Date().toISOString(),
++        }),
++        scheduleCalendarFileName(weekDayKey)
+       )
+     }
+-    setOpen(false)
++    finish(scheduleCalendarFileMessage({ destination, count: events.length }))
+   }
+ 
+-  const openOutlook = () => {
+-    if (events.length === 0) {
+-      setMessage('No bookings this week to add.')
+-      setOpen(false)
+-      return
+-    }
+-    if (events.length === 1) {
+-      window.open(outlookWebEventUrl(events[0]), '_blank', 'noopener,noreferrer')
+-      setMessage('Opened Outlook on the web.')
+-    } else {
+-      exportIcs()
+-      setMessage(
+-        `Downloaded ${events.length} bookings as a calendar file. Open it in Outlook desktop, or import via Outlook on the web.`
+-      )
+-    }
+-    setOpen(false)
++  // Google and Outlook take one event per link; a week of several is the file, so each booking stays its own event.
++  const openSite = (destination: 'google' | 'outlook') => {
++    const event = events.length === 1 ? scheduleCalendarPackedEvent({ events }) : null
++    if (!event) return downloadWeek(destination)
++    window.open(
++      destination === 'google' ? googleCalendarEventUrl(event) : outlookWebEventUrl(event),
++      '_blank',
++      'noopener,noreferrer'
++    )
++    finish(scheduleCalendarResultMessage({ destination, opened: true }))
+   }
+ 
++  const copy = SCHEDULE_CALENDAR_COPY
++
+   return (
+     <div className="space-y-2">
+       <div className="relative" ref={menuRef}>
+         <div className="flex overflow-hidden rounded-xl border border-blue-200 bg-blue-600 shadow-xs">
+           <button
+             type="button"
+-            onClick={exportIcs}
++            onClick={() => downloadWeek('apple')}
+             className="inline-flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+           >
+             <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+@@ -113,10 +130,10 @@ export function AddWeekToCalendarButton({
+                 d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+               />
+             </svg>
+-            Add this week to Calendar
+-            {weekBookings.length > 0 && (
++            {copy.button}
++            {events.length > 0 && (
+               <span className="rounded-full bg-blue-500 px-2 py-0.5 text-[11px] font-bold text-white">
+-                {weekBookings.length}
++                {events.length}
+               </span>
+             )}
+           </button>
+@@ -133,32 +150,36 @@ export function AddWeekToCalendarButton({
+ 
+         {open && (
+           <div className="absolute left-0 right-0 z-20 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
++            <div className="border-b border-slate-100 px-4 py-3">
++              <p className="text-sm font-semibold text-slate-900">{copy.pickerTitle}</p>
++              <p className="mt-0.5 text-xs text-slate-500">{copy.pickerSubtitle}</p>
++            </div>
+             <button
+               type="button"
+-              onClick={exportIcs}
++              onClick={() => downloadWeek('apple')}
+               className="flex w-full flex-col items-start px-4 py-3 text-left text-sm transition hover:bg-slate-50"
+             >
+-              <span className="font-semibold text-slate-900">Apple Calendar / default app</span>
+-              <span className="mt-0.5 text-xs text-slate-500">Download .ics — opens on Mac, iPhone, or Windows</span>
++              <span className="font-semibold text-slate-900">{copy.file.title}</span>
++              <span className="mt-0.5 text-xs text-slate-500">{copy.file.subtitle}</span>
+             </button>
+             <button
+               type="button"
+-              onClick={openGoogle}
++              onClick={() => openSite('google')}
+               className="flex w-full flex-col items-start px-4 py-3 text-left text-sm transition hover:bg-slate-50"
+             >
+-              <span className="font-semibold text-slate-900">Google Calendar</span>
++              <span className="font-semibold text-slate-900">{copy.destinations.google.title}</span>
+               <span className="mt-0.5 text-xs text-slate-500">
+-                {events.length <= 1 ? 'Add event in browser' : 'Download .ics to import (full week)'}
++                {events.length <= 1 ? copy.web.googleOne : copy.web.googleWeek}
+               </span>
+             </button>
+             <button
+               type="button"
+-              onClick={openOutlook}
++              onClick={() => openSite('outlook')}
+               className="flex w-full flex-col items-start px-4 py-3 text-left text-sm transition hover:bg-slate-50"
+             >
+-              <span className="font-semibold text-slate-900">Outlook</span>
++              <span className="font-semibold text-slate-900">{copy.destinations.outlook.title}</span>
+               <span className="mt-0.5 text-xs text-slate-500">
+-                {events.length <= 1 ? 'Add event on outlook.com' : 'Download .ics for Outlook desktop or web'}
++                {events.length <= 1 ? copy.web.outlookOne : copy.web.outlookWeek}
+               </span>
+             </button>
+           </div>
+diff --git a/components/schedule/MyScheduleReadOnlyScreen.tsx b/components/schedule/MyScheduleReadOnlyScreen.tsx
+index 4eaa0ca8..78ce506d 100644
+--- a/components/schedule/MyScheduleReadOnlyScreen.tsx
++++ b/components/schedule/MyScheduleReadOnlyScreen.tsx
+@@ -1,6 +1,7 @@
+ 'use client'
+ 
+ import { ScheduleScreen } from '@/components/schedule/ScheduleScreen'
++import type { MyScheduleCalendarRows } from '@/components/schedule/AddWeekToCalendarButton'
+ import type { Booking } from '@/types'
+ import type { MyScheduleClashMarker } from '@/lib/canonical'
+ import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+@@ -23,6 +24,7 @@ export function MyScheduleReadOnlyScreen({
+   canWriteBookingFor,
+   canDeleteBookingFor,
+   clashMarkers,
++  calendarRows,
+ }: {
+   organizationName: string
+   organizationId?: string
+@@ -41,6 +43,8 @@ export function MyScheduleReadOnlyScreen({
+   canDeleteBookingFor?: (booking: Booking) => boolean
+   /** Rulebook 1.39.0 §10: the clash marker per booking id (`myScheduleClashMarkers`). */
+   clashMarkers?: ReadonlyMap<string, MyScheduleClashMarker>
++  /** The person's own bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
++  calendarRows?: MyScheduleCalendarRows
+ }) {
+   return (
+     <ScheduleScreen
+@@ -61,6 +65,7 @@ export function MyScheduleReadOnlyScreen({
+       canWriteBookingFor={canWriteBookingFor}
+       canDeleteBookingFor={canDeleteBookingFor}
+       clashMarkers={clashMarkers}
++      calendarRows={calendarRows}
+     />
+   )
+ }
+diff --git a/components/schedule/MyScheduleSelfBookingScreen.tsx b/components/schedule/MyScheduleSelfBookingScreen.tsx
+index f560c8e4..9ec5f4da 100644
+--- a/components/schedule/MyScheduleSelfBookingScreen.tsx
++++ b/components/schedule/MyScheduleSelfBookingScreen.tsx
+@@ -207,6 +207,7 @@ export function MyScheduleSelfBookingScreen({
+   payrollPolicy = DEFAULT_PAYROLL_POLICY,
+   assignedBookings = [],
+   labourClashBookings,
++  labourBookings = [],
+   canEditBookings = false,
+   clashMarkers,
+ }: {
+@@ -217,6 +218,8 @@ export function MyScheduleSelfBookingScreen({
+   assignedBookings?: AssignedScheduleBooking[]
+   /** The viewer's labour bookings that occupy their day (`bookingOccupiesDay`), for the clash check. */
+   labourClashBookings?: AssignedScheduleBooking[]
++  /** The viewer's labour bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
++  labourBookings?: Booking[]
+   /** Same gate as Daily Overview editing (`canBookWork`). Opens the shared BookingEditSheet. */
+   canEditBookings?: boolean
+   /** Rulebook 1.39.0 §10: the clash marker per booking id (`myScheduleClashMarkers`). */
+@@ -332,10 +335,9 @@ export function MyScheduleSelfBookingScreen({
+     return map
+   }, [projects, smallWorks])
+ 
+-  const calendarBookings = useMemo(
+-    () =>
+-      myBookings.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organizationId)),
+-    [myBookings, projectsById, organizationId]
++  const calendarRows = useMemo(
++    () => ({ labour: labourBookings, managerSchedule: myBookings, jobs: [...projects, ...smallWorks] }),
++    [labourBookings, myBookings, projects, smallWorks]
+   )
+ 
+   function targetDays(): Date[] {
+@@ -933,9 +935,9 @@ export function MyScheduleSelfBookingScreen({
+       <p className="muted small">Week of {weekRangeText}</p>
+ 
+       <AddWeekToCalendarButton
+-        bookings={calendarBookings}
++        rows={calendarRows}
+         weekStart={weekStart}
+-        projectsById={projectsById}
++        organizationId={organizationId}
+         organizationName={organizationName}
+         payrollPolicy={payrollPolicy}
+       />
+diff --git a/components/schedule/ScheduleScreen.tsx b/components/schedule/ScheduleScreen.tsx
+index b86b2284..54e9027f 100644
+--- a/components/schedule/ScheduleScreen.tsx
++++ b/components/schedule/ScheduleScreen.tsx
+@@ -21,7 +21,7 @@ import { isRoleOnlyPersonName } from '@/lib/staff/userRosterUtils'
+ import type { Booking } from '@/types'
+ import { BookingEditSheet } from '@/components/schedule/BookingEditSheet'
+ import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
+-import { AddWeekToCalendarButton } from '@/components/schedule/AddWeekToCalendarButton'
++import { AddWeekToCalendarButton, type MyScheduleCalendarRows } from '@/components/schedule/AddWeekToCalendarButton'
+ import {
+   MyScheduleTotalHoursCard,
+   myScheduleAnnualLeaveLabel,
+@@ -477,6 +477,7 @@ export function ScheduleScreen({
+   canWriteBookingFor,
+   canDeleteBookingFor,
+   clashMarkers,
++  calendarRows,
+ }: {
+   variant?: 'overview' | 'personal'
+   organizationName: string
+@@ -499,6 +500,8 @@ export function ScheduleScreen({
+   canDeleteBookingFor?: (booking: Booking) => boolean
+   /** Rulebook 1.39.0 §10: My Schedule only — the clash marker per booking id. */
+   clashMarkers?: ReadonlyMap<string, MyScheduleClashMarker>
++  /** The person's own bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
++  calendarRows?: MyScheduleCalendarRows
+ }) {
+   const isPersonal = variant === 'personal'
+   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
+@@ -749,13 +752,15 @@ export function ScheduleScreen({
+ 
+       {isPersonal && (
+         <>
+-          <AddWeekToCalendarButton
+-            bookings={scopedBookings}
+-            weekStart={weekStart}
+-            projectsById={projectsById}
+-            organizationName={organizationName}
+-            payrollPolicy={payrollPolicy}
+-          />
++          {calendarRows && (
++            <AddWeekToCalendarButton
++              rows={calendarRows}
++              weekStart={weekStart}
++              organizationId={holidayOrgId}
++              organizationName={organizationName}
++              payrollPolicy={payrollPolicy}
++            />
++          )}
+           {selectedDate && weekDays.some((day) => isSameDay(day, selectedDate)) ? (
+             <MyScheduleTotalHoursCard
+               bookings={bookingsByDate.get(scheduleDayKey(selectedDate)) || []}
+diff --git a/docs/CANONICAL_ARCHITECTURE.md b/docs/CANONICAL_ARCHITECTURE.md
+index 23aefbbf..dfaa1c44 100644
+--- a/docs/CANONICAL_ARCHITECTURE.md
++++ b/docs/CANONICAL_ARCHITECTURE.md
+@@ -54,6 +54,7 @@ Web and iOS are separate repositories and separate languages. They share one exe
+ | Rulebook 1.144.0 | `leaveDisplay.ts` (new, P20): `leaveRowsForPerson`, `leaveCalendarDayColour`, `annualLeaveTeamFilter` (web `PersonalLeave.tsx`, `LeaveDayCalendar.tsx`, `OperativeAnnualLeaveManagement.tsx`), and `teamLeaveSoon`, `leaveAlsoOff`, new rules based on the iPhone that only the phones call; `jobActiveUsers.ts` (new, P32): `jobActiveUsers`, `canViewJobActiveUsers` (web `lib/projects/activeUsers.ts` is a thin wrapper); `editBookingSlot.ts` (new, P74): `editSlotSave`, `editSlotChips`, `editSlotSelected` (web Daily Overview booking sheet) and `editSlotChoices`, the same parts together, for the phones; `subcontractorBookingPeople.ts` (new, P75, P218): `subcontractorBookingPeopleWriteFields` (web's sub contractor create and edit forms) |
+ | Rulebook 1.146.0 | `bookLabour.ts` (new, P214–P216): `bookLabourCandidates`, `warningScopeListsUnbookedLabour`, `personRoleChips` (web `lib/book-labour/candidates.ts` is a thin wrapper), and `bookLabourOperativeDraft`, new, only the phones call it; `payeOvertime.ts` `overtimeReopenedNotifications` (P72; web `lib/overtime/overtimeReopenNotice.ts`); `variationSaves.ts` (new, P132, P133, P247, P248; web `lib/variations/variationCodec.ts` and `variationStorage.ts`, which keep no copy); `organizationSettings.ts` `paymentRunSettingsAfterModeChange` (P116; web `PaymentRunsPanel.tsx`, `PaymentRunsSetupSection.tsx`); `userForms.ts` `sections.trade`, `editUserTradeError` (P303), for the phones |
+ | Rulebook 1.147.0 | `personSignatureName` (`timesheetNotices.ts`, unchanged) replaces every inline "first name and surname, else the email" on web (guarded by `launchR5.test.ts`). `materialSend.ts` (new, P79, P402, P404, P405; web `components/projects/materials/MaterialsSendListSheet.tsx`, `lib/materials/sendListLogic.ts` and `lib/stores/materialProjectStore.ts` call it and keep no copy); `materialOrderAccess.ts` `materialRecipientEmailKey` (P403, also used by `materialSafeSender.ts` and web's material email path); `writeRules.ts` `OFFLINE_RETRY_DELAYS_SECONDS`, `offlineRetryDelaySeconds` (P150, phones only); `userForms.ts` `editUserAccess(...).targetIsSuperAdmin` (P282, web Edit user) and `inviteNeedsTrade` (P285). Phones only: `materialSendRetryStep`, `MATERIAL_SEND_RETRY_POLICY`, `MATERIAL_SEND_UNCONFIRMED_SAFE_MESSAGE`. |
++| Rulebook x.y.z | P430, My Schedule calendar: `scheduleCalendar.ts` (new): `scheduleCalendarEvents`, `scheduleCalendarIcs`, `scheduleCalendarPackedEvent`, `scheduleCalendarLeftOutMessage`, `scheduleCalendarName`, `scheduleCalendarFileName`, `SCHEDULE_CALENDAR_COPY`, `scheduleCalendarResultMessage`, `scheduleCalendarFileMessage` — hours from `slotInterval` + `bookingStandardDayOn`, instants from `wallTimeInZone`, manager words from `secondBooking.ts`. Web `components/schedule/AddWeekToCalendarButton.tsx` calls it; `lib/scheduling/bookingCalendarExport.ts` keeps only the download and the Google / Outlook links |
+ | Rulebook 1.142.0 | `timesheetExport.ts` (new, P235): `timesheetExportStampDecision` (web `stampTimesheetExport`), `timesheetExportRunGroups`, `timesheetExportEmailData` (`TimesheetsScreen.tsx`), `timesheetExportRecipientCheck` (`/api/timesheets/export-email`), the skip reasons and messages; `timesheetDocument.ts` (new): `timesheetDocumentLines`, `timesheetDocument`, the notes, `timesheetRevisionCopy` (web `timesheetExport.ts`, `invoicePdf.ts`, `invoiceGenerator.ts`); `timesheetPayLineText.ts` (new): how a pay line reads |
+ | Rulebook 1.141.0 | `companyLogo.ts` (new, P111 b): `companyLogoStoragePath`, `companyLogoWriteFields` (web `lib/firebase/storageUtils.ts`, `lib/orgSetup/createOrganization.ts`, `companyDetailsWriteFields`); `onboardingTeamCount` (P35, `HomeScreen.tsx`); `canOpenClients`, `canOpenJobTypes` (P36, `lib/permissions.ts`, `homeQuickActionEligible`); `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey` (P301) |
+ | Rulebook 1.140.0 | `timesheetAmountEdit.ts` (new, P233): `timesheetEntryAmountEdit`, `timesheetReviewAmountEdit` (web `lib/timesheets/managerReviewSave.ts` `draftAfterAmountEdit` is the wrapper `TimesheetPeriodPage.tsx` calls) |
+diff --git a/docs/RULEBOOK.md b/docs/RULEBOOK.md
+index bffc4900..93fff009 100644
+--- a/docs/RULEBOOK.md
++++ b/docs/RULEBOOK.md
+@@ -527,6 +527,8 @@ Every person sees their own bookings and annual leave (approved, and pending mar
+ 
+ **Booking clash marker** (1.39.0, owner answer 11 Nov; My Schedule only, on web and iOS; `myScheduleClash.ts`). Each of the viewer's own bookings that overlaps another of their bookings shows a small triangle — red while the clash is not approved, grey once it is. It is the Warnings rule exactly (§5): `myScheduleClashMarkers({ operativeBookings, managerBookings, people, managerIds, day, decisions, canOpenWarnings, scope, viewerIds, viewerEmail })` → `{ bookingId, state: clash | approved, otherBookingIds, canOpenWarnings, title, message, actionLabel }[]` groups with `operativeClashGroups` and `managerClashGroups` (`clashManagerIds` decides which), each booking's named slot under the working hours in effect on its own day (pass the policy state), people under every id (`personIdSet`); approved is `isClashGroupApproved` / `isClashApproved` over `approvedWarningKeys` and `acceptedBookingClashes` (keys without case), so a third overlapping booking re-opens it (red). While the approvals have not loaded (`decisions` null) nothing reads as approved and "Open Warnings" is not offered; screens listen to `warningResolutions` and `acceptedBookingClashes` (§1 live rule), so an approval or dismissal elsewhere changes the marker at once. An overnight booking clashes with the next morning (§5), so a screen passes the viewer's bookings of the day before as well (web passes every loaded booking of the viewer). Tapping it opens a popup in the app's own style (never a stock alert): not approved — `MY_SCHEDULE_CLASH_TITLE` "Booking clash", the other overlapping booking(s) (day · place · times) and `MY_SCHEDULE_CLASH_OPEN_WARNINGS` "Open Warnings" only when the viewer may open Warnings, the clash is in their real warning scope (`warningScopeFor` / `isWarningRowInScope`: admins everything, managers themselves, their reports and their jobs, operatives never) and Warnings lists it now — its day is one of today's `clashScanDays` (`scanDayKeys`) and it is not dismissed (operative clusters `isClashGroupApproved` over the resolved keys, manager clashes `isWarningActive`, as Warnings filters them); a staff viewer whose clash Warnings does not list reads `MY_SCHEDULE_CLASH_NOT_IN_PERIOD` "This clash isn't in the current Warnings period." or `MY_SCHEDULE_CLASH_DISMISSED` "This clash was dismissed in Warnings."; anyone else `MY_SCHEDULE_CLASH_ASK_MANAGER` "Ask your manager to review this clash."; then Close; approved — `MY_SCHEDULE_CLASH_APPROVED_TITLE` "Clash approved", `MY_SCHEDULE_CLASH_APPROVED_MESSAGE` "This clash was already approved. The booking will have to be adjusted manually." and Close. Display only: nothing is written. Every member of the organisation reads `warningResolutions` and `acceptedBookingClashes` (§16), operatives included, so the marker is never wrongly grey for lack of a read.
+ 
++**Add this week to Calendar** (Android P430; `lib/canonical/scheduleCalendar.ts`). One rule turns the person's own week into calendar events: `scheduleCalendarEvents({ labour, managerSchedule, places, policyState, timeZone, weekDayKey })` → `{ events: [{ id, collection, dayKey, title, startIso, endIso, startLocal, endLocal, timeZone }], leftOut, leftOutMessage }`, over the rows My Schedule shows (labour and manager schedule bookings) in the Monday–Sunday organisation week holding `weekDayKey`. A cancelled labour booking is not an event (`bookingOccupiesDay`; a blank status counts, Completed counts); a manager schedule booking stores no status, so every one is an event. The hours are `slotInterval` under the working hours in effect on the booking's own day (`bookingStandardDayOn`), as wall-clock times in the organisation's zone, never the phone's or browser's, right on clock-change days; a finish past midnight is on the next day. A booking whose two stored clocks make no hours (08:00–08:00, or unreadable), one `slotInterval` gives none, or one whose day cannot be read (whatever the week) is left out, never given invented hours, and `leftOutMessage` names it ("1 booking was left out because its day or times cannot be used: Tue 22 Dec, C123 Station Rd."); custom hours with a clock missing are the whole working day, as everywhere (§6). The title is the iPhone's, "<place> – <time>": a labour booking's place is the job "C123 Station Rd", "Scheduled work" when the job is not loaded (the booking is still exported); a manager's is `secondBookingPlaceLabel`; the time is the stored clocks (" · no break" when removed), a labour AM or PM its clock range, else FULL DAY / AM / PM / Custom / Evening / Overtime. **A booking's notes are never exported.** The file is `scheduleCalendarIcs({ events, calendarName, stampIso })`: one event per booking, UTC times (read as the exact instant by Google, Apple and Outlook, which disagree about a file's own time-zone block), CRLF, lines of at most 75 octets, `UID` `pp-booking-<id>@projectplanner` with the id as stored (`pp-booking-<id>-manager@projectplanner` for a manager schedule booking), `DTSTAMP` the time the app passes; no events give '' and no file is made; named `scheduleCalendarFileName(weekDayKey)`. `scheduleCalendarPackedEvent({ events })` is the one event a Google or Outlook compose screen takes, in the organisation's zone. Words: `SCHEDULE_CALENDAR_COPY`, `scheduleCalendarResultMessage` (iPhone), `scheduleCalendarFileMessage` and `SCHEDULE_CALENDAR_COPY.web` (web's file and links). Android shares the `.ics`; the iPhone keeps writing to the phone's calendar; web downloads the `.ics`, and opens Google or Outlook for a week of one booking.
++
+ ## 11. Manage Users
+ 
+ All Manage Users changes — role, line manager, employment status and rates with effective dates, inactive flag, exclusions, invites — are online-only, sync to every platform through live listeners, and are written as partial updates of the changed fields only (`userProfileWriteFields`; a linked `operatives` / `managers` row with `operativeRowWriteFields` / `managerRowWriteFields`). Changing a person's pay from an operative or manager record writes only the pay fields of their `users/{uid}`, never the whole document. People lists use `rosterPeople` / `listedRosterUsers`; Active / Inactive / Pending is `userRosterSegment`. **Which list** (1.23.0, audit finding 9): `rosterListFor(kind, roster, claimedEmails)` with `kind` `operatives` | `managers` | `admins` — each person is on exactly one list, their level (`rosterListKind` = `permissionLevelOf`): admins (super admin, `adminAccess`, the admin role) on Admins only, never Managers; the operative level (operative mode, or the operative role) on Operatives; everyone else on Managers — the manager flag, the manager role, and a person with no level flag at all, who already reads as manager level for their toggles, the line-manager picker and Change user type. A `managers` row never moves a person between lists and never sets `manager: true` on a person (1.23.1, owner decision: web's roster no longer does; iOS never did). One document per email (`rosterPeople`), sorted by name. **Every user has a level** (1.23.1, owner decision): every create path writes one — Add User and re-invite (refused without one), accepting an invitation (the invitation's stored level), guided setup and sign-up (admin). A person with none (`userMissingLevel`: no `isSuperAdmin`, `adminAccess`, `manager` or `operativeMode` stored true and not an admin by role) is a data fault: Settings → Data health lists them (`usersMissingLevel`) with `USER_MISSING_LEVEL_MESSAGE` ("Has no user level: open in Manage Users and pick one") and a link to each person, where Change user type sets the level. Until then they read as manager level, are listed on Managers, and their clashes stay operative (High) clashes (owner decisions 1A, 2A). Before 1.23.0 web listed a person with no flag on Operatives and admins by role on Managers; iOS listed a person with no flag nowhere unless a `managers` row placed them on Managers. A save that leaves an operative or manager with no active line manager is refused with "Set a line manager — this person's timesheets and annual leave need approval." (`lineManagerRequiredError`, §8) — the self-book permission does not waive it. **1.28.0:** an admin may have none only with their self-manage toggles satisfied (Annual Leave Management and Timesheet self-sign on; PAYE: Annual Leave Management); otherwise the save is refused with the admin message, which says to set a line manager or turn on both toggles. The Super Admin never needs one. Admins see the people already in that state (`usersMissingLineManager`, Manage Users and Settings → Data health). **Admin permission rows** (1.28.0, `permissionToggleRows`): an admin's rows are all on and locked except the two self-manage toggles, Annual Leave Management and Timesheet self-sign (`ADMIN_EDITABLE_PERMISSION_FIELDS`); the Super Admin's two are on and locked; a PAYE admin's Timesheet self-sign is greyed out; the viewer's own two are never editable; Add User starts both off (`addUserPermissionDefaults`). A self-employed person needs a day or hourly rate above 0 (`payRateRequiredError`, §8): Add User and Edit User refuse the save with "Set a day rate or hourly rate — self-employed people are paid from it." on the rate field, and admins see an amber list of self-employed people without a rate (`usersMissingPayRate`). The line manager, `hasNoLineManager`, the self-book flag and (1.28.0) Timesheet self-sign are written by admins (operatives managers for operatives, never Timesheet self-sign) only. The live roster is the `users` query on `organizationId` (§1). A user may not change their own rates, pay basis, employment type, active flag, line manager or permissions — enforced by security rules. **Roles & permissions** opens Manage Users directly.
+diff --git a/docs/SCREEN_MAP.md b/docs/SCREEN_MAP.md
+index ec314b90..9166c3d1 100644
+--- a/docs/SCREEN_MAP.md
++++ b/docs/SCREEN_MAP.md
+@@ -96,7 +96,7 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ |---|---|---|---|---|---|
+ | My Schedule | `app/dashboard/my-schedule/page.tsx` → `components/schedule/MyScheduleSelfBookingScreen.tsx` | `MyScheduleView.swift` | W: `isSameBookingRequest` with the overtime rate (1.125.0), `bookingIdsForAccount`, `leaveRecordsForAccount`, `workedHoursSplit`, `enabledScheduleLocations`, `bookingLeaveConflicts`, `payrollMultipliedHours`, `overtimeRateControl` +20. i: `payrollPolicyInEffect`, `slotInterval`, `leaveSlotClockRange`, `weekendWeekdayMixRefusal`, `customHoursPrefill`, `isSameBookingRequest` +8 | Web: Home, *QA*, *Nav*, Help, notif `mySchedule` (`?date=`). iOS: Home surface `mySchedule`, notif `mySchedule` | ✗ iOS `MyScheduleView.swift` `Calendar.current` (5). 1.32.0: custom hours carry the rate field (`CreateOvertimeRateField`). 1.33.0: no Cancel; remove = `bookingRemoveAction`. 1.36.0: week and today from the organisation zone (`organizationWeekDayKeys` via `lib/orgTime/organizationWeek.ts`, FU-4). 1.39.0: the self-booking hours show `bookingHoursExplanation`. 1.39.0 (11 Nov): clash marker on the viewer's own overlapping bookings (`myScheduleClashMarkers`; web `MyScheduleClashMarker.tsx` on the read-only and self-booking screens, iOS `MyScheduleView.swift`); total card `overtimeIncludedText` ("incl. 6h OT × 1.5 = 9h"); hours editor "17.5 hours" / break `bookingBreakText`. Follow-ups 12 Nov: a delete of a labour or manager schedule booking on a day of the person's signed or exported timesheet shows "Booking deleted" with `bookingDeleteSignedTimesheetWarning` once, after the delete (web `lib/bookings/signedTimesheetDeleteNotice.ts` from `bookingStore` / `managerScheduleStore`, `BookingDeleteNotice` in the app shell; iOS already). 1.43.0: the self-booking custom-hours preview prices the chosen overtime rate. iOS open. 1.53.0: clock text from `slotInterval` under `bookingStandardDayOn` (no midpoint). Pay strip (w-pay-strip-ready): self-booking gate (`canSelfBookMySchedule`) reads the own pay record (`useOwnPayUser`). 1.69.0: the booking hours breakdown is `bookingHoursBreakdownDays` on both apps — summary line "06:00–17:30 · 12.25 paid hours" and Normal hours / Overtime / Total paid hours (web `components/scheduling/HoursBreakdownBox.tsx`, iOS `HoursBreakdownCardView`); the long `bookingHoursExplanation` text and the per-day weekend rows are gone from this screen. 1.103.1 follow-up: the self-booking leave check passes the viewer under every id they go by (`leaveCheckPersonForBookingId`, as Book labour), so leave filed under their Operatives row is found. 1.138.0: deleting a booking tells its booker and the job's managers (`bookingCancelledNotices`, web `lib/notifications/bookingCancelledNotices.ts`). ✗ iOS until hand-off v1.138.1. |
+ | Manager self-booking | `MyScheduleSelfBookingScreen.tsx` | `MyScheduleView.swift` (`ManagerSelfBookingEntryView`, `ManagerSelfBookingJobListView`, `ManagerSelfBookingLocationPickerSheet`) | as above | My Schedule "+" | Owner row 1.32 (manager own-site overtime rate shown the same) open. 1.53.0: double bookings via `bookingRequestClashIds` with the day before and the policy state (overnight clashes; weekend Full day = that day's window). |
+-| Export to calendar | — | `ScheduleCalendarExport.swift` (`ScheduleCalendarDestinationPicker`) | — | My Schedule | **iOS only**. ✗ `Calendar.current` (4). |
++| Export to calendar | `components/schedule/AddWeekToCalendarButton.tsx` (on `MyScheduleSelfBookingScreen.tsx` and, for the read-only screen, `ScheduleScreen.tsx`), `lib/scheduling/bookingCalendarExport.ts` (download, links) | `ScheduleCalendarExport.swift` (`ScheduleCalendarDestinationPicker`), `MyScheduleView.swift` `weekExportEvents` | W: `scheduleCalendarEvents`, `scheduleCalendarIcs`, `scheduleCalendarPackedEvent`, `SCHEDULE_CALENDAR_COPY`. i: ✗ own events, titles and packed event (hand-off) | My Schedule | iOS ✗ `TimeZone.current` / `Calendar.current` in the Google / Outlook event. Android shares the `.ics`. |
+ 
+ ## Manage Users, Add user, Edit user, People lists
+ 
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index e13a7cbb..be4665be 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -2667,6 +2667,8 @@ export type {
+ export * from './warningSeverity'
+ export * from './mainMenuRows'
+ export * from './secondBooking'
++// P430: My Schedule "Add this week to Calendar"
++export * from './scheduleCalendar'
+ export * from './bookingCancelledNotice'
+ export * from './rosterPlaceholders'
+ export {
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 07cc586d..a40ea54d 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -1883,6 +1883,51 @@ export function ruleCallCases(): RuleCallCase[] {
+     ['marked Super Admin, no viewer', [null, { id: 's', role: 'admin', isSuperAdmin: true }, {}]],
+     ['an ordinary admin', [boss147, { id: 'b', role: 'admin', adminAccess: true }, { creatorUserId: 'founder' }]],
+   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
++
++  // P430: My Schedule "Add this week to Calendar".
++  const calendarDay = { ...rule1124.DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
++  const calendarWeek = {
++    labour: [
++      { id: 'B-Full', dayKey: '2026-12-21', timeSlot: 'FULL_DAY', status: 'Confirmed', projectId: 'j-one' },
++      { id: 'b-am', dayKey: '2026-12-22', timeSlot: 'AM', status: 'Tentative', projectId: 'J-ONE' },
++      { id: 'b-night', dateMs: Date.parse('2026-12-24T00:00:00.000Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00', isBreakRemoved: true, status: 'Completed', projectId: 'not-loaded' },
++      { id: 'b-cancelled', dayKey: '2026-12-23', timeSlot: 'FULL_DAY', status: 'Cancelled', projectId: 'j-one' },
++      { id: 'b-next-week', dayKey: '2026-12-28', timeSlot: 'FULL_DAY', status: 'Confirmed', projectId: 'j-one' },
++    ],
++    managerSchedule: [
++      { id: 'M-pm', dayKey: '2026-12-22', timeSlot: 'PM', locationType: 'working_from_home' },
++      { id: 'm-custom', dayKey: '2026-12-23', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '17:15', locationType: 'custom', customLocationName: 'Merchant, Unit 2' },
++    ],
++    places: [{ id: 'j-one', jobNumber: 'C123', siteName: 'Station Rd' }],
++    policyState: calendarDay,
++    timeZone: 'Europe/London',
++    weekDayKey: '2026-12-24',
++  }
++  const calendarCustom = (dayKey: string, workStartTime: string, workEndTime: string) => ({ labour: [{ id: 'b', dayKey, timeSlot: 'CUSTOM_HOURS', workStartTime, workEndTime, status: 'Confirmed', projectId: 'j-one' }], places: calendarWeek.places, policyState: calendarDay })
++  for (const [name, input] of [
++    ['a week of labour and manager schedule bookings', calendarWeek],
++    ['London clocks forward', { ...calendarCustom('2026-03-29', '07:30', '16:00'), timeZone: 'Europe/London' }],
++    ['London clocks back, overnight', { ...calendarCustom('2026-10-24', '22:00', '06:00'), timeZone: 'Europe/London' }],
++    ['New York clocks back', { ...calendarCustom('2026-11-01', '07:30', '16:00'), timeZone: 'America/New_York' }],
++    ['working hours change mid-week', { labour: ['2026-12-22', '2026-12-23'].map((dayKey) => ({ id: dayKey, dayKey, timeSlot: 'FULL_DAY', projectId: 'j-one' })), places: calendarWeek.places, policyState: { current: { ...calendarDay, standardDayStart: '06:00', standardDayEnd: '14:00' }, prior: calendarDay, effectiveFrom: '2026-12-23', scheduled: null, history: [] }, timeZone: 'Europe/London' }],
++    ['no usable times: left out and named', { labour: [{ id: 'b-ot', dayKey: '2026-12-22', timeSlot: 'OVERTIME', projectId: 'j-one' }], places: calendarWeek.places, policyState: { ...calendarDay, standardDayStart: '14:00', standardDayEnd: '22:00' }, timeZone: 'Europe/London' }],
++    ['two clocks that make no hours, and an unreadable day: left out and named', { labour: [{ id: 'b-same', dayKey: '2026-12-22', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '08:00', projectId: 'j-one' }, { id: 'b-day', dayKey: '2026-02-30', timeSlot: 'FULL_DAY', projectId: 'j-one' }], places: calendarWeek.places, policyState: calendarDay, timeZone: 'Europe/London', weekDayKey: '2026-12-21' }],
++    ['an empty week', { labour: [], managerSchedule: [], places: [], policyState: calendarDay, timeZone: 'Europe/London', weekDayKey: '2026-12-21' }],
++  ] as const) call1123('scheduleCalendarEvents', name, input, rule1124.scheduleCalendarEvents as never)
++  const calendarEvents = rule1124.scheduleCalendarEvents(calendarWeek).events
++  call1123('scheduleCalendarIcs', 'the week', { events: calendarEvents, calendarName: 'Acme Ltd – My Schedule', stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
++  call1123('scheduleCalendarIcs', 'escaping and folding', { events: [{ ...calendarEvents[0], id: 'AbC', title: 'C1 Unit 2, Yard; Back\\slash\nRear gate \u{1F3D7} Caf\u00e9 with a long site name folded over lines \u2013 FULL DAY' }], calendarName: 'Smith, Jones; Co', stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
++  call1123('scheduleCalendarIcs', 'no events', { events: [], calendarName: null, stampIso: '2026-12-20T09:15:30.123Z' }, rule1124.scheduleCalendarIcs as never)
++  call1123('scheduleCalendarPackedEvent', 'several bookings', { events: calendarEvents }, rule1124.scheduleCalendarPackedEvent as never)
++  call1123('scheduleCalendarPackedEvent', 'one booking', { events: calendarEvents.slice(0, 1) }, rule1124.scheduleCalendarPackedEvent as never)
++  call1123('scheduleCalendarPackedEvent', 'none', { events: [] }, rule1124.scheduleCalendarPackedEvent as never)
++  call1125('scheduleCalendarLeftOutMessage', 'two', [[{ dayKey: '2026-12-22', place: 'C123 Station Rd' }, { dayKey: '2026-12-23', place: 'Office' }]], rule1124.scheduleCalendarLeftOutMessage as never)
++  for (const name of ['Acme Ltd', '', null]) call1125('scheduleCalendarName', String(name), [name], rule1124.scheduleCalendarName as never)
++  for (const day of ['2026-12-24', '']) call1125('scheduleCalendarFileName', day || 'blank', [day], rule1124.scheduleCalendarFileName as never)
++  for (const destination of ['apple', 'google', 'outlook']) {
++    for (const [savedCount, opened] of [[2, true], [2, false], [0, true], [0, false]] as const) call1123('scheduleCalendarResultMessage', `${destination} ${savedCount} ${opened}`, { destination, savedCount, opened }, rule1124.scheduleCalendarResultMessage as never)
++    for (const count of [0, 1, 3]) call1123('scheduleCalendarFileMessage', `${destination} ${count}`, { destination, count }, rule1124.scheduleCalendarFileMessage as never)
++  }
+   return out
+ }
+ 
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index cbb53434..62d8d46e 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -3356,6 +3356,8 @@ export type {
+ export * from './warningSeverity'
+ export * from './mainMenuRows'
+ export * from './secondBooking'
++// P430: My Schedule "Add this week to Calendar"
++export * from './scheduleCalendar'
+ export * from './bookingCancelledNotice'
+ export * from './rosterPlaceholders'
+ export {
+diff --git a/lib/canonical/scheduleCalendar.test.ts b/lib/canonical/scheduleCalendar.test.ts
+new file mode 100644
+index 00000000..4b20c731
+--- /dev/null
++++ b/lib/canonical/scheduleCalendar.test.ts
+@@ -0,0 +1,427 @@
++/**
++ * Rulebook §10 (Android P430): My Schedule's "Add this week to Calendar". The `.ics` is read back here by a small parser
++ * of its own (below), never by the code under test.
++ */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { DEFAULT_PAYROLL_POLICY } from './organizationSettings.ts'
++import { slotInterval } from './engine.ts'
++import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule.ts'
++import {
++  SCHEDULE_CALENDAR_COPY,
++  scheduleCalendarEvents,
++  scheduleCalendarFileMessage,
++  scheduleCalendarFileName,
++  scheduleCalendarIcs,
++  scheduleCalendarLeftOutMessage,
++  scheduleCalendarName,
++  scheduleCalendarPackedEvent,
++  scheduleCalendarResultMessage,
++  type ScheduleCalendarLabourBooking,
++  type ScheduleCalendarManagerBooking,
++} from './scheduleCalendar.ts'
++
++const LONDON = 'Europe/London'
++const NEW_YORK = 'America/New_York'
++const STAMP = '2026-12-20T09:15:30.123Z'
++const POLICY = { ...DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
++const PLACES = [{ id: 'J-ONE', jobNumber: 'C123', siteName: 'Station Rd' }]
++
++const labour = (row: Partial<ScheduleCalendarLabourBooking> & { id: string; dayKey: string }): ScheduleCalendarLabourBooking => ({
++  projectId: 'j-one',
++  timeSlot: 'FULL_DAY',
++  status: 'Confirmed',
++  ...row,
++})
++const manager = (row: Partial<ScheduleCalendarManagerBooking> & { id: string; dayKey: string }): ScheduleCalendarManagerBooking => ({
++  locationType: 'office',
++  timeSlot: 'FULL_DAY',
++  ...row,
++})
++const run = (input: Partial<Parameters<typeof scheduleCalendarEvents>[0]>) =>
++  scheduleCalendarEvents({ places: PLACES, policyState: POLICY, timeZone: LONDON, ...input })
++const one = (input: Partial<Parameters<typeof scheduleCalendarEvents>[0]>) => {
++  const { events, leftOut } = run(input)
++  assert.equal(events.length, 1, JSON.stringify(leftOut))
++  return events[0]
++}
++const times = (event: { startLocal: string; endLocal: string; startIso: string; endIso: string }) => [
++  event.startLocal,
++  event.endLocal,
++  event.startIso,
++  event.endIso,
++]
++
++// MARK: - A parser of our own (RFC 5545)
++
++type IcsProperty = { name: string; params: string; value: string }
++type IcsBlock = { name: string; properties: IcsProperty[]; children: IcsBlock[] }
++
++function parseIcs(file: string): IcsBlock {
++  assert.ok(file.endsWith('\r\n'), 'ends with CRLF')
++  assert.equal(file.replace(/\r\n/g, '').search(/[\r\n]/), -1, 'every line break is CRLF')
++  const physical = file.slice(0, -2).split('\r\n')
++  for (const line of physical) {
++    assert.ok(Buffer.byteLength(line, 'utf8') <= 75, `line over 75 octets: ${line}`)
++    assert.ok(!Buffer.from(line, 'utf8').toString('utf8').includes('\uFFFD'), `split character: ${line}`)
++  }
++  const logical: string[] = []
++  for (const line of physical) {
++    if (line.startsWith(' ')) logical[logical.length - 1] += line.slice(1)
++    else logical.push(line)
++  }
++  const root: IcsBlock = { name: '', properties: [], children: [] }
++  const stack = [root]
++  for (const line of logical) {
++    const match = /^([A-Z-]+)((?:;[^:]*)?):(.*)$/s.exec(line)
++    assert.ok(match, `not a property: ${line}`)
++    const [, name, params, value] = match
++    if (name === 'BEGIN') {
++      const block = { name: value, properties: [], children: [] }
++      stack[stack.length - 1].children.push(block)
++      stack.push(block)
++    } else if (name === 'END') {
++      assert.equal(stack.pop()?.name, value)
++    } else {
++      stack[stack.length - 1].properties.push({ name, params, value })
++    }
++  }
++  assert.equal(stack.length, 1, 'every block closed')
++  assert.equal(root.children.length, 1)
++  return root.children[0]
++}
++
++function unescapeText(value: string): string {
++  let out = ''
++  for (let i = 0; i < value.length; i += 1) {
++    if (value[i] !== '\\') {
++      assert.ok(value[i] !== ',' && value[i] !== ';', `unescaped ${value[i]}`)
++      out += value[i]
++      continue
++    }
++    i += 1
++    assert.ok('\\;,nN'.includes(value[i]), `bad escape \\${value[i]}`)
++    out += value[i] === 'n' || value[i] === 'N' ? '\n' : value[i]
++  }
++  return out
++}
++
++const property = (block: IcsBlock, name: string): string => {
++  const found = block.properties.filter((row) => row.name === name)
++  assert.equal(found.length, 1, `${block.name} has one ${name}`)
++  return found[0].value
++}
++
++const utcMs = (value: string): number => {
++  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(value)
++  assert.ok(match, `not a UTC time: ${value}`)
++  const [y, m, d, h, min, s] = match.slice(1).map(Number)
++  return Date.UTC(y, m - 1, d, h, min, s)
++}
++
++// MARK: - Which hours
++
++test('P430 labour full day, AM, PM and custom: the slot’s hours, the iPhone’s titles', () => {
++  const { events, leftOut, leftOutMessage } = run({
++    labour: [
++      labour({ id: 'full', dayKey: '2026-12-21' }),
++      labour({ id: 'am', dayKey: '2026-12-22', timeSlot: 'AM' }),
++      labour({ id: 'pm', dayKey: '2026-12-22', timeSlot: 'PM' }),
++      labour({ id: 'custom', dayKey: '2026-12-23', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '17:15' }),
++      labour({ id: 'nobreak', dayKey: '2026-12-24', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '17:15', isBreakRemoved: true }),
++    ],
++  })
++  assert.deepEqual(events.map((event) => [event.id, event.title, event.startLocal, event.endLocal]), [
++    ['full', 'C123 Station Rd – FULL DAY', '2026-12-21T07:30', '2026-12-21T16:00'],
++    ['am', 'C123 Station Rd – 07:30–12:00', '2026-12-22T07:30', '2026-12-22T12:00'],
++    ['pm', 'C123 Station Rd – 12:30–16:00', '2026-12-22T12:30', '2026-12-22T16:00'],
++    ['custom', 'C123 Station Rd – 08:00–17:15', '2026-12-23T08:00', '2026-12-23T17:15'],
++    ['nobreak', 'C123 Station Rd – 08:00–17:15 · no break', '2026-12-24T08:00', '2026-12-24T17:15'],
++  ])
++  assert.ok(events.every((event) => event.collection === 'bookings' && event.timeZone === LONDON))
++  assert.deepEqual([leftOut, leftOutMessage], [[], ''])
++})
++
++test('P430 labour and manager schedule bookings together, earliest first; each place in the iPhone’s words', () => {
++  const { events } = run({
++    managerSchedule: [
++      manager({ id: 'site', dayKey: '2026-12-25', locationType: 'project', locationId: 'J-ONE', timeSlot: 'PM' }),
++      manager({ id: 'gone', dayKey: '2026-12-25', locationType: 'small_works', locationId: 'missing' }),
++      manager({ id: 'custom', dayKey: '2026-12-24', locationType: 'custom', customLocationName: 'Merchant' }),
++      manager({ id: 'wfh', dayKey: '2026-12-22', locationType: 'working_from_home', timeSlot: 'AM' }),
++      manager({ id: 'office', dayKey: '2026-12-21' }),
++    ],
++    labour: [labour({ id: 'lab', dayKey: '2026-12-23' })],
++  })
++  assert.deepEqual(events.map((event) => [event.id, event.collection, event.title]), [
++    ['office', 'managerSiteBookings', 'Office – FULL DAY'],
++    ['wfh', 'managerSiteBookings', 'Working From Home – AM'],
++    ['lab', 'bookings', 'C123 Station Rd – FULL DAY'],
++    ['custom', 'managerSiteBookings', 'Merchant – FULL DAY'],
++    ['gone', 'managerSiteBookings', 'Site – FULL DAY'],
++    ['site', 'managerSiteBookings', 'C123 Station Rd – PM'],
++  ])
++})
++
++test('P430 a job this device has not loaded is still exported', () => {
++  assert.equal(one({ labour: [labour({ id: 'x', dayKey: '2026-12-21', projectId: 'not-loaded' })] }).title, 'Scheduled work – FULL DAY')
++  assert.equal(one({ labour: [labour({ id: 'x', dayKey: '2026-12-21', projectId: null })], places: null }).title, 'Scheduled work – FULL DAY')
++})
++
++test('P430 a finish past midnight is on the next day, in either collection and over a month end', () => {
++  const night = { timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00' }
++  assert.deepEqual(times(one({ labour: [labour({ id: 'n', dayKey: '2026-12-24', ...night })] })), [
++    '2026-12-24T22:00', '2026-12-25T06:00', '2026-12-24T22:00:00.000Z', '2026-12-25T06:00:00.000Z',
++  ])
++  assert.deepEqual(times(one({ managerSchedule: [manager({ id: 'n', dayKey: '2026-12-31', ...night })] })), [
++    '2026-12-31T22:00', '2027-01-01T06:00', '2026-12-31T22:00:00.000Z', '2027-01-01T06:00:00.000Z',
++  ])
++})
++
++test('P430 clock-change Sundays, London and New York: the wall-clock time booked, whatever the device zone', () => {
++  const custom = { timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '16:00' }
++  const cases: Array<[string, string, string, string, string, string]> = [
++    // zone, day, start, end → UTC start, UTC end
++    [LONDON, '2026-03-29', '07:30', '16:00', '2026-03-29T06:30:00.000Z', '2026-03-29T15:00:00.000Z'],
++    [LONDON, '2026-10-25', '07:30', '16:00', '2026-10-25T07:30:00.000Z', '2026-10-25T16:00:00.000Z'],
++    [LONDON, '2026-10-24', '22:00', '06:00', '2026-10-24T21:00:00.000Z', '2026-10-25T06:00:00.000Z'],
++    [LONDON, '2026-03-28', '22:00', '06:00', '2026-03-28T22:00:00.000Z', '2026-03-29T05:00:00.000Z'],
++    [NEW_YORK, '2026-03-08', '07:30', '16:00', '2026-03-08T11:30:00.000Z', '2026-03-08T20:00:00.000Z'],
++    [NEW_YORK, '2026-11-01', '07:30', '16:00', '2026-11-01T12:30:00.000Z', '2026-11-01T21:00:00.000Z'],
++    [NEW_YORK, '2026-10-31', '22:00', '06:00', '2026-11-01T02:00:00.000Z', '2026-11-01T11:00:00.000Z'],
++  ]
++  const before = process.env.TZ
++  try {
++    for (const device of ['UTC', 'Pacific/Auckland', NEW_YORK]) {
++      process.env.TZ = device
++      for (const [timeZone, dayKey, start, end, startIso, endIso] of cases) {
++        const event = one({ timeZone, labour: [labour({ id: 'c', dayKey, ...custom, workStartTime: start, workEndTime: end })] })
++        assert.deepEqual([event.startIso, event.endIso], [startIso, endIso], `${device} ${timeZone} ${dayKey}`)
++        assert.deepEqual([event.startLocal.slice(11), event.endLocal.slice(11)], [start, end])
++      }
++    }
++  } finally {
++    if (before === undefined) delete process.env.TZ
++    else process.env.TZ = before
++  }
++})
++
++test('P430 a start inside the skipped hour lands after it and never ends before it starts', () => {
++  const event = one({ labour: [labour({ id: 's', dayKey: '2026-03-29', timeSlot: 'CUSTOM_HOURS', workStartTime: '01:15', workEndTime: '02:00' })] })
++  assert.ok(Date.parse(event.endIso) > Date.parse(event.startIso))
++  assert.ok(event.startLocal >= '2026-03-29T02:00')
++})
++
++test('P430 the day of a stored instant is the organisation’s, not UTC’s', () => {
++  // Midnight on 22 June in London is 23:00 UTC the day before.
++  const row = { ...labour({ id: 'd', dayKey: '' }), dayKey: undefined, dateMs: Date.parse('2026-06-21T23:00:00.000Z') }
++  assert.equal(one({ labour: [row] }).dayKey, '2026-06-22')
++  assert.equal(one({ labour: [{ ...row, dateMs: undefined, date: '2026-06-21T23:00:00.000Z' }] }).startLocal, '2026-06-22T07:30')
++})
++
++test('P430 a booking with no usable times is left out and named, never given hours', () => {
++  // Overtime starts four hours after the working day. This one ends at 22:00, so there is no such time (`slotInterval`).
++  const late = { ...POLICY, standardDayStart: '14:00', standardDayEnd: '22:00' }
++  const overtime = labour({ id: 'EVE', dayKey: '2026-12-22', timeSlot: 'OVERTIME' })
++  assert.equal(slotInterval(overtime, bookingStandardDayOn(late, '2026-12-22')), null, 'the case under test')
++  const result = run({ policyState: late, labour: [overtime, labour({ id: 'ok', dayKey: '2026-12-21' })] })
++  assert.deepEqual(result.events.map((event) => event.id), ['ok'])
++  assert.deepEqual(result.leftOut, [{ id: 'EVE', collection: 'bookings', dayKey: '2026-12-22', place: 'C123 Station Rd' }])
++  assert.equal(result.leftOutMessage, '1 booking was left out because its day or times cannot be used: Tue 22 Dec, C123 Station Rd.')
++  assert.equal(
++    scheduleCalendarLeftOutMessage([...result.leftOut, { dayKey: '2026-12-23', place: 'Office' }]),
++    '2 bookings were left out because their days or times cannot be used: Tue 22 Dec, C123 Station Rd; Wed 23 Dec, Office.'
++  )
++  assert.equal(scheduleCalendarLeftOutMessage(null), '')
++})
++
++test('P430 a booking whose day cannot be read is left out and named, also in a chosen week', () => {
++  const row = labour({ id: 'bad', dayKey: '2026-02-30' })
++  for (const weekDayKey of [null, '2026-12-21']) {
++    assert.deepEqual(run({ labour: [row], weekDayKey }), {
++      events: [],
++      leftOut: [{ id: 'bad', collection: 'bookings', dayKey: '', place: 'C123 Station Rd' }],
++      leftOutMessage: '1 booking was left out because its day or times cannot be used: C123 Station Rd.',
++    })
++  }
++})
++
++test('P430 two clocks that make no hours: left out and named, never the whole working day', () => {
++  for (const [workStartTime, workEndTime] of [['08:00', '08:00'], ['00:00', '00:00'], ['8am', 'noon'], ['08:00', '25:00']]) {
++    const row = { id: 'same', dayKey: '2026-12-22', timeSlot: 'CUSTOM_HOURS', workStartTime, workEndTime }
++    for (const input of [{ labour: [labour(row)] }, { managerSchedule: [manager(row)] }]) {
++      const { events, leftOut } = run(input)
++      assert.deepEqual([events, leftOut.map((left) => left.id)], [[], ['same']], `${workStartTime} ${workEndTime}`)
++    }
++  }
++})
++
++test('P430 custom hours with a clock missing are the whole working day, as everywhere in the rulebook', () => {
++  for (const clocks of [{}, { workStartTime: '', workEndTime: '' }, { workStartTime: '08:00', workEndTime: null }]) {
++    const event = one({ labour: [labour({ id: 'c', dayKey: '2026-12-22', timeSlot: 'CUSTOM_HOURS', ...clocks })] })
++    assert.deepEqual([event.startLocal, event.endLocal], ['2026-12-22T07:30', '2026-12-22T16:00'])
++  }
++})
++
++test('P430 the hours are the booking’s own day’s: a working-hours change mid-week', () => {
++  const state: PayrollTimePolicyState = {
++    current: { ...POLICY, standardDayStart: '06:00', standardDayEnd: '14:00' },
++    prior: POLICY,
++    effectiveFrom: '2026-12-23',
++    scheduled: null,
++    history: [],
++  }
++  const { events } = run({
++    policyState: state,
++    labour: ['2026-12-22', '2026-12-23'].map((dayKey) => labour({ id: dayKey, dayKey })),
++  })
++  assert.deepEqual(events.map((event) => [event.startLocal, event.endLocal]), [
++    ['2026-12-22T07:30', '2026-12-22T16:00'],
++    ['2026-12-23T06:00', '2026-12-23T14:00'],
++  ])
++})
++
++test('P430 every event is slotInterval’s own hours, for every slot in both collections', () => {
++  for (const timeSlot of ['FULL_DAY', 'AM', 'PM', 'EVENING', 'OVERTIME', 'CUSTOM_HOURS', '']) {
++    for (const dayKey of ['2026-12-21', '2026-12-26', '2026-12-27']) {
++      const interval = slotInterval({ timeSlot }, bookingStandardDayOn(POLICY, dayKey))
++      const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
++      for (const input of [{ labour: [labour({ id: 'a', dayKey, timeSlot })] }, { managerSchedule: [manager({ id: 'a', dayKey, timeSlot })] }]) {
++        const { events } = run(input)
++        if (!interval) assert.equal(events.length, 0)
++        else if (interval.end < 1440) assert.deepEqual([events[0].startLocal, events[0].endLocal], [`${dayKey}T${clock(interval.start)}`, `${dayKey}T${clock(interval.end)}`], `${timeSlot} ${dayKey}`)
++      }
++    }
++  }
++})
++
++test('P430 only the chosen Monday–Sunday week; cancelled never; Completed and no status count; an id once', () => {
++  const rows = [
++    labour({ id: 'before', dayKey: '2026-12-20' }),
++    labour({ id: 'monday', dayKey: '2026-12-21', status: 'Completed' }),
++    labour({ id: 'MONDAY', dayKey: '2026-12-21' }),
++    labour({ id: 'cancelled', dayKey: '2026-12-22', status: 'Cancelled' }),
++    labour({ id: 'sunday', dayKey: '2026-12-27', status: null }),
++    labour({ id: 'after', dayKey: '2026-12-28' }),
++  ]
++  for (const weekDayKey of ['2026-12-21', '2026-12-24', '2026-12-27']) {
++    assert.deepEqual(run({ labour: rows, weekDayKey }).events.map((event) => event.id), ['monday', 'sunday'])
++  }
++})
++
++test('P430 an empty week', () => {
++  const empty = run({ labour: [], managerSchedule: null, weekDayKey: '2026-12-21' })
++  assert.deepEqual(empty, { events: [], leftOut: [], leftOutMessage: '' })
++  // A calendar with nothing in it is not a valid file, so there is none.
++  for (const events of [empty.events, null, [{ id: 'x', title: 'X', startIso: '', endIso: '' }]]) assert.equal(scheduleCalendarIcs({ events, stampIso: STAMP }), '')
++  assert.equal(scheduleCalendarPackedEvent({ events: [] }), null)
++  assert.equal(SCHEDULE_CALENDAR_COPY.noBookings, 'No bookings this week to add.')
++})
++
++// MARK: - The file
++
++test('P430 .ics: read back by an independent parser, times, UIDs in their stored case and awkward site names survive', () => {
++  const siteName = 'Unit 2, "The Yard"; Back\\slash\nRear gate \u{1F3D7}\u{FE0F} Café — a very long site name that has to be folded across lines \u{1F477}\u{1F3FD}'
++  const { events } = run({
++    places: [{ id: 'j-one', jobNumber: 'C1,2', siteName }],
++    labour: [
++      labour({ id: 'AbC-9f', dayKey: '2026-12-21' }),
++      labour({ id: 'night', dayKey: '2026-06-24', timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00' }),
++    ],
++    managerSchedule: [manager({ id: 'M1', dayKey: '2026-12-22' })],
++  })
++  const file = scheduleCalendarIcs({ events, calendarName: scheduleCalendarName('Smith, Jones; Co'), stampIso: STAMP })
++  const calendar = parseIcs(file)
++  assert.equal(calendar.name, 'VCALENDAR')
++  assert.deepEqual(['VERSION', 'CALSCALE', 'METHOD'].map((name) => property(calendar, name)), ['2.0', 'GREGORIAN', 'PUBLISH'])
++  assert.ok(property(calendar, 'PRODID'))
++  assert.equal(unescapeText(property(calendar, 'X-WR-CALNAME')), 'Smith, Jones; Co – My Schedule')
++  assert.equal(calendar.children.length, 3)
++  calendar.children.forEach((block, index) => {
++    assert.equal(block.name, 'VEVENT')
++    assert.deepEqual(block.properties.map((row) => row.name), ['UID', 'DTSTAMP', 'DTSTART', 'DTEND', 'SUMMARY'])
++    const suffix = events[index].collection === 'managerSiteBookings' ? '-manager' : ''
++    assert.equal(property(block, 'UID'), `pp-booking-${events[index].id}${suffix}@projectplanner`)
++    assert.equal(property(block, 'DTSTAMP'), '20261220T091530Z')
++    assert.equal(utcMs(property(block, 'DTSTART')), Date.parse(events[index].startIso))
++    assert.equal(utcMs(property(block, 'DTEND')), Date.parse(events[index].endIso))
++    assert.equal(unescapeText(property(block, 'SUMMARY')), events[index].title)
++  })
++  assert.ok(events[1].title.includes('\n') && events[1].title.includes('\u{1F3D7}'))
++  assert.ok(/\r\n /.test(file), 'the long name was folded')
++})
++
++test('P430 .ics: a labour and a manager schedule booking with one id are two events; the labour UID is as before', () => {
++  const { events } = run({ labour: [labour({ id: 'Same', dayKey: '2026-12-21' })], managerSchedule: [manager({ id: 'Same', dayKey: '2026-12-22' })] })
++  const uids = parseIcs(scheduleCalendarIcs({ events, stampIso: STAMP })).children.map((block) => property(block, 'UID'))
++  assert.deepEqual(uids, ['pp-booking-Same@projectplanner', 'pp-booking-Same-manager@projectplanner'])
++})
++
++test('P430 .ics: a stray control character or half an emoji never breaks the file; no clock is read', () => {
++  const event = { id: 'x', title: 'A\u0000B\r\nC\uD83D', startIso: '2026-12-21T07:30:00.000Z', endIso: '2026-12-21T16:00:00.000Z' }
++  const [block] = [scheduleCalendarIcs({ events: [event] })].map((file) => {
++    assert.ok(!file.includes('\u0000'))
++    return file.split('\r\n')
++  })
++  assert.ok(block.includes('SUMMARY:AB\\nC\uFFFD'))
++  assert.ok(block.includes('DTSTAMP:20261221T073000Z'), 'no stamp given: the event’s own start')
++  assert.equal(scheduleCalendarIcs({ events: [event] }), scheduleCalendarIcs({ events: [event] }))
++})
++
++test('P430 a booking’s notes never reach the events, the file or the packed event', () => {
++  const secret = 'Gate code 1234'
++  const extra = { notes: secret, displayTitle: secret, description: secret }
++  const { events, ...rest } = run({
++    labour: [{ ...labour({ id: 'a', dayKey: '2026-12-21' }), ...extra } as never],
++    managerSchedule: [{ ...manager({ id: 'b', dayKey: '2026-12-22' }), ...extra } as never],
++  })
++  const all = JSON.stringify([events, rest, scheduleCalendarPackedEvent({ events })]) + scheduleCalendarIcs({ events, stampIso: STAMP })
++  assert.ok(!all.includes('1234'))
++})
++
++test('P430 file name and calendar name', () => {
++  assert.equal(scheduleCalendarFileName('2026-12-24'), 'my-schedule-2026-12-21.ics')
++  assert.equal(scheduleCalendarFileName(''), 'my-schedule.ics')
++  assert.equal(scheduleCalendarName('Acme'), 'Acme – My Schedule')
++  assert.equal(scheduleCalendarName(' '), 'My Schedule')
++})
++
++// MARK: - The iPhone's one event
++
++test('P430 packed event: one booking as it is; several list every booking under the first one’s time', () => {
++  const { events } = run({
++    timeZone: NEW_YORK,
++    managerSchedule: [manager({ id: 'b', dayKey: '2026-09-24' })],
++    labour: [labour({ id: 'a', dayKey: '2026-09-21', timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00' })],
++  })
++  const single = scheduleCalendarPackedEvent({ events: events.slice(1) })
++  assert.deepEqual([single?.title, single?.details, single?.startLocal, single?.timeZone], ['Office – FULL DAY', '', '2026-09-24T07:30', NEW_YORK])
++  const packed = scheduleCalendarPackedEvent({ events: [...events].reverse() })
++  assert.deepEqual(packed, {
++    title: 'Project Planner — 21 Sept–24 Sept',
++    details: [
++      'This week’s Project Planner bookings:',
++      '',
++      'Mon 21 Sept  22:00–06:00  C123 Station Rd – 22:00–06:00',
++      'Thu 24 Sept  07:30–16:00  Office – FULL DAY',
++    ].join('\n'),
++    startIso: '2026-09-22T02:00:00.000Z',
++    endIso: '2026-09-22T10:00:00.000Z',
++    startLocal: '2026-09-21T22:00',
++    endLocal: '2026-09-22T06:00',
++    timeZone: NEW_YORK,
++  })
++})
++
++test('P430 result messages: the iPhone’s, and web’s for the file', () => {
++  assert.ok(!JSON.stringify(SCHEDULE_CALENDAR_COPY.web).includes('Gmail'), 'web opens the Google site, never Gmail')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'apple', savedCount: 2 }), 'Added 2 event(s) to Apple Calendar.')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'apple', savedCount: 0 }), 'Could not add events to Apple Calendar.')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'google', savedCount: 1, opened: true }), 'Added 1 event(s) and opened Google Calendar.')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'google', savedCount: 1, opened: false }), 'Added 1 event(s) to Google Calendar. Open Google Calendar to see them.')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'outlook', opened: true }), 'Opened Outlook with this week’s bookings. Save the event to add it.')
++  assert.equal(scheduleCalendarResultMessage({ destination: 'outlook', opened: false }), 'Could not open Outlook. Install the app, or add the account in iOS Settings > Calendar.')
++  assert.equal(scheduleCalendarFileMessage({ destination: 'apple', count: 0 }), SCHEDULE_CALENDAR_COPY.noBookings)
++  assert.ok(scheduleCalendarFileMessage({ destination: 'google', count: 3 }).includes('Import & export'))
++  assert.ok(scheduleCalendarFileMessage({ destination: 'outlook', count: 1 }).startsWith('Calendar file downloaded —'))
++})
+diff --git a/lib/canonical/scheduleCalendar.ts b/lib/canonical/scheduleCalendar.ts
+new file mode 100644
+index 00000000..93f9e920
+--- /dev/null
++++ b/lib/canonical/scheduleCalendar.ts
+@@ -0,0 +1,448 @@
++/**
++ * Rulebook §10 (Android P430): My Schedule's "Add this week to Calendar", as one rule. Before it the iPhone, web and
++ * (soon) Android each built the events their own way: web had its own slot table and used the browser's zone, the
++ * iPhone packed its Google / Outlook event in the phone's zone.
++ *
++ * Which hours a booking has is `slotInterval` under the working hours in effect on the booking's own day
++ * (`bookingStandardDayOn`), never a table here. Every time is a wall-clock time in the organisation's zone
++ * (`wallTimeInZone`), so it is right on the clock-change Sundays; a finish past midnight is on the next day. The words
++ * are the iPhone's. A booking's notes never leave the app: no event carries them.
++ */
++
++import { dayKeyInZone, partsInZone, wallTimeInZone } from '../orgTime/zoneTime'
++import { bookingDateMs } from './bookings'
++import { organizationWeekDayKeys, zoneOrLondon } from './dayKeys'
++import { formatClockMinutes, namedSlotKind, nextCalendarDayKey, parseClockMinutes, slotInterval, type StandardDayInput } from './engine'
++import { ENGLISH_SHORT_MONTH_NAMES, calendarDayOfDayKey, englishDayKeyText } from './englishText'
++import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
++import { idKey } from './personIds'
++import { secondBookingPlaceLabel, secondBookingTimeLabel, type SecondBookingPlace } from './secondBooking'
++import { bookingOccupiesDay } from './warningRows'
++
++export type ScheduleCalendarCollection = 'bookings' | 'managerSiteBookings'
++
++type ScheduleCalendarBookingRow = {
++  id: string
++  /** The organisation day `YYYY-MM-DD`; when missing it is worked out from `dateMs` (or an ISO `date`). */
++  dayKey?: string | null
++  dateMs?: number | null
++  date?: string | null
++  timeSlot?: string | null
++  workStartTime?: string | null
++  workEndTime?: string | null
++  isBreakRemoved?: boolean | null
++  /** Blank or missing counts, so every manager schedule booking does (they store none); a cancelled one never does. */
++  status?: string | null
++}
++
++/** A labour booking as `parseBookingDocument` returns it. */
++export type ScheduleCalendarLabourBooking = ScheduleCalendarBookingRow & { projectId?: string | null }
++
++/** A manager schedule booking as `parseManagerSiteBookingDocument` returns it. */
++export type ScheduleCalendarManagerBooking = ScheduleCalendarBookingRow & {
++  locationType?: string | null
++  locationId?: string | null
++  customLocationName?: string | null
++}
++
++export type ScheduleCalendarEvent = {
++  id: string
++  collection: ScheduleCalendarCollection
++  /** The booking's organisation day (an overnight booking's start day). */
++  dayKey: string
++  title: string
++  startIso: string
++  endIso: string
++  /** Wall-clock times in `timeZone`, `YYYY-MM-DDTHH:mm`. */
++  startLocal: string
++  endLocal: string
++  timeZone: string
++}
++
++export type ScheduleCalendarLeftOut = { id: string; collection: ScheduleCalendarCollection; dayKey: string; place: string }
++
++export type ScheduleCalendarEvents = {
++  events: ScheduleCalendarEvent[]
++  /** Bookings whose day or times cannot be used, never given invented hours. `dayKey` is '' when the day is the problem. */
++  leftOut: ScheduleCalendarLeftOut[]
++  /** What to tell the person about them; '' when none were left out. */
++  leftOutMessage: string
++}
++
++const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
++const DAY_MINUTES = 24 * 60
++
++function text(value: unknown): string {
++  return typeof value === 'string' ? value.trim() : ''
++}
++
++function rowDayKey(row: ScheduleCalendarBookingRow, zone: string): string {
++  const key = text(row.dayKey)
++  // A day that does not exist (30 Feb) is not moved into the next month.
++  if (key) return DAY_KEY.test(key) && calendarDayOfDayKey(key)?.d === Number(key.slice(8)) ? key : ''
++  const ms = bookingDateMs(row.dateMs ?? row.date)
++  const date = ms == null ? null : new Date(ms)
++  return date && !Number.isNaN(date.getTime()) ? dayKeyInZone(date, zone) : ''
++}
++
++/** "C123 Station Rd"; a job this device has not loaded reads "Scheduled work", as its row does on My Schedule. */
++function labourPlace(row: ScheduleCalendarLabourBooking, places: ReadonlyArray<SecondBookingPlace>): string {
++  const key = idKey(row.projectId)
++  const job = key ? places.find((place) => place && idKey(place.id) === key) : null
++  return (job ? `${job.jobNumber ?? ''} ${job.siteName ?? ''}`.trim() : '') || 'Scheduled work'
++}
++
++/**
++ * The iPhone's `scheduleLabel`. The clocks as stored, " · no break" when its break was removed; else the slot's name. A
++ * labour AM or PM reads as its clock range that day (a manager's reads "AM" / "PM"), and labour alone has Evening and
++ * Overtime.
++ */
++function timeWords(row: ScheduleCalendarBookingRow, labour: boolean, interval: { start: number; end: number } | null): string {
++  const slot = labour ? namedSlotKind(row.timeSlot) : null
++  if (interval && (slot === 'AM' || slot === 'PM')) {
++    return `${formatClockMinutes(interval.start % DAY_MINUTES)}–${formatClockMinutes(interval.end % DAY_MINUTES)}`
++  }
++  if (!text(row.workStartTime) || !text(row.workEndTime)) {
++    if (slot === 'EVENING') return 'Evening'
++    if (slot === 'OVERTIME') return 'Overtime'
++  }
++  return secondBookingTimeLabel(row)
++}
++
++/**
++ * `slotInterval`, but null when both clocks are stored and make no hours (08:00–08:00, or unreadable): it would answer
++ * with the whole working day, which is not what was booked. A clock that is missing keeps its answer.
++ */
++function bookedInterval(row: ScheduleCalendarBookingRow, day: StandardDayInput | null): { start: number; end: number } | null {
++  if (text(row.workStartTime) && text(row.workEndTime)) {
++    const start = parseClockMinutes(row.workStartTime)
++    const end = parseClockMinutes(row.workEndTime)
++    if (start == null || end == null || start === end) return null
++  }
++  return slotInterval(row, day)
++}
++
++function instantOn(dayKey: string, minutes: number, zone: string): Date {
++  let key = dayKey
++  let left = minutes
++  while (left >= DAY_MINUTES) {
++    key = nextCalendarDayKey(key)
++    left -= DAY_MINUTES
++  }
++  return wallTimeInZone(key, Math.floor(left / 60), left % 60, zone)
++}
++
++function localText(at: Date, zone: string): string {
++  const parts = partsInZone(at, zone)
++  return `${dayKeyInZone(at, zone)}T${formatClockMinutes(parts.h * 60 + parts.min)}`
++}
++
++/** "2 bookings were left out because their days or times cannot be used: Mon 21 Dec, Office; …"; '' for none. */
++export function scheduleCalendarLeftOutMessage(leftOut: ReadonlyArray<{ dayKey?: string | null; place?: string | null }> | null | undefined): string {
++  const rows = Array.isArray(leftOut) ? leftOut : []
++  if (rows.length === 0) return ''
++  const names = rows
++    .map((row) => [englishDayKeyText(text(row?.dayKey), 'shortWeekdayDayShortMonth'), text(row?.place)].filter(Boolean).join(', '))
++    .filter(Boolean)
++  const lead =
++    rows.length === 1
++      ? '1 booking was left out because its day or times cannot be used'
++      : `${rows.length} bookings were left out because their days or times cannot be used`
++  return names.length > 0 ? `${lead}: ${names.join('; ')}.` : `${lead}.`
++}
++
++/**
++ * The calendar events of the person's own bookings, earliest first. `labour` and `managerSchedule` are the reader rows
++ * their My Schedule shows; `places` the jobs this device holds; `policyState` the working-hours state (or one policy, or
++ * the standard day), read on each booking's own day; `timeZone` the organisation's. With `weekDayKey` (any day of the
++ * week) only that Monday–Sunday organisation week's bookings are taken.
++ *
++ * A row whose `status` does not occupy the day (cancelled) is not an event. Only labour bookings store a status: a
++ * manager schedule booking has none (`parseManagerSiteBookingDocument`), so every one is an event. A booking whose clocks
++ * make no hours, that `slotInterval` gives none, or whose day cannot be read (whatever the week) is returned in `leftOut`
++ * with the words to show.
++ */
++export function scheduleCalendarEvents(input: {
++  labour?: ReadonlyArray<ScheduleCalendarLabourBooking> | null
++  managerSchedule?: ReadonlyArray<ScheduleCalendarManagerBooking> | null
++  places?: ReadonlyArray<SecondBookingPlace> | null
++  policyState?: PayrollTimePolicyState | StandardDayInput | null
++  timeZone?: string | null
++  weekDayKey?: string | null
++}): ScheduleCalendarEvents {
++  const zone = zoneOrLondon(input?.timeZone)
++  const places = Array.isArray(input?.places) ? input.places : []
++  const week = text(input?.weekDayKey) ? organizationWeekDayKeys(text(input?.weekDayKey), zone).dayKeys : null
++  const events: Array<ScheduleCalendarEvent & { startMs: number }> = []
++  const leftOut: ScheduleCalendarLeftOut[] = []
++  const seen = new Set<string>()
++
++  const add = (row: ScheduleCalendarBookingRow, collection: ScheduleCalendarCollection, place: string) => {
++    const id = text(row.id)
++    const once = `${collection}|${idKey(id)}`
++    if (!id || seen.has(once)) return
++    if (text(row.status) && !bookingOccupiesDay(row.status)) return
++    const dayKey = rowDayKey(row, zone)
++    if (week && dayKey && !week.includes(dayKey)) return
++    seen.add(once)
++    const interval = dayKey ? bookedInterval(row, bookingStandardDayOn(input?.policyState, dayKey)) : null
++    if (!interval || interval.end <= interval.start) {
++      leftOut.push({ id, collection, dayKey, place })
++      return
++    }
++    const start = instantOn(dayKey, interval.start, zone)
++    let end = instantOn(dayKey, interval.end, zone)
++    // A time inside the hour the clocks skip does not exist: `wallTimeInZone` puts it an hour later in London, an hour
++    // earlier in New York. If that leaves the finish at or before the start, the booking keeps its booked length.
++    if (end.getTime() <= start.getTime()) end = new Date(start.getTime() + (interval.end - interval.start) * 60_000)
++    events.push({
++      id,
++      collection,
++      dayKey,
++      title: `${place} – ${timeWords(row, collection === 'bookings', interval)}`,
++      startIso: start.toISOString(),
++      endIso: end.toISOString(),
++      startLocal: localText(start, zone),
++      endLocal: localText(end, zone),
++      timeZone: zone,
++      startMs: start.getTime(),
++    })
++  }
++
++  for (const row of Array.isArray(input?.labour) ? input.labour : []) {
++    if (row) add(row, 'bookings', labourPlace(row, places))
++  }
++  for (const row of Array.isArray(input?.managerSchedule) ? input.managerSchedule : []) {
++    if (row) add(row, 'managerSiteBookings', secondBookingPlaceLabel(row, places).trim() || 'Site')
++  }
++
++  const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
++  events.sort((a, b) => a.startMs - b.startMs || order(a.endIso, b.endIso) || order(a.id, b.id))
++  leftOut.sort((a, b) => order(a.dayKey, b.dayKey) || order(a.id, b.id))
++  return {
++    events: events.map(({ startMs: _startMs, ...event }) => event),
++    leftOut,
++    leftOutMessage: scheduleCalendarLeftOutMessage(leftOut),
++  }
++}
++
++// MARK: - The .ics file
++
++/** RFC 5545 TEXT: backslash, semicolon, comma and line breaks escaped; other control characters dropped. */
++function icsText(value: unknown): string {
++  return String(value ?? '')
++    .replace(/\r\n?/g, '\n')
++    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
++    .replace(/\\/g, '\\\\')
++    .replace(/;/g, '\\;')
++    .replace(/,/g, '\\,')
++    .replace(/\n/g, '\\n')
++}
++
++/** Lines of at most 75 octets (UTF-8), continuation lines starting with a space; a character is never split. */
++function foldIcsLine(line: string): string {
++  let out = ''
++  let octets = 0
++  for (const raw of Array.from(line)) {
++    const point = raw.codePointAt(0) ?? 0
++    // Half an emoji on its own cannot be written as UTF-8.
++    const char = point >= 0xd800 && point <= 0xdfff ? '\uFFFD' : raw
++    const size = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4
++    if (octets + size > 75) {
++      out += '\r\n '
++      octets = 1
++    }
++    out += char
++    octets += size
++  }
++  return out
++}
++
++/** `20261221T073000Z`, or '' for an instant that cannot be read. */
++function icsUtc(iso: unknown): string {
++  const ms = typeof iso === 'string' ? Date.parse(iso) : NaN
++  return Number.isNaN(ms) ? '' : `${new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
++}
++
++/**
++ * The `.ics` text of `scheduleCalendarEvents(...).events`: one VEVENT per booking, CRLF lines folded at 75 octets.
++ *
++ * Times are UTC, not `TZID` + `VTIMEZONE`: Google, Apple and Outlook all read a `Z` time as the exact instant, while
++ * they disagree about a file's own time-zone block (Google ignores it and looks the name up, Outlook wants Windows zone
++ * names). These are single events, so there is no repeat for a zone to govern. `UID` is `pp-booking-<id>@projectplanner`
++ * with the id as stored (`pp-booking-<id>-manager@projectplanner` for a manager schedule booking, whose id may be a labour
++ * booking's too), so adding the week again updates the events where the calendar app matches them.
++ *
++ * `stampIso` (DTSTAMP) is when the file is made, passed in by the app: the rule never reads a clock. Always pass it.
++ * Without one each event is stamped with its own start, which keeps the file valid, but a calendar app that compares
++ * stamps may then not see a later file as newer.
++ *
++ * '' when there is nothing to export (a calendar with no events is not a valid file): show
++ * `SCHEDULE_CALENDAR_COPY.noBookings` and make no file.
++ */
++export function scheduleCalendarIcs(input: {
++  events?: ReadonlyArray<Pick<ScheduleCalendarEvent, 'id' | 'title' | 'startIso' | 'endIso'> & { collection?: ScheduleCalendarCollection | null }> | null
++  calendarName?: string | null
++  stampIso?: string | null
++}): string {
++  const lines = [
++    'BEGIN:VCALENDAR',
++    'VERSION:2.0',
++    'PRODID:-//Project Planner//My Schedule//EN',
++    'CALSCALE:GREGORIAN',
++    'METHOD:PUBLISH',
++    `X-WR-CALNAME:${icsText(text(input?.calendarName) || scheduleCalendarName(null))}`,
++  ]
++  const head = lines.length
++  const stamp = icsUtc(input?.stampIso)
++  for (const event of Array.isArray(input?.events) ? input.events : []) {
++    const start = icsUtc(event?.startIso)
++    const end = icsUtc(event?.endIso)
++    if (!start || !end) continue
++    const suffix = event.collection === 'managerSiteBookings' ? '-manager' : ''
++    lines.push(
++      'BEGIN:VEVENT',
++      `UID:${icsText(`pp-booking-${event.id}${suffix}@projectplanner`)}`,
++      `DTSTAMP:${stamp || start}`,
++      `DTSTART:${start}`,
++      `DTEND:${end}`,
++      `SUMMARY:${icsText(event.title)}`,
++      'END:VEVENT'
++    )
++  }
++  if (lines.length === head) return ''
++  lines.push('END:VCALENDAR')
++  return `${lines.map(foldIcsLine).join('\r\n')}\r\n`
++}
++
++/** "Acme Ltd – My Schedule", or "My Schedule" with no company name. */
++export function scheduleCalendarName(organizationName?: string | null): string {
++  const name = text(organizationName)
++  return name ? `${name} – My Schedule` : 'My Schedule'
++}
++
++/** "my-schedule-2026-12-21.ics": the Monday of the week holding `weekDayKey`. */
++export function scheduleCalendarFileName(weekDayKey?: string | null): string {
++  const monday = organizationWeekDayKeys(text(weekDayKey)).startDayKey
++  return monday ? `my-schedule-${monday}.ics` : 'my-schedule.ics'
++}
++
++// MARK: - One event for a compose link
++
++export type ScheduleCalendarPackedEvent = {
++  title: string
++  /** The week's bookings, one per line; '' for a single booking. */
++  details: string
++  startIso: string
++  endIso: string
++  startLocal: string
++  endLocal: string
++  timeZone: string
++}
++
++function shortDay(dayKey: string): string {
++  const day = calendarDayOfDayKey(dayKey)
++  return day ? `${day.d} ${ENGLISH_SHORT_MONTH_NAMES[day.m - 1]}` : ''
++}
++
++/**
++ * The iPhone's one event for a Google or Outlook compose screen, which takes only one: a single booking as it is, or
++ * the first booking's time with "Project Planner — 21 Dec–24 Dec" as title and every booking listed in the details. All
++ * days and times are the organisation's. Null with no events (show `SCHEDULE_CALENDAR_COPY.noBookings`).
++ */
++export function scheduleCalendarPackedEvent(input: {
++  events?: ReadonlyArray<ScheduleCalendarEvent> | null
++}): ScheduleCalendarPackedEvent | null {
++  const events = (Array.isArray(input?.events) ? input.events : [])
++    .filter((event) => event && icsUtc(event.startIso) && icsUtc(event.endIso))
++    .sort((a, b) => Date.parse(a.startIso) - Date.parse(b.startIso))
++  const first = events[0]
++  if (!first) return null
++  const { startIso, endIso, startLocal, endLocal, timeZone } = first
++  const times = { startIso, endIso, startLocal, endLocal, timeZone }
++  if (events.length === 1) return { title: first.title, details: '', ...times }
++  const last = events[events.length - 1]
++  return {
++    title: `Project Planner — ${shortDay(first.startLocal.slice(0, 10))}–${shortDay(last.startLocal.slice(0, 10))}`,
++    details: [
++      'This week’s Project Planner bookings:',
++      '',
++      ...events.map(
++        (event) =>
++          `${englishDayKeyText(event.startLocal.slice(0, 10), 'shortWeekdayDayShortMonth')}  ${event.startLocal.slice(11)}–${event.endLocal.slice(11)}  ${event.title}`
++      ),
++    ].join('\n'),
++    ...times,
++  }
++}
++
++// MARK: - Words (the iPhone's)
++
++export type ScheduleCalendarDestination = 'apple' | 'google' | 'outlook'
++
++export const SCHEDULE_CALENDAR_COPY = {
++  button: 'Add this week to Calendar',
++  noBookings: 'No bookings this week to add.',
++  pickerTitle: 'Add this week',
++  pickerSubtitle: 'Choose which calendar to add this week’s bookings to.',
++  cancel: 'Cancel',
++  destinations: {
++    apple: { title: 'Apple Calendar', subtitle: 'Adds this week’s bookings to the Calendar app on this iPhone.' },
++    google: { title: 'Google Calendar', subtitle: 'Opens Google Calendar, or Gmail if that’s what you use.' },
++    outlook: { title: 'Outlook', subtitle: 'Opens Outlook to add this week’s bookings.' },
++  },
++  /** Where the app hands over the `.ics` file (web; Android shares it), so the iPhone has no words for it. */
++  file: { title: 'Apple Calendar / default app', subtitle: 'Download .ics — opens on Mac, iPhone, or Windows' },
++  /** Web only: it opens the calendar's website for one booking, and downloads the file for several. */
++  web: {
++    googleOne: 'Add event in browser',
++    googleWeek: 'Download .ics to import (full week)',
++    outlookOne: 'Add event on outlook.com',
++    outlookWeek: 'Download .ics for Outlook desktop or web',
++  },
++  /** iPhone only: it writes to the phone's calendar and so needs permission. */
++  accessDenied:
++    'Calendar access is off for Project Planner on this iPhone. Turn it on in iOS Settings > Privacy & Security > Calendars.',
++} as const
++
++/**
++ * What to say after an app was opened or events were written to the phone's own calendar: `savedCount` events written,
++ * `opened` whether the calendar app or site opened.
++ */
++export function scheduleCalendarResultMessage(input: {
++  destination: ScheduleCalendarDestination
++  savedCount?: number | null
++  opened?: boolean | null
++}): string {
++  const app = SCHEDULE_CALENDAR_COPY.destinations[input?.destination] ?? SCHEDULE_CALENDAR_COPY.destinations.apple
++  const saved = Number.isFinite(Number(input?.savedCount)) ? Math.max(0, Math.floor(Number(input?.savedCount))) : 0
++  if (app === SCHEDULE_CALENDAR_COPY.destinations.apple) {
++    return saved > 0 ? `Added ${saved} event(s) to Apple Calendar.` : 'Could not add events to Apple Calendar.'
++  }
++  if (saved > 0) {
++    return input?.opened === true
++      ? `Added ${saved} event(s) and opened ${app.title}.`
++      : `Added ${saved} event(s) to ${app.title}. Open ${app.title} to see them.`
++  }
++  return input?.opened === true
++    ? `Opened ${app.title} with this week’s bookings. Save the event to add it.`
++    : `Could not open ${app.title}. Install the app, or add the account in iOS Settings > Calendar.`
++}
++
++/**
++ * What to say after the `.ics` file was downloaded, by the row that was chosen (`apple` is the plain download). The
++ * iPhone writes to the phone's calendar instead of making a file, so these words are web's.
++ */
++export function scheduleCalendarFileMessage(input: { destination?: ScheduleCalendarDestination | null; count?: number | null }): string {
++  const count = Number.isFinite(Number(input?.count)) ? Math.max(0, Math.floor(Number(input?.count))) : 0
++  if (count === 0) return SCHEDULE_CALENDAR_COPY.noBookings
++  if (input?.destination === 'google' && count > 1) {
++    return `Downloaded ${count} bookings as a calendar file. In Google Calendar, go to Settings → Import & export → Import and select the file.`
++  }
++  if (input?.destination === 'outlook' && count > 1) {
++    return `Downloaded ${count} bookings as a calendar file. Open it in Outlook desktop, or import via Outlook on the web.`
++  }
++  return count === 1
++    ? 'Calendar file downloaded — open it to add the event to your calendar app.'
++    : `Calendar file downloaded with ${count} events — open it in Apple Calendar, Outlook, or import into Google Calendar.`
++}
+diff --git a/lib/scheduling/bookingCalendarExport.test.ts b/lib/scheduling/bookingCalendarExport.test.ts
+new file mode 100644
+index 00000000..100ce00e
+--- /dev/null
++++ b/lib/scheduling/bookingCalendarExport.test.ts
+@@ -0,0 +1,62 @@
++/** P430: web's plumbing only — the stored rows as the rulebook takes them, and the compose links. */
++import assert from 'node:assert/strict'
++import test from 'node:test'
++import { DEFAULT_PAYROLL_POLICY, scheduleCalendarEvents, scheduleCalendarPackedEvent } from '@/lib/canonical'
++import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
++import type { Booking } from '@/types'
++import {
++  calendarLabourRows,
++  calendarManagerRows,
++  googleCalendarEventUrl,
++  outlookWebEventUrl,
++} from '@/lib/scheduling/bookingCalendarExport'
++
++const LONDON = 'Europe/London'
++const booking = {
++  id: 'B1',
++  date: new Date('2026-06-21T23:00:00.000Z'),
++  timeSlot: 'CUSTOM_HOURS',
++  workStartTime: '22:00',
++  workEndTime: '06:00',
++  status: 'Confirmed',
++  projectId: 'J1',
++  operativeId: 'o',
++  notes: 'Gate code 1234',
++} as unknown as Booking
++const managerBooking = {
++  id: 'M1',
++  date: new Date('2026-06-22T23:00:00.000Z'),
++  timeSlot: 'AM',
++  locationType: 'office',
++  userId: 'u',
++} as unknown as ManagerSiteBooking
++
++test('P430 web: links open at the company’s time whatever the browser’s zone, with no notes', () => {
++  const before = process.env.TZ
++  try {
++    for (const zone of ['Europe/London', 'America/New_York', 'Asia/Tokyo']) {
++      process.env.TZ = zone
++      const { events } = scheduleCalendarEvents({
++        labour: calendarLabourRows([booking]),
++        managerSchedule: calendarManagerRows([managerBooking]),
++        places: [{ id: 'J1', jobNumber: 'C1', siteName: 'Yard' }],
++        policyState: DEFAULT_PAYROLL_POLICY,
++        timeZone: LONDON,
++        weekDayKey: '2026-06-22',
++      })
++      assert.deepEqual(events.map((event) => [event.id, event.dayKey]), [['B1', '2026-06-22'], ['M1', '2026-06-23']])
++      const event = scheduleCalendarPackedEvent({ events: events.slice(0, 1) })!
++      const google = new URL(googleCalendarEventUrl(event)).searchParams
++      assert.equal(google.get('text'), 'C1 Yard – 22:00–06:00')
++      assert.equal(google.get('dates'), '20260622T210000Z/20260623T050000Z')
++      assert.equal(google.get('ctz'), LONDON)
++      assert.equal(google.get('details'), null)
++      const outlook = new URL(outlookWebEventUrl(event)).searchParams
++      assert.deepEqual([outlook.get('startdt'), outlook.get('enddt')], ['2026-06-22T21:00:00.000Z', '2026-06-23T05:00:00.000Z'])
++      assert.equal(outlook.get('body'), null)
++    }
++  } finally {
++    if (before === undefined) delete process.env.TZ
++    else process.env.TZ = before
++  }
++})
+diff --git a/lib/scheduling/bookingCalendarExport.ts b/lib/scheduling/bookingCalendarExport.ts
+index 283b2b46..4a2cf6cd 100644
+--- a/lib/scheduling/bookingCalendarExport.ts
++++ b/lib/scheduling/bookingCalendarExport.ts
+@@ -1,159 +1,41 @@
+-import { addMinutes, format, startOfDay } from 'date-fns'
+-import { organizationCalendarWeekEnd } from '@/lib/orgTime/organizationWeek'
++/**
++ * Web plumbing for My Schedule's "Add this week to Calendar": the stored rows as the rulebook takes them, the file
++ * download and the Google / Outlook compose links. Which bookings, their hours, days, titles and the file text are the
++ * rulebook's (`scheduleCalendarEvents`, `scheduleCalendarIcs`, `scheduleCalendarPackedEvent`).
++ */
++import type { ScheduleCalendarLabourBooking, ScheduleCalendarManagerBooking, ScheduleCalendarPackedEvent } from '@/lib/canonical'
++import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
+ import type { Booking } from '@/types'
+-import {
+-  DEFAULT_PAYROLL_POLICY,
+-  type OrgPayrollTimePolicy,
+-} from '@/lib/settings/organizationSettings'
+-import { halfDayWindows } from '@/lib/canonical'
+-import { bookingJobLabel } from '@/lib/canonical'
+ 
+-export type CalendarEventInput = {
+-  uid: string
+-  title: string
+-  description?: string
+-  start: Date
+-  end: Date
++const instantMs = (date: Date | string): number => new Date(date).getTime()
++
++/** Labour rows for `scheduleCalendarEvents`. The notes stay behind: a calendar event never carries them. */
++export function calendarLabourRows(bookings: readonly Booking[]): ScheduleCalendarLabourBooking[] {
++  return bookings.map((booking) => ({
++    id: booking.id,
++    dateMs: instantMs(booking.date),
++    timeSlot: String(booking.timeSlot ?? ''),
++    workStartTime: booking.workStartTime ?? null,
++    workEndTime: booking.workEndTime ?? null,
++    isBreakRemoved: booking.isBreakRemoved === true,
++    status: booking.status == null ? null : String(booking.status),
++    projectId: booking.projectId,
++  }))
+ }
+ 
+-function parseMinutes(hhmm: string): number | null {
+-  const trimmed = hhmm.trim()
+-  const parts = trimmed.split(':')
+-  if (parts.length !== 2) return null
+-  const h = Number(parts[0])
+-  const m = Number(parts[1])
+-  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return null
+-  return h * 60 + m
+-}
+-
+-function normalizeSlot(slot: string): string {
+-  return (slot || '').toUpperCase().replace(/\s+/g, '_').replace('FULLDAY', 'FULL_DAY')
+-}
+-
+-function clashIntervalMinutes(booking: Booking, policy: OrgPayrollTimePolicy): [number, number] | null {
+-  if (booking.workStartTime && booking.workEndTime) {
+-    const sm = parseMinutes(booking.workStartTime)
+-    const em = parseMinutes(booking.workEndTime)
+-    if (sm !== null && em !== null && em > sm) return [sm, em]
+-  }
+-
+-  const dayStart = parseMinutes(policy.standardDayStart)
+-  const dayEnd = parseMinutes(policy.standardDayEnd)
+-  if (dayStart === null || dayEnd === null || dayEnd <= dayStart) {
+-    if (normalizeSlot(String(booking.timeSlot)) === 'FULL_DAY') return [0, 24 * 60]
+-    return null
+-  }
+-
+-  const halves = halfDayWindows(policy)
+-  switch (normalizeSlot(String(booking.timeSlot))) {
+-    case 'FULL_DAY':
+-    case 'CUSTOM_HOURS':
+-      return [dayStart, dayEnd]
+-    case 'AM':
+-    case 'MORNING':
+-      return [halves.am.start, halves.am.end]
+-    case 'PM':
+-    case 'AFTERNOON':
+-      return [halves.pm.start, halves.pm.end]
+-    case 'EVENING': {
+-      const end = Math.min(dayEnd + 240, 24 * 60)
+-      return end > dayEnd ? [dayEnd, end] : null
+-    }
+-    case 'OVERTIME': {
+-      const startOt = Math.min(dayEnd + 240, 24 * 60)
+-      const endOt = Math.min(dayEnd + 360, 24 * 60)
+-      return endOt > startOt ? [startOt, endOt] : null
+-    }
+-    default:
+-      return [dayStart, dayEnd]
+-  }
+-}
+-
+-export function bookingCalendarBlock(
+-  booking: Booking,
+-  policy: OrgPayrollTimePolicy = DEFAULT_PAYROLL_POLICY
+-): { start: Date; end: Date } {
+-  const day = startOfDay(booking.date instanceof Date ? booking.date : new Date(booking.date))
+-
+-  if (booking.workStartTime && booking.workEndTime) {
+-    const sm = parseMinutes(booking.workStartTime)
+-    const em = parseMinutes(booking.workEndTime)
+-    if (sm !== null && em !== null && em > sm) {
+-      return { start: addMinutes(day, sm), end: addMinutes(day, em) }
+-    }
+-  }
+-
+-  const interval = clashIntervalMinutes(booking, policy)
+-  if (interval) {
+-    return { start: addMinutes(day, interval[0]), end: addMinutes(day, interval[1]) }
+-  }
+-
+-  return { start: day, end: addMinutes(day, 8 * 60) }
+-}
+-
+-function scheduleLabel(booking: Booking): string {
+-  if (booking.workStartTime && booking.workEndTime) {
+-    return `${booking.workStartTime}–${booking.workEndTime}`
+-  }
+-  const slot = normalizeSlot(String(booking.timeSlot))
+-  if (slot === 'FULL_DAY') return 'Full day'
+-  if (slot === 'AM' || slot === 'MORNING') return 'AM'
+-  if (slot === 'PM' || slot === 'AFTERNOON') return 'PM'
+-  if (slot === 'CUSTOM_HOURS') return 'Custom hours'
+-  return String(booking.timeSlot || 'Booking')
+-}
+-
+-export function bookingsToCalendarEvents(
+-  bookings: Booking[],
+-  projectsById: Map<string, string>,
+-  policy: OrgPayrollTimePolicy = DEFAULT_PAYROLL_POLICY
+-): CalendarEventInput[] {
+-  return bookings.map((booking) => {
+-    const { start, end } = bookingCalendarBlock(booking, policy)
+-    const location = booking.displayTitle || bookingJobLabel(projectsById.get(booking.projectId))
+-    return {
+-      uid: `pp-booking-${booking.id}@projectplanner`,
+-      title: `${location} – ${scheduleLabel(booking)}`,
+-      description: booking.notes,
+-      start,
+-      end,
+-    }
+-  })
+-}
+-
+-function escapeIcs(value: string): string {
+-  return value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+-}
+-
+-function formatIcsLocalDateTime(date: Date): string {
+-  const pad = (n: number) => String(n).padStart(2, '0')
+-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}T${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+-}
+-
+-export function generateIcsCalendar(events: CalendarEventInput[], calendarName: string): string {
+-  const lines = [
+-    'BEGIN:VCALENDAR',
+-    'VERSION:2.0',
+-    'PRODID:-//Project Planner//My Schedule//EN',
+-    'CALSCALE:GREGORIAN',
+-    'METHOD:PUBLISH',
+-    `X-WR-CALNAME:${escapeIcs(calendarName)}`,
+-  ]
+-
+-  const stamp = formatIcsLocalDateTime(new Date())
+-  for (const event of events) {
+-    lines.push('BEGIN:VEVENT')
+-    lines.push(`UID:${event.uid}`)
+-    lines.push(`DTSTAMP:${stamp}`)
+-    lines.push(`DTSTART:${formatIcsLocalDateTime(event.start)}`)
+-    lines.push(`DTEND:${formatIcsLocalDateTime(event.end)}`)
+-    lines.push(`SUMMARY:${escapeIcs(event.title)}`)
+-    if (event.description) lines.push(`DESCRIPTION:${escapeIcs(event.description)}`)
+-    lines.push('END:VEVENT')
+-  }
+-
+-  lines.push('END:VCALENDAR')
+-  return `${lines.join('\r\n')}\r\n`
++/** Manager schedule bookings store no status (`parseManagerSiteBookingDocument`), so none is passed. */
++export function calendarManagerRows(bookings: readonly ManagerSiteBooking[]): ScheduleCalendarManagerBooking[] {
++  return bookings.map((booking) => ({
++    id: booking.id,
++    dateMs: instantMs(booking.date),
++    timeSlot: booking.timeSlot,
++    workStartTime: booking.workStartTime ?? null,
++    workEndTime: booking.workEndTime ?? null,
++    isBreakRemoved: booking.isBreakRemoved === true,
++    locationType: booking.locationType,
++    locationId: booking.locationId ?? null,
++    customLocationName: booking.customLocationName ?? null,
++  }))
+ }
+ 
+ export function downloadIcsFile(content: string, filename: string): void {
+@@ -168,38 +50,27 @@ export function downloadIcsFile(content: string, filename: string): void {
+   URL.revokeObjectURL(url)
+ }
+ 
+-export function googleCalendarEventUrl(event: CalendarEventInput): string {
+-  const fmt = (date: Date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
++/** The event's own instants, shown in the organisation's zone (`ctz`). */
++export function googleCalendarEventUrl(event: ScheduleCalendarPackedEvent): string {
++  const stamp = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+   const params = new URLSearchParams({
+     action: 'TEMPLATE',
+     text: event.title,
+-    dates: `${fmt(event.start)}/${fmt(event.end)}`,
++    dates: `${stamp(event.startIso)}/${stamp(event.endIso)}`,
++    ctz: event.timeZone,
+   })
+-  if (event.description) params.set('details', event.description)
++  if (event.details) params.set('details', event.details)
+   return `https://calendar.google.com/calendar/render?${params.toString()}`
+ }
+ 
+-export function outlookWebEventUrl(event: CalendarEventInput): string {
++export function outlookWebEventUrl(event: ScheduleCalendarPackedEvent): string {
+   const params = new URLSearchParams({
+     path: '/calendar/action/compose',
+     rru: 'addevent',
+     subject: event.title,
+-    startdt: event.start.toISOString(),
+-    enddt: event.end.toISOString(),
++    startdt: event.startIso,
++    enddt: event.endIso,
+   })
+-  if (event.description) params.set('body', event.description)
++  if (event.details) params.set('body', event.details)
+   return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`
+ }
+-
+-export function bookingsInWeek(bookings: Booking[], weekStart: Date): Booking[] {
+-  // Rulebook §1 (1.36.0, FU-4): the end of the organisation's Monday–Sunday week.
+-  const weekEnd = organizationCalendarWeekEnd(weekStart)
+-  return bookings.filter((booking) => {
+-    const day = startOfDay(booking.date instanceof Date ? booking.date : new Date(booking.date))
+-    return day >= startOfDay(weekStart) && day <= weekEnd
+-  })
+-}
+-
+-export function weekCalendarFilename(weekStart: Date): string {
+-  return `my-schedule-${format(weekStart, 'yyyy-MM-dd')}.ics`
+-}
+diff --git a/scripts/second-calculator-allowlist.json b/scripts/second-calculator-allowlist.json
+index 910e4b2e..18d555b8 100644
+--- a/scripts/second-calculator-allowlist.json
++++ b/scripts/second-calculator-allowlist.json
+@@ -185,12 +185,6 @@
+     "count": 3,
+     "reason": "The pre-load fallback zone (rulebook §1: missing or unknown country → Europe/London) before the organisation listener sets the real zone."
+   },
+-  {
+-    "path": "lib/scheduling/bookingCalendarExport.ts",
+-    "pattern": "getHours",
+-    "count": 1,
+-    "reason": "ICS export writes floating local times for the user's own calendar app; device clock is intended for the calendar file."
+-  },
+   {
+     "path": "lib/scheduling/bookingClashUtils.ts",
+     "pattern": "londonMidnight",

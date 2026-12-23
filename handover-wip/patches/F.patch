@@ -1,0 +1,2115 @@
+diff --git a/components/claims/ClaimEvidencePicker.tsx b/components/claims/ClaimEvidencePicker.tsx
+index 5e119fb3..6bc235b2 100644
+--- a/components/claims/ClaimEvidencePicker.tsx
++++ b/components/claims/ClaimEvidencePicker.tsx
+@@ -13,12 +13,12 @@ import {
+   CLAIM_EVIDENCE_ADD_FILE_LABEL,
+   CLAIM_EVIDENCE_ADD_PHOTO_LABEL,
+   CLAIM_EVIDENCE_ADD_SITE_AUDIT_LABEL,
+-  CLAIM_EVIDENCE_HEADING,
+   CLAIM_EVIDENCE_HELP_TEXT,
+   CLAIM_EVIDENCE_SITE_AUDIT_NOTE,
+   PAYE_CLAIM_EVIDENCE_MAX,
+   personalSiteAuditTitle,
+   personalSiteAuditsFor,
++  claimEvidenceHeadingText,
+   type PayeClaimEvidence,
+   type PayeClaimEvidenceKind,
+   type PersonalSiteAudit,
+@@ -228,7 +228,7 @@ export function ClaimEvidencePicker({
+   return (
+     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+       <b className="small">
+-        {CLAIM_EVIDENCE_HEADING} {required ? '(at least one)' : '(optional)'}
++        {claimEvidenceHeadingText({ kind: required ? 'expense' : 'priceWork' })}
+       </b>
+       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+         <label style={{ ...tileStyle, opacity: disabled || full ? 0.5 : 1 }}>
+diff --git a/components/overtime/OvertimeScreen.tsx b/components/overtime/OvertimeScreen.tsx
+index 1cfb3be9..37f81789 100644
+--- a/components/overtime/OvertimeScreen.tsx
++++ b/components/overtime/OvertimeScreen.tsx
+@@ -76,6 +76,11 @@ import {
+   type OvertimeChoiceEvent,
+   type OvertimeDecision,
+   type OvertimeLine,
++  overtimeRequestTitle,
++  PAYE_PAGES_COPY,
++  payePayrunPaidText,
++  payeRangeText,
++  savedReportTimeText,
+   type OvertimeRequestLine,
+   type OvertimeRequestRecord,
+   type OvertimeReviewRecord,
+@@ -327,9 +332,9 @@ export function OvertimeScreen() {
+           <Note tone="dark">{!orgLoaded ? 'Loading…' : current ? payePayrunLabel(current) : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note>
+         </NavBar>
+         <div className="pu-grid3">
+-          <Tile tone="blue" title="Current PAYE payrun" disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
+-          <Tile tone="slate" title="Past PAYE payruns" disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
+-          <Tile tone="purple" title="Custom date range" onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
++          <Tile tone="blue" title={PAYE_PAGES_COPY.currentPayrun} disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
++          <Tile tone="slate" title={PAYE_PAGES_COPY.pastPayruns} disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
++          <Tile tone="purple" title={PAYE_PAGES_COPY.customRange} onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
+         </div>
+         <PendingRequests
+           organizationId={organization.id}
+@@ -344,23 +349,23 @@ export function OvertimeScreen() {
+     const past = payePastPayruns(orgDoc, todayKey)
+     return (
+       <PageShell>
+-        <NavBar title="Past PAYE payruns" back={overtimeBack} />
+-        {past.length === 0 ? <Note tone="info">{current ? 'No past PAYE payruns yet.' : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
++        <NavBar title={PAYE_PAGES_COPY.pastPayruns} back={overtimeBack} />
++        {past.length === 0 ? <Note tone="info">{current ? PAYE_PAGES_COPY.noPastPayruns : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
+         {past.length > 0 ? (
+           <Card>
+             <div className="pu-list">
+               {past.map((run) => (
+                 <ListTile
+                   key={run.start}
+-                  title={`${formatPayePayrunDay(run.start)} – ${formatPayePayrunDay(run.end)}`}
+-                  subtitle={`Paid ${formatPayePayrunDay(run.payDate)}`}
++                  title={payeRangeText(run)}
++                  subtitle={payePayrunPaidText(run.payDate)}
+                   onClick={() => router.push(overtimeHref({ ...here, start: run.start, end: run.end }))}
+                 />
+               ))}
+             </div>
+           </Card>
+         ) : null}
+-        <SavedReports organizationId={organization.id} subject={subject} logoUrl={orgLogo(orgDoc)} />
++        <SavedReports organizationId={organization.id} subject={subject} logoUrl={orgLogo(orgDoc)} timeZone={timeZone} />
+       </PageShell>
+     )
+   }
+@@ -368,7 +373,7 @@ export function OvertimeScreen() {
+   if (range === 'custom' && !(start && end)) {
+     return (
+       <PageShell>
+-        <NavBar title="Custom date range" back={overtimeBack} />
++        <NavBar title={PAYE_PAGES_COPY.customRange} back={overtimeBack} />
+         <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, start: a, end: b }))} />
+       </PageShell>
+     )
+@@ -387,8 +392,8 @@ export function OvertimeScreen() {
+   return (
+     <PageShell key={pathname}>
+       <NavBar
+-        title={`Overtime · ${formatPayePayrunDay(window.start)} – ${formatPayePayrunDay(window.end)}`}
+-        back={range === 'past' ? { label: 'Past PAYE payruns', href: overtimeHref({ ...here, range: 'past' }) } : overtimeBack}
++        title={`Overtime · ${payeRangeText(window)}`}
++        back={range === 'past' ? { label: PAYE_PAGES_COPY.pastPayruns, href: overtimeHref({ ...here, range: 'past' }) } : overtimeBack}
+       />
+       <OvertimeLines
+         organizationId={organization.id}
+@@ -449,12 +454,12 @@ function PendingRequests({ organizationId, subjectId, onOpen }: { organizationId
+   const pending = requests.filter((row) => row.status === 'pending').sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+   if (pending.length === 0) return null
+   return (
+-    <Card title="Waiting for approval" count={pending.length}>
++    <Card title={PAYE_PAGES_COPY.waitingForApproval} count={pending.length}>
+       <div className="pu-list">
+         {pending.map((request) => (
+           <ListTile
+             key={request.id}
+-            title={`Overtime request · ${formatPayePayrunDay(request.rangeStart)} – ${formatPayePayrunDay(request.rangeEnd)}`}
++            title={overtimeRequestTitle({ start: request.rangeStart, end: request.rangeEnd })}
+             subtitle={`${request.lines.length} line(s)`}
+             onClick={() => onOpen(request)}
+           />
+@@ -548,15 +553,15 @@ function UsersList({
+   )
+ }
+ 
+-function SavedReports({ organizationId, subject, logoUrl }: { organizationId: string; subject: User; logoUrl: string | null }) {
++function SavedReports({ organizationId, subject, logoUrl, timeZone }: { organizationId: string; subject: User; logoUrl: string | null; timeZone: string }) {
+   const [reports, setReports] = useState<Array<ReturnType<typeof parseOvertimeReportDocument>>>([])
+   const [error, setError] = useState<string | null>(null)
+   const [pdfError, setPdfError] = useState<string | null>(null)
+   useEffect(() => listenOvertimeReports(organizationId, subject.id, setReports, (e) => setError(e.message)), [organizationId, subject.id])
+-  if (error) return <Note tone="red">Saved reports could not be loaded.</Note>
++  if (error) return <Note tone="red">{PAYE_PAGES_COPY.savedReportsFailed}</Note>
+   if (reports.length === 0) return null
+   return (
+-    <Card title="Saved overtime reports" count={reports.length}>
++    <Card title={PAYE_PAGES_COPY.savedOvertimeReports} count={reports.length}>
+       {pdfError ? <p role="alert" className="banner" data-hue="warn">{pdfError}</p> : null}
+       <div className="pu-list">
+       {reports.map((report) => (
+@@ -573,10 +578,10 @@ function SavedReports({ organizationId, subject, logoUrl }: { organizationId: st
+         >
+           <span className="grow">
+             <b>
+-              {formatPayePayrunDay(report.rangeStart)} – {formatPayePayrunDay(report.rangeEnd)}
++              {payeRangeText({ start: report.rangeStart, end: report.rangeEnd })}
+             </b>
+             <span className="pu-sub">
+-              {report.totals.overtimeHours}h overtime · {report.generatedAtMs ? new Date(report.generatedAtMs).toLocaleString('en-GB') : 'saving…'} · Download PDF
++              {report.totals.overtimeHours}h overtime · {savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF
+             </span>
+           </span>
+         </button>
+@@ -968,7 +973,7 @@ function OvertimeLines(props: {
+ 
+       {rangeReports.length > 0 ? (
+         <div className="stack" style={{ gap: 8 }}>
+-          <p className="pu-label">Saved reports for this range</p>
++          <p className="pu-label">{PAYE_PAGES_COPY.savedReportsForRange}</p>
+           {rangeReports.map((report) => {
+             const outOfDate = overtimeReportOutOfDate({ report, lines })
+             return (
+@@ -986,7 +991,7 @@ function OvertimeLines(props: {
+               >
+                 <b>{report.totals.overtimeHours}h overtime</b>{' '}
+                 {outOfDate ? <span className="pill" data-hue="warn">{OVERTIME_REPORT_OUT_OF_DATE_LABEL}</span> : null}
+-                <div className="pu-sub">{report.generatedAtMs ? new Date(report.generatedAtMs).toLocaleString('en-GB') : 'saving…'} · Download PDF</div>
++                <div className="pu-sub">{savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF</div>
+               </button>
+             )
+           })}
+@@ -1088,7 +1093,7 @@ function RequestReview(props: {
+   return (
+     <div className="pu-card pu-pad stack" style={{ gap: 10 }}>
+       <b>
+-        Overtime request · {formatPayePayrunDay(request.rangeStart)} – {formatPayePayrunDay(request.rangeEnd)}
++        {overtimeRequestTitle({ start: request.rangeStart, end: request.rangeEnd })}
+       </b>
+       {request.lines.map((line) => {
+         if (done.has(line.bookingId.toLowerCase())) return null
+diff --git a/components/overtime/PayeClaimsScreen.tsx b/components/overtime/PayeClaimsScreen.tsx
+index d24c40cc..ab29ce89 100644
+--- a/components/overtime/PayeClaimsScreen.tsx
++++ b/components/overtime/PayeClaimsScreen.tsx
+@@ -62,6 +62,11 @@ import {
+   PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE,
+   type PayeClaimEvidence,
+   type PayeClaimItem,
++  PAYE_PAGES_COPY,
++  payeClaimReportNotice,
++  payePayrunPaidText,
++  payeRangeText,
++  savedReportTimeText,
+   type PayeClaimKind,
+   type PayeClaimReportSnapshot,
+   type TimesheetClaimRow,
+@@ -148,9 +153,9 @@ export function PayeClaimsSection(props: Props) {
+           <Note tone="dark">{!props.orgLoaded ? 'Loading…' : current ? payePayrunLabel(current) : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note>
+         </NavBar>
+         <div className="pu-gridAuto">
+-          <Tile tone="blue" title="Current PAYE payrun" disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
+-          <Tile tone="slate" title="Past PAYE payruns" disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
+-          <Tile tone="purple" title="Custom date range" onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
++          <Tile tone="blue" title={PAYE_PAGES_COPY.currentPayrun} disabled={!current} onClick={() => router.push(overtimeHref({ ...here, range: 'current' }))} />
++          <Tile tone="slate" title={PAYE_PAGES_COPY.pastPayruns} disabled={!current && payePastPayruns(orgDoc, todayKey).length === 0} onClick={() => router.push(overtimeHref({ ...here, range: 'past' }))} />
++          <Tile tone="purple" title={PAYE_PAGES_COPY.customRange} onClick={() => router.push(overtimeHref({ ...here, range: 'custom' }))} />
+           {mine && !selfEmployed ? (
+             <Tile tone="green" title={kind === 'priceWork' ? PRICE_WORK_ADD_LABEL : EXPENSE_ADD_LABEL} subtitle="Online only" onClick={() => router.push(overtimeHref({ ...here, range: 'current', add: '1' }))} disabled={!current} />
+           ) : null}
+@@ -166,23 +171,23 @@ export function PayeClaimsSection(props: Props) {
+     const past = payePastPayruns(orgDoc, todayKey)
+     return (
+       <PageShell>
+-        <NavBar title="Past PAYE payruns" back={{ label: title, href: sectionHref }} />
+-        {past.length === 0 ? <Note tone="info">{current ? 'No past PAYE payruns yet.' : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
++        <NavBar title={PAYE_PAGES_COPY.pastPayruns} back={{ label: title, href: sectionHref }} />
++        {past.length === 0 ? <Note tone="info">{current ? PAYE_PAGES_COPY.noPastPayruns : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note> : null}
+         {past.length > 0 ? (
+           <Card>
+             <div className="pu-list">
+               {past.map((run) => (
+                 <ListTile
+                   key={run.start}
+-                  title={`${formatPayePayrunDay(run.start)} – ${formatPayePayrunDay(run.end)}`}
+-                  subtitle={`Paid ${formatPayePayrunDay(run.payDate)}`}
++                  title={payeRangeText(run)}
++                  subtitle={payePayrunPaidText(run.payDate)}
+                   onClick={() => router.push(overtimeHref({ ...here, range: 'past', start: run.start, end: run.end }))}
+                 />
+               ))}
+             </div>
+           </Card>
+         ) : null}
+-        {!selfEmployed ? <SavedClaimReports kind={kind} organizationId={props.organizationId} subjectId={subject.id} logoUrl={orgLogo(orgDoc)} /> : null}
++        {!selfEmployed ? <SavedClaimReports kind={kind} organizationId={props.organizationId} subjectId={subject.id} logoUrl={orgLogo(orgDoc)} timeZone={props.timeZone} /> : null}
+       </PageShell>
+     )
+   }
+@@ -190,7 +195,7 @@ export function PayeClaimsSection(props: Props) {
+   if (range === 'custom' && !(start && end)) {
+     return (
+       <PageShell>
+-        <NavBar title="Custom date range" back={{ label: title, href: sectionHref }} />
++        <NavBar title={PAYE_PAGES_COPY.customRange} back={{ label: title, href: sectionHref }} />
+         <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, range: 'custom', start: a, end: b }))} />
+       </PageShell>
+     )
+@@ -205,8 +210,8 @@ export function PayeClaimsSection(props: Props) {
+       </PageShell>
+     )
+   }
+-  const back = range === 'past' ? { label: 'Past PAYE payruns', href: overtimeHref({ ...here, range: 'past' }) } : { label: title, href: sectionHref }
+-  const heading = `${title} · ${formatPayePayrunDay(window.start)} – ${formatPayePayrunDay(window.end)}`
++  const back = range === 'past' ? { label: PAYE_PAGES_COPY.pastPayruns, href: overtimeHref({ ...here, range: 'past' }) } : { label: title, href: sectionHref }
++  const heading = `${title} · ${payeRangeText(window)}`
+   if (selfEmployed) {
+     return (
+       <PageShell>
+@@ -497,10 +502,10 @@ async function downloadClaimReport(
+   const { bytes, notDrawn } = await buildPayeClaimReportPdf(snapshot, { logoUrl, readFile: storedFileBytes })
+   const label = snapshot.kind === 'priceWork' ? 'price-work' : 'expenses'
+   downloadPdf(bytes, `${label}-${snapshot.userName.replace(/\s+/g, '-') || 'report'}-${snapshot.rangeStart}-${snapshot.rangeEnd}.pdf`)
+-  setNotice(notDrawn > 0 ? `Report downloaded. ${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : 'Report downloaded. Send it to payroll yourself.')
++  setNotice(payeClaimReportNotice({ pdfMade: true, notDrawn, delivery: 'downloaded' }))
+ }
+ 
+-function SavedClaimReports({ kind, organizationId, subjectId, logoUrl }: { kind: PayeClaimKind; organizationId: string; subjectId: string; logoUrl: string | null }) {
++function SavedClaimReports({ kind, organizationId, subjectId, logoUrl, timeZone }: { kind: PayeClaimKind; organizationId: string; subjectId: string; logoUrl: string | null; timeZone: string }) {
+   const [reports, setReports] = useState<Array<PayeClaimReportSnapshot & { id: string; generatedAtMs: number | null }>>([])
+   const [notice, setNotice] = useState<string | null>(null)
+   useEffect(() => listenPayeClaimReports(organizationId, subjectId, setReports, () => setReports([])), [organizationId, subjectId])
+@@ -512,8 +517,8 @@ function SavedClaimReports({ kind, organizationId, subjectId, logoUrl }: { kind:
+       {rows.map((report) => (
+         <Tile
+           key={report.id}
+-          title={`${formatPayePayrunDay(report.rangeStart)} – ${formatPayePayrunDay(report.rangeEnd)} · ${formatMoney(report.totals.amount, report.currency)}`}
+-          subtitle={`${report.totals.itemCount} item(s)${report.generatedAtMs ? ` · made ${new Date(report.generatedAtMs).toLocaleDateString('en-GB')}` : ''} · download again`}
++          title={`${payeRangeText({ start: report.rangeStart, end: report.rangeEnd })} · ${formatMoney(report.totals.amount, report.currency)}`}
++          subtitle={`${report.totals.itemCount} item(s)${report.generatedAtMs ? ` · made ${savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone, dayOnly: true })}` : ''} · download again`}
+           onClick={() => void downloadClaimReport(report, logoUrl, setNotice).catch(() => setNotice(PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE))}
+         />
+       ))}
+diff --git a/components/overtime/overtimeUi.tsx b/components/overtime/overtimeUi.tsx
+index 22d21cc9..87d67eb5 100644
+--- a/components/overtime/overtimeUi.tsx
++++ b/components/overtime/overtimeUi.tsx
+@@ -6,7 +6,7 @@
+ import { useState, type ReactNode } from 'react'
+ import { useRouter } from 'next/navigation'
+ import { ChevronRightIcon } from '@heroicons/react/24/solid'
+-import { OVERTIME_HUB_LABEL, payeCustomRange } from '@/lib/canonical'
++import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange } from '@/lib/canonical'
+ import { ActionCard, Card, IconTile, PageBand, PuButton, type PuTileTone } from '@/components/ui/page'
+ import type { User } from '@/types'
+ 
+@@ -109,11 +109,11 @@ export function CustomRangeForm({ onView }: { onView: (start: string, end: strin
+       <div className="pu-card-b">
+         <div className="pu-form-row">
+           <label className="pu-form-label">
+-            Start
++            {PAYE_PAGES_COPY.rangeStart}
+             <input className="pu-inp" type="date" value={a} onChange={(e) => setA(e.target.value)} />
+           </label>
+           <label className="pu-form-label">
+-            End
++            {PAYE_PAGES_COPY.rangeEnd}
+             <input className="pu-inp" type="date" value={b} onChange={(e) => setB(e.target.value)} />
+           </label>
+         </div>
+diff --git a/components/weekly-report/PayrunSnapshot.tsx b/components/weekly-report/PayrunSnapshot.tsx
+index 1b82841e..0ec5a251 100644
+--- a/components/weekly-report/PayrunSnapshot.tsx
++++ b/components/weekly-report/PayrunSnapshot.tsx
+@@ -17,15 +17,20 @@ import {
+   PAYRUN_SNAPSHOT_EMPTY_MESSAGE,
+   PAYRUN_SNAPSHOT_LABEL,
+   PAYRUN_SNAPSHOT_PERIOD_LABELS,
++  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
++  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
++  payrunSnapshotChangeReader,
+   payrunSnapshotCustomPeriod,
+   payrunSnapshotPeriods,
++  payrunSnapshotRowHasUnreadSheet,
+   type PayrunSnapshotCell,
+   type PayrunSnapshotRow,
+   type PayrunSnapshotPeriodKind,
+   type PayrunSnapshotTone,
+   personSignatureName,
+ } from '@/lib/canonical'
+-import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
++import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
++import { rulebookRoster } from '@/lib/staff/rulebookPeople'
+ import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
+ import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgInvoicingSettings, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+ import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
+@@ -35,12 +40,6 @@ import { loadPayrunSnapshotInputs, payrunSnapshotHref, payrunSnapshotRowsFor } f
+ import { useAuthStore } from '@/lib/stores/authStore'
+ import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
+ import { withOwnPay } from '@/lib/pay/ownPayRecord'
+-import {
+-  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
+-  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
+-  payrunSnapshotChangeReader,
+-  payrunSnapshotRowHasUnreadSheet,
+-} from '@/lib/weekly-report/payrunSnapshotChanges'
+ import { reportClientError } from '@/lib/clientErrors/reportClientError'
+ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
+ import type { Booking, Operative, Project, User } from '@/types'
+@@ -183,17 +182,24 @@ export function PayrunSnapshot({
+   // Owner 7 Dec: one sheet whose booking changes cannot be read (no stored end, or the rule throws) keeps its stored
+   // state and marks its person's row; if the rows themselves cannot be worked out, the Snapshot says so here instead of
+   // replacing the whole Weekly report with the error screen.
+-  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadOwnerIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
+-    if (!(orgPayReady && loaded && period)) return { rows: [], unreadOwnerIds: new Set<string>(), error: null, sheetErrors: [] }
++  const roster = useMemo(() => rulebookRoster(users), [users])
++  const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users])
++  const computed = useMemo((): { rows: PayrunSnapshotRow[]; unreadPersonIds: ReadonlySet<string>; error: unknown; sheetErrors: unknown[] } => {
++    if (!(orgPayReady && loaded && period)) return { rows: [], unreadPersonIds: new Set<string>(), error: null, sheetErrors: [] }
+     // Collected here and reported in an effect (never a side effect inside the memo).
+     const sheetErrors: unknown[] = []
+     const reader = changeCatalogue
+-      ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<LoadedSheet['draft']>, ReturnType<typeof periodBookingChanges>>({
+-          users,
++      ? payrunSnapshotChangeReader<LoadedSheet, NonNullable<ReturnType<typeof periodBookingChanges>>>({
++          roster,
+           invoicing: changeInputs?.invoicing ?? null,
+           timeZone,
+           todayKey,
+-          read: (person, draft, run) => periodBookingChanges(changeCatalogue, person, draft, run),
++          readable: (sheet) => Boolean(sheet.draft),
++          read: (personId, sheet, run) =>
++            periodBookingChanges(changeCatalogue, usersById.get(personId)!, sheet.draft!, {
++              start: dateFromDayKeyInZone(run.startDayKey, timeZone),
++              end: dateFromDayKeyInZone(run.endDayKey, timeZone),
++            }),
+           onError: (error) => sheetErrors.push(error),
+         })
+       : null
+@@ -209,10 +215,10 @@ export function PayrunSnapshot({
+         viewer,
+         bookingsChange: reader ? reader.change : undefined,
+       })
+-      return { rows, unreadOwnerIds: reader?.unreadOwnerIds ?? new Set<string>(), error: null, sheetErrors }
++      return { rows, unreadPersonIds: reader?.unreadPersonIds ?? new Set<string>(), error: null, sheetErrors }
+     } catch (error) {
+       // As `guardedReportBuild`: a thrown null / undefined is still a failure.
+-      return { rows: [], unreadOwnerIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
++      return { rows: [], unreadPersonIds: new Set<string>(), error: error ?? new Error('Payrun Snapshot rows failed'), sheetErrors }
+     }
+   }, [orgPayReady, loaded, period?.start, period?.end, users, organization, timeZone, todayKey, overtimeBookings, operativeRows, bookings, managerSiteBookings, changeInputs, viewer]) // eslint-disable-line react-hooks/exhaustive-deps
+   const candidateRows = computed.rows
+@@ -234,7 +240,7 @@ export function PayrunSnapshot({
+   const payStatus = payGate.status
+   const payReady = payStatus === 'ready'
+   const rows = payReady ? candidateRows : []
+-  const unreadOwnerIds = computed.unreadOwnerIds
++  const unreadPersonIds = computed.unreadPersonIds
+ 
+   const choice = (value: PayrunSnapshotPeriodKind, disabled: boolean, sub: string | null) => (
+     <button key={value} type="button" className={kind === value ? 'on' : ''} disabled={disabled} title={sub ?? undefined} onClick={() => setKind(value)}>
+@@ -310,7 +316,7 @@ export function PayrunSnapshot({
+                     <td>
+                       {row.name}
+                       {!row.active ? <span className="muted small"> · not active</span> : null}
+-                      {payrunSnapshotRowHasUnreadSheet(row.personId, users, unreadOwnerIds) ? (
++                      {payrunSnapshotRowHasUnreadSheet({ personId: row.personId, roster, unreadPersonIds }) ? (
+                         <div className="small" role="note" style={{ color: 'var(--red, #b91c1c)' }}>
+                           {PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE}
+                         </div>
+diff --git a/docs/CANONICAL_ARCHITECTURE.md b/docs/CANONICAL_ARCHITECTURE.md
+index 23aefbbf..ddae781d 100644
+--- a/docs/CANONICAL_ARCHITECTURE.md
++++ b/docs/CANONICAL_ARCHITECTURE.md
+@@ -54,6 +54,7 @@ Web and iOS are separate repositories and separate languages. They share one exe
+ | Rulebook 1.144.0 | `leaveDisplay.ts` (new, P20): `leaveRowsForPerson`, `leaveCalendarDayColour`, `annualLeaveTeamFilter` (web `PersonalLeave.tsx`, `LeaveDayCalendar.tsx`, `OperativeAnnualLeaveManagement.tsx`), and `teamLeaveSoon`, `leaveAlsoOff`, new rules based on the iPhone that only the phones call; `jobActiveUsers.ts` (new, P32): `jobActiveUsers`, `canViewJobActiveUsers` (web `lib/projects/activeUsers.ts` is a thin wrapper); `editBookingSlot.ts` (new, P74): `editSlotSave`, `editSlotChips`, `editSlotSelected` (web Daily Overview booking sheet) and `editSlotChoices`, the same parts together, for the phones; `subcontractorBookingPeople.ts` (new, P75, P218): `subcontractorBookingPeopleWriteFields` (web's sub contractor create and edit forms) |
+ | Rulebook 1.146.0 | `bookLabour.ts` (new, P214–P216): `bookLabourCandidates`, `warningScopeListsUnbookedLabour`, `personRoleChips` (web `lib/book-labour/candidates.ts` is a thin wrapper), and `bookLabourOperativeDraft`, new, only the phones call it; `payeOvertime.ts` `overtimeReopenedNotifications` (P72; web `lib/overtime/overtimeReopenNotice.ts`); `variationSaves.ts` (new, P132, P133, P247, P248; web `lib/variations/variationCodec.ts` and `variationStorage.ts`, which keep no copy); `organizationSettings.ts` `paymentRunSettingsAfterModeChange` (P116; web `PaymentRunsPanel.tsx`, `PaymentRunsSetupSection.tsx`); `userForms.ts` `sections.trade`, `editUserTradeError` (P303), for the phones |
+ | Rulebook 1.147.0 | `personSignatureName` (`timesheetNotices.ts`, unchanged) replaces every inline "first name and surname, else the email" on web (guarded by `launchR5.test.ts`). `materialSend.ts` (new, P79, P402, P404, P405; web `components/projects/materials/MaterialsSendListSheet.tsx`, `lib/materials/sendListLogic.ts` and `lib/stores/materialProjectStore.ts` call it and keep no copy); `materialOrderAccess.ts` `materialRecipientEmailKey` (P403, also used by `materialSafeSender.ts` and web's material email path); `writeRules.ts` `OFFLINE_RETRY_DELAYS_SECONDS`, `offlineRetryDelaySeconds` (P150, phones only); `userForms.ts` `editUserAccess(...).targetIsSuperAdmin` (P282, web Edit user) and `inviteNeedsTrade` (P285). Phones only: `materialSendRetryStep`, `MATERIAL_SEND_RETRY_POLICY`, `MATERIAL_SEND_UNCONFIRMED_SAFE_MESSAGE`. |
++| Rulebook x.y.z | Android P84, P91, P92, P94, P276, P277. `payrunSnapshotChanges.ts` (new, moved from web `lib/weekly-report/payrunSnapshotChanges.ts` and `reportChangeFields.ts`, both deleted): `payrunSnapshotBookingChanges` (one call for a phone), `payrunSnapshotSheetRun`, `payrunSnapshotSheetWithChange` (keeps `revisionDraft`), `payrunSnapshotRowHasUnreadSheet`, `timesheetReportChangeFields`, `payrunSnapshotChangeReader` and `timesheetOwnerIdResolver` (functions in and out, so TypeScript only, not in the packed script); web `payrunSnapshotData.ts`, `PayrunSnapshot.tsx`, `loadTimesheetFeed.ts`, `timesheetQueue.ts`. `payePages.ts` (new): `PAYE_PAGES_COPY`, `payeRangeText`, `payePayrunPaidText`, `overtimeRequestTitle`, `savedReportTimeText`; web `OvertimeScreen.tsx`, `PayeClaimsScreen.tsx`, `overtimeUi.tsx`. `payeOvertime.ts`: `overtimeReportsNewestFirst`. `payeClaims.ts`: `payeClaimReportNotice`, `payeClaimEvidencePagesText`, `PAYE_CLAIM_REPORT_CAPTIONS` (web `lib/payeClaims/payeClaimReportPdf.ts`). `claimEvidence.ts`: `claimEvidenceHeadingText`. `offlinePolicy.ts`: 11 online-only ids. |
+ | Rulebook 1.142.0 | `timesheetExport.ts` (new, P235): `timesheetExportStampDecision` (web `stampTimesheetExport`), `timesheetExportRunGroups`, `timesheetExportEmailData` (`TimesheetsScreen.tsx`), `timesheetExportRecipientCheck` (`/api/timesheets/export-email`), the skip reasons and messages; `timesheetDocument.ts` (new): `timesheetDocumentLines`, `timesheetDocument`, the notes, `timesheetRevisionCopy` (web `timesheetExport.ts`, `invoicePdf.ts`, `invoiceGenerator.ts`); `timesheetPayLineText.ts` (new): how a pay line reads |
+ | Rulebook 1.141.0 | `companyLogo.ts` (new, P111 b): `companyLogoStoragePath`, `companyLogoWriteFields` (web `lib/firebase/storageUtils.ts`, `lib/orgSetup/createOrganization.ts`, `companyDetailsWriteFields`); `onboardingTeamCount` (P35, `HomeScreen.tsx`); `canOpenClients`, `canOpenJobTypes` (P36, `lib/permissions.ts`, `homeQuickActionEligible`); `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey` (P301) |
+ | Rulebook 1.140.0 | `timesheetAmountEdit.ts` (new, P233): `timesheetEntryAmountEdit`, `timesheetReviewAmountEdit` (web `lib/timesheets/managerReviewSave.ts` `draftAfterAmountEdit` is the wrapper `TimesheetPeriodPage.tsx` calls) |
+diff --git a/docs/RULEBOOK.md b/docs/RULEBOOK.md
+index bffc4900..cfe7be82 100644
+--- a/docs/RULEBOOK.md
++++ b/docs/RULEBOOK.md
+@@ -94,6 +94,7 @@ The table below is `OFFLINE_ACTIONS` (stable action ids, e.g. `booking.create`,
+ - Creating or editing a subcontractor booking (`booking.create_subcontractor`) and booking annual leave for someone else (`annual_leave.book_for_other`) — named in 1.125.0; both were already online only (an unlisted action is).
+ - Adding or taking off annual leave days (`annual_leave.adjust`, 1.131.0).
+ - Removing someone else's approved leave (`annual_leave.remove_for_other`, 1.137.0, Android P411): a manager or admin who may decide it (`canDecideLeave`) removes the whole record online only, as an approval; the words are `OTHER_LEAVE_REMOVE_COPY` (§9).
++- PAYE overtime, price work and expenses, saving and exporting timesheets, and the weekly report (Android P91): `overtime.send`, `overtime.withdraw`, `overtime.decide`, `overtime.report`, `paye_claims.save` (add, change or remove an item), `paye_claims.review`, `paye_claims.report`, `timesheets.save`, `timesheets.export`, `timesheets.revision`, `weekly_report.generate`. They were already online only (an unlisted action is); now each has a name, so a phone reads the answer from the table. The iPhone's weekly report screen does not check it yet.
+ - Deleting a subcontractor booking (`booking.delete_subcontractor`; `bookingDeleteOfflineAction(collection)` picks the action id for a delete, and any collection other than `bookings` / `managerSiteBookings` is online only).
+ 
+ **Read-only offline.** Daily Overview, warnings, weekly reports and My Schedule show the last synced data, labelled "Last updated [date/time]" in the organisation zone (`offlineLastUpdatedLabel`, e.g. "Last updated 24 Oct 2026, 14:05"), and are never recalculated from unsynced local changes.
+@@ -330,6 +331,8 @@ Generated live for any chosen date range from current bookings, Daily Overview,
+ A cell's `link` (`{ kind: timesheet | overtime | expenses | priceWork, personId, start, end, documentId? }`) opens that person's timesheet for that payment run (1.79.0: a Timesheet cell's `documentId` is the stored sheet it reports — the pay run's latest version, `…_rev{N}` for a revision — and the page opens exactly that document, even when it is filed under another id the person goes by; missing when there is no stored sheet), or Users' Overtime / Expenses / Price work for that person and range; red cells have none. Timesheets are read with `parsePayrunSnapshotSheet`.
+ **A cell links only to a page that shows that person** (1.116.0, owner report 8 Dec: "Report generated: No" opened a page saying "This person is not one you can see here"; owner: "it should just be text"). Each app passes `payrunSnapshotRows` the `viewer` (the signed-in person as a roster person, with their own employment type) and `timesheetSubjectIds` (the people their User Timesheets opens, `userTimesheetSubjects`); each link then has a `scope`: the viewer's own row (any id they go by, `personIdSet`) opens their own page — My Timesheets for that pay run, or My Overtime, Expenses & Price Work for the range when `overtimeHubAccess` gives them `mine` (`scope: 'mine'`); anyone else opens User Timesheets only when `timesheetSubjectIds` lists them and Users' Overtime / Expenses / Price work only when `overtimeUserSubjects(viewer, roster)` does (`scope: 'users'`, `personId` the id that list has them by). Otherwise the cell's `link` is null and its label is plain text — an inactive, pending or deleted person listed for their records, a PAYE ghost's Overtime / Expenses / Price work, the viewer's own PAYE cells when they have no My Overtime page, and (for a line manager) anyone they do not line-manage. Labels, states and tones are unchanged. Without a `viewer` (older callers) every non-red cell links to the `users` page as before; `viewer: null` gives no links.
+ 
++**Booking changes on signed sheets** (Android P84; `payrunSnapshotChanges.ts`, moved from web unchanged). The sheets `payrunSnapshotRows` takes come from one call, `payrunSnapshotBookingChanges({ sheets, roster, bookings, managerSiteBookings, operatives, jobs, payRateHistory, policyState, invoicing, todayKey, timeZone, bookingsLoadedFrom })` → `{ sheets, unreadPersonIds, unread: [{ documentId, message }] }`: each stored sheet (`parsePayrunSnapshotSheet` plus the document exactly as stored as `sheet`) belongs to the person who goes by its `userId` under any id (`timesheetOwnerIdResolver`), covers the pay run `payrunSnapshotSheetRun({ sheet, invoicing, todayKey, timeZone })` gives (its stored start and end; with no stored end, the live run when it starts that day, else that one day; null when unreadable or the end is before the start), and gets its change from `signedTimesheetChangeForPeriod` (§8), pay not compared. The stored document is read inside the call, so an app resolves nothing first and gets the same cell as the website: an `exportedAt` left by Generate invoice (within a minute of `invoiceGeneratedAt`, `resolveTimesheetExportedAtMs`) is not an export, a sheet signed with only the older `approvedAt` is counter-signed, and entries are read with `parseTimesheetEntries` / `parseTimesheetLateExtras` (derived ids; a fingerprint stored on an entry is never trusted). Each roster person carries `organizationSuperAdmin` (`isOrganizationSuperAdmin`), which decides whether they sign for themselves (`timesheetSelfSigned`). `bookingsLoadedFrom` is `'all'` or the first day the loaded bookings hold: a run that starts before it, or null, reads only late extras and the server's pay-change marker. One sheet that cannot be read never stops the table: it keeps its stored sign-off, its person's row says `PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE` (`payrunSnapshotRowHasUnreadSheet`, under any id), and the app reports the error; when the rows themselves fail the page says `PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE`. The iPhone shows no such note yet. `payrunSnapshotSheetWithChange(sheet, change)` carries every parsed field, `revisionDraft` included, so a draft revision reads "REV 1 · waiting for line manager" (1.90.0) on every app; before, the website dropped the draft mark and read "REV 1 · waiting for Sam". The fields the weekly report and the Snapshot read of a change are `timesheetReportChangeFields`.
++
+ **1.53.0.** A signed timesheet line on the weekly report follows its own `isPayeDay` flag, never the person's live employment type — the same as the signed invoice (`timesheetInvoiceRows`, 1.46.0) — and the check line counts those days on both sides (`weeklyReportPayRows`). A run signed self-employed and switched to PAYE later keeps its pay on the report (owner example: invoice £632.35, report was £500.00). A signed line with no `isPayeDay` flag (iOS sheets before 1.46.0) on a day the person is PAYE now counts only when its amount is above the invoice's zero threshold (0.0001), as the invoice keeps it — so a £0 legacy line never puts hours on a PAYE person's report. The Days column is rounded for display; Pay is always the exact hours priced (`bookingPaySlices`), so Days × Rate need not reproduce Pay (2.12 × £250 = £530.00 against £529.41). The Pay Summary carries the note `WEEKLY_REPORT_DAYS_ROUNDED_NOTE` ("Days are rounded; Pay is worked out from the exact hours.", `weeklyReportPaySummaryNote`; owner confirmed 15 Nov, A9; the switch `WEEKLY_REPORT_DAYS_DISPLAY` can show three decimals instead, `weeklyReportDaysText`). The Role column is the user level (`userLevelLabel`: Admin / Manager / Operative, the Super Admin "Admin (Super Admin)"), as the Payrun Snapshot. Leave rows pass the region's bank holidays (`weeklyReportLeaveRows` `nonWorkingDayKeys`). Open warnings are those `isWarningActive` keeps, unbooked labour included, with every id a person goes by; a manager site booking whose job was deleted is still priced, as "Deleted job"; Project Breakdown rows are per person (their id), never per name and role; every date is in the organisation zone and money rows sort by the real day.
+ 
+ **The pay wait** (1.106.0; launch checklist 1.83, web #342 / #347, iOS #319). The report waits for the pay (users documents, and `payProfiles` while private pay is on) of exactly the people it prices, and no one else: `weeklyReportPricedPeople({ people, bookings, timesheetWeeks, sheets, operatives, users })` → `{ userIds, catalogueOperativeIds }`. A person counts when a booking, an approved timesheet week or a timesheet of the range belongs to them, matched exactly as `weeklyReportPayRows` matches (every id the person goes by, without case, the first person in `people` wins); a person with a users document is a user, and a person with only an `operatives` row counts only when that row is a catalogue operative (`catalogueOperativePaySubjects`, §8: no account link, not a roster id or email — a row linked to a missing account is never waited for). Before 1.106.0 each app worked these ids out itself, and the iPhone also waited for rows linked to a missing account. Each app passes the same `people`, in the same order, that it gives `weeklyReportPayRows`, so the wait always matches that app's own pricing. The PAYE overtime people (§25) are added by each app as before.
+@@ -921,7 +924,7 @@ Launch checklist 2.2: an uploaded file is never deleted outright or lost by some
+ Owner-approved spec of 4 Nov ("PAYE overtime, price work and expenses", release 1.29). `lib/canonical/payeOvertime.ts`; the payrun is §4.5 (`payePayrun.ts`). Hours only — no money anywhere for PAYE. Price work, expenses and personal site audits are 1.30.
+ 
+ - **Who sees what.** On Timesheets, a button **Overtime, Expenses & Price Work** (`OVERTIME_HUB_LABEL`) sits below My Timesheets and above User Timesheets (`overtimeHubAccess({ viewer, roster })` → `{ showButton, mine, users }`): **My Overtime, Expenses & Price Work** for a PAYE person (stored `employmentType` `paye`); **Users' Overtime, Expenses & Price Work** for an admin and for anyone who line-manages at least one active person — admins see every active person, a line manager their reports (`overtimeUserSubjects(viewer, roster)`), with a search bar and a filter; tapping a person opens Overtime, Expenses and Price work, read-only except for the approval actions. A self-employed operative who line-manages nobody sees no button. Expenses and Price work are §26 (1.30.0).
+-- **The Overtime screen** opens on **Current PAYE payrun**, **Past PAYE payruns** (newest first, `payePastPayruns`) and **Custom date range** (start and end, then View Overtime; reaches older records and can generate a report). Until a PAYE payday is set it says `PAYE_PAYDAY_NOT_SET_MESSAGE` and only Custom date range works.
++- **The Overtime screen** opens on **Current PAYE payrun**, **Past PAYE payruns** (newest first, `payePastPayruns`) and **Custom date range** (start and end, then View Overtime; reaches older records and can generate a report). Until a PAYE payday is set it says `PAYE_PAYDAY_NOT_SET_MESSAGE` and only Custom date range works. The words of these buttons and lists, here and on Price work and Expenses, are `PAYE_PAGES_COPY` (Android P277), with `payeRangeText` ("26 Oct – 25 Nov"), `payePayrunPaidText` ("Paid 25 Nov") and `overtimeRequestTitle` ("Overtime request · 26 Oct – 25 Nov"). Words that differ between the apps ("View Overtime" on both pages on web, per section on the iPhone; the words after an overtime report) stay in each app.
+ - **What counts.** `payeOvertimeLines({ personIds, bookings, organization, timeZone, range, reviews, requests })`: each booking of the person (every id they go by, without case) in the range, priced by `payrollHoursResult` under the working hours in effect that day (`overtimeForBooking`): weekday hours outside the working day × the weekday multiplier; a weekend set window, the hours outside the window × that day's rate; a weekend paid at a multiplier only, every hour × the rate; an unpaid break stays plain hours (`payrollMultipliedHours`). Only bookings with at least 15 minutes of overtime clock time (`OVERTIME_MIN_MINUTES`) are lines, one per booking (two jobs on one day are two lines). A line's title is the job number and name; under it the day, start–finish and the working day ("day 07:30–16:00"); the figure is `multipliedHoursText` ("1h × 1.5 = 1.5h").
+ - **The booking's overtime rate** is the stored `otMultiplierOverride` (the field the booking editors and `payrollHoursResult` already used; §8): 1–3 in 0.25 steps (`OVERTIME_MULTIPLIER_STEPS`, `overtimeMultiplierValid`, `OVERTIME_MULTIPLIER_MESSAGE`); missing = the organisation's rate. A stored rate is never clamped or re-priced on read. The cog and Edit Booking edit the same field, so changes go back and forth freely; editing times in scheduling keeps it.
+ - **States** (`OVERTIME_LINE_STATES`, labels `OVERTIME_LINE_STATE_LABELS`; 1.33.0, owner decisions 6 Nov): **Needs review** (never sent); **Waiting for line manager** (a pending request names the booking and it still matches — the line is locked for the person until it is returned or the request withdrawn); **Changed since you sent it** (a pending request names it but the booking changed, or a Return skipped it for that reason — `staleBookingIds`); **Confirmed** (no line manager: the person's own ✓ ✕ ⚙, a review with no request); **Approved** / **Changed by {name}** / **Declined** (`returnedApproved` / `returnedChanged` / `returnedDeclined`: a Return decided it and the booking is unchanged since; the name comes from `names`); **Booking changed — check it again** (`reopened`: it was decided or confirmed and the booking changed afterwards); **Booking removed — not worked** (`deleted`: an approved red X deleted the booking; drawn from its review, struck through at 0h); **Booking cancelled** (1.29–1.32 data only). The fingerprint is `overtimeBookingFingerprint(booking)` — day, slot, start, finish, rate, the No-unpaid-break toggle and status — so any change to the booking after a decision reopens the line (`overtimeLineIsStale`). 1.46.0: the fingerprint is still **written** exactly as before (the slot upper case with `_` / `-` as spaces: `…|CUSTOM|…` for a booking stored as `CUSTOM`, `…|CUSTOM HOURS|…` for `CUSTOM_HOURS`), so app builds on the 1.45 script write the same strings; it is **compared** only with `overtimeFingerprintsMatch` / `overtimeFingerprintKey`, which read the slot of both sides through `normalizeBookingTimeSlot` (`bookingFingerprintSlot`: `CUSTOM`, `CUSTOM HOURS`, `CUSTOM_HOURS` → `CUSTOM_HOURS`). A booking stored as `CUSTOM` on web and read as `CUSTOM_HOURS` on iOS is therefore one booking, and every fingerprint already stored still matches. Finished states are `OVERTIME_DONE_LINE_STATES`. Declined, deleted and cancelled lines count 0h (`overtimeLineHours`, `overtimeLinesTotal`).
+@@ -931,7 +934,7 @@ Owner-approved spec of 4 Nov ("PAYE overtime, price work and expenses", release
+ - **Requests** (online only). `overtimeRequestLineFields` per line (keep, edit with the proposed start / finish / rate, or strike — a trim, or `cancel: true` meaning "remove this all-overtime booking", 0h after), each with the booking's fingerprint and the hours before and after; `overtimeRequestWriteFields` → `overtimeRequests/{id}` `{ userId, rangeStart, rangeEnd, status: 'pending', lines }`. Sending withdraws, in the same batch, any pending request every waiting line of which is sent again (`overtimeRequestsSuperseded`); the person may withdraw a pending request (`overtimeRequestWithdrawWriteFields`). The line managers and every active admin get the push (`overtimeRequestRecipients`, `overtimeRequestSubmittedMessage`); any of them may decide (`canDecideOvertimeRequest`; never the requester). **A request only ever names and changes the requester's own bookings** (`overtimeRequestLineFields` / `overtimeRequestWriteFields` with `personIds` and `bookings`; the Return re-checks every live booking with `overtimeBookingIsTheirs` and leaves out — and names — any that is not theirs). **A line manager can always decide** (1.33.0 item b, owner 6 Nov, superseding 4 Nov decision A "Needs an admin"): every booking on any id the person goes by (`overtimePersonIds`, `operatives` rows on their email included) — `overtimeDeciderMayWriteBooking({ booking, requesterUserId, requesterIds })`. **Return** (1.33.0, replaces the 1.32 one Approve and partial approval; `overtimeRequestAnyDecided` and `overtimeApprovalWrites` are removed) is the only action that writes the bookings and reviews, in **one transaction** that re-reads the request and every booking: `overtimeReturnWrites({ request, decisions, bookings, organization, timeZone, deciderId, requesterIds, unreadableBookingIds, platform })` → `{ bookingWrites, bookingDeletes, reviewWrites, requestFields, lineOutcomes, message }`; every booking change carries `overtimeReturnRequestId` = the request id (§16: so the person's line manager may change a booking filed under any of the person's ids). Per line: **✓** applies the person's line — keep (review `approved`), their cog (`edited`), their red X as a trim (`trimmed`) or, on an all-overtime day, the booking **deleted** with a tombstone carrying `overtimeRequestId` (`deleted`, listed in `deletedBookingIds`); **✕** means "I don't agree with this line at all" (Q-A2): the booking is left as it was (review `declined`); the person sees it red ✕ and can challenge (✕→✓), ⚙ it and send it again; **⚙ + ✓** applies the decider's own values (review `changed`). **Skip-and-name** (Q-A1): a line whose booking changed since it was sent is not applied and goes back to the person (`staleBookingIds`, "Changed since you sent it"); a booking deleted meanwhile, unreadable or not theirs is left out and named (`droppedBookingIds`). A line applied by a 1.32 partial approval is skipped (`alreadyApplied`). The request becomes `approved` with `decisions`, `decidedBy`, `appliedBookingIds`, `droppedBookingIds`, `staleBookingIds`, `deletedBookingIds`. The message is `overtimeReturnMessage` ("Returned 5 lines. 2 changed since they sent it — they need to send those again."). Then the person hears "Your line manager {name} has returned your overtime request" (an admin deciding: "{name} has returned your overtime request"; `overtimeReturnedMessage`, `overtimeDeciderIsLineManager`, `overtimeReturnedRecipients`). Notices open the payrun of the request (`overtimeNotificationRange`). Price work and expenses keep §26's own review (`reviewApprovalMessage`).
+ - **Reviews** `overtimeReviews/{userId}_{bookingId}` (`overtimeReviewDocId`): `{ userId, bookingId, collection, decision, fingerprint, reviewedBy, reviewedAt, requestId }`, read with `parseOvertimeReviewDocument`; `decision` is one of `OVERTIME_REVIEW_DECISIONS`: approved | edited | trimmed | cancelled (1.29–1.32) | changed | declined | deleted (1.33.0). A review with no `requestId` is a direct confirmation (no line manager). Old bookings have no reviews, so in a custom range they show as Needs review; nothing old is rewritten or re-priced.
+ - **Who hears that a line reopened** (1.146.0, Android launch P72; moved from web unchanged): `overtimeReopenedNotifications({ organizationId, before, after, organization, timeZone, roster, operatives, users, actorUserId, reviews, requests })` → one `notificationCreateFields` input per person, on `overtimeLineReopened`, `overtimeReopenedRecipients` and `overtimeReopenedMessage`. The booked person gets `overtime_request_reviewed`; once the line had been returned, their line managers get `overtime_request_submitted` with `deepLinkUserId` the person. `after` null is a deleted booking; `reviews` / `requests` null when the editor may not read them. The app adds the id and `createdAt` after the booking save; a failed notice never blocks it.
+-- **Reports.** Generate overtime report saves a copy (`overtimeReportSnapshot` → `overtimeReports/{id}` `{ userId, userName, companyName, rangeStart, rangeEnd, kind: 'overtime', lines, totals, generatedBy, generatedAt }`, written once and never changed, `parseOvertimeReportDocument`) and builds the PDF from it (`overtimeReportRows`): company name and logo, the person, the range, one line per day and job with the final figures (start–finish, overtime hours × rate = total), and the total; hours only. 1.33.0 (owner 6 Nov): a line still red ✕ is listed at 0h, "Declined by {name}" (`declined`, `declinedByName`), and a booking an approved red X deleted at 0h, "Booking removed — not worked"; each line keeps the booking's `fingerprint` and `state`. Overtime is paid only through a generated report (the person sends it on). Several reports per payrun are allowed; Past PAYE payruns and the range's page list them. **Reopen** (1.33.0): if a booking changes after Send, Return or a report (a manager or admin edit, or a delete), its line reopens on the person's page and the cycle starts again for it (`overtimeLineReopened({ before, after, organization, timeZone, reviews, requests })` → `{ reopened, returned }`); the person is told, plus their line manager when the line had been returned (`overtimeReopenedRecipients`, `overtimeReopenedMessage`; sent as `overtime_request_reviewed` / `overtime_request_submitted`). A saved report then reads **Out of date** (`overtimeReportOutOfDate({ report, lines })`, `OVERTIME_REPORT_OUT_OF_DATE_LABEL`; a stored `outOfDate` / `outOfDateAt` is honoured too) and stays as a record; Generate turns green again for a replacement once the line is finished again.
++- **Reports.** Generate overtime report saves a copy (`overtimeReportSnapshot` → `overtimeReports/{id}` `{ userId, userName, companyName, rangeStart, rangeEnd, kind: 'overtime', lines, totals, generatedBy, generatedAt }`, written once and never changed, `parseOvertimeReportDocument`) and builds the PDF from it (`overtimeReportRows`): company name and logo, the person, the range, one line per day and job with the final figures (start–finish, overtime hours × rate = total), and the total; hours only. 1.33.0 (owner 6 Nov): a line still red ✕ is listed at 0h, "Declined by {name}" (`declined`, `declinedByName`), and a booking an approved red X deleted at 0h, "Booking removed — not worked"; each line keeps the booking's `fingerprint` and `state`. Overtime is paid only through a generated report (the person sends it on). Several reports per payrun are allowed; Past PAYE payruns and the range's page list them. **Reopen** (1.33.0): if a booking changes after Send, Return or a report (a manager or admin edit, or a delete), its line reopens on the person's page and the cycle starts again for it (`overtimeLineReopened({ before, after, organization, timeZone, reviews, requests })` → `{ reopened, returned }`); the person is told, plus their line manager when the line had been returned (`overtimeReopenedRecipients`, `overtimeReopenedMessage`; sent as `overtime_request_reviewed` / `overtime_request_submitted`). A saved report then reads **Out of date** (`overtimeReportOutOfDate({ report, lines })`, `OVERTIME_REPORT_OUT_OF_DATE_LABEL`; a stored `outOfDate` / `outOfDateAt` is honoured too) and stays as a record; Generate turns green again for a replacement once the line is finished again. Saved overtime reports are listed newest first, one still saving last (`overtimeReportsNewestFirst`, Android P276). A saved report's time is the organisation's, never the device's: `savedReportTimeText({ generatedAtMs, timeZone, dayOnly })` → "24 Nov 2026, 14:05" or "24 Nov 2026", '' while its server time is not back (the page says `PAYE_PAGES_COPY.savedReportSaving`); before, the website used the browser's zone ("24/11/2026, 14:05:33").
+ - **Report layout** (1.33.0, owner 6 Nov): the overtime report looks like the invoice / timesheet report. `overtimeReportRows(snapshot, { timeZone, generatedByName, nowMs })` returns the header (`documentTitle`, `companyName`, `personName`, `period`, `generatedAt` / `generatedBy` / `generated` in the organisation zone via `reportGeneratedText` — a report is generated by its own person, so their name is the default), `columns` (Day, Job, Start–Finish, Overtime), `table` (one row per line: `day`, `job`, `time`, `overtime`, `note`, `declined`), `totalLabel` / `totalValue`, `emptyMessage`, `footer` and `outOfDate` / `outOfDateNote` (a report superseded after a line reopened). A line still declined at Generate (`declined` / `declinedByName` on the saved line) shows 0h with "Declined by {name}". The pre-1.33 `title`, `subtitle`, `rows`, `total` stay. Both apps draw only these fields.
+ - **The rate when booking** (1.32.0, owner decisions 4 Nov, decision A): every custom-hours **create** screen (Book labour, project and small works scheduling, the Daily Overview booking sheet, My Schedule) shows the overtime rate pre-filled with the organisation's rate for that day (`overtimeRateCreateControl({ organization, dayKey, timeZone })` → `{ organizationMultiplier, prefill, options }`), shown to the people who may book (never operatives). `otMultiplierOverride` is stored **only when the person changes it** from the pre-filled organisation rate (`overtimeMultiplierCreateFields({ chosen, organizationMultiplier })`); a booking left at the organisation's rate stores nothing and follows later rate changes, scheduled ones included, and only edited rows are marked on the weekly report (§7). A booking whose day the organisation pays every hour at one rate shows that rate. **Changing or moving a booking** (review fix r274): the Daily Overview booking sheet carries the rate on screen through every save — hours only, another job, Other — and through a move to the other collection (a new document), with `overtimeMultiplierMoveFields({ stored, chosen, organizationMultiplier, newDocument })`; a rate equal to the organisation's is removed, never stored. **Overtime rate on managers' own site bookings** (1.32.0): Scheduling, Daily Overview and My Schedule show a manager site booking's rate with `bookingHoursLabel` like a labour booking (the stored rate, else the organisation's).
+ - **Edit Booking "Overtime rate"** (Daily Overview and project / small works scheduling, both apps): "Organisation (×1.5)" or "Custom ×__" — `overtimeRateControl({ booking, organization, timeZone })` (shown on a custom-hours booking that has overtime), written with `overtimeMultiplierWriteFields`. Everyone who can edit the booking (`canWriteBooking`: admins, managers on their jobs) may change it, on any person's booking, self-employed included (it changes their timesheet pay); operatives never see Edit Booking.
+@@ -946,8 +949,8 @@ Owner-approved spec of 4 Nov ("PAYE overtime, price work and expenses", release
+ - **Price work needs a job number** (1.30.1, owner decision 4 Nov; `lib/canonical/priceWorkJobNumber.ts`). One rule for PAYE price work and timesheet price work entries (§8): a new item or entry needs a job number — free text like an expense's, trimmed, 1–60 characters (`priceWorkJobNumberError`: blank → `PRICE_WORK_JOB_NUMBER_REQUIRED_MESSAGE` "Add the job number for this price work.", longer → `PRICE_WORK_JOB_NUMBER_TOO_LONG_MESSAGE`; `PRICE_WORK_JOB_NUMBER_MAX` 60). Add Price Work asks for it (`priceWorkValidationError` checks it after the name; `priceWorkWriteFields` writes it trimmed). Items stored before 1.30.1 without one stay valid: `parsePriceWorkDocument` reads `jobNumber` as '' (a stored number is read as text), nothing rejects or rewrites them, and every place the job number is shown — the list row and item detail (`payeClaimListRow`: dates · job number · approver), the report copy (`payeClaimReportSnapshot` now keeps price work's `jobNumber`) and its PDF summary (`payeClaimReportRows`), Users' read-only view — shows `PRICE_WORK_JOB_NUMBER_MISSING_TEXT` ("—") via `priceWorkJobNumberText`. The security rules require it on a new `priceWorkItems` document (string, 1–60); an update of an older item without one passes, and an update that has one keeps 1–60 (§16).
+ - **Expenses** (`expenseItems/{id}`): the fields of a timesheet expense entry (§8 — `title`, `details`, `jobNumber`, `date`, `amount`) plus `currency` and **at least one piece of evidence** before it can be added (`EXPENSE_EVIDENCE_REQUIRED_MESSAGE`); more are allowed (up to `PAYE_CLAIM_EVIDENCE_MAX`, 20). `expenseValidationError` / `expenseWriteFields`. 1.45.0 (owner decision 14 Nov): the amount field reads `EXPENSE_AMOUNT_LABEL` ("Amount inc VAT") on both apps' expense forms, and so does the expenses report's amount column (`EXPENSES_REPORT_COLUMNS`).
+ - **Edit and delete** (1.45.0, owner decision 14 Nov): the person edits or deletes their own price work and expenses — `canEditPayeClaim(viewerId, item)` (the item's `userId` is the signed-in account; an item filed under a former id is read-only, as the rules' update and delete hold), online only. Save changes is `priceWorkUpdateWriteFields` / `expenseUpdateWriteFields` → `{ set, remove }`, the changed fields only, the draft checked exactly as a new item (an older price work item without a job number asks for one once edited; an approver must still be a candidate; an expense keeps at least one piece of evidence); `userId`, `createdBy`, `createdAt`, `personUserId` and the currency are never rewritten; the edit sheet opens with `payeClaimEditDraft(item)`. Any change to the name, job number, dates, figure or the number of pieces of evidence moves `payeClaimFingerprint`, so a reviewed item reads Needs review again (`PAYE_CLAIM_EDIT_REVIEW_NOTE`). Evidence the edit removed (`claimEvidenceRemoved`) and a deleted item's evidence are deleted only inside the §24 undo window (`payeClaimEvidenceToDelete`). No security rule change: the rules already allow the person's update and delete of their own item.
+-- **Evidence** `evidence: [{ path, name, kind, contentType?, auditId? }]` (`parsePayeClaimEvidence`, `payeClaimEvidenceWriteFields`): `kind` `file` | `photo` | `personalSiteAudit`; `path` is a Storage path in the person's own claim folder, `payeClaimEvidencePath` → `organizations/{orgId}/payeClaims/{userId}/{uid}_{ms}.{ext}` (§24 object names; `payeClaimEvidencePathBelongsTo` is checked by the validators). **Readers keep only the person's own claim files**: `parsePayeClaimEvidence(list, { userId, organizationId })`, called by `parsePriceWorkDocument`, `parseExpenseDocument` and `parsePayeClaimReportDocument` with the item's `userId`, drops another person's file, a personal site audit photo, a URL or junk, so a viewer is never offered it. Photos (never SVG) and PDFs, 10MB; web turns a photo into a JPEG so the report can draw it. **1.134.0 (owner decision 20 Dec, row 12):** a claim evidence photo (PAYE price work and expenses, and timesheet entry evidence) is the iPhone's larger size with web's date-and-time stamp, on both apps — `CLAIM_EVIDENCE_PHOTO_SPEC` (`maxLongEdge` 2560, `targetBytes` 2,621,440, `firstQuality` 0.85, `lowerQualities` 0.6 / 0.45 / 0.3 / 0.2 / 0.12, `firstShrinkFactor` 0.75, `shrinkFactor` 0.7, `shrinkSteps` 6, `minLongEdge` 480, `stampReferenceLongEdge` 1280): drawn on white (no EXIF / GPS), at most 2560 px, the stamp `claimEvidencePhotoStampText(atMs, timeZone)` ("21 Dec 2026, 14:05", the organisation zone, `englishInstantStampText`) in a dark bar along the bottom, scaled by `claimEvidencePhotoStampScale(longEdge)` (its size on a 1280 px photo times longEdge ÷ 1280, never smaller); encoded as JPEG trying `claimEvidencePhotoEncodeAttempts(width, height)` in order until one is at most the target, else the smallest (refused only over the upload cap). Site audit photos are unchanged (1280 px, 0.72). Before 1.134.0 web stored claim photos at 1280 px with the stamp in the browser's zone, the iPhone at 2560 px with no stamp. Apps store the path, never a download URL, so the Storage rules decide who opens it. **Files and §24** (`payeClaimEvidenceToDelete`): when an add is refused or fails after its uploads, the app deletes the files it just uploaded (the uploader's undo window), so no orphaned copy — a frozen personal audit copy included — is left where line managers and admins can read it; the same when a personal audit save fails (its photos). Removing an item deletes its evidence only inside that window; otherwise the files are kept for recovery, as every other removed file (§24).
+-- **Reports.** **Generate price work report** / **Generate expenses report** turns green once at least one item is in the range (`payeClaimReportReady`). It saves a copy, `payeClaimReportSnapshot` → `payeClaimReports/{id}` `{ userId, userName, companyName, kind, rangeStart, rangeEnd, currency, items: [{ id, title, details, jobNumber, startDate, endDate, approvedByName, amount, evidence }], totals: { amount, itemCount, evidenceCount }, generatedBy, generatedAt }`, written once and never changed (`parsePayeClaimReportDocument`), and builds the PDF from it: the first page is the summary — company name and logo, the person, the range, every item (date · job · name · figure, then its description, approver and evidence) and the total (`payeClaimReportRows`); then **one page per piece of evidence**, its heading (the item's name, date and figure) and details (evidence n of m and its name; the description) at the top (`payeClaimEvidencePages`): a JPEG / PNG drawn as large as the page allows, a PDF's own pages appended after its heading page, anything else listed with `PAYE_CLAIM_EVIDENCE_NOT_DRAWN_NOTE`, and a file that cannot be read with `PAYE_CLAIM_EVIDENCE_UNREADABLE_NOTE` (`payeClaimEvidenceDrawAs`). Several reports per payrun are allowed; the person shares the PDF themselves (web download, iOS share sheet). **1.134.0 (owner decision 20 Dec, row 13):** each app keeps its own first words after a report (web "Report downloaded. …", iPhone "Report ready. …"); when the report was saved but its PDF could not be made, both show `PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE` ("The report was saved but the PDF could not be made."), never the raw error.
++- **Evidence** `evidence: [{ path, name, kind, contentType?, auditId? }]` (`parsePayeClaimEvidence`, `payeClaimEvidenceWriteFields`): `kind` `file` | `photo` | `personalSiteAudit`; `path` is a Storage path in the person's own claim folder, `payeClaimEvidencePath` → `organizations/{orgId}/payeClaims/{userId}/{uid}_{ms}.{ext}` (§24 object names; `payeClaimEvidencePathBelongsTo` is checked by the validators). **Readers keep only the person's own claim files**: `parsePayeClaimEvidence(list, { userId, organizationId })`, called by `parsePriceWorkDocument`, `parseExpenseDocument` and `parsePayeClaimReportDocument` with the item's `userId`, drops another person's file, a personal site audit photo, a URL or junk, so a viewer is never offered it. Photos (never SVG) and PDFs, 10MB; web turns a photo into a JPEG so the report can draw it. **1.134.0 (owner decision 20 Dec, row 12):** a claim evidence photo (PAYE price work and expenses, and timesheet entry evidence) is the iPhone's larger size with web's date-and-time stamp, on both apps — `CLAIM_EVIDENCE_PHOTO_SPEC` (`maxLongEdge` 2560, `targetBytes` 2,621,440, `firstQuality` 0.85, `lowerQualities` 0.6 / 0.45 / 0.3 / 0.2 / 0.12, `firstShrinkFactor` 0.75, `shrinkFactor` 0.7, `shrinkSteps` 6, `minLongEdge` 480, `stampReferenceLongEdge` 1280): drawn on white (no EXIF / GPS), at most 2560 px, the stamp `claimEvidencePhotoStampText(atMs, timeZone)` ("21 Dec 2026, 14:05", the organisation zone, `englishInstantStampText`) in a dark bar along the bottom, scaled by `claimEvidencePhotoStampScale(longEdge)` (its size on a 1280 px photo times longEdge ÷ 1280, never smaller); encoded as JPEG trying `claimEvidencePhotoEncodeAttempts(width, height)` in order until one is at most the target, else the smallest (refused only over the upload cap). Site audit photos are unchanged (1280 px, 0.72). Before 1.134.0 web stored claim photos at 1280 px with the stamp in the browser's zone, the iPhone at 2560 px with no stamp. Apps store the path, never a download URL, so the Storage rules decide who opens it. **Files and §24** (`payeClaimEvidenceToDelete`): when an add is refused or fails after its uploads, the app deletes the files it just uploaded (the uploader's undo window), so no orphaned copy — a frozen personal audit copy included — is left where line managers and admins can read it; the same when a personal audit save fails (its photos). Removing an item deletes its evidence only inside that window; otherwise the files are kept for recovery, as every other removed file (§24). The heading over the picker is `claimEvidenceHeadingText({ kind })` (Android P92): "Evidence (at least one)" for an expense, "Evidence (optional)" for price work.
++- **Reports.** **Generate price work report** / **Generate expenses report** turns green once at least one item is in the range (`payeClaimReportReady`). It saves a copy, `payeClaimReportSnapshot` → `payeClaimReports/{id}` `{ userId, userName, companyName, kind, rangeStart, rangeEnd, currency, items: [{ id, title, details, jobNumber, startDate, endDate, approvedByName, amount, evidence }], totals: { amount, itemCount, evidenceCount }, generatedBy, generatedAt }`, written once and never changed (`parsePayeClaimReportDocument`), and builds the PDF from it: the first page is the summary — company name and logo, the person, the range, every item (date · job · name · figure, then its description, approver and evidence) and the total (`payeClaimReportRows`); then **one page per piece of evidence**, its heading (the item's name, date and figure) and details (evidence n of m and its name; the description) at the top (`payeClaimEvidencePages`): a JPEG / PNG drawn as large as the page allows, a PDF's own pages appended after its heading page, anything else listed with `PAYE_CLAIM_EVIDENCE_NOT_DRAWN_NOTE`, and a file that cannot be read with `PAYE_CLAIM_EVIDENCE_UNREADABLE_NOTE` (`payeClaimEvidenceDrawAs`). Several reports per payrun are allowed; the person shares the PDF themselves (web download, iOS share sheet). **1.134.0 (owner decision 20 Dec, row 13):** each app keeps its own first words after a report (web "Report downloaded. …", iPhone "Report ready. …"); when the report was saved but its PDF could not be made, both show `PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE` ("The report was saved but the PDF could not be made."), never the raw error. Android P94: what the person reads after a report is `payeClaimReportNotice({ pdfMade, notDrawn, delivery })` (`delivery` `downloaded` on web, `shared` on a phone): "Report ready. Send it to payroll yourself.", "Report ready. 2 piece(s) of evidence could not be shown in the PDF and are listed instead.", or the shared failure sentence. In the PDF, the captions are `PAYE_CLAIM_REPORT_CAPTIONS` (printed in capitals), the line before an attached PDF's pages `payeClaimEvidencePagesText`, the page number `siteAuditReportPageLabel` ("Page 2 of 3"), the logo and company name `documentBrandRow` (§29.1), and the counts the `itemCount` / `evidenceCount` of `payeClaimReportRows`.
+ - **Server check of every saved report** (1.65.0, mass-assignment audit 17 Nov, owner decision B; `lib/canonical/reportIntegrity.ts`). The person saves their own overtime, price work or expenses report from their device, and the security rules cannot walk its lists, so a server function checks each new `overtimeReports` / `payeClaimReports` document against the records it was built from — `overtimeReportIntegrity` (stored totals against the lines; each booking listed once; a declined or deleted line at 0h; every other line must carry its booking's fingerprint (a blank one is a mismatch), its review must store that same fingerprint, and its clock hours, multiplier, overtime hours and printed text, day, day label, start and finish are worked out again from the booking with `overtimeForBooking` under the working hours in effect that day — from the live booking while unchanged, else from the booking the fingerprint describes — and its job number and name against the booking's job when the server can look it up (a place that is not a job: its custom name); a 0h line prints exactly the snapshot's text, carries a fingerprint and has the state its review gives (declined, or removed with no booking left), with the decider's roster name; a booking changed since the report is a note, a mismatch when the person confirmed the line themselves; every booking must be the report person's (`personIdSet`); a self-confirmed line is a mismatch when the person has an active line manager; the printed person and company are the stored ones; the server reads every document through the rulebook readers (§1); every line's day inside the report's range; the report's own figures are never trusted) and `payeClaimReportIntegrity` (stored totals against the items, each item listed once, stored, dated inside the report's range and printed with the stored name, description, job number, dates, approver, evidence and currency, the report's currency the organisation's, the person's own (`personIdSet` ids) and at the same amount; an item a reviewer rejected for that version is a note, never a mismatch — the review never gates the report, 1.32.0) — and stores the result at `organizations/{orgId}/reportChecks/{reportId}` (`REPORT_CHECKS_COLLECTION`, `reportCheckWriteFields`, read with `parseReportCheckDocument`). A booking changed or deleted after the report was made is not a mismatch for overtime (the line is priced from the reviewed fingerprint); for claims a missing item is listed. The check never blocks, edits or deletes a report. Admins see the reports with a mismatch in Settings → Data health ("Reports that don't match their records": the person, the kind of report, the report's total and the records' total, and one line per difference). The Cloud Functions are `overtimeReportIntegrityCheck` and `payeClaimReportIntegrityCheck`; the security rules let admins read `reportChecks` and nobody write it (§16).
+ - **Report layout** (1.33.0, owner 6 Nov): the price work and expenses reports look like the invoice / timesheet report. `payeClaimReportRows(snapshot, { timeZone, generatedByName, nowMs })` adds the header (`documentTitle`, `companyName`, `personName`, `period`, `generatedAt` / `generatedBy` / `generated`, `reportGeneratedText`), `columns` (`EXPENSES_REPORT_COLUMNS`: Date, Job number, Name, Amount; `PRICE_WORK_REPORT_COLUMNS` adds Approved by), each row's `itemId`, `date`, `jobNumber`, `name`, `approvedBy`, `amount`, `description`, `evidenceNote`, and `totalLabel` / `totalAmount`, `itemCount` / `evidenceCount`, `footer`. `payeClaimEvidencePages` gives one page per piece of evidence headed by its item (`itemName`, `date`, `jobNumber`, `approvedBy` for price work, `amount`) and the evidence's own title (`evidenceTitle`), with the item's description in `notes`.
+ - **Who sees what** (`canViewPayeClaims(viewer, subject, roster)`): the person, their active line managers (`lineManagerIds`, the users document) and admins outside operative mode — read-only for everyone but the person (`canWritePayeClaim`: only the person writes). In Users' Overtime, Expenses & Price Work → a person → Price work / Expenses: a PAYE person's items as above, read-only; a **self-employed** person's items are their timesheet entries (§8), read-only, in the same ranges — `timesheetClaimRows(sheets, kind, range)` over `parseTimesheetEntries` of their `settings/timesheet_*` sheets — 1.57.0: of each pay run only its latest version, `timesheetClaimLatestSheets` (a revision copies the entries; before, they were listed twice) — (the revised amount when their line manager edited one; each row's `jobNumber`, shown "—" for price work without one, `priceWorkJobNumberText`, 1.30.1).
+diff --git a/docs/SCREEN_MAP.md b/docs/SCREEN_MAP.md
+index ec314b90..66f94e1b 100644
+--- a/docs/SCREEN_MAP.md
++++ b/docs/SCREEN_MAP.md
+@@ -57,7 +57,7 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| Weekly report | `app/dashboard/weekly-report/page.tsx` → `components/weekly-report/WeeklyReportScreen.tsx`, `lib/weekly-report/*` | `WeeklyReportLaunch.swift` (`WeeklyReportOpenShell`) → `WeeklyReportView.swift` | W: `weeklyReportFigures`, `weeklyReportSections`, `weeklyReportGenerateCheck`, `weeklyReportFileName` (1.143.0), `weeklyReportPricedPeople` (1.106.0, the pay wait), `payrollHoursResult`, `operativeClashGroups`, `approvedWarningKeys`, `reportPayCell`, `reportPayTotal`, `weeklyReportPayeDay`, `weeklyReportPayeOvertime`, `formatMoney`. i: `weeklyReportPricedPeople` (1.106.0), `reportPayCell`, `reportPayTotal`, `reportPersonPayCell`, `weeklyReportPayeDay`, `weeklyReportPayeOvertime`, `leaveDaysInRange`, `subcontractorDayValue` +4 | Web: Home, *QA*, *Nav*, Help. iOS: Home | Owner row 1.32 (multiplier per overtime row) open. #266: operative ids compare without case (`normalizeDocumentId`), zone from `organizationTimeZone`, period defaults to the organisation zone. 1.36.0: pay-row rate history under every `operatives` row of the person (`personRateHistoryIds` → `operativeIds`); ✗ `weeklyReportData.ts` `usersForOperative` still links users to a row one-to-one on email (FU-5 follow-up). 1.32.0: PAYE overtime rows show the multiplier and the changed-rate mark (`weeklyReportPayeOvertime` `multiplierText`, `changedFromOrganization`); person ids via `overtimePersonIds`. 1.116.0: a Payrun Snapshot cell links only where its page shows that person — own row → My Timesheets / My Overtime, Expenses & Price Work, others only when `userTimesheetSubjects` / `overtimeUserSubjects` list them, else plain text (`payrunSnapshotRows` `viewer`, `timesheetSubjectIds`; iOS `PayrunSnapshotView.swift`). 1.33.0: admin-only **Payrun Snapshot** button and panel (`components/weekly-report/PayrunSnapshot.tsx`, `lib/weekly-report/payrunSnapshotData.ts`; W: `payrunSnapshotPeriods`, `payrunSnapshotRows` — reads the live overtime lines for a report's out-of-date check; i: `WeeklyReportView.swift` button + new `PayrunSnapshotView.swift`). Cells link to the person's timesheet / Overtime / Expenses / Price work. 24 Nov: sidebar entry "Payrun Snapshot" (`dashboard_payrun_snapshot`, gate `canOpenWeeklyReport`) opens `/dashboard/weekly-report?view=snapshot` with the snapshot open. Speed (w-speed): xlsx and pdf-lib load only when a workbook or PDF is made (same files). 1.45.0: price work and expense rows show the entry's evidence count beside the description (`claimEvidenceCountText`, `lib/weekly-report/loadTimesheetFeed.ts` `evidenceCounts`). iOS open. 1.46.0 (rates audit): pay rows sum each booking's rounded pay — `bookingPaySlices` (via `labourPaySlices`) and `mergeBookingPaySlice` (`weeklyReportData.ts`); web output unchanged. ✗ iOS `WeeklyReportView.swift` prices each row's summed hours once (hand-off v1.46.0). 1.47.0: the timesheet feed treats a sheet reopened by a booking change as not approved, and the Payrun Snapshot's Timesheet cell follows it (`PayrunSnapshotSheet.bookingsChange`), only when the loaded bookings hold that pay run. iOS open. 1.51.0 (owner Q1–Q4): Pay Summary, check lines and paid days are `weeklyReportPayRows` (`lib/canonical/weeklyReportPay.ts`); leave `weeklyReportLeaveRows`; sub contractors `subcontractorDayValue` with hours; clash detail `weeklyReportClashDetail`, status `WEEKLY_REPORT_WARNING_OPEN`. Web: `lib/weekly-report/weeklyReportData.ts` (adapter only), `weeklyReportSections.ts` (one table builder for screen, PDF, HTML, XLSX), `loadTimesheetFeed.ts` (returns the payment runs for the check line); `labourPaySlices`, `paySliceDisplay`, `bookingDayUnits`, `formatDays` deleted. ✗ iOS `WeeklyReportView.swift` / `WeeklyReportPayRows` keep their own pricing until the 1.51.0 hand-off. 1.53.0: signed lines follow their own `isPayeDay` (A1); Pay Summary note `weeklyReportPaySummaryNote` (A9, owner confirmed); Role `userLevelLabel`; bank holidays on leave rows (report waits for them); open warnings `isWarningActive` with aliases; orphan manager site bookings priced; Project Breakdown per person; organisation-zone dates. 1.54.0: switched-off schedule places are paid (the `myScheduleOptions` filter in `weeklyReportData.ts` removed); the Payrun Snapshot reads a sheet with late extras waiting as Submitted (`periodBookingChanges` → `timesheetChangesWithLateExtras`); the feed keeps such a sheet (its signed money stands; approved late extras are in its snapshot). iOS open. Pay strip (w-pay-strip-ready): the report and the Payrun Snapshot wait for the pay laid over the roster (`payProfilesStatusFor`, `usePayProfilesStatus`); a refused or failed read shows "Could not load pay details…" with Retry. 1.79.0: an open revision's Timesheet cell names whose turn (`timesheetRevisionWaitingForLabel`); the cell link carries `documentId` → web `?doc=` opens that stored sheet (`TimesheetsHub` → `TimesheetPeriodPage` `documentId` → `loadTimesheetDraft` `preferredDocumentId`). 1.98.0 (owner 1 Dec, items 3, 4): check line "Timesheet £…" (was "Invoice"); a waiting label replaces the bucket word on the check line and the Payrun Snapshot cell. 7 Dec (crash fix): the Payrun Snapshot reads a sheet's pay run with `resolveTimesheetPeriod` against the live run (`timesheetPeriodFromInvoicing`; defaults when invoicing is missing), exactly as iOS `periodMatchingStoredStart` — a sheet with no stored end is the live run when its start is the live run's start, else that one day and finds its owner through every id (`timesheetOwnerResolver`); a sheet that still cannot be read keeps its stored state with a note on that person's row (`lib/weekly-report/payrunSnapshotChanges.ts`); a report or Snapshot that cannot be worked out shows a message on the page and goes to Errors (`lib/weekly-report/reportGuard.ts`), never the dashboard error screen. 7 Dec (owner, layout only): the Pay Summary has one blank row after each person's total and check line, before the next person and the Grand Total (web `weeklyReportSections.ts` → screen, PDF, HTML, XLSX; iOS `WeeklyReportView.paySummarySection` → XLSX, PDF); no figure changes. 8 Dec (owner, layout only, checklist 1.214): every tone `'total'` row (each "<name> total", the Grand Total, each section total) is bold in the Excel file — web writes the .xlsx with `fflate` (`lib/weekly-report/weeklyReportWorkbook.ts`; SheetJS community drops styles), iOS `WeeklyReportExportBuilder.workbookEntries` writes `styles.xml`; the iOS PDF bolds each "<name> total" (`Section.totalRows`). | 1.120.0: open unbooked-labour warnings skip the region's bank holidays (`computeUnbookedLabourWarningsForDateRange` `bankHolidayDayKeys`). |
++| Weekly report | `app/dashboard/weekly-report/page.tsx` → `components/weekly-report/WeeklyReportScreen.tsx`, `lib/weekly-report/*` | `WeeklyReportLaunch.swift` (`WeeklyReportOpenShell`) → `WeeklyReportView.swift` | W: `weeklyReportFigures`, `weeklyReportSections`, `weeklyReportGenerateCheck`, `weeklyReportFileName` (1.143.0), `weeklyReportPricedPeople` (1.106.0, the pay wait), `payrollHoursResult`, `operativeClashGroups`, `approvedWarningKeys`, `reportPayCell`, `reportPayTotal`, `weeklyReportPayeDay`, `weeklyReportPayeOvertime`, `formatMoney`. i: `weeklyReportPricedPeople` (1.106.0), `reportPayCell`, `reportPayTotal`, `reportPersonPayCell`, `weeklyReportPayeDay`, `weeklyReportPayeOvertime`, `leaveDaysInRange`, `subcontractorDayValue` +4 | Web: Home, *QA*, *Nav*, Help. iOS: Home | Owner row 1.32 (multiplier per overtime row) open. #266: operative ids compare without case (`normalizeDocumentId`), zone from `organizationTimeZone`, period defaults to the organisation zone. 1.36.0: pay-row rate history under every `operatives` row of the person (`personRateHistoryIds` → `operativeIds`); ✗ `weeklyReportData.ts` `usersForOperative` still links users to a row one-to-one on email (FU-5 follow-up). 1.32.0: PAYE overtime rows show the multiplier and the changed-rate mark (`weeklyReportPayeOvertime` `multiplierText`, `changedFromOrganization`); person ids via `overtimePersonIds`. 1.116.0: a Payrun Snapshot cell links only where its page shows that person — own row → My Timesheets / My Overtime, Expenses & Price Work, others only when `userTimesheetSubjects` / `overtimeUserSubjects` list them, else plain text (`payrunSnapshotRows` `viewer`, `timesheetSubjectIds`; iOS `PayrunSnapshotView.swift`). 1.33.0: admin-only **Payrun Snapshot** button and panel (`components/weekly-report/PayrunSnapshot.tsx`, `lib/weekly-report/payrunSnapshotData.ts`; W: `payrunSnapshotPeriods`, `payrunSnapshotRows` — reads the live overtime lines for a report's out-of-date check; i: `WeeklyReportView.swift` button + new `PayrunSnapshotView.swift`). Cells link to the person's timesheet / Overtime / Expenses / Price work. 24 Nov: sidebar entry "Payrun Snapshot" (`dashboard_payrun_snapshot`, gate `canOpenWeeklyReport`) opens `/dashboard/weekly-report?view=snapshot` with the snapshot open. Speed (w-speed): xlsx and pdf-lib load only when a workbook or PDF is made (same files). 1.45.0: price work and expense rows show the entry's evidence count beside the description (`claimEvidenceCountText`, `lib/weekly-report/loadTimesheetFeed.ts` `evidenceCounts`). iOS open. 1.46.0 (rates audit): pay rows sum each booking's rounded pay — `bookingPaySlices` (via `labourPaySlices`) and `mergeBookingPaySlice` (`weeklyReportData.ts`); web output unchanged. ✗ iOS `WeeklyReportView.swift` prices each row's summed hours once (hand-off v1.46.0). 1.47.0: the timesheet feed treats a sheet reopened by a booking change as not approved, and the Payrun Snapshot's Timesheet cell follows it (`PayrunSnapshotSheet.bookingsChange`), only when the loaded bookings hold that pay run. iOS open. 1.51.0 (owner Q1–Q4): Pay Summary, check lines and paid days are `weeklyReportPayRows` (`lib/canonical/weeklyReportPay.ts`); leave `weeklyReportLeaveRows`; sub contractors `subcontractorDayValue` with hours; clash detail `weeklyReportClashDetail`, status `WEEKLY_REPORT_WARNING_OPEN`. Web: `lib/weekly-report/weeklyReportData.ts` (adapter only), `weeklyReportSections.ts` (one table builder for screen, PDF, HTML, XLSX), `loadTimesheetFeed.ts` (returns the payment runs for the check line); `labourPaySlices`, `paySliceDisplay`, `bookingDayUnits`, `formatDays` deleted. ✗ iOS `WeeklyReportView.swift` / `WeeklyReportPayRows` keep their own pricing until the 1.51.0 hand-off. 1.53.0: signed lines follow their own `isPayeDay` (A1); Pay Summary note `weeklyReportPaySummaryNote` (A9, owner confirmed); Role `userLevelLabel`; bank holidays on leave rows (report waits for them); open warnings `isWarningActive` with aliases; orphan manager site bookings priced; Project Breakdown per person; organisation-zone dates. 1.54.0: switched-off schedule places are paid (the `myScheduleOptions` filter in `weeklyReportData.ts` removed); the Payrun Snapshot reads a sheet with late extras waiting as Submitted (`periodBookingChanges` → `timesheetChangesWithLateExtras`); the feed keeps such a sheet (its signed money stands; approved late extras are in its snapshot). iOS open. Pay strip (w-pay-strip-ready): the report and the Payrun Snapshot wait for the pay laid over the roster (`payProfilesStatusFor`, `usePayProfilesStatus`); a refused or failed read shows "Could not load pay details…" with Retry. 1.79.0: an open revision's Timesheet cell names whose turn (`timesheetRevisionWaitingForLabel`); the cell link carries `documentId` → web `?doc=` opens that stored sheet (`TimesheetsHub` → `TimesheetPeriodPage` `documentId` → `loadTimesheetDraft` `preferredDocumentId`). 1.98.0 (owner 1 Dec, items 3, 4): check line "Timesheet £…" (was "Invoice"); a waiting label replaces the bucket word on the check line and the Payrun Snapshot cell. 7 Dec (crash fix): the Payrun Snapshot reads a sheet's pay run with `resolveTimesheetPeriod` against the live run (`timesheetPeriodFromInvoicing`; defaults when invoicing is missing), exactly as iOS `periodMatchingStoredStart` — a sheet with no stored end is the live run when its start is the live run's start, else that one day and finds its owner through every id (`timesheetOwnerResolver`); a sheet that still cannot be read keeps its stored state with a note on that person's row (rulebook `payrunSnapshotSheetRun`, `payrunSnapshotRowHasUnreadSheet`, `payrunSnapshotSheetWithChange`, Android P84: a draft revision reads "waiting for line manager"; one call for phones, `payrunSnapshotBookingChanges`); a report or Snapshot that cannot be worked out shows a message on the page and goes to Errors (`lib/weekly-report/reportGuard.ts`), never the dashboard error screen. 7 Dec (owner, layout only): the Pay Summary has one blank row after each person's total and check line, before the next person and the Grand Total (web `weeklyReportSections.ts` → screen, PDF, HTML, XLSX; iOS `WeeklyReportView.paySummarySection` → XLSX, PDF); no figure changes. 8 Dec (owner, layout only, checklist 1.214): every tone `'total'` row (each "<name> total", the Grand Total, each section total) is bold in the Excel file — web writes the .xlsx with `fflate` (`lib/weekly-report/weeklyReportWorkbook.ts`; SheetJS community drops styles), iOS `WeeklyReportExportBuilder.workbookEntries` writes `styles.xml`; the iOS PDF bolds each "<name> total" (`Section.totalRows`). | 1.120.0: open unbooked-labour warnings skip the region's bank holidays (`computeUnbookedLabourWarningsForDateRange` `bankHolidayDayKeys`). |
+ 
+ ## Timesheets
+ 
+@@ -76,9 +76,9 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| Overtime hub / users / person / lines | `app/dashboard/timesheets/overtime/page.tsx` → `components/overtime/OvertimeScreen.tsx`, `overtimeUi.tsx` | `Overtime/OvertimeViews.swift` (`OvertimeHubView`, `OvertimeUsersListView`, `OvertimePersonView`, `OvertimeLinesView`, `OvertimeCogSheet`, `OvertimeDeepLinkView`) | W: `bookingHoursChangedNotice` (1.139.0), `overtimeHubAccess`, `overtimeLinesTotal`, `overtimeApprovalWrites`, `canDecideOvertimeRequest`, `canEditOwnBookingOvertime`, `overtimeCogPreview`, `payePayrunPeriod`, `bookingIdsForAccount`, `personIdSet` +60. i: `overtimeHubAccess`, `overtimeApprovalWrites`, `canDecideOvertimeRequest`, `overtimeCogPreview`, `bookingIdsForAccount`, `organizationOvertimeMultiplier` +24 | Web: Timesheets hub, notif `overtimeMine` / `overtimeUser` (`?scope=&user=&section=`). iOS: `InvoicingView` tile, notif same kinds | Owner rows 1.32 (all-records rule, ✓✕⚙ on future days, "Needs an admin") open. #266: the screen's ids are `overtimePersonIds` → `bookingIdsForAccount` (every operatives row on the email, was one); a line on an operatives row gets "Needs an admin" for a line manager (decision A). 1.32.0: `overtimePersonIds`, `overtimeEditableUntil`, `canEditOwnBookingOvertime({ person, roster })`, one Approve with partial approval (`overtimeRequestAnyDecided`, `overtimeApprovalWrites` `lineOutcomes`, `overtimeLineOutcomeLabel`, `reviewApprovalMessage`), `payePaydayBanner` on the hub. iOS open. 1.33.0: ✓ ✕ ⚙ from `overtimeChoiceView`; mine: Send for approval (`overtimeSubmitReady`), Generate (`overtimeGenerateReady`), saved reports with Out of date; users → person: Return overtime (`overtimeReturnReady`, `overtimeReturnWrites`, deletes with tombstones); no "Needs an admin"; deep links from `overtime_request_submitted` / `_reviewed` open the request's payrun (`overtimeNotificationRange`). Report PDF `lib/overtime/overtimeReportPdf.ts` invoice style (`overtimeReportRows`). UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed. Pay strip (w-pay-strip-ready): viewer and My subject from `useOwnPayUser` (also Price work / Expenses viewer); reopen notice pre-check `reopenPayePreCheck`. |
+-| Overtime ranges (current / past payruns / custom) | `OvertimeScreen.tsx` | `OvertimeRangesView`, `OvertimePastPayrunsView`, `OvertimeCustomRangeView` | W: `payePastPayruns`, `payeCustomRange`, `payePayrunLabel`. i: `formatPayePayrunDay` | Overtime person | — UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed. |
+-| Price work & expenses | `components/overtime/PayeClaimsScreen.tsx` | `Overtime/PayeClaimsViews.swift` (`PayeClaimsSectionView`, `AddPayeClaimSheet`, `PayeClaimDetailSheet`, `PayeClaimsRangeView`, `PayeClaimsPastPayrunsView`, `PayeClaimsCustomRangeView`) | W: `payeClaimsInRange`, `payeClaimsTotal`, `payeClaimListRow`, `payeClaimReportReady`, `expenseValidationError`, `canWritePayeClaim` +36. i: `payeClaimsInRange`, `payeClaimsTotal`, `payeClaimListRow`, `expenseValidationError`, `canWritePayeClaim` +20 | Overtime hub section | Owner row 1.32 (review screen matches overtime) open. 1.32.0: review — ✓ ✕ per item, one Approve (`canReviewPayeClaims`, `payeClaimReviewWrites`, `payeClaimReviewState`), items under every id (`overtimePersonIds`). iOS open. 1.33.0: the line manager reviews items under every id (`personUserId`, no "Needs an admin"); new items carry `personUserId` (`payeClaimPersonFields`); report PDFs invoice style (`payeClaimReportRows`, `payeClaimEvidencePages`, `lib/payeClaims/payeClaimReportPdf.ts`). UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed.  1.45.0 (owner 14 Nov): Edit and Delete on the person's own items (`canEditPayeClaim`, `priceWorkUpdateWriteFields`, `expenseUpdateWriteFields`, `payeClaimEditDraft`; edited items need review again), the shared `ClaimEvidencePicker` (Add photo / Add site audit / Add file), "Amount inc VAT" on Add Expense and the expenses report (`EXPENSE_AMOUNT_LABEL`); self-employed rows show their timesheet evidence. iOS open (`AddPayeClaimSheet` restyle, edit / delete). 1.50.0: evidence `uploadAllowed` (paye_claim_evidence). |
++| Overtime hub / users / person / lines | `app/dashboard/timesheets/overtime/page.tsx` → `components/overtime/OvertimeScreen.tsx`, `overtimeUi.tsx` | `Overtime/OvertimeViews.swift` (`OvertimeHubView`, `OvertimeUsersListView`, `OvertimePersonView`, `OvertimeLinesView`, `OvertimeCogSheet`, `OvertimeDeepLinkView`) | W: `bookingHoursChangedNotice` (1.139.0), `overtimeHubAccess`, `overtimeLinesTotal`, `overtimeApprovalWrites`, `canDecideOvertimeRequest`, `canEditOwnBookingOvertime`, `overtimeCogPreview`, `payePayrunPeriod`, `bookingIdsForAccount`, `personIdSet` +60. i: `overtimeHubAccess`, `overtimeApprovalWrites`, `canDecideOvertimeRequest`, `overtimeCogPreview`, `bookingIdsForAccount`, `organizationOvertimeMultiplier` +24 | Web: Timesheets hub, notif `overtimeMine` / `overtimeUser` (`?scope=&user=&section=`). iOS: `InvoicingView` tile, notif same kinds | Owner rows 1.32 (all-records rule, ✓✕⚙ on future days, "Needs an admin") open. #266: the screen's ids are `overtimePersonIds` → `bookingIdsForAccount` (every operatives row on the email, was one); a line on an operatives row gets "Needs an admin" for a line manager (decision A). 1.32.0: `overtimePersonIds`, `overtimeEditableUntil`, `canEditOwnBookingOvertime({ person, roster })`, one Approve with partial approval (`overtimeRequestAnyDecided`, `overtimeApprovalWrites` `lineOutcomes`, `overtimeLineOutcomeLabel`, `reviewApprovalMessage`), `payePaydayBanner` on the hub. iOS open. 1.33.0: ✓ ✕ ⚙ from `overtimeChoiceView`; mine: Send for approval (`overtimeSubmitReady`), Generate (`overtimeGenerateReady`), saved reports with Out of date; users → person: Return overtime (`overtimeReturnReady`, `overtimeReturnWrites`, deletes with tombstones); no "Needs an admin"; deep links from `overtime_request_submitted` / `_reviewed` open the request's payrun (`overtimeNotificationRange`). Report PDF `lib/overtime/overtimeReportPdf.ts` invoice style (`overtimeReportRows`). UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed. Pay strip (w-pay-strip-ready): viewer and My subject from `useOwnPayUser` (also Price work / Expenses viewer); reopen notice pre-check `reopenPayePreCheck`. Android P276, P277: words `PAYE_PAGES_COPY`, `overtimeRequestTitle`; saved reports `overtimeReportsNewestFirst` and `savedReportTimeText` (company zone; web used the browser's). iOS ✗ own words and sort (hand-off). |
++| Overtime ranges (current / past payruns / custom) | `OvertimeScreen.tsx` | `OvertimeRangesView`, `OvertimePastPayrunsView`, `OvertimeCustomRangeView` | W: `payePastPayruns`, `payeCustomRange`, `payePayrunLabel`. i: `formatPayePayrunDay` | Overtime person | — UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed. Android P277: `PAYE_PAGES_COPY`, `payeRangeText`, `payePayrunPaidText` on web; iOS ✗ own words (hand-off). |
++| Price work & expenses | `components/overtime/PayeClaimsScreen.tsx` | `Overtime/PayeClaimsViews.swift` (`PayeClaimsSectionView`, `AddPayeClaimSheet`, `PayeClaimDetailSheet`, `PayeClaimsRangeView`, `PayeClaimsPastPayrunsView`, `PayeClaimsCustomRangeView`) | W: `payeClaimsInRange`, `payeClaimsTotal`, `payeClaimListRow`, `payeClaimReportReady`, `expenseValidationError`, `canWritePayeClaim` +36. i: `payeClaimsInRange`, `payeClaimsTotal`, `payeClaimListRow`, `expenseValidationError`, `canWritePayeClaim` +20 | Overtime hub section | Owner row 1.32 (review screen matches overtime) open. 1.32.0: review — ✓ ✕ per item, one Approve (`canReviewPayeClaims`, `payeClaimReviewWrites`, `payeClaimReviewState`), items under every id (`overtimePersonIds`). iOS open. 1.33.0: the line manager reviews items under every id (`personUserId`, no "Needs an admin"); new items carry `personUserId` (`payeClaimPersonFields`); report PDFs invoice style (`payeClaimReportRows`, `payeClaimEvidencePages`, `lib/payeClaims/payeClaimReportPdf.ts`). UI pack (11 Nov, UI only, `docs/design/web-pages-ui/`): web restyled with `components/ui/page` + `app/pages-ui.css` (navy band, cards, tables, `--dash-*` colours, light and dark); same handlers, routes, figures and wording; iOS not changed.  1.45.0 (owner 14 Nov): Edit and Delete on the person's own items (`canEditPayeClaim`, `priceWorkUpdateWriteFields`, `expenseUpdateWriteFields`, `payeClaimEditDraft`; edited items need review again), the shared `ClaimEvidencePicker` (Add photo / Add site audit / Add file), "Amount inc VAT" on Add Expense and the expenses report (`EXPENSE_AMOUNT_LABEL`); self-employed rows show their timesheet evidence. iOS open (`AddPayeClaimSheet` restyle, edit / delete). 1.50.0: evidence `uploadAllowed` (paye_claim_evidence). Android P92, P94, P277: `claimEvidenceHeadingText`, `payeClaimReportNotice`, `PAYE_CLAIM_REPORT_CAPTIONS`, `payeClaimEvidencePagesText`, `savedReportTimeText` on web; iOS ✗ own copies (hand-off). |
+ 
+ ## Annual leave
+ 
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index e13a7cbb..e0b5b5c3 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -1440,6 +1440,8 @@ export * from './overtimeChoices'
+ // them) and personal site audits (owner only; the frozen copy attached as evidence).
+ export * from './payeClaims'
+ export * from './claimEvidence'
++// §25, §26 (P277): the Overtime, Price work and Expenses pages' words.
++export * from './payePages'
+ export * from './timesheetEntryEvidence'
+ export * from './payeClaimReviews'
+ // Rulebook 1.65.0 (§25, §26): server-side check that a saved overtime or claims report agrees with its records.
+@@ -1503,6 +1505,24 @@ export type {
+ export * from './payrunSnapshot'
+ export * from './reportHeader'
+ 
++// §7, §8 (P84): booking changes on the Payrun Snapshot's signed sheets, one sheet at a time.
++export {
++  PAYRUN_SNAPSHOT_NO_RUN_ERROR,
++  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
++  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
++  payrunSnapshotBookingChanges,
++  payrunSnapshotRowHasUnreadSheet,
++  payrunSnapshotSheetRun,
++  payrunSnapshotSheetWithChange,
++  timesheetReportChangeFields,
++} from './payrunSnapshotChanges'
++export type {
++  PayrunSnapshotBookingChanges,
++  PayrunSnapshotBookingChangesInput,
++  PayrunSnapshotChangeSheet,
++  TimesheetReportChangeFields,
++} from './payrunSnapshotChanges'
++
+ // Rulebook 1.32.4 §16: auth custom claims — the Cloud Function, the backfill and iOS (marker refresh) use the same rule.
+ export {
+   AUTH_CLAIMS_KEY,
+diff --git a/lib/canonical/canonical.test.ts b/lib/canonical/canonical.test.ts
+index af95471b..50b72292 100644
+--- a/lib/canonical/canonical.test.ts
++++ b/lib/canonical/canonical.test.ts
+@@ -5492,7 +5492,7 @@ test('1.2.0 D9: a not-found edit replay is final; the old call shape is unchange
+ 
+ test('1.2.0 D1 + D7 + D8 + D10 (1.33.0): the offline table matches iOS OfflinePolicy ids; delete is queued, no cancel', () => {
+   const ids = Object.keys(rulebook.OFFLINE_ACTIONS)
+-  assert.equal(ids.length, 46) // 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
++  assert.equal(ids.length, 57) // Android P91: overtime.*, paye_claims.*, timesheets.*, weekly_report.generate (11); 1.137.0: annual_leave.remove_for_other; 1.133.0: annual_leave.remove_own; 1.131.0: annual_leave.adjust; 1.125.0: booking.create_subcontractor, annual_leave.book_for_other; 1.41.0: booking.replace (1.86.0: queued offline); 1.96.0: health_safety.sign_toolbox_talk; 1.124.0: works.my_list, notifications.mark_read, annual_leave.cancel_request, annual_leave.change_slot
+   const allowed = ids.filter((id) => rulebook.offlineAvailability(id) === 'allowedOffline')
+   assert.deepEqual(allowed, ['booking.create', 'booking.edit', 'booking.delete', 'booking.replace', 'annual_leave.request', 'annual_leave.remove_own', 'profile.own_fields', 'notifications.own_toggles', 'health_safety.sign_toolbox_talk', 'works.my_list', 'notifications.mark_read'])
+   assert.equal(rulebook.offlineAvailability('booking.delete'), 'allowedOffline')
+diff --git a/lib/canonical/claimEvidence.ts b/lib/canonical/claimEvidence.ts
+index 556ff2c8..bddc9239 100644
+--- a/lib/canonical/claimEvidence.ts
++++ b/lib/canonical/claimEvidence.ts
+@@ -177,6 +177,11 @@ export const CLAIM_EVIDENCE_ADD_FILE_LABEL = 'Add file'
+ export const CLAIM_EVIDENCE_TAKE_PHOTO_LABEL = 'Take photo'
+ export const CLAIM_EVIDENCE_CHOOSE_PHOTO_LABEL = 'Choose photo'
+ export const CLAIM_EVIDENCE_HEADING = 'Evidence'
++
++/** The heading over the evidence buttons (P92): an expense needs at least one piece, price work evidence is optional. */
++export function claimEvidenceHeadingText(input: { kind: 'priceWork' | 'expense' }): string {
++  return `${CLAIM_EVIDENCE_HEADING} ${input.kind === 'expense' ? '(at least one)' : '(optional)'}`
++}
+ export const CLAIM_EVIDENCE_NONE_TEXT = 'No evidence'
+ /** Under the attach controls. */
+ export const CLAIM_EVIDENCE_HELP_TEXT = 'Photos and PDFs up to 10MB.'
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 07cc586d..3f082405 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -1309,6 +1309,62 @@ export function ruleCallCases(): RuleCallCase[] {
+   call1123('signedTimesheetChangeForPeriod', 'signed, nothing changed', { ...p232, sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+   call1123('signedTimesheetChangeForPeriod', 'a booking moved: back with the person', { ...p232, bookings: p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row)), sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+   call1123('signedTimesheetChangeForPeriod', 'bookings not loaded: late extras and the marker only', { ...p232, sheet: p232Sheet, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
++  // P84: a stored sheet's pay run, every sheet's booking changes in one call, and the "could not be checked" row.
++  const p84Weekly = { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recurringPaymentDay: 'friday' }
++  call1123('payrunSnapshotSheetRun', 'no stored end: the live run that starts on its start', { sheet: { startDayKey: '2026-11-02', endDayKey: '' }, invoicing: p84Weekly, todayKey: '2026-11-04', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
++  call1123('payrunSnapshotSheetRun', 'no stored end, a past run: that one day', { sheet: { startDayKey: '2026-11-02', endDayKey: '' }, invoicing: p84Weekly, todayKey: '2026-12-10', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
++  call1123('payrunSnapshotSheetRun', 'end before start: null', { sheet: { startDayKey: '2026-11-02', endDayKey: '2026-10-01' }, invoicing: p84Weekly, todayKey: '2026-11-04', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
++  const p84Sheet = (documentId: string, extra: Record<string, unknown> = {}) => ({
++    ...rule1124.parsePayrunSnapshotSheet(documentId, { userId: 'U-1', weekStartKey: '2026-11-01', weekEndKey: '2026-11-15', ...p232Sheet }, 'Europe/London')!,
++    sheet: p232Sheet,
++    ...extra,
++  })
++  const p84 = {
++    sheets: [p84Sheet('timesheet_U-1_1761955200')],
++    roster: [p232.person, { id: 'M-9', email: 'pat@x.com', employmentType: 'paye' }],
++    bookings: p232.bookings,
++    managerSiteBookings: p232.managerSiteBookings,
++    operatives: p232.operatives,
++    jobs: p232.jobs,
++    payRateHistory: p232.payRateHistory,
++    policyState: p232State,
++    invoicing: p84Weekly,
++    todayKey: '2026-12-10',
++    timeZone: 'Europe/London',
++    bookingsLoadedFrom: 'all',
++  }
++  const p84Moved = p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row))
++  call1123('payrunSnapshotBookingChanges', 'a signed sheet, nothing changed', p84, rule1124.payrunSnapshotBookingChanges)
++  call1123('payrunSnapshotBookingChanges', 'a booking moved after signing: with the person', { ...p84, bookings: p84Moved }, rule1124.payrunSnapshotBookingChanges)
++  const p84Leftover = { ...p232Sheet, invoiceGeneratedAt: '2026-11-17T10:00:00.000Z', exportedAt: '2026-11-17T10:00:20.000Z' }
++  call1123('payrunSnapshotBookingChanges', 'the stored document, exportedAt left by Generate invoice, a booking moved: with the person, not exported', { ...p84, bookings: p84Moved, sheets: [{ ...rule1124.parsePayrunSnapshotSheet('timesheet_U-1_1761955200', { userId: 'U-1', weekStartKey: '2026-11-01', weekEndKey: '2026-11-15', ...p84Leftover }, 'Europe/London')!, sheet: p84Leftover }] }, rule1124.payrunSnapshotBookingChanges)
++  call1123('payrunSnapshotBookingChanges', 'bookings not loaded far enough back: not read as changed', { ...p84, bookings: p84Moved, bookingsLoadedFrom: '2026-11-10' }, rule1124.payrunSnapshotBookingChanges)
++  call1123('payrunSnapshotBookingChanges', 'a sheet with no readable pay run: its person is marked', { ...p84, sheets: [p84Sheet('timesheet_U-1_1761955200', { endDayKey: '2026-10-01' })] }, rule1124.payrunSnapshotBookingChanges)
++  call1123('payrunSnapshotRowHasUnreadSheet', 'the same person under a former id', { personId: 'U-9', roster: [{ id: 'U-9', email: 'sam@x.com', formerUserIds: ['U-1'] }], unreadPersonIds: ['u-1'] }, rule1124.payrunSnapshotRowHasUnreadSheet)
++  call1123('payrunSnapshotRowHasUnreadSheet', 'someone else', { personId: 'M-9', roster: [{ id: 'M-9', email: 'pat@x.com' }], unreadPersonIds: ['u-1'] }, rule1124.payrunSnapshotRowHasUnreadSheet)
++  call1125('payrunSnapshotSheetWithChange', 'a draft revision keeps its draft mark', [{ userId: 'U-1', startDayKey: '2026-11-01', endDayKey: '2026-11-15', status: {}, documentId: 'timesheet_U-1_1761955200_rev1', signedOff: false, revisionDraft: true }], rule1124.payrunSnapshotSheetWithChange)
++  call1125('timesheetReportChangeFields', 'only what the reports read', [{ changed: true, exported: false, reopened: true, waitingFor: 'lineManager', bookingsChanged: false, snapshotGapOnly: false, changedBookingIds: ['B-1'], message: 'not carried' }], rule1124.timesheetReportChangeFields)
++  // P91: claim, overtime, export and report actions need a connection.
++  for (const id of ['overtime.send', 'overtime.withdraw', 'overtime.decide', 'overtime.report', 'paye_claims.save', 'paye_claims.review', 'paye_claims.report', 'timesheets.save', 'timesheets.export', 'timesheets.revision', 'weekly_report.generate']) {
++    call1125('offlineAvailability', id, [id], rule1124.offlineAvailability)
++  }
++  // P92, P94, P276, P277: the claim and overtime pages' words.
++  call1123('claimEvidenceHeadingText', 'an expense', { kind: 'expense' }, rule1124.claimEvidenceHeadingText)
++  call1123('claimEvidenceHeadingText', 'price work', { kind: 'priceWork' }, rule1124.claimEvidenceHeadingText)
++  call1123('payeClaimReportNotice', 'downloaded, everything drawn', { pdfMade: true, notDrawn: 0, delivery: 'downloaded' }, rule1124.payeClaimReportNotice)
++  call1123('payeClaimReportNotice', 'a phone, 2 not drawn', { pdfMade: true, notDrawn: 2, delivery: 'shared' }, rule1124.payeClaimReportNotice)
++  call1123('payeClaimReportNotice', 'the PDF could not be made', { pdfMade: false, notDrawn: 0, delivery: 'shared' }, rule1124.payeClaimReportNotice)
++  call1125('payeClaimEvidencePagesText', 'one page', [1], rule1124.payeClaimEvidencePagesText)
++  call1125('payeClaimEvidencePagesText', 'three pages', [3], rule1124.payeClaimEvidencePagesText)
++  call1125('siteAuditReportPageLabel', 'a claim report page', [2, 3], rule1124.siteAuditReportPageLabel)
++  call1125('overtimeReportsNewestFirst', 'newest first, a report still saving last', [[{ id: 'a', generatedAtMs: 100 }, { id: 'b', generatedAtMs: null }, { id: 'c', generatedAtMs: 300 }, { id: 'd', generatedAtMs: 100 }]], rule1124.overtimeReportsNewestFirst)
++  call1123('payeRangeText', 'a payrun', { start: '2026-10-26', end: '2026-11-25' }, rule1124.payeRangeText)
++  call1125('payePayrunPaidText', 'a payday', ['2026-11-25'], rule1124.payePayrunPaidText)
++  call1123('overtimeRequestTitle', 'a waiting request', { start: '2026-10-26', end: '2026-11-25' }, rule1124.overtimeRequestTitle)
++  call1123('savedReportTimeText', 'the organisation zone', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'Europe/London' }, rule1124.savedReportTimeText)
++  call1123('savedReportTimeText', 'the same moment in New York', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'America/New_York' }, rule1124.savedReportTimeText)
++  call1123('savedReportTimeText', 'the day only', { generatedAtMs: Date.UTC(2026, 5, 24, 23, 5), timeZone: 'Europe/London', dayOnly: true }, rule1124.savedReportTimeText)
++  call1123('savedReportTimeText', 'still saving', { generatedAtMs: null, timeZone: 'Europe/London' }, rule1124.savedReportTimeText)
+   // 1.137.0, the Android six (P380, P381, P370, P330, P410, P411).
+   call1123('warningSeverityCounts', 'one row per key (resolution key, else id), compared exactly; unknown severities skipped', [
+     { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'b1|b2' }, { severity: 'high', resolutionKey: 'B1|B2' },
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index cbb53434..54d4bc37 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -1927,6 +1927,8 @@ export * from './overtimeChoices'
+ // them) and personal site audits (owner only; the frozen copy attached as evidence).
+ export * from './payeClaims'
+ export * from './claimEvidence'
++// §25, §26 (P277): the Overtime, Price work and Expenses pages' words.
++export * from './payePages'
+ export * from './timesheetEntryEvidence'
+ export * from './payeClaimReviews'
+ // Rulebook 1.65.0 (§25, §26): server-side check that a saved overtime or claims report agrees with its records.
+@@ -1990,6 +1992,26 @@ export type {
+ export * from './payrunSnapshot'
+ export * from './reportHeader'
+ 
++// §7, §8 (P84): booking changes on the Payrun Snapshot's signed sheets, one sheet at a time.
++export {
++  PAYRUN_SNAPSHOT_NO_RUN_ERROR,
++  PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE,
++  PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE,
++  payrunSnapshotBookingChanges,
++  payrunSnapshotChangeReader,
++  payrunSnapshotRowHasUnreadSheet,
++  payrunSnapshotSheetRun,
++  payrunSnapshotSheetWithChange,
++  timesheetOwnerIdResolver,
++  timesheetReportChangeFields,
++} from './payrunSnapshotChanges'
++export type {
++  PayrunSnapshotBookingChanges,
++  PayrunSnapshotBookingChangesInput,
++  PayrunSnapshotChangeSheet,
++  TimesheetReportChangeFields,
++} from './payrunSnapshotChanges'
++
+ // Rulebook 1.32.4 §16: role and company facts as Firebase Auth custom claims (the rules read request.auth.token.pp).
+ export {
+   AUTH_CLAIMS_HOME_FLAGS,
+diff --git a/lib/canonical/offlinePolicy.ts b/lib/canonical/offlinePolicy.ts
+index aa1728b9..88d62153 100644
+--- a/lib/canonical/offlinePolicy.ts
++++ b/lib/canonical/offlinePolicy.ts
+@@ -86,6 +86,20 @@ export const OFFLINE_ACTIONS = {
+   'annual_leave.remove_for_other': 'onlineOnly',
+   'approvals.timesheet_signing': 'onlineOnly',
+   'approvals.clash': 'onlineOnly',
++  // Online only: overtime, PAYE claims, timesheets and the weekly report (Android P91). Named, not changed: an unlisted
++  // id was already online only. The iPhone already greys the overtime, claim and timesheet actions offline; its weekly
++  // report Generate button has no offline check today.
++  'overtime.send': 'onlineOnly',
++  'overtime.withdraw': 'onlineOnly',
++  'overtime.decide': 'onlineOnly',
++  'overtime.report': 'onlineOnly',
++  'paye_claims.save': 'onlineOnly',
++  'paye_claims.review': 'onlineOnly',
++  'paye_claims.report': 'onlineOnly',
++  'timesheets.save': 'onlineOnly',
++  'timesheets.export': 'onlineOnly',
++  'timesheets.revision': 'onlineOnly',
++  'weekly_report.generate': 'onlineOnly',
+   // Online only: account actions
+   'account.sign_in': 'onlineOnly',
+   'account.password': 'onlineOnly',
+diff --git a/lib/canonical/payeClaims.ts b/lib/canonical/payeClaims.ts
+index 2fc6046a..7ad87ffa 100644
+--- a/lib/canonical/payeClaims.ts
++++ b/lib/canonical/payeClaims.ts
+@@ -1110,3 +1110,41 @@ export function payeClaimReportsOfKind<T extends Pick<PayeClaimReportSnapshot, '
+  * "Report ready.").
+  */
+ export const PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE = 'The report was saved but the PDF could not be made.'
++
++/**
++ * What the person reads once a price work or expenses report is made (P94, §26 Reports): `delivery` picks the app's own
++ * first words (owner decision 20 Dec, row 13: web `downloaded`, a phone `shared`); a report saved without its PDF reads
++ * the one shared sentence. `notDrawn` is how many pieces of evidence the PDF only lists.
++ */
++export function payeClaimReportNotice(input: { pdfMade: boolean; notDrawn?: number | null; delivery: 'downloaded' | 'shared' }): string {
++  if (!input.pdfMade) return PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE
++  const first = input.delivery === 'downloaded' ? 'Report downloaded.' : 'Report ready.'
++  const notDrawn = Number(input.notDrawn ?? 0)
++  return notDrawn > 0
++    ? `${first} ${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.`
++    : `${first} Send it to payroll yourself.`
++}
++
++/** The line on an evidence page before a PDF's own pages (P94). */
++export function payeClaimEvidencePagesText(pages: number): string {
++  return pages === 1 ? "The file's page follows." : `The file's ${pages} pages follow.`
++}
++
++/**
++ * The captions of a claim report PDF (P94); both apps print them in capitals. The header, the counts under the table,
++ * and the heading of an evidence page (`approvedBy` on PAYE price work, `agreedWith` on a timesheet's price work, only
++ * when it names someone). The page number is `siteAuditReportPageLabel`, the logo and company name `documentBrandRow`.
++ */
++export const PAYE_CLAIM_REPORT_CAPTIONS = {
++  company: 'Company',
++  name: 'Name',
++  generated: 'Generated',
++  period: 'Period',
++  items: 'Items',
++  evidence: 'Evidence',
++  date: 'Date',
++  jobNumber: 'Job number',
++  amount: 'Amount',
++  approvedBy: 'Approved by',
++  agreedWith: 'Agreed with',
++} as const
+diff --git a/lib/canonical/payeOvertime.ts b/lib/canonical/payeOvertime.ts
+index 9bbe944d..b427a5e2 100644
+--- a/lib/canonical/payeOvertime.ts
++++ b/lib/canonical/payeOvertime.ts
+@@ -1997,6 +1997,14 @@ export function overtimeReportOutOfDate(input: {
+   return false
+ }
+ 
++/**
++ * One person's saved overtime reports, newest first (P276): by `generatedAtMs`; reports without one yet (just saved)
++ * go last, and reports of the same moment keep the order given.
++ */
++export function overtimeReportsNewestFirst<T extends { generatedAtMs?: number | null }>(reports: ReadonlyArray<T> | null | undefined): T[] {
++  return [...(reports || [])].sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0))
++}
++
+ /** Reads `overtimeReports/{id}` back into a snapshot (plus `id` and `generatedAtMs`). Never throws. */
+ export function parseOvertimeReportDocument(
+   docId: string,
+diff --git a/lib/canonical/payePages.test.ts b/lib/canonical/payePages.test.ts
+new file mode 100644
+index 00000000..53583f3a
+--- /dev/null
++++ b/lib/canonical/payePages.test.ts
+@@ -0,0 +1,75 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import {
++  OFFLINE_ACTIONS,
++  PAYE_CLAIM_REPORT_CAPTIONS,
++  PAYE_PAGES_COPY,
++  claimEvidenceHeadingText,
++  offlineAvailability,
++  overtimeReportsNewestFirst,
++  overtimeRequestTitle,
++  payeClaimEvidencePagesText,
++  payeClaimReportNotice,
++  payePayrunPaidText,
++  payeRangeText,
++  savedReportTimeText,
++  siteAuditReportPageLabel,
++} from './index'
++
++test('P277: the pages’ words and ranges', () => {
++  assert.equal(PAYE_PAGES_COPY.currentPayrun, 'Current PAYE payrun')
++  assert.equal(PAYE_PAGES_COPY.pastPayruns, 'Past PAYE payruns')
++  assert.equal(PAYE_PAGES_COPY.customRange, 'Custom date range')
++  assert.equal(PAYE_PAGES_COPY.noPastPayruns, 'No past PAYE payruns yet.')
++  assert.equal(PAYE_PAGES_COPY.savedOvertimeReports, 'Saved overtime reports')
++  assert.equal(PAYE_PAGES_COPY.savedReportsFailed, 'Saved reports could not be loaded.')
++  assert.equal(payeRangeText({ start: '2026-10-26', end: '2026-11-25' }), '26 Oct – 25 Nov')
++  assert.equal(payePayrunPaidText('2026-11-25'), 'Paid 25 Nov')
++  assert.equal(overtimeRequestTitle({ start: '2026-10-26', end: '2026-11-25' }), 'Overtime request · 26 Oct – 25 Nov')
++})
++
++test('a saved report’s time is the company’s, whatever zone the device is in', () => {
++  const at = Date.UTC(2026, 5, 24, 23, 5) // 25 June 00:05 in London, 24 June 19:05 in New York
++  assert.equal(savedReportTimeText({ generatedAtMs: at, timeZone: 'Europe/London' }), '25 Jun 2026, 00:05')
++  assert.equal(savedReportTimeText({ generatedAtMs: at, timeZone: 'America/New_York' }), '24 Jun 2026, 19:05')
++  assert.equal(savedReportTimeText({ generatedAtMs: at, timeZone: 'Europe/London', dayOnly: true }), '25 Jun 2026')
++  assert.equal(savedReportTimeText({ generatedAtMs: null, timeZone: 'Europe/London' }), '')
++  assert.equal(savedReportTimeText({ generatedAtMs: at }), '25 Jun 2026, 00:05', 'no zone reads as London (§1)')
++  assert.equal(PAYE_PAGES_COPY.savedReportSaving, 'saving…')
++})
++
++test('P276: newest first exactly as the website sorted them; the list given is not changed', () => {
++  const old = (rows: Array<{ id: number; generatedAtMs: number | null }>) => [...rows].sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0))
++  let seed = 7
++  const next = () => (seed = (seed * 48271) % 2147483647)
++  for (let round = 0; round < 500; round += 1) {
++    const rows = Array.from({ length: next() % 12 }, (_, id) => ({ id, generatedAtMs: next() % 5 === 0 ? null : next() % 6 }))
++    const before = JSON.stringify(rows)
++    assert.deepEqual(overtimeReportsNewestFirst(rows), old(rows))
++    assert.equal(JSON.stringify(rows), before)
++  }
++  assert.deepEqual(overtimeReportsNewestFirst(null), [])
++})
++
++test('P91: overtime, claims, timesheet saves, exports and reports need a connection', () => {
++  for (const id of ['overtime.send', 'overtime.withdraw', 'overtime.decide', 'overtime.report', 'paye_claims.save', 'paye_claims.review', 'paye_claims.report', 'timesheets.save', 'timesheets.export', 'timesheets.revision', 'weekly_report.generate']) {
++    assert.ok(id in OFFLINE_ACTIONS, id)
++    assert.equal(offlineAvailability(id), 'onlineOnly', id)
++  }
++})
++
++test('P92: the evidence heading', () => {
++  assert.equal(claimEvidenceHeadingText({ kind: 'expense' }), 'Evidence (at least one)')
++  assert.equal(claimEvidenceHeadingText({ kind: 'priceWork' }), 'Evidence (optional)')
++})
++
++test('P94: after a claim report, and the report’s captions, page lines and page numbers', () => {
++  assert.equal(payeClaimReportNotice({ pdfMade: true, notDrawn: 0, delivery: 'downloaded' }), 'Report downloaded. Send it to payroll yourself.')
++  assert.equal(payeClaimReportNotice({ pdfMade: true, notDrawn: 2, delivery: 'downloaded' }), 'Report downloaded. 2 piece(s) of evidence could not be shown in the PDF and are listed instead.')
++  assert.equal(payeClaimReportNotice({ pdfMade: true, delivery: 'shared' }), 'Report ready. Send it to payroll yourself.')
++  assert.equal(payeClaimReportNotice({ pdfMade: false, notDrawn: 2, delivery: 'shared' }), 'The report was saved but the PDF could not be made.')
++  assert.equal(payeClaimEvidencePagesText(1), "The file's page follows.")
++  assert.equal(payeClaimEvidencePagesText(3), "The file's 3 pages follow.")
++  assert.equal(siteAuditReportPageLabel(2, 3), 'Page 2 of 3')
++  assert.deepEqual(Object.values(PAYE_CLAIM_REPORT_CAPTIONS), ['Company', 'Name', 'Generated', 'Period', 'Items', 'Evidence', 'Date', 'Job number', 'Amount', 'Approved by', 'Agreed with'])
++})
+diff --git a/lib/canonical/payePages.ts b/lib/canonical/payePages.ts
+new file mode 100644
+index 00000000..07c8573e
+--- /dev/null
++++ b/lib/canonical/payePages.ts
+@@ -0,0 +1,51 @@
++/**
++ * The words on the Overtime, Price work and Expenses pages (rulebook §25, §26; Android P277): the three range buttons,
++ * the past payruns, the saved reports and a waiting request, the same on every app. Words that differ between the apps
++ * (the custom range's "View Overtime", the words after a report is made on the Overtime page) stay in each app.
++ * Days are payrun day text (`formatPayePayrunDay`); a saved report's time is the organisation's, never the device's.
++ */
++
++import { zoneOrLondon } from './dayKeys'
++import { englishInstantDayText, englishInstantStampText } from './englishText'
++import { formatPayePayrunDay } from './payePayrun'
++
++export const PAYE_PAGES_COPY = {
++  currentPayrun: 'Current PAYE payrun',
++  pastPayruns: 'Past PAYE payruns',
++  customRange: 'Custom date range',
++  noPastPayruns: 'No past PAYE payruns yet.',
++  rangeStart: 'Start',
++  rangeEnd: 'End',
++  savedOvertimeReports: 'Saved overtime reports',
++  savedReportsForRange: 'Saved reports for this range',
++  savedReportsFailed: 'Saved reports could not be loaded.',
++  /** A report whose server time is not back yet. */
++  savedReportSaving: 'saving…',
++  waitingForApproval: 'Waiting for approval',
++} as const
++
++/** "26 Oct – 25 Nov": a payrun or range on these pages. */
++export function payeRangeText(range: { start: string; end: string }): string {
++  return `${formatPayePayrunDay(range.start)} – ${formatPayePayrunDay(range.end)}`
++}
++
++/** A past payrun's second line: "Paid 25 Nov". */
++export function payePayrunPaidText(payDate: string): string {
++  return `Paid ${formatPayePayrunDay(payDate)}`
++}
++
++/** "Overtime request · 26 Oct – 25 Nov". */
++export function overtimeRequestTitle(range: { start: string; end: string }): string {
++  return `Overtime request · ${payeRangeText(range)}`
++}
++
++/**
++ * When a saved report was made, in the organisation zone: "24 Nov 2026, 14:05", or with `dayOnly` "24 Nov 2026"; ''
++ * while its server time is not back.
++ */
++export function savedReportTimeText(input: { generatedAtMs?: number | null; timeZone?: string | null; dayOnly?: boolean }): string {
++  const ms = Number(input.generatedAtMs ?? 0)
++  if (!ms || Number.isNaN(new Date(ms).getTime())) return ''
++  const zone = zoneOrLondon(input.timeZone)
++  return input.dayOnly ? englishInstantDayText(new Date(ms), zone, 'dayShortMonthYear') : englishInstantStampText(new Date(ms), zone)
++}
+diff --git a/lib/canonical/payrunSnapshotChanges.test.ts b/lib/canonical/payrunSnapshotChanges.test.ts
+new file mode 100644
+index 00000000..edd0a3ca
+--- /dev/null
++++ b/lib/canonical/payrunSnapshotChanges.test.ts
+@@ -0,0 +1,141 @@
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import {
++  payrunSnapshotBookingChanges,
++  payrunSnapshotRowHasUnreadSheet,
++  payrunSnapshotRows,
++  payrunSnapshotSheetRun,
++  payrunSnapshotSheetWithChange,
++  parsePayrunSnapshotSheet,
++  signedTimesheetBookingRecord,
++  timesheetBookingDocuments,
++  timesheetOwnerIdResolver,
++  timesheetPayrollLines,
++  timesheetReportChangeFields,
++  timesheetSignedLiveLines,
++  timesheetSignedSnapshot,
++  type PayrunSnapshotBookingChangesInput,
++} from './index'
++
++const TZ = 'Europe/London'
++const WEEKLY = { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recurringPaymentDay: 'friday' }
++const POLICY = {
++  standardDayStart: '07:30', standardDayEnd: '16:00', unpaidBreakMinutes: 30, breakWindowStart: '12:00', breakWindowEnd: '12:30',
++  standardPaidHours: 8, weekdayOvertimeMultiplier: 1.5,
++}
++const STATE = { current: POLICY, prior: null, effectiveFrom: null, scheduled: null }
++const sam = { id: 'U-1', email: 'sam@x.com', firstName: 'Sam', surname: 'Lee', isActive: true, passwordSet: true, role: 'operative', operativeMode: true, employmentType: 'self_employed', payBasis: 'day', dayRate: 240, assignedManagerUserIds: ['M-9'] }
++const pat = { id: 'M-9', email: 'pat@x.com', firstName: 'Pat', surname: 'Lee', isActive: true, passwordSet: true, role: 'manager', manager: true, employmentType: 'paye' }
++const booking = (id: string, day: string, extra = {}) => ({ id, operativeId: 'U-1', projectId: 'job-1', date: `${day}T00:00:00.000Z`, timeSlot: 'FULL DAY', status: 'Confirmed', createdAt: '2026-10-30T09:00:00.000Z', updatedAt: '2026-10-30T09:00:00.000Z', ...extra })
++const BOOKINGS = [booking('B-1', '2026-11-02'), booking('B-2', '2026-11-03')]
++const JOBS = [{ id: 'job-1', jobNumber: 'J-1', siteName: 'Station Rd' }]
++const period = { startDayKey: '2026-11-02', endDayKey: '2026-11-08' }
++const base = { managerSiteBookings: [], operatives: [], jobs: JOBS, payRateHistory: [], policyState: STATE, timeZone: TZ }
++
++/** A sheet signed by both people over BOOKINGS, stored as the apps store it. */
++function signedSheet(): Record<string, unknown> {
++  const lines = timesheetPayrollLines({ person: sam, bookings: BOOKINGS, period, ...base } as never).lines
++  const signed = {
++    userId: 'U-1', weekStartKey: period.startDayKey, weekEndKey: period.endDayKey,
++    operativeSignedAt: '2026-11-09T09:00:00.000Z', operativeSignedByName: 'Sam Lee',
++    managerSignedAt: '2026-11-09T10:00:00.000Z', managerSignedByName: 'Pat Lee', managerSignedByUserId: 'M-9',
++    payrollLineReviews: {}, extraEntryReviews: {}, priceWorkEntries: [], expenseEntries: [],
++  }
++  const copy = timesheetSignedSnapshot({ sheet: signed, lines, approver: { userId: 'M-9', name: 'Pat Lee' }, person: { id: 'U-1', name: 'Sam Lee' }, approvedAtMs: Date.UTC(2026, 10, 9, 10), selfSigned: false, policyState: STATE, timeZone: TZ } as never)?.signedCopy
++  const record = signedTimesheetBookingRecord(timesheetSignedLiveLines(lines), timesheetBookingDocuments(BOOKINGS as never, [], TZ))
++  return { ...signed, operativeSignedBookings: record, operativeSignedBookingsSignedAt: signed.operativeSignedAt, operativeSignedBookingsAt: signed.operativeSignedAt, weeklyReportOverride: copy }
++}
++
++const stored = signedSheet()
++const parsed = parsePayrunSnapshotSheet('timesheet_U-1_1762041600', stored, TZ)!
++const input = (extra: Record<string, unknown> = {}): PayrunSnapshotBookingChangesInput =>
++  ({ sheets: [{ ...parsed, sheet: stored }], roster: [sam, pat], bookings: BOOKINGS, invoicing: WEEKLY, todayKey: '2026-12-10', bookingsLoadedFrom: 'all', ...base, ...extra }) as unknown as PayrunSnapshotBookingChangesInput
++const cell = (sheets: unknown[], personId = 'U-1', roster: unknown[] = [sam, pat]) =>
++  payrunSnapshotRows({ roster, organization: { invoicing: WEEKLY }, period: { start: '2026-11-02', end: '2026-11-08' }, timeZone: TZ, sheets, overtimeRequests: [], overtimeReports: [], payeClaimReports: [], priceWork: [], expenses: [] } as never).find((row) => row.personId === personId)!.cells.timesheet
++
++test('P84: one call gives payrunSnapshotRows its sheets; an unchanged signed sheet reads Signed', () => {
++  const out = payrunSnapshotBookingChanges(input())
++  assert.equal(out.unread.length, 0)
++  assert.deepEqual(out.unreadPersonIds, [])
++  assert.equal(out.sheets[0].bookingsChange?.changed, false)
++  assert.equal(cell(out.sheets).label, 'Signed')
++})
++
++test('P84: a booking changed after signing puts the cell back with the person; bookings not loaded that far never do', () => {
++  const bookings = [BOOKINGS[0], booking('B-2', '2026-11-04', { updatedAt: '2026-11-20T09:00:00.000Z' })]
++  const out = payrunSnapshotBookingChanges(input({ bookings }))
++  assert.equal(out.sheets[0].bookingsChange?.waitingFor, 'person')
++  assert.equal(cell(out.sheets).label, 'Awaiting re-sign')
++  for (const bookingsLoadedFrom of [null, '2026-11-03']) {
++    assert.equal(cell(payrunSnapshotBookingChanges(input({ bookings, bookingsLoadedFrom })).sheets).label, 'Signed')
++  }
++  // Loaded from the run's first day is far enough.
++  assert.equal(cell(payrunSnapshotBookingChanges(input({ bookings, bookingsLoadedFrom: '2026-11-02' })).sheets).label, 'Awaiting re-sign')
++})
++
++test('P84: plain JSON in and out gives the same answer', () => {
++  const plain = JSON.parse(JSON.stringify(input()))
++  assert.deepEqual(JSON.parse(JSON.stringify(payrunSnapshotBookingChanges(plain))), JSON.parse(JSON.stringify(payrunSnapshotBookingChanges(input()))))
++})
++
++test('P84: a sheet that cannot be read keeps its stored state and marks only its person, under every id they go by', () => {
++  const rehired = { ...sam, id: 'U-7', formerUserIds: ['U-1'] }
++  const out = payrunSnapshotBookingChanges(input({ roster: [rehired, pat], sheets: [{ ...parsed, sheet: stored, endDayKey: '2026-10-01' }] }))
++  assert.deepEqual(out.unread, [{ documentId: 'timesheet_U-1_1762041600', message: 'Payrun Snapshot: a timesheet has no readable pay run' }])
++  assert.equal(out.sheets[0].bookingsChange, undefined)
++  const roster = [rehired, pat]
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'U-7', roster, unreadPersonIds: out.unreadPersonIds }), true)
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'M-9', roster, unreadPersonIds: out.unreadPersonIds }), false)
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'U-7', roster, unreadPersonIds: [] }), false)
++})
++
++test('P84: whose sheet it is — any id they go by, any letter case; nobody else', () => {
++  const owner = timesheetOwnerIdResolver([{ id: 'U-7', email: 'sam@x.com', formerUserIds: ['OLD-1'] }, { id: 'M-9', email: 'pat@x.com' }])
++  assert.equal(owner('old-1'), 'U-7')
++  assert.equal(owner('m-9'), 'M-9')
++  assert.equal(owner('nobody'), null)
++})
++
++test('P84: the pay run a stored sheet covers', () => {
++  const run = (startDayKey: string, endDayKey: string, todayKey: string) => payrunSnapshotSheetRun({ sheet: { startDayKey, endDayKey }, invoicing: WEEKLY, todayKey, timeZone: TZ })
++  assert.deepEqual(run('2026-11-02', '2026-11-08', '2026-12-10'), { startDayKey: '2026-11-02', endDayKey: '2026-11-08' })
++  assert.deepEqual(run('2026-11-02', '', '2026-11-04'), { startDayKey: '2026-11-02', endDayKey: '2026-11-08' })
++  assert.deepEqual(run('2026-11-02', '', '2026-12-10'), { startDayKey: '2026-11-02', endDayKey: '2026-11-02' })
++  assert.equal(run('', '2026-11-08', '2026-11-04'), null)
++  assert.equal(run('2026-11-02', '2026-10-01', '2026-11-04'), null)
++})
++
++test('1.90.0 on the Snapshot: a draft revision is with the line manager, never "waiting for Sam" (the website dropped the draft mark)', () => {
++  const draft = (extra = {}) =>
++    parsePayrunSnapshotSheet('timesheet_U-1_1762041600_rev1', { userId: 'U-1', weekStartKey: '2026-11-02', weekEndKey: '2026-11-08', revisionOf: 'timesheet_U-1_1762041600', revision: 1, revisionCreatedBy: 'M-9', revisionDraft: true, ...extra }, TZ)!
++  assert.equal(draft().revisionDraft, true)
++  assert.equal(payrunSnapshotSheetWithChange(draft()).revisionDraft, true)
++  assert.equal(cell([payrunSnapshotSheetWithChange(draft())]).label, 'REV 1 · waiting for line manager')
++  // Once sent, the person must sign it, as before.
++  assert.equal(cell([payrunSnapshotSheetWithChange(draft({ revisionDraft: null }))]).label, 'REV 1 · waiting for Sam')
++})
++
++test('the change fields both reports read: every one of them, nothing else', () => {
++  const fields = timesheetReportChangeFields({ changed: true, exported: false, reopened: true, waitingFor: 'person', somethingElse: 1 } as never)
++  assert.equal(fields.waitingFor, 'person')
++  assert.equal('somethingElse' in fields, false)
++})
++
++test('P84: the stored document and an app’s parsed sheet give the same cell when exportedAt is a Generate invoice leftover', () => {
++  const bookings = [BOOKINGS[0], booking('B-2', '2026-11-04', { updatedAt: '2026-11-20T09:00:00.000Z' })]
++  // An old web build copied the invoice's time onto exportedAt (20 seconds apart): not an export (resolveTimesheetExportedAtMs).
++  const raw = { ...stored, invoiceGeneratedAt: '2026-11-10T10:00:00.000Z', exportedAt: '2026-11-10T10:00:20.000Z' }
++  const parsedRaw = parsePayrunSnapshotSheet('timesheet_U-1_1762041600', raw, TZ)!
++  const run = (sheet: unknown, extra = {}) => payrunSnapshotBookingChanges(input({ bookings, sheets: [{ ...parsedRaw, sheet, ...extra }] }))
++  const fromRaw = run(raw)
++  const fromDraft = run({ ...stored, exportedAt: null }, { exportedAtStored: true })
++  assert.equal(cell(fromDraft.sheets).label, 'Awaiting re-sign')
++  assert.equal(cell(fromRaw.sheets).label, 'Awaiting re-sign')
++  assert.deepEqual(fromRaw, fromDraft)
++  // A real export stays frozen: a revision is due, never "sign again", whichever shape is passed.
++  const exported = { ...stored, invoiceGeneratedAt: '2026-11-10T10:00:00.000Z', exportedAt: '2026-11-12T10:00:00.000Z' }
++  const parsedExported = parsePayrunSnapshotSheet('timesheet_U-1_1762041600', exported, TZ)!
++  const out = payrunSnapshotBookingChanges(input({ bookings, sheets: [{ ...parsedExported, sheet: exported }] }))
++  assert.equal(out.sheets[0].bookingsChange?.exported, true)
++  assert.equal(out.sheets[0].bookingsChange?.reopened, false)
++})
+diff --git a/lib/canonical/payrunSnapshotChanges.ts b/lib/canonical/payrunSnapshotChanges.ts
+new file mode 100644
+index 00000000..e2f4c995
+--- /dev/null
++++ b/lib/canonical/payrunSnapshotChanges.ts
+@@ -0,0 +1,351 @@
++/**
++ * Payrun Snapshot: each stored timesheet's booking changes (rulebook §7, 1.47.0 / 1.55.0; Android P84).
++ *
++ * `payrunSnapshotRows` shows a signed sheet as Not started / Submitted again, or "Revision due", when its bookings
++ * changed since it was signed — but only when each sheet it is given carries `bookingsChange`. This module works that
++ * out for the whole Snapshot, without letting one sheet stop the others:
++ *   - whose sheet it is: the roster person its stored `userId` names, under every id they go by (`personIdSet`); an
++ *     exact users id wins over an alias (`timesheetOwnerIdResolver`);
++ *   - its pay run: `resolveTimesheetPeriod` against the live payment run (`payrunSnapshotSheetRun`);
++ *   - its change: `signedTimesheetChangeForPeriod`, the rule User Timesheets reads, with no pay comparison (`payLoaded`
++ *     false: the Snapshot loads no rate history to compare; a server pay-change marker still counts, 1.99.0);
++ *   - what the reports read of it: `timesheetReportChangeFields`.
++ *
++ * Owner 7 Dec (crash on Snapshot): a sheet with no stored end was read as the run "start → Invalid Date", which threw
++ * and replaced the whole Weekly report with an error. A sheet whose pay run cannot be read, or whose change throws,
++ * keeps its stored state and its person is listed as unread, so the row can say so
++ * (`PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE`).
++ *
++ * Moved from web app code unchanged (web `lib/weekly-report/payrunSnapshotChanges.ts`, `reportChangeFields.ts`,
++ * `lib/timesheets/timesheetQueue.ts` owner lookup). Plain data in and out; nothing is written.
++ */
++
++import { timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
++import { parseInvoicing } from './organizationSettings'
++import type { PayrunSnapshotSheet } from './payrunSnapshot'
++import { personIdSet, type PersonRosterRow } from './personIds'
++import { normalizeDocumentId } from './scheduleSources'
++import type { TimesheetReportChange } from './timesheetBookingChanges'
++import { timesheetEntryFingerprintMap } from './timesheetEntryReviews'
++import { parseTimesheetLateExtras, timesheetLateExtraFingerprintMap } from './timesheetLateExtras'
++import {
++  signedTimesheetChangeForPeriod,
++  type SignedTimesheetChangeForPeriodInput,
++  type TimesheetPayrollPerson,
++} from './timesheetPayrollLines'
++import { parseTimesheetStatusFields, resolveTimesheetExportedAtMs, resolveTimesheetPeriod, timesheetPeriodFromInvoicing } from './timesheetPeriod'
++import { timesheetExportedFieldSet } from './timesheetSnapshot'
++import { parseTimesheetEntries } from './workDocumentReaders'
++
++/** Shown under a person's name when one of their sheets' booking changes could not be read. */
++export const PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE =
++  'One timesheet could not be checked for booking changes, so its stored sign-off is shown.'
++/** Shown in place of the table when the rows themselves could not be worked out. */
++export const PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE =
++  'The snapshot could not be worked out for this period. Nothing has been changed. Try another period, or reload the page.'
++/** The error an app reports when a stored sheet has no readable pay run (fixed text: no personal data). */
++export const PAYRUN_SNAPSHOT_NO_RUN_ERROR = 'Payrun Snapshot: a timesheet has no readable pay run'
++
++const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
++
++/** The day a "YYYY-MM-DD" key names, an overflowing one rolled on as every day helper reads it (2026-02-31 → 2026-03-03); '' when unreadable. */
++function realDayKey(key: string): string {
++  if (!DAY_KEY.test(key)) return ''
++  const [year, month, day] = key.split('-').map(Number)
++  const at = new Date(Date.UTC(year, month - 1, day))
++  return Number.isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 10)
++}
++
++function rosterIds(person: PersonRosterRow, roster: ReadonlyArray<PersonRosterRow>): string[] {
++  const ids = personIdSet(person, roster)
++  return ids.length > 0 ? ids : [person.id]
++}
++
++/**
++ * Whose a stored timesheet is (§8, §11 person ids): the id of the candidate its `userId` names, under every id they go
++ * by (`personIdSet` over `roster`), without case; null when it is none of them. An exact id wins over an alias, so two
++ * users documents of one person keep their own sheets; of two candidates sharing an alias the first wins. `roster` is
++ * every users document of the organisation; missing `candidates` = the roster. Returns a lookup (built once per roster).
++ */
++export function timesheetOwnerIdResolver(
++  roster: ReadonlyArray<PersonRosterRow>,
++  candidates: ReadonlyArray<PersonRosterRow> = roster
++): (storedUserId: string | null | undefined) => string | null {
++  const exact = new Map<string, string>()
++  const alias = new Map<string, string>()
++  for (const person of candidates) exact.set(normalizeDocumentId(person.id), person.id)
++  for (const person of candidates) {
++    for (const id of rosterIds(person, roster)) {
++      const key = normalizeDocumentId(id)
++      if (key && !exact.has(key) && !alias.has(key)) alias.set(key, person.id)
++    }
++  }
++  return (storedUserId) => {
++    const key = normalizeDocumentId(storedUserId ?? '')
++    return key ? exact.get(key) ?? alias.get(key) ?? null : null
++  }
++}
++
++/**
++ * The pay run a stored sheet covers, as organisation-zone day keys: a stored start and end win; a start-only sheet whose
++ * start is the live run's start is the live run; any other start-only sheet is that one day (`resolveTimesheetPeriod`
++ * against `timesheetPeriodFromInvoicing` for `todayKey`). `invoicing` is the organisation's stored or parsed invoicing
++ * settings (missing: `parseInvoicing` defaults). Null only when the sheet has no readable start, or an end before it.
++ */
++export function payrunSnapshotSheetRun(input: {
++  sheet: { startDayKey: string; endDayKey?: string | null }
++  invoicing?: unknown
++  todayKey: string
++  timeZone: string
++}): { startDayKey: string; endDayKey: string } | null {
++  const startKey = String(input.sheet.startDayKey ?? '').trim()
++  if (!DAY_KEY.test(startKey)) return null
++  const stored = input.invoicing
++  const settings = parseInvoicing(stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : undefined)
++  const live = timesheetPeriodFromInvoicing({
++    paymentRunMode: settings.paymentRunMode,
++    ranges: settings.paymentRunDateRanges,
++    recurringRunStartDay: settings.recurringRunStartDay,
++    recurringRunEndDay: settings.recurringRunEndDay,
++    referenceDayKey: input.todayKey,
++    timeZone: input.timeZone,
++  })
++  const resolved = resolveTimesheetPeriod({ storedStartDayKey: startKey, storedEndDayKey: input.sheet.endDayKey ?? null, currentPeriod: live })
++  const startDayKey = realDayKey(resolved.startDayKey)
++  const endDayKey = realDayKey(resolved.endDayKey)
++  if (!startDayKey || !endDayKey || endDayKey < startDayKey) return null
++  return { startDayKey, endDayKey }
++}
++
++/** A sheet's change as the report rules read it: `reopened` and `waitingFor` always present, the rest null when missing. */
++export type TimesheetReportChangeFields = TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }
++
++/**
++ * The fields of a sheet's booking change (`signedTimesheetChangeForPeriod`) that the report rules read —
++ * `signedTimesheetChangeForReports`, `timesheetReportWaiting`, `payrunSnapshotRows`, `weeklyReportPayRows`. The
++ * booking-change ids and pay signals travel too (1.103.0), so a pay change alone waiting for the line manager keeps the
++ * signed figures. Copies only; decides nothing.
++ */
++export function timesheetReportChangeFields(change: TimesheetReportChangeFields): TimesheetReportChangeFields {
++  return {
++    reopened: change.reopened,
++    waitingFor: change.waitingFor,
++    changed: change.changed ?? null,
++    exported: change.exported ?? null,
++    snapshotGapOnly: change.snapshotGapOnly ?? null,
++    lateExtrasWaiting: change.lateExtrasWaiting ?? null,
++    bookingsChanged: change.bookingsChanged ?? null,
++    changedBookingIds: change.changedBookingIds ?? null,
++    addedBookingIds: change.addedBookingIds ?? null,
++    removedBookingIds: change.removedBookingIds ?? null,
++    snapshotGapBookingIds: change.snapshotGapBookingIds ?? null,
++    payChangedBookingIds: change.payChangedBookingIds ?? null,
++    payChangeMarked: change.payChangeMarked ?? null,
++  }
++}
++
++/**
++ * The reader behind `payrunSnapshotBookingChanges`, for an app that keeps its own memo of a sheet's change (web's
++ * `periodBookingChanges`): `read` is given the owner's id, the sheet and its pay run. A sheet with no owner on the
++ * roster, or with nothing stored to read, answers null and is not unread. A sheet that cannot be read is remembered in
++ * `unreadPersonIds` (its stored `userId` and its owner's id, without case) instead of thrown.
++ */
++export function payrunSnapshotChangeReader<S extends { userId: string; startDayKey: string; endDayKey?: string | null }, R>(input: {
++  roster: ReadonlyArray<PersonRosterRow>
++  invoicing?: unknown
++  todayKey: string
++  timeZone: string
++  read: (personId: string, sheet: S, run: { startDayKey: string; endDayKey: string }) => R | null
++  /** Whether the sheet's stored data is there to read. Missing: always. */
++  readable?: (sheet: S) => boolean
++  onError?: (error: unknown, sheet: S) => void
++}): { change: (sheet: S) => R | null; unreadPersonIds: Set<string> } {
++  const ownerOf = timesheetOwnerIdResolver(input.roster)
++  const unreadPersonIds = new Set<string>()
++  const markUnread = (sheet: S, personId: string) => {
++    unreadPersonIds.add(normalizeDocumentId(sheet.userId))
++    unreadPersonIds.add(normalizeDocumentId(personId))
++  }
++  const change = (sheet: S): R | null => {
++    const personId = ownerOf(sheet.userId)
++    if (!personId || (input.readable && !input.readable(sheet))) return null
++    const run = payrunSnapshotSheetRun({ sheet, invoicing: input.invoicing, todayKey: input.todayKey, timeZone: input.timeZone })
++    if (!run) {
++      markUnread(sheet, personId)
++      input.onError?.(new RangeError(PAYRUN_SNAPSHOT_NO_RUN_ERROR), sheet)
++      return null
++    }
++    try {
++      return input.read(personId, sheet, run)
++    } catch (error) {
++      markUnread(sheet, personId)
++      // A thrown null / undefined is still an error.
++      input.onError?.(error ?? new Error('Snapshot booking change failed'), sheet)
++      return null
++    }
++  }
++  return { change, unreadPersonIds }
++}
++
++/**
++ * A parsed sheet (`parsePayrunSnapshotSheet`) with its booking change, as `payrunSnapshotRows` reads it. Every parsed
++ * field travels: `documentId` and `signedOff` (1.55.0 versions) and `revisionDraft` (1.90.0: a draft revision is with
++ * the reviewer, so its cell never says it waits for the person). Anything else an app keeps on the row is left out.
++ */
++export function payrunSnapshotSheetWithChange(
++  sheet: PayrunSnapshotSheet,
++  change?: TimesheetReportChangeFields | null
++): PayrunSnapshotSheet {
++  const parsed: PayrunSnapshotSheet = {
++    userId: sheet.userId,
++    startDayKey: sheet.startDayKey,
++    endDayKey: sheet.endDayKey,
++    status: sheet.status,
++    documentId: sheet.documentId ?? null,
++    signedOff: sheet.signedOff ?? null,
++    revisionDraft: sheet.revisionDraft ?? null,
++  }
++  return change ? { ...parsed, bookingsChange: timesheetReportChangeFields(change) } : parsed
++}
++
++/** Whether a Snapshot row (`personId`) is the person of a sheet that could not be read (any id they go by). */
++export function payrunSnapshotRowHasUnreadSheet(input: {
++  personId: string
++  roster: ReadonlyArray<PersonRosterRow>
++  /** `payrunSnapshotBookingChanges(...).unreadPersonIds`. */
++  unreadPersonIds: Iterable<string>
++}): boolean {
++  const unread = new Set(input.unreadPersonIds)
++  if (unread.size === 0) return false
++  const key = normalizeDocumentId(input.personId)
++  if (unread.has(key)) return true
++  const person = input.roster.find((row) => normalizeDocumentId(row.id) === key)
++  if (!person) return false
++  return rosterIds(person, input.roster).some((id) => unread.has(normalizeDocumentId(id)))
++}
++
++/** One stored sheet: `parsePayrunSnapshotSheet` plus what its change is read from. */
++export type PayrunSnapshotChangeSheet = PayrunSnapshotSheet & {
++  /**
++   * The timesheet document exactly as stored, `invoiceGeneratedAt` and `approvedAt` included: it is read here
++   * (`storedSheetForChange`), so an app resolves nothing first. Missing: no change is read.
++   */
++  sheet?: SignedTimesheetChangeForPeriodInput['sheet']
++  /** Only for a sheet the app has already read: whether the STORED `exportedAt` is set. Missing: read from `sheet`. */
++  exportedAtStored?: boolean
++  /**
++   * Only for a sheet the app has already read (its entries come from `parseTimesheetEntries`): the readers'
++   * fingerprints. Missing: `sheet` is the stored document and its entries are read here.
++   */
++  entryFingerprints?: Record<string, string> | null
++}
++
++/**
++ * The sheet as the change rules read it, the same answer whether an app passes the stored document or its own reading:
++ *   - `exportedAt` counts only when it is an export (`resolveTimesheetExportedAtMs`: one stamped within a minute of
++ *     `invoiceGeneratedAt` was left by Generate invoice), while `exportedAtStored` still says the field is set;
++ *   - the line manager's signature is `managerSignedAt`, else the older `approvedAt` (`parseTimesheetStatusFields`);
++ *   - price work, expenses and late extras are read with their readers, so an entry stored without an id gets its
++ *     derived one, and its fingerprint is worked out from the stored entry, never taken from a field on it.
++ */
++function storedSheetForChange(
++  row: PayrunSnapshotChangeSheet,
++  timeZone: string
++): Pick<SignedTimesheetChangeForPeriodInput, 'sheet' | 'exportedAtStored' | 'entryFingerprints'> {
++  const stored = row.sheet
++  if (!stored) return { sheet: null }
++  const exportedAtStored = row.exportedAtStored ?? timesheetExportedFieldSet(stored.exportedAt)
++  const sheet: Record<string, unknown> = {
++    ...stored,
++    exportedAt: resolveTimesheetExportedAtMs(stored) == null ? null : stored.exportedAt,
++  }
++  if (row.entryFingerprints) return { sheet, exportedAtStored, entryFingerprints: row.entryFingerprints }
++  const documentId = row.documentId ?? ''
++  const entries = parseTimesheetEntries(documentId, stored, { timeZone })
++  const late = parseTimesheetLateExtras(documentId, stored, { timeZone })
++  return {
++    sheet: {
++      ...sheet,
++      managerSignedAt: parseTimesheetStatusFields(stored).managerSignedAtMs,
++      priceWorkEntries: entries.priceWorkEntries,
++      expenseEntries: entries.expenseEntries,
++      lateExtras: Array.isArray(stored.lateExtras) ? late : null,
++    },
++    exportedAtStored,
++    entryFingerprints: {
++      ...timesheetEntryFingerprintMap([...entries.priceWorkEntries, ...entries.expenseEntries]),
++      ...timesheetLateExtraFingerprintMap(late),
++    },
++  }
++}
++
++export type PayrunSnapshotBookingChangesInput = Pick<
++  SignedTimesheetChangeForPeriodInput,
++  'bookings' | 'managerSiteBookings' | 'operatives' | 'jobs' | 'payRateHistory' | 'policyState' | 'timeZone'
++> & {
++  sheets: ReadonlyArray<PayrunSnapshotChangeSheet>
++  /**
++   * Every users document of the organisation, each with their own pay laid over (`overlayPayProfile`) while private pay
++   * is on, and with `organizationSuperAdmin` (`isOrganizationSuperAdmin` for this organisation): `timesheetSelfSigned`
++   * reads it, and without it a creator with no stored flag reads as waiting for a line manager.
++   */
++  roster: ReadonlyArray<PersonRosterRow & TimesheetPayrollPerson & LeaveSelfBookUser>
++  /** The organisation's stored or parsed invoicing settings (its payment runs). */
++  invoicing?: unknown
++  /** Today in the organisation zone (`YYYY-MM-DD`): the live payment run. */
++  todayKey: string
++  /**
++   * How far back the loaded labour and manager site bookings go: `'all'`, or the first organisation day they hold. A
++   * pay run that starts before it, or null (not loaded), reads only late extras and the server's pay-change marker.
++   */
++  bookingsLoadedFrom: 'all' | string | null
++}
++
++export type PayrunSnapshotBookingChanges = {
++  /** The sheets for `payrunSnapshotRows`, in the order given, each signed one with its `bookingsChange`. */
++  sheets: PayrunSnapshotSheet[]
++  /** Ids (lower case) of people one of whose sheets could not be read; `payrunSnapshotRowHasUnreadSheet` reads it. */
++  unreadPersonIds: string[]
++  /** One row per sheet that could not be read, for the app's error report. */
++  unread: Array<{ documentId: string; message: string }>
++}
++
++/**
++ * Every stored sheet's booking changes in one call (P84): the sheets `payrunSnapshotRows` takes, each signed one with
++ * `bookingsChange`, and who could not be read. Never throws for one bad sheet.
++ */
++export function payrunSnapshotBookingChanges(input: PayrunSnapshotBookingChangesInput): PayrunSnapshotBookingChanges {
++  const people = new Map(input.roster.map((person) => [person.id, person]))
++  const emails = input.roster.map((row) => ({ id: row.id, email: row.email ?? null }))
++  const unread: PayrunSnapshotBookingChanges['unread'] = []
++  const reader = payrunSnapshotChangeReader<PayrunSnapshotChangeSheet, TimesheetReportChangeFields>({
++    roster: input.roster,
++    invoicing: input.invoicing,
++    todayKey: input.todayKey,
++    timeZone: input.timeZone,
++    readable: (sheet) => Boolean(sheet.sheet),
++    onError: (error, sheet) => unread.push({ documentId: sheet.documentId ?? '', message: error instanceof Error ? error.message : String(error) }),
++    read: (personId, sheet, run) => {
++      const person = people.get(personId)!
++      const from = input.bookingsLoadedFrom
++      return signedTimesheetChangeForPeriod({
++        person,
++        roster: emails,
++        bookings: input.bookings,
++        managerSiteBookings: input.managerSiteBookings,
++        operatives: input.operatives,
++        jobs: input.jobs,
++        payRateHistory: input.payRateHistory ?? null,
++        policyState: input.policyState,
++        period: run,
++        timeZone: input.timeZone,
++        ...storedSheetForChange(sheet, input.timeZone),
++        liveLoaded: from === 'all' || Boolean(from && from <= run.startDayKey),
++        payLoaded: false,
++        selfSigned: timesheetSelfSigned(person, input.roster),
++      }) as TimesheetReportChangeFields | null
++    },
++  })
++  const sheets = input.sheets.map((row) => payrunSnapshotSheetWithChange(row, reader.change(row)))
++  return { sheets, unreadPersonIds: [...reader.unreadPersonIds], unread }
++}
+diff --git a/lib/overtime/overtimeData.ts b/lib/overtime/overtimeData.ts
+index 610cca70..cf72a931 100644
+--- a/lib/overtime/overtimeData.ts
++++ b/lib/overtime/overtimeData.ts
+@@ -39,6 +39,7 @@ import {
+   overtimeReportSnapshot,
+   parseBookingDocument,
+   parseManagerSiteBookingDocument,
++  overtimeReportsNewestFirst,
+   parseOvertimeReportDocument,
+   parseOvertimeRequestDocument,
+   parseOvertimeReviewDocument,
+@@ -166,9 +167,7 @@ export function listenOvertimeReports(
+     q,
+     (snap) =>
+       onChange(
+-        snap.docs
+-          .map((row) => parseOvertimeReportDocument(row.id, row.data()))
+-          .sort((a, b) => (b.generatedAtMs ?? 0) - (a.generatedAtMs ?? 0))
++        overtimeReportsNewestFirst(snap.docs.map((row) => parseOvertimeReportDocument(row.id, row.data())))
+       ),
+     (error) => onError?.(error)
+   )
+diff --git a/lib/payeClaims/payeClaimReportPdf.ts b/lib/payeClaims/payeClaimReportPdf.ts
+index cdb64b3c..10519214 100644
+--- a/lib/payeClaims/payeClaimReportPdf.ts
++++ b/lib/payeClaims/payeClaimReportPdf.ts
+@@ -11,7 +11,9 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+ import {
+   PAYE_CLAIM_EVIDENCE_NOT_DRAWN_NOTE,
+   PAYE_CLAIM_EVIDENCE_UNREADABLE_NOTE,
++  PAYE_CLAIM_REPORT_CAPTIONS,
+   payeClaimEvidencePages,
++  payeClaimEvidencePagesText,
+   payeClaimReportRows,
+   personalSiteAuditPdfRows,
+   type PayeClaimEvidencePage,
+@@ -138,10 +140,10 @@ export async function buildPayeClaimReportPdf(
+     title: content.documentTitle,
+     logo,
+     meta: [
+-      ['Company', content.companyName],
+-      ['Name', content.personName],
+-      ['Generated', content.generated],
+-      ['Period', content.period],
++      [PAYE_CLAIM_REPORT_CAPTIONS.company, content.companyName],
++      [PAYE_CLAIM_REPORT_CAPTIONS.name, content.personName],
++      [PAYE_CLAIM_REPORT_CAPTIONS.generated, content.generated],
++      [PAYE_CLAIM_REPORT_CAPTIONS.period, content.period],
+     ],
+   })
+   w.tableHeader(columns)
+@@ -162,8 +164,8 @@ export async function buildPayeClaimReportPdf(
+   }
+   w.tableEnd()
+   w.counts([
+-    ['ITEMS', String(content.itemCount)],
+-    ['EVIDENCE', String(content.evidenceCount)],
++    [PAYE_CLAIM_REPORT_CAPTIONS.items.toUpperCase(), String(content.itemCount)],
++    [PAYE_CLAIM_REPORT_CAPTIONS.evidence.toUpperCase(), String(content.evidenceCount)],
+   ])
+   w.totalBox(content.totalLabel, content.totalAmount)
+ 
+@@ -171,7 +173,7 @@ export async function buildPayeClaimReportPdf(
+     readFile: options.readFile,
+     logo,
+     companyName: content.companyName,
+-    approverLabel: priceWork ? 'Approved by' : null,
++    approverLabel: priceWork ? PAYE_CLAIM_REPORT_CAPTIONS.approvedBy : null,
+   })
+   w.footers(content.footer)
+   return { bytes: await w.save(), notDrawn }
+@@ -197,9 +199,9 @@ export async function drawClaimEvidencePages(
+     if (!(first && options.startOnCurrentPage)) w.newPage()
+     first = false
+     const meta: Array<[string, string]> = [
+-      ['Date', page.date],
+-      ['Job number', page.jobNumber],
+-      ['Amount', page.amount],
++      [PAYE_CLAIM_REPORT_CAPTIONS.date, page.date],
++      [PAYE_CLAIM_REPORT_CAPTIONS.jobNumber, page.jobNumber],
++      [PAYE_CLAIM_REPORT_CAPTIONS.amount, page.amount],
+     ]
+     // `approverOnlyWhenSet`: a timesheet entry shows who agreed it only when it names someone; PAYE price work always.
+     if (options.approverLabel && (page.approvedBy || !options.approverOnlyWhenSet)) meta.push([options.approverLabel, page.approvedBy])
+@@ -231,7 +233,7 @@ export async function drawClaimEvidencePages(
+     try {
+       const source = await PDFDocument.load(bytes, { ignoreEncryption: true })
+       const copied = await pdf.copyPages(source, source.getPageIndices())
+-      w.paragraph(copied.length === 1 ? "The file's page follows." : `The file's ${copied.length} pages follow.`, { size: 10, color: [0.36, 0.42, 0.5] })
++      w.paragraph(payeClaimEvidencePagesText(copied.length), { size: 10, color: [0.36, 0.42, 0.5] })
+       for (const copy of copied) pdf.addPage(copy)
+     } catch {
+       notDrawn += 1
+@@ -254,7 +256,7 @@ export async function appendTimesheetEvidencePages(
+   if (pages.length === 0) return { bytes: invoiceBytes, notDrawn: 0 }
+   const w = await InvoiceFamilyPdf.create({ currencyCode: options.currencyCode })
+   const logo = await familyLogo(w.pdf, options.logoUrl)
+-  const notDrawn = await drawClaimEvidencePages(w, pages, { readFile: options.readFile, logo, approverLabel: 'Agreed with', approverOnlyWhenSet: true, startOnCurrentPage: true })
++  const notDrawn = await drawClaimEvidencePages(w, pages, { readFile: options.readFile, logo, approverLabel: PAYE_CLAIM_REPORT_CAPTIONS.agreedWith, approverOnlyWhenSet: true, startOnCurrentPage: true })
+   w.footers(options.footer)
+   const evidence = await PDFDocument.load(await w.save())
+   const merged = await PDFDocument.load(invoiceBytes, { ignoreEncryption: true })
+diff --git a/lib/pdf/invoiceFamilyPdf.ts b/lib/pdf/invoiceFamilyPdf.ts
+index f1299a58..c6b26a3f 100644
+--- a/lib/pdf/invoiceFamilyPdf.ts
++++ b/lib/pdf/invoiceFamilyPdf.ts
+@@ -8,7 +8,7 @@
+ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+ import { INVOICE_PDF_STYLE, pdfMoneyText, winAnsiCanDraw } from '@/lib/timesheets/invoicePdf'
+ import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
+-import { documentBrandRow } from '@/lib/canonical'
++import { documentBrandRow, siteAuditReportPageLabel } from '@/lib/canonical'
+ 
+ const S = INVOICE_PDF_STYLE
+ const PAGE: [number, number] = [S.pageWidth, S.pageHeight]
+@@ -308,7 +308,7 @@ export class InvoiceFamilyPdf {
+       const top = S.pageHeight - S.margin - 12
+       this.rect(S.margin, top - 6, this.width, 0.8, S.hairline)
+       this.text(left, S.margin, top, { size: 8.5, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.7 })
+-      this.text(`Page ${index + 1} of ${pages.length}`, S.margin + this.width * 0.7, top, { size: 8.5, bold: true, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.3, align: 'right' })
++      this.text(siteAuditReportPageLabel(index + 1, pages.length), S.margin + this.width * 0.7, top, { size: 8.5, bold: true, color: [0.5, 0.5, 0.5], maxWidth: this.width * 0.3, align: 'right' })
+       this.page = previous
+     })
+   }
+diff --git a/lib/timesheets/timesheetQueue.ts b/lib/timesheets/timesheetQueue.ts
+index e3e86151..6cf37021 100644
+--- a/lib/timesheets/timesheetQueue.ts
++++ b/lib/timesheets/timesheetQueue.ts
+@@ -9,8 +9,8 @@ import { TIMESHEET_CHANGE_SCAN_RUNS } from '@/lib/canonical/timesheetPayrollLine
+ import { listSelectablePayPeriods, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
+ import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
+ import {
+-  normalizeDocumentId,
+   personIdSet,
++  timesheetOwnerIdResolver,
+   timesheetStoredStartDayKey,
+   userTimesheetQueue,
+   type TimesheetListBucket,
+@@ -78,25 +78,17 @@ export function timesheetMemberIds(member: User, roster: ReadonlyArray<User>): s
+ 
+ /**
+  * The person (from `candidates`) a stored timesheet `userId` belongs to, under every id they go by; null when it is
+- * none of them. An exact id match wins over an alias, so two documents of one person keep their own sheets.
++ * none of them (the rulebook's `timesheetOwnerIdResolver`: an exact id wins over an alias).
+  */
+ export function timesheetOwnerResolver(
+   candidates: ReadonlyArray<User>,
+   roster: ReadonlyArray<User>
+ ): (storedUserId: string | null | undefined) => User | null {
+-  const exact = new Map<string, User>()
+-  const alias = new Map<string, User>()
+-  for (const member of candidates) exact.set(normalizeDocumentId(member.id), member)
+-  for (const member of candidates) {
+-    for (const id of timesheetMemberIds(member, roster)) {
+-      const key = normalizeDocumentId(id)
+-      if (key && !exact.has(key) && !alias.has(key)) alias.set(key, member)
+-    }
+-  }
++  const people = new Map(candidates.map((member) => [member.id, member]))
++  const ownerIdOf = timesheetOwnerIdResolver(rulebookRoster(roster), candidates.map((member) => rulebookPerson(member, roster)))
+   return (storedUserId) => {
+-    const key = normalizeDocumentId(storedUserId ?? '')
+-    if (!key) return null
+-    return exact.get(key) ?? alias.get(key) ?? null
++    const id = ownerIdOf(storedUserId)
++    return id === null ? null : people.get(id) ?? null
+   }
+ }
+ 
+diff --git a/lib/weekly-report/loadTimesheetFeed.ts b/lib/weekly-report/loadTimesheetFeed.ts
+index e4617fd8..f11ba461 100644
+--- a/lib/weekly-report/loadTimesheetFeed.ts
++++ b/lib/weekly-report/loadTimesheetFeed.ts
+@@ -4,7 +4,6 @@
+  * never writes anyone's timesheet (`syncWriteAllowed('weeklyReport')` is false). Who is in the feed is
+  * `timesheetParticipant` (M6).
+  */
+-import { reportChangeFields } from '@/lib/weekly-report/reportChangeFields'
+ import type { Booking, Operative, Project, User } from '@/types'
+ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
+ import type { MyScheduleOptions, OrgInvoicingSettings, OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+@@ -16,6 +15,7 @@ import {
+   timesheetParticipant,
+   weeklyReportFeedKeepsSignedWeek,
+   weeklyReportFeedWeeks,
++  timesheetReportChangeFields,
+ } from '@/lib/canonical'
+ import { payPeriodsOverlapping } from '@/lib/timesheets/timesheetPayrollPolicy'
+ import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
+@@ -164,7 +164,7 @@ export async function loadWeeklyReportTimesheetFeed({
+         // Fourth review of #337: the check line reads the snapshot's late rows only while still approved.
+         sheet: draft ? timesheetSheetFields(draftWithCurrentLateRows(draft)) : null,
+         status: draft ? timesheetStatusFieldsFromDraft(draft) : null,
+-        change: checkChange ? reportChangeFields(checkChange) : null,
++        change: checkChange ? timesheetReportChangeFields(checkChange) : null,
+         payrollLines: payroll.lineItems,
+         entryFingerprints: draft ? draftEntryFingerprints(draft) : null,
+         // Rulebook 1.55.0: the latest version — the check line reads "· REV N", "Revision due" or "REV N waiting for signature".
+diff --git a/lib/weekly-report/p236Golden.fixtures.ts b/lib/weekly-report/p236Golden.fixtures.ts
+index 88b812d9..d1a0d4e0 100644
+--- a/lib/weekly-report/p236Golden.fixtures.ts
++++ b/lib/weekly-report/p236Golden.fixtures.ts
+@@ -16,7 +16,7 @@ import { timesheetStatusFieldsFromDraft } from '../timesheets/timesheetHubStats'
+ import { collectTimesheetPayroll } from '../timesheets/timesheetPayrollCollector'
+ import { applyWeeklyReportOverride } from '../timesheets/weeklyReportOverride'
+ import { feedKeepsSignedWeek } from './loadTimesheetFeed'
+-import { reportChangeFields } from './reportChangeFields'
++import { timesheetReportChangeFields } from '@/lib/canonical'
+ import { mergeDuplicatePersonWeeks, type ApprovedTimesheetWeek } from './timesheetFeed'
+ import type { SubcontractorBookingRow } from './weeklyReportData'
+ 
+@@ -158,7 +158,7 @@ export function feedFor(sheets: Array<{ user: User; draft: TimesheetDraft | null
+       endDayKey: '2026-09-30',
+       sheet: draft ? timesheetSheetFields(draftWithCurrentLateRows(draft)) : null,
+       status: draft ? timesheetStatusFieldsFromDraft(draft) : null,
+-      change: change ? reportChangeFields(change) : null,
++      change: change ? timesheetReportChangeFields(change) : null,
+       payrollLines: collectTimesheetPayroll({ ...catalogue, user: person, periodStart: RUN.start, periodEnd: RUN.end, aliasUserIds }).lineItems,
+       entryFingerprints: draft ? draftEntryFingerprints(draft) : null,
+       revision: draft?.revision ?? 0,
+diff --git a/lib/weekly-report/payrunSnapshotChanges.ts b/lib/weekly-report/payrunSnapshotChanges.ts
+deleted file mode 100644
+index 5349251d..00000000
+--- a/lib/weekly-report/payrunSnapshotChanges.ts
++++ /dev/null
+@@ -1,116 +0,0 @@
+-/**
+- * Payrun Snapshot (rulebook §7, 1.47.0 / 1.55.0): each stored sheet's booking changes, worked out without letting one
+- * sheet stop the whole Snapshot. No rule lives here: the change is `periodBookingChanges` (the rule User Timesheets uses),
+- * the owner is `timesheetOwnerResolver` (every id the person goes by, `personIdSet` — as iOS `RulebookPeople.ownerIds`),
+- * and a sheet's pay run is the rulebook's `resolveTimesheetPeriod` against the live payment run
+- * (`timesheetPeriodFromInvoicing` for today) — exactly as iOS `TimesheetPayrollPolicy.periodMatchingStoredStart`: a
+- * stored start and end win; a start-only sheet whose start is the live run's start is the live run; any other
+- * start-only sheet is that one day. Missing invoicing settings use `DEFAULT_INVOICING` (iOS `.default`).
+- *
+- * Owner 7 Dec (crash on Snapshot): a sheet with no stored end was read as the run "start → Invalid Date", which threw
+- * `RangeError: Invalid time value` inside the render and replaced the whole Weekly report with the error screen. A sheet
+- * whose pay run still cannot be read, or whose change throws, now keeps its stored state and its person's row says so.
+- */
+-import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
+-import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+-import { timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
+-import { normalizeDocumentId, resolveTimesheetPeriod, timesheetPeriodFromInvoicing } from '@/lib/canonical'
+-import { DEFAULT_INVOICING, type OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
+-import type { User } from '@/types'
+-
+-/** Shown under a person's name when one of their sheets' booking changes could not be read. */
+-export const PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE =
+-  'One timesheet could not be checked for booking changes, so its stored sign-off is shown.'
+-/** Shown in place of the table when the rows themselves could not be worked out. */
+-export const PAYRUN_SNAPSHOT_ROWS_FAILED_MESSAGE =
+-  'The snapshot could not be worked out for this period. Nothing has been changed. Try another period, or reload the page.'
+-
+-/** The error sent to Errors when a stored sheet has no readable pay run (fixed text: no personal data). */
+-export const PAYRUN_SNAPSHOT_NO_RUN_ERROR = 'Payrun Snapshot: a timesheet has no readable pay run'
+-
+-const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+-
+-function validDate(value: Date): boolean {
+-  return value instanceof Date && !Number.isNaN(value.getTime())
+-}
+-
+-/**
+- * The pay run a stored sheet covers (`resolveTimesheetPeriod`, as iOS `periodMatchingStoredStart`). `todayKey` is the
+- * organisation-zone day the live run is taken from. Null only when the sheet has no readable start (or an end before
+- * its start) — never an Invalid Date.
+- */
+-export function payrunSnapshotSheetRun(
+-  sheet: { startDayKey: string; endDayKey?: string | null },
+-  invoicing: OrgInvoicingSettings | null | undefined,
+-  timeZone: string,
+-  todayKey: string = dayKeyInZone(new Date(), timeZone)
+-): { start: Date; end: Date } | null {
+-  const startKey = String(sheet.startDayKey ?? '').trim()
+-  if (!DAY_KEY_PATTERN.test(startKey)) return null
+-  const settings = invoicing ?? DEFAULT_INVOICING
+-  const live = timesheetPeriodFromInvoicing({
+-    paymentRunMode: settings.paymentRunMode,
+-    ranges: settings.paymentRunDateRanges,
+-    recurringRunStartDay: settings.recurringRunStartDay,
+-    recurringRunEndDay: settings.recurringRunEndDay,
+-    referenceDayKey: todayKey,
+-    timeZone,
+-  })
+-  const resolved = resolveTimesheetPeriod({ storedStartDayKey: startKey, storedEndDayKey: sheet.endDayKey ?? null, currentPeriod: live })
+-  if (!DAY_KEY_PATTERN.test(resolved.startDayKey) || !DAY_KEY_PATTERN.test(resolved.endDayKey)) return null
+-  const start = dateFromDayKeyInZone(resolved.startDayKey, timeZone)
+-  const end = dateFromDayKeyInZone(resolved.endDayKey, timeZone)
+-  if (!validDate(start) || !validDate(end) || end.getTime() < start.getTime()) return null
+-  return { start, end }
+-}
+-
+-/**
+- * Builds the Snapshot's `bookingsChange` reader. `read` is the rule (`periodBookingChanges` with the Snapshot's
+- * catalogue). Every sheet that could not be read is remembered (`unreadOwnerIds`) instead of thrown, so the caller can
+- * mark that person's row.
+- */
+-export function payrunSnapshotChangeReader<S extends { userId: string; startDayKey: string; endDayKey?: string | null; draft?: D }, D, R>(input: {
+-  users: ReadonlyArray<User>
+-  invoicing: OrgInvoicingSettings | null | undefined
+-  timeZone: string
+-  /** Organisation-zone today (the live payment run). Missing: now. */
+-  todayKey?: string
+-  read: (person: User, draft: D, run: { start: Date; end: Date }) => R | null
+-  onError?: (error: unknown) => void
+-}): { change: (sheet: S) => R | null; unreadOwnerIds: Set<string> } {
+-  const ownerOf = timesheetOwnerResolver(input.users, input.users)
+-  const unreadOwnerIds = new Set<string>()
+-  const markUnread = (sheet: S, person: User | null) => {
+-    unreadOwnerIds.add(normalizeDocumentId(sheet.userId))
+-    if (person) unreadOwnerIds.add(normalizeDocumentId(person.id))
+-  }
+-  const change = (sheet: S): R | null => {
+-    const person = ownerOf(sheet.userId)
+-    if (!person || !sheet.draft) return null
+-    const run = payrunSnapshotSheetRun(sheet, input.invoicing, input.timeZone, input.todayKey)
+-    if (!run) {
+-      markUnread(sheet, person)
+-      input.onError?.(new RangeError(PAYRUN_SNAPSHOT_NO_RUN_ERROR))
+-      return null
+-    }
+-    try {
+-      return input.read(person, sheet.draft, run)
+-    } catch (error) {
+-      markUnread(sheet, person)
+-      // As `guardedReportBuild`: a thrown null / undefined is still an error.
+-      input.onError?.(error ?? new Error('Snapshot booking change failed'))
+-      return null
+-    }
+-  }
+-  return { change, unreadOwnerIds }
+-}
+-
+-/** Whether a Snapshot row (`personId`) is the person of a sheet that could not be read (any id they go by). */
+-export function payrunSnapshotRowHasUnreadSheet(personId: string, users: ReadonlyArray<User>, unreadOwnerIds: ReadonlySet<string>): boolean {
+-  if (unreadOwnerIds.size === 0) return false
+-  const key = normalizeDocumentId(personId)
+-  if (unreadOwnerIds.has(key)) return true
+-  const user = users.find((row) => normalizeDocumentId(row.id) === key)
+-  if (!user) return false
+-  return timesheetMemberIds(user, users).some((id) => unreadOwnerIds.has(normalizeDocumentId(id)))
+-}
+diff --git a/lib/weekly-report/payrunSnapshotData.ts b/lib/weekly-report/payrunSnapshotData.ts
+index 2c5d24a2..ced6ccd5 100644
+--- a/lib/weekly-report/payrunSnapshotData.ts
++++ b/lib/weekly-report/payrunSnapshotData.ts
+@@ -6,8 +6,7 @@
+  * a web route. Nothing is written. Online only.
+  */
+ import { collection, getDocs, query, where } from 'firebase/firestore'
+-import type { TimesheetReportChange } from '@/lib/canonical'
+-import { reportChangeFields } from '@/lib/weekly-report/reportChangeFields'
++import type { TimesheetReportChangeFields } from '@/lib/canonical'
+ import {
+   EXPENSE_ITEMS_COLLECTION,
+   OVERTIME_REPORTS_COLLECTION,
+@@ -23,6 +22,7 @@ import {
+   parsePayrunSnapshotSheet,
+   parsePriceWorkDocument,
+   payrunSnapshotRows,
++  payrunSnapshotSheetWithChange,
+   personIdSet,
+   type ExpenseItem,
+   type OvertimeBookingInput,
+@@ -136,24 +136,10 @@ export function payrunSnapshotRowsFor(input: {
+   viewer?: User | null
+   bookingsChange?: (
+     sheet: PayrunSnapshotSheet & { draft?: TimesheetDraft }
+-  ) => (TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }) | null
++  ) => TimesheetReportChangeFields | null
+ }): PayrunSnapshotRow[] {
+   const list = input.users.filter((user) => user && user.id)
+-  const sheets = input.loaded.sheets.map((row): PayrunSnapshotSheet => {
+-    // 1.55.0: the stored id and signed-off state travel with the sheet (versions; J4 revision state).
+-    const sheet: PayrunSnapshotSheet = {
+-      userId: row.userId,
+-      startDayKey: row.startDayKey,
+-      endDayKey: row.endDayKey,
+-      status: row.status,
+-      documentId: row.documentId ?? null,
+-      signedOff: row.signedOff ?? null,
+-    }
+-    const change = input.bookingsChange?.(row) ?? null
+-    return change
+-      ? { ...sheet, bookingsChange: reportChangeFields(change) }
+-      : sheet
+-  })
++  const sheets = input.loaded.sheets.map((row) => payrunSnapshotSheetWithChange(row, input.bookingsChange?.(row)))
+   return payrunSnapshotRows({
+     ...input.loaded,
+     sheets,
+diff --git a/lib/weekly-report/payrunSnapshotStoredSheet.test.ts b/lib/weekly-report/payrunSnapshotStoredSheet.test.ts
+new file mode 100644
+index 00000000..30bece53
+--- /dev/null
++++ b/lib/weekly-report/payrunSnapshotStoredSheet.test.ts
+@@ -0,0 +1,89 @@
++/**
++ * Release F review: a phone passes the STORED timesheet document to `payrunSnapshotBookingChanges`; the website reads
++ * its draft (`draftFromFirestoreMap`). Both must give the same change, whatever shape the document has.
++ */
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import type { TimesheetDraft } from '../timesheets/timesheetDraft.ts'
++import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
++import { draftEntryFingerprints, draftStoredExported } from '../timesheets/timesheetAdjustments.ts'
++import {
++  parsePayrunSnapshotSheet,
++  payrunSnapshotBookingChanges,
++  signedTimesheetBookingRecord,
++  timesheetBookingDocuments,
++  timesheetEntryFingerprint,
++  timesheetPayrollLines,
++  timesheetSignedLiveLines,
++  timesheetSignedSnapshot,
++} from '../canonical/index.ts'
++
++const TZ = 'Europe/London'
++const POLICY = { standardDayStart: '07:30', standardDayEnd: '16:00', unpaidBreakMinutes: 30, breakWindowStart: '12:00', breakWindowEnd: '12:30', standardPaidHours: 8, weekdayOvertimeMultiplier: 1.5 }
++const STATE = { current: POLICY, prior: null, effectiveFrom: null, scheduled: null }
++const sam = { id: 'U-1', email: 'sam@x.com', employmentType: 'self_employed', payBasis: 'day', dayRate: 240 }
++const booking = (id: string, day: string, extra = {}) => ({ id, operativeId: 'U-1', projectId: 'job-1', date: `${day}T00:00:00.000Z`, timeSlot: 'FULL DAY', status: 'Confirmed', createdAt: '2026-10-30T09:00:00.000Z', updatedAt: '2026-10-30T09:00:00.000Z', ...extra })
++const BOOKINGS = [booking('B-1', '2026-11-02'), booking('B-2', '2026-11-03')]
++const base = { managerSiteBookings: [], operatives: [], jobs: [{ id: 'job-1', jobNumber: 'J-1', siteName: 'Station Rd' }], payRateHistory: [], policyState: STATE, timeZone: TZ }
++const lines = timesheetPayrollLines({ person: sam, bookings: BOOKINGS, period: { startDayKey: '2026-11-02', endDayKey: '2026-11-08' }, ...base } as never).lines
++const record = signedTimesheetBookingRecord(timesheetSignedLiveLines(lines), timesheetBookingDocuments(BOOKINGS as never, [], TZ))
++
++test('a stored timesheet and the website’s draft of it give the same booking change (600 random documents)', () => {
++  let seed = 11
++  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n
++  const chance = (percent: number) => next(100) < percent
++  const seen = { changed: 0, reopened: 0, exported: 0, late: 0, entries: 0, leftover: 0 }
++  for (let round = 0; round < 600; round += 1) {
++    const entry = (id: string, title: string) => ({ ...(chance(75) ? { id } : {}), title, details: '', jobNumber: 'J-1', amount: 10 + next(5), ...(chance(10) ? { managerDecision: 'declined' } : {}) })
++    const expenseEntries = chance(60) ? [{ ...entry('E-1', 'Parking'), date: '2026-11-03T00:00:00.000Z' }] : []
++    const priceWorkEntries = chance(40) ? [{ ...entry('P-1', 'Tiles'), startDate: '2026-11-02T00:00:00.000Z' }] : []
++    const lateExtras = chance(40) ? [{ id: chance(80) ? 'L-1' : 'e-1', kind: 'expense', title: 'Fuel', details: '', jobNumber: '', amount: 20, date: '2026-11-04T00:00:00.000Z' }] : null
++    const review = (row: Record<string, unknown>, kind: 'expense' | 'priceWork', late: boolean) => {
++      const amount = Number(row.amount)
++      const decision = ['approved', 'declined', 'edited'][next(3)]
++      return { decision, revisedAmount: decision === 'edited' ? amount - 1 : null, reviewedAmount: chance(85) ? amount : amount + 1, reviewedByUserId: 'M-9', reviewedAtMs: 1, ...(chance(70) ? { reviewedFingerprint: chance(80) ? timesheetEntryFingerprint(row, kind) : 'old' } : {}), ...(late ? { lateExtra: true } : {}) }
++    }
++    const extraEntryReviews: Record<string, unknown> = {}
++    if (expenseEntries[0]?.id && chance(70)) extraEntryReviews[chance(80) ? 'E-1' : 'e-1'] = review(expenseEntries[0], 'expense', false)
++    if (priceWorkEntries[0]?.id && chance(70)) extraEntryReviews['P-1'] = review(priceWorkEntries[0], 'priceWork', false)
++    if (lateExtras && chance(70)) extraEntryReviews['L-1'] = review(lateExtras[0], 'expense', true)
++    const signed: Record<string, unknown> = {
++      userId: 'U-1', weekStartKey: '2026-11-02', weekEndKey: '2026-11-08',
++      operativeSignedAt: '2026-11-09T09:00:00.000Z', operativeSignedByName: 'Sam Lee',
++      managerSignedAt: '2026-11-09T10:00:00.000Z', managerSignedByName: 'Pat Lee', managerSignedByUserId: 'M-9',
++      payrollLineReviews: {}, extraEntryReviews, priceWorkEntries, expenseEntries, ...(lateExtras ? { lateExtras } : {}),
++    }
++    const copy = timesheetSignedSnapshot({ sheet: { ...signed, ...draftFromFirestoreMap(signed, { sheetDocId: 'timesheet_U-1_1762041600', timeZone: TZ }) }, lines, approver: { userId: 'M-9', name: 'Pat Lee' }, person: { id: 'U-1', name: 'Sam Lee' }, approvedAtMs: Date.UTC(2026, 10, 9, 10), selfSigned: false, policyState: STATE, timeZone: TZ } as never)?.signedCopy
++    const stored: Record<string, unknown> = JSON.parse(JSON.stringify({ ...signed, operativeSignedBookings: record, operativeSignedBookingsSignedAt: signed.operativeSignedAt, operativeSignedBookingsAt: signed.operativeSignedAt, ...(chance(85) ? { weeklyReportOverride: copy } : {}) }))
++    // An entry changed after the sign-off; an older sheet that stores only `approvedAt`; exports, real and left over.
++    if (chance(15) && expenseEntries[0]) (stored.expenseEntries as Array<Record<string, unknown>>)[0].amount = 99
++    // A decision made after the sign-off on an entry, one stored without an id included (its review is under the derived id).
++    if (chance(20) && expenseEntries[0]) {
++      const id = draftFromFirestoreMap(stored, { sheetDocId: 'timesheet_U-1_1762041600', timeZone: TZ }).expenseEntries[0].id
++      stored.extraEntryReviews = { ...(stored.extraEntryReviews as Record<string, unknown>), [id]: { decision: 'declined', revisedAmount: null, reviewedAmount: (stored.expenseEntries as Array<{ amount: number }>)[0].amount, reviewedByUserId: 'M-9', reviewedAtMs: 2, reviewedFingerprint: chance(50) ? 'made-up' : timesheetEntryFingerprint((stored.expenseEntries as Array<Record<string, unknown>>)[0], 'expense') } }
++      // A fingerprint stored on the entry itself is never trusted.
++      if (chance(50)) (stored.expenseEntries as Array<Record<string, unknown>>)[0].reviewFingerprint = 'made-up'
++    }
++    if (chance(15)) { delete stored.managerSignedAt; stored.approvedAt = '2026-11-09T10:00:00.000Z' }
++    if (chance(10)) { delete stored.managerSignedAt; delete stored.approvedAt; delete stored.weeklyReportOverride }
++    if (chance(20)) { stored.invoiceGeneratedAt = '2026-11-10T10:00:00.000Z'; stored.exportedAt = '2026-11-10T10:00:20.000Z'; seen.leftover += 1 }
++    else if (chance(20)) stored.exportedAt = '2026-11-12T10:00:00.000Z'
++    const bookings = chance(35) ? [BOOKINGS[0], booking('B-2', '2026-11-04', { updatedAt: '2026-11-20T09:00:00.000Z' })] : BOOKINGS
++    const docId = chance(85) ? 'timesheet_U-1_1762041600' : 'timesheet_U-1_1762041600_rev1'
++    const parsed = parsePayrunSnapshotSheet(docId, stored, TZ)!
++    const draft: TimesheetDraft = draftFromFirestoreMap(stored, { includeSignatures: false, sheetDocId: docId, timeZone: TZ })
++    const run = (sheet: Record<string, unknown>) =>
++      payrunSnapshotBookingChanges({ sheets: [{ ...parsed, ...sheet }], roster: [sam, { id: 'M-9', email: 'pat@x.com' }], bookings, ...base, invoicing: {}, todayKey: '2026-12-10', bookingsLoadedFrom: round % 5 === 0 ? null : 'all' } as never)
++    const fromDraft = run({ sheet: draft, entryFingerprints: draftEntryFingerprints(draft), exportedAtStored: draftStoredExported(draft) })
++    const fromStored = run({ sheet: stored })
++    assert.deepEqual(fromStored, fromDraft, `round ${round}: ${JSON.stringify(stored).slice(0, 1500)}`)
++    const change = fromDraft.sheets[0].bookingsChange
++    if (change?.changed) seen.changed += 1
++    if (change?.reopened) seen.reopened += 1
++    if (change?.exported) seen.exported += 1
++    if (lateExtras) seen.late += 1
++    // Late extras or a changed price work / expense entry alone: only the entries' readers can tell.
++    if (change?.reopened && change.bookingsChanged === false) seen.entries += 1
++  }
++  for (const [key, count] of Object.entries(seen)) assert.ok(count > 10, `${key} covered (${count})`)
++})
+diff --git a/lib/weekly-report/reportChangeFields.test.ts b/lib/weekly-report/reportChangeFields.test.ts
+index 31397dcd..e66681d8 100644
+--- a/lib/weekly-report/reportChangeFields.test.ts
++++ b/lib/weekly-report/reportChangeFields.test.ts
+@@ -1,7 +1,6 @@
+ import { test } from 'node:test'
+ import assert from 'node:assert/strict'
+-import { signedTimesheetChangeForReports, timesheetReportWaiting } from '@/lib/canonical'
+-import { reportChangeFields } from './reportChangeFields'
++import { signedTimesheetChangeForReports, timesheetReportChangeFields as reportChangeFields, timesheetReportWaiting } from '@/lib/canonical'
+ 
+ test('1.103.0: the report change carries the pay signals, so a pay change alone waiting for the line manager keeps the signed figures', () => {
+   const full = {
+diff --git a/lib/weekly-report/reportChangeFields.ts b/lib/weekly-report/reportChangeFields.ts
+deleted file mode 100644
+index 8613fd76..00000000
+--- a/lib/weekly-report/reportChangeFields.ts
++++ /dev/null
+@@ -1,27 +0,0 @@
+-/**
+- * The fields of a sheet's booking change (`periodBookingChanges` → `signedTimesheetBookingChanges` folded with late
+- * extras and the pay marker) that the report rules read — `signedTimesheetChangeForReports`, `timesheetReportWaiting`.
+- * Rulebook 1.103.0 (owner 2 Dec, (d)): the booking-change ids and pay signals travel too, so a pay change alone waiting
+- * for the line manager keeps the signed figures (`timesheetPayChangeKeepsSignedFigures`). Copies only; decides nothing.
+- */
+-import type { TimesheetReportChange } from '@/lib/canonical'
+-
+-export function reportChangeFields<T extends TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null }>(
+-  change: T
+-): TimesheetReportChange & { reopened: boolean; waitingFor: 'person' | 'lineManager' | null } {
+-  return {
+-    reopened: change.reopened,
+-    waitingFor: change.waitingFor,
+-    changed: change.changed ?? null,
+-    exported: change.exported ?? null,
+-    snapshotGapOnly: change.snapshotGapOnly ?? null,
+-    lateExtrasWaiting: change.lateExtrasWaiting ?? null,
+-    bookingsChanged: change.bookingsChanged ?? null,
+-    changedBookingIds: change.changedBookingIds ?? null,
+-    addedBookingIds: change.addedBookingIds ?? null,
+-    removedBookingIds: change.removedBookingIds ?? null,
+-    snapshotGapBookingIds: change.snapshotGapBookingIds ?? null,
+-    payChangedBookingIds: change.payChangedBookingIds ?? null,
+-    payChangeMarked: change.payChangeMarked ?? null,
+-  }
+-}
+diff --git a/lib/weekly-report/reportCrash7Dec.test.ts b/lib/weekly-report/reportCrash7Dec.test.ts
+index e6e3a7ef..a1f5570e 100644
+--- a/lib/weekly-report/reportCrash7Dec.test.ts
++++ b/lib/weekly-report/reportCrash7Dec.test.ts
+@@ -9,19 +9,20 @@
+ import { test } from 'node:test'
+ import assert from 'node:assert/strict'
+ import type { Booking, User } from '../../types/index.ts'
+-import { parsePayrunSnapshotSheet, payrunSnapshotRows } from '../canonical/index.ts'
+-import { periodBookingChanges, type BookingChangeCatalogue } from '../timesheets/timesheetBookingChanges.ts'
+-import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
+-import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime.ts'
+-import { DEFAULT_INVOICING, DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type OrgInvoicingSettings } from '../settings/organizationSettings.ts'
+-import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage.ts'
+-import { reportChangeFields } from './reportChangeFields.ts'
+-import { rulebookPerson } from '../staff/rulebookPeople.ts'
+ import {
++  parsePayrunSnapshotSheet,
+   payrunSnapshotChangeReader,
+   payrunSnapshotRowHasUnreadSheet,
++  payrunSnapshotRows,
+   payrunSnapshotSheetRun,
+-} from './payrunSnapshotChanges.ts'
++  timesheetReportChangeFields,
++} from '../canonical/index.ts'
++import { periodBookingChanges, type BookingChangeCatalogue } from '../timesheets/timesheetBookingChanges.ts'
++import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
++import { dateFromDayKeyInZone } from '../orgTime/zoneTime.ts'
++import { DEFAULT_INVOICING, DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type OrgInvoicingSettings } from '../settings/organizationSettings.ts'
++import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage.ts'
++import { rulebookPerson, rulebookRoster } from '../staff/rulebookPeople.ts'
+ import { guardedReportBuild } from './reportGuard.ts'
+ import { escapeHtml } from '../security/htmlEscape.ts'
+ 
+@@ -105,44 +106,49 @@ test('the crash: a sheet with no stored end read over "start → Invalid Date" t
+ 
+ test('a sheet with no stored end: resolveTimesheetPeriod against the live run (as iOS periodMatchingStoredStart)', () => {
+   // Today inside the run that starts on the sheet's start: the live run.
+-  const live = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-10-08')
++  const live = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz })
+   assert.ok(live)
+-  assert.equal(dayKeyInZone(live.start, tz), '2026-10-05')
+-  assert.equal(dayKeyInZone(live.end, tz), '2026-10-11')
++  assert.equal(live.startDayKey, '2026-10-05')
++  assert.equal(live.endDayKey, '2026-10-11')
+   // A past sheet with no end is that one day (never remapped onto a wider window).
+-  const past = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, weekly, tz, '2026-11-20')
++  const past = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: weekly, todayKey: '2026-11-20', timeZone: tz })
+   assert.ok(past)
+-  assert.equal(dayKeyInZone(past.start, tz), '2026-10-05')
+-  assert.equal(dayKeyInZone(past.end, tz), '2026-10-05')
++  assert.equal(past.startDayKey, '2026-10-05')
++  assert.equal(past.endDayKey, '2026-10-05')
+   // A stored end wins.
+-  assert.equal(dayKeyInZone(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, weekly, tz, '2026-11-20')!.end, tz), '2026-10-09')
++  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '2026-10-09' }, invoicing: weekly, todayKey: '2026-11-20', timeZone: tz })!.endDayKey, '2026-10-09')
+   // No invoicing settings: the defaults (iOS `.default`), never null.
+-  const defaults = payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '' }, null, tz, '2026-11-20')
++  const defaults = payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '' }, invoicing: null, todayKey: '2026-11-20', timeZone: tz })
+   assert.ok(defaults)
+-  assert.equal(dayKeyInZone(defaults.end, tz), '2026-10-05')
++  assert.equal(defaults.endDayKey, '2026-10-05')
+   // Nothing readable is null, never an Invalid Date.
+-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '', endDayKey: '2026-10-09' }, weekly, tz, '2026-10-08'), null)
+-  assert.equal(payrunSnapshotSheetRun({ startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, weekly, tz, '2026-10-08'), null)
++  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '', endDayKey: '2026-10-09' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz }), null)
++  assert.equal(payrunSnapshotSheetRun({ sheet: { startDayKey: '2026-10-05', endDayKey: '2026-09-01' }, invoicing: weekly, todayKey: '2026-10-08', timeZone: tz }), null)
+ })
+ 
+ test('the Snapshot rows build with a no-end sheet, and the booking change is read (not dropped)', () => {
+   const sheet = loadedSheet(sheetNoEnd)
+-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, ReturnType<typeof periodBookingChanges>>({
+-    users,
++  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<ReturnType<typeof periodBookingChanges>>>({
++    roster: rulebookRoster(users),
+     invoicing: weekly,
+     timeZone: tz,
+     todayKey: '2026-10-08',
+-    read: (person, draft, run) => periodBookingChanges(catalogue, person, draft, run),
++    readable: (row) => Boolean(row.draft),
++    read: (personId, row, run) =>
++      periodBookingChanges(catalogue, users.find((person) => person.id === personId)!, row.draft!, {
++        start: dateFromDayKeyInZone(run.startDayKey, tz),
++        end: dateFromDayKeyInZone(run.endDayKey, tz),
++      }),
+   })
+   const change = reader.change(sheet)
+   assert.ok(change, 'the change over the payment run is read')
+-  assert.equal(reader.unreadOwnerIds.size, 0)
++  assert.equal(reader.unreadPersonIds.size, 0)
+   const rows = payrunSnapshotRows({
+     roster: users.map((row) => ({ ...rulebookPerson(row, users), firstName: row.firstName, surname: row.surname, passwordSet: true, isActive: true, employmentType: 'self_employed' })) as never,
+     organization: { invoicing: weekly },
+     period: { start: '2026-10-05', end: '2026-10-11' },
+     timeZone: tz,
+-    sheets: [{ userId: sheet.userId, startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey, status: sheet.status, documentId: sheet.documentId, signedOff: sheet.signedOff, bookingsChange: change ? reportChangeFields(change) : null }],
++    sheets: [{ userId: sheet.userId, startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey, status: sheet.status, documentId: sheet.documentId, signedOff: sheet.signedOff, bookingsChange: change ? timesheetReportChangeFields(change) : null }],
+   })
+   assert.ok(rows.find((row) => row.personId === 'ada'))
+ })
+@@ -152,9 +158,10 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
+   const rehired = user('ada-new', { email: 'ada@x.com', formerUserIds: ['ada'] })
+   const people = [rehired, boss]
+   const sheet = loadedSheet(sheetNoEnd) // filed under the former id "ada"
+-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
+-    users: people,
++  const reader = payrunSnapshotChangeReader<typeof sheet, null>({
++    roster: rulebookRoster(people),
+     invoicing: weekly,
++    todayKey: '2026-10-08',
+     timeZone: tz,
+     read: () => {
+       throw new RangeError('Invalid time value')
+@@ -163,13 +170,14 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
+   })
+   assert.equal(reader.change(sheet), null)
+   assert.equal(reportedErrors.length, 1)
+-  assert.equal(payrunSnapshotRowHasUnreadSheet('ada-new', people, reader.unreadOwnerIds), true)
+-  assert.equal(payrunSnapshotRowHasUnreadSheet('boss', people, reader.unreadOwnerIds), false)
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'ada-new', roster: rulebookRoster(people), unreadPersonIds: reader.unreadPersonIds }), true)
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'boss', roster: rulebookRoster(people), unreadPersonIds: reader.unreadPersonIds }), false)
+   // A thrown null is still reported as an error.
+   const nullThrow: unknown[] = []
+-  const nullReader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
+-    users,
++  const nullReader = payrunSnapshotChangeReader<typeof sheet, null>({
++    roster: rulebookRoster(users),
+     invoicing: weekly,
++    todayKey: '2026-10-08',
+     timeZone: tz,
+     read: () => {
+       throw null
+@@ -181,10 +189,10 @@ test('one sheet whose change cannot be read keeps its stored state and marks onl
+   // A sheet with no readable pay run (end before start): not read, reported, and said so on the row.
+   const noRunErrors: unknown[] = []
+   const bad = { ...sheet, endDayKey: '2026-09-01' }
+-  const noRun = payrunSnapshotChangeReader<typeof bad, NonNullable<typeof bad.draft>, null>({ users, invoicing: weekly, timeZone: tz, read: () => null, onError: (error) => noRunErrors.push(error) })
++  const noRun = payrunSnapshotChangeReader<typeof bad, null>({ roster: rulebookRoster(users), invoicing: weekly, todayKey: '2026-10-08', timeZone: tz, read: () => null, onError: (error) => noRunErrors.push(error) })
+   assert.equal(noRun.change(bad), null)
+   assert.equal(noRunErrors.length, 1)
+-  assert.equal(payrunSnapshotRowHasUnreadSheet('ada', users, noRun.unreadOwnerIds), true)
++  assert.equal(payrunSnapshotRowHasUnreadSheet({ personId: 'ada', roster: rulebookRoster(users), unreadPersonIds: noRun.unreadPersonIds }), true)
+ })
+ 
+ test('a sheet filed under a former id still gets its booking change (owner through personIdSet, as iOS)', () => {
+@@ -192,12 +200,13 @@ test('a sheet filed under a former id still gets its booking change (owner throu
+   const people = [rehired, boss]
+   const seen: string[] = []
+   const sheet = loadedSheet({ ...sheetNoEnd, weekEndKey: '2026-10-11' })
+-  const reader = payrunSnapshotChangeReader<typeof sheet, NonNullable<typeof sheet.draft>, null>({
+-    users: people,
++  const reader = payrunSnapshotChangeReader<typeof sheet, null>({
++    roster: rulebookRoster(people),
+     invoicing: weekly,
++    todayKey: '2026-10-08',
+     timeZone: tz,
+-    read: (person) => {
+-      seen.push(person.id)
++    read: (personId) => {
++      seen.push(personId)
+       return null
+     },
+   })
+diff --git a/scripts/second-calculator-allowlist.json b/scripts/second-calculator-allowlist.json
+index 910e4b2e..a65b2783 100644
+--- a/scripts/second-calculator-allowlist.json
++++ b/scripts/second-calculator-allowlist.json
+@@ -59,12 +59,6 @@
+     "count": 1,
+     "reason": "Operatives page search: the phone on the person's catalogue row, display and search only (was OperativesListScreen)."
+   },
+-  {
+-    "path": "components/overtime/PayeClaimsScreen.tsx",
+-    "pattern": "toLocaleDateString",
+-    "count": 1,
+-    "reason": "FU-6: 'report made on' label in the browser zone; display only, should use the organisation zone."
+-  },
+   {
+     "path": "components/projects/scheduling/SubcontractorBookingEditSheet.tsx",
+     "pattern": "toLocaleDateString",

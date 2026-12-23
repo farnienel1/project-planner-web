@@ -1,0 +1,2905 @@
+diff --git a/app/brand-shell.css b/app/brand-shell.css
+index 161ba88e..24b66833 100644
+--- a/app/brand-shell.css
++++ b/app/brand-shell.css
+@@ -1167,6 +1167,10 @@ button.tb-new:hover {
+   color: var(--ho-ink);
+   font-weight: 800;
+ }
++/* Missing hours ("−8h"): 5.2:1 on the card in light, 5.8:1 in dark. */
++.dash-home .dash-table .missing {
++  color: var(--dash-tag-red-ink);
++}
+ .dash-home .dash-table td.time {
+   color: var(--ho-muted);
+   min-width: 140px;
+diff --git a/components/dataHealth/DuplicateOperativeRows.tsx b/components/dataHealth/DuplicateOperativeRows.tsx
+index d64e264d..8f500aad 100644
+--- a/components/dataHealth/DuplicateOperativeRows.tsx
++++ b/components/dataHealth/DuplicateOperativeRows.tsx
+@@ -2,15 +2,23 @@
+ 
+ /**
+  * Rulebook 1.101.0 (owner decision 2 Dec): Settings → Data health "People with more than one Operatives row" —
+- * `duplicateOperativeRows`, folded by the rulebook person fold. Admin only. Read only: never writes.
++ * `duplicateOperativeRows`, folded by the rulebook person fold. Admin only.
++ *
++ * Owner 23 Dec: each person gets **Keep one row** (`duplicateOperativeRowsTidyPlan`, `lib/dataHealth/
++ * tidyDuplicateOperativeRows.ts`): the best row stays, the others are switched off, never deleted. What only a
++ * switched-off row held is copied first; pay is never written.
+  */
+ 
+-import { useEffect, useMemo } from 'react'
++import { useEffect, useMemo, useState } from 'react'
+ import Link from 'next/link'
+-import { duplicateOperativeRows } from '@/lib/canonical'
++import { duplicateOperativeRows, OPERATIVE_ROWS_TIDY_LABEL, operativeRowsTidyConfirmText } from '@/lib/canonical'
+ import { bookingPersonContextFrom } from '@/lib/bookings/bookingPersonWrite'
+ import { useOperativeStore } from '@/lib/stores/operativeStore'
+ import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
++import { currentOrganizationCurrency, currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
++import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
++import { auth } from '@/lib/firebase/config'
++import { applyOperativeRowsTidy, askOperativeRowsTidy } from '@/lib/dataHealth/tidyDuplicateOperativeRows'
+ 
+ export function DuplicateOperativeRows({ organizationId }: { organizationId: string }) {
+   const { operatives, loadOperatives, operativesLoadedOrgId } = useOperativeStore()
+@@ -23,18 +31,63 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
+   }, [organizationId, loadOperatives, loadUsers])
+ 
+   const loaded = operativesLoadedOrgId === organizationId && rosterServerOrgId === organizationId
+-  const groups = useMemo(
+-    () => duplicateOperativeRows(bookingPersonContextFrom({ organizationId, operatives, users: roster })),
+-    [organizationId, operatives, roster]
+-  )
++  const context = useMemo(() => bookingPersonContextFrom({ organizationId, operatives, users: roster }), [organizationId, operatives, roster])
++  const groups = useMemo(() => duplicateOperativeRows(context), [context])
++  const [busyKey, setBusyKey] = useState<string | null>(null)
++  const [message, setMessage] = useState<{ hue: 'green' | 'red'; text: string } | null>(null)
+ 
+   const rowsById = useMemo(() => new Map(operatives.map((row) => [row.id, row])), [operatives])
+ 
+   if (!loaded) return null
+ 
++  const keepOne = async (group: (typeof groups)[number]) => {
++    setBusyKey(group.personKey)
++    setMessage(null)
++    const scope = {
++      organizationId,
++      rowIds: group.rowIds,
++      users: context.users,
++      timeZone: currentOrganizationTimeZone(),
++      currency: currentOrganizationCurrency(),
++    }
++    try {
++      const question = await askOperativeRowsTidy(getFirebaseDb(), scope)
++      if ('refused' in question) {
++        setMessage({ hue: 'red', text: question.refused })
++        return
++      }
++      if (!window.confirm(operativeRowsTidyConfirmText(question.plan))) return
++      const outcome = await applyOperativeRowsTidy(getFirebaseDb(), {
++        ...scope,
++        question,
++        actorUserId: auth?.currentUser?.uid || '',
++      })
++      setMessage(
++        'refused' in outcome
++          ? { hue: 'red', text: outcome.refused }
++          : { hue: 'green', text: `Done. ${outcome.plan.name} now has one active row.` }
++      )
++    } catch (error) {
++      setMessage({ hue: 'red', text: `${group.name}: ${error instanceof Error ? error.message : 'the change was not saved.'}` })
++    } finally {
++      setBusyKey(null)
++    }
++  }
++
+   return (
+     <section className="card p-4" aria-label="People with more than one Operatives row">
+       <h2 className="text-[15px] font-bold">People with more than one Operatives row</h2>
++      {groups.length > 0 ? (
++        <p className="mt-1 text-sm text-(--ink3)">
++          Keep one row leaves the fullest row on the list and switches the others off. Nothing is deleted: bookings, leave and pay
++          history stay as they are.
++        </p>
++      ) : null}
++      {message ? (
++        <p className="banner mt-2" data-hue={message.hue} role="status">
++          {message.text}
++        </p>
++      ) : null}
+       {groups.length === 0 ? (
+         <p className="mt-1 text-sm text-(--ink3)">Everyone has at most one active Operatives row.</p>
+       ) : (
+@@ -49,6 +102,15 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
+                 <span className="font-semibold">{group.name}</span>
+               )}
+               <span className="text-(--ink3)"> — {group.rowIds.length} active rows:</span>
++              <button
++                type="button"
++                className="btn xs ml-2"
++                aria-label={`${OPERATIVE_ROWS_TIDY_LABEL} for ${group.name}`}
++                disabled={busyKey != null}
++                onClick={() => void keepOne(group)}
++              >
++                {busyKey === group.personKey ? 'Saving…' : OPERATIVE_ROWS_TIDY_LABEL}
++              </button>
+               <ul className="mt-0.5 ml-4 list-disc">
+                 {group.rowIds.map((rowId) => {
+                   const row = rowsById.get(rowId)
+diff --git a/components/home/dashboard/WhosOnTodayCard.tsx b/components/home/dashboard/WhosOnTodayCard.tsx
+index 889de889..aa74f468 100644
+--- a/components/home/dashboard/WhosOnTodayCard.tsx
++++ b/components/home/dashboard/WhosOnTodayCard.tsx
+@@ -89,7 +89,19 @@ export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
+                   <td>
+                     <span className={`dash-tag t-${row.tone}`}>{row.typeLabel}</span>
+                   </td>
+-                  <td>{row.hours}</td>
++                  {/* `relative` keeps the screen-reader text inside the scroll box, so a phone page never scrolls sideways. */}
++                  <td className="relative">
++                    {row.missingHours ? (
++                      <>
++                        <span className="missing" aria-hidden>
++                          −{row.missingHours}
++                        </span>
++                        <span className="sr-only">{row.missingHoursSpoken}</span>
++                      </>
++                    ) : (
++                      row.hours
++                    )}
++                  </td>
+                   <td className="time">{row.time}</td>
+                 </tr>
+               ))}
+diff --git a/components/home/dashboard/whosOnRows.ts b/components/home/dashboard/whosOnRows.ts
+index d63dcdf1..7b7d24f3 100644
+--- a/components/home/dashboard/whosOnRows.ts
++++ b/components/home/dashboard/whosOnRows.ts
+@@ -2,9 +2,10 @@
+  * The rows of Home's "Who's on today" (admins; owner decisions 3 and 4, 5 Nov 2026): Daily Overview's own model for
+  * today, laid out as one table. Display mapping only — every name, job, time and hours label is what Daily Overview
+  * shows for the same day (`buildDailyOverview` → `projectCards[].people`, office / WFH / custom / site survey
+- * bookings, `unbookedNames`, approved leave with `leaveHalfDayLabel`).
++ * bookings, `unbookedRows`, approved leave with `leaveHalfDayLabel`).
+  */
+ 
++import { bookingHoursCountText } from '@/lib/canonical'
+ import type { DailyOverviewModel } from '@/lib/daily-overview/buildDailyOverview'
+ import { overviewPersonName } from '@/lib/daily-overview/dailyOverviewToday'
+ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
+@@ -21,6 +22,10 @@ export type WhosOnRow = {
+   typeLabel: string
+   tone: WhosOnTone
+   hours: string
++  /** The hours a person still has to be booked, as text ("8h"); the Hours column shows it in red with a minus. */
++  missingHours?: string
++  /** The same for a screen reader, "8 hours missing" (the minus is a sign, not a word). */
++  missingHoursSpoken?: string
+   time: string
+ }
+ 
+@@ -78,16 +83,18 @@ export function whosOnRows(input: {
+   for (const group of model.customGroups) other(group.name, group.bookings)
+   other('Site survey', model.siteSurveyBookings)
+   if (input.unbookedReady) {
+-    model.unbookedNames.forEach((name, index) => {
++    model.unbookedRows.forEach((person, index) => {
+       rows.push({
+         // Index keeps two people with the same display name as two rows.
+-        key: `unbooked-${index}-${name}`,
+-        name,
+-        booking: 'Nothing booked',
++        key: `unbooked-${index}-${person.personKey}`,
++        name: person.name,
++        booking: person.bookingText,
+         kind: 'unbooked',
+         typeLabel: 'Unbooked',
+         tone: 'red',
+         hours: '—',
++        missingHours: person.missingHoursText,
++        missingHoursSpoken: `${bookingHoursCountText(person.missingHours)} missing`,
+         time: '—',
+       })
+     })
+diff --git a/docs/CANONICAL_ARCHITECTURE.md b/docs/CANONICAL_ARCHITECTURE.md
+index 23aefbbf..d5090c67 100644
+--- a/docs/CANONICAL_ARCHITECTURE.md
++++ b/docs/CANONICAL_ARCHITECTURE.md
+@@ -53,6 +53,7 @@ Web and iOS are separate repositories and separate languages. They share one exe
+ | Rulebook 1.143.0 | `weeklyReportData.ts` (new, P236): `weeklyReportFigures`, `weeklyReportOrganization` (web `buildWeeklyReportData` is a thin wrapper); `weeklyReportSections.ts` (new): `weeklyReportSections`, `weeklyReportSheetRows`, the file name, period and generated words, `weeklyReportGenerateCheck`, `reportPayCheck` (`WeeklyReportScreen.tsx`, the exporters, the Payrun Snapshot's pay wait); `weeklyReportFeed.ts` (new): `weeklyReportFeedKeepsSignedWeek`, `weeklyReportFeedWeeks` (web `loadTimesheetFeed.ts`); `clashRows.ts` (new): `operativeClashRows`, `managerClashRows` (web Warnings and the report); `unbookedLabourInput.ts`, `weeklyReportPeople.ts` (new). Drawing the PDF and writing the workbook stay in each app |
+ | Rulebook 1.144.0 | `leaveDisplay.ts` (new, P20): `leaveRowsForPerson`, `leaveCalendarDayColour`, `annualLeaveTeamFilter` (web `PersonalLeave.tsx`, `LeaveDayCalendar.tsx`, `OperativeAnnualLeaveManagement.tsx`), and `teamLeaveSoon`, `leaveAlsoOff`, new rules based on the iPhone that only the phones call; `jobActiveUsers.ts` (new, P32): `jobActiveUsers`, `canViewJobActiveUsers` (web `lib/projects/activeUsers.ts` is a thin wrapper); `editBookingSlot.ts` (new, P74): `editSlotSave`, `editSlotChips`, `editSlotSelected` (web Daily Overview booking sheet) and `editSlotChoices`, the same parts together, for the phones; `subcontractorBookingPeople.ts` (new, P75, P218): `subcontractorBookingPeopleWriteFields` (web's sub contractor create and edit forms) |
+ | Rulebook 1.146.0 | `bookLabour.ts` (new, P214–P216): `bookLabourCandidates`, `warningScopeListsUnbookedLabour`, `personRoleChips` (web `lib/book-labour/candidates.ts` is a thin wrapper), and `bookLabourOperativeDraft`, new, only the phones call it; `payeOvertime.ts` `overtimeReopenedNotifications` (P72; web `lib/overtime/overtimeReopenNotice.ts`); `variationSaves.ts` (new, P132, P133, P247, P248; web `lib/variations/variationCodec.ts` and `variationStorage.ts`, which keep no copy); `organizationSettings.ts` `paymentRunSettingsAfterModeChange` (P116; web `PaymentRunsPanel.tsx`, `PaymentRunsSetupSection.tsx`); `userForms.ts` `sections.trade`, `editUserTradeError` (P303), for the phones |
++| Rulebook x.y.z | `dailyOverview.ts`: `dailyOverviewDay` also returns `unbookedRows` (name and missing hours apart; web `components/home/dashboard/whosOnRows.ts`). `operativeRowsTidy.ts` (new): `duplicateOperativeRowsTidyPlan`, `operativeRowsTidyConfirmText` (web `lib/dataHealth/tidyDuplicateOperativeRows.ts`, `components/dataHealth/DuplicateOperativeRows.tsx`). `operativeRowPreference.ts` (new, not packed): `preferredOperativeRow`, one preference for `timesheetLinkedOperative`, `linkedRosterRowFor` and the tidy plan |
+ | Rulebook 1.147.0 | `personSignatureName` (`timesheetNotices.ts`, unchanged) replaces every inline "first name and surname, else the email" on web (guarded by `launchR5.test.ts`). `materialSend.ts` (new, P79, P402, P404, P405; web `components/projects/materials/MaterialsSendListSheet.tsx`, `lib/materials/sendListLogic.ts` and `lib/stores/materialProjectStore.ts` call it and keep no copy); `materialOrderAccess.ts` `materialRecipientEmailKey` (P403, also used by `materialSafeSender.ts` and web's material email path); `writeRules.ts` `OFFLINE_RETRY_DELAYS_SECONDS`, `offlineRetryDelaySeconds` (P150, phones only); `userForms.ts` `editUserAccess(...).targetIsSuperAdmin` (P282, web Edit user) and `inviteNeedsTrade` (P285). Phones only: `materialSendRetryStep`, `MATERIAL_SEND_RETRY_POLICY`, `MATERIAL_SEND_UNCONFIRMED_SAFE_MESSAGE`. |
+ | Rulebook 1.142.0 | `timesheetExport.ts` (new, P235): `timesheetExportStampDecision` (web `stampTimesheetExport`), `timesheetExportRunGroups`, `timesheetExportEmailData` (`TimesheetsScreen.tsx`), `timesheetExportRecipientCheck` (`/api/timesheets/export-email`), the skip reasons and messages; `timesheetDocument.ts` (new): `timesheetDocumentLines`, `timesheetDocument`, the notes, `timesheetRevisionCopy` (web `timesheetExport.ts`, `invoicePdf.ts`, `invoiceGenerator.ts`); `timesheetPayLineText.ts` (new): how a pay line reads |
+ | Rulebook 1.141.0 | `companyLogo.ts` (new, P111 b): `companyLogoStoragePath`, `companyLogoWriteFields` (web `lib/firebase/storageUtils.ts`, `lib/orgSetup/createOrganization.ts`, `companyDetailsWriteFields`); `onboardingTeamCount` (P35, `HomeScreen.tsx`); `canOpenClients`, `canOpenJobTypes` (P36, `lib/permissions.ts`, `homeQuickActionEligible`); `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey` (P301) |
+@@ -434,7 +435,7 @@ Bookings differed for the same reason when a listener for company A could still
+ - `timesheetBookingNotice.ts` (1.98.0): `timesheetPayRateChangeNotice`, `timesheetPayChangedNoticeId`, `timesheetPayChangedReviewerNoticeText`, `TIMESHEET_PAY_CHANGED_*` — the pay-change notice on a new `operativeDayRateHistory` row, decided for the server: `functions/timesheetPayChangeNotice.js` (`timesheetPayRateChangedNotice` in `functions/index.js`). Compares `payRateOnDay` with and without the new row on the signed days; no second pay calculator.
+ - `timesheetPayChangeMarker.ts` (1.99.0, new): `TIMESHEET_PAY_CHANGE_MARKER_FIELD`, `timesheetPayChangeMarker`, `timesheetPayChangeMarkerFields` — the server-written pay-change marker on a signed, not-exported timesheet (the one written exception to "derived, never written"; tied to the current signatures). `timesheetBookingChanges.ts`: `signedTimesheetChangesWithPayMarker`, folded into `signedTimesheetBookingChanges`; `userTimesheetQueue` folds it from the stored sheet. `timesheetEntryReviews.ts`: `timesheetChangedFields` ignores the field, `timesheetOwnerWriteFields` drops it. `timesheetBookingNotice.ts`: `timesheetWorkingHoursChangeNotice` (prices each signed booking under the old and new working hours with `payrollHoursResult` / `bookingPaySlices`); `payrollPolicySchedule.ts`: `payrollTimePolicyChangedFrom`. Functions: `functions/timesheetPayChangeNotice.js` (`markSheetPayChange`, marker transaction), `functions/timesheetWorkingHoursChangeNotice.js` (`timesheetWorkingHoursChangedNotice` in `functions/index.js`). Rules: no app writes `payChangeMarker`. Web: `lib/timesheets/timesheetStorage.ts` / `timesheetDraft.ts` (read only), `lib/timesheets/timesheetBookingChanges.ts` (`signedTimesheetSheetFromDraft`, `periodBookingChanges`). iOS: lists pass the stored sheet with the marker to the same functions.
+ - `operativeRowRelink.ts` (1.98.0, new): `operativeRowBookingRelink` — the one-off owner script `scripts/relink-operative-row-bookings.mjs` reads it from the packed script.
+-- `bookingPersonId.ts` (1.101.0, new): `operativeRowAccount` (the one row → login account rule; `operativeRowBookingRelink` calls it), `bookingPersonIdForWrite` / `bookingPersonIdForEdit` (web `lib/bookings/bookingPersonWrite.ts`, called by the booking store's create, Replace, move and edit), `operativeRowDuplicateOf` (the operatives store's save), `duplicateOperativeRows` (Data health).
++- `bookingPersonId.ts` (1.101.0, new): `operativeRowAccount` (the one row → login account rule; `operativeRowBookingRelink` calls it), `bookingPersonIdForWrite` / `bookingPersonIdForEdit` (web `lib/bookings/bookingPersonWrite.ts`, called by the booking store's create, Replace, move and edit), `operativeRowDuplicateOf` (the operatives store's save and, x.y.z, the row a qualification save creates), `duplicateOperativeRows` (Data health).
+ - `timesheetSignOffReminder.ts` (1.78.0, new): `timesheetSignOffReminderDue`, `timesheetSignOffReminderRecipients`, `timesheetSignOffReminderRosterMember`, `timesheetSignOffReminderNotice`, `timesheetSignOffReminderNoticeId`, `TIMESHEET_SIGNOFF_REMINDER_*` — the `timesheet_signoff_reminder` notice to line managers (and reviewing admins) before payday, decided for the server: `functions/timesheetSignOffReminder.js` (`timesheetSignOffReminders`, hourly, in `functions/index.js`). Reuses `invoicingPeriod`, `paymentRunPayDate`, `userTimesheetQueue`, `timesheetSubmittedRecipients`, `signedTimesheetBookingChanges` (each sheet's booking changes, from `timesheetLiveLinesFromBookings` in `timesheetBookingNotice.ts`, whose `timesheetBookingSheetTest` the booking notice shares), `organizationLevelFor` / `organizationSelfManageFlags` (anchored members), and `wallTimeInZone` (`lib/orgTime/zoneTime.ts`: 08:00 on the wall clock, also used by `timesheetSubmission.ts`). `notificationPreferences.ts` / `recordsDocuments.ts` / `notificationRecipients.ts` register the type (push, `timesheetSignOff`, destination `timesheetTeamAwaiting` with the pay run's first day, `relatedId` the payday, catalogue `function`).
+ - `timesheetHalfSigned.ts` (new): `timesheetsHalfSigned` (Data health "Timesheets half signed"). Web: `components/dataHealth/TimesheetsHalfSigned.tsx`.
+ - Switched-off schedule places are paid: no rulebook function filters by `myScheduleOptions`; the web helper `includesManagerScheduleLocation` (`lib/settings/organizationSettings.ts`) is removed with its two callers (timesheet collector, weekly report). iOS `MyScheduleOptions.includesManagerScheduleLocation` stops being used for pay.
+diff --git a/docs/RULEBOOK.md b/docs/RULEBOOK.md
+index bffc4900..38e9f626 100644
+--- a/docs/RULEBOOK.md
++++ b/docs/RULEBOOK.md
+@@ -293,6 +293,7 @@ One entry per day listing booked people (with project or small work), unbooked p
+ **Text ready to show** (1.121.3, P18 addendum A1–A2). `dailyOverviewDay` also returns:
+ - `labourHoursText`, `standardWorkedHoursText`, `overtimeWorkedHoursText`: `labourHours`, `standardWorkedHours` and `overtimeWorkedHours` as Daily Overview prints them (`formatOverviewHours`, packed: rounded to two decimals, no trailing zeros, no unit — "8", "7.5", "7.27", "0"). The screen adds the unit: the title "{labourHoursText}h booked", the standard figure as is, and with no `overtimeText` "{overtimeWorkedHoursText}h OT" ("0h OT" with none).
+ - `leaveRows`: the "Annual leave" card's rows, one per `holidayIds` entry in the same order, `{ id, personName, slotLabel }`. `personName` is `overviewHolidayName` (the account under any id, any letter case or a same-email id in `userIdAliases`, else the `operatives` row's first and last name, else "Team member"); `slotLabel` is `leaveHalfDayLabel(timeSlot, payrollPolicy)` under the working hours in effect on the day ("Full day", "AM 06:30–10:30", "PM 10:30–14:30", §9). The screen shows "Annual leave · {slotLabel}".
++- `unbookedRows` (x.y.z): the people of `unbookedNames`, in the same order, with the figure apart — `{ personId, personKey, name, missingHours, missingHoursText }` (`missingHoursText` "8h", "3.5h"). `unbookedNames` is unchanged ("Name (missing 8h)"). A table with an Hours column shows the name alone and "−8h" in red (web Home, "Who's on today").
+ Web's Daily Overview made both itself before 1.121.3 from the same functions, so no web text changed (every golden day compares the two). Fixtures: `ruleCalls` `formatOverviewHours` and the `dailyOverviewDay` leave-rows day, and every `dailyOverviewDays` case.
+ 
+ **1.53.0.** "On annual leave" lists the records whose leave days include the day shown (`dailyOverviewLeaveRows`: approved, `leaveRecordDayKeys` with the region's bank holidays as `nonWorkingDayKeys`), so a bank holiday or weekend inside a week of leave is not a leave day; the Home ring's "On annual leave" is that list. **Switched-off schedule options still count** (owner confirmed 15 Nov, A10): Office, Working from home, Site survey and custom-item bookings stay on Daily Overview — booked rows, hours and counts — when that option is switched off in Schedule options (§4.8); the switch only removes the option from pickers for new bookings. No app filters Daily Overview by `myScheduleOptions`.
+@@ -554,7 +555,7 @@ All Manage Users changes — role, line manager, employment status and rates wit
+ - **"No line manager" is for admins only**: the security rules refuse setting `hasNoLineManager` on anyone who is not an admin (resending a stored true passes); operatives managers never set it.
+ - **Operatives managers** (owner decision 7): a manager with the Operatives permission adds, edits, deactivates and deletes operatives — operative level only, with or without a login — never a manager, an admin, themselves, or their own pay. Delete is `canDeleteUser` / `userDeleteRefusal` with `actorManagesOperatives` (`operatives_only` otherwise). The security rules allow them: the operative's users document (names, contact, trade, active flag, Materials / Site audit, leave and pay — the person stays an operative; the line manager only as below, never a privilege or a self-manage toggle); the delete plan's documents (users document, tax ids, membership, email claim, the one `members` entry with value `operative`, the operatives row, and — once the users document is gone — the person's labour bookings **dated after today** in the organisation zone, each with its tombstone (`operativesManagerMayDeleteBooking`; owner decision: today's and past bookings the delete leaves as they are, as history; 1.33.0: there is no cancel, and the Operatives permission adds no booking power — only an admin or the job's manager deletes those, `canDeleteBooking`). Admins are unchanged (today on, `bookingsToRemoveOnOperativeDelete`). Because of the rules' document-lookup budget, their delete runs the account step as separate writes in the plan's order (tax ids, membership, email claim, then the users document, then the members entry); an admin's stays one batch. Memberships are admin writes, so their deactivate writes the users documents only. The admins get `operative_created` and `operative_deleted` (company activity).
+ - **Atomic saves**: Edit User writes the profile, its pay history and pay profile, the email claim, the same-email names, the linked `operatives` / `managers` row names and the `operativeProfiles` mirror in one batch; Add User writes the invitation, the placeholder and the email claim in one batch (the pay profile and tax ids follow, as their rules read the placeholder).
+-- **The person's own roster row follows their profile** (1.113.0, owner decision 7 Dec: "well yes? its on their card as well as in their profile?"; `lib/canonical/linkedRosterRow.ts`). The phone lives in two places — `users/{uid}.mobileNumber` (the profile) and the person's `operatives/{id}.phone` (`managers/{id}.mobileNumber`) — and a profile save copies it, so the two never disagree. After a profile save (Edit User by an admin or Operatives manager: actor `staff`; My Profile by the person: actor `self`) the person's own row is `linkedRosterRowFor({ organizationId, user, rows, users, emailClaims?, actor })`: for a login account a row whose account is the person by `operativeRowAccount` (its stored link and/or the email claim — never a match on the previous email alone), for a ghost the row whose id or stored link is the ghost's id; with `self` only a row on the person's signed-in email (`signedInEmail`, lower case, as the rules compare it; §16), and the person's own account is read under that email, so a profile email not yet confirmed still finds their row; the apps pass the organisation's email claims (`userEmails/{email}`, `emailClaims`) for the emails in play, so a row on an email two accounts share goes to the claimed one (1.113.1); a `staff` save that `operativeRowAccount` gives no row for (the person's home is another company, or the row's id is the person's id) falls back to the row of this organisation whose id is the person's id (its email empty, or the person's current or previous email, `previousEmail`) or whose email is their current email — the email match only when no other live account of the organisation has that email, so an active flag or pay is never written onto a row because it shares an email — never a row linked to or claimed by another account — 1.113.2: the raw stored link or `userEmails` claim, so a row claimed by an account that is not among the users documents, is homed in another company or was deleted is never taken over (review of #522: otherwise deactivating left the row active and the Schedule wizard kept offering the person); a deleted (anonymised) profile has no row; an active row wins; none → nothing is written (a row is never created by a profile save). The write is `linkedRosterRowProfileFields({ user, row, actor, privatePay, kind? })` → `{ set, remove }` through `operativeRowWriteFields` / `managerRowWriteFields`: the names (as saved for this organisation; a profile with no name never blanks the row's), the phone (`phone` on an `operatives` row, `mobileNumber` on a `managers` row; an empty profile phone removes the row's) and the trade (copied when the profile has one) — for `self` never anything outside `LINKED_ROW_SELF_FIELDS`, the §16 own-row allowlist; `staff` also writes `email` and `isActive` (never on a ghost) and the pay (one basis, `readStoredRates`; none while `privatePay` is on, `sharedDocumentPayWrite`). A failed copy never undoes the saved profile; the screen says so. A screen that shows or searches a person's phone reads `personPhone({ user, row })`: the profile's mobile number first, else the row's phone (before 1.113.0 the web Operatives search read the row's phone first, so a changed number was not found). Editing an operatives row never writes the profile (unchanged: a row that belongs to a login is edited through Edit User).
++- **The person's own roster row follows their profile** (1.113.0, owner decision 7 Dec: "well yes? its on their card as well as in their profile?"; `lib/canonical/linkedRosterRow.ts`). The phone lives in two places — `users/{uid}.mobileNumber` (the profile) and the person's `operatives/{id}.phone` (`managers/{id}.mobileNumber`) — and a profile save copies it, so the two never disagree. After a profile save (Edit User by an admin or Operatives manager: actor `staff`; My Profile by the person: actor `self`) the person's own row is `linkedRosterRowFor({ organizationId, user, rows, users, emailClaims?, actor })`: for a login account a row whose account is the person by `operativeRowAccount` (its stored link and/or the email claim — never a match on the previous email alone), for a ghost the row whose id or stored link is the ghost's id; with `self` only a row on the person's signed-in email (`signedInEmail`, lower case, as the rules compare it; §16), and the person's own account is read under that email, so a profile email not yet confirmed still finds their row; the apps pass the organisation's email claims (`userEmails/{email}`, `emailClaims`) for the emails in play, so a row on an email two accounts share goes to the claimed one (1.113.1); a `staff` save that `operativeRowAccount` gives no row for (the person's home is another company, or the row's id is the person's id) falls back to the row of this organisation whose id is the person's id (its email empty, or the person's current or previous email, `previousEmail`) or whose email is their current email — the email match only when no other live account of the organisation has that email, so an active flag or pay is never written onto a row because it shares an email — never a row linked to or claimed by another account — 1.113.2: the raw stored link or `userEmails` claim, so a row claimed by an account that is not among the users documents, is homed in another company or was deleted is never taken over (review of #522: otherwise deactivating left the row active and the Schedule wizard kept offering the person); a deleted (anonymised) profile has no row; an active row wins (x.y.z: of several, `preferredOperativeRow` — active, then the most qualifications, then the newest — not the first in the list); none → nothing is written (a row is never created by a profile save). The write is `linkedRosterRowProfileFields({ user, row, actor, privatePay, kind? })` → `{ set, remove }` through `operativeRowWriteFields` / `managerRowWriteFields`: the names (as saved for this organisation; a profile with no name never blanks the row's), the phone (`phone` on an `operatives` row, `mobileNumber` on a `managers` row; an empty profile phone removes the row's) and the trade (copied when the profile has one) — for `self` never anything outside `LINKED_ROW_SELF_FIELDS`, the §16 own-row allowlist; `staff` also writes `email` and `isActive` (never on a ghost) and the pay (one basis, `readStoredRates`; none while `privatePay` is on, `sharedDocumentPayWrite`). A failed copy never undoes the saved profile; the screen says so. A screen that shows or searches a person's phone reads `personPhone({ user, row })`: the profile's mobile number first, else the row's phone (before 1.113.0 the web Operatives search read the row's phone first, so a changed number was not found). Editing an operatives row never writes the profile (unchanged: a row that belongs to a login is edited through Edit User).
+ - **Exported timesheets** (owner decision; §8): the Exported list and its hub count show `exportedTimesheetHistorySubjects({ viewer, members })` → `{ userId, own }[]` — everyone on User Timesheets (`userTimesheetSubjects`, unchanged: nobody reviews their own sheet), **the viewer's own exported sheets** under any of their ids (`own: true`, read-only — `timesheetWriterIsReviewer` is unchanged), and **inactive or anonymised people in scope** (admins: every timesheet user; managers: the people they line-manage). Before 1.31.0 a reviewer's own exported sheets vanished from the list (a PAYE admin's showed nowhere) and inactive people's exported sheets never showed. A sheet stored without `userId` is matched by its document id (`timesheetDocumentSubjectId`), never dropped. The security rules' reads are unchanged (the person, their line manager and admins already read these sheets).
+ - **Unbooked labour on web** reads the roster fold's same-email ids (`userIdAliases`) as the person's (`labourPersonFromUser`), as iOS already did.
+ - **PAYE price work, expenses and their reports and evidence (§26)** follow the same people rules: a demoted manager stops reading a report's claims and evidence (`canViewPayeClaims` over `lineManagerIds`; rules `callerLineManagesUser` and the storage rule); `priceWorkApproverCandidates` never offers an operative (unchanged); claims match the person under every id (`personIdSet`); deactivating the person stops their approvals (inactive members never count); an operatives manager gains no claim rights; the price-work job number rule is unchanged.
+@@ -590,7 +591,7 @@ Web `/api/account/delete` answers 409 `handover_required` or `company_delete_req
+ 
+ **Bookings not linked to a person** (1.44.0, owner decision 14 Nov, question H option 1: "make it very clear and easy to sort in data health"). Settings → Data health (admins) lists every stored person id on a labour or manager site booking that no one in the company resolves to (`unresolvedBookingPeople({ accounts, operatives, bookings })` → one row per id, without case: `{ personId, idHint, count, firstDayKey, lastDayKey, jobs: [{ jobId, jobName, count }], bookedBy, bookingIds, collections }`, most bookings first), with help text (`UNRESOLVED_BOOKINGS_HELP`) and one action per id, **Link to a person…** (`LINK_BOOKING_PERSON_ACTION`). The picker is `linkBookingPersonCandidates(roster, organizationId, { viewerIds })` over every users document of the organisation (never the email fold): one option per person (`rosterPersonGroups`), the person's live, signed-up, active document speaking for them and being the one written; only Active people (`rosterSegment`: never a pending invite, an inactive person or an anonymised deleted profile; a ghost operative is Active) whose document belongs to this organisation; **never the viewer** under any of their ids — nobody writes their own identity links, admins included (§16), so the picker says `LINK_BOOKING_PERSON_SELF_NOTE` ("To link bookings to yourself, ask another admin."). Linking an id makes **everything** filed under it the person's through `personIdSet`, not only bookings — pay-rate history (`payRateOnDay`, so the pay of unsigned timesheets may change), annual leave, timesheets, overtime, price work and expenses: before the confirm the app counts them (`operativeDayRateHistory` and `holidayBookings` by `userId` / `operativeId`, `settings/timesheet_<id>_*` and sheets by `userId`, `overtimeRequests`, `priceWorkItems`, `expenseItems` by `userId`) and `linkBookingPersonImpact(filed)` → `{ parts, alsoText, requiresPayAck }` words them ("Also linked: 2 pay-rate history rows, 1 leave record. Pay for unsigned timesheets may change."); when a pay-rate history row is filed under the id the Link button waits for the tick `LINK_BOOKING_PERSON_PAY_ACK_LABEL` ("I understand pay may change"). After the confirm `linkBookingPersonConfirmMessage` ("All 3 bookings under this ID will show as Farnie Nel.", followed by `alsoText`) the app reads the organisation's users documents and `operatives` rows fresh and, in **one transaction** that re-reads the chosen person's users document, asks `linkBookingPersonRefusal({ personId, targetId, roster, operatives, organizationId, viewerIds })` — refused (with its message) when the id now resolves to someone (`scheduleRowPerson`), is already on any users document's `formerUserIds` / `sameEmailUserIds`, or the person is no longer a candidate — and otherwise writes `linkBookingPersonWriteFields`: an `arrayUnion` of the id onto that person's `formerUserIds` plus write metadata (a partial update; stored ids never rewritten; an admin identity-link write, §16). Success shows `linkBookingPersonDoneMessage` ("Linked: 3 bookings now show as Farnie Nel.") only when that write happened, else `LINK_BOOKING_PERSON_ALREADY_MESSAGE` ("Already linked."). Every booking under the id then resolves to that person everywhere (`resolveBookingPerson`, `personIdSet`), on both apps; nothing on the bookings changes. Bookings store no name of the booked person: the row shows the id, its jobs, its dates and who booked it (`bookedBy`).
+ 
+-**Bookings filed under the login account; one Operatives row per person** (1.101.0, owner decision 2 Dec; `lib/canonical/bookingPersonId.ts`). Before 1.101.0 a booking for a person who has a login was sometimes filed under one of their `operatives` row ids (pickers passed the row), so one person's bookings sat under several ids — the figures were right (every reader matches a person under every id they go by, `personIdSet`, `bookingIdsForAccount`), but it must not happen again. **Which row belongs to which account** is one rule, `operativeRowAccount(row, context)`: the row's stored link (`linkedUserId`, else `userId`, else `uid`) and/or the organisation's email claim on its email (`userEmails/{email}`) — when both are present they must agree — and that account a users document of this organisation, not a ghost, not an anonymised deleted profile. An app that has not read the claims (`matchUsersByEmail`) reads the claim from the organisation's users documents on the row's email: the one such account, else the one that has finished sign-up, else none. **The link is used only when it agrees with the email** (review of #485, `operativeRowAccount(row, context, { requireEmailJoin: true })`): every booking reader joins a row to an account by email only (`resolveBookingPerson`, `bookingIdsForAccount`), so filing a booking and the relink script accept the account only when the users-document email join gives it too — the account's email is the row's email (trimmed, without case) and it is the one account (else the one signed-up account) on it; a link-only row whose email no account has, or a link or claim that join does not agree with, keeps the row id (the script reports `conflict`), so every reader reads the booking exactly as before. Web resolves the claim from the users documents it holds (`matchUsersByEmail`) while the relink script reads the `userEmails` claims; a stale claim (naming an account whose users document now has another email) can make the two disagree, and the script then reports `conflict` and moves nothing. The relink script's decision (`operativeRowBookingRelink`, 1.98.0) uses the same rule, reading the `userEmails` claims for the link-or-claim step and the users documents for the email join; it moves fewer bookings than 1.98.0, never more — a row whose email two or more usable users documents of the organisation share (and the claim is not the one signed-up account) is reported `conflict` rather than moved. **A new labour booking** (`operativeId`) is written under `bookingPersonIdForWrite({ organizationId, candidateId, operatives, users, emailClaims })`: the account when the chosen id is an `operatives` row that belongs to one; otherwise the chosen id unchanged (a ghost, a list-only person, an id already an account, a row of a member of another company, anything unresolved). Filing uses the `operatives` rows and the roster the app has loaded for this organisation; when they are not loaded (or the lookup fails) the chosen id is written unchanged, as before 1.101.0. **An edit** writes `bookingPersonIdForEdit({ storedId, requestedId, … })`: the stored id whenever the person did not change (the same id, or both resolve to the same account), so an existing booking's person id is never rewritten by an edit (§1); a changed person goes through `bookingPersonIdForWrite`. A booking under the account id or the row id reads the same everywhere — schedule, Daily Overview, warnings and clashes, leave cover, overtime, timesheets (a signed sheet never reads it as changed, added or removed: the fingerprint has no person) and the weekly report (locked by a test). A restored booking (the reviewer's undo, 1.98.0) keeps the person id it was deleted with. **One Operatives row per person:** a new `operatives` row, or an edit that moves a row onto another email, is refused when another active row of the organisation has that email (without case) or the email's login account already has a row (`operativeRowDuplicateOf({ draft, operatives, users, emailClaims })` → `{ existingRowId, reason: row | account, accountId }`, `OPERATIVE_ROW_DUPLICATE_MESSAGE` "This person is already on the Operatives list. Open their existing record instead of adding them again."); a row with no email (a ghost's) is never refused, and an edit that keeps its email (reactivating, renaming, pay) never is. Settings → Data health (admins, read only) lists **People with more than one Operatives row** — `duplicateOperativeRows(context)` → `{ personKey, userId, name, rowIds }[]`: people (the rulebook person fold, `taskPersonKeys`) with two or more active rows, each linking to the person. No security rule changes: booking writes are decided by the job (`canWriteBooking`), never by the person id (emulator suite `tests/bookingPersonId.rules.test.ts`).
++**Bookings filed under the login account; one Operatives row per person** (1.101.0, owner decision 2 Dec; `lib/canonical/bookingPersonId.ts`). Before 1.101.0 a booking for a person who has a login was sometimes filed under one of their `operatives` row ids (pickers passed the row), so one person's bookings sat under several ids — the figures were right (every reader matches a person under every id they go by, `personIdSet`, `bookingIdsForAccount`), but it must not happen again. **Which row belongs to which account** is one rule, `operativeRowAccount(row, context)`: the row's stored link (`linkedUserId`, else `userId`, else `uid`) and/or the organisation's email claim on its email (`userEmails/{email}`) — when both are present they must agree — and that account a users document of this organisation, not a ghost, not an anonymised deleted profile. An app that has not read the claims (`matchUsersByEmail`) reads the claim from the organisation's users documents on the row's email: the one such account, else the one that has finished sign-up, else none. **The link is used only when it agrees with the email** (review of #485, `operativeRowAccount(row, context, { requireEmailJoin: true })`): every booking reader joins a row to an account by email only (`resolveBookingPerson`, `bookingIdsForAccount`), so filing a booking and the relink script accept the account only when the users-document email join gives it too — the account's email is the row's email (trimmed, without case) and it is the one account (else the one signed-up account) on it; a link-only row whose email no account has, or a link or claim that join does not agree with, keeps the row id (the script reports `conflict`), so every reader reads the booking exactly as before. Web resolves the claim from the users documents it holds (`matchUsersByEmail`) while the relink script reads the `userEmails` claims; a stale claim (naming an account whose users document now has another email) can make the two disagree, and the script then reports `conflict` and moves nothing. The relink script's decision (`operativeRowBookingRelink`, 1.98.0) uses the same rule, reading the `userEmails` claims for the link-or-claim step and the users documents for the email join; it moves fewer bookings than 1.98.0, never more — a row whose email two or more usable users documents of the organisation share (and the claim is not the one signed-up account) is reported `conflict` rather than moved. **A new labour booking** (`operativeId`) is written under `bookingPersonIdForWrite({ organizationId, candidateId, operatives, users, emailClaims })`: the account when the chosen id is an `operatives` row that belongs to one; otherwise the chosen id unchanged (a ghost, a list-only person, an id already an account, a row of a member of another company, anything unresolved). Filing uses the `operatives` rows and the roster the app has loaded for this organisation; when they are not loaded (or the lookup fails) the chosen id is written unchanged, as before 1.101.0. **An edit** writes `bookingPersonIdForEdit({ storedId, requestedId, … })`: the stored id whenever the person did not change (the same id, or both resolve to the same account), so an existing booking's person id is never rewritten by an edit (§1); a changed person goes through `bookingPersonIdForWrite`. A booking under the account id or the row id reads the same everywhere — schedule, Daily Overview, warnings and clashes, leave cover, overtime, timesheets (a signed sheet never reads it as changed, added or removed: the fingerprint has no person) and the weekly report (locked by a test). A restored booking (the reviewer's undo, 1.98.0) keeps the person id it was deleted with. **One Operatives row per person:** a new `operatives` row, or an edit that moves a row onto another email, is refused when another active row of the organisation has that email (without case) or the email's login account already has a row (`operativeRowDuplicateOf({ draft, operatives, users, emailClaims })` → `{ existingRowId, reason: row | account, accountId }`, `OPERATIVE_ROW_DUPLICATE_MESSAGE` "This person is already on the Operatives list. Open their existing record instead of adding them again."); a row with no email (a ghost's) is never refused, and an edit that keeps its email (reactivating, renaming, pay) never is. Settings → Data health (admins) lists **People with more than one Operatives row** — `duplicateOperativeRows(context)` → `{ personKey, userId, name, rowIds }[]`: people (the rulebook person fold, `taskPersonKeys`) with two or more active rows, each linking to the person. **Keep one row** (x.y.z, owner 23 Dec; admins; `lib/canonical/operativeRowsTidy.ts`): `duplicateOperativeRowsTidyPlan({ organizationId, rows, rowIds, users, emailClaims, timeZone, currency })` → `{ ok, userId, name, keepRowId, keepSet, retire, carried, conflicts }` or `{ ok: false, reason, message }`. Nothing is deleted: `preferredOperativeRow` (active, then the most qualifications, then the newest, then the lowest id — the row the profile, pickers and pay fallback already use) stays active and the others get `isActive: false`, so bookings, leave, tasks and pay history filed under any of their ids still find the person. `keepSet` holds only what the kept row lacks and another row has: qualifications, their expiry dates and certificate links (by id without case), skills, a blank phone, trade, notes or start date. A value the kept row has is never replaced; a different one is listed in `conflicts` and shown in the question (`operativeRowsTidyConfirmText`). Pay, employment type, names, email and account links are never written. Refused: a row that is gone, no longer two active rows, different email addresses, or rows that do not belong to one login account (`operativeRowAccount` with the email join). The app re-reads every row and the account in one transaction and refuses the whole save when a row changed since the question. No security rule changes: booking writes are decided by the job (`canWriteBooking`), never by the person id (emulator suite `tests/bookingPersonId.rules.test.ts`).
+ 
+ **Former people on old bookings** (1.59.0, owner decision 17 Nov, "yes, perfect solution"; `lib/canonical/formerPeople.ts`). Deleting a person keeps their past bookings (§2), leave, timesheets and pay history, but bookings store no name, so before 1.59.0 those rows read "Unknown person · 6A9632BA" once the users document was gone. Now a delete of a person who has any booking, manager site booking, leave record, timesheet or pay history row under any of their ids (`formerPersonRecordNeeded`; a count the app could not read counts as "may have records") keeps one small record, `organizations/{orgId}/deletedPeople/{id}` (`formerPersonPath`, `DELETED_PEOPLE_COLLECTION`), with exactly `displayName`, `email`, `personIds`, `deletedAt` (server time) and `deletedBy` — nothing else (`FORMER_PERSON_FIELDS`, `formerPersonRecordFields`). It holds only what the deleted document itself carries (review of #370, M1), so the security rules check it against that document: `personIds` the id, then the users document's `formerUserIds` and `sameEmailUserIds`, or a row's account links (`linkedUserId` / `userId` / `uid`), exactly as stored, at most `FORMER_PERSON_IDS_MAX` = 50; `email` its email, trimmed and lower case (or ''); `displayName` "first surname" (else "first lastName"), else its `displayName`, `name` or email (or "Deleted user"). Each deleted `operatives` / `managers` row of the person gets its own record (bookings filed under a row id; `userDeleteWrites` `formerRows`, each in a batch with that row's delete). The person's own record is written in the batch that deletes their `users/{id}` (`userDeleteWrites` `formerPerson`: in the account batch for an admin, in the users-document step for an operatives manager); every record is an `optional` write the app drops, running the batch again without it, when the rules refuse it — the delete always goes ahead, and the deleter is told (`FORMER_PERSON_RECORD_SKIPPED_MESSAGE`, review L1). The security rules accept a record only in the batch that deletes its document, so exactly whoever may run that delete writes it (§16) — except that the record of an invite placeholder (not signed up) or of an `operatives` / `managers` row is written by admins only (review of #370, S1: an operatives manager could create or edit such a document first); an operatives manager's delete leaves it out, tells them, and an admin can link the id later in Data health. Text fields that are not text (a stored null) read as blank, and an id field that is not a list as none, in the app and the rules alike. A person who deletes their own account (§12) leaves an anonymised record (`anonymised`: `FORMER_PERSON_ANONYMOUS_NAME` "Deleted user", no email) in each organisation they leave and for each leftover invite placeholder, so no name is kept. Readers: `parseFormerPersonDocument`, `formerPersonForId` (the record id or any of its `personIds`, without case; the latest deleted wins). `resolveBookingPerson` (`BookingPersonInput.formerPeople`) returns `former` only when no account, catalogue row or managers row is found, so a live person always wins; `scheduleRowPerson` labels the row `formerPersonLabel` ("Former: Jane Smith", chip `FORMER_PERSON_CHIP` "Former person", still no Quick Add), and `unresolvedBookingPeople` gives each group `former` and `label` — Data health lists former people apart, `formerPersonDataHealthLabel` ("Former person · Jane Smith"), and they can still be linked to a current person. **Add User** (and Add operative; a ghost has no email) looks for former people on the typed email (`formerPeopleForEmail`: an anonymised record is never offered, nor one whose ids a current person already goes by) and, for an admin, asks `formerPersonLinkOfferMessage` ("Jane Smith used this email before they were deleted. Link their old bookings, leave and history to this person?", `FORMER_PERSON_LINK_ACTION` / `FORMER_PERSON_LINK_SKIP`); linking writes `formerPersonLinkWriteFields` on the new person's `users/{id}` — an `arrayUnion` of the former ids onto `formerUserIds` plus write metadata, the admin identity-link write (§16, the `linkBookingPersonWriteFields` pattern) — and accepting the invitation carries them onto the account. An operatives manager is not offered it (`FORMER_PERSON_LINK_ADMIN_ONLY_NOTE`). **Managers rows** (1.59.0): `resolveBookingPerson` also reads `managers` rows (`BookingPersonInput.managers`) — a manager site booking filed under a `managers` row id resolves to that row (`managerId`) and to the account on its email, never "Unknown person"; `bookingPersonKey` / `scheduleRowPerson` key it `manager:<id>` when no account is found. Both new result fields are present only when set, so every result shape from before 1.59.0 is unchanged. Guardrail 3 (review of #370, M2): such a booking — a `managers` row that matches no account and no `operatives` row — is still listed in Data health → Bookings not linked to a person, under "Managers list rows not linked to an account" (`unlinkedManagerRow`, label "Jo Bloggs · Not linked to an account", `MANAGER_ROW_NOT_LINKED_LABEL`; `BookingPersonInput.managers` rows may carry a `name`), so an admin can link it to a person.
+ 
+diff --git a/docs/SCREEN_MAP.md b/docs/SCREEN_MAP.md
+index ec314b90..1c992fe2 100644
+--- a/docs/SCREEN_MAP.md
++++ b/docs/SCREEN_MAP.md
+@@ -18,7 +18,7 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ 
+ | Screen | Web file(s) | iOS file(s) | Rulebook functions | Ways in | Notes |
+ |---|---|---|---|---|---|
+-| Home / dashboard | `app/dashboard/page.tsx` → `components/home/HomeScreen.tsx`, `components/home/dashboard/*` (header, stat strip, Labour Summary + ring, Who's on today, Tasks to do, Waiting for you, Quick actions, Up next) | `HomeView.swift` (Tab 0) | W: `homeOverviewMetrics`, `activeJobsCount`, `qualificationExpiryRows`, `unverifiedOperativeRows`, `isWarningActive`, `isClashGroupApproved`, `bookingIdsForAccount`, `halfDayWindows`, `unbookedLabourRowsOnDay` and `warningScopeFor` (banner, via `lib/book-labour/bookLabourList.ts`), `effectivePayrollTimePolicy`, `workedHoursSplit`, `leaveHalfDayLabel` (admin panels, via `lib/daily-overview/useDailyOverviewModel.ts`), `leaveDecisionQueue`, `usersMissingLineManager`, `payePaydayBanner`, `matchesRosterSegment`, `canOpenWeeklyReport`, `homeQuickActionLayout`, `homeQuickActionChoices`, `homePendingTasks`, `homeTaskLimitBanner` (1.126.0; iOS ✗ own copies, hand-off) +20. i: `homeOverviewMetrics`, `qualificationExpiryCount`, `weekdayPaidHours` | Web: login redirect, logo, every "back to dashboard", notif `home`, `healthSafety` (see ✗). iOS: Tab 0, notif `home` | 5 Nov restyle (owner decisions row "Web Home dashboard restyle"): admins see today's Daily Overview figures, ring and Who's on today (subcontractors included; admin-only subcontractor listeners); admins and managers see the unbooked banner = Book labour's list; Weekly report button / quick action follow `canOpenWeeklyReport`. Web Up next `lib/home/upNext.ts` `londonMidnight` without zone = organisation zone (not ✗; rename FU-2, #266). ✗ iOS `HomeUpNextSupport.swift` uses `Calendar.current` (1). iOS `HomeView.swift` keeps its own look (visual only). 1.53.0: Up next is `homeUpNextRows` (every id the viewer goes by, organisation days, today kept all day, Completed kept; web `lib/home/upNext.ts` only adds titles); on-leave figures pass bank holidays (`homeOverviewMetrics` `nonWorkingDayKeys`); the warnings badge passes `managers` rows to `warningScopeFor`. ✗ iOS `HomeUpNextSupport.swift` until the 1.53 hand-off. 1.85.0: Getting started card at the top for admins (`onboardingChecklist`, `onboardingCardVisible`; web `GettingStartedCard.tsx`, iOS `GettingStartedHomeCard.swift`). 1.91.0: task figures and Tasks to do count `visibleTasksForViewer` (`lib/tasks/useVisibleTasks.ts`). 1.120.0: the warnings badge and the unbooked banner pass the region's bank holidays (nobody unbooked on one); Who's on today's time line is the Daily Overview row line (`subtitle`, iPhone words). 11 Dec (owner request, UI only, `docs/design/home-dashboard-ui/`): "Indigo ops" restyle — `--ho-*` tokens, Labour Summary figures below the ring, stat tiles as cards, initials in Who's on today; same cards, conditions, handlers, links and text (harness `scripts/ui-harness/home-dashboard/`). iOS not changed. 1.141.0: the Getting started team count is `onboardingTeamCount` (web; the creator is left out under every id); Quick actions device keys `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey`; ✗ iOS own copies until the 1.141 hand-off. |
++| Home / dashboard | `app/dashboard/page.tsx` → `components/home/HomeScreen.tsx`, `components/home/dashboard/*` (header, stat strip, Labour Summary + ring, Who's on today, Tasks to do, Waiting for you, Quick actions, Up next) | `HomeView.swift` (Tab 0) | W: `homeOverviewMetrics`, `activeJobsCount`, `qualificationExpiryRows`, `unverifiedOperativeRows`, `isWarningActive`, `isClashGroupApproved`, `bookingIdsForAccount`, `halfDayWindows`, `unbookedLabourRowsOnDay` and `warningScopeFor` (banner, via `lib/book-labour/bookLabourList.ts`), `effectivePayrollTimePolicy`, `workedHoursSplit`, `leaveHalfDayLabel` (admin panels, via `lib/daily-overview/useDailyOverviewModel.ts`), `leaveDecisionQueue`, `usersMissingLineManager`, `payePaydayBanner`, `matchesRosterSegment`, `canOpenWeeklyReport`, `homeQuickActionLayout`, `homeQuickActionChoices`, `homePendingTasks`, `homeTaskLimitBanner` (1.126.0; iOS ✗ own copies, hand-off) +20. i: `homeOverviewMetrics`, `qualificationExpiryCount`, `weekdayPaidHours` | Web: login redirect, logo, every "back to dashboard", notif `home`, `healthSafety` (see ✗). iOS: Tab 0, notif `home` | 5 Nov restyle (owner decisions row "Web Home dashboard restyle"): admins see today's Daily Overview figures, ring and Who's on today (subcontractors included; admin-only subcontractor listeners); admins and managers see the unbooked banner = Book labour's list; Weekly report button / quick action follow `canOpenWeeklyReport`. Web Up next `lib/home/upNext.ts` `londonMidnight` without zone = organisation zone (not ✗; rename FU-2, #266). ✗ iOS `HomeUpNextSupport.swift` uses `Calendar.current` (1). iOS `HomeView.swift` keeps its own look (visual only). 1.53.0: Up next is `homeUpNextRows` (every id the viewer goes by, organisation days, today kept all day, Completed kept; web `lib/home/upNext.ts` only adds titles); on-leave figures pass bank holidays (`homeOverviewMetrics` `nonWorkingDayKeys`); the warnings badge passes `managers` rows to `warningScopeFor`. ✗ iOS `HomeUpNextSupport.swift` until the 1.53 hand-off. 1.85.0: Getting started card at the top for admins (`onboardingChecklist`, `onboardingCardVisible`; web `GettingStartedCard.tsx`, iOS `GettingStartedHomeCard.swift`). 1.91.0: task figures and Tasks to do count `visibleTasksForViewer` (`lib/tasks/useVisibleTasks.ts`). 1.120.0: the warnings badge and the unbooked banner pass the region's bank holidays (nobody unbooked on one); Who's on today's time line is the Daily Overview row line (`subtitle`, iPhone words). 11 Dec (owner request, UI only, `docs/design/home-dashboard-ui/`): "Indigo ops" restyle — `--ho-*` tokens, Labour Summary figures below the ring, stat tiles as cards, initials in Who's on today; same cards, conditions, handlers, links and text (harness `scripts/ui-harness/home-dashboard/`). iOS not changed. 1.141.0: the Getting started team count is `onboardingTeamCount` (web; the creator is left out under every id); Quick actions device keys `homeQuickActionOrderStorageKey`, `homeQuickActionHintStorageKey`; ✗ iOS own copies until the 1.141 hand-off. x.y.z: Who's on today shows an unbooked person's name alone and the missing hours in red in the Hours column (`dailyOverviewDay` `unbookedRows`); iOS has no such table. |
+ | Customise home | Home header **Customise** (admins) → "Dashboard metrics" sheet in `components/home/HomeScreen.tsx` (3 of `HOME_OVERVIEW_METRIC_IDS`, localStorage `homeOverviewMetrics.v1.{uid}`); legacy tile editor `app/dashboard/edit/page.tsx` | `HomeOverviewCustomization.swift` (`AdminHomeOverviewCustomizeSheet`) | — | Web: Home header Customise (admins); legacy editor only from Help "Home tiles" (`HelpSupportScreen.tsx`) — `DashboardHero` is not rendered on Home (only inside the editor's own preview). iOS: Home customise button | Layout only (per device / per user). Help "Home tiles" copy still describes the legacy editor (follow-up). |
+ | Quick menu / More | `components/shell/AppShell.tsx`, `AccountMenu.tsx`, `CustomiseNavigateSheet.tsx` | `QuickMenuSheet.swift`, `MainMenuMoreSheet.swift` | — | Always visible | Menu lists differ by design: web *Nav*, iOS *Menu*. Not a rule. 5 Nov restyle: dark navy sidebar, same sections (Home · Navigate with Customise · Tools · Team · App & account), Sign out as an icon on the account card (same confirm), Data health a foot link (same gate). |
+ 
+@@ -110,7 +110,7 @@ Pattern used for date ✗s: hard-coded `'Europe/London'` / `LONDON_TIME_ZONE`, `
+ | Operative create / edit (catalogue row) | `app/dashboard/operatives/{new,[id]/edit}/page.tsx` → `components/operatives/OperativeForm.tsx` | `CreateOperativeView.swift`, `OperativesView.swift` (`EditOperativeView`, `AddOperativeView`, `FinishOperativeSetupView`) | W: `payRateChangeWrites`, `payRateHistoryWriteFields`, `formatMoney`, `dayKeyInOrganizationZone` +10. i: — | Web: operative detail. iOS: Home, Operatives | — |
+ | Operative detail | `app/dashboard/operatives/[id]/page.tsx` | `OperativesView.swift` (`OperativeDetailRowView`, `EditOperativeView`) | W: — | Operatives list | Web page `router.replace`s to `/dashboard/users/{id}` when the row resolves to a users document. |
+ | Managers list | `app/dashboard/managers/page.tsx` → `components/users/ManageUsersScreen.tsx` (`scope="managers"`; `managers/new`, `[id]`, `[id]/edit` redirect here) | `ManagersView.swift` (Tab 4), `CreateManagerView.swift` | W: `rosterListFor('managers')` via `getManagersRosterUsers`, `rosterSegment`. i: `listedRosterUsers`, `rosterSegment` | Web: *QA*, *Nav*, Help. iOS: Tab 4, *Menu*, Create project "new manager" | 17 Nov (w-managers-page-save-fix, UI only): the Manage users table (User / Role / Trade / Status / Actions, Active / Inactive / Pending with counts, search by name, email or phone, row opens the profile) — the same rows and counts as before; no Add button (it had none); the legacy placeholder clean-up kept (admins); `ManagersListScreen.tsx` removed. 1.119.0 (P17): who gets the page is `navigationPages` §35 (`canViewManagers`), unchanged. |
+-| Data health | `app/dashboard/data-health/page.tsx` → `components/dataHealth/*` | — (iOS shows missing level / line manager inside Manage Users) | W: `unresolvedBookingPeople`, `linkBookingPersonCandidates`, `linkBookingPersonWriteFields` (1.44.0: Bookings not linked to a person, `components/dataHealth/BookingsNotLinkedToPerson.tsx`), `usersMissingLevel`, `usersMissingEmploymentType` (1.40.0 review: people with no stored employment type), `bookingHealthRows`, `bookingUpdateWriteFields`, `parseBookingDocument` +25 | Web: `AppShell` (admins) | **web only** screen. 1.51.0: "Leave not linked to a person" (`leaveRecordsWithoutPerson`, `components/dataHealth/LeaveNotLinkedToPerson.tsx`). 1.54.0: "Timesheets half signed" (`timesheetsHalfSigned`, `components/dataHealth/TimesheetsHalfSigned.tsx`; reads `settings` timesheets of the last six pay runs with one `weekStart >=` query; each row opens the sheet itself — User Timesheets with the person and period). 1.59.0: Bookings not linked to a person lists former people apart ("Former person · Jane Smith", `deletedPeople` via `useFormerPeople`; `managers` rows resolve). 1.65.0: "Reports that don't match their records" (`parseReportCheckDocument`, `components/dataHealth/ReportChecks.tsx`; reads `reportChecks` where `ok == false`, written by the report-check Cloud Functions). 23 Nov (w-leave-link, owner): "Leave not linked to a person" has **Link to a person…** per row, the Bookings flow's rulebook functions (`linkBookingPersonCandidates`, `linkBookingPersonImpact`, `linkBookingPersonRefusal`, `linkBookingPersonWriteFields`; shared `lib/dataHealth/linkPersonId.ts`), linking the stored `userId` else `operativeId` (`lib/dataHealth/leaveLinkTarget.ts`); a stored email is not offered. 1.75.0 (owner C12): "Qualifications with no expiry date of their own" (`qualificationsMissingOwnExpiry`, `components/dataHealth/QualificationsMissingOwnExpiry.tsx`; reads `operatives`, the `qualifications` library and the roster through the existing stores), each row linked to Edit user (or the catalogue row's edit page). 1.91.0: "Managers and Operatives list rows with no person" (`taskAssigneeCandidates().leftovers`, `components/dataHealth/CatalogueRowsWithoutPerson.tsx`, read only). 1.101.0: "People with more than one Operatives row" (`duplicateOperativeRows`, `components/dataHealth/DuplicateOperativeRows.tsx`, active rows only, read only). 2 Dec (w-data-health-fixes, owner screenshots): "Managers and Operatives list rows with no person" gets **Remove row** on rows left behind (`removeLeftoverRosterRow` → `leftoverRowRemovalPlan`: the row alone, or with its `deletedPeople` record via `formerPersonRecordFields`; refused when in use from today, when a current person goes by it, or when the name cannot be kept); Bookings full scan counts non-UUID ids (`ios_cannot_read`) as information, not problems (`lib/dataHealth/bookingScanKinds.ts`), and reads users' `formerUserIds` / `sameEmailUserIds` as their ids. |
++| Data health | `app/dashboard/data-health/page.tsx` → `components/dataHealth/*` | — (iOS shows missing level / line manager inside Manage Users) | W: `unresolvedBookingPeople`, `linkBookingPersonCandidates`, `linkBookingPersonWriteFields` (1.44.0: Bookings not linked to a person, `components/dataHealth/BookingsNotLinkedToPerson.tsx`), `usersMissingLevel`, `usersMissingEmploymentType` (1.40.0 review: people with no stored employment type), `bookingHealthRows`, `bookingUpdateWriteFields`, `parseBookingDocument` +25 | Web: `AppShell` (admins) | **web only** screen. 1.51.0: "Leave not linked to a person" (`leaveRecordsWithoutPerson`, `components/dataHealth/LeaveNotLinkedToPerson.tsx`). 1.54.0: "Timesheets half signed" (`timesheetsHalfSigned`, `components/dataHealth/TimesheetsHalfSigned.tsx`; reads `settings` timesheets of the last six pay runs with one `weekStart >=` query; each row opens the sheet itself — User Timesheets with the person and period). 1.59.0: Bookings not linked to a person lists former people apart ("Former person · Jane Smith", `deletedPeople` via `useFormerPeople`; `managers` rows resolve). 1.65.0: "Reports that don't match their records" (`parseReportCheckDocument`, `components/dataHealth/ReportChecks.tsx`; reads `reportChecks` where `ok == false`, written by the report-check Cloud Functions). 23 Nov (w-leave-link, owner): "Leave not linked to a person" has **Link to a person…** per row, the Bookings flow's rulebook functions (`linkBookingPersonCandidates`, `linkBookingPersonImpact`, `linkBookingPersonRefusal`, `linkBookingPersonWriteFields`; shared `lib/dataHealth/linkPersonId.ts`), linking the stored `userId` else `operativeId` (`lib/dataHealth/leaveLinkTarget.ts`); a stored email is not offered. 1.75.0 (owner C12): "Qualifications with no expiry date of their own" (`qualificationsMissingOwnExpiry`, `components/dataHealth/QualificationsMissingOwnExpiry.tsx`; reads `operatives`, the `qualifications` library and the roster through the existing stores), each row linked to Edit user (or the catalogue row's edit page). 1.91.0: "Managers and Operatives list rows with no person" (`taskAssigneeCandidates().leftovers`, `components/dataHealth/CatalogueRowsWithoutPerson.tsx`, read only). 1.101.0: "People with more than one Operatives row" (`duplicateOperativeRows`, `components/dataHealth/DuplicateOperativeRows.tsx`, active rows only; x.y.z: **Keep one row** per person, `duplicateOperativeRowsTidyPlan` / `operativeRowsTidyConfirmText` through `lib/dataHealth/tidyDuplicateOperativeRows.ts`). 2 Dec (w-data-health-fixes, owner screenshots): "Managers and Operatives list rows with no person" gets **Remove row** on rows left behind (`removeLeftoverRosterRow` → `leftoverRowRemovalPlan`: the row alone, or with its `deletedPeople` record via `formerPersonRecordFields`; refused when in use from today, when a current person goes by it, or when the name cannot be kept); Bookings full scan counts non-UUID ids (`ios_cannot_read`) as information, not problems (`lib/dataHealth/bookingScanKinds.ts`), and reads users' `formerUserIds` / `sameEmailUserIds` as their ids. |
+ 
+ ## Projects and small works
+ 
+diff --git a/lib/canonical/bookingWizard.ts b/lib/canonical/bookingWizard.ts
+index 0ba44b71..0336b73e 100644
+--- a/lib/canonical/bookingWizard.ts
++++ b/lib/canonical/bookingWizard.ts
+@@ -13,6 +13,7 @@ import { formatClockMinutes, parseClockMinutes } from './engine'
+ import type { OrgPayrollTimePolicy } from './organizationSettings'
+ import { ghostBadgeLabel } from './ghostOperatives'
+ import { isPlaceholderOperativeRow } from './operativeQualifications'
++import { compareOperativeRows } from './operativeRowPreference'
+ import { overtimeMultiplierCreateFields, overtimeMultiplierValid, OVERTIME_MULTIPLIER_MESSAGE } from './payeOvertime'
+ import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
+ import { unpaidBreakAppliesOnDay } from './payrollHours'
+@@ -82,12 +83,6 @@ function badgeOf(user: Row | undefined): SchedulablePerson['badge'] {
+   return schedulablePersonKind(user) === 'manager' ? 'Manager' : 'Operative'
+ }
+ 
+-/** How much an Operatives row holds: the row with the qualifications is the one used, never an empty duplicate. */
+-function rowWeight(row: Row): number {
+-  const size = (value: unknown) => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : 0)
+-  return size(row.qualifications) + size(row.qualificationCertificateURLs) + size(row.qualificationExpiryDates)
+-}
+-
+ function compareIds(a: Row, b: Row): number {
+   return idKey(a.id) < idKey(b.id) ? -1 : 1
+ }
+@@ -180,12 +175,7 @@ export function schedulablePeople(input: {
+     const emails = new Set(accounts.filter((user) => !personSignUpPending(user)).map((user) => idKey(user.email)).filter(Boolean))
+     const activeRows = rows
+       .filter((row) => row.isActive !== false)
+-      .sort(
+-        (a, b) =>
+-          rowWeight(b) - rowWeight(a) ||
+-          (documentInstantMs(b.updatedAt) ?? 0) - (documentInstantMs(a.updatedAt) ?? 0) ||
+-          compareIds(a, b)
+-      )
++      .sort(compareOperativeRows)
+     const listed = activeRows.filter((row) => accounts.length === 0 || emails.has(idKey(row.email)))
+     const kind = account ? schedulablePersonKind(account) : null
+     const rowName = (row: Row) => rosterDisplayName({ firstName: text(row.firstName), surname: text(row.lastName), email: text(row.email) })
+diff --git a/lib/canonical/bundleEntry.ts b/lib/canonical/bundleEntry.ts
+index e13a7cbb..02216115 100644
+--- a/lib/canonical/bundleEntry.ts
++++ b/lib/canonical/bundleEntry.ts
+@@ -2276,6 +2276,13 @@ export {
+   operativeRowAccount,
+   operativeRowDuplicateOf,
+ } from './bookingPersonId'
++export {
++  duplicateOperativeRowsTidyPlan,
++  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
++  OPERATIVE_ROWS_TIDY_LABEL,
++  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
++  operativeRowsTidyConfirmText,
++} from './operativeRowsTidy'
+ 
+ // Rulebook 1.99.0 §8 (owner decisions 1 Dec, A and B): the server's pay-change marker, read by every list.
+ export {
+diff --git a/lib/canonical/canonical.test.ts b/lib/canonical/canonical.test.ts
+index af95471b..be482066 100644
+--- a/lib/canonical/canonical.test.ts
++++ b/lib/canonical/canonical.test.ts
+@@ -25129,3 +25129,284 @@ test('1.145.0 §8: a declined-then-edited item — made stale by the person, cha
+     assert.equal(R112.timesheetEntryDecision(restored, (restored as unknown as { expenseEntries: Record<string, unknown>[] }).expenseEntries[0], 'expense', 'fp-1').decision, 'declined')
+   }
+ })
++
++// MARK: - x.y.z Keep one row for a person with several Operatives rows (owner 23 Dec); Home's missing hours
++
++const tidyDay = (key: string) => Date.parse(`${key}T00:00:00Z`)
++const tidyUsers = (over: Record<string, unknown> = {}) => r1101Ctx().users.map((user) => (user.id === 'acct' ? { ...user, data: { ...user.data, ...over } } : user))
++const tidyInput = (over: Record<string, unknown> = {}, b: Record<string, unknown> = {}, a: Record<string, unknown> = {}) => ({
++  organizationId: R1101_ORG,
++  timeZone: 'Europe/London',
++  currency: 'GBP',
++  rows: [
++    {
++      id: 'rowA',
++      data: {
++        email: 'Fin@X.com', isActive: true, firstName: 'Fin', lastName: 'Donovan', phone: '07700 900111', notes: 'Has a van',
++        dayRate: 180, payBasis: 'day', employmentType: 'self_employed', startDate: tidyDay('2025-03-01'), tradeTypePreset: 'Electrician',
++        qualifications: [{ id: 'Q-CSCS', name: 'CSCS' }, { id: 'q-first', name: 'First aid' }],
++        qualificationExpiryDates: { 'Q-CSCS': tidyDay('2027-01-10'), 'q-first': tidyDay('2027-05-01'), 'q-orphan': tidyDay('2020-01-01') },
++        qualificationCertificateURLs: { 'q-first': 'https://f/first.pdf' }, skills: ['s1', { id: 's2', name: 'Testing' }],
++        ...a,
++      },
++    },
++    {
++      id: 'rowB',
++      data: {
++        email: 'fin@x.com', isActive: true, linkedUserId: 'acct', firstName: 'Fin', lastName: 'Donovan', dayRate: 200, payBasis: 'day', employmentType: 'self_employed', updatedAt: tidyDay('2026-12-01'),
++        qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }, { id: 'q-harness', name: 'Harness' }],
++        qualificationExpiryDates: { 'q-cscs': tidyDay('2027-03-10'), 'q-ipaf': tidyDay('2028-01-01') },
++        qualificationCertificateURLs: { 'q-cscs': 'https://f/cscs.pdf' }, skills: ['S1'],
++        ...b,
++      },
++    },
++  ],
++  users: tidyUsers({ payBasis: 'day', dayRate: 250 }),
++  ...over,
++})
++const tidyPlan = (input: ReturnType<typeof tidyInput>) => {
++  const before = JSON.stringify(input)
++  const plan = R112.duplicateOperativeRowsTidyPlan(input as never)
++  assert.equal(JSON.stringify(input), before) // the rows passed in are never changed
++  return plan
++}
++
++test('x.y.z: Keep one row keeps the fullest row, carries only what it lacks and never writes pay', () => {
++  const plan = tidyPlan(tidyInput())
++  assert.ok(plan.ok)
++  assert.deepEqual([plan.userId, plan.name, plan.keepRowId, plan.retire], ['acct', 'Fin Donovan', 'rowB', [{ id: 'rowA', set: { isActive: false } }]])
++  assert.deepEqual(plan.keepSet, {
++    qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }, { id: 'q-harness', name: 'Harness' }, { id: 'q-first', name: 'First aid' }],
++    qualificationExpiryDates: { 'q-cscs': tidyDay('2027-03-10'), 'q-ipaf': tidyDay('2028-01-01'), 'q-first': tidyDay('2027-05-01') },
++    qualificationCertificateURLs: { 'q-cscs': 'https://f/cscs.pdf', 'q-first': 'https://f/first.pdf' },
++    skills: ['S1', { id: 's2', name: 'Testing' }],
++    phone: '07700 900111',
++    tradeTypePreset: 'Electrician',
++    notes: 'Has a van',
++    startDate: tidyDay('2025-03-01'),
++  })
++  assert.deepEqual(plan.carried, [
++    'Qualification: First aid (expiry 1 May 2027, certificate)', '1 skill', 'Phone: 07700 900111', 'Trade: Electrician', 'Notes: copied', 'Start date: 1 Mar 2025',
++  ])
++  assert.deepEqual(plan.conflicts, [
++    { kind: 'expiry', text: 'CSCS expires 10 Mar 2027 on the row that is kept and 10 Jan 2027 on the other. The later date is used, with its own certificate.' },
++    { kind: 'pay', text: 'Pay on the list is £200.00 a day, self-employed on the row that is kept and £180.00 a day, self-employed on the other. Neither is changed: this person is paid from their own profile and rate history.' },
++  ])
++  assert.deepEqual([plan.notCopied, plan.loginNameNote], [['An expiry date (1 Jan 2020) that belongs to no qualification'], null])
++  assert.match(R112.operativeRowsTidyConfirmText(plan), /^Keep one row for Fin Donovan\?\n\nThe other row is switched off, not deleted\. Their bookings, leave and pay history stay as they are\.\n\nCopied to the row that is kept:\n• Qualification: First aid/)
++  assert.deepEqual([R112.OPERATIVE_ROWS_TIDY_LABEL], ['Keep one row'])
++
++  // Values the kept row has always stay; the same value in other words is no difference.
++  const full = tidyPlan(tidyInput({}, { phone: '07700 900222', mobile: 'x', notes: 'has a VAN', tradeTypeCustom: 'electrician', startDate: tidyDay('2024-01-01'), dayRate: 180 }))
++  assert.ok(full.ok)
++  assert.deepEqual(['phone', 'notes', 'tradeTypePreset', 'startDate'].filter((key) => key in full.keepSet), [])
++  assert.deepEqual(full.conflicts.map((conflict) => conflict.kind), ['expiry', 'phone'])
++  // Nothing to carry: only the other row is written.
++  const bare = tidyPlan(tidyInput({}, {}, { qualifications: [], qualificationExpiryDates: {}, qualificationCertificateURLs: {}, skills: [], phone: '', notes: '', startDate: null, tradeTypePreset: '', dayRate: 200 }))
++  assert.ok(bare.ok)
++  assert.deepEqual([bare.keepSet, bare.carried, bare.conflicts], [{}, [], []])
++  // The answer never depends on the order of the rows or of their fields.
++  const turned = tidyInput()
++  turned.rows = [...turned.rows].reverse().map((row) => ({ id: row.id, data: Object.fromEntries(Object.entries(row.data).reverse()) })) as never
++  assert.deepEqual(tidyPlan(turned), plan)
++  // Level rows: the newest, then the lowest id.
++  const level = { qualifications: [], qualificationExpiryDates: {}, qualificationCertificateURLs: {}, updatedAt: null }
++  const keptOf = (b: object, a: object) => { const p = tidyPlan(tidyInput({}, { ...level, ...b }, { ...level, ...a })); return p.ok ? p.keepRowId : p.reason }
++  assert.deepEqual([keptOf({ updatedAt: 5 }, { updatedAt: 4 }), keptOf({ updatedAt: 4 }, { updatedAt: 5 }), keptOf({}, {})], ['rowB', 'rowA', 'rowA'])
++})
++
++test('x.y.z: Keep one row refuses rows with different emails, no login, or already tidied', () => {
++  const reason = (input: ReturnType<typeof tidyInput>) => { const plan = tidyPlan(input); return plan.ok ? 'ok' : [plan.reason, plan.message === R112.OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES[plan.reason]] }
++  assert.deepEqual(reason(tidyInput({}, { isActive: false })), ['notDuplicate', true])
++  assert.deepEqual(reason(tidyInput({ rowIds: ['ROWA', 'rowB'] })), 'ok')
++  assert.deepEqual(reason(tidyInput({ rowIds: ['rowA', 'rowB', 'rowC'] })), ['gone', true])
++  assert.deepEqual(reason(tidyInput({}, { email: 'fin2@x.com' })), ['differentEmail', true])
++  assert.deepEqual(reason(tidyInput({}, { email: '' }, { email: '' })), ['differentEmail', true])
++  assert.deepEqual(reason(tidyInput({ users: [] })), ['noAccount', true])
++  assert.deepEqual(reason(tidyInput({}, { linkedUserId: 'someoneElse' })), ['noAccount', true])
++})
++
++test('x.y.z: Keep one row refuses rows whose names differ, whatever email and login they share', () => {
++  const asked = (b: Record<string, unknown>, a: Record<string, unknown> = {}) => {
++    const plan = tidyPlan(tidyInput({}, b, a))
++    return plan.ok ? 'ok' : [plan.reason, plan.message]
++  }
++  assert.deepEqual(asked({ firstName: 'Jane', lastName: 'Smith', phone: '1' }, { firstName: 'John', lastName: 'Smith' }), [
++    'differentName',
++    'One row is John Smith and another is Jane Smith, so they may be two people. Correct the name or the email address on one of them first. Nothing was changed.',
++  ])
++  // The same name in other words: spaces and case never count, and a row with only `name` reads as first and last.
++  assert.equal(asked({ firstName: ' fin ', lastName: 'DONOVAN' }), 'ok')
++  assert.equal(asked({ firstName: 'Mary  Ann', lastName: "O'Neil" }, { firstName: 'mary ann', lastName: "o'neil" }), 'ok')
++  assert.equal(asked({ firstName: '', lastName: '', name: 'Fin Donovan' }), 'ok')
++  // A blank name is no name: fine beside the full one, refused when no row has it, refused when its half is another's.
++  assert.equal(asked({ firstName: '', lastName: '' }), 'ok')
++  assert.equal(asked({ lastName: '' }), 'ok')
++  assert.equal((asked({ firstName: 'Jane', lastName: '' }) as string[])[0], 'differentName')
++  assert.deepEqual(asked({ lastName: '' }, { lastName: '' }), [
++    'differentName', 'No row has a first name and a last name, so they may be two people. Add the full name to one of them first. Nothing was changed.',
++  ])
++  // Another name on the login is said in the question, never refused.
++  const plan = tidyPlan(tidyInput({ users: tidyUsers({ payBasis: 'day', dayRate: 250, firstName: 'Finlay' }) }))
++  assert.ok(plan.ok)
++  assert.equal(plan.loginNameNote, 'The app login is in the name of Finlay Donovan; the rows say Fin Donovan. Check this is one person.')
++  assert.match(R112.operativeRowsTidyConfirmText(plan), /^Keep one row for Finlay Donovan\?\n\nThe app login is in the name of Finlay Donovan; the rows say Fin Donovan\./)
++})
++
++test('x.y.z: Keep one row refuses different pay when the login has no rate of its own', () => {
++  const asked = (b: Record<string, unknown>, users: unknown = tidyUsers()) => {
++    const plan = tidyPlan(tidyInput({ users }, b))
++    return plan.ok ? 'ok' : [plan.reason, plan.message]
++  }
++  const refusal = ['noRate', 'This person has no rate on their own profile and these rows have different pay, so their pay could change. Set this person\u2019s rate in Edit user first. Nothing was changed.']
++  assert.deepEqual([asked({}), asked({ dayRate: 180, payBasis: 'hourly', hourlyRate: 180 }), asked({ dayRate: null })], [refusal, refusal, refusal])
++  assert.equal(asked({ dayRate: 180 }), 'ok')
++  assert.equal(asked({}, tidyUsers({ payBasis: 'day', dayRate: 250 })), 'ok')
++})
++
++test('x.y.z: the later expiry wins with its own certificate; nothing is dropped without being said', () => {
++  const q = (expiry: string | null, url: string | null, id = 'q1') => ({
++    qualifications: [{ id, name: 'CSCS' }],
++    qualificationExpiryDates: expiry ? { [id]: tidyDay(expiry) } : {}, qualificationCertificateURLs: url ? { [id]: url } : {},
++  })
++  // Row B is always the one kept (it also holds a harness entry and is newer).
++  const kept = (over: Record<string, unknown[] | object>) => ({ ...over, qualifications: [...(over.qualifications as unknown[]), { id: 'x1', name: 'A' }, { id: 'x2', name: 'B' }, { id: 'x3', name: 'C' }], dayRate: 180, skills: ['s1', 's2'] })
++  const run = (b: ReturnType<typeof q>, a: ReturnType<typeof q>) => {
++    const plan = tidyPlan(tidyInput({}, kept(b), { ...a, phone: '', notes: '', startDate: null, tradeTypePreset: '' }))
++    assert.ok(plan.ok)
++    assert.equal(plan.keepRowId, 'rowB')
++    return [plan.keepSet, plan.carried, plan.conflicts.map((conflict) => conflict.text), plan.notCopied]
++  }
++  const old = '2027-01-10'
++  const later = '2030-01-10'
++  assert.deepEqual(run(q(old, 'old.pdf'), q(later, 'new.pdf', 'Q1')), [
++    { qualificationExpiryDates: { q1: tidyDay(later) }, qualificationCertificateURLs: { q1: 'new.pdf' } }, [],
++    ['CSCS expires 10 Jan 2027 on the row that is kept and 10 Jan 2030 on the other. The later date is used, with its own certificate.'], [],
++  ])
++  assert.deepEqual(run(q(old, 'old.pdf'), q(later, null)), [
++    { qualificationExpiryDates: { q1: tidyDay(later) } }, [],
++    ['CSCS expires 10 Jan 2027 on the row that is kept and 10 Jan 2030 on the other. The later date is used. It has no certificate of its own, so the one for 10 Jan 2027 stays.'], [],
++  ])
++  assert.deepEqual(run(q(later, 'new.pdf'), q(old, 'old.pdf')), [
++    {}, [], ['CSCS expires 10 Jan 2030 on the row that is kept and 10 Jan 2027 on the other. The later date is used, with its own certificate.'], [],
++  ])
++  // An older certificate is never put beside a later date.
++  assert.deepEqual(run(q(later, null), q(old, 'old.pdf')), [
++    {}, [], ['CSCS expires 10 Jan 2030 on the row that is kept and 10 Jan 2027 on the other. The later date is used.'],
++    ['CSCS: the certificate for 10 Jan 2027'],
++  ])
++  // An expiry beats none, with its own certificate.
++  assert.deepEqual(run(q(null, 'undated.pdf'), q(old, 'old.pdf')), [
++    { qualificationExpiryDates: { q1: tidyDay(old) }, qualificationCertificateURLs: { q1: 'old.pdf' } }, [],
++    ['CSCS has no expiry date on the row that is kept and 10 Jan 2027 on the other. The date is used, with its own certificate.'], [],
++  ])
++  assert.deepEqual(run(q(null, null), q(old, 'old.pdf')), [
++    { qualificationExpiryDates: { q1: tidyDay(old) }, qualificationCertificateURLs: { q1: 'old.pdf' } }, ['CSCS: expiry 10 Jan 2027, certificate'], [], [],
++  ])
++  // The same date (or none on the other): a blank certificate is filled, a different one stays as it is and is said.
++  assert.deepEqual(run(q(old, null), q(old, 'c.pdf')), [{ qualificationCertificateURLs: { q1: 'c.pdf' } }, ['CSCS: certificate'], [], []])
++  assert.deepEqual(run(q(old, 'a.pdf'), q(old, 'b.pdf'))[2], ['CSCS has a different certificate on each row. The one on the row that is kept is used; the other stays on the row that is switched off.'])
++
++  // An expiry or certificate with no qualification, and an account link, are never lost in silence.
++  const loose = tidyPlan(tidyInput({}, { linkedUserId: undefined }, { linkedUserId: 'acct', qualificationCertificateURLs: { 'q-zz': 'https://f/gone.pdf' } }))
++  assert.ok(loose.ok)
++  assert.deepEqual(loose.notCopied, [
++    'An expiry date (1 Jan 2020) that belongs to no qualification', 'A certificate that belongs to no qualification',
++    'The stored link to the app login (the row that is kept is matched to the login by its email address)',
++  ])
++  assert.match(R112.operativeRowsTidyConfirmText(loose), /Not copied \(it stays on the row that is switched off\):\n• An expiry date/)
++
++  // Three rows: "the other" is never said of one of two.
++  const three = tidyInput({}, {}, {})
++  three.rows = [...three.rows, { id: 'rowC', data: { ...three.rows[0].data, phone: '07700 900333', dayRate: 170 } }] as never
++  const asked = tidyPlan(three)
++  assert.ok(asked.ok)
++  const words = R112.operativeRowsTidyConfirmText(asked)
++  assert.match(words, /The other 2 rows are switched off/)
++  assert.match(words, /Different on the rows:/)
++  assert.match(words, /on another row/)
++  assert.doesNotMatch(words, /two rows|on the other\b/)
++})
++
++test('x.y.z: one preference for the row a person has, on stored and on parsed rows', () => {
++  const stored = (id: string, data: Record<string, unknown>) => ({ id, email: 'fin@x.com', firstName: 'Fin', lastName: 'Donovan', isActive: true, qualifications: [], ...data })
++  const pick = (rows: Array<Record<string, unknown>>) => [
++    R112.timesheetLinkedOperative({ id: 'acct', email: 'fin@x.com' }, rows as never)?.id,
++    R112.timesheetLinkedOperative({ id: 'acct', email: 'fin@x.com' }, [...rows].reverse() as never)?.id,
++    R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: r1101Ctx().users.find((user) => user.id === 'acct')!.data }, rows: rows.map((row) => ({ id: String(row.id), data: row })), users: r1101Ctx().users })?.id,
++    (() => { const plan = tidyPlan(tidyInput({ rows: rows.map((row) => ({ id: String(row.id), data: row })) })); return plan.ok ? plan.keepRowId : plan.reason })(),
++  ]
++  // An empty date or certificate counts for nothing, as the reader drops it.
++  assert.deepEqual(pick([stored('a', { qualificationExpiryDates: { q1: null, q2: '' }, qualificationCertificateURLs: { q1: ' ' } }), stored('b', { qualificationExpiryDates: { q1: tidyDay('2027-01-01') } })]), ['b', 'b', 'b', 'b'])
++  // No `updatedAt` is the oldest; level rows go to the lowest id, whatever order they are given in.
++  assert.deepEqual(pick([stored('a', {}), stored('b', { updatedAt: 1_700_000_000_000 })]), ['b', 'b', 'b', 'b'])
++  assert.deepEqual(pick([stored('B', {}), stored('a', {})]), ['a', 'a', 'a', 'a'])
++})
++
++test('x.y.z: after Keep one row the person reads the same everywhere, under either row id or the account', () => {
++  const input = tidyInput()
++  const plan = tidyPlan(input)
++  assert.ok(plan.ok)
++  type Flat = Record<string, unknown> & { id: string; email: string; isActive: boolean }
++  const rows = (stage: 'before' | 'after'): Flat[] =>
++    input.rows.map(({ id, data }) => ({
++      ...data, id, ...(stage === 'after' ? (id === plan.keepRowId ? plan.keepSet : { isActive: false }) : {}),
++    })) as never
++  const account = { id: 'acct', organizationId: R1101_ORG, email: 'fin@x.com', firstName: 'Fin', surname: 'Donovan', passwordSet: true, isActive: true, role: 'operative', operativeMode: true, permissions: { operativeMode: true } }
++  const labour = { id: 'acct', email: 'fin@x.com', name: 'Fin', isActive: true, passwordSet: true, isOperativeMode: true, isManager: false, isAdmin: false, isSuperAdmin: false }
++  const read = (stage: 'before' | 'after') => {
++    const list = rows(stage)
++    const light = list.map((row) => ({ id: row.id, email: row.email }))
++    const keys = R112.taskPersonKeys({ managers: [], operatives: list as never, roster: [account] as never }).keys
++    const offered = R112.taskAssigneeCandidates({ managers: [], operatives: list as never, roster: [account] as never })
++    const ids = bookingIdsForAccount({ id: 'acct', email: 'fin@x.com' }, light)
++    const history = [
++      { id: 'h1', userId: '', operativeId: 'rowA', dayRate: 210, payBasis: 'day', effectiveAt: '2026-01-01T00:00:00Z' },
++      { id: 'h2', userId: 'acct', operativeId: 'rowB', dayRate: 230, payBasis: 'day', effectiveAt: '2026-11-10T00:00:00Z' },
++    ]
++    const historyIds = R112.personRateHistoryIds(account as never, light)
++    return {
++      ids, historyIds,
++      schedule: ['rowA', 'rowB', 'acct'].map((id) => R112.scheduleRowPerson(id, { accounts: [account], operatives: light } as never)),
++      clashes: R112.operativeClashGroups({
++        people: { accounts: [{ id: 'acct', email: 'fin@x.com' }], operatives: light },
++        operativeBookings: [{ id: 'b1', operativeId: 'rowA', dayKey: '2026-11-04', timeSlot: 'FULL DAY' }, { id: 'b2', operativeId: 'rowB', dayKey: '2026-11-04', timeSlot: 'AM' }],
++      }),
++      unbooked: ['2026-11-04', '2026-11-05', '2026-11-06'].map((dayKey) => R112.unbookedLabourRowsOnDay({
++        dayKey, includeWeekends: false, people: [labour],
++        operatives: list.map((row) => ({ id: row.id, email: row.email, name: 'Fin', isActive: row.isActive, isPlaceholder: false, profileWeight: 1 })),
++        bookings: [{ personId: 'rowA', dayKey: '2026-11-04', kind: 'operative', timeSlot: 'AM' }, { personId: 'rowB', dayKey: '2026-11-04', kind: 'operative', timeSlot: 'PM' }],
++        holidays: [{ id: 'L', operativeId: 'rowA', startDayKey: '2026-11-05', endDayKey: '2026-11-05', timeSlot: 'FULL DAY', approved: true }],
++      } as never).map((row) => [row.personKey, row.missingHours])),
++      leave: R112.leaveRecordsForAccount([{ id: 'l1', operativeId: 'rowA' }, { id: 'l2', operativeId: 'rowB' }, { id: 'l3', userId: 'acct' }], { id: 'acct', email: 'fin@x.com' }, light).map((row) => row.id),
++      rate: ['2026-11-04', '2026-11-12'].map((dayKey) => R112.payRateOnDay({ history, dayKey, timeZone: 'Europe/London', person: account, roster: [account], userIds: historyIds.userIds, operativeIds: historyIds.operativeIds, liveProfile: account } as never)),
++      tasks: ['rowA', 'rowB', 'acct'].map((id) => keys[id.toLowerCase()] ?? keys[id] ?? null),
++      assigned: list.map((row) => R112.taskAssigneeDisplay(row as never)),
++      offered: [offered.operativeIds.map((id) => keys[id.toLowerCase()] ?? keys[id]), offered.goneIds, offered.leftovers],
++      bookable: R112.schedulablePeople({ operatives: list, users: [account], jobId: 'p1', bookings: [{ operativeId: 'rowA', projectId: 'p1', status: 'Confirmed' }] } as never)
++        .map((person) => ({ ...person, trade: null })), // the trade may fill in: it is carried to the kept row
++      profileRow: R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: account }, rows: list.map((row) => ({ id: row.id, data: row })), users: [{ id: 'acct', data: account }] })?.id,
++      payRow: R112.timesheetLinkedOperative(account as never, list as never)?.id,
++      duplicates: R112.duplicateOperativeRows({ organizationId: R1101_ORG, operatives: list.map((row) => ({ id: row.id, data: row })), users: [{ id: 'acct', data: account }], matchUsersByEmail: true }).length,
++    }
++  }
++  const before = read('before')
++  const after = read('after')
++  assert.deepEqual([before.duplicates, after.duplicates], [1, 0])
++  assert.deepEqual({ ...after, duplicates: 0 }, { ...before, duplicates: 0 })
++  assert.deepEqual([before.profileRow, before.payRow, before.leave], ['rowB', 'rowB', ['l1', 'l2', 'l3']])
++  assert.deepEqual(before.unbooked.map((day) => day.length), [0, 0, 1])
++
++  // Qualification warnings: each qualification once, on the kept row, with the kept row's date.
++  const expiring = (stage: 'before' | 'after') =>
++    R112.qualificationExpiryRows({
++      referenceIso: '2027-04-20T09:00:00Z', timeZone: 'Europe/London',
++      operatives: rows(stage).map((row) => ({ id: row.id, isActive: row.isActive, name: 'Fin', email: row.email, expiries: R112.assignedQualificationExpiries(row as never) })),
++    } as never).map((row) => [row.operativeId, row.qualificationName, row.dayKey])
++  assert.deepEqual(expiring('before').sort(), [['rowA', 'CSCS', '2027-01-10'], ['rowA', 'First aid', '2027-05-01'], ['rowB', 'CSCS', '2027-03-10']])
++  assert.deepEqual(expiring('after').sort(), [['rowB', 'CSCS', '2027-03-10'], ['rowB', 'First aid', '2027-05-01']])
++
++  // Reactivating the person later switches the kept row on again, never the one that was switched off.
++  const off = rows('after').map((row) => ({ id: row.id, data: { ...row, isActive: false } }))
++  assert.equal(R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: account }, rows: off, users: [{ id: 'acct', data: account }] })?.id, 'rowB')
++})
+diff --git a/lib/canonical/crossPlatformContract.samples.ts b/lib/canonical/crossPlatformContract.samples.ts
+index 07cc586d..43ab3dd5 100644
+--- a/lib/canonical/crossPlatformContract.samples.ts
++++ b/lib/canonical/crossPlatformContract.samples.ts
+@@ -1883,6 +1883,22 @@ export function ruleCallCases(): RuleCallCase[] {
+     ['marked Super Admin, no viewer', [null, { id: 's', role: 'admin', isSuperAdmin: true }, {}]],
+     ['an ordinary admin', [boss147, { id: 'b', role: 'admin', adminAccess: true }, { creatorUserId: 'founder' }]],
+   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
++  // x.y.z §11: Keep one row for a person with several Operatives rows.
++  const tidyRow = (id: string, data: Record<string, unknown>) => ({ id, data: { email: 'fin@x.test', isActive: true, firstName: 'Fin', lastName: 'Donovan', ...data } })
++  const tidyInput = {
++    organizationId: 'org1',
++    timeZone: zone,
++    currency: 'GBP',
++    rowIds: ['row-a', 'row-b'],
++    rows: [
++      tidyRow('row-a', { phone: '07700 900111', dayRate: 180, payBasis: 'day', qualifications: [{ id: 'q-first', name: 'First aid' }], qualificationExpiryDates: { 'q-first': Date.UTC(2027, 4, 1) } }),
++      tidyRow('row-b', { dayRate: 200, payBasis: 'day', qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }], qualificationExpiryDates: { 'q-cscs': Date.UTC(2027, 2, 10) } }),
++    ],
++    users: [{ id: 'fin', data: { organizationId: 'org1', email: 'fin@x.test', firstName: 'Fin', surname: 'Donovan', passwordSet: true, payBasis: 'day', dayRate: 210 } }],
++  }
++  call1123('duplicateOperativeRowsTidyPlan', 'a qualification and a phone are carried, pay is only mentioned', tidyInput, rule1124.duplicateOperativeRowsTidyPlan as never)
++  call1123('duplicateOperativeRowsTidyPlan', 'one of the rows is gone', { ...tidyInput, rows: tidyInput.rows.slice(1) }, rule1124.duplicateOperativeRowsTidyPlan as never)
++  call1123('operativeRowsTidyConfirmText', 'the question before the save', { name: 'Fin Donovan', retire: [{ id: 'row-a', set: { isActive: false } }], carried: ['Phone: 07700 900111'], conflicts: [] }, rule1124.operativeRowsTidyConfirmText as never)
+   return out
+ }
+ 
+diff --git a/lib/canonical/dailyOverview.ts b/lib/canonical/dailyOverview.ts
+index 0f158d62..23f83c0d 100644
+--- a/lib/canonical/dailyOverview.ts
++++ b/lib/canonical/dailyOverview.ts
+@@ -345,6 +345,18 @@ export type DailyOverviewJobCard = {
+ /** 1.121.3: one row of Daily Overview's "Annual leave" card. `id` is the leave record's id. */
+ export type DailyOverviewLeaveRow = { id: string; personName: string; slotLabel: string }
+ 
++/** One person with hours missing on the day. `missingHoursText` is "8h", "3.5h" (`formatOverviewHours`). */
++export type DailyOverviewUnbookedRow = {
++  /** The person's users document id, else their `operatives` row id, as stored. */
++  personId: string
++  personKey: string
++  name: string
++  missingHours: number
++  missingHoursText: string
++  /** The words for their booking that day: "Not fully booked" when they have any booking on it, else "Nothing booked". */
++  bookingText: 'Nothing booked' | 'Not fully booked'
++}
++
+ export type DailyOverviewDay = {
+   dayKey: string
+   dayLabel: string
+@@ -373,6 +385,8 @@ export type DailyOverviewDay = {
+   bookedPeopleCount: number
+   unbookedCount: number
+   unbookedNames: string[]
++  /** The same people in the same order, the name and the missing hours apart. */
++  unbookedRows: DailyOverviewUnbookedRow[]
+   /** The day's "Half-day unbooked" rows (`leaveCoverageRows` kind `leave_cover`), in the viewer's scope. */
+   leaveCoverRows: LeaveCoverageRow[]
+   officeCount: number
+@@ -960,7 +974,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
+   const bookedKeys = new Set(onSiteKeys)
+   for (const b of dayManager) bookedKeys.add(managerIdentity(b.userId))
+ 
+-  const unbookedRows = unbookedLabourRowsOnDayFor({
++  const unbookedLabour = unbookedLabourRowsOnDayFor({
+     scope,
+     zone,
+     dayKey,
+@@ -975,7 +989,20 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
+     holidays,
+     bankHolidayDayKeys,
+   })
+-  const unbookedNames = unbookedRows.map((row) => `${row.operativeName} (missing ${formatOverviewHours(row.missingHours)}h)`)
++  // The same people twice, in the same order: `unbookedRows` for a table that shows the hours in their own column,
++  // `unbookedNames` the one-line text older callers show.
++  const unbookedRows: DailyOverviewUnbookedRow[] = unbookedLabour.map((row) => ({
++    personId: row.userId || row.operativeId,
++    personKey: row.personKey,
++    name: row.operativeName,
++    missingHours: row.missingHours,
++    missingHoursText: `${formatOverviewHours(row.missingHours)}h`,
++    bookingText:
++      bookedKeys.has(operativeIdentity(row.operativeId)) || bookedKeys.has(managerIdentity(row.userId || row.operativeId))
++        ? 'Not fully booked'
++        : 'Nothing booked',
++  }))
++  const unbookedNames = unbookedRows.map((row) => `${row.name} (missing ${row.missingHoursText})`)
+   // Owner report (17 Nov 2026): Daily Overview also lists the day's "Half-day unbooked" rows — the Warnings rule
+   // (`leaveCoverageRows`) for this one day, under the working hours in effect on it, in this viewer's scope.
+   const leaveCoverRows = leaveCoverageRowsForDays({
+@@ -1097,6 +1124,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
+     bookedPeopleCount: bookedKeys.size,
+     unbookedCount: unbookedNames.length,
+     unbookedNames,
++    unbookedRows,
+     leaveCoverRows,
+     officeCount: new Set(officeBookings.map((b) => managerIdentity(b.userId))).size,
+     wfhCount: new Set(wfhBookings.map((b) => managerIdentity(b.userId))).size,
+diff --git a/lib/canonical/index.ts b/lib/canonical/index.ts
+index cbb53434..0a3fc7d4 100644
+--- a/lib/canonical/index.ts
++++ b/lib/canonical/index.ts
+@@ -2868,6 +2868,14 @@ export {
+   operativeRowAccount,
+   operativeRowDuplicateOf,
+ } from './bookingPersonId'
++export {
++  duplicateOperativeRowsTidyPlan,
++  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
++  OPERATIVE_ROWS_TIDY_LABEL,
++  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
++  operativeRowsTidyConfirmText,
++} from './operativeRowsTidy'
++export type { OperativeRowsTidyConflict, OperativeRowsTidyInput, OperativeRowsTidyPlan, OperativeRowsTidyRefusal } from './operativeRowsTidy'
+ export type { OperativeRowRelinkDecision, OperativeRowRelinkInput } from './operativeRowRelink'
+ export type { BookingPersonContext, BookingPersonDocument, DuplicateOperativeRowsGroup, OperativeRowAccountResult, OperativeRowDuplicate } from './bookingPersonId'
+ 
+@@ -2908,6 +2916,7 @@ export type {
+   DailyOverviewJobCard,
+   DailyOverviewLabourBooking,
+   DailyOverviewLeaveRow,
++  DailyOverviewUnbookedRow,
+   DailyOverviewPersonRow,
+   DailyOverviewPlaceBooking,
+   DailyOverviewSettings,
+diff --git a/lib/canonical/linkedRosterRow.ts b/lib/canonical/linkedRosterRow.ts
+index 5a82cf8e..c8710558 100644
+--- a/lib/canonical/linkedRosterRow.ts
++++ b/lib/canonical/linkedRosterRow.ts
+@@ -31,6 +31,7 @@ import {
+   USER_DOCUMENT_KEYS,
+   type DocumentWriteFields,
+ } from './peopleDocuments'
++import { compareOperativeRows } from './operativeRowPreference'
+ import { sharedDocumentPayWrite } from './payProfile'
+ import { readStoredRates } from './payRate'
+ import { normalizeDocumentId } from './scheduleSources'
+@@ -110,7 +111,10 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
+     matchUsersByEmail: true,
+   }
+   const linkOf = (data: Record<string, unknown>) => text(data.linkedUserId) || text(data.userId) || text(data.uid)
+-  const pick = (rows: T[]) => rows.find((row) => record(row.data).isActive !== false) ?? rows[0] ?? null
++  // The preferred row (`compareOperativeRows`: active, then most qualifications, then newest, then the lowest id), so
++  // reactivating a person whose rows are all off turns their kept row on again, never one switched off by Keep one row.
++  const read = (row: T) => ({ ...record(row.data), id: row.id })
++  const pick = (rows: T[]) => [...rows].sort((a, b) => compareOperativeRows(read(a), read(b)))[0] ?? null
+   const matches = input.rows.filter((row) => {
+     const data = record(row.data)
+     if (input.actor === 'self' && (!ownEmail || text(data.email).toLowerCase() !== ownEmail)) return false
+diff --git a/lib/canonical/operativeRowPreference.ts b/lib/canonical/operativeRowPreference.ts
+new file mode 100644
+index 00000000..e67b4d06
+--- /dev/null
++++ b/lib/canonical/operativeRowPreference.ts
+@@ -0,0 +1,61 @@
++/**
++ * Which of several `operatives` rows of one person is theirs: the active row, then the one holding the most
++ * qualifications (assignments, certificates and expiry dates counted), then the newest `updatedAt`, then the lowest id
++ * (without case). One rule for `timesheetLinkedOperative` / `operativesOnePerEmail`, `linkedRosterRowFor`,
++ * `schedulablePeople` and `duplicateOperativeRowsTidyPlan`.
++ *
++ * A row reads the same as stored and as `parseOperativeDocument` returns it: an assignment without an id or a name, an
++ * empty certificate link and a date that cannot be read count for nothing, a missing `isActive` is active and a missing
++ * `updatedAt` is the oldest.
++ */
++import { documentBool, documentInstantMs } from './peopleDocuments'
++
++export type OperativeRowPreferenceInput = {
++  id?: unknown
++  isActive?: unknown
++  qualifications?: unknown
++  qualificationCertificateURLs?: unknown
++  qualificationExpiryDates?: unknown
++  updatedAt?: unknown
++}
++
++const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
++
++/** The keys of a stored map whose value can be read, each once. */
++function readableKeys(map: unknown, readable: (value: unknown) => boolean): number {
++  if (!map || typeof map !== 'object' || Array.isArray(map)) return 0
++  return new Set(Object.entries(map).flatMap(([key, value]) => (key.trim() && readable(value) ? [key.trim()] : []))).size
++}
++
++/** An operatives row is active unless it is stored as off (`documentBool`: false, 0, "no"). */
++export function operativeRowIsActive(row: { isActive?: unknown }): boolean {
++  return documentBool(row.isActive) ?? true
++}
++
++export function operativeRowWeight(row: OperativeRowPreferenceInput): number {
++  const assignments = Array.isArray(row.qualifications)
++    ? row.qualifications.filter((entry) => entry && typeof entry === 'object' && text(entry.id) && text(entry.name)).length
++    : 0
++  return (
++    assignments +
++    readableKeys(row.qualificationCertificateURLs, (value) => text(value) !== '') +
++    readableKeys(row.qualificationExpiryDates, (value) => documentInstantMs(value) != null)
++  )
++}
++
++/** Sort order, the preferred row first. The same answer whatever order the rows are given in. */
++export function compareOperativeRows(a: OperativeRowPreferenceInput, b: OperativeRowPreferenceInput): number {
++  const ids = [text(a.id), text(b.id)]
++  const keys = ids.map((id) => id.toLowerCase())
++  return (
++    Number(operativeRowIsActive(b)) - Number(operativeRowIsActive(a)) ||
++    operativeRowWeight(b) - operativeRowWeight(a) ||
++    (documentInstantMs(b.updatedAt) ?? 0) - (documentInstantMs(a.updatedAt) ?? 0) ||
++    (keys[0] < keys[1] ? -1 : keys[0] > keys[1] ? 1 : ids[0] < ids[1] ? -1 : ids[0] > ids[1] ? 1 : 0)
++  )
++}
++
++/** The preferred of two rows. */
++export function preferredOperativeRow<T extends OperativeRowPreferenceInput>(a: T, b: T): T {
++  return compareOperativeRows(a, b) <= 0 ? a : b
++}
+diff --git a/lib/canonical/operativeRowsTidy.ts b/lib/canonical/operativeRowsTidy.ts
+new file mode 100644
+index 00000000..71c17bfc
+--- /dev/null
++++ b/lib/canonical/operativeRowsTidy.ts
+@@ -0,0 +1,393 @@
++/**
++ * Settings → Data health "People with more than one Operatives row": **Keep one row** (admins).
++ *
++ * `duplicateOperativeRowsTidyPlan` decides everything; an app reads the rows fresh, shows `operativeRowsTidyConfirmText`
++ * and writes the plan in one transaction. Nothing is deleted: one row stays active and the others are switched off
++ * (`isActive: false`), so a booking, leave record, task or rate-history row filed under any of their ids still finds
++ * the person (every reader matches a row by its email whether it is active or not).
++ *
++ * - **Who**: only a person with a login account that every row's email gives (`operativeRowAccount` with the email join
++ *   the booking readers use). Rows on different emails, or with no account, are refused: other rules read those rows as
++ *   separate people, so switching one off would change what is shown.
++ *   One email is not one person: rows whose names differ (`normalizePersonNamePart`, first and last), or where no row
++ *   has a full name, are refused too. Another name on the login is said in the question (`loginNameNote`).
++ * - **Which row is kept**: `compareOperativeRows` — the row the profile, the booking pickers and the pay fallback
++ *   already use.
++ * - **What is carried**: what the kept row does not have: a qualification, its expiry date and its certificate link (by
++ *   qualification id, without case), a skill, and a blank phone, trade, notes or start date. A phone, trade or notes
++ *   the kept row has is never replaced; a different one is listed in `conflicts`.
++ * - **The same qualification on both** (owner 23 Nov: a renewed certificate supersedes the old one): the later expiry
++ *   wins together with its own certificate, and an expiry beats none.
++ * - **Never written**: pay, employment type, names, email, account links. A person is paid from their rate history and
++ *   profile; a row's own pay is only the last fallback, so when the profile has no rate and the rows' pay differs the
++ *   tidy is refused (`noRate`) and no pay can change.
++ * - **Said, not copied** (`notCopied`): an older certificate, an expiry or certificate with no qualification, and an
++ *   account link the kept row lacks.
++ */
++import { dayKeyInZone } from '../orgTime/zoneTime'
++import { operativeRowAccount, type BookingPersonContext, type BookingPersonDocument } from './bookingPersonId'
++import { englishDayKeyText } from './englishText'
++import { formatMoney } from './money'
++import { ROSTER_DOCUMENT_KEYS, documentInstantMs, parseOperativeDocument, type OperativeDocument } from './peopleDocuments'
++import { livePayRate, type StoredPay } from './payRate'
++import { normalizePersonNamePart } from './duplicateUserNames'
++import { compareOperativeRows, operativeRowIsActive } from './operativeRowPreference'
++import { normalizeDocumentId } from './scheduleSources'
++
++export const OPERATIVE_ROWS_TIDY_LABEL = 'Keep one row'
++
++export type OperativeRowsTidyRefusal = 'notDuplicate' | 'gone' | 'differentEmail' | 'differentName' | 'noAccount' | 'noRate'
++
++/** `differentName` is the words when no row has a full name; two different names are named in the plan's `message`. */
++export const OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES: Record<OperativeRowsTidyRefusal, string> = {
++  notDuplicate: 'This person no longer has more than one active row. Nothing was changed.',
++  gone: 'One of these rows is no longer there. Nothing was changed.',
++  differentEmail:
++    'These rows have different email addresses, so they may be different people. Correct the email address on one of them first. Nothing was changed.',
++  differentName:
++    'No row has a first name and a last name, so they may be two people. Add the full name to one of them first. Nothing was changed.',
++  noAccount: 'These rows do not belong to one app login, so they cannot be tidied here. Nothing was changed.',
++  noRate:
++    'This person has no rate on their own profile and these rows have different pay, so their pay could change. Set this person’s rate in Edit user first. Nothing was changed.',
++}
++
++/** Shown when a row was changed on another device between the question and the save. */
++export const OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE =
++  'One of these rows was changed on another device while you were deciding. Nothing was changed — check the rows and try again.'
++
++export type OperativeRowsTidyConflict = {
++  kind: 'pay' | 'expiry' | 'certificate' | 'phone' | 'trade' | 'notes'
++  text: string
++}
++
++export type OperativeRowsTidyPlan = {
++  ok: true
++  userId: string
++  name: string
++  keepRowId: string
++  /** The changed fields of the kept row only (a changed map or list is given whole); `{}` when nothing is carried. */
++  keepSet: Record<string, unknown>
++  retire: Array<{ id: string; set: { isActive: false } }>
++  /** Plain English, one line per thing copied to the kept row. */
++  carried: string[]
++  /** Values that differ, and which one is used. */
++  conflicts: OperativeRowsTidyConflict[]
++  /** What only a switched-off row holds and is not copied; it stays stored there. */
++  notCopied: string[]
++  /** Said in the question when the login is in another name than the rows; null when they agree. */
++  loginNameNote: string | null
++}
++
++export type OperativeRowsTidyInput = {
++  organizationId: string
++  /** The rows to tidy, as stored now (a row that is gone is left out). */
++  rows: ReadonlyArray<BookingPersonDocument>
++  /** The row ids the admin was shown; one missing from `rows` refuses. */
++  rowIds?: ReadonlyArray<string> | null
++  /** The organisation's users documents, the account's with its pay as pay screens read it (`payEditorStartingValues`). */
++  users: BookingPersonContext['users']
++  emailClaims?: BookingPersonContext['emailClaims']
++  timeZone: string
++  currency?: string | null
++}
++
++type Row = Record<string, unknown>
++
++const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
++const idKey = (value: unknown): string => text(value).toLowerCase()
++const byId = (a: { id: string }, b: { id: string }) => (idKey(a.id) < idKey(b.id) ? -1 : idKey(a.id) > idKey(b.id) ? 1 : a.id < b.id ? -1 : 1)
++
++function mapOf(value: unknown): Row {
++  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : {}
++}
++
++/** The entry of a map stored under a qualification id: the exact key first, else another letter case (lowest key). */
++function mapEntry(map: Row, id: string, readable: (value: unknown) => boolean): { key: string; value: unknown } | null {
++  if (Object.prototype.hasOwnProperty.call(map, id) && readable(map[id])) return { key: id, value: map[id] }
++  const key = Object.keys(map)
++    .filter((name) => idKey(name) === idKey(id) && readable(map[name]))
++    .sort()[0]
++  return key === undefined ? null : { key, value: map[key] }
++}
++
++function firstText(row: Row, keys: ReadonlyArray<string>): string {
++  for (const key of keys) if (text(row[key])) return text(row[key])
++  return ''
++}
++
++const isDate = (value: unknown): boolean => documentInstantMs(value) != null
++const isLink = (value: unknown): boolean => text(value) !== ''
++
++function assignments(row: Row): Row[] {
++  if (!Array.isArray(row.qualifications)) return []
++  return row.qualifications.filter((entry): entry is Row => Boolean(entry && typeof entry === 'object' && text((entry as Row).id)))
++}
++
++const skillToken = (entry: unknown): string => (typeof entry === 'string' ? text(entry) : text(mapOf(entry).id) || text(mapOf(entry).name))
++
++const tradeText = (row: Row): string =>
++  text(row.tradeTypePreset) && text(row.tradeTypePreset) !== 'Other' ? text(row.tradeTypePreset) : text(row.tradeTypeCustom) || text(row.tradeTypePreset)
++
++const samePay = (a: StoredPay, b: StoredPay): boolean =>
++  a.payBasis === b.payBasis && a.dayRate === b.dayRate && a.hourlyRate === b.hourlyRate
++
++const hasRate = (pay: StoredPay): boolean => pay.dayRate != null || pay.hourlyRate != null
++
++function payText(pay: StoredPay, employmentType: unknown, currency: string | null | undefined): string {
++  const amount = pay.payBasis === 'hourly' ? pay.hourlyRate : pay.dayRate
++  const rate = amount != null ? `${formatMoney(amount, currency)} ${pay.payBasis === 'hourly' ? 'an hour' : 'a day'}` : 'no rate'
++  const type = idKey(employmentType)
++  return type ? `${rate}, ${type === 'paye' ? 'PAYE' : 'self-employed'}` : rate
++}
++
++type NameParts = { first: string; last: string }
++const nameParts = (row: { firstName: string; lastName: string }): NameParts => ({
++  first: normalizePersonNamePart(row.firstName),
++  last: normalizePersonNamePart(row.lastName),
++})
++const shownName = (row: { firstName: string; lastName: string }): string => `${row.firstName} ${row.lastName}`.replace(/\s+/g, ' ').trim()
++
++/** Null when every row's name is one person's; else why not. A part a row leaves blank says nothing. */
++function namesDiffer(rows: ReadonlyArray<OperativeDocument>): string | null {
++  const full = rows.find((row) => nameParts(row).first && nameParts(row).last)
++  if (!full) return OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES.differentName
++  const name = nameParts(full)
++  const other = rows.find((row) => {
++    const parts = nameParts(row)
++    return (parts.first !== '' && parts.first !== name.first) || (parts.last !== '' && parts.last !== name.last)
++  })
++  return other
++    ? `One row is ${shownName(full)} and another is ${shownName(other)}, so they may be two people. Correct the name or the email address on one of them first. Nothing was changed.`
++    : null
++}
++
++export function duplicateOperativeRowsTidyPlan(
++  input: OperativeRowsTidyInput
++): OperativeRowsTidyPlan | { ok: false; reason: OperativeRowsTidyRefusal; message: string } {
++  const refuse = (reason: OperativeRowsTidyRefusal, message = OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES[reason]) => ({ ok: false as const, reason, message })
++  const present = new Set(input.rows.map((row) => idKey(row.id)))
++  if ((input.rowIds ?? []).some((id) => !present.has(idKey(id)))) return refuse('gone')
++
++  // Read as every screen reads them (`parseOperativeDocument`: active, names, pay); a placeholder row is nobody.
++  const read = new Map<string, OperativeDocument>()
++  for (const row of input.rows) {
++    const parsed = parseOperativeDocument(row.id, row.data, input.timeZone)
++    if (parsed && !parsed.isPlaceholder && operativeRowIsActive(row.data)) read.set(row.id, parsed)
++  }
++  const rows = input.rows
++    .filter((row) => read.has(row.id))
++    .map((row) => ({ ...row.data, id: row.id }) as Row & { id: string })
++    .sort(compareOperativeRows)
++  if (rows.length < 2) return refuse('notDuplicate')
++  if (!text(rows[0].email) || rows.some((row) => idKey(row.email) !== idKey(rows[0].email))) return refuse('differentEmail')
++  const differ = namesDiffer([...rows].sort(byId).map((row) => read.get(row.id)!))
++  if (differ) return refuse('differentName', differ)
++  const context: BookingPersonContext = {
++    organizationId: input.organizationId,
++    operatives: input.rows,
++    users: input.users,
++    emailClaims: input.emailClaims ?? null,
++    matchUsersByEmail: true,
++  }
++  const accounts = rows.map((row) => operativeRowAccount({ id: row.id, data: row }, context, { requireEmailJoin: true }))
++  const first = accounts[0]
++  if (!first.ok || accounts.some((account) => !account.ok || normalizeDocumentId(account.userId) !== normalizeDocumentId(first.userId))) {
++    return refuse('noAccount')
++  }
++  const account = input.users.find((user) => user.id === first.userId)?.data ?? {}
++
++  // The preferred row first; of several switched off, the preferred one's value is the one carried.
++  const [kept, ...retired] = rows
++  const pay = (row: { id: string }): StoredPay => livePayRate(read.get(row.id) as never)
++  const ownRate = hasRate(livePayRate(account as never))
++  if (!ownRate && retired.some((row) => !samePay(pay(row), pay(kept)))) return refuse('noRate')
++
++  const keepSet: Row = {}
++  const carried: string[] = []
++  const conflicts: OperativeRowsTidyConflict[] = []
++  const notCopied: string[] = []
++  const other = retired.length === 1 ? 'the other' : 'another row'
++  const offRow = retired.length === 1 ? 'the row that is switched off' : 'its own row, switched off'
++  const dayOf = (value: unknown): string => dayKeyInZone(new Date(documentInstantMs(value) ?? 0), input.timeZone)
++  const dayText = (value: unknown): string => englishDayKeyText(dayOf(value), 'dayShortMonthYear')
++
++  const qualifications = [...(Array.isArray(kept.qualifications) ? (kept.qualifications as unknown[]) : [])]
++  const held = new Map(assignments(kept).map((entry) => [idKey(entry.id), entry]))
++  const expiries = { ...mapOf(kept.qualificationExpiryDates) }
++  const certificates = { ...mapOf(kept.qualificationCertificateURLs) }
++  let listChanged = false
++  let expiriesChanged = false
++  let certificatesChanged = false
++  for (const row of retired) {
++    const rowExpiries = mapOf(row.qualificationExpiryDates)
++    const rowCertificates = mapOf(row.qualificationCertificateURLs)
++    const own = new Map(assignments(row).map((entry) => [idKey(entry.id), entry]))
++    const loose = new Set<string>()
++    const datedIds = Object.keys(rowExpiries).filter((id) => isDate(rowExpiries[id]))
++    const linkedIds = Object.keys(rowCertificates).filter((id) => isLink(rowCertificates[id]))
++    // A date or certificate of a qualification only the kept row lists still belongs to that qualification.
++    for (const id of [...datedIds, ...linkedIds].map(idKey).sort()) if (!own.has(id)) loose.add(id)
++    for (const id of [...own.keys(), ...loose]) {
++      const entry = own.get(id)
++      const expiry = mapEntry(rowExpiries, text(entry?.id) || id, isDate)
++      const certificate = mapEntry(rowCertificates, text(entry?.id) || id, isLink)
++      if (!entry && !held.has(id)) {
++        if (expiry) notCopied.push(`An expiry date (${dayText(expiry.value)}) that belongs to no qualification`)
++        if (certificate) notCopied.push('A certificate that belongs to no qualification')
++        continue
++      }
++      const isNew = !held.has(id)
++      const label = text(entry?.name) || text(held.get(id)?.name) || 'Unnamed qualification'
++      if (isNew && entry) {
++        held.set(id, entry)
++        qualifications.push(entry)
++        listChanged = true
++      }
++      const heldId = text(held.get(id)?.id)
++      const heldExpiry = mapEntry(expiries, heldId, isDate)
++      const heldCertificate = mapEntry(certificates, heldId, isLink)
++      const useCertificate = () => {
++        certificates[heldCertificate?.key ?? heldId] = certificate?.value
++        certificatesChanged = true
++      }
++      const differentLink = Boolean(certificate && heldCertificate && text(certificate.value) !== text(heldCertificate.value))
++      const extras: string[] = []
++      const newer = Boolean(expiry && (!heldExpiry || dayOf(expiry.value) > dayOf(heldExpiry.value)))
++      const older = Boolean(expiry && heldExpiry && dayOf(expiry.value) < dayOf(heldExpiry.value))
++      if (newer && expiry) {
++        expiries[heldExpiry?.key ?? heldId] = expiry.value
++        expiriesChanged = true
++        const replaces = Boolean(heldExpiry || differentLink)
++        if (certificate && (!heldCertificate || differentLink)) useCertificate()
++        if (!replaces) {
++          extras.push(`expiry ${dayText(expiry.value)}`)
++          if (certificate && !heldCertificate) extras.push('certificate')
++        } else {
++          const kept = heldExpiry ? `expires ${dayText(heldExpiry.value)}` : 'has no expiry date'
++          const used = heldExpiry ? 'The later date is used' : 'The date is used'
++          const link = certificate
++            ? ', with its own certificate.'
++            : heldCertificate && heldExpiry
++              ? `. It has no certificate of its own, so the one for ${dayText(heldExpiry.value)} stays.`
++              : '.'
++          conflicts.push({ kind: 'expiry', text: `${label} ${kept} on the row that is kept and ${dayText(expiry.value)} on ${other}. ${used}${link}` })
++        }
++      } else if (older && expiry && heldExpiry) {
++        conflicts.push({
++          kind: 'expiry',
++          text: `${label} expires ${dayText(heldExpiry.value)} on the row that is kept and ${dayText(expiry.value)} on ${other}. The later date is used${heldCertificate ? ', with its own certificate' : ''}.`,
++        })
++        // An older certificate is never put beside a later date.
++        if (certificate && !heldCertificate) notCopied.push(`${label}: the certificate for ${dayText(expiry.value)}`)
++      } else if (certificate && !heldCertificate) {
++        useCertificate()
++        extras.push('certificate')
++      } else if (differentLink) {
++        conflicts.push({ kind: 'certificate', text: `${label} has a different certificate on each row. The one on the row that is kept is used; the other stays on ${offRow}.` })
++      }
++      if (isNew) carried.push(`Qualification: ${label}${extras.length > 0 ? ` (${extras.join(', ')})` : ''}`)
++      else if (extras.length > 0) carried.push(`${label}: ${extras.join(', ')}`)
++    }
++  }
++  if (listChanged) keepSet.qualifications = qualifications
++  if (expiriesChanged) keepSet.qualificationExpiryDates = expiries
++  if (certificatesChanged) keepSet.qualificationCertificateURLs = certificates
++
++  const skills = [...(Array.isArray(kept.skills) ? (kept.skills as unknown[]) : [])]
++  const skillKeys = new Set(skills.map((entry) => idKey(skillToken(entry))))
++  const newSkills = retired.flatMap((row) => (Array.isArray(row.skills) ? (row.skills as unknown[]) : [])).filter((entry) => {
++    const key = idKey(skillToken(entry))
++    if (!key || skillKeys.has(key)) return false
++    skillKeys.add(key)
++    return true
++  })
++  if (newSkills.length > 0) {
++    keepSet.skills = [...skills, ...newSkills]
++    carried.push(newSkills.length === 1 ? '1 skill' : `${newSkills.length} skills`)
++  }
++
++  const single = (kind: 'phone' | 'trade' | 'notes', label: string, readValue: (row: Row) => string, write: (row: Row) => Row) => {
++    let value = readValue(kept)
++    for (const row of retired) {
++      const found = readValue(row)
++      if (!found) continue
++      if (!value) {
++        value = found
++        Object.assign(keepSet, write(row))
++        carried.push(`${label}: ${kind === 'notes' ? 'copied' : found}`)
++      } else if (idKey(found) !== idKey(value)) {
++        conflicts.push({
++          kind,
++          text:
++            kind === 'notes'
++              ? `The notes are different. The ones on the row that is kept stay; the others stay on ${offRow}.`
++              : `${label} is ${value} on the row that is kept and ${found} on ${other}. ${value} is kept.`,
++        })
++      }
++    }
++  }
++  single('phone', 'Phone', (row) => firstText(row, ROSTER_DOCUMENT_KEYS.phone), (row) => ({ phone: firstText(row, ROSTER_DOCUMENT_KEYS.phone) }))
++  single('trade', 'Trade', tradeText, (row) => ({
++    ...(text(row.tradeTypePreset) ? { tradeTypePreset: text(row.tradeTypePreset) } : {}),
++    ...(text(row.tradeTypeCustom) ? { tradeTypeCustom: text(row.tradeTypeCustom) } : {}),
++  }))
++  single('notes', 'Notes', (row) => text(row.notes), (row) => ({ notes: text(row.notes) }))
++  if (documentInstantMs(kept.startDate) == null) {
++    const source = retired.find((row) => documentInstantMs(row.startDate) != null)
++    if (source) {
++      keepSet.startDate = source.startDate
++      carried.push(`Start date: ${dayText(source.startDate)}`)
++    }
++  }
++
++  const keptPay = payText(pay(kept), kept.employmentType, input.currency)
++  for (const row of retired) {
++    const rowPay = payText(pay(row), row.employmentType, input.currency)
++    if (rowPay === keptPay) continue
++    conflicts.push({
++      kind: 'pay',
++      text: `Pay on the list is ${keptPay} on the row that is kept and ${rowPay} on ${other}. Neither is changed: ${
++        ownRate ? 'this person is paid from their own profile and rate history' : 'their employment type is the one on their own profile'
++      }.`,
++    })
++  }
++  const link = (row: Row) => firstText(row, ROSTER_DOCUMENT_KEYS.linkedUserId)
++  if (!link(kept) && retired.some((row) => link(row))) {
++    notCopied.push('The stored link to the app login (the row that is kept is matched to the login by its email address)')
++  }
++
++  const rowName = shownName(rows.map((row) => read.get(row.id)!).find((row) => nameParts(row).first && nameParts(row).last)!)
++  const login = { firstName: text(account.firstName), lastName: text(account.surname) || text(account.lastName) }
++  const loginName = shownName(login)
++  return {
++    ok: true,
++    userId: first.userId,
++    name: loginName || rowName,
++    keepRowId: kept.id,
++    keepSet,
++    retire: retired.map((row) => ({ id: row.id, set: { isActive: false } })),
++    carried,
++    conflicts,
++    notCopied,
++    loginNameNote:
++      loginName && normalizePersonNamePart(loginName) !== normalizePersonNamePart(rowName)
++        ? `The app login is in the name of ${loginName}; the rows say ${rowName}. Check this is one person.`
++        : null,
++  }
++}
++
++/** The question before the save. */
++export function operativeRowsTidyConfirmText(
++  plan: Pick<OperativeRowsTidyPlan, 'name' | 'retire' | 'carried' | 'conflicts'> & Partial<Pick<OperativeRowsTidyPlan, 'notCopied' | 'loginNameNote'>>
++): string {
++  const one = plan.retire.length === 1
++  const listed = (heading: string, lines: ReadonlyArray<string>) => (lines.length > 0 ? [`${heading}\n${lines.map((line) => `• ${line}`).join('\n')}`] : [])
++  return [
++    `Keep one row for ${plan.name}?`,
++    ...(plan.loginNameNote ? [plan.loginNameNote] : []),
++    `The other ${one ? 'row is' : `${plan.retire.length} rows are`} switched off, not deleted. Their bookings, leave and pay history stay as they are.`,
++    ...listed('Copied to the row that is kept:', plan.carried),
++    ...listed(`Different on the ${one ? 'two ' : ''}rows:`, plan.conflicts.map((conflict) => conflict.text)),
++    ...listed(`Not copied (it stays on the row${one ? ' that is' : 's that are'} switched off):`, plan.notCopied ?? []),
++  ].join('\n\n')
++}
+diff --git a/lib/canonical/timesheetPayrollLines.ts b/lib/canonical/timesheetPayrollLines.ts
+index d713bbf6..5cdd52c4 100644
+--- a/lib/canonical/timesheetPayrollLines.ts
++++ b/lib/canonical/timesheetPayrollLines.ts
+@@ -22,6 +22,7 @@ import { bookingIdsForAccount } from './bookingPerson'
+ import { bookingPayrollHours } from './bookingTimes'
+ import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
+ import { isPlaceholderOperativeRow } from './operativeQualifications'
++import { preferredOperativeRow } from './operativeRowPreference'
+ import { weekdayPaidHours, type OrgPayrollTimePolicy } from './organizationSettings'
+ import { overlayPayProfile, type PayProfileDocument } from './payProfile'
+ import { overtimeBookingFingerprint } from './payeOvertime'
+@@ -138,26 +139,9 @@ function emailKey(email: unknown): string {
+   return typeof email === 'string' ? email.trim().toLowerCase() : ''
+ }
+ 
+-function operativeProfileWeight(row: TimesheetPayrollOperative): number {
+-  const quals = row.qualifications?.length ?? 0
+-  const certs = Object.keys(row.qualificationCertificateURLs || {}).length
+-  const expiries = Object.keys(row.qualificationExpiryDates || {}).length
+-  return quals + certs + expiries
+-}
+-
+-function preferredOperative(a: TimesheetPayrollOperative, b: TimesheetPayrollOperative): TimesheetPayrollOperative {
+-  if (a.isActive !== b.isActive) return a.isActive ? a : b
+-  const aWeight = operativeProfileWeight(a)
+-  const bWeight = operativeProfileWeight(b)
+-  if (aWeight !== bWeight) return aWeight > bWeight ? a : b
+-  const aTime = toMs(a.updatedAt) ?? 0
+-  const bTime = toMs(b.updatedAt) ?? 0
+-  return aTime >= bTime ? a : b
+-}
+-
+ /**
+- * One `operatives` row per email: the active row holding the most qualifications, then the newest. Placeholder rows and
+- * rows with no email never count. Display only.
++ * One `operatives` row per email: the active row holding the most qualifications, then the newest, then the lowest id
++ * (`preferredOperativeRow`). Placeholder rows and rows with no email never count. Display only.
+  */
+ export function operativesOnePerEmail<T extends TimesheetPayrollOperative>(operatives: ReadonlyArray<T>): T[] {
+   const byEmail = new Map<string, T>()
+@@ -166,7 +150,7 @@ export function operativesOnePerEmail<T extends TimesheetPayrollOperative>(opera
+     const rowEmail = emailKey(row.email)
+     if (!rowEmail) continue
+     const held = byEmail.get(rowEmail)
+-    byEmail.set(rowEmail, held ? (preferredOperative(held, row) as T) : row)
++    byEmail.set(rowEmail, held ? preferredOperativeRow(held, row) : row)
+   }
+   return Array.from(byEmail.values())
+ }
+diff --git a/lib/daily-overview/buildDailyOverview.ts b/lib/daily-overview/buildDailyOverview.ts
+index 2820ec67..cfc2a245 100644
+--- a/lib/daily-overview/buildDailyOverview.ts
++++ b/lib/daily-overview/buildDailyOverview.ts
+@@ -23,6 +23,7 @@ import {
+   normalizeWorkId,
+   type DailyOverviewDayInput,
+   type DailyOverviewLeaveRow,
++  type DailyOverviewUnbookedRow,
+   type JobAccessViewer,
+   type PayrollTimePolicyState,
+   type ScheduleCellKind,
+@@ -133,6 +134,8 @@ export type DailyOverviewModel = {
+   bookedPeopleCount: number
+   unbookedCount: number
+   unbookedNames: string[]
++  /** The same people, name and missing hours apart (rulebook `DailyOverviewUnbookedRow`). */
++  unbookedRows: DailyOverviewUnbookedRow[]
+   /**
+    * The day's "Half-day unbooked" rows (`leaveCoverageRows` kind `leave_cover`, rulebook §5 / §9), the same
+    * rows Warnings lists for this day, in the viewer's Daily Overview scope (`dailyOverviewScopeFor`).
+@@ -397,6 +400,7 @@ export function buildDailyOverview(params: BuildDailyOverviewParams): DailyOverv
+     bookedPeopleCount: day.bookedPeopleCount,
+     unbookedCount: day.unbookedCount,
+     unbookedNames: day.unbookedNames,
++    unbookedRows: day.unbookedRows,
+     leaveCoverRows: day.leaveCoverRows.map((row) => ({ ...row, date: dateFromDayKey(row.dayKey, zone) })),
+     officeCount: day.officeCount,
+     wfhCount: day.wfhCount,
+diff --git a/lib/daily-overview/dailyOverviewGolden.expected.json b/lib/daily-overview/dailyOverviewGolden.expected.json
+index a636d200..8e2def79 100644
+--- a/lib/daily-overview/dailyOverviewGolden.expected.json
++++ b/lib/daily-overview/dailyOverviewGolden.expected.json
+@@ -21,6 +21,22 @@
+       "Sam Operative (missing 3.5h)",
+       "Tia Operative (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 3.5,
++        "missingHoursText": "3.5h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-17-OP-LEE-H4",
+@@ -991,6 +1007,15 @@
+     "unbookedNames": [
+       "Tia Operative (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 1,
+@@ -1480,6 +1505,7 @@
+     "bookedPeopleCount": 0,
+     "unbookedCount": 0,
+     "unbookedNames": [],
++    "unbookedRows": [],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -1517,6 +1543,22 @@
+       "Sam Operative (missing 3.5h)",
+       "Tia Operative (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 3.5,
++        "missingHoursText": "3.5h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-17-OP-LEE-H4",
+@@ -2492,6 +2534,50 @@
+       "Sam Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -2774,6 +2860,57 @@
+       "Sam Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-19-u-op5-HT1",
+@@ -3015,6 +3152,22 @@
+       "Max Manager (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-19-u-op5-HT1",
+@@ -3246,6 +3399,71 @@
+       "Tia Operative (missing 4.5h)",
+       "Wes Worker (missing 4.5h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 2.5,
++        "missingHoursText": "2.5h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -3402,6 +3620,7 @@
+     "bookedPeopleCount": 2,
+     "unbookedCount": 0,
+     "unbookedNames": [],
++    "unbookedRows": [],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -3558,6 +3777,7 @@
+     "bookedPeopleCount": 0,
+     "unbookedCount": 0,
+     "unbookedNames": [],
++    "unbookedRows": [],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -3601,6 +3821,64 @@
+       "Tia Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -3733,6 +4011,71 @@
+       "Tia Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -4001,6 +4344,36 @@
+       "Tia Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+@@ -4111,6 +4484,50 @@
+       "Sam Operative (missing 8h)",
+       "Tia Operative (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op1",
++        "personKey": "u-op1",
++        "name": "Olly Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 2,
+     "wfhCount": 1,
+@@ -4571,6 +4988,22 @@
+       "Sam Operative (missing 3.5h)",
+       "Tia Operative (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 3.5,
++        "missingHoursText": "3.5h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-17-OP-LEE-H4",
+@@ -5546,6 +5979,50 @@
+       "Sam Operative (missing 0.5h)",
+       "Wes Worker (missing 4.5h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 0.5,
++        "missingHoursText": "0.5h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-03-29-u-op3-LDH1",
+@@ -5907,6 +6384,57 @@
+       "Tia Operative (missing 0.5h)",
+       "Wes Worker (missing 4.5h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 0.5,
++        "missingHoursText": "0.5h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 4.5,
++        "missingHoursText": "4.5h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-03-08-u-op3-NYH1",
+@@ -6190,6 +6718,50 @@
+       "Sam Operative (missing 7h)",
+       "Wes Worker (missing 7h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 7,
++        "missingHoursText": "7h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-25-u-op5-PCH1",
+@@ -6447,6 +7019,64 @@
+       "Sam Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr",
++        "personKey": "u-mgr",
++        "name": "Max Manager",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [
+       {
+         "id": "leave-cover-2026-11-23-u-op5-PCH2",
+@@ -6621,6 +7251,64 @@
+       "Tia Operative (missing 8h)",
+       "Wes Worker (missing 8h)"
+     ],
++    "unbookedRows": [
++      {
++        "personId": "u-admin",
++        "personKey": "u-admin",
++        "name": "Ada Admin",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "OP-LEE",
++        "personKey": "OP-LEE",
++        "name": "Lee Legacy",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr2",
++        "personKey": "u-mgr2",
++        "name": "Mo Other",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op2",
++        "personKey": "u-op2",
++        "name": "Pat Operative",
++        "missingHours": 3.5,
++        "missingHoursText": "3.5h"
++      },
++      {
++        "personId": "u-op3",
++        "personKey": "u-op3",
++        "name": "Rae Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op4",
++        "personKey": "u-op4",
++        "name": "Sam Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-op5",
++        "personKey": "u-op5",
++        "name": "Tia Operative",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      },
++      {
++        "personId": "u-mgr3",
++        "personKey": "u-mgr3",
++        "name": "Wes Worker",
++        "missingHours": 8,
++        "missingHoursText": "8h"
++      }
++    ],
+     "leaveCoverRows": [],
+     "officeCount": 0,
+     "wfhCount": 0,
+diff --git a/lib/daily-overview/dailyOverviewGolden.test.ts b/lib/daily-overview/dailyOverviewGolden.test.ts
+index 713301cd..39e645cf 100644
+--- a/lib/daily-overview/dailyOverviewGolden.test.ts
++++ b/lib/daily-overview/dailyOverviewGolden.test.ts
+@@ -3,7 +3,7 @@
+  * `dailyOverviewGolden.expected.json` were recorded from `buildDailyOverview` on `main` (dc136e15, rulebook 1.117.1)
+  * and are never edited: a move that changes any number, name, text, row or order on Daily Overview or the Home team
+  * panels fails here. Later rulebook versions only add keys (1.120.0 `overtimeText`; 1.121.3 `labourHoursText`,
+- * `standardWorkedHoursText`, `overtimeWorkedHoursText`, `leaveRows`); every key recorded before stays as it was.
++ * `standardWorkedHoursText`, `overtimeWorkedHoursText`, `leaveRows`; x.y.z `unbookedRows`); every key recorded before stays as it was.
+  */
+ 
+ import assert from 'node:assert/strict'
+diff --git a/lib/dataHealth/duplicateOperativeRowsTidy.test.ts b/lib/dataHealth/duplicateOperativeRowsTidy.test.ts
+new file mode 100644
+index 00000000..c87b1fda
+--- /dev/null
++++ b/lib/dataHealth/duplicateOperativeRowsTidy.test.ts
+@@ -0,0 +1,201 @@
++/**
++ * "Keep one row" (`duplicateOperativeRowsTidyPlan`) changes nothing for the person: the real web and rulebook readers,
++ * run with both rows active and again with one switched off, over bookings, leave, rate history and tasks filed under
++ * BOTH row ids and the account id. The fixtures are the timesheet (P232) and weekly report (P236) golden ones, where
++ * Ada (users `u1`) already has two active rows, `op1` and `OP2`.
++ */
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { readFileSync } from 'node:fs'
++import * as rules from '../canonical/index.ts'
++import type { Operative } from '../../types/index.ts'
++import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
++import * as sheet from '../timesheets/p232Golden.fixtures.ts'
++import { collectTimesheetPayroll } from '../timesheets/timesheetPayrollCollector.ts'
++import * as report from '../weekly-report/p236Golden.fixtures.ts'
++import { buildWeeklyReportData } from '../weekly-report/weeklyReportData.ts'
++import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
++import { parseOperative } from '../ios-parity/converters.ts'
++import { operativeRowFingerprint } from './tidyDuplicateOperativeRows.ts'
++
++type Row = Record<string, unknown> & { id: string }
++const plainRow = (row: Operative) => ({ ...row }) as unknown as Row
++
++/** The rows after the plan was written (what the transaction does). */
++function afterTidy<T extends { id: string }>(rows: ReadonlyArray<T>, plan: rules.OperativeRowsTidyPlan): T[] {
++  return rows.map((row) => {
++    if (row.id === plan.keepRowId) return { ...row, ...plan.keepSet, updatedAt: new Date('2026-12-23T10:00:00Z') }
++    const off = plan.retire.find((entry) => entry.id === row.id)
++    return off ? { ...row, ...off.set, updatedAt: new Date('2026-12-23T10:00:00Z') } : row
++  })
++}
++
++function planOf(input: Partial<rules.OperativeRowsTidyInput> & { rows: Row[]; users: Row[] }): rules.OperativeRowsTidyPlan {
++  const plan = rules.duplicateOperativeRowsTidyPlan({
++    organizationId: 'org',
++    timeZone: 'Europe/London',
++    ...input,
++    rows: input.rows.map((row) => ({ id: row.id, data: row })),
++    users: input.users.map((user) => ({ id: user.id, data: user })),
++  })
++  assert.ok(plan.ok, plan.ok ? '' : plan.message)
++  return plan
++}
++
++const adaRows = sheet.baseOperatives.filter((row) => row.id === 'op1' || row.id === 'OP2')
++const adaPlan = () => planOf({ rows: adaRows.map(plainRow), users: [sheet.roster[0] as unknown as Row] })
++
++test('timesheet lines: bookings and rate history under both rows and the account price the same', () => {
++  const plan = adaPlan()
++  assert.deepEqual([plan.keepRowId, plan.retire], ['OP2', [{ id: 'op1', set: { isActive: false } }]])
++  const lines = (operatives: Operative[]) =>
++    collectTimesheetPayroll({
++      user: sheet.roster[0],
++      bookings: sheet.allBookings,
++      managerSiteBookings: sheet.allManagerBookings,
++      operatives,
++      projects: sheet.projects,
++      smallWorks: sheet.smallWorks,
++      periodStart: new Date('2026-09-15T23:00:00Z'),
++      periodEnd: new Date('2026-09-30T23:00:00Z'),
++      payrollPolicy: DEFAULT_PAYROLL_POLICY,
++      payrollPolicyState: sheet.policyState,
++      timeZone: 'Europe/London',
++      history: sheet.rateHistory,
++      aliasUserIds: ['u1', 'U-ALIAS'],
++    })
++  const before = lines(sheet.baseOperatives)
++  assert.ok(before.lineItems.length > 10)
++  assert.deepEqual(lines(afterTidy(sheet.baseOperatives, plan)), before)
++  // With no rate on the person and no history, the row's own rate is the last fallback: the same row before and after.
++  const own = { ...sheet.roster[0], dayRate: undefined } as never
++  const rows = sheet.baseOperatives.map((row) => (row.id === 'op1' ? { ...row, dayRate: 111 } : row.id === 'OP2' ? { ...row, dayRate: 222 } : row))
++  const fallback = (operatives: Operative[]) =>
++    rules.timesheetLinkedOperative({ id: 'u1', email: 'ada@x.com', ...(own as object) } as never, operatives as never)
++  const pick = (operatives: Operative[]) => (fallback(operatives) as { id: string; dayRate: number } | null)
++  assert.deepEqual([pick(rows)?.id, pick(rows)?.dayRate], ['OP2', 222])
++  assert.deepEqual([pick(afterTidy(rows, plan))?.id, pick(afterTidy(rows, plan))?.dayRate], ['OP2', 222])
++})
++
++test('no pay change: whatever the rows, rates, histories and filed ids, an allowed tidy pays the same to the penny', () => {
++  // A small seeded generator, so a failure repeats.
++  let seed = 20261223
++  const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
++  const one = <T,>(values: readonly T[]): T => values[Math.floor(next() * values.length)]
++  const maybe = <T extends object>(value: T): T | object => (next() < 0.5 ? value : {})
++  const ids = ['rowA', 'ROWB', 'rowc'] as const
++  const pays = [{}, { dayRate: 180, payBasis: 'day' }, { dayRate: 180, payBasis: 'day' }, { dayRate: 200, payBasis: 'day' }, { hourlyRate: 25, payBasis: 'hourly' }, { dayRate: 0, payBasis: 'day' }]
++  const seen = { ok: 0, noRate: 0, rowPaid: 0, noDate: 0 }
++  for (let round = 0; round < 400; round += 1) {
++    const rowIds = next() < 0.3 ? ids : ids.slice(0, 2)
++    const stored = rowIds.map((id): Row => ({
++      id, email: one(['ada@x.com', ' Ada@X.com ']), firstName: 'Ada', lastName: 'Booked', isActive: true,
++      qualifications: one([[], [{ id: 'q1', name: 'CSCS' }], [{ id: 'q1', name: '' }], [{ id: 'q1', name: 'CSCS' }, { id: 'q2', name: 'IPAF' }]]),
++      qualificationExpiryDates: one([{}, { q1: null }, { q1: Date.UTC(2027, 1, 1) }, { q1: 'soon', q2: Date.UTC(2028, 1, 1) }]),
++      qualificationCertificateURLs: one([{}, { q1: '' }, { q1: `https://f/${id}.pdf` }]),
++      ...maybe({ updatedAt: Date.UTC(2026, 1 + Math.floor(next() * 3), 1) }),
++      ...one(pays),
++    }))
++    const person = { ...sheet.roster[0], dayRate: undefined, hourlyRate: undefined, payBasis: undefined, ...(next() < 0.4 ? one(pays) : {}) }
++    const template = Object.values(sheet.rateHistory.byUserId).flat()[0]
++    const history = next() < 0.5 ? [] : [{ ...template, id: 'h', userId: one(['', 'u1']), operativeId: one(rowIds) as string, dayRate: 260, effectiveAt: new Date(one(['2026-01-01T00:00:00Z', '2026-09-22T23:00:00Z'])) }]
++    const plan = rules.duplicateOperativeRowsTidyPlan({
++      organizationId: 'org', timeZone: 'Europe/London',
++      rows: stored.map((row) => ({ id: row.id, data: row })), users: [{ id: 'u1', data: person as never }],
++    })
++    if (!plan.ok) {
++      assert.equal(plan.reason, 'noRate')
++      seen.noRate += 1
++      continue
++    }
++    seen.ok += 1
++    if (stored.some((row) => !row.updatedAt)) seen.noDate += 1
++    // As the app reads them: the web reader over the stored rows, in any order.
++    const loaded = (rows: Row[]) => {
++      const list = rows.flatMap(({ id, ...data }) => { const parsed = parseOperative(id, data, 'org'); return parsed.ok ? [parsed.value] : [] })
++      return next() < 0.5 ? list : list.reverse()
++    }
++    const filed = [...rowIds, 'u1']
++    const lines = (operatives: Operative[]) => {
++      const result = collectTimesheetPayroll({
++        user: person as never,
++        bookings: sheet.allBookings.filter((booking) => booking.operativeId === 'u1' || booking.operativeId === 'op1').map((booking, index) => ({ ...booking, operativeId: filed[index % filed.length] })),
++        managerSiteBookings: sheet.allManagerBookings, operatives, projects: sheet.projects, smallWorks: sheet.smallWorks,
++        periodStart: new Date('2026-09-15T23:00:00Z'), periodEnd: new Date('2026-09-30T23:00:00Z'),
++        payrollPolicy: DEFAULT_PAYROLL_POLICY, payrollPolicyState: sheet.policyState, timeZone: 'Europe/London', history: { byUserId: { u1: history }, byOperativeId: {} }, aliasUserIds: ['u1'],
++      })
++      return result.lineItems.map((line) => [line.id, line.amount, line.dayRate ?? null, line.hourlyRate ?? null, line.payrollBasis ?? null, line.paidHours])
++    }
++    const before = lines(loaded(stored))
++    assert.ok(before.length > 5)
++    const after = afterTidy(stored, plan)
++    assert.equal(rules.timesheetLinkedOperative(person as never, loaded(stored) as never)?.id, plan.keepRowId, `round ${round}`)
++    assert.equal(rules.timesheetLinkedOperative(person as never, loaded(after) as never)?.id, plan.keepRowId, `round ${round}`)
++    assert.deepEqual(lines(loaded(after)), before, `round ${round}`)
++    if (!(person as { payBasis?: string }).payBasis && !history.length && before.some((line) => Number(line[1]) > 0)) seen.rowPaid += 1
++  }
++  assert.ok(seen.ok > 100 && seen.noRate > 50 && seen.rowPaid > 10 && seen.noDate > 50, JSON.stringify(seen))
++})
++
++test('weekly report: every figure, pay row, warning and leave row is the same', () => {
++  const zone = rules.organizationTimeZone('GB')
++  setActiveOrganizationTimeZone(zone)
++  const build = (operatives: Operative[], bookings = report.bookings) =>
++    buildWeeklyReportData({
++      organizationName: 'Raccord & Sons (UK)', companyLogoURL: 'https://x/logo.png', period: { ...report.PERIOD, label: 'x' },
++      bookings, managerSiteBookings: report.managerSiteBookings, subcontractorBookings: report.subcontractorBookings,
++      subcontractors: report.subcontractors, operatives, users: report.users, projects: report.allProjects, smallWorks: report.smallWorks,
++      holidays: [...report.holidays, { ...report.holidays[0], id: 'l-op1', userId: '', operativeId: 'op1' }, { ...report.holidays[0], id: 'l-op2', userId: '', operativeId: 'OP2' }],
++      orgDetails: report.orgDetails('GB'), history: report.history, userIdAliases: report.userIdAliases,
++      bankHolidayDayKeys: report.bankHolidayDayKeys, formerPeople: report.formerPeople, viewer: report.admin as never,
++    })
++  const plain = (value: object) => JSON.parse(JSON.stringify({ ...value, generatedAt: null }))
++  const before = plain(build(report.operatives))
++  assert.ok(JSON.stringify(before).length > 5000 && JSON.stringify(before).includes('Ada Booked'))
++  assert.deepEqual(plain(build(afterTidy(report.operatives, adaPlan()))), before)
++})
++
++test('Daily Overview: a person booked and on leave under both rows and the account reads the same', () => {
++  const samples = JSON.parse(readFileSync(new URL('../canonical/daily-overview-day-samples.json', import.meta.url), 'utf8')) as Array<{ name: string; input: rules.DailyOverviewDayInput }>
++  let compared = 0
++  for (const { name, input } of samples) {
++    const operatives = [...(input.operatives as unknown as Row[]), { ...(input.operatives as unknown as Row[])[0], id: 'OP-SAM-2', linkedUserId: null, qualifications: [{ id: 'q1', name: 'CSCS' }] }]
++    // One booking for each of Sam's ids, over what the sample already has.
++    const dated = (input.bookings as unknown as Row[])[0]
++    const bookings = [
++      ...(input.bookings as unknown as Row[]),
++      ...['OP-SAM', 'OP-SAM-2', 'u-op4'].map((operativeId, index) => ({ ...dated, id: `K${index}`, date: `${input.dayKey}T12:00:00.000Z`, operativeId })),
++    ]
++    const holidays = [...(input.holidays as unknown as Row[]), { ...(input.holidays as unknown as Row[])[0], id: 'K-L', userId: '', operativeId: 'OP-SAM-2' }]
++    const plan = planOf({ rows: operatives.filter((row) => row.id.startsWith('OP-SAM')), users: (input.users as unknown as Row[]).map((user) => ({ ...user, organizationId: 'org', passwordSet: true })) })
++    assert.deepEqual([plan.keepRowId, plan.retire.map((row) => row.id)], ['OP-SAM-2', ['OP-SAM']])
++    const day = (rows: Row[]) => rules.dailyOverviewDay({ ...input, bookings, holidays, operatives: rows } as never)
++    const before = day(operatives)
++    assert.deepEqual(day(afterTidy(operatives, plan)), before, name)
++    if (JSON.stringify(before).includes('K1')) compared += 1
++  }
++  assert.ok(compared > 5)
++})
++
++test('a row compares as stored: field order and Timestamp objects never look like a change', () => {
++  const at = (ms: number) => ({ toMillis: () => ms })
++  assert.equal(operativeRowFingerprint({ a: 1, when: at(5), map: { x: 1, y: [at(2)] } }), operativeRowFingerprint({ map: { y: [at(2)], x: 1 }, when: at(5), a: 1 }))
++  assert.notEqual(operativeRowFingerprint({ a: 1, when: at(5) }), operativeRowFingerprint({ a: 1, when: at(6) }))
++  // A stored document reference holds the whole app, which points back at itself: compared by its path.
++  const app: Record<string, unknown> = {}
++  app.self = app
++  const reference = (path: string) => ({ company: { firestore: { app, toJSON: () => app }, path } })
++  assert.equal(operativeRowFingerprint(reference('organizations/a')), operativeRowFingerprint(reference('organizations/a')))
++  assert.notEqual(operativeRowFingerprint(reference('organizations/a')), operativeRowFingerprint(reference('organizations/b')))
++  assert.equal(typeof operativeRowFingerprint(app), 'string')
++  assert.notEqual(operativeRowFingerprint({ skills: ['a', 'b'] }), operativeRowFingerprint({ skills: ['b', 'a'] }))
++})
++
++test('the save is one transaction that re-reads the rows and never sends pay', () => {
++  const source = readFileSync(new URL('./tidyDuplicateOperativeRows.ts', import.meta.url), 'utf8')
++  assert.match(source, /runTransaction\(db/)
++  assert.match(source, /operativeRowFingerprint\(data\) !== question\.fingerprints\[id\]/)
++  // The person's own rate is read again inside the save, so a rate removed meanwhile refuses it.
++  assert.match(source, /usersWithPay\(input\.organizationId[\s\S]*?tx\.get\(payProfileRef/)
++  assert.doesNotMatch(source, /tx\.delete|deleteDoc|dayRate|hourlyRate|payBasis/)
++})
+diff --git a/lib/dataHealth/tidyDuplicateOperativeRows.ts b/lib/dataHealth/tidyDuplicateOperativeRows.ts
+new file mode 100644
+index 00000000..99669bc9
+--- /dev/null
++++ b/lib/dataHealth/tidyDuplicateOperativeRows.ts
+@@ -0,0 +1,190 @@
++/**
++ * Data health → "People with more than one Operatives row": the admin's **Keep one row** (owner 23 Dec). Every decision
++ * is the rulebook's (`duplicateOperativeRowsTidyPlan`); this file only reads and writes. The rows are read fresh from
++ * the server for the question, and again inside one transaction for the save: any change in between refuses it whole.
++ * Partial updates with write metadata; nothing is deleted and no pay field is sent.
++ */
++import { doc, getDocFromServer, runTransaction, serverTimestamp, type Firestore } from 'firebase/firestore'
++import {
++  duplicateOperativeRowsTidyPlan,
++  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
++  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
++  parsePayProfileDocument,
++  PAY_PROFILES_COLLECTION,
++  writeMetadataFields,
++  type BookingPersonDocument,
++  type OperativeRowsTidyPlan,
++} from '@/lib/canonical'
++import { personPayRecord, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
++import { securitySwitchesReady } from '@/lib/access/securitySwitches'
++import { withTimeout } from '@/lib/client/withTimeout'
++
++/** How long the save waits for the server (the transaction may still land afterwards). */
++export const OPERATIVE_ROWS_TIDY_WAIT_MS = 20_000
++
++export const OPERATIVE_ROWS_TIDY_UNCONFIRMED_MESSAGE =
++  'The server has not answered yet. Check your connection — the change may still arrive. Reload the page before trying again.'
++
++export type OperativeRowsTidyScope = {
++  organizationId: string
++  rowIds: ReadonlyArray<string>
++  /** Every users document of the organisation (the open roster). */
++  users: ReadonlyArray<BookingPersonDocument>
++  timeZone: string
++  currency: string
++}
++
++export type OperativeRowsTidyQuestion = {
++  plan: OperativeRowsTidyPlan
++  /** `operativeRowFingerprint` per row id, as the admin was asked about them. */
++  fingerprints: Record<string, string>
++}
++
++/**
++ * A stored row as one string: field order never matters, timestamps compare as instants and a document reference by its
++ * path (its inside points back at the whole app). Anything that points back at itself is cut, never followed.
++ */
++export function operativeRowFingerprint(data: unknown): string {
++  const open = new Set<object>()
++  const plain = (value: unknown): unknown => {
++    if (value == null || typeof value !== 'object') return value === undefined ? null : value
++    const reference = value as { path?: unknown; firestore?: unknown }
++    if (reference.firestore && typeof reference.path === 'string') return { ref: reference.path }
++    if (open.has(value)) return { cycle: true }
++    open.add(value)
++    try {
++      return inside(value)
++    } finally {
++      open.delete(value)
++    }
++  }
++  const inside = (value: object): unknown => {
++    const withMillis = value as { toMillis?: () => number }
++    if (typeof withMillis.toMillis === 'function') return { ms: withMillis.toMillis() }
++    if (value instanceof Date) return { ms: value.getTime() }
++    if (Array.isArray(value)) return value.map(plain)
++    const map = value as Record<string, unknown>
++    return Object.keys(map).sort().map((key) => [key, plain(map[key])])
++  }
++  return JSON.stringify(plain(data))
++}
++
++const rowRef = (db: Firestore, organizationId: string, id: string) => doc(db, 'organizations', organizationId, 'operatives', id)
++
++/** The ids a person's pay profile may be stored under: their own, then a former one (`payEditorRecord`). */
++const payProfileIds = (user: BookingPersonDocument): string[] => [
++  user.id,
++  ...(Array.isArray(user.data.formerUserIds) ? user.data.formerUserIds.filter((id): id is string => typeof id === 'string' && id.trim() !== '') : []),
++]
++
++/**
++ * The users documents, those on the rows' email with their pay as pay screens read it: their pay profile laid over while
++ * private pay is on (`personPayRecord`). The plan refuses rows with different pay when the person has no rate of their own.
++ */
++async function usersWithPay(
++  organizationId: string,
++  users: ReadonlyArray<BookingPersonDocument>,
++  rows: ReadonlyArray<BookingPersonDocument>,
++  loadProfile: (id: string) => Promise<Record<string, unknown> | null>
++): Promise<BookingPersonDocument[]> {
++  await securitySwitchesReady()
++  if (!readsPersonPayProfile(organizationId)) return [...users]
++  const emailOf = (row: BookingPersonDocument) => String(row.data.email ?? '').trim().toLowerCase()
++  const emails = new Set(rows.map(emailOf).filter(Boolean))
++  const out: BookingPersonDocument[] = []
++  for (const user of users) {
++    if (!emails.has(emailOf(user))) {
++      out.push(user)
++      continue
++    }
++    let profile: ReturnType<typeof parsePayProfileDocument> | null = null
++    for (const id of payProfileIds(user)) {
++      const stored = await loadProfile(id)
++      if (stored) {
++        profile = parsePayProfileDocument(id, stored)
++        break
++      }
++    }
++    out.push({ id: user.id, data: personPayRecord(organizationId, user.data, profile) })
++  }
++  return out
++}
++
++const payProfileRef = (db: Firestore, organizationId: string, id: string) => doc(db, 'organizations', organizationId, PAY_PROFILES_COLLECTION, id)
++
++function planFor(scope: OperativeRowsTidyScope, rows: BookingPersonDocument[], users = scope.users) {
++  return duplicateOperativeRowsTidyPlan({
++    organizationId: scope.organizationId,
++    rows,
++    rowIds: scope.rowIds,
++    users,
++    timeZone: scope.timeZone,
++    currency: scope.currency,
++  })
++}
++
++/** The question: the rows as the server has them now, and what would be done. */
++export async function askOperativeRowsTidy(
++  db: Firestore,
++  scope: OperativeRowsTidyScope
++): Promise<{ refused: string } | OperativeRowsTidyQuestion> {
++  const snaps = await withTimeout(
++    Promise.all(scope.rowIds.map((id) => getDocFromServer(rowRef(db, scope.organizationId, id)))),
++    OPERATIVE_ROWS_TIDY_WAIT_MS,
++    'The rows could not be read. Check your connection and try again.'
++  )
++  const rows = snaps.filter((snap) => snap.exists()).map((snap) => ({ id: snap.id, data: snap.data() as Record<string, unknown> }))
++  const users = await withTimeout(
++    usersWithPay(scope.organizationId, scope.users, rows, async (id) => {
++      const snap = await getDocFromServer(payProfileRef(db, scope.organizationId, id))
++      return snap.exists() ? (snap.data() as Record<string, unknown>) : null
++    }),
++    OPERATIVE_ROWS_TIDY_WAIT_MS,
++    'This person’s pay could not be read. Check your connection and try again.'
++  )
++  const plan = planFor(scope, rows, users)
++  if (!plan.ok) return { refused: plan.message }
++  return { plan, fingerprints: Object.fromEntries(rows.map((row) => [row.id, operativeRowFingerprint(row.data)])) }
++}
++
++/** The save the admin agreed to: one transaction over every row and the person's account. */
++export async function applyOperativeRowsTidy(
++  db: Firestore,
++  input: OperativeRowsTidyScope & { question: OperativeRowsTidyQuestion; actorUserId: string }
++): Promise<{ refused: string } | { plan: OperativeRowsTidyPlan }> {
++  const { question } = input
++  return withTimeout(
++    runTransaction(db, async (tx) => {
++      const rows: BookingPersonDocument[] = []
++      for (const id of input.rowIds) {
++        const snap = await tx.get(rowRef(db, input.organizationId, id))
++        if (!snap.exists()) return { refused: OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES.gone }
++        const data = snap.data() as Record<string, unknown>
++        if (operativeRowFingerprint(data) !== question.fingerprints[id]) return { refused: OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE }
++        rows.push({ id: snap.id, data })
++      }
++      const account = await tx.get(doc(db, 'users', question.plan.userId))
++      const users = input.users.flatMap((user) =>
++        user.id !== question.plan.userId
++          ? [user]
++          : account.exists()
++            ? [{ id: account.id, data: { ...user.data, ...(account.data() as Record<string, unknown>) } }]
++            : []
++      )
++      const paid = await usersWithPay(input.organizationId, users, rows, async (id) => {
++        const snap = await tx.get(payProfileRef(db, input.organizationId, id))
++        return snap.exists() ? (snap.data() as Record<string, unknown>) : null
++      })
++      const plan = planFor(input, rows, paid)
++      if (!plan.ok) return { refused: plan.message }
++      const stamp = { ...writeMetadataFields(input.actorUserId, 'web'), updatedAt: serverTimestamp() }
++      if (Object.keys(plan.keepSet).length > 0) {
++        tx.update(rowRef(db, input.organizationId, plan.keepRowId), { ...plan.keepSet, ...stamp } as never)
++      }
++      for (const row of plan.retire) tx.update(rowRef(db, input.organizationId, row.id), { ...row.set, ...stamp } as never)
++      return { plan }
++    }),
++    OPERATIVE_ROWS_TIDY_WAIT_MS,
++    OPERATIVE_ROWS_TIDY_UNCONFIRMED_MESSAGE
++  )
++}
+diff --git a/lib/home/whosOnToday.test.ts b/lib/home/whosOnToday.test.ts
+new file mode 100644
+index 00000000..30eefe82
+--- /dev/null
++++ b/lib/home/whosOnToday.test.ts
+@@ -0,0 +1,48 @@
++/** Home "Who's on today": an unbooked person's row is their name, with the missing hours in the Hours column. */
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { createElement } from 'react'
++import { renderToStaticMarkup } from 'react-dom/server'
++import { WhosOnTodayCard } from '@/components/home/dashboard/WhosOnTodayCard'
++import { whosOnRows } from '@/components/home/dashboard/whosOnRows'
++import { buildDailyOverview } from '@/lib/daily-overview/buildDailyOverview'
++import { goldenCases } from '@/lib/daily-overview/dailyOverviewGolden.fixtures'
++import { setActiveOrganizationTimeZone } from '@/lib/orgTime/activeOrganizationZone'
++
++test('unbooked rows: the name alone, the hours as text, in the order Daily Overview lists them', () => {
++  let seen = 0
++  for (const entry of goldenCases()) {
++    setActiveOrganizationTimeZone(entry.activeZone)
++    try {
++      const model = buildDailyOverview(entry.params)
++      const rows = whosOnRows({ model, unbookedReady: true, users: entry.params.users, userIdAliases: entry.params.userIdAliases })
++      const unbooked = rows.filter((row) => row.kind === 'unbooked')
++      // The older text says the same person and hours, in the same order (Daily Overview's own screen is unchanged).
++      assert.deepEqual(unbooked.map((row) => `${row.name} (missing ${row.missingHours})`), model.unbookedNames, entry.name)
++      assert.ok(rows.every((row) => !row.name.includes('(missing')))
++      assert.equal(new Set(rows.map((row) => row.key)).size, rows.length)
++      assert.deepEqual(whosOnRows({ model, unbookedReady: false, users: entry.params.users }).filter((row) => row.kind === 'unbooked'), [])
++      seen += unbooked.length
++    } finally {
++      setActiveOrganizationTimeZone(null)
++    }
++  }
++  assert.ok(seen > 5)
++})
++
++test('the Hours cell shows a minus and the hours, and a screen reader hears "8 hours missing"', () => {
++  const base = { booking: 'Nothing booked', kind: 'unbooked' as const, typeLabel: 'Unbooked', tone: 'red' as const, hours: '—', time: '—' }
++  const html = renderToStaticMarkup(
++    createElement(WhosOnTodayCard, {
++      rows: [
++        { ...base, key: 'a', name: 'Dan Wood', missingHours: '8h' },
++        { ...base, key: 'b', name: 'Eve One', missingHours: '1h' },
++        { ...base, key: 'c', name: 'Bob Booked', kind: 'booked', hours: '7.25h' },
++      ],
++    })
++  )
++  assert.match(html, /<span class="missing" aria-hidden="true">\u22128h<\/span><span class="sr-only">8 hours missing<\/span>/)
++  assert.match(html, /<span class="sr-only">1 hour missing<\/span>/)
++  assert.match(html, />7\.25h</)
++  assert.match(html, />DW</) // initials from the name alone
++})
+diff --git a/lib/ios-parity/converters.ts b/lib/ios-parity/converters.ts
+index 611e4d9a..79611f35 100644
+--- a/lib/ios-parity/converters.ts
++++ b/lib/ios-parity/converters.ts
+@@ -926,7 +926,8 @@ export function parseOperative(
+     notes: doc.notes ?? undefined,
+     organizationId,
+     createdAt: msDate(doc.createdAtMs) || new Date(),
+-    updatedAt: msDate(doc.updatedAtMs) || new Date(),
++    // No stored `updatedAt` is the oldest, never "now": of two rows of one person the rulebook takes the newest.
++    updatedAt: msDate(doc.updatedAtMs) || new Date(0),
+     qualificationExpiryDates: Object.fromEntries(
+       Object.entries(doc.qualificationExpiryDates).map(([key, ms]) => [key, new Date(ms)])
+     ),
+diff --git a/lib/operatives/operativeRosterUtils.ts b/lib/operatives/operativeRosterUtils.ts
+index 71862358..b1ee4ae9 100644
+--- a/lib/operatives/operativeRosterUtils.ts
++++ b/lib/operatives/operativeRosterUtils.ts
+@@ -1,5 +1,6 @@
+ import type { Operative, User } from '@/types'
+ import { isAnonymisedDeletedProfile } from '@/lib/canonical/userRosterSegment'
++import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
+ import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
+ import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
+ import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
+@@ -20,29 +21,7 @@ export function filterRealOperatives(operatives: Operative[]): Operative[] {
+   return operatives.filter((operative) => !isPlaceholderOperative(operative))
+ }
+ 
+-function profileWeight(operative: Operative): number {
+-  const quals = operative.qualifications?.length ?? 0
+-  const certs = Object.keys(operative.qualificationCertificateURLs || {}).length
+-  const expiries = Object.keys(operative.qualificationExpiryDates || {}).length
+-  return quals + certs + expiries
+-}
+-
+-/**
+- * Same email can exist on more than one operative document. Keep the active row
+- * that actually holds qualifications and certificates. A newer empty duplicate
+- * must not hide those files. This choice is display-only.
+- */
+-function choosePreferredOperative(a: Operative, b: Operative): Operative {
+-  if (a.isActive !== b.isActive) return a.isActive ? a : b
+-  const aWeight = profileWeight(a)
+-  const bWeight = profileWeight(b)
+-  if (aWeight !== bWeight) return aWeight > bWeight ? a : b
+-  const aTime = a.updatedAt?.getTime?.() ?? 0
+-  const bTime = b.updatedAt?.getTime?.() ?? 0
+-  return aTime >= bTime ? a : b
+-}
+-
+-/** Collapse duplicate roster rows that share the same email. */
++/** One row per email: the rulebook's `preferredOperativeRow`, so a newer empty duplicate never hides a certificate. Display only. */
+ export function dedupeOperativesByEmail(operatives: Operative[]): Operative[] {
+   const byEmail = new Map<string, Operative>()
+ 
+@@ -50,7 +29,7 @@ export function dedupeOperativesByEmail(operatives: Operative[]): Operative[] {
+     const email = normalizeEmail(operative.email)
+     if (!email) continue
+     const existing = byEmail.get(email)
+-    byEmail.set(email, existing ? choosePreferredOperative(existing, operative) : operative)
++    byEmail.set(email, existing ? preferredOperativeRow(existing, operative) : operative)
+   }
+ 
+   return Array.from(byEmail.values())
+diff --git a/lib/stores/operativeStore.ts b/lib/stores/operativeStore.ts
+index 1de60cac..0b2ca6db 100644
+--- a/lib/stores/operativeStore.ts
++++ b/lib/stores/operativeStore.ts
+@@ -130,6 +130,29 @@ onPayProfileCacheChange((organizationId) => {
+     .catch(() => undefined)
+ })
+ 
++/**
++ * Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that keeps
++ * its email (reactivate, rename, pay) and a row with no email are never refused.
++ * Review of #485: the check fails open — an unexpected error here never blocks a pay or rename save.
++ */
++async function refuseDuplicateOperativeRow(organizationId: string, operative: Operative, rows: ReadonlyArray<Operative>): Promise<void> {
++  let duplicate: ReturnType<typeof operativeRowDuplicateOf> = null
++  try {
++    const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
++    const context = await storeBookingPersonContext(organizationId)
++    duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
++  } catch (error) {
++    console.warn('Operatives row duplicate check skipped:', error)
++  }
++  if (!duplicate) return
++  const existing = rows.find((row) => row.id === duplicate.existingRowId)
++  const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
++  throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
++}
++
++/** A person's row is created only once the list is known: before that, their existing row cannot be seen. */
++export const OPERATIVE_ROWS_NOT_LOADED_MESSAGE = 'The Operatives list is still loading. Wait a moment, then save again.'
++
+ export const useOperativeStore = create<OperativeState>((set, get) => ({
+   operatives: [],
+   managers: [],
+@@ -313,22 +336,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
+   },
+ 
+   saveOperative: async (organizationId, operative) => {
+-    // Rulebook 1.101.0 (`operativeRowDuplicateOf`): never a second Operatives row for the same person. An edit that
+-    // keeps its email (reactivate, rename, pay) and a row with no email are never refused.
+-    // Review of #485: the check fails open — an unexpected error here never blocks a pay or rename save.
+-    let duplicate: ReturnType<typeof operativeRowDuplicateOf> = null
+-    try {
+-      const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
+-      const context = await storeBookingPersonContext(organizationId)
+-      duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+-    } catch (error) {
+-      console.warn('Operatives row duplicate check skipped:', error)
+-    }
+-    if (duplicate) {
+-      const existing = get().operatives.find((row) => row.id === duplicate.existingRowId)
+-      const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
+-      throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
+-    }
++    await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
+     const id = operative.id || newUuid()
+     await securitySwitchesReady()
+     // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, pay goes only to the pay profile.
+@@ -361,6 +369,11 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
+     const id = operative.id
+     if (!id) throw new Error('Operative profile is missing.')
+     const existing = get().operatives.find((row) => row.id === id)
++    if (!existing) {
++      // This save would create the person's row (they have none yet), so the duplicate check runs here as in saveOperative.
++      if (get().operativesLoadedOrgId !== organizationId) throw new Error(OPERATIVE_ROWS_NOT_LOADED_MESSAGE)
++      await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
++    }
+     const patch = operativeQualificationPatch({ baseline, draft: operative, live: existing })
+     const mergedOperative: Operative = {
+       ...existing,
+diff --git a/lib/stores/userStore.ts b/lib/stores/userStore.ts
+index 49508a16..ed053e1c 100644
+--- a/lib/stores/userStore.ts
++++ b/lib/stores/userStore.ts
+@@ -1017,7 +1017,16 @@ export const useUserStore = create<UserStoreState>(() => ({
+       user: { id: user.id, data: user as unknown as Record<string, unknown> },
+       rows: operatives.map((row) => ({
+         id: row.id,
+-        data: { email: row.email, linkedUserId: row.linkedUserId, isActive: row.isActive },
++        data: {
++          email: row.email,
++          linkedUserId: row.linkedUserId,
++          isActive: row.isActive,
++          // Which of several rows is the person's (`preferredOperativeRow`).
++          qualifications: row.qualifications,
++          qualificationCertificateURLs: row.qualificationCertificateURLs,
++          qualificationExpiryDates: row.qualificationExpiryDates,
++          updatedAt: row.updatedAt,
++        },
+       })),
+       users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
+       // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.
+diff --git a/scripts/ui-harness/home-dashboard/entry.tsx b/scripts/ui-harness/home-dashboard/entry.tsx
+index 8da82cd4..6bb7587b 100644
+--- a/scripts/ui-harness/home-dashboard/entry.tsx
++++ b/scripts/ui-harness/home-dashboard/entry.tsx
+@@ -35,7 +35,7 @@ const WHO: WhosOnRow[] = [
+   ['Fin Donovan', 'C1095 · 2 Union Street Northampton', 'booked', 'Booked', 'blue'],
+   ['Bluebell · Eddie Dighton', 'C1095 · 2 Union Street Northampton', 'subcontractor', 'Subcontractor', 'teal'],
+   ['Jo Office', 'Office', 'other', 'Office', 'grey'],
+-  ['Sam Unbooked', '—', 'unbooked', 'Unbooked', 'red'],
++  ['Sam Unbooked', 'Nothing booked', 'unbooked', 'Unbooked', 'red'],
+   ['Lee Leave', 'Annual leave', 'leave', 'Annual leave', 'amber'],
+ ].map(([name, booking, kind, typeLabel, tone], i) => ({
+   key: `r${i}`,
+@@ -44,8 +44,9 @@ const WHO: WhosOnRow[] = [
+   kind,
+   typeLabel,
+   tone,
++  missingHours: kind === 'unbooked' ? '8h' : undefined,
+   hours: kind === 'unbooked' || kind === 'leave' ? '—' : '8h',
+-  time: kind === 'unbooked' ? 'Nothing booked' : kind === 'leave' ? 'Full day' : 'Full standard day · 07:30–16:00',
++  time: kind === 'unbooked' ? '—' : kind === 'leave' ? 'Full day' : 'Full standard day · 07:30–16:00',
+ })) as WhosOnRow[]
+ 
+ const TASKS: TaskRowView[] = [
+diff --git a/tests/linkedRowCopy.rules.test.ts b/tests/linkedRowCopy.rules.test.ts
+index 567b7b34..e4630eed 100644
+--- a/tests/linkedRowCopy.rules.test.ts
++++ b/tests/linkedRowCopy.rules.test.ts
+@@ -19,6 +19,7 @@ import { claimsContext } from './authClaimsContext.ts'
+ import { isExpressionLimitDenial } from './rulesAssert.ts'
+ import { linkedRosterRowProfileFields, type LinkedRosterRowActor } from '../lib/canonical/linkedRosterRow.ts'
+ import { writeMetadataFields } from '../lib/canonical/writeMetadata.ts'
++import { applyOperativeRowsTidy, askOperativeRowsTidy } from '../lib/dataHealth/tidyDuplicateOperativeRows.ts'
+ 
+ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+ const rules = readFileSync(path.join(root, 'firestore.rules'), 'utf8')
+@@ -271,3 +272,91 @@ test('the person (self) cannot write another person row (the rules hold the own-
+   const r = await copy(OP, 'self', opProfile(), false, storedRow({ email: 'someone-else@test.com', linkedUserId: 'x' }))
+   assert.equal(r.result, 'denied')
+ })
++
++/* x.y.z (§11, owner 23 Dec): Data health "Keep one row" — the page's own question and transaction, against the rules. */
++
++const SECOND_ROW = 'lr-operative-row-2'
++const QUALIFICATION = { id: 'qual-ipaf', name: 'IPAF' }
++
++async function seedTwoRows() {
++  await setPrivatePay(true)
++  await resetRow(
++    storedRow({
++      qualifications: [{ id: 'qual-cscs', name: 'CSCS' }],
++      qualificationCertificateURLs: { 'qual-cscs': 'https://example.test/cscs.pdf' },
++    })
++  )
++  await env.withSecurityRulesDisabled(async (ctx) => {
++    const db = ctx.firestore()
++    await setDoc(doc(db, 'organizations', ORG, 'operatives', SECOND_ROW), {
++      ...storedRow({ phone: '0999', dayRate: 180, notes: 'Has van' }),
++      qualifications: [QUALIFICATION],
++      qualificationCertificateURLs: { 'qual-ipaf': 'https://example.test/ipaf.pdf' },
++      updatedAt: new Date('2020-01-01T00:00:00Z'),
++    })
++    await setDoc(doc(db, 'organizations', ORG, 'operatives', ROW), { updatedAt: new Date('2026-01-01T00:00:00Z') }, { merge: true })
++  })
++}
++
++async function bothRows() {
++  let second: Record<string, unknown> = {}
++  await env.withSecurityRulesDisabled(async (ctx) => {
++    second = (await getDoc(doc(ctx.firestore(), 'organizations', ORG, 'operatives', SECOND_ROW))).data() ?? {}
++  })
++  return { first: await storedRowNow(), second }
++}
++
++const tidyScope = () => ({
++  organizationId: ORG,
++  rowIds: [ROW, SECOND_ROW],
++  users: [{ id: OP, data: { ...opProfile(), role: 'operative' } }],
++  timeZone: 'Europe/London',
++  currency: 'GBP',
++})
++
++test('x.y.z: an admin keeps one row — the kept row gains what only the other had, the other is inactive, no pay moves', async () => {
++  await seedTwoRows()
++  const db = (await claimsContext(env, ADMIN, { email: EMAILS[ADMIN], email_verified: true })).firestore() as never
++  const question = await askOperativeRowsTidy(db, tidyScope())
++  assert.ok('plan' in question, JSON.stringify(question))
++  assert.equal(question.plan.keepRowId, ROW)
++  const saved = applyOperativeRowsTidy(db, { ...tidyScope(), question, actorUserId: ADMIN })
++  assert.equal(await outcome(saved), 'allowed')
++  assert.ok('plan' in (await saved))
++  const { first, second } = await bothRows()
++  assert.equal(first.isActive, true)
++  assert.equal(second.isActive, false)
++  assert.deepEqual((first.qualifications as { id: string }[]).map((q) => q.id), ['qual-cscs', 'qual-ipaf'])
++  assert.equal(first.notes, 'Has van')
++  assert.equal(first.dayRate, 200)
++  assert.equal(second.dayRate, 180)
++  assert.equal(second.updatedBy, ADMIN)
++  assert.equal(second.phone, '0999')
++})
++
++test('x.y.z: a row changed after the question refuses the whole save', async () => {
++  await seedTwoRows()
++  const db = (await claimsContext(env, ADMIN, { email: EMAILS[ADMIN], email_verified: true })).firestore() as never
++  const question = await askOperativeRowsTidy(db, tidyScope())
++  assert.ok('plan' in question)
++  await env.withSecurityRulesDisabled(async (ctx) => {
++    await updateDoc(doc(ctx.firestore(), 'organizations', ORG, 'operatives', SECOND_ROW), { notes: 'Changed' })
++  })
++  const result = await applyOperativeRowsTidy(db, { ...tidyScope(), question, actorUserId: ADMIN })
++  assert.ok('refused' in result)
++  const { first, second } = await bothRows()
++  assert.equal(second.isActive, true)
++  assert.equal(first.notes, undefined)
++})
++
++test('x.y.z: an operative cannot switch a row off (the rules), nor run the save', async () => {
++  await seedTwoRows()
++  const admin = (await claimsContext(env, ADMIN, { email: EMAILS[ADMIN], email_verified: true })).firestore() as never
++  const question = await askOperativeRowsTidy(admin, tidyScope())
++  assert.ok('plan' in question)
++  const db = (await claimsContext(env, OP, { email: EMAILS[OP], email_verified: true })).firestore() as never
++  assert.equal(await outcome(applyOperativeRowsTidy(db, { ...tidyScope(), question, actorUserId: OP })), 'denied')
++  const { first, second } = await bothRows()
++  assert.equal(first.isActive, true)
++  assert.equal(second.isActive, true)
++})
