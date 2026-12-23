@@ -1,0 +1,252 @@
+/**
+ * Rulebook 1.143.0 §5, §7 (P236): a double booking as its row says it — who, which day, and each booking's place and
+ * time — moved unchanged from web `lib/scheduling/bookingClashUtils.ts` and `lib/warnings/managerClashWarnings.ts`.
+ * The groups are `operativeClashGroups` (High) and `managerClashGroups` (Medium). The Warnings page builds its cards
+ * from these rows; the weekly report prints them (`weeklyReportClashDetail`).
+ */
+
+import { resolveBookingPerson, rosterAliasIdsFor, type BookingPersonInput } from './bookingPerson'
+import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
+import { zoneOrLondon } from './dayKeys'
+import { formatClockMinutes } from './engine'
+import type { OrgPayrollTimePolicy } from './organizationSettings'
+import type { PayrollTimePolicyState } from './payrollPolicySchedule'
+import { clashManagerIds } from './rosterLists'
+import { managerClashGroups, operativeClashGroups, type ManagerClashGroup, type OperativeClashGroup } from './scheduleSources'
+import { dayKeyInZone } from '../orgTime/zoneTime'
+
+export type ClashRowUser = {
+  id: string
+  email?: string | null
+  firstName?: string | null
+  surname?: string | null
+  isActive?: boolean | null
+  role?: unknown
+  isSuperAdmin?: boolean | null
+  permissions?: unknown
+  formerUserIds?: ReadonlyArray<string> | null
+}
+
+export type ClashRowOperative = { id: string; email?: string | null; firstName?: string | null; lastName?: string | null }
+
+export type ClashRowJob = { id: string; jobNumber?: string | null; siteName?: string | null }
+
+/** A labour booking (`parseBookingDocument`); `date` is the stored instant (Date, epoch ms or ISO-8601). */
+export type ClashRowLabourBooking = {
+  id: string
+  operativeId: string
+  projectId?: string | null
+  date: Date | number | string
+  timeSlot?: string | null
+  workStartTime?: string | null
+  workEndTime?: string | null
+  status?: string | null
+}
+
+/** A manager site booking (`parseManagerSiteBookingDocument`). */
+export type ClashRowPlaceBooking = {
+  id: string
+  userId: string
+  date: Date | number | string
+  timeSlot?: string | null
+  workStartTime?: string | null
+  workEndTime?: string | null
+  locationType?: string | null
+  locationId?: string | null
+  customLocationName?: string | null
+}
+
+/** One booking of the clash: `kind` and `index` name it in the list it came from. */
+export type ClashRowPlace = {
+  kind: 'operative' | 'manager'
+  index: number
+  /** Where, as the row prints it: "C123 Station Rd", "Office", "Project" (a labour booking whose job is gone). */
+  label: string
+  /** "07:30–16:00", else the stored slot. */
+  time: string
+}
+
+export type OperativeClashRow = { group: OperativeClashGroup; name: string; dayKey: string; places: ClashRowPlace[] }
+export type ManagerClashRow = { group: ManagerClashGroup; name: string; dayKey: string; places: ClashRowPlace[] }
+
+type Aliases = Readonly<Record<string, string>> | null | undefined
+type WorkingHours = OrgPayrollTimePolicy | PayrollTimePolicyState | null
+
+/** A stored clock (`7:30`, `07:30:00`) as `HH:mm`, or undefined. */
+export function clashClockText(value?: string | null): string | undefined {
+  if (!value) return undefined
+  const [h, m] = value.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return undefined
+  return formatClockMinutes(h * 60 + m)
+}
+
+/** `clashManagerIds` (1.23.0 §5) over users documents: active admins and people with the manager flag. */
+export function clashManagerIdsFromUsers(users: ReadonlyArray<ClashRowUser>): string[] {
+  return clashManagerIds(
+    users.map((user) => ({
+      id: user.id,
+      isActive: user.isActive as boolean,
+      role: (user.role ?? null) as never,
+      isSuperAdmin: user.isSuperAdmin ?? null,
+      permissions: (user.permissions ?? null) as Record<string, unknown> | null,
+    }))
+  )
+}
+
+/** Who a booking belongs to: each account with its former and same-email ids, plus the `operatives` catalogue. */
+export function clashBookingPeople(
+  users: ReadonlyArray<ClashRowUser>,
+  operatives: ReadonlyArray<ClashRowOperative>,
+  userIdAliases?: Aliases
+): BookingPersonInput {
+  return {
+    accounts: users.map((user) => ({
+      id: user.id,
+      email: user.email,
+      formerIds: user.formerUserIds ?? [],
+      aliasIds: rosterAliasIdsFor(user.id, userIdAliases),
+    })),
+    operatives: operatives.map((operative) => ({ id: operative.id, email: operative.email })),
+  } as BookingPersonInput
+}
+
+function clashDayKey(date: Date | number | string, zone: string): string {
+  return dayKeyInZone(date instanceof Date ? date : new Date(date), zone)
+}
+
+/** A labour booking's place on a clash row: the job, or "Project" when it is gone. */
+export function clashJobPlaceLabel(job: ClashRowJob | null | undefined): string {
+  return job ? `${job.jobNumber} ${job.siteName}`.trim() : 'Project'
+}
+
+/** A booking's time on a clash row: its clock times as stored, else the slot (`_` read as a space for a manager's). */
+export function clashTimeText(
+  booking: { timeSlot?: unknown; workStartTime?: string | null; workEndTime?: string | null },
+  kind: 'operative' | 'manager'
+): string {
+  if (booking.workStartTime?.trim() && booking.workEndTime?.trim()) return `${booking.workStartTime}–${booking.workEndTime}`
+  return kind === 'manager' ? String(booking.timeSlot).replace('_', ' ') : String(booking.timeSlot)
+}
+
+function labourInput(booking: ClashRowLabourBooking, zone: string) {
+  return {
+    id: booking.id,
+    operativeId: booking.operativeId,
+    dayKey: clashDayKey(booking.date, zone),
+    timeSlot: String(booking.timeSlot ?? ''),
+    workStartTime: clashClockText(booking.workStartTime),
+    workEndTime: clashClockText(booking.workEndTime),
+    status: String(booking.status ?? ''),
+  }
+}
+
+/** Operative double bookings, oldest day first: one row per cluster (`operativeClashGroups`). */
+export function operativeClashRows(input: {
+  bookings: ReadonlyArray<ClashRowLabourBooking>
+  operatives: ReadonlyArray<ClashRowOperative>
+  users: ReadonlyArray<ClashRowUser>
+  jobs: ReadonlyArray<ClashRowJob>
+  /** The working-hours state (each booking's own day), or one policy. */
+  day: WorkingHours
+  userIdAliases?: Aliases
+  timeZone: string
+}): OperativeClashRow[] {
+  const zone = zoneOrLondon(input.timeZone)
+  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
+  const operativesById = new Map(input.operatives.map((row) => [row.id, row]))
+  const people = clashBookingPeople(input.users, input.operatives, input.userIdAliases)
+  const groups = operativeClashGroups({
+    operativeBookings: input.bookings.map((booking) => labourInput(booking, zone)),
+    people,
+    managerIds: clashManagerIdsFromUsers(input.users),
+    day: input.day as never,
+  })
+  return groups
+    .map((group): OperativeClashRow => {
+      const person = resolveBookingPerson(group.operativeId, people)
+      const operative =
+        operativesById.get(group.operativeId) || (person.operativeId ? operativesById.get(person.operativeId) : undefined)
+      const account = person.accountId ? input.users.find((user) => user.id === person.accountId) : undefined
+      const name = operative
+        ? `${operative.firstName} ${operative.lastName}`.trim() || String(operative.email)
+        : account
+          ? `${account.firstName} ${account.surname}`.trim() || String(account.email)
+          : 'Operative'
+      return {
+        group,
+        name,
+        // 1.53.0: the clash's own day — an overnight booking from the day before is listed on the later day.
+        dayKey: group.dayKey,
+        places: group.items.map((item) => {
+          const booking = input.bookings[item.index]
+          return {
+            kind: 'operative' as const,
+            index: item.index,
+            label: clashJobPlaceLabel(jobsById.get(String(booking.projectId))),
+            time: clashTimeText(booking, 'operative'),
+          }
+        }),
+      }
+    })
+    .sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
+}
+
+/** Manager and admin double bookings, oldest day first (`managerClashGroups`). */
+export function managerClashRows(input: {
+  managerBookings: ReadonlyArray<ClashRowPlaceBooking>
+  bookings: ReadonlyArray<ClashRowLabourBooking>
+  operatives: ReadonlyArray<ClashRowOperative>
+  users: ReadonlyArray<ClashRowUser>
+  jobs: ReadonlyArray<ClashRowJob>
+  day: WorkingHours
+  userIdAliases?: Aliases
+  timeZone: string
+}): ManagerClashRow[] {
+  const zone = zoneOrLondon(input.timeZone)
+  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
+  const jobTitles = new Map(input.jobs.map((job) => [job.id, `${job.jobNumber} ${job.siteName}`.trim()]))
+  const usersById = new Map(input.users.map((user) => [user.id, user]))
+  const groups = managerClashGroups({
+    managerIds: clashManagerIdsFromUsers(input.users),
+    people: clashBookingPeople(input.users, input.operatives, input.userIdAliases),
+    day: input.day as never,
+    managerBookings: input.managerBookings.map((booking) => ({
+      id: booking.id,
+      userId: booking.userId,
+      dayKey: clashDayKey(booking.date, zone),
+      timeSlot: String(booking.timeSlot ?? ''),
+      workStartTime: clashClockText(booking.workStartTime),
+      workEndTime: clashClockText(booking.workEndTime),
+    })),
+    operativeBookings: input.bookings.map((booking) => labourInput(booking, zone)),
+  })
+  return groups
+    .map((group): ManagerClashRow => {
+      const user = usersById.get(group.userId)
+      const name = user ? `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Manager' : 'Manager'
+      return {
+        group,
+        name,
+        dayKey: group.dayKey,
+        places: group.items.map((item): ClashRowPlace => {
+          if (item.kind === 'manager') {
+            const booking = input.managerBookings[item.index]
+            return {
+              kind: 'manager',
+              index: item.index,
+              label: managerSiteBookingDisplayTitle(booking as never, jobTitles),
+              time: clashTimeText(booking, 'manager'),
+            }
+          }
+          const booking = input.bookings[item.index]
+          return {
+            kind: 'operative',
+            index: item.index,
+            label: clashJobPlaceLabel(jobsById.get(String(booking.projectId))),
+            time: clashTimeText(booking, 'operative'),
+          }
+        }),
+      }
+    })
+    .sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
+}

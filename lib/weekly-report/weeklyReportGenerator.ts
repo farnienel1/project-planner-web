@@ -1,3 +1,4 @@
+import { weeklyReportSections as canonicalSections, weeklyReportSheetRows as canonicalSheetRows } from '@/lib/canonical'
 import { formatReportPeriodLabel } from '@/lib/weekly-report/invoicingPeriodUtils'
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
 import { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_SECTION_ICONS, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
@@ -168,39 +169,18 @@ function escapeXml(value: string): string {
 /** One spreadsheet row: its cells (formula-safe text) and whether it is drawn bold. */
 export type WeeklyReportSheetRow = { cells: string[]; bold: boolean }
 
-function sheetRow(cells: string[], bold = false): WeeklyReportSheetRow {
-  return { cells: cells.map((cell) => neutralizeSpreadsheetFormula(cell)), bold }
-}
-
 /**
- * The rows of the Excel sheet, shared by the .xlsx and the SpreadsheetML. Layout only: the cells are the rulebook
- * section rows (`weeklyReportSections`) unchanged; a row is bold when its section tone is 'total'.
+ * The rows of the Excel sheet, shared by the .xlsx and the SpreadsheetML: the rulebook's `weeklyReportSheetRows`
+ * (1.143.0), each cell made formula-safe here.
  */
 export function weeklyReportSheetRows(data: WeeklyReportData): WeeklyReportSheetRow[] {
-  const periodLabel = formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end)
-  const generatedLabel = weeklyReportGeneratedLabel(data)
-  const rows: WeeklyReportSheetRow[] = [
-    sheetRow(['PROJECT PLANNER']),
-    sheetRow([data.organizationName]),
-    sheetRow(['WEEKLY REPORT']),
-    sheetRow(['Period', periodLabel]),
-    sheetRow(['Invoicing period', data.invoicingPeriodLabel]),
-    sheetRow(['Generated', generatedLabel]),
-    sheetRow(['']),
-  ]
-  // Rulebook 1.51.0 (Q4f): the Excel download is kept (owner decision) and shows the same rows as the screen and PDF.
-  for (const section of weeklyReportSections(data)) {
-    rows.push(sheetRow([section.title]))
-    rows.push(sheetRow(section.headers))
-    if (section.rows.length === 0) {
-      rows.push(sheetRow([section.empty, ...section.headers.slice(1).map(() => '')]))
-    } else {
-      section.rows.forEach((row, index) => rows.push(sheetRow(row, section.tones?.[index] === 'total')))
-    }
-    if (section.note) rows.push(sheetRow([section.note]))
-    rows.push(sheetRow(['']))
-  }
-  return rows
+  return canonicalSheetRows({
+    organizationName: data.organizationName,
+    periodText: formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end),
+    invoicingPeriodLabel: data.invoicingPeriodLabel,
+    generatedText: weeklyReportGeneratedLabel(data),
+    sections: canonicalSections(data),
+  }).map((row) => ({ cells: row.cells.map((cell) => neutralizeSpreadsheetFormula(cell)), bold: row.bold }))
 }
 
 function spreadsheetRow(row: WeeklyReportSheetRow): string {

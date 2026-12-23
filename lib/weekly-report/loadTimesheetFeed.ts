@@ -5,14 +5,18 @@
  * `timesheetParticipant` (M6).
  */
 import { reportChangeFields } from '@/lib/weekly-report/reportChangeFields'
-import { signedTimesheetChangeForReports } from '@/lib/canonical'
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { MyScheduleOptions, OrgInvoicingSettings, OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { isTimesheetFullyApproved } from '@/lib/timesheets/timesheetApprovalPolicy'
-import { normalizeDocumentId, timesheetParticipant, timesheetRevisionReportState } from '@/lib/canonical'
+import {
+  normalizeDocumentId,
+  timesheetParticipant,
+  weeklyReportFeedKeepsSignedWeek,
+  weeklyReportFeedWeeks,
+} from '@/lib/canonical'
 import { payPeriodsOverlapping } from '@/lib/timesheets/timesheetPayrollPolicy'
 import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
 import { draftWithCurrentLateRows, periodBookingChanges } from '@/lib/timesheets/timesheetBookingChanges'
@@ -20,7 +24,7 @@ import { listTimesheetStates } from '@/lib/timesheets/timesheetStorage'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import { findUserAndOperative, resolveDisplayName, resolvePersonRole, resolvePersonTrade } from '@/lib/weekly-report/weeklyReportPayroll'
-import { mergeDuplicatePersonWeeks, type ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
+import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
 import type { PayrollTimePolicyState, TimesheetChanges, WeeklyReportPaySheet } from '@/lib/canonical'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
 import { draftEntryFingerprints, timesheetSheetFields } from '@/lib/timesheets/timesheetAdjustments'
@@ -40,29 +44,16 @@ function participatesInPeriod(user: User, period: { start: Date; end: Date }, ti
   )
 }
 
-/**
- * Whether a fully approved sheet's signed week stays in the weekly report feed (its signed figures, never re-priced).
- * Rulebook 1.47.0 §8: a signed, unexported sheet whose bookings changed since it was signed is not approved until it is
- * signed (and counter-signed) again — the report shows its live bookings, never the stale snapshot. 1.57.0 (J1,
- * `SNAPSHOT_GAP_REPORTS`): a change that is only a snapshot gap keeps the signed figures. 1.54.0: late extras waiting for
- * the line manager never take a signed sheet out (its signed money stands). 1.103.0 (owner 2 Dec, (d)): nor does a pay
- * change alone waiting for the line manager (`signedTimesheetChangeForReports` → `timesheetPayChangeKeepsSignedFigures`).
- * 1.55.0 (J4): a revision due is not approved either; an open revision is not fully approved, so it never reaches here.
- */
+/** Rulebook 1.143.0 (P236): `weeklyReportFeedKeepsSignedWeek` — whether a signed sheet's figures stay in the report. */
 export function feedKeepsSignedWeek(
   draft: Pick<TimesheetDraft, 'revision' | 'exportedAt'>,
   checkChange: TimesheetChanges | null
 ): boolean {
-  const change = signedTimesheetChangeForReports(checkChange)
-  if (change?.reopened && change.bookingsChanged !== false) return false
-  return (
-    timesheetRevisionReportState({
-      revision: draft.revision ?? 0,
-      exported: Boolean(draft.exportedAt),
-      signedOff: true,
-      change,
-    }).state !== 'due'
-  )
+  return weeklyReportFeedKeepsSignedWeek({
+    revision: draft.revision ?? 0,
+    exported: Boolean(draft.exportedAt),
+    change: checkChange,
+  })
 }
 
 export async function loadWeeklyReportTimesheetFeed({
@@ -226,22 +217,8 @@ export async function loadWeeklyReportTimesheetFeed({
     }
   }
 
-  const preferredIds = new Set(
-    users
-      .filter((user) => user.passwordSet && user.isActive !== false)
-      .map((user) => user.id)
-  )
-  const ordered = [...weeks].sort((a, b) => {
-    const score = (week: ApprovedTimesheetWeek) =>
-      (preferredIds.has(week.userId) ? 0 : 2) + (week.trade && week.trade !== 'General' ? 0 : 1)
-    return score(a) - score(b)
-  })
   return {
-    weeks: mergeDuplicatePersonWeeks(
-      ordered,
-      users.map((user) => ({ id: user.id, email: user.email })),
-      timeZone
-    ),
+    weeks: weeklyReportFeedWeeks({ weeks, users, timeZone }),
     sheets,
   }
 }

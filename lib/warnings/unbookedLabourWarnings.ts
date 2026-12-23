@@ -1,13 +1,13 @@
 import type { OrgPayrollTimePolicy, OrgWarningDetectionSettings } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import type { UnbookedLabourInput, WarningScope } from '@/lib/canonical'
-import { bookingOccupiesDay, labourPersonFromUser, labourRosterOperative, unbookedLabourRows, weekdayPaidHours } from '@/lib/canonical'
+import { labourPersonFromUser, labourRosterOperative, unbookedLabourInputFromRecords, unbookedLabourRows } from '@/lib/canonical'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { Booking, HolidayBooking, Operative, User } from '@/types'
 import { dateFromDayKey, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
 import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { computeUnbookedScanWindow, isDateWithinWarningWindow } from '@/lib/warnings/warningLookahead'
-import { holidayBookingLabourInput } from '@/lib/annualLeave/holidayDayKeys'
+import { computeUnbookedScanWindow } from '@/lib/warnings/warningLookahead'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
 
 export interface UnbookedLabourWarning {
@@ -27,7 +27,8 @@ export interface UnbookedLabourWarning {
 export { labourPersonFromUser, labourRosterOperative }
 
 /**
- * The `unbookedLabourRows` input (everything but the window's day keys) from the loaded stores. Warnings, the weekly
+ * The `unbookedLabourRows` input (everything but the window's day keys) from the loaded stores
+ * (rulebook 1.143.0 `unbookedLabourInputFromRecords`). Warnings, the weekly
  * report and Book labour all build it here, so they pass the rulebook the same people, bookings, leave and settings.
  */
 export function unbookedLabourInputFromStores({
@@ -66,55 +67,23 @@ export function unbookedLabourInputFromStores({
   /** Rulebook 1.120.0 §5: the region's bank holidays (day keys); nobody is unbooked on one. Missing → none. */
   bankHolidayDayKeys?: readonly string[] | null
 }): Omit<UnbookedLabourInput, 'startDayKey' | 'endDayKey'> {
-  return {
+  const { startDayKey: _start, endDayKey: _end, ...input } = unbookedLabourInputFromRecords({
+    bookings,
+    managerSiteBookings,
+    operatives,
+    users,
+    holidays,
+    warningDetection,
+    payrollPolicy,
+    payrollPolicyState,
+    startDayKey: dayKey(windowStart, timeZone),
+    endDayKey: dayKey(windowEnd, timeZone),
+    timeZone: organizationZoneOr(timeZone),
     scope,
-    timeZone,
-    includeWeekends: warningDetection.includeWeekendsForUnbookedLabour,
-    excludedUserIds: warningDetection.excludedUserIdsFromUnbookedWarnings,
-    bankHolidayDayKeys: bankHolidayDayKeys ?? null,
-    standardPaidHours: weekdayPaidHours(payrollPolicy),
-    standardDayStart: payrollPolicy.standardDayStart,
-    standardDayEnd: payrollPolicy.standardDayEnd,
-    breakWindowStart: payrollPolicy.breakWindowStart,
-    breakWindowEnd: payrollPolicy.breakWindowEnd,
-    // 1.19.0 (`unbookedLabourRows` payrollPolicy): each day read under the policy in effect on it, never today's.
-    payrollPolicy: payrollPolicyState ?? payrollPolicy,
-    // 1.19.0 §5: each weekend day's toggle and "Hours to cover" window.
-    weekendCoverage: warningDetection.weekendCoverage ?? null,
-    people: users.map((user) => labourPersonFromUser(user, userIdAliases)),
-    operatives: operatives.map(labourRosterOperative),
-    bookings: [
-      ...bookings
-        .filter(
-          (booking) =>
-            bookingOccupiesDay(booking.status) &&
-            Boolean(booking.operativeId) &&
-            isDateWithinWarningWindow(booking.date, windowStart, windowEnd, timeZone)
-        )
-        .map((booking) => ({
-          personId: booking.operativeId,
-          dayKey: dayKey(booking.date, timeZone),
-          kind: 'operative' as const,
-          timeSlot: booking.timeSlot,
-          workStart: booking.workStartTime,
-          workEnd: booking.workEndTime,
-        })),
-      ...managerSiteBookings
-        .filter(
-          (booking) => Boolean(booking.userId) && isDateWithinWarningWindow(booking.date, windowStart, windowEnd, timeZone)
-        )
-        .map((booking) => ({
-          personId: booking.userId,
-          dayKey: dayKey(booking.date, timeZone),
-          kind: 'manager' as const,
-          timeSlot: booking.timeSlot,
-          workStart: booking.workStartTime,
-          workEnd: booking.workEndTime,
-        })),
-    ],
-    // Parsed day keys from `parseHolidayDocument` (rulebook §9), never recomputed here.
-    holidays: holidays.map((holiday) => holidayBookingLabourInput(holiday, timeZone)),
-  }
+    userIdAliases,
+    bankHolidayDayKeys,
+  })
+  return { ...input, timeZone }
 }
 
 export function computeUnbookedLabourWarnings({

@@ -276,18 +276,6 @@
     "reason": "FU-2: londonTime.ts helpers default to the open organisation's zone (organizationZoneOr, rulebook §1 since 1.9.0) despite the London name; rename to org-zone names is a follow-up, not a behaviour change."
   },
   {
-    "path": "lib/weekly-report/weeklyReportData.ts",
-    "pattern": "findOperativeForUser",
-    "count": 3,
-    "reason": "FU-5: weekly report matches users to catalogue rows one-to-one on email; should use bookingIdsForAccount / rosterPeople userIdAliases."
-  },
-  {
-    "path": "lib/weekly-report/weeklyReportPayroll.ts",
-    "pattern": "findOperativeForUser",
-    "count": 1,
-    "reason": "1.36.0: only the live-rate fallback row (livePayRate: the user document first, then this row) and display; rate history reads every operatives row of the person (personRateHistoryIds → operativeIds)."
-  },
-  {
     "path": "components/users/EditUserProfile.tsx",
     "pattern": "super-admin-hides-pay-fields",
     "count": 1,
