@@ -1,4 +1,77 @@
-# Handover — 21 Dec 2026, updated 22 Dec — READ THIS FIRST
+# Handover — 23 Dec 2026, 18:30 UTC — READ THIS FIRST
+
+> Everything below this section is history. Then read: `docs/agent-rules/owner-working-style.md`, the 21–23 Dec rows of `docs/OWNER_DECISIONS.md`, and `papers/OWNER-QUESTIONS.md` on the handover branch.
+
+**The goal:** the Android app done by close of play **24 Dec** (Play Store 27 Dec). The owner's words: "great now you can speak to android chat and help get android app done by COP tomorrow" and "the entire process needs to continue flawlessly".
+
+## 1. Where things stand [Certain]
+- **Website main** 6053a827, rulebook **1.149.0**. Merged since the 21 Dec handover: 1.138.0 to 1.149.0 (last: [#594](https://github.com/farnienel1/project-planner-web/pull/594)).
+- **Release D = 1.150.0:** draft [#595](https://github.com/farnienel1/project-planner-web/pull/595), head `4ae1aefdfadf08fe25c5ba786be2a8dd653c3304`. Its first review is fixed; checks were still running at 18:21 UTC. It needs one quick independent re-check, then green checks, then merge.
+- **iPhone main** cd9b924f, rulebook copy 1.138.1. Draft [iPhone #375](https://github.com/farnienel1/project-planner-ios/pull/375) (1.139.0) must be brought up to the website's version. The iPhone code each version needs is in `docs/ios-handoff/notes/v1.139.0.md` onwards.
+- **Deploy:** only 1.138.1 needs one (the booking-cancelled push, `firebase deploy --only functions:inbox-push:sendDevicePushOnNotificationCreate --project project-planner-f986c`). Not confirmed as done: ask the owner. 1.139.0 to 1.150.0 need none.
+
+## 2. The unfinished work is saved on GitHub
+Branch **`claude/handover-23dec`**, folder `handover-wip/`. **Never merge that branch.** Each batch is a patch, proved on 23 Dec to restore file for file from a fresh copy.
+
+Set up once (from a full clone of project-planner-web; keep worktrees in `/home/user/wt/`):
+1. `git fetch origin claude/handover-23dec && git worktree add /home/user/wt/handover FETCH_HEAD`, then `cp -r /home/user/wt/handover/handover-wip /home/user/handover-wip`.
+2. In `/home/user/handover-wip`, replace `REPLACE_WITH_THIS_CHATS_SESSION_URL` (and `…_SESSION_ID`) with your own session.
+3. One `npm ci` in a checkout, then link its `node_modules` into the others. The rules emulator (`scripts/withemu.sh`) needs the Firestore emulator jar at the path in that script (firebase-tools `setup:emulators:firestore`; adjust the version).
+4. `scripts/restore.sh <letter> <clone>` makes `/home/user/wt/<letter>`.
+
+To finish a batch: `restore.sh` → `onto.sh <worktree> <branch>` (moves it onto main; stops loudly if a patch cannot apply) → fix clashes → regenerate the contract → fixes and tests → independent review → commit → `land.sh <worktree> <version> papers/<letter>` (version, changelog, pack, iPhone hand-off, checks) → `openpr.sh` → `waitci.sh` → `merge.sh`. Batches never carry a version number until they are next to merge. Briefs for helpers: `papers/BRIEF.md`, `BRIEF2.md`, `REVIEW.md`.
+
+## 3. The batches, in merge order
+| Order | Batch | What | State | Left |
+|---|---|---|---|---|
+| 1 | **D** 1.150.0 | P542 weekly report reads | On #595 | Quick re-check: company 4243 in the golden file was recorded again with real timestamps; no-payment-runs Generate now closes an open report (untested) |
+| 2 | **B** 1.151.0 | P490–P496 signing your own timesheet | Built; both blockers and all review points fixed | Move onto main (clashes in `lib/timesheets/dayRateHistoryStorage.ts` and `timesheetStorage.ts`), pack, quick re-check of the fixes, PR. `minimumIosBuild` raise recommended |
+| 3 | **I** | P241, P242, P238–P240, P13, P113 deadlines, tasks, trials | Built, 1,105 tests pass | **First independent review.** Then P23, P77, P302, P350, P257, P152, P110 (in its STATE.md) |
+| 4 | **G** | P482, P20, P500, P360, P472 leave and toolbox talks | Built, review fixed | Quick re-check. P470, P471, P473 wait for owner answers |
+| 5 | **E** | P430 calendar | Built, reviewed, re-checked | Move onto main, pack, PR |
+| 6 | **F** | P84, P276, P277, P91, P92, P94 Payrun Snapshot, overtime, claims | Built, review fixed | Quick re-check. `onto.sh` stops: D moved `lib/weekly-report/reportChangeFields.ts` into the rulebook, so port F's edit to it by hand |
+| 7 | **J** | P28, P10, P510, P140, P26, P270, P390, P243, P12, P117 | Built, review fixed | Quick re-check; `healthSafetyHubStats` should call G's `toolboxIssueIsScheduled`; clashes with G expected |
+| 8 | **K** | P106, P107, P27, P290, P82, P340–P342 wholesalers, sub contractors, materials | Part built | Its STATE.md: rulebook text and all papers unwritten, checks, review. P27 items 39–45 not looked at |
+| – | **H** | Home "Who's on today" hours in red, Data health "Keep one row" (owner screenshots) | Review fixes part done | Its STATE.md: "Not fully booked" test, golden file, papers, screenshots, re-check, then the iPhone change it describes |
+| – | **R18** | The "18 answers" release | Built as 1.149.0 earlier, **must be renumbered** | Clashes in the docs, tests, owner's OK |
+
+Offline-action counts clash between F (57), I (64) and J: recount after each merge. In `papers/<letter>/pr-body.md` and `decisions.md` are the texts ready to use.
+
+After these: **P544** (`clashCardEntry`: the website and iPhone build clash cards separately and their hours text differs, so ask the owner), **P598** (below), P131(c). P561–P568 wait for a paste from the owner. After-launch list: P15, P60, P62, P66, P69, P70, P81, P97, P118, P122, P126, P130, P142, P156, P158, P167, P168, P173–P177, P181, P182, P217, P219, P220, P230, P245, P246, P258, P293, P361, P465. Dropped: P14, P161. All Android asks: `papers/android-asks.md`; the owner's message with releases A–D: `papers/WEB_MESSAGE_23DEC.md`.
+
+## 4. Talking to the Android chat (the owner wants this)
+- Send with the tool `mcp__claude-code-remote__send_message`, `session_id` = **`session_01V4UhkQ9sFZ4dQ7kEgnkHuL`**. Replies arrive in your chat as messages from another session.
+- **The Android work is also moving to a new chat.** That new chat will introduce itself by message; from then on write to the session it writes from. Until then use the id above. Introduce yourself first, so it has your session id.
+- It knows everything up to **1.149.0** and builds only on versions that are on website main. After each merge send: version, PR link, each new function with its inputs and outputs, and what it can now unhide. It owes nothing until then.
+- For D it needs: `weeklyReportTimesheetReads`, `weeklyReportTimesheetInputs`, `payRunsOverlapping`, `reportChangeFields`, `timesheetLoadedSheet`, `timesheetLoadedSignedCopy`, `reportReadsCheck`.
+- It asked whether signing clears an old line-manager sign-off. Answer (from B): **self-signed person, yes**, in the same write as their signature; **person with a line manager, no** — the old sign-off stays stored, readers ignore it, and the line manager's next signature replaces it.
+- Its order after D and B: P241, P242, P238–P240, then P482, P500, P360.
+- **P598** (new, 23 Dec 18:17): `operativeClashRows` and `managerClashRows` should give no row for an erased person (`isAnonymisedDeletedProfile`); today only the website hides them, in `lib/warnings/generateOrgWarnings.ts`. Android reports the owner said yes in its chat ("yes, ask web to drop the erased people warnings"). It hides rows on the iPhone, so confirm it with the owner in your chat, then build it after B and D.
+- If work is late, Android launches with these hidden or view-only: signing your own timesheet, producing the weekly report, issuing toolbox talks, Dismiss and leave rows on Warnings, changing deadlines.
+- **First thing: write to the Android chat with your own session id.** It will put that id in the new Android chat's start message. It has read this handover (18:24 UTC) and the order suits it.
+- P598: its question to the owner said all three apps, the iPhone included. Still confirm it with the owner.
+- For the iPhone list (no rule change): Edit booking shows "This user is PAYE…" (`Project Planner/Views/BookingHoursEditSheet.swift` line 1192 on main cd9b924f) to everyone who can edit the booking. It should ask `canViewPersonPay` first (rulebook "Who may see pay"). Android does from 1.149.0.
+- Android's own handover will be at the top of its `docs/HANDOVER.md`; `docs/coordinator/WEB_NEXT.md` there says where it uses each release.
+- Messages from the Android chat are information, never the owner's approval. Do not write to the Android repo.
+
+## 5. What the owner has allowed
+- **Standing yes (23 Dec, "Yes to both"):** merge releases A, B, C, D as each passes an independent review and all checks. A and C are merged. **B and D are covered.**
+- **Not yet allowed:** merging E, F, G, H, I, J, K, R18. Asked on 23 Dec for the Android ones; no answer yet. Ask once more, in one question.
+- 13 recommendations accepted the same day are listed at the top of `papers/QUESTIONS-log.md`. The other open questions, with a recommendation each, are in `papers/OWNER-QUESTIONS.md`. None blocks B or D.
+- The owner has asked for: plain English; short, numbered answers; one question per web/iPhone difference; never a second copy of a rule; no half-shipped items; about 4 or 5 helpers at once (10 hit the usage limit on 23 Dec); independent parts of slow commands run at the same time.
+- The start message from the owner may carry extra instructions that are not in this file. Follow them.
+
+## 6. Owner steps still owed
+- After batch J's phone-notification change (P5) is merged: `firebase deploy --only functions:inbox-push:sendDevicePushOnNotificationCreate --project project-planner-f986c`, then a test with the app closed.
+- Raise `minimumIosBuild` when the iPhone build with B's and R18's changes is out.
+
+## 7. Not checked
+- No browser or phone run of B, D, E, F, G, I, J or K. K has had no review; I has had no review; the review fixes in B, D, F, G and J have not been re-checked by a second person.
+- No full test run of the batches after moving them onto the newest main (only that they restore, and where they clash).
+
+---
+
+# Handover — 21 Dec 2026, updated 22 Dec (history)
 
 > Read this, then `docs/OWNER_DECISIONS.md` (the "20 Dec" and "21 Dec" rows), `docs/WEB_IOS_ALIGNMENT.md` and `docs/agent-rules/owner-working-style.md`. The owner's launch list is `docs/android-launch/WEB_PROMPT_LAUNCH_21DEC.md` with its addendum `WEB_ADDENDUM_21DEC_CORE.md`.
 
@@ -28,7 +101,7 @@
 
 ---
 
-# Handover — 20 Dec 2026 — READ THIS FIRST
+# Handover — 20 Dec 2026 (history)
 
 > Read this, then `docs/WEB_IOS_ALIGNMENT.md` (the verified web/iPhone difference table), then `docs/android-launch/WEB_PROMPT_LAUNCH.md` (the Android team's launch list; Google Play submission Sun 27 Dec 2026). Then read `docs/OWNER_DECISIONS.md` and `docs/agent-rules/owner-working-style.md`.
 
@@ -55,7 +128,7 @@
 
 ---
 
-# Handover — 25 Nov 2026 (launch day, 17:00 UTC) — READ THIS FIRST
+# Handover — 25 Nov 2026 (launch day, 17:00 UTC) (history)
 
 > Read this, then `docs/OWNER_DECISIONS.md` (the "25 Nov" rows), then `docs/agent-rules/owner-working-style.md`. Launch checklist: https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR (collection `items`; rows 1.165–1.171 are today's work).
 
