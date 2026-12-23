@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { timesheetFeedCovers, weeklyReportTimesheetFeed, type TimesheetChanges } from '@/lib/canonical'
+import { timesheetFeedCovers, weeklyReportFeedKeepsSignedWeek, weeklyReportTimesheetFeed, type TimesheetChanges } from '@/lib/canonical'
 import type { User } from '@/types'
 import { emptyTimesheetDraft, type TimesheetDraft, type WeeklyReportOverride } from '@/lib/timesheets/timesheetDraft'
 import { periodBookingChanges } from '@/lib/timesheets/timesheetBookingChanges'
-import { feedKeepsSignedWeek } from './loadTimesheetFeed'
 
 // Rulebook 1.103.0 §7 (owner 2 Dec, (d)): a pay change alone (a rate or working-hours change, every booking as signed)
 // that sent a signed-off sheet back to the LINE MANAGER keeps the signed week in the weekly report feed — the signed £,
@@ -63,14 +62,13 @@ function signedDraft(markerFor: 'lineManager' | 'person'): TimesheetDraft {
 const catalogue = { users, liveLoaded: false } as unknown as Parameters<typeof periodBookingChanges>[0]
 
 /**
- * What the weekly report gets for one fully approved sheet, following the steps `loadWeeklyReportTimesheetFeed` takes (this rebuilds its glue, so it tests
- * `feedKeepsSignedWeek` and the canonical feed, not the loader itself): the
- * signed week joins the feed only when `feedKeepsSignedWeek` says so, and the report then reads the signed lines
+ * What the weekly report gets for one fully approved sheet, step by step (`weeklyReportFeedKeepsSignedWeek` and the canonical feed; the whole rule is `weeklyReportTimesheetInputs`): the
+ * signed week joins the feed only when `weeklyReportFeedKeepsSignedWeek` says so, and the report then reads the signed lines
  * (`weeklyReportTimesheetFeed`) and treats the person's days as covered (`timesheetFeedCovers`, so live bookings on
  * those days are not reported). Dropped: no signed rows and the days not covered (the live bookings are reported).
  */
 function reportFor(draft: TimesheetDraft, change: TimesheetChanges | null) {
-  const kept = feedKeepsSignedWeek(draft, change)
+  const kept = weeklyReportFeedKeepsSignedWeek({ revision: draft.revision ?? 0, exported: Boolean(draft.exportedAt), change })
   const weeks = kept ? [{ userId: person.id, weekStart: period.start, weekEnd: period.end, override: draft.weeklyReportOverride ?? override }] : []
   const feed = weeklyReportTimesheetFeed({
     weeks,

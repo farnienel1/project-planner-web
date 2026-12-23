@@ -2709,6 +2709,8 @@ export * from './weeklyReportData'
 export * from './weeklyReportFeed'
 export * from './weeklyReportPeople'
 export * from './weeklyReportSections'
+export * from './weeklyReportTimesheets'
+export * from './timesheetLoadedSheet'
 
 // 1.144.0 (P20): annual leave as the apps show it — a person's rows, away soon, also off, the calendar colour key,
 // the team list's search, trade and order.

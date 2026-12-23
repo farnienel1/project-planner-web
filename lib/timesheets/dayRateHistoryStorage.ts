@@ -2,7 +2,7 @@
  * iOS parity: FirebaseBackend.loadOperativeDayRateHistory / recordOperativeDayRateChange
  * Collection: organizations/{orgId}/operativeDayRateHistory/{uuid}
  */
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, Timestamp, where, type QueryConstraint, type Unsubscribe } from 'firebase/firestore'
+import { collection, doc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, Timestamp, where, type QueryConstraint, type Unsubscribe } from 'firebase/firestore'
 import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 import { captureOrganizationContext } from '@/lib/canonical/engine'
 import { sharedRateHistoryKey, sharedRateHistoryListener } from '@/lib/timesheets/sharedRateHistory'
@@ -141,20 +141,28 @@ function planQueries(plan: Extract<RateHistoryQueryPlan, { kind: 'people' }>): A
   ]
 }
 
-async function readRateHistoryDocs(organizationId: string): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+async function readRateHistoryDocs(organizationId: string, complete = false): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
   const col = collection(db, 'organizations', organizationId, 'operativeDayRateHistory')
   await securitySwitchesReady()
   const plan = rateHistoryPlanFor(organizationId)
-  const snaps = plan.kind === 'all'
+  const queries = plan.kind === 'all' ? [col] : planQueries(plan).map((entry) => query(col, ...entry.constraints))
+  const snaps = complete
+    ? await Promise.all(queries.map((entry) => getDocsFromServer(entry)))
+    : plan.kind === 'all'
     ? [await getDocs(col)]
     : // One refused query (a row the rules count differently) never empties the rest of the history.
-      (await Promise.allSettled(planQueries(plan).map((entry) => getDocs(query(col, ...entry.constraints)))))
+      (await Promise.allSettled(queries.map((entry) => getDocs(entry))))
         .flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
   const byId = new Map<string, { id: string; data: Record<string, unknown> }>()
   for (const snap of snaps) {
     for (const row of snap.docs) byId.set(row.id, { id: row.id, data: row.data() as Record<string, unknown> })
   }
   return [...byId.values()]
+}
+
+/** The whole history from the server, for a report: rejects when any part of it could not be read. */
+export async function readOperativeDayRateHistory(organizationId: string): Promise<OperativeDayRateHistoryCollection> {
+  return historyFromDocs(await readRateHistoryDocs(organizationId, true))
 }
 
 export async function loadOperativeDayRateHistory(

@@ -1,6 +1,6 @@
 import type { Unsubscribe } from 'firebase/firestore'
 import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
-import { collection, doc, getDocs, serverTimestamp, writeBatch, type WriteBatch } from 'firebase/firestore'
+import { collection, doc, getDocs, getDocsFromServer, serverTimestamp, writeBatch, type WriteBatch } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import {
   clashDocumentsToRemove,
@@ -32,8 +32,13 @@ function acceptedClashFromDoc(entry: { id: string; data: Record<string, any> }):
   }
 }
 
-export async function loadAcceptedBookingClashes(organizationId: string): Promise<AcceptedBookingClash[]> {
-  const snapshot = await getDocs(collection(db, 'organizations', organizationId, 'acceptedBookingClashes'))
+export async function loadAcceptedBookingClashes(
+  organizationId: string,
+  /** `fromServer`: reject rather than answer from the cache when the server cannot be reached (reports). */
+  options: { fromServer?: boolean } = {}
+): Promise<AcceptedBookingClash[]> {
+  const rows = collection(db, 'organizations', organizationId, 'acceptedBookingClashes')
+  const snapshot = await (options.fromServer ? getDocsFromServer(rows) : getDocs(rows))
   return snapshot.docs.map((entry) => acceptedClashFromDoc({ id: entry.id, data: entry.data() }))
 }
 

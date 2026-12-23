@@ -300,6 +300,24 @@ export function bookingCoverageCoversDay(
   return Boolean(coverage.fromDayKey && coverage.fromDayKey <= startDayKey)
 }
 
+/**
+ * The first organisation day from which every given store holds every booking ('' = the whole history; null = one of
+ * them holds none of this organisation's yet): `bookingCoverageCoversDay` for every day on or after it.
+ */
+export function bookingsCoveredFromDayKey(
+  coverages: ReadonlyArray<Parameters<typeof bookingCoverageCoversDay>[0]>,
+  organizationId: string | null | undefined
+): string | null {
+  let from = ''
+  for (const coverage of coverages) {
+    if (!coverage || !organizationId || coverage.organizationId !== organizationId) return null
+    if (coverage.fullHistory) continue
+    if (!coverage.fromDayKey) return null
+    if (coverage.fromDayKey > from) from = coverage.fromDayKey
+  }
+  return from
+}
+
 const objectIds = new WeakMap<object, number>()
 let nextObjectId = 1
 /** A stable number per object (or 0 for none), so a cache key changes whenever an input object is replaced. */

@@ -700,6 +700,55 @@ function jsonOf(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value))
 }
 
+/**
+ * P542 (rulebook §7): a company's timesheet documents for one report week. Pay runs are Monday to Sunday. Sam's run was
+ * exported, then corrected in a signed-off REV 1 (and REV 1 is listed first); Jo signed and Jo's line manager signed off
+ * with no signed copy stored; Kit is PAYE (no timesheet) and Al has none stored.
+ */
+export function weeklyReportTimesheetSample() {
+  const person = (id: string, firstName: string, extra: Record<string, unknown> = {}) => ({
+    id, firstName, surname: 'Lee', email: `${id}@site.test`, role: 'operative', operativeMode: true, passwordSet: true, isActive: true,
+    employmentType: 'self_employed', payBasis: 'day', dayRate: 240, ...extra,
+  })
+  const booking = (id: string, operativeId: string, dayKey: string, extra: Record<string, unknown> = {}) => ({
+    id, operativeId, projectId: 'job-1', date: `${dayKey}T00:00:00.000Z`, timeSlot: 'FULL DAY', status: 'Confirmed',
+    createdAt: '2026-11-01T09:00:00.000Z', updatedAt: '2026-11-01T09:00:00.000Z', ...extra,
+  })
+  const signed = { operativeSignedAt: '2026-11-22T18:00:00.000Z', operativeSignedByName: 'P', operativeSignatureImageBase64: 'c2ln', managerSignedAt: '2026-11-23T09:00:00.000Z', managerSignedByName: 'Pat Hall', managerSignedByUserId: 'mgr', managerSignatureImageBase64: 'bWdy' }
+  const line = (id: string, dayKey: string, amount: number) => ({
+    id: `op-${id}`, bookingId: id, bookingCollection: 'bookings', date: `${dayKey}T00:00:00.000Z`, projectName: 'Station Rd', jobNumber: 'J-1', details: 'FULL DAY',
+    days: 1, paidHours: 8, amount, isPayeDay: false, isLeave: false, isOvertimeLine: false, otMultiplier: 1,
+  })
+  const run = { weekStart: '2026-11-16T00:00:00.000Z', weekEnd: '2026-11-22T00:00:00.000Z', weekStartKey: '2026-11-16', weekEndKey: '2026-11-22' }
+  const copy = (lines: unknown[], priceWork: unknown[] = []) => ({ approvedAt: '2026-11-23T09:00:00.000Z', approvedByName: 'Pat Hall', approvedByUserId: 'mgr', lines, priceWork, expenses: [] })
+  const original = `timesheet_sam_${Date.UTC(2026, 10, 16) / 1000}`
+  return {
+    users: [
+      person('sam', 'Sam'), person('jo', 'Jo', { dayRate: 200 }), person('kit', 'Kit', { employmentType: 'paye' }), person('al', 'Al'),
+      person('mgr', 'Pat', { surname: 'Hall', role: 'manager', operativeMode: false, manager: true, employmentType: 'paye' }),
+    ],
+    operatives: [{ id: 'op-jo', firstName: 'Jo', lastName: 'Lee', email: 'JO@site.test', isActive: true, tradeTypePreset: 'Electrician' }],
+    storedSheets: [
+      { id: `${original}_rev1`, data: { ...run, userId: 'sam', revisionOf: original, revision: 1, ...signed, weeklyReportOverride: copy([line('b1', '2026-11-16', 240), line('b2', '2026-11-17', 240)]) } },
+      { id: original, data: { ...run, userId: 'sam', ...signed, exportedAt: '2026-11-24T09:00:00.000Z', weeklyReportOverride: copy([line('b1', '2026-11-16', 240)]) } },
+      { id: `timesheet_jo_${Date.UTC(2026, 10, 16) / 1000}`, data: { ...run, userId: 'jo', ...signed, expenseEntries: [{ id: 'e1', title: 'Parking', details: '', jobNumber: 'J-1', date: '2026-11-17T00:00:00.000Z', amount: 12.5 }] } },
+    ],
+    bookings: [
+      booking('b1', 'sam', '2026-11-16'), booking('b2', 'sam', '2026-11-17'), booking('b3', 'op-jo', '2026-11-17'), booking('b4', 'al', '2026-11-18'),
+      booking('b5', 'kit', '2026-11-18'),
+    ],
+    managerSiteBookings: [],
+    jobs: [{ id: 'job-1', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: [],
+    policyState: { current: POLICY_1200, prior: null, effectiveFrom: null, scheduled: null },
+    invoicing: { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday' },
+    range: { startDayKey: '2026-11-16', endDayKey: '2026-11-22' },
+    timeZone: 'Europe/London',
+    bookingsCoverFromDayKey: '',
+    nowMs: Date.UTC(2026, 10, 25, 12),
+  }
+}
+
 export function ruleCallCases(): RuleCallCase[] {
   const out: RuleCallCase[] = []
   const zone = 'Europe/London'
@@ -1641,6 +1690,39 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('weeklyReportFeedKeepsSignedWeek', 'back with the person', { revision: 0, exported: false, change: change143({}) }, rule1124.weeklyReportFeedKeepsSignedWeek)
   call1123('weeklyReportFeedKeepsSignedWeek', 'only late extras wait', { revision: 0, exported: false, change: change143({ waitingFor: 'lineManager', bookingsChanged: false }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
   call1123('weeklyReportFeedKeepsSignedWeek', 'a revision is due', { revision: 0, exported: true, change: change143({ exported: true, reopened: false, waitingFor: null }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
+  // Android launch P542: whose timesheets the Weekly report reads, what they add to it, and when it must not be built.
+  const sheets542 = weeklyReportTimesheetSample()
+  const { users: users542, range: range542, invoicing: invoicing542, timeZone: zone542 } = sheets542
+  call1123('weeklyReportTimesheetReads', 'self-employed people only', { users: users542, range: range542, invoicing: invoicing542, timeZone: zone542 }, rule1124.weeklyReportTimesheetReads)
+  call1123('weeklyReportTimesheetInputs', 'an exported sheet with REV 1, a sheet with no signed copy, nobody signed', sheets542, rule1124.weeklyReportTimesheetInputs)
+  call1123('weeklyReportTimesheetInputs', 'the bookings are not all held, no sheets stored', { ...sheets542, storedSheets: [], bookingsCoverFromDayKey: null }, rule1124.weeklyReportTimesheetInputs)
+  // A stored timesheet's dates arrive as text, or as { seconds, nanoseconds } when a Timestamp came through JSON.
+  const when542 = (iso: string, map: boolean) => (map ? { seconds: Date.parse(iso) / 1000, nanoseconds: 0 } : iso)
+  const signedCopy542 = (map: boolean) => ({ ...(sheets542.storedSheets[0].data as { weeklyReportOverride: object }).weeklyReportOverride, approvedAt: when542('2026-11-23T09:00:00.000Z', map) })
+  for (const map of [false, true]) {
+    const signedAt = when542('2026-11-22T18:00:00.000Z', map)
+    const name = map ? 'dates as { seconds, nanoseconds }' : 'dates as text'
+    call1125('timesheetLoadedSheet', name, [
+      {
+        ...sheets542.storedSheets[0].data, operativeSignedAt: signedAt, operativeSignedBookingsAt: signedAt, operativeSignedBookingsSignedAt: signedAt,
+        operativeSignedBookings: [{ bookingId: 'b1', collection: 'bookings', fingerprint: '2026-11-16|FULL DAY||||||Confirmed', personId: 'sam' }],
+        reviewerBookingEdits: { bookings__b1: { bookingId: 'b1', collection: 'bookings', forSignedAtMs: signedAt } }, weeklyReportOverride: signedCopy542(map),
+      },
+      { documentId: sheets542.storedSheets[0].id, timeZone: zone542, nowMs: sheets542.nowMs },
+    ], rule1124.timesheetLoadedSheet as never)
+    call1125('timesheetLoadedSignedCopy', name, [signedCopy542(map), sheets542.nowMs], rule1124.timesheetLoadedSignedCopy as never)
+  }
+  call1123('reportChangeFields', 'a sheet with the line manager for changed pay', { changed: true, reopened: true, waitingFor: 'lineManager', bookingsChanged: false, payChangedBookingIds: ['bookings:b1'], message: 'left out' }, rule1124.reportChangeFields)
+  for (const [name, partial] of [
+    ['weekly runs over a midweek range', { range: { startDayKey: '2026-11-18', endDayKey: '2026-12-01' }, invoicing: invoicing542, timeZone: zone542 }],
+    ['two date ranges a month', { range: { startDayKey: '2026-11-10', endDayKey: '2026-12-02' }, invoicing: { paymentRunMode: 'date_ranges', paymentRunDateRanges: [{ startDay: 1, endDay: 15 }, { startDay: 16, endDay: 31 }] }, timeZone: 'Pacific/Auckland' }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('payRunsOverlapping', name, partial, rule1124.payRunsOverlapping)
+  for (const [name, partial] of [
+    ['everything was read', { timesheetsFailedNames: [], payRateHistoryFailed: false, clashApprovalsFailed: false }],
+    ['one person', { timesheetsFailedNames: ['Jo Lee'] }],
+    ['everything', { timesheetsFailedNames: ['Jo Lee', 'Al Lee', 'Jo Lee', ' '], payRateHistoryFailed: true, clashApprovalsFailed: true }],
+    ["the Snapshot's records", { payrunRecordsFailed: true }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('reportReadsCheck', name, partial, rule1124.reportReadsCheck)
   // 1.144.0, Android launch P20, P32, P74, P75 and P218: leave display, a job's Active users, Edit booking slots, sub contractor people.
   const leave144 = (id: string, startDayKey: string, endDayKey: string, status: string, extra: Record<string, unknown> = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
   const holidays144 = ['2026-12-25', '2026-12-28']

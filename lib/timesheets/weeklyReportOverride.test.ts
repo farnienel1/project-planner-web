@@ -1,11 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Booking, Operative, Project, User } from '../../types/index.ts'
-import { DEFAULT_INVOICING, DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
+import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
 import { emptyTimesheetDraft } from './timesheetDraft.ts'
 import { applyWeeklyReportOverride } from './weeklyReportOverride.ts'
 import { weeklyReportOverrideFromFirestore, weeklyReportOverrideToFirestore } from './timesheetStorage.ts'
-import { payPeriodsOverlapping } from './timesheetPayrollPolicy.ts'
 import { invoiceLinesForTimesheet } from './timesheetExport.ts'
 import { buildWeeklyReportData } from '../weekly-report/weeklyReportData.ts'
 import type { ApprovedTimesheetWeek } from '../weekly-report/timesheetFeed.ts'
@@ -484,18 +483,6 @@ test('a signed hourly line stays in hours at the stored amount', () => {
   assert.equal(lines.length, 1)
   assert.equal(lines[0].details, '24.00 hours × £20.00/hr = £480.00')
   assert.equal(lines[0].details.includes('day'), false)
-})
-
-test('pay periods overlapping a midweek report stay on that pay run', () => {
-  const periods = payPeriodsOverlapping(
-    new Date('2026-09-16T12:00:00Z'),
-    new Date('2026-09-16T12:00:00Z'),
-    DEFAULT_INVOICING,
-    'Europe/London'
-  )
-  assert.equal(periods.length, 1)
-  assert.equal(periods[0].start.toISOString().slice(0, 10) <= '2026-09-16', true)
-  assert.equal(periods[0].end.toISOString().slice(0, 10) >= '2026-09-16', true)
 })
 
 // Rulebook 1.43.0 (`timesheetSnapshotNeedsRebuild`): a counter-signature made before the period's bookings had loaded

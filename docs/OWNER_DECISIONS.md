@@ -2450,3 +2450,22 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | **Question:** two Sunday bookings each read "12.5h (6.5h × 2 − 0.5h break)" while their day reads "+12.5h OT (x2)": the day takes each unpaid break off divided by the rate, so it is neither the 13 clock hours nor the 25 paid hours. Kept as the iPhone shows it today. Should the day read the clock hours ("+13h OT (x2)") instead? | open question, nothing changes until answered |
 | 23 Dec | The dismissed-warning notice says "an" before a vowel; it said "a operative booking clash". | done web + rulebook; iPhone hand-off |
 | 23 Dec | Day list details follow the iPhone, except: English day and month words, "+0h OT" is not shown, and a rate prints exactly ("x1.25", not "x1.2"). | settled |
+
+## 23 Dec decisions (Release D: Weekly report timesheets)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **D-Q1 (a): a report that could not load everything stops.** When anyone's timesheets, the pay-rate history or the approved clashes cannot be loaded, the Weekly report stops, names the people it could not load and shows Retry; the Payrun Snapshot does the same for what it reads itself (timesheets, overtime, price work and expenses; it reads no pay-rate history or clashes). A person with no timesheet is not a failure. Before, web built the report without them and said nothing. | done web + rulebook (`reportReadsCheck`); iPhone hand-off; Android builds on it |
+| 23 Dec | **D-Q2 (already settled: PAYE follows the day, rulebook §8): whose timesheets count is asked pay run by pay run.** Someone who was self-employed for only part of the report still has that part's timesheets counted. Web already does; the iPhone asks once per person, so it can leave one out. | done web + rulebook (`weeklyReportTimesheetReads`); iPhone fix in the hand-off |
+| 23 Dec | **D-Q3: timesheets filed under an old id stay as they are for now.** The Weekly report reads each person's current id only, on every app. The rule returns a list of ids per person, so adding old ids later changes no app code. First count how many such timesheets exist, with a read-only script. | kept; follow-up: the counting script |
+
+## Release D judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | The Payrun Snapshot also stops when overtime requests, reviews and reports, claim reports, price work or expenses cannot be loaded. It already stopped for these on web, with the raw error text; it now shows the shared sentence and Retry. | done web, owner to confirm |
+| 23 Dec | Un-approving a clash on an open report reloads the approved clashes. If that reload fails, the report closes and shows the message with Retry, rather than leaving a list that may be wrong. | done web, owner to confirm |
+| 23 Dec | The reports now ask the server directly. With no connection they stop; before, the browser's saved copy could answer "no timesheets" and the report was built from that. | done web, owner to confirm |
+| 23 Dec | If the company's payment runs have not loaded, Generate now says the report could not be generated. Before, it built the report with no timesheets at all. | done web, owner to confirm |
+| 23 Dec | At most 80 timesheets per person are read, as on web today. More than 80 pay runs back could leave an older one out; the iPhone has no such limit. | kept as web, owner to confirm |
+| 23 Dec | Not covered by D-Q1: a failed load of the bookings, manager schedule bookings, jobs, annual leave or subcontractor bookings themselves. Web's Weekly report says nothing if one of these fails; the iPhone already stops for bookings. | **question**: should web's report stop for these too? Recommendation: yes, in the next release |

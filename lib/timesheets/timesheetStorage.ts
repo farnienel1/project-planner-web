@@ -21,20 +21,13 @@ import { queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } f
 import { newestFirstOwnIdLast, personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
 import { UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
 import {
-  parseTimesheetEntries,
-  parseTimesheetEntryReviews,
-  parseTimesheetStatusFields,
   pickTimesheetRowForPeriod,
   resolveTimesheetExportedAtMs,
   timesheetEntryReviewWriteFields,
   timesheetOwnerWriteFields,
   timesheetStoredStartDayKey,
-  type TimesheetEntryDecision,
   type TimesheetEntryReview,
   timesheetExportedFieldSet,
-  parseTimesheetLateExtras,
-  TIMESHEET_LATE_EXTRAS_FIELD,
-  isTimesheetRevisionDocId,
   parseTimesheetRevisionDocId,
   timesheetLatestVersion,
   timesheetRevisionCreateFields,
@@ -47,7 +40,6 @@ import {
   lateExtrasForWrite,
   lateExtrasStoredLayout,
   lateExtrasUnreadAfter,
-  payrollLineEditFieldsOf,
   timesheetDocumentWriteFields,
   TIMESHEET_LOOKBACK_PERIODS,
   timesheetOwnerLateExtrasError,
@@ -57,19 +49,17 @@ import {
   unreadLateExtraRows,
   type TimesheetSignedCopy,
   normalizeDocumentId,
+  timesheetLoadedSheet,
+  timesheetLoadedSignedCopy,
+  type LoadedSheetPriceWork,
+  type LoadedSignedCopy,
 } from '@/lib/canonical'
 import { draftEntryFingerprints } from '@/lib/timesheets/timesheetAdjustments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   emptyTimesheetDraft,
   type TimesheetDraft,
-  type TimesheetExpenseEntry,
   type TimesheetLateExtra,
-  type TimesheetManagerDecision,
-  type TimesheetPayrollLineReview,
-  type TimesheetPriceWorkEntry,
-  type WeeklyReportLabourLine,
-  type WeeklyReportMoneyLine,
   type WeeklyReportOverride,
 } from '@/lib/timesheets/timesheetDraft'
 
@@ -127,102 +117,6 @@ export function resolveTimesheetExportedAt(data: Record<string, unknown>): Date 
   return ms == null ? null : new Date(ms)
 }
 
-function asDecision(value: unknown): TimesheetManagerDecision {
-  if (value === 'pending' || value === 'approved' || value === 'declined' || value === 'edited') return value
-  return 'approved'
-}
-
-function decisionOf(value: TimesheetEntryDecision): TimesheetManagerDecision {
-  return value
-}
-
-/**
- * Price work and expense entries through the rulebook reader `parseTimesheetEntries` (§1, §8): every entry with a
- * title is kept whatever its id, a stored id keeps its stored case, and an entry stored without one gets the
- * shared deterministic `timesheetEntryId` (never a fresh random id), so `extraEntryReviews[entryId]` finds it on
- * every read and every platform. The decision in effect is `timesheetEntryDecision` for that id.
- */
-function mapEntries(
-  data: Record<string, unknown>,
-  sheetDocId: string,
-  timeZone: string,
-  /** Rulebook 1.45.0: every id the sheet's person goes by (`personIdSet`), so evidence they uploaded under their
-   *  current id is kept on a sheet filed under an older one. */
-  ownerUserIds: ReadonlyArray<string> = []
-): { expenseEntries: TimesheetExpenseEntry[]; priceWorkEntries: TimesheetPriceWorkEntry[] } {
-  const parsed = parseTimesheetEntries(sheetDocId, data, { timeZone, ownerUserIds })
-  return {
-    expenseEntries: parsed.expenseEntries.map((entry) => ({
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      date: entry.dateMs != null ? new Date(entry.dateMs) : new Date(),
-      amount: entry.amount,
-      receiptName: entry.receiptName,
-      evidence: entry.evidence,
-      reviewFingerprint: entry.reviewFingerprint,
-      managerDecision: decisionOf(entry.managerDecision),
-      managerRevisedAmount: entry.managerRevisedAmount,
-    })),
-    priceWorkEntries: parsed.priceWorkEntries.map((entry) => ({
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      agreedManagerName: entry.agreedManagerName,
-      startDate: entry.startMs != null ? new Date(entry.startMs) : new Date(),
-      endDate: entry.endMs != null ? new Date(entry.endMs) : null,
-      amount: entry.amount,
-      evidence: entry.evidence,
-      reviewFingerprint: entry.reviewFingerprint,
-      managerDecision: decisionOf(entry.managerDecision),
-      managerRevisedAmount: entry.managerRevisedAmount,
-    })),
-  }
-}
-
-/** Rulebook 1.54.0 §8: `lateExtras` through `parseTimesheetLateExtras` (the late decision, never an inline one). */
-function mapLateExtras(
-  data: Record<string, unknown>,
-  sheetDocId: string,
-  timeZone: string,
-  ownerUserIds: ReadonlyArray<string> = []
-): TimesheetLateExtra[] | undefined {
-  if (!Array.isArray(data[TIMESHEET_LATE_EXTRAS_FIELD])) return undefined
-  return parseTimesheetLateExtras(sheetDocId, data, { timeZone, ownerUserIds }).map((entry): TimesheetLateExtra => {
-    const common = {
-      id: entry.id,
-      title: entry.title,
-      details: entry.details,
-      jobNumber: entry.jobNumber,
-      amount: entry.amount,
-      evidence: entry.evidence,
-      reviewFingerprint: entry.reviewFingerprint,
-      managerDecision: decisionOf(entry.managerDecision),
-      managerRevisedAmount: entry.managerRevisedAmount,
-      // Third review of #337: an ignored late extra (id taken) is shown, never offered for review or paid.
-      lateState: entry.lateDecision.state,
-      lateReason: entry.lateDecision.reason,
-    }
-    if (entry.kind === 'priceWork') {
-      return {
-        ...common,
-        kind: 'priceWork',
-        agreedManagerName: entry.agreedManagerName,
-        startDate: entry.startMs != null ? new Date(entry.startMs) : new Date(),
-        endDate: entry.endMs != null ? new Date(entry.endMs) : null,
-      }
-    }
-    return {
-      ...common,
-      kind: 'expense',
-      date: entry.dateMs != null ? new Date(entry.dateMs) : new Date(),
-      receiptName: entry.receiptName,
-    }
-  })
-}
-
 /**
  * Rulebook 1.139.0: the late extras the reader skipped, the stored map and the save plan are `lib/canonical/
  * timesheetSavePlan.ts` (moved from here unchanged). Web keeps the reads, the transactions and the SDK's Timestamps.
@@ -262,82 +156,27 @@ function withTimestamps(fields: Record<string, unknown>, timestampFields: Readon
   return fields
 }
 
-function finiteNumber(value: unknown): number {
-  const number = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(number) ? number : 0
+/** Every stored instant the rulebook's reader gives as ISO text, as the Date the web screens hold. */
+function dateOf(value: string | null): Date | null {
+  return value ? new Date(value) : null
 }
 
-function mapMoneyLine(row: Record<string, unknown>): WeeklyReportMoneyLine | null {
-  const id = typeof row.id === 'string' ? row.id : ''
-  if (!id) return null
+const dated = <R extends { date: string }>(row: R) => ({ ...row, date: new Date(row.date) })
+
+function overrideWithDates(copy: LoadedSignedCopy): WeeklyReportOverride {
   return {
-    id,
-    title: typeof row.title === 'string' ? row.title : '',
-    details: typeof row.details === 'string' ? row.details : '',
-    jobNumber: typeof row.jobNumber === 'string' ? row.jobNumber : '',
-    date: parseFirestoreDate(row.date) || new Date(),
-    amount: finiteNumber(row.amount),
-    decision: asDecision(row.decision),
-    // Rulebook 1.54.0: an approved late extra's row (and its fingerprint when approved).
-    ...(row.lateExtra === true ? { lateExtra: true } : {}),
-    ...(typeof row.entryFingerprint === 'string' && row.entryFingerprint ? { entryFingerprint: row.entryFingerprint } : {}),
+    ...copy,
+    approvedAt: new Date(copy.approvedAt),
+    lines: copy.lines.map(dated),
+    priceWork: copy.priceWork.map(dated),
+    expenses: copy.expenses.map(dated),
   }
 }
 
-function mapLabourLine(row: Record<string, unknown>): WeeklyReportLabourLine | null {
-  const id = typeof row.id === 'string' ? row.id : ''
-  if (!id) return null
-  const bookingId = typeof row.bookingId === 'string' ? row.bookingId.trim() : ''
-  return {
-    id,
-    date: parseFirestoreDate(row.date) || new Date(),
-    jobNumber: typeof row.jobNumber === 'string' ? row.jobNumber : '',
-    projectName: typeof row.projectName === 'string' ? row.projectName : '',
-    locationKind: typeof row.locationKind === 'string' && row.locationKind ? row.locationKind : 'project',
-    details: typeof row.details === 'string' ? row.details : '',
-    paidHours: finiteNumber(row.paidHours),
-    days: finiteNumber(row.days),
-    amount: finiteNumber(row.amount),
-    payBasis: row.payBasis === 'hourly' ? 'hourly' : row.payBasis === 'day' ? 'day' : undefined,
-    isPayeDay: row.isPayeDay === true,
-    isLeave: row.isLeave === true,
-    isOvertime: row.isOvertime === true,
-    otMultiplier: typeof row.otMultiplier === 'number' ? row.otMultiplier : null,
-    ...(typeof row.otBaseDayRate === 'number' && row.otBaseDayRate > 0 ? { otBaseDayRate: row.otBaseDayRate } : {}),
-    ...(typeof row.otDayRateHours === 'number' && row.otDayRateHours > 0 ? { otDayRateHours: row.otDayRateHours } : {}),
-    decision: asDecision(row.decision),
-    bookingId,
-    // 1.46.0: the booking as signed, so a later Edit hours review of another version never re-prices the line.
-    ...(typeof row.bookingFingerprint === 'string' && row.bookingFingerprint ? { bookingFingerprint: row.bookingFingerprint } : {}),
-    ...(typeof row.bookingHadOvertimeLine === 'boolean' ? { bookingHadOvertimeLine: row.bookingHadOvertimeLine } : {}),
-    ...(typeof row.appliedReviewKey === 'string' ? { appliedReviewKey: row.appliedReviewKey } : {}),
-    ...(typeof row.reviewPartOf === 'string' && row.reviewPartOf ? { reviewPartOf: row.reviewPartOf } : {}),
-  }
-}
-
+/** The stored signed copy (`timesheetLoadedSignedCopy`) with web's Dates. */
 export function weeklyReportOverrideFromFirestore(raw: unknown): WeeklyReportOverride | null {
-  if (!raw || typeof raw !== 'object') return null
-  const map = raw as Record<string, unknown>
-  const lines = Array.isArray(map.lines)
-    ? map.lines
-        .map((row) => mapLabourLine((row || {}) as Record<string, unknown>))
-        .filter((row): row is WeeklyReportLabourLine => Boolean(row))
-    : []
-  const money = (key: 'priceWork' | 'expenses') =>
-    Array.isArray(map[key])
-      ? (map[key] as unknown[])
-          .map((row) => mapMoneyLine((row || {}) as Record<string, unknown>))
-          .filter((row): row is WeeklyReportMoneyLine => Boolean(row))
-      : []
-  return {
-    approvedAt: parseFirestoreDate(map.approvedAt) || new Date(),
-    approvedByUserId: typeof map.approvedByUserId === 'string' ? map.approvedByUserId : '',
-    approvedByName: typeof map.approvedByName === 'string' ? map.approvedByName : '',
-    selfSigned: map.selfSigned === true,
-    lines,
-    priceWork: money('priceWork'),
-    expenses: money('expenses'),
-  }
+  const copy = timesheetLoadedSignedCopy(raw, Date.now())
+  return copy && overrideWithDates(copy)
 }
 
 export function weeklyReportOverrideToFirestore(override: WeeklyReportOverride): Record<string, unknown> {
@@ -352,102 +191,36 @@ export function weeklyReportOverrideToFirestore(override: WeeklyReportOverride):
   return withTimestamps(stored.override, stored.timestampFields)
 }
 
-function mapReviews(raw: unknown): Record<string, TimesheetPayrollLineReview> {
-  if (!raw || typeof raw !== 'object') return {}
-  const output: Record<string, TimesheetPayrollLineReview> = {}
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const row = (value || {}) as Record<string, unknown>
-    output[key] = {
-      decision: asDecision(row.decision),
-      revisedAmount: typeof row.revisedAmount === 'number' ? row.revisedAmount : null,
-      // 1.46.0: Edit hours keeps its hours, parts and booking fingerprint (`PayrollLineEditReviewFields`).
-      ...payrollLineEditFieldsOf(row),
-    }
-  }
-  return output
-}
+const priceWorkWithDates = <R extends LoadedSheetPriceWork>(row: R) => ({ ...row, startDate: new Date(row.startDate), endDate: dateOf(row.endDate) })
 
-/** Rulebook 1.47.0 §8: `operativeSignedBookings` as stored (null when missing or not a list; bad rows dropped). */
-function parseOperativeSignedBookings(raw: unknown): TimesheetDraft['operativeSignedBookings'] {
-  if (!Array.isArray(raw)) return null
-  return raw
-    .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
-    .map((row) => ({
-      bookingId: typeof row.bookingId === 'string' ? row.bookingId : '',
-      collection: typeof row.collection === 'string' ? row.collection : 'bookings',
-      fingerprint: typeof row.fingerprint === 'string' ? row.fingerprint : '',
-      personId: typeof row.personId === 'string' ? row.personId : '',
-      // Second review #325 item 4: where the booking was when signed (missing on records written before it).
-      ...(typeof row.place === 'string' ? { place: row.place } : {}),
-      // Rulebook 1.97.0: what the booking paid when signed (missing on records written before it).
-      ...(typeof row.amountPence === 'number' && Number.isFinite(row.amountPence) ? { amountPence: row.amountPence } : {}),
-    }))
-    .filter((row) => row.bookingId !== '')
-}
-
-/** `reviewerBookingEdits` with Firestore instants read as epoch ms (the rulebook compares numbers). */
-function reviewerBookingEditsOf(raw: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(raw)) {
-    if (!value || typeof value !== 'object') continue
-    const row = { ...(value as Record<string, unknown>) }
-    if (row.forSignedAtMs != null && typeof row.forSignedAtMs !== 'number') {
-      row.forSignedAtMs = parseSharedFirestoreDate(row.forSignedAtMs)?.getTime() ?? null
-    }
-    delete row.editedAt
-    out[key] = row
-  }
-  return out
-}
-
+/**
+ * A stored timesheet document as the web screens hold it: the rulebook's reader (`timesheetLoadedSheet`, moved from here
+ * unchanged) with its instants as Dates.
+ */
 export function draftFromFirestoreMap(
   data: Record<string, unknown>,
   options?: { includeSignatures?: boolean; sheetDocId?: string | null; timeZone?: string | null; ownerUserIds?: ReadonlyArray<string> | null }
 ): TimesheetDraft {
-  const includeSignatures = options?.includeSignatures !== false
-  const status = parseTimesheetStatusFields(data)
-  const entries = mapEntries(data, options?.sheetDocId?.trim() || '', organizationZoneOr(options?.timeZone), options?.ownerUserIds ?? [])
-
+  const { lateExtras, ...sheet } = timesheetLoadedSheet(data, {
+    documentId: options?.sheetDocId,
+    timeZone: organizationZoneOr(options?.timeZone),
+    ownerUserIds: options?.ownerUserIds,
+    includeSignatures: options?.includeSignatures,
+    nowMs: Date.now(),
+  })
   return {
-    managerNote: typeof data.managerNote === 'string' ? data.managerNote : '',
-    operativeSignedAt: status.operativeSignedAtMs ? new Date(status.operativeSignedAtMs) : null,
-    operativeSignedByName: status.operativeSignedByName || null,
-    operativeSignatureImageBase64: includeSignatures ? status.operativeSignatureImageBase64 || null : null,
-    // Rulebook 1.47.0 §8: what the person signed (missing before 1.47.0).
-    operativeSignedBookings: parseOperativeSignedBookings(data.operativeSignedBookings),
-    operativeSignedBookingsAt: parseSharedFirestoreDate(data.operativeSignedBookingsAt) ?? null,
-    operativeSignedBookingsSignedAt: parseSharedFirestoreDate(data.operativeSignedBookingsSignedAt) ?? null,
-    // Rulebook 1.74.0: the reviewer's own booking edits (read only; never written by a draft save).
-    ...(data.reviewerBookingEdits && typeof data.reviewerBookingEdits === 'object' && !Array.isArray(data.reviewerBookingEdits)
-      ? { reviewerBookingEdits: reviewerBookingEditsOf(data.reviewerBookingEdits as Record<string, unknown>) }
+    ...sheet,
+    operativeSignedAt: dateOf(sheet.operativeSignedAt),
+    operativeSignedBookingsAt: dateOf(sheet.operativeSignedBookingsAt),
+    operativeSignedBookingsSignedAt: dateOf(sheet.operativeSignedBookingsSignedAt),
+    managerSignedAt: dateOf(sheet.managerSignedAt),
+    exportedAt: dateOf(sheet.exportedAt),
+    expenseEntries: sheet.expenseEntries.map(dated),
+    priceWorkEntries: sheet.priceWorkEntries.map(priceWorkWithDates),
+    ...(lateExtras
+      ? { lateExtras: lateExtras.map((row) => (row.kind === 'priceWork' ? priceWorkWithDates(row) : dated(row)) as TimesheetLateExtra) }
       : {}),
-    // Rulebook 1.99.0: the server's pay-change marker (read only; never written by a draft save).
-    ...(data.payChangeMarker && typeof data.payChangeMarker === 'object' && !Array.isArray(data.payChangeMarker)
-      ? { payChangeMarker: { ...(data.payChangeMarker as Record<string, unknown>) } }
-      : {}),
-    managerSignedAt: status.managerSignedAtMs ? new Date(status.managerSignedAtMs) : null,
-    managerSignedByName: status.managerSignedByName || null,
-    managerSignedByUserId: status.managerSignedByUserId || null,
-    managerSignatureImageBase64: includeSignatures ? status.managerSignatureImageBase64 || null : null,
-    exportedAt: status.exportedAtMs ? new Date(status.exportedAtMs) : null,
-    exportedAtStored: timesheetExportedFieldSet(data.exportedAt),
-    expenseEntries: entries.expenseEntries,
-    priceWorkEntries: entries.priceWorkEntries,
-    ...(() => {
-      const lateExtras = mapLateExtras(data, options?.sheetDocId?.trim() || '', organizationZoneOr(options?.timeZone), options?.ownerUserIds ?? [])
-      if (!lateExtras) return {}
-      const lateExtrasUnread = unreadLateExtraRows(data, lateExtras)
-      return lateExtrasUnread.length > 0
-        ? { lateExtras, lateExtrasUnread, lateExtrasLayout: lateExtrasStoredLayout(data, lateExtras) }
-        : { lateExtras }
-    })(),
-    payrollLineReviews: mapReviews(data.payrollLineReviews),
-    weeklyReportOverride: weeklyReportOverrideFromFirestore(data.weeklyReportOverride),
-    extraEntryReviews: parseTimesheetEntryReviews(data),
-    // Rulebook 1.55.0: REV N read from the document id (0 for the original); never written.
-    ...(options?.sheetDocId ? { revision: parseTimesheetRevisionDocId(options.sheetDocId)?.revision ?? 0 } : {}),
-    // Rulebook 1.90.0: a reviewer's draft revision (read only).
-    ...(data.revisionDraft === true ? { revisionDraft: true } : {}),
+    weeklyReportOverride: sheet.weeklyReportOverride && overrideWithDates(sheet.weeklyReportOverride),
   }
 }
 

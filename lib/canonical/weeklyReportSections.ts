@@ -351,6 +351,40 @@ export function reportPayCheck(input: {
   return { status: 'ready', loadingNames, failedNames, message: null }
 }
 
+export type ReportReadsCheck = {
+  /** False: the report is not built; the app shows `message` with Retry, which reads everything again. */
+  ready: boolean
+  failedNames: string[]
+  message: string | null
+}
+
+/**
+ * The Weekly report and the Payrun Snapshot are built only from complete reads (owner, 23 Dec): when anyone's
+ * timesheets, the pay-rate history, the approved clashes or the Snapshot's own records could not be loaded, nothing is
+ * shown but why, naming the people. The app says a read failed only when it did: a person with no timesheet, or a
+ * company with no history or clashes, is a complete read of nothing.
+ */
+export function reportReadsCheck(input: {
+  /** The people one or more of whose timesheet reads failed. */
+  timesheetsFailedNames?: ReadonlyArray<string> | null
+  payRateHistoryFailed?: boolean | null
+  clashApprovalsFailed?: boolean | null
+  /** Payrun Snapshot: overtime requests, reviews and reports, claim reports, price work or expenses. */
+  payrunRecordsFailed?: boolean | null
+}): ReportReadsCheck {
+  const failedNames = [...new Set((input.timesheetsFailedNames ?? []).map((name) => String(name ?? '').trim() || 'Unknown'))]
+  const missing = [
+    ...(input.payRateHistoryFailed ? ['pay-rate history'] : []),
+    ...(input.clashApprovalsFailed ? ['approved clashes'] : []),
+    ...(input.payrunRecordsFailed ? ['overtime, price work and expense records'] : []),
+    ...(failedNames.length > 0 ? [`timesheets for ${failedNames.join(', ')}`] : []),
+  ]
+  if (missing.length === 0) return { ready: true, failedNames, message: null }
+  const last = missing[missing.length - 1]
+  const list = missing.length === 1 ? last : `${missing.slice(0, -1).join(', ')} and ${last}`
+  return { ready: false, failedNames, message: `Could not load ${list}, so this report cannot be built yet. Try again.` }
+}
+
 export type WeeklyReportGenerateReason = 'access' | 'period' | 'pay' | 'bankHolidays' | 'build' | 'peoplePay'
 
 /**

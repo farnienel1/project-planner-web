@@ -1,0 +1,38 @@
+/**
+ * The Weekly report's and Payrun Snapshot's reads, kept apart from what they mean: a read that fails is told from one
+ * that finds nothing, and `reportReadsCheck` (rulebook §7) stops the report. Failures are reported to Errors.
+ */
+import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
+import { reportClientError } from '@/lib/clientErrors/reportClientError'
+import { db } from '@/lib/firebase/config'
+
+export type StoredDocument = { id: string; data: Record<string, unknown> }
+
+/** A person's stored timesheet documents under one id. From the server: offline, the cache would answer "none". */
+export async function readStoredTimesheets(organizationId: string, userId: string): Promise<StoredDocument[]> {
+  const snap = await getDocsFromServer(query(collection(db, 'organizations', organizationId, 'settings'), where('userId', '==', userId)))
+  return snap.docs.map((row) => ({ id: row.id, data: row.data() as Record<string, unknown> }))
+}
+
+/** The answer, or null when the read failed. */
+export async function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+  try {
+    return await read()
+  } catch (error) {
+    void reportClientError('caught', error)
+    return null
+  }
+}
+
+/** Every document of the given people (once each), and the names of the people whose timesheets could not all be read. */
+export async function readTimesheetsOf(
+  people: ReadonlyArray<{ name: string; userIds: ReadonlyArray<string> }>,
+  read: (userId: string) => Promise<StoredDocument[]>
+): Promise<{ documents: StoredDocument[]; failedNames: string[] }> {
+  const userIds = [...new Set(people.flatMap((person) => person.userIds))]
+  const answers = new Map(await Promise.all(userIds.map(async (userId) => [userId, await readOrNull(() => read(userId))] as const)))
+  return {
+    documents: [...new Map([...answers.values()].flatMap((rows) => rows ?? []).map((row) => [row.id, row])).values()],
+    failedNames: people.filter((person) => person.userIds.some((userId) => !answers.get(userId))).map((person) => person.name),
+  }
+}

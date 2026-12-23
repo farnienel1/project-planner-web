@@ -15,7 +15,7 @@ import { draftFromFirestoreMap } from '../timesheets/timesheetStorage.ts'
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime.ts'
 import { DEFAULT_INVOICING, DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY, type OrgInvoicingSettings } from '../settings/organizationSettings.ts'
 import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage.ts'
-import { reportChangeFields } from './reportChangeFields.ts'
+import { reportChangeFields } from '../canonical/index.ts'
 import { rulebookPerson } from '../staff/rulebookPeople.ts'
 import {
   payrunSnapshotChangeReader,
