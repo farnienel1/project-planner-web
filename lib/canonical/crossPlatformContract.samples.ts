@@ -55,6 +55,7 @@ import { sensitiveProfileWriteFields } from './sensitiveProfile'
 import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
 import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
+import { clientCases } from './clients.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 import { launchJCases } from './launchJ.samples'
@@ -2130,6 +2131,8 @@ export function ruleCallCases(): RuleCallCase[] {
   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
   // P166, P21, P26 item 37: Warnings' leave rows and an operative's deadlines.
   out.push(...leaveRowsAndDeadlineCases())
+  // P561 to P568, P596 (c): Clients, Job types and a variation's job name.
+  out.push(...clientCases())
 
   // Android P73, P157, P63, P64.
   const people52 = [

@@ -4,7 +4,7 @@
  * `companyActivityRecipients(actor, roster)` (active admins and super admins outside operative mode, never the
  * actor), each with `userId` and `actorUserId`. A row without `userId` is never written.
  */
-import { companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, operativeCreatedNotices } from '@/lib/canonical'
+import { clientCreatedNotices, companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, operativeCreatedNotices } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
@@ -63,6 +63,29 @@ export async function notifyOperativeCreated(input: {
   await Promise.all(
     rows.map(({ type, title, message, userId, relatedId, organizationId }) =>
       saveInboxNotification({ organizationId, type, title, message, userId, relatedId })
+    )
+  )
+}
+
+/**
+ * Rulebook 1.158.0 `clientCreatedNotices`: "New Client Created" — its words, who gets it and the row ids. The ids follow
+ * the client and the recipient, so sending the notice for the same client again never writes a second row.
+ */
+export async function notifyClientCreated(input: {
+  organizationId: string
+  client: Parameters<typeof clientCreatedNotices>[0]
+  actor: User | null | undefined
+  users: ReadonlyArray<User>
+}): Promise<void> {
+  if (!input.actor) return
+  const rows = clientCreatedNotices(input.client, {
+    organizationId: input.organizationId,
+    actor: { ...input.actor },
+    roster: rulebookRoster(input.users),
+  })
+  await Promise.all(
+    rows.map(({ id, type, title, message, userId, relatedId, organizationId }) =>
+      saveInboxNotification({ id, organizationId, type, title, message, userId, relatedId })
     )
   )
 }

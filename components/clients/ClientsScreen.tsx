@@ -24,21 +24,16 @@ import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
-import { canViewClients, hasAdminAccess } from '@/lib/permissions'
+import { canViewClients } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
-import { visibleWorks } from '@/lib/access/workAccess'
+import { clientWorks } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
-import { notifyClientCreated } from '@/lib/firebase/notifyInbox'
+import { notifyClientCreated } from '@/lib/notifications/companyActivity'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { WorkCard } from '@/components/projects/WorkCard'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
-import { noticePersonName } from '@/lib/canonical'
-
-// Rulebook 1.134.0 (row 14): a notice names the person by `noticePersonName` — the full email when no name is saved.
-function creatorName(): string {
-  return noticePersonName(useAuthStore.getState().user)
-}
+import { canDeleteClient, clientsListOrder } from '@/lib/canonical'
 
 function Field({
   label,
@@ -141,7 +136,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
-  const { clients, projects, loading, loadClients, loadProjects, createClient, updateClient, deleteClient } =
+  const { clients, projects, smallWorks, loading, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient } =
     useProjectStore()
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
@@ -152,7 +147,8 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
+  /** The client as Edit opened it, whose values filled the boxes; null while Edit is closed. */
+  const [editing, setEditing] = useState<Client | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [createdAlert, setCreatedAlert] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -171,6 +167,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     if (!organization?.id) return
     loadClients(organization.id)
     loadProjects(organization.id)
+    loadSmallWorks(organization.id)
     loadBookings(organization.id, { fullHistory: true })
     loadManagerSiteBookings(organization.id, { fullHistory: true })
     loadOperatives(organization.id)
@@ -182,6 +179,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     organization?.id,
     loadClients,
     loadProjects,
+    loadSmallWorks,
     loadBookings,
     loadManagerSiteBookings,
     loadOperatives,
@@ -190,21 +188,18 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     loadUsers,
   ])
 
-  const orderedClients = useMemo(
-    () => [...clients].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
-    [clients]
-  )
+  const orderedClients = useMemo(() => clientsListOrder(clients), [clients])
 
   const selected = useMemo(
     () => clients.find((c) => c.id === selectedId) || null,
     [clients, selectedId]
   )
 
+  // Rulebook 1.158.0 `clientJobs`: their projects, then their small works, each only when this viewer's job lists show it.
   const clientProjects = useMemo(() => {
     if (!selected || !user) return []
-    return visibleWorks({
-      projects: projects.filter((p) => p.client?.id === selected.id),
-      catalogue: 'all',
+    return clientWorks(selected, {
+      projects: [...projects, ...smallWorks],
       user,
       operatives,
       managers,
@@ -213,9 +208,9 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       tasks,
       deadlineAssignedProjectIds,
     })
-  }, [selected, user, projects, operatives, managers, bookings, managerSiteBookings, tasks, deadlineAssignedProjectIds])
+  }, [selected, user, projects, smallWorks, operatives, managers, bookings, managerSiteBookings, tasks, deadlineAssignedProjectIds])
 
-  const canDelete = hasAdminAccess(user)
+  const canDelete = canDeleteClient(user)
   const formValid = name.trim().length > 0
 
   const openCreate = () => {
@@ -235,7 +230,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     setPhone(client.phone || '')
     setAddress(client.address || '')
     setError(null)
-    setEditOpen(true)
+    setEditing(client)
   }
 
   const selectClient = (client: Client) => {
@@ -248,18 +243,10 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     setSaving(true)
     setError(null)
     try {
-      const created = await createClient({
-        name: name.trim(),
-        email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-        address: address.trim() || undefined,
-        organizationId: organization.id,
-      })
+      const created = await createClient({ name, email, phone, address, organizationId: organization.id })
       afterPrimaryWrite('notifyClientCreated', notifyClientCreated({
         organizationId: organization.id,
-        clientId: created.id,
-        clientName: created.name,
-        createdBy: creatorName(),
+        client: created,
         actor: user,
         users: useOrgUserStore.getState().users,
       }))
@@ -275,17 +262,12 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
-    if (!organization?.id || !selected || !formValid) return
+    if (!organization?.id || !editing || !formValid) return
     setSaving(true)
     setError(null)
     try {
-      await updateClient(organization.id, selected.id, {
-        name: name.trim(),
-        email: email.trim() || undefined,
-        phone: phone.trim() || undefined,
-        address: address.trim() || undefined,
-      })
-      setEditOpen(false)
+      await updateClient(organization.id, editing, { name, email, phone, address })
+      setEditing(null)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save client')
     } finally {
@@ -299,7 +281,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     try {
       await deleteClient(organization.id, selected.id)
       setDeleteOpen(false)
-      setEditOpen(false)
+      setEditing(null)
       router.push('/dashboard/clients')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to delete client')
@@ -359,11 +341,11 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       <ClientInfo client={selected} />
       {clientProjects.length > 0 ? (
         <div>
-          <h3 className="h2 mb-3">Projects ({clientProjects.length})</h3>
+          <h3 className="h2 mb-3">Projects and small works ({clientProjects.length})</h3>
           <div className="grid g2">
             {clientProjects.map((project) => (
               <WorkCard
-                key={project.id}
+                key={`${project.collection ?? ''}:${project.id}`}
                 project={project}
                 href={
                   jobKind(project, project.collection) === 'smallWorks'
@@ -438,10 +420,10 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
         </IosFormModal>
       ) : null}
 
-      {editOpen && selected ? (
+      {editing && selected ? (
         <IosFormModal
           title="Edit Client"
-          onCancel={() => setEditOpen(false)}
+          onCancel={() => setEditing(null)}
           footer={
             <div className="space-y-3">
               <button

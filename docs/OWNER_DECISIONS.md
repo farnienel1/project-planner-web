@@ -2639,3 +2639,29 @@ The owner was out; every question is logged and each app is left as it is today.
 | 23 Dec | **Reminders a phone sets on itself** follow the company's time zone and spell September "Sept"; the iPhone's cut-off reminder uses the phone's clock today. Applies on the iPhone only once it calls the rule. | rulebook done, owner to confirm; iPhone unchanged |
 | 23 Dec | **Who gets the cut-off reminder** follows the user level: a person with no level set counts as a manager and gets it (the iPhone skips them today); an admin with a stray operative-mode flag gets it (skipped today); a person whose role is operative but who carries a manager flag no longer gets it (they do today). The qualification reminders follow the user level too: an operative by role with no operative-mode flag now gets their own (nothing today), and an admin with a stray flag gets the ones for the people they manage, not their own. | rulebook done, owner to confirm; iPhone unchanged |
 | 23 Dec | **Submitting a new site audit works offline** has its own line in the offline table; both phones already did it. Changing a saved audit still needs a connection. | done, owner to confirm |
+
+## 23 Dec decisions (for 1.158.0, clients and job types)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **The clients list is in name order, ignoring capitals**, on every app. | done web + rulebook (1.158.0, `clientsListOrder`); iOS open (hand-off) |
+| 23 Dec | **A client's page lists their projects and their small works.** Nobody sees a job there that their job lists hide. | done web + rulebook (1.158.0, `clientJobs`); iOS already lists both, order changes (hand-off) |
+| 23 Dec | **"Last changed" is saved when a client is added and when one is edited; an emptied box stays stored as empty.** | done web + rulebook (1.158.0, `clientCreateDocument`, `clientEditFields`); iOS open (hand-off) |
+| 23 Dec | **Only admins see Delete client.** | done rulebook (1.158.0, `canDeleteClient`); web already did; iOS open: today everyone sees it there and the server refuses (hand-off) |
+
+### 1.158.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | **An email, phone or address cleared on Edit client is now really cleared on the website.** Before, the website kept the old one without a word; the iPhone already cleared it. | done web, to confirm |
+| 23 Dec | **Editing a client never undoes a colleague's change.** If somebody adds or changes the phone number while you have the client open, saving your new name keeps their number. Before, the website put an old number back. | done web + rulebook, to confirm |
+| 23 Dec | The heading on a client's page reads "Projects and small works (3)" (it was "Projects (3)"), because it now counts both. | done web, to confirm |
+| 23 Dec | Job type names kept on older jobs show again in the Job types list on the website. They are shown, never saved by themselves. **Removing one does not last while an old job still has it: it comes back the next time the list loads.** This was already so for names on newer jobs; it now also covers names older jobs keep. | done web, to confirm |
+
+### Questions waiting for the owner (each app stays as today)
+
+| Date | Question | Status |
+|---|---|---|
+| 23 Dec | A variation on a job with no job number and no site name: should its job read "Job" (the website) or stay blank (the iPhone)? Recommended: "Job". | question |
+| 23 Dec | Should "Quick add client" inside the website's project and small works forms also tell the other admins, as the Clients page does? Today it tells nobody. The iPhone tells them wherever a client is added. Recommended: yes. | question |
+| 23 Dec | An admin of your company whose own account belongs to another company sees Delete client, but the server refuses them. Should they be able to delete? It needs a security rules change. Recommended: leave it; another admin can delete. | question |

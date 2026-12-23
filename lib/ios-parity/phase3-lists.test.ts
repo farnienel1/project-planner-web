@@ -1,22 +1,21 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { serializeClient } from './converters.ts'
+import { clientCreateDocument } from '../canonical/clients.ts'
 import { worksListSearch as searchWorks } from '../canonical/worksCards.ts'
 import { buildDailyOverview, estimatedPaidHours } from '../daily-overview/buildDailyOverview.ts'
 import { isStandardWorkingWeekday } from '../canonical/index.ts'
 import { isoWeekdayInZone } from '../orgTime/zoneTime.ts'
-import type { Booking, Client, HolidayBooking, Project, User } from '../../types/index.ts'
+import type { Booking, HolidayBooking, Project, User } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
 
-test('serializeClient writes empty strings and uppercase id like iOS saveClient', () => {
-  const payload = serializeClient({
-    id: 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA',
-    name: 'Acme',
-    organizationId: 'org1',
-    createdAt: new Date('2026-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
-  } as Client)
-  assert.equal(payload.id, 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA')
+test('a new client stores empty strings and the upper-case id like iOS saveClient (clientCreateDocument)', () => {
+  const created = clientCreateDocument(
+    { name: 'Acme' },
+    { id: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA', organizationId: 'org1', createdAtMs: Date.parse('2026-01-01T00:00:00Z') }
+  )
+  assert.ok(created.ok)
+  const payload = created.set
+  assert.equal(payload.id, 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA')
   assert.equal(payload.name, 'Acme')
   assert.equal(payload.email, '')
   assert.equal(payload.phone, '')

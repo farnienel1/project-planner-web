@@ -122,3 +122,11 @@ export function canOpenClients(user: unknown, options?: NavigationPagesOptions |
 export function canOpenJobTypes(user: unknown, options?: NavigationPagesOptions | null): boolean {
   return !unknownPerson(user, options) && permissionLevelOf(user as object) === 'admin'
 }
+
+/**
+ * 1.158.0 (P565): the Delete client button and the delete itself: admin level. The security rules also need this to be the
+ * person's home company, so an admin here whose home is another company sees the button and the server refuses.
+ */
+export function canDeleteClient(user: unknown): boolean {
+  return !unknownPerson(user) && permissionLevelOf(user as object) === 'admin'
+}

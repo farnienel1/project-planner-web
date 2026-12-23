@@ -817,6 +817,7 @@ export {
   materialLineWriteFields,
   materialSendRecordCreateFields,
   materialSendStatusWriteFields,
+  jobTypesRecoveredFromJobs,
   mergeJobTypeCatalogues,
   mergeStoredRows,
   normalizeMaterialLengthUnit,
@@ -2817,7 +2818,7 @@ export { changedFirestoreFields } from './changedFields'
 export * from './timesheetAmountEdit'
 // 1.141.0 (Android P111b, P36, P301): the company logo's path and field, who opens Clients and Job types, Home's device keys
 export { companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
-export { canOpenClients, canOpenJobTypes } from './navigationPages'
+export { canDeleteClient, canOpenClients, canOpenJobTypes } from './navigationPages'
 export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from './homeQuickActions'
 // 1.142.0 (P235): exporting signed timesheets by email, and the timesheet PDF as rows and words
 export * from './timesheetExport'
@@ -2871,3 +2872,5 @@ export * from './materialLines'
 // 1.156.0 (P27): one qualification library document, and who keeps the library.
 export { parseQualificationDocument } from './peopleDocuments'
 export { canManageOrganisationQualifications } from './homeQuickActions'
+// 1.158.0 (P561–P564, P568): the Clients list and a client's jobs, what adding and editing a client writes, the notice.
+export * from './clients'

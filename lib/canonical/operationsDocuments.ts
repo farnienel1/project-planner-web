@@ -23,6 +23,7 @@
  */
 
 import { dayKeyInZone, dateFromDayKeyInZone } from '../orgTime/zoneTime'
+import { isLegacyPlaceholderDocumentId } from './bookings'
 import { zoneOrLondon } from './dayKeys'
 import { derivedRowId, documentIdSpellings } from './derivedIds'
 import { materialOrderIncludesDeliveryRequired } from './materialDelivery'
@@ -1405,6 +1406,25 @@ export function parseJobTypesDocument(
   return {
     jobTypes: uniqueSortedNames([...coerceJobTypeList(record(data).jobTypes), ...coerceJobTypeList(org.jobTypes ?? nested)]),
   }
+}
+
+/**
+ * 1.158.0 (P566): the job type names still on the organisation's jobs, for `mergeJobTypeCatalogues`: canonical, sorted.
+ * `documents` are the stored `projects` and `smallWorks` documents (id and fields), never `parseJobDocument` rows,
+ * which drop the older fields. A job names its own type (`customJobType`, else `worksType`) and its kind (`jobType`,
+ * else `type`, `worksType`, `projectWorksType`); a job with neither names nothing, and no default is made up for it.
+ */
+export function jobTypesRecoveredFromJobs(
+  documents: ReadonlyArray<{ id?: string | null; data?: Record<string, unknown> | null } | null | undefined> | null | undefined
+): string[] {
+  const names: string[] = []
+  for (const entry of documents || []) {
+    if (!entry || isLegacyPlaceholderDocumentId(entry.id)) continue
+    const data = record(entry.data)
+    const first = (keys: string[]) => keys.map((key) => stringFromJobTypeField(data[key])).find(Boolean) ?? ''
+    names.push(first(['customJobType', 'worksType']), first(['jobType', 'type', 'worksType', 'projectWorksType']))
+  }
+  return uniqueSortedNames(names.map(canonicalJobTypeName))
 }
 
 /** The stored list joined with names recovered from live jobs and the restored defaults. */

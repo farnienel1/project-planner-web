@@ -4,13 +4,14 @@ import {
   canonicalJobTypeName,
   coerceJobTypeList,
   collectionJobTypeForName,
-  jobTypeFieldsFromRecord,
-  jobTypesFromWorkRecords,
   mergeJobTypeCatalogues,
   scheduleWorkKindLabel,
   validateJobTypeName,
 } from './jobTypesStorage.ts'
+import { jobTypesRecoveredFromJobs } from '../canonical/operationsDocuments.ts'
 import { jobTypeDisplay } from '../canonical/worksCards.ts'
+
+const stored = (...jobs: Array<Record<string, unknown>>) => jobs.map((data, index) => ({ id: `J${index}`, data }))
 
 test('validateJobTypeName matches iOS empty and exact-duplicate rules', () => {
   assert.equal(validateJobTypeName('  ', []), 'Job type name cannot be empty')
@@ -46,32 +47,32 @@ test('coerceJobTypeList accepts arrays, maps, and comma strings', () => {
   assert.deepEqual(coerceJobTypeList('CAT A, Decarbonisation'), ['CAT A', 'Decarbonisation'])
 })
 
-test('jobTypesFromWorkRecords recovers names still stored on projects and small works', () => {
+test('jobTypesRecoveredFromJobs recovers names still stored on projects and small works', () => {
   assert.deepEqual(
-    jobTypesFromWorkRecords([
+    jobTypesRecoveredFromJobs(stored(
       { jobType: 'catA', customJobType: 'Fit-out' },
       { jobType: 'Small Works' },
       { customJobType: 'Decarbonisation' },
-    ]),
+    )),
     ['CAT A', 'Decarbonisation', 'Fit-out', 'Small Works']
   )
 })
 
-test('jobTypeFieldsFromRecord reads custom names from older worksType fields', () => {
+test('jobTypesRecoveredFromJobs reads custom names from older worksType fields', () => {
   assert.deepEqual(
-    jobTypeFieldsFromRecord({ worksType: 'Decarbonisation', jobType: { rawValue: 'CAT A' } }),
-    { jobType: 'CAT A', customJobType: 'Decarbonisation' }
+    jobTypesRecoveredFromJobs(stored({ worksType: 'Decarbonisation', jobType: { rawValue: 'CAT A' } })),
+    ['CAT A', 'Decarbonisation']
   )
 })
 
 test('mergeJobTypeCatalogues restores CAT A and custom types such as Decarbonisation', () => {
   const merged = mergeJobTypeCatalogues(
     ['Small Works'],
-    jobTypesFromWorkRecords([
+    jobTypesRecoveredFromJobs(stored(
       { jobType: 'CAT A' },
       { customJobType: 'Decarbonisation' },
       { jobType: 'Small Works' },
-    ])
+    ))
   )
   assert.ok(merged.includes('CAT A'))
   assert.ok(merged.includes('CAT B'))

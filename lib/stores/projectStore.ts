@@ -7,6 +7,7 @@ import {
   setDoc,
   deleteDoc,
   doc,
+  serverTimestamp,
   Timestamp,
 } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
@@ -18,22 +19,21 @@ import {
   projectCollectionName,
   type ProjectSaveInput,
 } from '@/lib/firebase/projectPayload'
-import { subscribeOrgCollectionLoaded, forgetOrgCollectionDoc, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
-import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
+import { subscribeOrgCollectionLoaded, forgetOrgCollectionDoc, peekOrgCollectionCache, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
+import { forgetOrgPlanDoc, orgPlanParitySource, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { jobPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { userCanChangeJobManagers } from '@/lib/access/bookingAccess'
-import { jobWriteWithoutManagerList } from '@/lib/canonical'
+import { clientCreateDocument, clientEditFields, jobWriteWithoutManagerList, writeMetadataFields, type ClientForm } from '@/lib/canonical'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { markRowsRemoved, retainScopedRows } from '@/lib/staff/rosterRetain'
 import { trackEvent } from '@/lib/analytics/trackEvent'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { parseClient as parseClientDoc, serializeClient } from '@/lib/ios-parity/converters'
+import { parseClient as parseClientDoc } from '@/lib/ios-parity/converters'
 import { jobsFromListenerDocs, mapProjectDoc } from '@/lib/stores/jobListMerge'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
-import { clientWriteFields } from '@/lib/canonical/peopleDocuments'
 import { jobWriteFields } from '@/lib/canonical/workDocumentReaders'
 import {
   isLegacyPlaceholderDocumentId,
@@ -67,11 +67,13 @@ interface ProjectState {
     options?: { base?: Project | null }
   ) => Promise<string>
   deleteProject: (id: string, organizationId: string, collection?: 'projects' | 'smallWorks') => Promise<void>
-  createClient: (client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Client>
+  createClient: (client: ClientForm & { organizationId: string }) => Promise<Client>
   updateClient: (
     organizationId: string,
-    clientId: string,
-    updates: Partial<Pick<Client, 'name' | 'email' | 'phone' | 'contactPerson' | 'address'>>
+    /** The client as the form opened it, never the row as it is when Save is pressed. */
+    opened: Client,
+    /** The boxes as the form holds them: an emptied one is '', one the form does not have is left out. */
+    form: ClientForm
   ) => Promise<Client>
   deleteClient: (organizationId: string, clientId: string) => Promise<void>
 }
@@ -111,6 +113,16 @@ function subscribeJobs(
   }
   unsubscribeOrgCollection(key)
   return subscribeOrgPlan(key, organizationId, kind, parts, handle)
+}
+
+/**
+ * The stored `projects` and `smallWorks` documents the listeners hold for this organisation, as Firestore gave them.
+ * For rules that read the stored fields (`jobTypesRecoveredFromJobs`); a job row leaves the older ones out.
+ */
+export function loadedJobDocuments(organizationId: string): Array<{ id: string; data: Record<string, unknown> }> {
+  return ['projectStore:projects', 'projectStore:smallWorks'].flatMap(
+    (key) => orgPlanParitySource(key, organizationId)?.docs ?? peekOrgCollectionCache(key, organizationId) ?? []
+  )
 }
 
 /** Re-run the job plans with the current viewer and inputs (role, toggles or an operative's bookings changed). */
@@ -285,64 +297,40 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  createClient: async (clientData) => {
-    const organizationId = clientData.organizationId || ''
+  // Rulebook 1.158.0 §1 `clientCreateDocument`: the whole new document, "last changed" and who added it included.
+  createClient: async ({ organizationId, ...form }) => {
     const now = new Date()
-    const id = newUuid()
-    const client: Client = {
-      ...clientData,
-      id,
-      name: clientData.name.trim(),
-      contactPerson: clientData.contactPerson?.trim() || undefined,
-      email: clientData.email?.trim() || undefined,
-      phone: clientData.phone?.trim() || undefined,
-      address: clientData.address?.trim() || undefined,
-      organizationId,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const payload = serializeClient(client)
-    await setDoc(doc(db, 'organizations', organizationId, 'clients', id), payload)
-    set({ clients: [...get().clients, client] })
+    const created = clientCreateDocument(form, { id: newUuid(), organizationId, createdAtMs: now.getTime() })
+    if (!created.ok) throw new Error(created.errors.includes('missing_name') ? 'Enter a client name.' : 'Could not create the client.')
+    const { documentId, set: fields } = created
+    await setDoc(doc(db, 'organizations', organizationId, 'clients', documentId), {
+      ...fields,
+      ...Object.fromEntries(created.timestampFields.map((key) => [key, Timestamp.fromMillis(Number(fields[key]))])),
+      ...Object.fromEntries(created.serverTimeFields.map((key) => [key, serverTimestamp()])),
+      ...writeMetadataFields(auth?.currentUser?.uid, 'web'),
+    })
+    const row = parseClientDoc(documentId, { ...fields, updatedAt: now }, organizationId)
+    if (!row.ok) throw new Error('Could not create the client.')
+    const client = row.value
+    set({ clients: [...get().clients.filter((c) => c.id !== client.id), client] })
     return client
   },
 
-  updateClient: async (organizationId, clientId, updates) => {
-    const existing = get().clients.find((c) => c.id === clientId)
-    if (!existing) throw new Error('Client not found')
-
-    const base: Record<string, unknown> = {
-      name: existing.name,
-      email: existing.email ?? '',
-      phone: existing.phone ?? '',
-      contactPerson: existing.contactPerson ?? '',
-      address: existing.address ?? '',
-    }
-    const payload: Record<string, unknown> = {
-      name: updates.name?.trim() ?? existing.name,
-      email: updates.email?.trim() ?? existing.email ?? '',
-      phone: updates.phone?.trim() ?? existing.phone ?? '',
-      contactPerson: updates.contactPerson?.trim() ?? existing.contactPerson ?? '',
-      address: updates.address?.trim() ?? existing.address ?? '',
-      updatedAt: Timestamp.now(),
-    }
-
-    // Partial update of the changed fields only (rulebook §1, `clientWriteFields`).
-    await savePartialDocument(doc(db, 'organizations', organizationId, 'clients', clientId), payload, clientWriteFields, {
+  updateClient: async (organizationId, opened, form) => {
+    const clientId = opened.id
+    // Rulebook 1.158.0 §1 `clientEditFields`: only what this person changed from the client as the form opened it, so a
+    // phone added on another device meanwhile stays; an emptied box is stored as ''. A client deleted elsewhere is refused.
+    await savePartialDocument(doc(db, 'organizations', organizationId, 'clients', clientId), form, clientEditFields, {
       userId: auth?.currentUser?.uid,
       missing: 'refuse',
-      // Only the fields this edit changed from the client it started from.
-      base,
+      base: { ...opened },
     })
 
-    const updated: Client = {
-      ...existing,
-      ...updates,
-      name: String(payload.name),
-      email: payload.email ? String(payload.email) : undefined,
-      phone: payload.phone ? String(payload.phone) : undefined,
-      updatedAt: new Date(),
-    }
+    // On screen the change goes over the client as it is now, never over the older copy the form opened.
+    const live = get().clients.find((c) => c.id === clientId) ?? opened
+    const edit = clientEditFields({ ...opened }, form)
+    const row = parseClientDoc(clientId, { ...live, ...edit.set, ...(edit.changed ? { updatedAt: new Date() } : {}) }, organizationId)
+    const updated = row.ok ? row.value : live
     set({ clients: get().clients.map((c) => (c.id === clientId ? updated : c)) })
     return updated
   },

@@ -18,6 +18,7 @@ import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySched
 import { unpaidBreakAppliesOnDay } from './payrollHours'
 import { documentInstantMs } from './peopleDocuments'
 import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
+import { compareNameThenId } from './nameOrder'
 import { idKey } from './personIds'
 import { rosterPeople } from './scheduleSources'
 import { staffTradeLabel } from './staffTrade'
@@ -224,7 +225,7 @@ export function schedulablePeople(input: {
       hasBookingOnJob: ids.some((known) => bookedOnJob.has(idKey(known))),
     })
   }
-  return people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
+  return people.sort(compareNameThenId)
 }
 
 // MARK: - Full day (P195)

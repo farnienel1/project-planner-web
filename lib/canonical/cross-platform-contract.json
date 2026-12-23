@@ -83532,6 +83532,1766 @@
       "expected": null
     },
     {
+      "function": "clientsListOrder",
+      "name": "capitals and accents ignored, one name twice",
+      "input": [
+        {
+          "id": "C5",
+          "name": "zed Homes"
+        },
+        {
+          "id": "C2",
+          "name": "Beta"
+        },
+        {
+          "id": "C4",
+          "name": "acme ltd"
+        },
+        {
+          "id": "C1",
+          "name": "Acme Ltd"
+        },
+        {
+          "id": "C3",
+          "name": "Élan"
+        },
+        {
+          "id": "C6",
+          "name": ""
+        }
+      ],
+      "expected": [
+        {
+          "id": "C6",
+          "name": ""
+        },
+        {
+          "id": "C1",
+          "name": "Acme Ltd"
+        },
+        {
+          "id": "C4",
+          "name": "acme ltd"
+        },
+        {
+          "id": "C2",
+          "name": "Beta"
+        },
+        {
+          "id": "C3",
+          "name": "Élan"
+        },
+        {
+          "id": "C5",
+          "name": "zed Homes"
+        }
+      ]
+    },
+    {
+      "function": "clientJobs",
+      "name": "admin",
+      "input": null,
+      "args": [
+        {
+          "id": "C1"
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": true,
+            "isManager": false,
+            "isOperativeMode": false
+          },
+          "ids": [
+            "U-AD"
+          ],
+          "email": "ada@x.test"
+        },
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": [
+        {
+          "id": "P1",
+          "collection": "projects",
+          "jobNumber": "P1",
+          "siteName": "Site P1",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ]
+        },
+        {
+          "id": "P3",
+          "collection": "projects",
+          "jobNumber": "P3",
+          "siteName": "Site P3",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ],
+          "isLive": false
+        },
+        {
+          "id": "P4",
+          "collection": "projects",
+          "jobNumber": "P4",
+          "siteName": "Site P4",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ],
+          "hiddenOperativeUserIds": [
+            "U-OP"
+          ]
+        },
+        {
+          "id": "S1",
+          "collection": "smallWorks",
+          "jobNumber": "S1",
+          "siteName": "Site S1",
+          "client": {
+            "id": "c1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ]
+        }
+      ]
+    },
+    {
+      "function": "clientJobs",
+      "name": "manager",
+      "input": null,
+      "args": [
+        {
+          "id": "C1"
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": false,
+            "isManager": true,
+            "isOperativeMode": false
+          },
+          "ids": [
+            "U-MG"
+          ],
+          "email": "max@x.test"
+        },
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": [
+        {
+          "id": "P1",
+          "collection": "projects",
+          "jobNumber": "P1",
+          "siteName": "Site P1",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ]
+        },
+        {
+          "id": "P3",
+          "collection": "projects",
+          "jobNumber": "P3",
+          "siteName": "Site P3",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ],
+          "isLive": false
+        },
+        {
+          "id": "P4",
+          "collection": "projects",
+          "jobNumber": "P4",
+          "siteName": "Site P4",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ],
+          "hiddenOperativeUserIds": [
+            "U-OP"
+          ]
+        },
+        {
+          "id": "S1",
+          "collection": "smallWorks",
+          "jobNumber": "S1",
+          "siteName": "Site S1",
+          "client": {
+            "id": "c1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ]
+        }
+      ]
+    },
+    {
+      "function": "clientJobs",
+      "name": "operative",
+      "input": null,
+      "args": [
+        {
+          "id": "C1"
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": false,
+            "isManager": false,
+            "isOperativeMode": true
+          },
+          "ids": [
+            "U-OP"
+          ],
+          "email": "olly@x.test"
+        },
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": [
+        {
+          "id": "P1",
+          "collection": "projects",
+          "jobNumber": "P1",
+          "siteName": "Site P1",
+          "client": {
+            "id": "C1",
+            "name": "Acme Ltd"
+          },
+          "managerIds": [
+            "MGR-OTHER"
+          ]
+        }
+      ]
+    },
+    {
+      "function": "clientJobs",
+      "name": "an operative with no jobs",
+      "input": null,
+      "args": [
+        {
+          "id": "C1"
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": false,
+            "isManager": false,
+            "isOperativeMode": true
+          },
+          "ids": [
+            "U-NEW"
+          ],
+          "email": "new@x.test"
+        },
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "function": "clientJobs",
+      "name": "nobody signed in",
+      "input": null,
+      "args": [
+        {
+          "id": "C1"
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        null,
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "function": "clientJobs",
+      "name": "no client: never the jobs without one",
+      "input": null,
+      "args": [
+        {
+          "id": ""
+        },
+        [
+          {
+            "id": "S1",
+            "collection": "smallWorks",
+            "jobNumber": "S1",
+            "siteName": "Site S1",
+            "client": {
+              "id": "c1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P1",
+            "collection": "projects",
+            "jobNumber": "P1",
+            "siteName": "Site P1",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P2",
+            "collection": "projects",
+            "jobNumber": "P2",
+            "siteName": "Site P2",
+            "client": {
+              "id": "C2",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          },
+          {
+            "id": "P3",
+            "collection": "projects",
+            "jobNumber": "P3",
+            "siteName": "Site P3",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "isLive": false
+          },
+          {
+            "id": "P4",
+            "collection": "projects",
+            "jobNumber": "P4",
+            "siteName": "Site P4",
+            "client": {
+              "id": "C1",
+              "name": "Acme Ltd"
+            },
+            "managerIds": [
+              "MGR-OTHER"
+            ],
+            "hiddenOperativeUserIds": [
+              "U-OP"
+            ]
+          },
+          {
+            "id": "P5",
+            "collection": "projects",
+            "jobNumber": "P5",
+            "siteName": "Site P5",
+            "client": null,
+            "managerIds": [
+              "MGR-OTHER"
+            ]
+          }
+        ],
+        {
+          "role": {
+            "isSuperAdmin": false,
+            "isAdmin": true,
+            "isManager": false,
+            "isOperativeMode": false
+          },
+          "ids": [
+            "U-AD"
+          ],
+          "email": "ada@x.test"
+        },
+        {
+          "managers": [],
+          "operatives": [
+            {
+              "id": "OP-ROW",
+              "email": "olly@x.test"
+            }
+          ],
+          "bookings": [
+            {
+              "id": "B1",
+              "operativeId": "OP-ROW",
+              "projectId": "P1",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B2",
+              "operativeId": "OP-ROW",
+              "projectId": "P2",
+              "status": "Confirmed"
+            },
+            {
+              "id": "B4",
+              "operativeId": "OP-ROW",
+              "projectId": "P4",
+              "status": "Confirmed"
+            }
+          ],
+          "managerSiteBookings": [],
+          "tasks": []
+        }
+      ],
+      "expected": []
+    },
+    {
+      "function": "clientCreateDocument",
+      "name": "every box",
+      "input": null,
+      "args": [
+        {
+          "name": "  Acme Ltd ",
+          "contactPerson": " Jo ",
+          "email": " office@acme.test ",
+          "phone": " 020 ",
+          "address": " 1 High St "
+        },
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "organizationId": "ORG",
+          "createdAtMs": 1766482200000
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "documentId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+        "set": {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "organizationId": "ORG",
+          "createdAt": 1766482200000
+        },
+        "timestampFields": [
+          "createdAt"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "clientCreateDocument",
+      "name": "a name only: the other boxes are stored empty",
+      "input": null,
+      "args": [
+        {
+          "name": "Beta"
+        },
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "organizationId": "ORG",
+          "createdAtMs": 1766482200000
+        }
+      ],
+      "expected": {
+        "ok": true,
+        "documentId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+        "set": {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "name": "Beta",
+          "contactPerson": "",
+          "email": "",
+          "phone": "",
+          "address": "",
+          "organizationId": "ORG",
+          "createdAt": 1766482200000
+        },
+        "timestampFields": [
+          "createdAt"
+        ],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "withWriteMetadata": true
+      }
+    },
+    {
+      "function": "clientCreateDocument",
+      "name": "a blank name: refused",
+      "input": null,
+      "args": [
+        {
+          "name": "  ",
+          "email": "a@b.test"
+        },
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "organizationId": "ORG",
+          "createdAtMs": 1766482200000
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "errors": [
+          "missing_name"
+        ]
+      }
+    },
+    {
+      "function": "clientCreateDocument",
+      "name": "an id the app did not make, no company, no time",
+      "input": null,
+      "args": [
+        {
+          "name": "Beta"
+        },
+        {
+          "id": "c1",
+          "organizationId": ""
+        }
+      ],
+      "expected": {
+        "ok": false,
+        "errors": [
+          "invalid_id",
+          "missing_organization",
+          "missing_created_at"
+        ]
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "nothing changed",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Ltd",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St"
+        }
+      ],
+      "expected": {
+        "set": {},
+        "remove": [],
+        "serverTimeFields": [],
+        "changed": false
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "only spaces added",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": " Acme Ltd ",
+          "email": "office@acme.test ",
+          "phone": " 020"
+        }
+      ],
+      "expected": {
+        "set": {},
+        "remove": [],
+        "serverTimeFields": [],
+        "changed": false
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "the name",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Group",
+          "email": "office@acme.test",
+          "phone": "020"
+        }
+      ],
+      "expected": {
+        "set": {
+          "name": "Acme Group"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "an emptied box is stored empty",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Ltd",
+          "email": "",
+          "phone": "020"
+        }
+      ],
+      "expected": {
+        "set": {
+          "email": ""
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "a box the form does not have is left alone",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Ltd",
+          "phone": "021",
+          "email": null
+        }
+      ],
+      "expected": {
+        "set": {
+          "phone": "021"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "a blank name is never written",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": " ",
+          "phone": "021"
+        }
+      ],
+      "expected": {
+        "set": {
+          "phone": "021"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "opened with no phone, one added elsewhere meanwhile, only the name changed: the phone is not written",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Group",
+          "email": "office@acme.test",
+          "phone": "",
+          "address": "1 High St"
+        }
+      ],
+      "expected": {
+        "set": {
+          "name": "Acme Group"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "opened with no email or address field, both added elsewhere, the phone changed: only the phone",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "name": "Acme Ltd",
+          "phone": "020"
+        },
+        {
+          "name": "Acme Ltd",
+          "email": "",
+          "phone": "021",
+          "address": ""
+        }
+      ],
+      "expected": {
+        "set": {
+          "phone": "021"
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientEditFields",
+      "name": "opened with a phone, changed elsewhere meanwhile, emptied here: emptied",
+      "input": null,
+      "args": [
+        {
+          "id": "C1",
+          "organizationId": "ORG",
+          "name": "Acme Ltd",
+          "contactPerson": "Jo Park",
+          "email": "office@acme.test",
+          "phone": "020",
+          "address": "1 High St",
+          "createdAt": 1766395800000
+        },
+        {
+          "name": "Acme Ltd",
+          "email": "office@acme.test",
+          "phone": "",
+          "address": "1 High St"
+        }
+      ],
+      "expected": {
+        "set": {
+          "phone": ""
+        },
+        "remove": [],
+        "serverTimeFields": [
+          "updatedAt"
+        ],
+        "changed": true
+      }
+    },
+    {
+      "function": "clientCreatedNotices",
+      "name": "added by a manager: every active admin",
+      "input": null,
+      "args": [
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "name": " Acme Ltd "
+        },
+        {
+          "organizationId": "ORG",
+          "actor": {
+            "id": "U-MG",
+            "email": "max@x.test",
+            "firstName": "Max",
+            "surname": "Lee"
+          },
+          "roster": [
+            {
+              "id": "U-AD",
+              "email": "ada@x.test",
+              "isActive": true,
+              "role": "admin",
+              "adminAccess": true
+            },
+            {
+              "id": "U-SU",
+              "email": "sue@x.test",
+              "isActive": true,
+              "role": "admin",
+              "isSuperAdmin": true
+            },
+            {
+              "id": "U-MG",
+              "email": "max@x.test",
+              "isActive": true,
+              "role": "manager",
+              "manager": true
+            },
+            {
+              "id": "U-GO",
+              "email": "gone@x.test",
+              "isActive": false,
+              "role": "admin",
+              "adminAccess": true
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "00AD1A20-208B-479F-9FF8-E07ECFEADBFA",
+          "type": "client_created",
+          "title": "New Client Created",
+          "message": "Max Lee added a new client: Acme Ltd",
+          "userId": "U-AD",
+          "actorUserId": "U-MG",
+          "organizationId": "ORG",
+          "relatedId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "catalogue": null
+        },
+        {
+          "id": "66384805-1FE8-433E-946B-032D2B824528",
+          "type": "client_created",
+          "title": "New Client Created",
+          "message": "Max Lee added a new client: Acme Ltd",
+          "userId": "U-SU",
+          "actorUserId": "U-MG",
+          "organizationId": "ORG",
+          "relatedId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "catalogue": null
+        }
+      ]
+    },
+    {
+      "function": "clientCreatedNotices",
+      "name": "a retry: the same rows",
+      "input": null,
+      "args": [
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "name": " Acme Ltd "
+        },
+        {
+          "organizationId": "ORG",
+          "actor": {
+            "id": "U-MG",
+            "email": "max@x.test",
+            "firstName": "Max",
+            "surname": "Lee"
+          },
+          "roster": [
+            {
+              "id": "U-AD",
+              "email": "ada@x.test",
+              "isActive": true,
+              "role": "admin",
+              "adminAccess": true
+            },
+            {
+              "id": "U-SU",
+              "email": "sue@x.test",
+              "isActive": true,
+              "role": "admin",
+              "isSuperAdmin": true
+            },
+            {
+              "id": "U-MG",
+              "email": "max@x.test",
+              "isActive": true,
+              "role": "manager",
+              "manager": true
+            },
+            {
+              "id": "U-GO",
+              "email": "gone@x.test",
+              "isActive": false,
+              "role": "admin",
+              "adminAccess": true
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "00AD1A20-208B-479F-9FF8-E07ECFEADBFA",
+          "type": "client_created",
+          "title": "New Client Created",
+          "message": "Max Lee added a new client: Acme Ltd",
+          "userId": "U-AD",
+          "actorUserId": "U-MG",
+          "organizationId": "ORG",
+          "relatedId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "catalogue": null
+        },
+        {
+          "id": "66384805-1FE8-433E-946B-032D2B824528",
+          "type": "client_created",
+          "title": "New Client Created",
+          "message": "Max Lee added a new client: Acme Ltd",
+          "userId": "U-SU",
+          "actorUserId": "U-MG",
+          "organizationId": "ORG",
+          "relatedId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "catalogue": null
+        }
+      ]
+    },
+    {
+      "function": "clientCreatedNotices",
+      "name": "added by an admin: the other admin",
+      "input": null,
+      "args": [
+        {
+          "id": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "name": "Acme Ltd"
+        },
+        {
+          "organizationId": "ORG",
+          "actor": {
+            "id": "U-AD",
+            "email": "ada@x.test"
+          },
+          "roster": [
+            {
+              "id": "U-AD",
+              "email": "ada@x.test",
+              "isActive": true,
+              "role": "admin",
+              "adminAccess": true
+            },
+            {
+              "id": "U-SU",
+              "email": "sue@x.test",
+              "isActive": true,
+              "role": "admin",
+              "isSuperAdmin": true
+            },
+            {
+              "id": "U-MG",
+              "email": "max@x.test",
+              "isActive": true,
+              "role": "manager",
+              "manager": true
+            },
+            {
+              "id": "U-GO",
+              "email": "gone@x.test",
+              "isActive": false,
+              "role": "admin",
+              "adminAccess": true
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "id": "66384805-1FE8-433E-946B-032D2B824528",
+          "type": "client_created",
+          "title": "New Client Created",
+          "message": "ada@x.test added a new client: Acme Ltd",
+          "userId": "U-SU",
+          "actorUserId": "U-AD",
+          "organizationId": "ORG",
+          "relatedId": "0F8FAD5B-D9CB-469F-A165-70867728950E",
+          "catalogue": null
+        }
+      ]
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "an admin",
+      "input": {
+        "role": "admin"
+      },
+      "expected": true
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "a super admin",
+      "input": {
+        "role": "manager",
+        "isSuperAdmin": true
+      },
+      "expected": true
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "a manager",
+      "input": {
+        "role": "manager",
+        "manager": true,
+        "operatives": true
+      },
+      "expected": false
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "an operative",
+      "input": {
+        "role": "operative",
+        "operativeMode": true
+      },
+      "expected": false
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "a person with no user level",
+      "input": {
+        "firstName": "Lee"
+      },
+      "expected": false
+    },
+    {
+      "function": "canDeleteClient",
+      "name": "not known yet",
+      "input": null,
+      "expected": false
+    },
+    {
+      "function": "jobTypesRecoveredFromJobs",
+      "name": "old field names, a legacy word, a placeholder and a job with no type",
+      "input": [
+        {
+          "id": "J1",
+          "data": {
+            "jobType": "CAT A",
+            "customJobType": "Heritage"
+          }
+        },
+        {
+          "id": "J2",
+          "data": {
+            "worksType": "Snagging"
+          }
+        },
+        {
+          "id": "J3",
+          "data": {
+            "projectWorksType": "fit-out"
+          }
+        },
+        {
+          "id": "J4",
+          "data": {
+            "jobType": {
+              "name": "Decarbonisation"
+            }
+          }
+        },
+        {
+          "id": "J5",
+          "data": {
+            "jobType": "cat_b",
+            "customJobType": " heritage "
+          }
+        },
+        {
+          "id": "J6",
+          "data": {
+            "siteName": "No type"
+          }
+        },
+        {
+          "id": "INITIAL-PLACEHOLDER",
+          "data": {
+            "jobType": "Placeholder"
+          }
+        }
+      ],
+      "expected": [
+        "CAT A",
+        "CAT B",
+        "Decarbonisation",
+        "fit-out",
+        "Heritage",
+        "Snagging"
+      ]
+    },
+    {
+      "function": "jobTypesRecoveredFromJobs",
+      "name": "no jobs",
+      "input": [],
+      "expected": []
+    },
+    {
+      "function": "offlineAvailability",
+      "name": "settings.job_types",
+      "input": "settings.job_types",
+      "expected": "onlineOnly"
+    },
+    {
+      "function": "offlineAvailability",
+      "name": "clients.save",
+      "input": "clients.save",
+      "expected": "onlineOnly"
+    },
+    {
+      "function": "offlineAvailability",
+      "name": "clients.delete",
+      "input": "clients.delete",
+      "expected": "onlineOnly"
+    },
+    {
+      "function": "variationParentName",
+      "name": "both",
+      "input": {
+        "jobNumber": " J-1 ",
+        "siteName": " Station Road "
+      },
+      "expected": "J-1 · Station Road"
+    },
+    {
+      "function": "variationParentName",
+      "name": "the site name only",
+      "input": {
+        "jobNumber": "",
+        "siteName": "Station Road"
+      },
+      "expected": "Station Road"
+    },
+    {
+      "function": "variationParentName",
+      "name": "the job number only",
+      "input": {
+        "jobNumber": "J-1",
+        "siteName": null
+      },
+      "expected": "J-1"
+    },
+    {
+      "function": "variationParentName",
+      "name": "neither",
+      "input": {
+        "jobNumber": " ",
+        "siteName": ""
+      },
+      "expected": "Job"
+    },
+    {
       "function": "bookingPersonIsPayeOnDay",
       "name": "PAYE, booked under a former id",
       "input": {

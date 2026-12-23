@@ -1,0 +1,289 @@
+{
+ "creates": {
+  "every field": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/ORG-1/clients/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "data": {
+      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+      "name": "Acme Ltd",
+      "contactPerson": "",
+      "email": "office@acme.test",
+      "phone": "020 7946 0000",
+      "address": "",
+      "organizationId": "ORG-1",
+      "createdAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "timestamp": 1798018200000
+      }
+     }
+    }
+   ],
+   "returned": {
+    "name": "Acme Ltd",
+    "email": "office@acme.test",
+    "phone": "020 7946 0000",
+    "organizationId": "ORG-1",
+    "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+    "createdAt": "2026-12-23T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   },
+   "listed": [
+    {
+     "name": "Acme Ltd",
+     "email": "office@acme.test",
+     "phone": "020 7946 0000",
+     "organizationId": "ORG-1",
+     "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "createdAt": "2026-12-23T09:30:00.000Z",
+     "updatedAt": "2026-12-23T09:30:00.000Z"
+    }
+   ]
+  },
+  "a name only (the project form)": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/ORG-1/clients/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "data": {
+      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+      "name": "Beta",
+      "contactPerson": "",
+      "email": "",
+      "phone": "",
+      "address": "",
+      "organizationId": "ORG-1",
+      "createdAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "timestamp": 1798018200000
+      }
+     }
+    }
+   ],
+   "returned": {
+    "name": "Beta",
+    "organizationId": "ORG-1",
+    "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+    "createdAt": "2026-12-23T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   },
+   "listed": [
+    {
+     "name": "Beta",
+     "organizationId": "ORG-1",
+     "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "createdAt": "2026-12-23T09:30:00.000Z",
+     "updatedAt": "2026-12-23T09:30:00.000Z"
+    }
+   ]
+  },
+  "contact and address given": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/ORG-1/clients/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "data": {
+      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+      "name": "Gamma",
+      "contactPerson": "Jo",
+      "email": "",
+      "phone": "",
+      "address": "1 High St",
+      "organizationId": "ORG-1",
+      "createdAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "timestamp": 1798018200000
+      }
+     }
+    }
+   ],
+   "returned": {
+    "name": "Gamma",
+    "contactPerson": "Jo",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+    "createdAt": "2026-12-23T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   },
+   "listed": [
+    {
+     "name": "Gamma",
+     "contactPerson": "Jo",
+     "address": "1 High St",
+     "organizationId": "ORG-1",
+     "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "createdAt": "2026-12-23T09:30:00.000Z",
+     "updatedAt": "2026-12-23T09:30:00.000Z"
+    }
+   ]
+  }
+ },
+ "edits": {
+  "nothing changed": {
+   "writes": [],
+   "returned": {
+    "id": "C1",
+    "name": "Acme Ltd",
+    "contactPerson": "Jo Park",
+    "email": "office@acme.test",
+    "phone": "020",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "createdAt": "2026-12-22T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   }
+  },
+  "only spaces added": {
+   "writes": [],
+   "returned": {
+    "id": "C1",
+    "name": "Acme Ltd",
+    "contactPerson": "Jo Park",
+    "email": "office@acme.test",
+    "phone": "020",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "createdAt": "2026-12-22T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   }
+  },
+  "the name": {
+   "writes": [
+    {
+     "op": "update",
+     "path": "organizations/ORG-1/clients/C1",
+     "data": {
+      "name": "Acme Group",
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      },
+      "updatedBy": "u-actor",
+      "updatedFrom": "web"
+     }
+    }
+   ],
+   "returned": {
+    "id": "C1",
+    "name": "Acme Group",
+    "contactPerson": "Jo Park",
+    "email": "office@acme.test",
+    "phone": "020",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "createdAt": "2026-12-22T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   }
+  },
+  "the email emptied": {
+   "writes": [],
+   "returned": {
+    "id": "C1",
+    "name": "Acme Ltd",
+    "contactPerson": "Jo Park",
+    "email": "office@acme.test",
+    "phone": "020",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "createdAt": "2026-12-22T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   }
+  },
+  "every field": {
+   "writes": [
+    {
+     "op": "update",
+     "path": "organizations/ORG-1/clients/C1",
+     "data": {
+      "name": "Zed",
+      "email": "z@z.test",
+      "phone": "1",
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      },
+      "updatedBy": "u-actor",
+      "updatedFrom": "web"
+     }
+    }
+   ],
+   "returned": {
+    "id": "C1",
+    "name": "Zed",
+    "contactPerson": "Jo Park",
+    "email": "z@z.test",
+    "phone": "1",
+    "address": "1 High St",
+    "organizationId": "ORG-1",
+    "createdAt": "2026-12-22T09:30:00.000Z",
+    "updatedAt": "2026-12-23T09:30:00.000Z"
+   }
+  }
+ },
+ "notices": [
+  {
+   "op": "set",
+   "path": "organizations/ORG-1/notifications/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+   "data": {
+    "organizationId": "ORG-1",
+    "type": "client_created",
+    "title": "New Client Created",
+    "message": "Pat Lee added a new client: Acme Ltd",
+    "userId": "u-admin",
+    "relatedId": "C1",
+    "requiresPermission": "superAdminOrAdmin",
+    "deepLinkUserId": null,
+    "isRead": false,
+    "createdAt": {
+     "_methodName": "serverTimestamp"
+    },
+    "actorUserId": "u-actor"
+   }
+  },
+  {
+   "op": "set",
+   "path": "organizations/ORG-1/notifications/D4735E3A-265E-46EE-803F-59718B9B5D03",
+   "data": {
+    "organizationId": "ORG-1",
+    "type": "client_created",
+    "title": "New Client Created",
+    "message": "Pat Lee added a new client: Acme Ltd",
+    "userId": "u-super",
+    "relatedId": "C1",
+    "requiresPermission": "superAdminOrAdmin",
+    "deepLinkUserId": null,
+    "isRead": false,
+    "createdAt": {
+     "_methodName": "serverTimestamp"
+    },
+    "actorUserId": "u-actor"
+   }
+  }
+ ],
+ "names": {
+  "recovered": [
+   "CAT A",
+   "CAT B",
+   "Decarbonisation",
+   "Fit-out",
+   "Heritage",
+   "Maintenance",
+   "Small Works",
+   "Snagging"
+  ],
+  "parents": [
+   "J-1 · Station Road",
+   "J-1 · Station Road",
+   "Station Road",
+   "J-1",
+   "Job",
+   "Job"
+  ]
+ }
+}

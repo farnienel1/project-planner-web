@@ -15,7 +15,7 @@ import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/c
 import { EmptyState, ErrorBanner } from '@/components/dashboard/PageShell'
 import { canManageWorkCatalogue } from '@/lib/permissions'
 import { userCanChangeJobManagers, userCanEditJob } from '@/lib/access/bookingAccess'
-import { JOB_FORM_INCOMPLETE_MESSAGE, jobFormDefaultEndDay, jobFormRequiredProgress, jobManagerRequiredError, jobManagerUserIds, jobTypeStoredFields, personIdSet } from '@/lib/canonical'
+import { clientsListOrder, JOB_FORM_INCOMPLETE_MESSAGE, jobFormDefaultEndDay, jobFormRequiredProgress, jobManagerRequiredError, jobManagerUserIds, jobTypeStoredFields, personIdSet } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { SitePinPickerSheet } from '@/components/site-map/SitePinPickerSheet'
 import { rosterDocumentsFor, useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -433,9 +433,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
           <FormLabel required>Client</FormLabel>
           <FormSelect value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} required>
             <option value="">Select client</option>
-            {[...clients]
-              .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-              .map((c) => (
+            {clientsListOrder(clients).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </FormSelect>
