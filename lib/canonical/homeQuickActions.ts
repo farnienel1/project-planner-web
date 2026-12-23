@@ -12,7 +12,7 @@
  * Plain JSON in and out. `user` is the users document, or the same fields on a roster row, as `navigationPages` reads it.
  */
 
-import { canOpenNavigationPage, staffAccountRoleOf } from './navigationPages'
+import { canOpenClients, canOpenJobTypes, canOpenNavigationPage, staffAccountRoleOf } from './navigationPages'
 import { canManageMaterialCatalogue } from './materialOrderAccess'
 import { canManageOperatives, canOpenWeeklyReport, effectivePermissions, permissionLevelOf } from './permissionLevels'
 import { canEditWorkCatalogue, isStaffAccount } from './staffAccess'
@@ -240,8 +240,11 @@ export function homeQuickActionEligible(id: string, user: unknown, options?: Hom
       return canOpenNavigationPage(user, 'wholesalers')
     case 'staff-help':
       return canOpenNavigationPage(user, 'help')
-    case 'staff-map':
+    case 'staff-clients':
+      return canOpenClients(user)
     case 'staff-job-types':
+      return canOpenJobTypes(user)
+    case 'staff-map':
     case 'staff-manage-users':
       return admin
     case 'staff-create-project':
@@ -254,7 +257,7 @@ export function homeQuickActionEligible(id: string, user: unknown, options?: Hom
       return canManageMaterialCatalogue(staffAccountRoleOf(user))
     case 'staff-add-user':
       return canAddPeople(user, options)
-    // Settings, Clients and Tasks: everyone above operative level.
+    // Settings and Tasks: everyone above operative level.
     default:
       return true
   }
@@ -291,4 +294,20 @@ export function homeQuickActionLayout(saved: unknown, user: unknown, options?: H
 export function homeQuickActionRemovable(id: string, user: unknown, options?: HomeQuickActionOptions | null): boolean {
   const operative = known(user) && permissionLevelOf(user) === 'operative'
   return !operative || !homeQuickActionDefaults(user, options).includes(id)
+}
+
+// MARK: - Device storage
+
+function deviceKey(prefix: string, uid: unknown): string {
+  return `${prefix}.${typeof uid === 'string' && uid.trim() ? uid.trim() : 'anonymous'}`
+}
+
+/** 1.141.0 (P301): the device key the saved tile order is kept under, per signed-in account. Never rename it. */
+export function homeQuickActionOrderStorageKey(uid: unknown): string {
+  return deviceKey('homeQuickActionOrder', uid)
+}
+
+/** 1.141.0 (P301): the device key that says the "Quick actions" hint was shown, per signed-in account. */
+export function homeQuickActionHintStorageKey(uid: unknown): string {
+  return deviceKey('homeQuickActionCustomizeHint', uid)
 }

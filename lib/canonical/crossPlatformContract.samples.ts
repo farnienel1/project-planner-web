@@ -1384,6 +1384,27 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('bookingCancelledNotices', 'an inactive person with the booker\'s name: only the job manager', { ...cancelled138, roster: [...roster138, { ...roster138[2], id: 'UID-ADA-2', email: 'ada2@site.test', isActive: false }] }, rule1124.bookingCancelledNotices)
   call1123('managerSiteBookingCreateDocument', '1.138.0: who booked it', { id: 'M-2', organizationId: 'ORG', userId: 'U-1', dateMs: 1766361600000, createdAtMs: 1766300000000, timeSlot: 'AM', locationType: 'office', bookedByUserId: 'UID-PAT' }, rule1124.managerSiteBookingCreateDocument)
   call1123('bookingCreateDocument', '1.138.0: who booked it', { id: 'B-2', operativeId: 'U-1', projectId: 'job-1', dateMs: 1766361600000, timeSlot: 'AM', status: 'Confirmed', bookedBy: 'Pat Lee', bookedByUserId: 'UID-PAT', jobCollection: 'projects', createdAtMs: 1766300000000 }, bookingCreateDocument)
+  // 1.141.0, Android launch P35, P111 b, P36, P301: the Getting started team count, the company logo, Clients and Job
+  // types, and the keys a device keeps the Home quick actions under.
+  const team141 = [{ id: 'UID-PAT-2', email: 'pat@site.test', formerUserIds: ['UID-PAT'] }, { id: 'UID-SAM', email: 'sam@site.test' }]
+  call1123('onboardingTeamCount', 'the creator under a former id is not their own team', { roster: team141, creatorUserId: 'uid-pat' }, rule1124.onboardingTeamCount)
+  call1123('onboardingTeamCount', 'the creator kept under another id by the roster fold', { roster: [{ id: 'UID-PAT-2' }], creatorUserId: 'UID-PAT', userIdAliases: { 'UID-PAT': 'UID-PAT-2' } }, rule1124.onboardingTeamCount)
+  call1123('onboardingTeamCount', 'the roster has not loaded', { roster: null, creatorUserId: 'UID-PAT' }, rule1124.onboardingTeamCount)
+  call1123('companyLogoStoragePath', 'a new object per upload', { organizationId: 'ORG', uid: 'UID-PAT', fileName: 'Our Logo.PNG', nowMs: 1766361600000 }, rule1124.companyLogoStoragePath)
+  call1123('companyLogoWriteFields', 'a new logo', 'https://files.test/logo.png', rule1124.companyLogoWriteFields)
+  call1123('companyLogoWriteFields', 'the logo removed', '', rule1124.companyLogoWriteFields)
+  for (const [name, user] of [
+    ['an admin', { adminAccess: true }],
+    ['a manager', { manager: true, role: 'manager' }],
+    ['someone with no user type', { firstName: 'Lee' }],
+    ['an operative', { role: 'operative', operativeMode: true }],
+    ['not known yet', null],
+  ] as const) {
+    call1123('canOpenClients', name, user, rule1124.canOpenClients)
+    call1123('canOpenJobTypes', name, user, rule1124.canOpenJobTypes)
+  }
+  call1123('homeQuickActionOrderStorageKey', 'one account', 'UID-PAT', rule1124.homeQuickActionOrderStorageKey)
+  call1123('homeQuickActionHintStorageKey', 'one account', 'UID-PAT', rule1124.homeQuickActionHintStorageKey)
   // 1.140.0, Android launch P233: a reviewer's new amount (⚙) on a price work, expense or late-extra line.
   const amount140 = (name: string, priorDecision: string, revisedAmount: number) =>
     call1123('timesheetEntryAmountEdit', name, { priorDecision, originalAmount: 40, revisedAmount }, rule1124.timesheetEntryAmountEdit)

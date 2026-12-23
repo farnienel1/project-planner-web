@@ -27,7 +27,8 @@ import { canManageOrganizationCompliance, orgComplianceCounts, orgComplianceRemi
 import { useComplianceTodayKey, useOrgComplianceDocuments } from '@/components/settings/panels/InsuranceAccreditationsPanel'
 import { QuickActionsCard } from '@/components/home/dashboard/QuickActionsCard'
 import { GettingStartedCard } from '@/components/home/dashboard/GettingStartedCard'
-import { onboardingCardVisible, onboardingChecklist } from '@/lib/canonical/onboardingChecklist'
+import { homeQuickActionHintStorageKey } from '@/lib/canonical/homeQuickActions'
+import { onboardingCardVisible, onboardingChecklist, onboardingTeamCount } from '@/lib/canonical/onboardingChecklist'
 import { UpNextCard } from '@/components/home/dashboard/UpNextCard'
 import { canViewSiteMap } from '@/lib/navigation/menuPermissions'
 
@@ -93,7 +94,6 @@ import { upcomingDaySections } from '@/lib/home/upNext'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import {
   loadSavedQuickActionOrder,
-  quickActionHintStorageKey,
   quickActionMeta,
   saveQuickActionOrder,
 } from '@/lib/home/quickActions'
@@ -334,7 +334,7 @@ export function HomeScreen() {
     setMetricIds(loadSavedOverviewMetrics(user.id))
     setActionIds(loadSavedQuickActionOrder(user.id, displayUser || user))
     try {
-      setHint(!localStorage.getItem(quickActionHintStorageKey(user.id)))
+      setHint(!localStorage.getItem(homeQuickActionHintStorageKey(user.id)))
     } catch {
       /* ignore */
     }
@@ -737,9 +737,12 @@ export function HomeScreen() {
     if (!viewerIsAdmin) return null
     const orgData = liveOrganization.organizationId === orgId && liveOrganization.loaded && !liveOrganization.error ? liveOrganization.data : null
     if (!orgData) return null
-    const creatorUserId = String((orgData as Record<string, unknown>).creatorUserId ?? '').trim().toLowerCase()
     const checklist = onboardingChecklist(orgData, {
-      people: rosterReady ? users.filter((member) => String(member.id ?? '').trim().toLowerCase() !== creatorUserId).length : null,
+      people: onboardingTeamCount({
+        roster: rosterReady ? users : null,
+        creatorUserId: (orgData as Record<string, unknown>).creatorUserId,
+        userIdAliases,
+      }),
       pendingInvites: rosterReady ? 0 : null,
       jobs: projectsReady ? projects.length + smallWorks.length : null,
       complianceDocuments: complianceAllowed && complianceDocuments ? orgComplianceCounts(complianceDocuments, complianceTodayKey).total : null,
@@ -755,6 +758,7 @@ export function HomeScreen() {
     liveOrganization.data,
     rosterReady,
     users,
+    userIdAliases,
     projectsReady,
     projects,
     smallWorks,
@@ -996,7 +1000,7 @@ export function HomeScreen() {
           showHint={hint}
           onToggleCustomise={() => setCustomise((v) => !v)}
           onDismissHint={() => {
-            localStorage.setItem(quickActionHintStorageKey(user.id), '1')
+            localStorage.setItem(homeQuickActionHintStorageKey(user.id), '1')
             setHint(false)
           }}
           onRemove={(id) => persistActions(actionIds.filter((x) => x !== id))}

@@ -2326,3 +2326,18 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | **Question:** the Privacy Policy says usage events and sessions are kept for 13 months, but no code that removes them was found in this repository. Is it set up elsewhere? | question |
 | 23 Dec | **Question:** an account deletion removes at most 300 notifications and 300 usage sessions, and unlinks at most 6,000 usage events. The page says some can remain. Fix the code so all go? | question |
 | 23 Dec | **Pay: a declined item given a new amount pays the amount typed.** £40.00 declined, then changed to £25.00, pays £25.00, on every app (owner: "yes pay £25"). Answers the 22 Dec P233 bug row. | decided; to build as its own release |
+
+## 23 Dec: P35, P111 b, P36, P301 (1.141.0), four small rules into the rulebook
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 21 Dec | **Four small rules Android needs, one copy each**: the Getting started team count (P35), where a company logo is saved (P111 b), who opens Clients and Job types (P36), and where a device keeps the Home quick actions (P301). | done web + rulebook (1.141.0); iOS unchanged (hand-off v1.141.0) |
+| 23 Dec | Judgement call (P35): **the company's creator is never counted as their own team**, whichever of their ids is on the list. The iPhone already did this; the website compared one id only. If a creator has two records, "Invite your team" may now show as not done on the website until someone else is added. | done web, owner to confirm |
+| 23 Dec | **Question: should managers get the Job types page?** Today it is admins only on both apps, but a manager on the iPhone can open the same list from "Manage job types…" inside a project form, and the security rules let managers save it. The website's form has no such link. Recommended: leave it as it is. | question |
+| 23 Dec | P302 (menu words) needs nothing more: settled by 1.133.0. | done (1.133.0) |
+| 23 Dec | P430 ("Add this week to Calendar") is not built; it waits for the owner's answers below. | question |
+| 23 Dec | **P430 question: the event's title.** iPhone: job number, site and time, "C123 Station Rd – 07:30–16:00". The website words it differently. Recommended: the iPhone's. | question |
+| 23 Dec | **P430 question: a booking whose times cannot be worked out.** Full day, AM and PM already use the company's working hours. When even that fails (rare), both apps put it in the calendar from midnight to 08:00. Recommended: leave it out and say so. | question |
+| 23 Dec | **P430 question: whose clock.** Some times follow the phone (Google and Outlook on the iPhone) or the browser (the website), so they can be wrong abroad. Recommended: always the company's time zone. | question |
+| 23 Dec | **P430 question: the words on the button and messages** differ between the apps. Recommended: the iPhone's everywhere ("Add this week to Calendar", "No bookings this week to add."). | question |
+| 23 Dec | **P430 question: Android.** Recommended: share a calendar file that Google Calendar and Outlook both open. | question |

@@ -24,7 +24,7 @@ import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
-import { canViewClients, hasAdminAccess, isOperativeMode } from '@/lib/permissions'
+import { canViewClients, hasAdminAccess } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { visibleWorks } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
@@ -308,7 +308,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
     }
   }
 
-  if (!user || isOperativeMode(user)) return null
+  if (!user || !canViewClients(user)) return null
 
   if (loading && clients.length === 0) {
     return (

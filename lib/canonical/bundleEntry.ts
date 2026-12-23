@@ -2684,3 +2684,7 @@ export * from './timesheetNotices'
 export { changedFirestoreFields } from './changedFields'
 // 1.140.0 (P233): a reviewer's new amount on a price work, expense or late-extra line
 export * from './timesheetAmountEdit'
+// 1.141.0 (Android P111b, P36, P301): the company logo's path and field, who opens Clients and Job types, Home's device keys
+export { companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
+export { canOpenClients, canOpenJobTypes } from './navigationPages'
+export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from './homeQuickActions'

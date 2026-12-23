@@ -18,7 +18,9 @@
  * own screen. Pure, JSON in / JSON out.
  */
 
+import { rosterAliasIdsFor } from './bookingPerson'
 import { payePaydayMissing } from './payePayrun'
+import { personIdSet } from './personIds'
 
 export type OnboardingItemKey = 'company' | 'workingHours' | 'payRuns' | 'team' | 'firstJob' | 'accreditations'
 
@@ -42,7 +44,7 @@ export type OnboardingItem = {
 }
 
 export type OnboardingCounts = {
-  /** People of the organisation other than its creator (active, pending or invited); null while loading. */
+  /** People of the organisation other than its creator (`onboardingTeamCount`); null while loading. */
   people?: number | null
   /** Invitations not used yet; null while loading. */
   pendingInvites?: number | null
@@ -92,6 +94,41 @@ function hasOfficeAddress(org: Record<string, unknown>): boolean {
   if (text(org.officeAddressLine1) || text(org.officePostcode)) return true
   const legacy = record(org.officeAddress)
   return !!(text(legacy.line1) || text(legacy.addressLine1) || text(legacy.postcode))
+}
+
+/** One row of the roster as the app holds it (`rosterPeople`: one row per person). */
+export type OnboardingTeamRow = {
+  id?: string | null
+  email?: string | null
+  formerUserIds?: ReadonlyArray<string | null> | null
+  sameEmailUserIds?: ReadonlyArray<string | null> | null
+}
+
+/**
+ * 1.141.0 (P35): the count behind "Invite your team" (`counts.people`): the roster's people other than the
+ * organisation's creator, whichever of their ids the row carries (`personIdSet`: the row's id, a former id, a
+ * same-email id, without case). Everyone on the roster counts, invited people included, so an app passes
+ * `pendingInvites: 0` beside it. `userIdAliases` is the roster fold's (folded-away id → the id kept), for an app whose
+ * rows do not carry them. Null while the roster is not loaded (`roster` not a list): the checklist is then not ready.
+ */
+export function onboardingTeamCount(input: {
+  roster?: ReadonlyArray<OnboardingTeamRow> | null
+  creatorUserId?: unknown
+  userIdAliases?: Readonly<Record<string, string>> | null
+}): number | null {
+  if (!Array.isArray(input?.roster)) return null
+  const rows = (input.roster as ReadonlyArray<OnboardingTeamRow | null>).filter((row): row is OnboardingTeamRow => !!row && !!text(row.id))
+  const creator = text(input.creatorUserId)
+  if (!creator) return rows.length
+  const key = (id: unknown) => text(id).toLowerCase()
+  const people = rows.map((row) => ({
+    id: text(row.id),
+    email: row.email ?? null,
+    formerUserIds: (row.formerUserIds ?? []).filter((id): id is string => !!text(id)),
+    sameEmailUserIds: [...(row.sameEmailUserIds ?? []).filter((id): id is string => !!text(id)), ...rosterAliasIdsFor(row.id, input.userIdAliases)],
+  }))
+  const creatorIds = new Set(personIdSet({ id: creator }, people).map(key))
+  return people.filter((row) => ![row.id, ...row.formerUserIds, ...row.sameEmailUserIds].some((id) => creatorIds.has(key(id)))).length
 }
 
 /** The checklist for one organisation (`organizations/{orgId}` as stored) and the app's counts. */

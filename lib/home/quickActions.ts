@@ -5,7 +5,7 @@
  */
 
 import type { User } from '@/types'
-import { HOME_QUICK_ACTION_TILES, homeQuickActionLayout } from '@/lib/canonical'
+import { HOME_QUICK_ACTION_TILES, homeQuickActionLayout, homeQuickActionOrderStorageKey } from '@/lib/canonical'
 import { getNavigationLabel } from '@/lib/navigation/sharedUiLabels'
 
 export type QuickActionChip = 'blue' | 'green' | 'amber' | 'purple' | 'rose' | 'coral' | 'grey'
@@ -62,19 +62,11 @@ export function quickActionMeta(id: string, settings?: NavSettings): HomeQuickAc
   return { id, title, ...look }
 }
 
-export function quickActionOrderStorageKey(uid: string): string {
-  return `homeQuickActionOrder.${uid}`
-}
-
-export function quickActionHintStorageKey(uid: string): string {
-  return `homeQuickActionCustomizeHint.${uid}`
-}
-
 export function loadSavedQuickActionOrder(uid: string, user: User): string[] {
   let saved: unknown = null
   if (typeof window !== 'undefined') {
     try {
-      saved = JSON.parse(window.localStorage.getItem(quickActionOrderStorageKey(uid)) ?? 'null')
+      saved = JSON.parse(window.localStorage.getItem(homeQuickActionOrderStorageKey(uid)) ?? 'null')
     } catch {
       /* unreadable: the defaults */
     }
@@ -84,5 +76,5 @@ export function loadSavedQuickActionOrder(uid: string, user: User): string[] {
 
 export function saveQuickActionOrder(uid: string, ids: string[]): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(quickActionOrderStorageKey(uid), JSON.stringify(ids))
+  window.localStorage.setItem(homeQuickActionOrderStorageKey(uid), JSON.stringify(ids))
 }
