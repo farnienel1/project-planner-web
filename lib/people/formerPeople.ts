@@ -15,6 +15,7 @@ import {
   parseFormerPersonDocument,
   type FormerPerson,
 } from '@/lib/canonical/formerPeople'
+import { PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical/payRate'
 
 /** The organisation's former-person records (staff read them; anyone else is refused and gets none). */
 export async function loadFormerPeople(db: Firestore, organizationId: string): Promise<FormerPerson[]> {
@@ -70,7 +71,7 @@ export async function formerPersonNeededFor(
   const [leaveByUser, leaveByOperative, payHistoryRows, timesheets] = await Promise.all([
     anyUnder(db, [...org, 'holidayBookings'], 'userId', leaveUserIds),
     anyUnder(db, [...org, 'holidayBookings'], 'operativeId', ids),
-    anyUnder(db, [...org, 'operativeDayRateHistory'], 'userId', ids),
+    anyUnder(db, [...org, PAY_RATE_HISTORY_COLLECTION], 'userId', ids),
     anyUnder(db, [...org, 'settings'], 'userId', ids),
   ])
   const leaveRecords =

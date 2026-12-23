@@ -106,7 +106,7 @@ export type TimesheetLoadedSheet = {
   managerSignedByUserId: string | null
   managerSignatureImageBase64: string | null
   exportedAt: string | null
-  /** The stored `exportedAt` is set as the security rules test it (`timesheetExportedFieldSet`). */
+  /** Something is stored in `exportedAt` (`timesheetExportedFieldSet`), whatever `exportedAt` above resolved to. */
   exportedAtStored: boolean
   expenseEntries: LoadedSheetExpense[]
   priceWorkEntries: LoadedSheetPriceWork[]

@@ -195,8 +195,8 @@ export type TimesheetDraft = {
   /** Local only: write `operativeSignedBookingsAt` as the server time on the next save. Never stored. */
   operativeSignedBookingsAtPending?: boolean
   /**
-   * Rulebook 1.54.0 (review of #337): the stored `exportedAt` is set as the security rules test it
-   * (`timesheetExportedFieldSet`), whatever `exportedAt` above resolved to. Read only, never written.
+   * Rulebook 1.54.0 (review of #337): something is stored in `exportedAt` (`timesheetExportedFieldSet`), whatever
+   * `exportedAt` above resolved to. Read only, never written.
    */
   exportedAtStored?: boolean
   managerSignedAt?: Date | null

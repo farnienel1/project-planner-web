@@ -32,6 +32,8 @@ import {
   parsePayProfileDocument,
   payEditorStartingValues,
   payProfileReadPlan,
+  personPayProfile,
+  personPayProfileIds,
   type CatalogueOperativeRow,
   type PayProfileDocument,
   type PaySubject,
@@ -247,7 +249,7 @@ export function personPayStatus(
   if (!person) return 'ready'
   const failed = failedIds instanceof Set ? (failedIds as ReadonlySet<string>) : new Set(failedIds as ReadonlyArray<string>)
   if (failed.size === 0) return 'ready'
-  return [person.id, ...(person.formerUserIds ?? [])].some((id) => failed.has(personKey(id))) ? 'failed' : 'ready'
+  return personPayProfileIds(person).some((id) => failed.has(personKey(id))) ? 'failed' : 'ready'
 }
 
 /**
@@ -261,7 +263,7 @@ export function payProfilesStatusForPerson(
   const status = personPayStatus(payProfilesStatusFor(organizationId), payProfileFailedSubjectIds(organizationId), person)
   if (status !== 'ready' || !person || !organizationId || !privatePayFor(organizationId)) return status
   if (coveredSubjects.organizationId !== organizationId) return status
-  return [person.id, ...(person.formerUserIds ?? [])].some((id) => coveredSubjects.ids.has(personKey(id))) ? status : 'loading'
+  return personPayProfileIds(person).some((id) => coveredSubjects.ids.has(personKey(id))) ? status : 'loading'
 }
 
 /**
@@ -362,18 +364,12 @@ export function cachedPayProfileFor(
   person: { id: string; formerUserIds?: ReadonlyArray<string> | null }
 ): PayProfileDocument | null {
   if (!organizationId || organizationId !== cacheOrganizationId) return null
-  const own = profiles.get(person.id)
-  if (own) return own
-  for (const id of person.formerUserIds ?? []) {
-    const found = id ? profiles.get(id) : undefined
-    if (found) return found
-  }
-  return null
+  return profileFrom(profiles, person)
 }
 
-function storedIds(data: Record<string, unknown>): string[] {
-  const former = Array.isArray(data.formerUserIds) ? data.formerUserIds : []
-  return former.filter((id): id is string => typeof id === 'string' && id.trim() !== '').map((id) => id.trim())
+/** The pay profile that counts for `person` among the cached ones (rulebook `personPayProfileIds`), or null. */
+function profileFrom(cache: ReadonlyMap<string, PayProfileDocument>, person: Record<string, unknown>): PayProfileDocument | null {
+  return personPayProfile(person, personPayProfileIds(person).map((id) => cache.get(id)))
 }
 
 /**
@@ -416,7 +412,7 @@ export async function payEditorRecord(
   const privatePay = readsPersonPayProfile(organizationId)
   if (!privatePay) return payEditorStartingValues(data, null, { privatePay }).record
   let profile: PayProfileDocument | null = null
-  for (const id of [subjectId, ...storedIds(data)]) {
+  for (const id of personPayProfileIds({ ...data, id: subjectId })) {
     profile = await load(organizationId, id).catch(() => null)
     if (profile) break
   }
@@ -460,7 +456,7 @@ export function overlayRosterPay(
 ): Record<string, unknown> {
   if (!organizationId || organizationId !== cacheOrganizationId || profiles.size === 0) return data
   if (!privatePayFor(organizationId)) return data
-  const profile = profiles.get(docId) ?? storedIds(data).map((id) => profiles.get(id)).find(Boolean) ?? null
+  const profile = profileFrom(profiles, { ...data, id: docId })
   return profile ? overlayPayProfile(data, profile) : data
 }
 
@@ -557,8 +553,8 @@ export async function refreshPayProfiles(
       const reads = new Map<string, { subjectId: string; planned: boolean }>()
       for (const id of plan.ids) reads.set(id, { subjectId: id, planned: true })
       for (const id of plan.ids) {
-        for (const former of byId.get(id)?.formerUserIds ?? []) {
-          if (former && !reads.has(former)) reads.set(former, { subjectId: id, planned: false })
+        for (const former of personPayProfileIds(byId.get(id))) {
+          if (!reads.has(former)) reads.set(former, { subjectId: id, planned: false })
         }
       }
       await Promise.all(

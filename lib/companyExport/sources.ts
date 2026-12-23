@@ -13,6 +13,7 @@
  * and creator, `rosterMembersForOrganization`). Nothing else is read.
  */
 import { OPERATIONAL_COLLECTION_PATHS } from '../canonical/organizationSettings'
+import { PAY_RATE_HISTORY_COLLECTION } from '../canonical/payRate'
 import type { ExportValue } from './values'
 
 export const ORGANIZATION_PATH_TEMPLATE = 'organizations/{orgId}'
@@ -124,7 +125,7 @@ const FILE_FOR_COLLECTION: Record<string, ExportFileKey> = {
   subcontractors: 'subcontractors',
   wholesalers: 'wholesalers',
   skills: 'skills',
-  operativeDayRateHistory: 'ratesHistory',
+  [PAY_RATE_HISTORY_COLLECTION]: 'ratesHistory',
   payProfiles: 'payProfiles',
   operativeProfiles: 'operativeProfiles',
   warningResolutions: 'warningResolutions',
@@ -156,7 +157,7 @@ const ADDITIONAL_COLLECTIONS = [
   'subcontractors',
   'wholesalers',
   'skills',
-  'operativeDayRateHistory',
+  PAY_RATE_HISTORY_COLLECTION,
   'payProfiles',
   'operativeProfiles',
   'warningResolutions',

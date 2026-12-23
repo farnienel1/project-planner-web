@@ -1,38 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { emptyTimesheetDraft } from './timesheetDraft.ts'
-import { draftEntryFingerprints, draftReviewEntries, extrasPendingReview, managerAdjustmentRows, showsTimesheetAdjustment } from './timesheetAdjustments.ts'
+import { draftEntryFingerprints, draftReviewEntries, extrasPendingReview, managerAdjustmentRows } from './timesheetAdjustments.ts'
 import { timesheetLateExtraFingerprintKey } from '../canonical/timesheetLateExtras.ts'
+import { timesheetLineAmountShown } from '../canonical/timesheetManagerChanges.ts'
 
-test('showsTimesheetAdjustment only after sign-off or live review', () => {
-  assert.equal(
-    showsTimesheetAdjustment({
-      original: 40,
-      effective: 0,
-      decision: 'declined',
-      managerHasSigned: false,
-    }),
-    false
-  )
-  assert.equal(
-    showsTimesheetAdjustment({
-      original: 40,
-      effective: 0,
-      decision: 'declined',
-      managerHasSigned: true,
-    }),
-    true
-  )
-  assert.equal(
-    showsTimesheetAdjustment({
-      original: 200,
-      effective: 150,
-      decision: 'edited',
-      managerHasSigned: false,
-      applyLiveReview: true,
-    }),
-    true
-  )
+test('timesheetLineAmountShown shows an adjustment only after sign-off or live review', () => {
+  assert.deepEqual(timesheetLineAmountShown({ amount: 40, paidAmount: 0, decision: 'declined', decisionsApply: false }), { amount: 40, was: null })
+  assert.deepEqual(timesheetLineAmountShown({ amount: 40, paidAmount: 0, decision: 'declined', decisionsApply: true }), { amount: 0, was: 40 })
+  assert.deepEqual(timesheetLineAmountShown({ amount: 200, paidAmount: 150, decision: 'edited', decisionsApply: true }), { amount: 150, was: 200 })
 })
 
 test('managerAdjustmentRows lists declined and edited extras and days', () => {

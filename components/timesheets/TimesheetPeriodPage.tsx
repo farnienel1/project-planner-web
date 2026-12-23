@@ -28,10 +28,8 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { formatPaymentPeriodLine, recurringRunDisplaySummary } from '@/lib/timesheets/paymentRunCopy'
 import {
   applySelfApprovalIfNoLineManager,
-  clearSignatures,
   hoursWarningCopy,
   isTimesheetFullyApproved,
-  postSignExtraWarningCopy,
   requiresLineManagerCounterSign,
   SIGNED_OFF_EDIT_NOTE,
   lineManagerUserIds,
@@ -39,6 +37,7 @@ import {
   userTimesheetSelfSigned,
 } from '@/lib/timesheets/timesheetApprovalPolicy'
 import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
+import { draftAfterEntryChange, entryChangeWarning, entryFromForm, ownerSignedDraft } from '@/lib/timesheets/timesheetOwnerSave'
 import {
   clearSignedBookingsPending,
   draftBookingChanges,
@@ -47,13 +46,12 @@ import {
   signedTimesheetSheetFromDraft,
   draftForFigures,
   draftForFiguresWithRebuild,
-  draftSignedBookingRecord,
   SNAPSHOT_BEING_REBUILT_NOTE,
   SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE,
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
-import { timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
+import { timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
@@ -62,7 +60,6 @@ import {
   exportIncludesSensitiveFields,
   seesEveryUserTimesheet,
   timesheetWriterIsReviewer,
-  priceWorkJobNumberError,
   priceWorkJobNumberText,
   PRICE_WORK_JOB_NUMBER_MAX,
 } from '@/lib/canonical'
@@ -77,11 +74,11 @@ import {
   effectivePayrollAmount,
   effectivePriceWorkAmount,
   draftTimesheetTotals,
+  draftTotalsShown,
   extrasPendingReview,
   isPayrollLineRemoved,
   managerAdjustmentCount,
   managerAdjustmentRows,
-  showsTimesheetAdjustment,
   draftPayrollLineReview,
   draftStoredExported,
 } from '@/lib/timesheets/timesheetAdjustments'
@@ -134,6 +131,7 @@ import {
   timesheetReviewDeleteBookingWarning,
   TIMESHEET_REVIEW_BOOKING_REFUSED_MESSAGE,
   TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE,
+  TIMESHEET_SIGNATURE_REMOVED_MESSAGE,
   TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE,
   TIMESHEET_REVIEW_EDIT_BOOKING_NOTE,
   TIMESHEET_EARLIER_VERSIONS_LABEL,
@@ -175,7 +173,7 @@ import { signaturePngSrc } from '@/lib/signature/signatureImage'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
 import { formatAbbreviatedDayInZone, formatStampInZone } from '@/lib/orgTime/zoneTime'
 import { formatTimesheetHours, overtimeHoursBeyondPaidStandard, overtimeHoursText, paidBookedHours } from '@/lib/timesheets/timesheetHours'
-import { parseTimesheetManagerAmount, parseTimesheetMoneyAmount } from '@/lib/timesheets/timesheetMoney'
+import { parseTimesheetManagerAmount } from '@/lib/timesheets/timesheetMoney'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { confirmCustomHoursBreak } from '@/lib/scheduling/bookingSlotRules'
@@ -188,7 +186,6 @@ import { draftAfterAmountEdit } from '@/lib/timesheets/managerReviewSave'
 import {
   CLAIM_EVIDENCE_LEGACY_RECEIPT_NOTE,
   EXPENSE_AMOUNT_LABEL,
-  EXPENSE_EVIDENCE_REQUIRED_MESSAGE,
   PRICE_WORK_AMOUNT_LABEL,
   TIMESHEET_ENTRY_DELETE_CONFIRM_MESSAGE,
   TIMESHEET_ENTRY_DELETE_LABEL,
@@ -370,6 +367,8 @@ export function TimesheetPeriodPage({
   })
   const payInputs: TimesheetInputsState = withBookingsGate(payInputsProp, { bookingsLoaded, bookingsFailed })
   const [draft, setDraft] = useState<TimesheetDraft>(emptyTimesheetDraft())
+  /** The copy the latest save put on screen. */
+  const shownBySave = useRef<TimesheetDraft | null>(null)
   const sourceDocumentId = useRef<string | null>(null)
   // Rulebook 1.55.0 §8: every stored version of this pay run (original, REV 1, …), oldest first.
   const [versionChain, setVersionChain] = useState<TimesheetVersion[]>([])
@@ -656,7 +655,8 @@ export function TimesheetPeriodPage({
   const entryAccess = canEditTimesheetEntry(draft, { viewerIsOwner: mode === 'mine', selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   // Rulebook 1.22.0 (§8): every figure below is `timesheetTotals` — the invoice rows summed — never an app sum.
   const sheetDays = subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : null
-  const totals = draftTimesheetTotals({
+  const shownTotals = draftTotalsShown({
+    managerHasSigned,
     lines: payroll.lineItems,
     draft: figuresDraft,
     // Review of #344: a revision is priced in `decided` mode for everyone (its copied entries carry their decisions).
@@ -667,6 +667,8 @@ export function TimesheetPeriodPage({
     timesheetDays: sheetDays,
     timeZone,
   })
+  const { totals } = shownTotals
+  const entryTitles = timesheetEntryListTitles(managerHasSigned)
   const extrasTotal = totals.priceWork
   const expensesAmount = totals.expenses
   const total = totals.total
@@ -798,7 +800,7 @@ export function TimesheetPeriodPage({
 
   const persistOrganizationId = organization?.id
   const persist = useCallback(
-    async (next: TimesheetDraft, options: { rebuildSnapshot?: boolean; refreshSignedMoney?: boolean } = {}) => {
+    async (next: TimesheetDraft, signing: Parameters<typeof applyWeeklyReportOverride>[0]['signing'] = null) => {
       if (!persistOrganizationId) return
       // 1.43.0: never save over a sheet that could not be loaded (a second copy under another id).
       if (loadFailed) throw new Error(TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE)
@@ -808,12 +810,8 @@ export function TimesheetPeriodPage({
       lastPersistAt.current = Date.now()
       const withOverride = applyWeeklyReportOverride({
         draft: next,
-        // Rulebook 1.47.0: a fresh signature on changed bookings rebuilds the snapshot from the live bookings.
-        rebuildSnapshot: options.rebuildSnapshot === true,
-        // Rulebook 1.76.0 (owner answer 23 Nov, b): the signed price work and expense rows are taken afresh only when the
-        // sheet is signed off (counter-signed, or a self-signed person's signature); any other save keeps them, so a
-        // review written after sign-off waits for the line manager to sign it off again.
-        refreshSignedMoney: options.refreshSignedMoney === true,
+        // `timesheetSnapshotStep`: what this signature (or a plain save, null) does to the signed copy.
+        signing,
         user: subjectUser,
         users,
         viewer,
@@ -832,6 +830,7 @@ export function TimesheetPeriodPage({
         scheduleOptions,
         timeZone,
       })
+      shownBySave.current = withOverride
       setDraft(withOverride)
       // Line manager or admin (`timesheetWriterIsReviewer`, the rules' isTimesheetReviewer). The
       // owner's save leaves the reviewer-only parts alone.
@@ -844,6 +843,7 @@ export function TimesheetPeriodPage({
         subjectLineManagerIds: lineManagerUserIds(subjectUser, users),
         roster: rulebookRoster(users),
       })
+      const signedHere = Boolean(baseDraft.current?.operativeSignedAt || baseDraft.current?.managerSignedAt)
       const reviews = await saveTimesheetDraft({
         organizationId: persistOrganizationId,
         userId: subjectUser.id,
@@ -855,6 +855,8 @@ export function TimesheetPeriodPage({
         base: baseDraft.current,
         // Rulebook 1.90.0 (review of #457 finding 2): decisions are recorded for Cancel changes only while making changes.
         access: { reviewer, subjectHasLineManager: !userTimesheetSelfSigned(subjectUser, users), makingChanges },
+        // They were told before the change unless they signed on another device since this screen loaded.
+        onSignatureRemoved: () => setReviewNotice(signedHere ? null : TIMESHEET_SIGNATURE_REMOVED_MESSAGE),
       })
       // 1.47.0: the record's server time was written once with this save; later saves never re-stamp it.
       // Third review #325: cleared on the draft as it is now, also when it changed during this save.
@@ -1006,6 +1008,9 @@ export function TimesheetPeriodPage({
     setUpdatedElsewhere(false)
   }, [updatedElsewhere, busy, editingLineId, extraMode, signOpen, managerSignOpen, draft])
 
+  /** Said before a price work or expense change that takes a signature off this sheet, else null. */
+  const changeWarning = entryChangeWarning(draft, subjectUser, users)
+
   const beginExtra = (kind: 'priceWork' | 'expense') => {
     // Rulebook 1.43.0 (`timesheetOwnerCanAddExtras`): never once the line manager has signed — and never clear only
     // the person's signature (that left the sheet half signed).
@@ -1022,33 +1027,38 @@ export function TimesheetPeriodPage({
       return
     }
     setLateEditing(false)
-    if (fullyApproved) {
+    if (changeWarning) {
       setPendingExtraMode(kind)
       return
     }
     setExtraMode(kind)
   }
 
+  const showSaveError = (err: unknown) => setError(err instanceof Error ? err.message : 'Could not save the timesheet')
+
   /**
-   * Rulebook 1.45.0 §8: save an owner's change to their entries (edit or delete). A self-signed sheet that is already
-   * signed asks to sign again, as adding does. Evidence the change removed is deleted only within the §24 undo window
-   * (`timesheetEntryEvidenceToDelete`); the rest is kept.
+   * Rulebook §8: save the owner's change to their entries (add, edit or delete). On a signed sheet it takes the signature
+   * off (`timesheetOwnerEntriesNext`) and they sign again. A failed save puts the sheet back as it was, so the change is
+   * not still on screen (and saved twice) when they try again. Evidence the change removed is deleted only within the §24 undo window
+   * (`timesheetEntryEvidenceToDelete`); the rest is kept. A failed save is thrown for the caller to show.
    */
-  const saveEntryChange = async (next: TimesheetDraft): Promise<boolean> => {
+  const saveEntryChange = async (next: TimesheetDraft): Promise<void> => {
     const before = draft
-    const changed = fullyApproved ? clearSignatures(next) : next
+    const changed = draftAfterEntryChange(before, next, subjectUser, users)
+    const saving = persist(changed)
+    const shown = shownBySave.current
     try {
-      await persist(changed)
+      await saving
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not save the timesheet')
-      return false
+      // Only while it is still what the person sees: a newer copy (from the server, or a later edit) stays.
+      setDraft((current) => (current === shown ? before : current))
+      throw err
     }
     if (organization?.id && viewer?.id) {
       await deleteOwnClaimFiles(
         timesheetEntryEvidenceToDelete({ before, after: changed, organizationId: organization.id, viewerUserId: viewer.id, nowMs: Date.now() })
       )
     }
-    return true
   }
 
   const beginEditEntry = (kind: 'priceWork' | 'expense', id: string) => {
@@ -1056,7 +1066,7 @@ export function TimesheetPeriodPage({
       setError(entryAccess.message)
       return
     }
-    if (fullyApproved && !window.confirm(postSignExtraWarningCopy(subjectUser, draft, users))) return
+    if (changeWarning && !window.confirm(changeWarning)) return
     setLateEditing(false)
     setEditingEntryId(id)
     setExtraMode(kind)
@@ -1067,15 +1077,15 @@ export function TimesheetPeriodPage({
       setError(entryAccess.message)
       return
     }
-    const prompt = fullyApproved
-      ? `${TIMESHEET_ENTRY_DELETE_CONFIRM_MESSAGE}\n\n${postSignExtraWarningCopy(subjectUser, draft, users)}`
+    const prompt = changeWarning
+      ? `${TIMESHEET_ENTRY_DELETE_CONFIRM_MESSAGE}\n\n${changeWarning}`
       : TIMESHEET_ENTRY_DELETE_CONFIRM_MESSAGE
     if (!window.confirm(prompt)) return
     const next =
       kind === 'priceWork'
         ? { ...draft, priceWorkEntries: draft.priceWorkEntries.filter((entry) => entry.id !== id) }
         : { ...draft, expenseEntries: draft.expenseEntries.filter((entry) => entry.id !== id) }
-    void saveEntryChange(next)
+    saveEntryChange(next).catch(showSaveError)
   }
 
   /** Rulebook 1.54.0: save a change to the person's late extras (no signature is cleared; the signed entries stay). */
@@ -1171,20 +1181,12 @@ export function TimesheetPeriodPage({
       extraMode === 'priceWork'
         ? { ...draft, priceWorkEntries: replace(draft.priceWorkEntries, entry.priceWork!) }
         : { ...draft, expenseEntries: replace(draft.expenseEntries, entry.expense!) }
-    if (editingEntryId) {
-      const ok = await saveEntryChange(next)
-      if (!ok) {
-        feedback('actionRefused')
-        return false
-      }
-    } else {
-      try {
-        await persist(next)
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Could not save the timesheet')
-        feedback('actionRefused')
-        return false
-      }
+    try {
+      await saveEntryChange(next)
+    } catch (err: unknown) {
+      showSaveError(err)
+      feedback('actionRefused')
+      return false
     }
     feedback('timesheetSaved')
     setExtraMode(null)
@@ -1192,23 +1194,11 @@ export function TimesheetPeriodPage({
     return true
   }
 
-  const acceptPostSignExtra = async () => {
-    const kind = pendingExtraMode
-    if (!kind) return
-    if (!extrasAllowed.allowed) {
-      setPendingExtraMode(null)
-      setError(extrasAllowed.message)
-      return
-    }
-    try {
-      await persist(clearSignatures(draft))
-    } catch (err: unknown) {
-      setPendingExtraMode(null)
-      setError(err instanceof Error ? err.message : 'Could not save the timesheet')
-      return
-    }
+  /** The form opens; nothing is saved, and no signature is taken off, until the entry itself is saved. */
+  const acceptPostSignExtra = () => {
     setPendingExtraMode(null)
-    setExtraMode(kind)
+    if (extrasAllowed.allowed) setExtraMode(pendingExtraMode)
+    else setError(extrasAllowed.message)
   }
 
   // Rulebook 1.19.0: a line is reviewed under the working hours in effect on its own day, never today's.
@@ -1481,24 +1471,19 @@ export function TimesheetPeriodPage({
     try {
       const name = personSignatureName(viewer)
       const signedAt = new Date()
-      const next = applySelfApprovalIfNoLineManager(
-        {
-          ...draft,
-          operativeSignedAt: signedAt,
-          operativeSignedByName: name,
-          operativeSignatureImageBase64: signature,
-          // Rulebook 1.47.0 §8: what the person signed (and when), so a later booking change reopens the sheet.
-          operativeSignedBookings: draftSignedBookingRecord({ lines: payroll.lineItems, bookings, managerSiteBookings, timeZone }),
-          // The record's time is the server's (written as `serverTimestamp()`); it is tied to this signature by value.
-          operativeSignedBookingsAt: null,
-          operativeSignedBookingsAtPending: true,
-          operativeSignedBookingsSignedAt: signedAt,
-        },
-        subjectUser,
-        users
-      )
-      // A self-signed person's signature on changed bookings rebuilds their snapshot (1.47.0).
-      await persist(next, { rebuildSnapshot: bookingsReopened && sheetSelfSigned, refreshSignedMoney: sheetSelfSigned })
+      const next = ownerSignedDraft({
+        draft,
+        name,
+        signature,
+        signedAt,
+        lines: payroll.lineItems,
+        bookings,
+        managerSiteBookings,
+        timeZone,
+        subject: subjectUser,
+        users,
+      })
+      await persist(next, { action: 'ownerSign', bookingsReopened })
       // Owner decision 17 Nov (review of #363): this pay run no longer waits for the person — the sidebar triangle drops it
       // (the hub's own answer, `useMineChangedStore`; the hub replaces it the next time it works it out).
       useMineChangedStore.getState().resolvePeriod(mineChangedKey(organization?.id, subjectUser.id), periodStartKey(periodStart, timeZone))
@@ -1518,6 +1503,8 @@ export function TimesheetPeriodPage({
       setSignOpen(false)
       setSignature(null)
     } catch (err: unknown) {
+      // Not saved, so the signature does not stay on the screen.
+      setDraft(draft)
       setError(err instanceof Error ? err.message : 'Failed to sign timesheet')
     } finally {
       signingRef.current = false
@@ -1553,7 +1540,7 @@ export function TimesheetPeriodPage({
         },
         // Rulebook 1.47.0: counter-signing a reopened sheet rebuilds the snapshot from the live bookings.
         // 1.54.0: late extras alone never rebuild the snapshot's labour (the approving save already added them).
-        { rebuildSnapshot: bookingsReopened, refreshSignedMoney: true }
+        { action: 'counterSign', bookingsReopened }
       )
       if (organization?.id) {
         // Counter-sign is already saved; inbox delivery is best-effort.
@@ -1583,6 +1570,8 @@ export function TimesheetPeriodPage({
       // Review of #427 (finding 2): signed off again — Make changes starts closed.
       setMakingChanges(false)
     } catch (err: unknown) {
+      // Not saved (the person's signature changed meanwhile, say), so the sign-off does not stay on the screen.
+      setDraft(draft)
       setError(err instanceof Error ? err.message : 'Failed to counter-sign')
     } finally {
       setBusy(false)
@@ -1956,7 +1945,7 @@ export function TimesheetPeriodPage({
           { value: money(hoursSubtotal, currency), label: 'Hours subtotal' },
           ...(overtimeAmount > 0 ? [{ value: money(overtimeAmount, currency), label: 'Overtime', tone: 'amber' as const }] : []),
           ...(extrasTotal + expensesAmount > 0
-            ? [{ value: money(totals.extras, currency), label: managerHasSigned ? 'Approved extras' : 'Extras (price work & expenses)' }]
+            ? [{ value: money(shownTotals.extras, currency), label: shownTotals.extrasLabel }]
             : []),
         ]
   const totalLabel = mode === 'review' && managerHasSigned ? 'Approved total' : 'Total'
@@ -2064,7 +2053,7 @@ export function TimesheetPeriodPage({
           const notices: TimesheetNotice[] = []
           if (snapshotBeingRebuilt) notices.push({ key: 'rebuilt', tone: 'info', content: snapshotRebuiltNote })
           if (reviewNotice) {
-            notices.push({ key: 'review', tone: reviewNotice === TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE ? 'amber' : 'green', content: reviewNotice })
+            notices.push({ key: 'review', tone: reviewNotice === TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE || reviewNotice === TIMESHEET_SIGNATURE_REMOVED_MESSAGE ? 'amber' : 'green', content: reviewNotice })
           }
           // Review of #427 (finding 7): while only ⚙ / ✕ are open on a signed-off sheet, say what they do.
           if (makingChanges && makeChangesAction === 'reopenReview') notices.push({ key: 'making', tone: 'amber', content: TIMESHEET_MAKE_CHANGES_ACTIVE_NOTE })
@@ -2205,16 +2194,16 @@ export function TimesheetPeriodPage({
                   {overtimeAmount > 0 ? <Row label="Overtime" value={money(overtimeAmount, currency)} /> : null}
                   {extrasTotal + expensesAmount > 0 ? (
                     <div className="r">
-                      <span>{managerHasSigned ? 'Approved extras' : 'Extras (price work & expenses)'}</span>
-                      {managerHasSigned && totals.extras !== totals.submittedExtras ? (
+                      <span>{shownTotals.extrasLabel}</span>
+                      {shownTotals.extrasWas != null ? (
                         <span style={{ textAlign: 'right' }}>
                           <span className="pu-sub" style={{ textDecoration: 'line-through' }}>
-                            {money(totals.submittedExtras, currency)}
+                            {money(shownTotals.extrasWas, currency)}
                           </span>
-                          <b style={{ color: 'var(--pu-c-green-ink)' }}>{money(totals.extras, currency)}</b>
+                          <b style={{ color: 'var(--pu-c-green-ink)' }}>{money(shownTotals.extras, currency)}</b>
                         </span>
                       ) : (
-                        <b>{money(totals.extras, currency)}</b>
+                        <b>{money(shownTotals.extras, currency)}</b>
                       )}
                     </div>
                   ) : null}
@@ -2230,15 +2219,13 @@ export function TimesheetPeriodPage({
                   <p className="pu-sub" style={{ fontSize: 13.5, marginTop: 2 }}>{draft.managerNote}</p>
                 </div>
               ) : null}
-              {managerHasSigned && managerAdjustmentCount(draft) > 0 ? (
-                <span className="pu-sub">Includes line manager adjustments</span>
-              ) : null}
+              {shownTotals.note ? <span className="pu-sub">{shownTotals.note}</span> : null}
             </div>
           </Card>
 
           {mode === 'mine' && draft.priceWorkEntries.length > 0 ? (
             <ExtraList
-              title={managerHasSigned ? 'Price work (after review)' : 'Price Work'}
+              title={entryTitles.priceWork}
               items={draft.priceWorkEntries.map((item) => ({
                 id: item.id,
                 title: item.title,
@@ -2259,7 +2246,7 @@ export function TimesheetPeriodPage({
           ) : null}
           {mode === 'mine' && draft.expenseEntries.length > 0 ? (
             <ExtraList
-              title={managerHasSigned ? 'Expenses (after review)' : 'Expenses'}
+              title={entryTitles.expenses}
               items={draft.expenseEntries.map((item) => ({
                 id: item.id,
                 title: item.title,
@@ -2673,13 +2660,13 @@ export function TimesheetPeriodPage({
           footer={
             <>
               <PuButton onClick={() => setPendingExtraMode(null)}>Decline</PuButton>
-              <PuButton variant="primary" onClick={() => void acceptPostSignExtra()}>
+              <PuButton variant="primary" onClick={acceptPostSignExtra}>
                 Accept — add anyway
               </PuButton>
             </>
           }
         >
-          <p className="pu-sub" style={{ fontSize: 14 }}>{postSignExtraWarningCopy(subjectUser, draft, users)}</p>
+          <p className="pu-sub" style={{ fontSize: 14 }}>{changeWarning}</p>
         </Modal>
       ) : null}
 
@@ -2835,28 +2822,21 @@ function AdjustedAmountText({
   applyLiveReview?: boolean
 }) {
   const currency = useOrganizationCurrency()
-  if (
-    showsTimesheetAdjustment({
-      original,
-      effective,
-      decision,
-      managerHasSigned,
-      applyLiveReview,
-    })
-  ) {
-    return (
-      <span style={{ display: 'block', textAlign: 'right' }}>
-        <span
-          className="pu-sub"
-          style={{ textDecoration: decision === 'declined' || decision === 'edited' ? 'line-through' : undefined }}
-        >
-          {money(original, currency)}
-        </span>
-        <b style={{ color: DECISION_INK[decision] ?? 'inherit' }}>{money(effective, currency)}</b>
+  const shown = timesheetLineAmountShown({
+    amount: original,
+    paidAmount: effective,
+    decision,
+    decisionsApply: managerHasSigned || applyLiveReview,
+  })
+  if (shown.was == null) return <b>{money(shown.amount, currency)}</b>
+  return (
+    <span style={{ display: 'block', textAlign: 'right' }}>
+      <span className="pu-sub" style={{ textDecoration: 'line-through' }}>
+        {money(shown.was, currency)}
       </span>
-    )
-  }
-  return <b>{money(original, currency)}</b>
+      <b style={{ color: DECISION_INK[decision] ?? 'inherit' }}>{money(shown.amount, currency)}</b>
+    </span>
+  )
 }
 
 /** iOS managerExtraRow while canReview: declined is strikethrough original only, no £0. */
@@ -3800,61 +3780,43 @@ function ExtraForm({
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(initial?.evidence))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const value = parseTimesheetMoneyAmount(amount)
-  // Rulebook 1.30.1: price work needs a job number (`priceWorkJobNumberError`); 1.45.0: an expense at least one piece of
-  // evidence (`timesheetOwnerEntriesError` checks both again when the sheet is saved).
-  const jobNumberError = priceWork ? priceWorkJobNumberError(jobNumber) : null
-  const evidenceError = !priceWork && evidence.length === 0 ? EXPENSE_EVIDENCE_REQUIRED_MESSAGE : null
-  // Rulebook 1.139.0: an entry always has its date, and an end date once "Add end date" is ticked.
-  const dateMissing = !date
-  const endDateMissing = priceWork && includeEndDate && !endDate
-  const canSave = value != null && !saving && !dateMissing && !endDateMissing && (priceWork ? !jobNumberError : !evidenceError)
+  const [entryId] = useState(() => initial?.id ?? newUuid())
+  /** The rulebook's entry (`timesheetEntryDraft`) from what is typed so far, or what is still missing. */
+  const entryWith = (list: ReadonlyArray<unknown>) =>
+    entryFromForm({
+      kind: mode,
+      id: entryId,
+      title,
+      details,
+      jobNumber,
+      amount,
+      dateKey: date,
+      endDateKey: endDate,
+      includeEndDate,
+      agreedManagerName,
+      evidence: list,
+      // An older entry's receipt name stays as stored (read-only); new entries store none.
+      receiptName: startExpense?.receiptName ?? null,
+      timeZone,
+    })
+  const { errors, ready } = entryWith(evidence)
+  const jobNumberError = errors.jobNumber
+  const evidenceError = errors.evidence
+  const canSave = ready && !saving
   const jobSuggestions = jobNumberSuggestions(jobs, jobNumber)
   const managerSuggestions = suggestManagers(agreedManagerName)
   const editing = Boolean(initial)
 
   const submit = async () => {
-    if (value == null || !canSave) return
+    if (!canSave) return
     setSaving(true)
     setError(null)
     const uploaded: PayeClaimEvidence[] = []
     let saved = false
     try {
       const list = await resolveEvidenceSlots(evidence, uploaded)
-      const start = dateFromDayKey(date, timeZone)
-      if (priceWork) {
-        saved = await onSave({
-          priceWork: {
-            id: initial?.id ?? newUuid(),
-            title: title.trim() || 'Untitled price work',
-            details: details.trim(),
-            jobNumber: jobNumber.trim(),
-            agreedManagerName: agreedManagerName.trim() || 'Manager',
-            startDate: start,
-            endDate: includeEndDate && endDate ? dateFromDayKey(endDate, timeZone) : null,
-            amount: value,
-            evidence: list,
-            managerDecision: 'approved',
-            managerRevisedAmount: null,
-          },
-        })
-      } else {
-        saved = await onSave({
-          expense: {
-            id: initial?.id ?? newUuid(),
-            title: title.trim() || 'Untitled expense',
-            details: details.trim(),
-            jobNumber: jobNumber.trim(),
-            date: start,
-            amount: value,
-            // An older entry's receipt name stays as stored (read-only); new entries store none.
-            receiptName: startExpense?.receiptName ?? null,
-            evidence: list,
-            managerDecision: 'approved',
-            managerRevisedAmount: null,
-          },
-        })
-      }
+      const { priceWork: priceWorkEntry, expense } = entryWith(list)
+      saved = await onSave(priceWork ? { priceWork: priceWorkEntry } : { expense })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'The evidence could not be uploaded.')
     } finally {
@@ -3943,8 +3905,8 @@ function ExtraForm({
           <div className="pu-form-row">
             <label className="pu-form-label">
               {mode === 'expense' ? 'Date' : 'Start date'}
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`pu-inp${dateMissing ? ' invalid' : ''}`} required />
-              {dateMissing ? <span className="pu-err">Choose a date.</span> : null}
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`pu-inp${errors.date ? ' invalid' : ''}`} required />
+              {errors.date ? <span className="pu-err">{errors.date}</span> : null}
             </label>
             {priceWork ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
@@ -3953,14 +3915,17 @@ function ExtraForm({
                   <input type="checkbox" checked={includeEndDate} onChange={(e) => setIncludeEndDate(e.target.checked)} />
                 </label>
                 {includeEndDate ? (
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className={`pu-inp${endDateMissing ? ' invalid' : ''}`}
-                    aria-label="End date"
-                    required
-                  />
+                  <>
+                    <input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className={`pu-inp${errors.endDate ? ' invalid' : ''}`}
+                      aria-label="End date"
+                      required
+                    />
+                    {errors.endDate ? <span className="pu-err">{errors.endDate}</span> : null}
+                  </>
                 ) : null}
               </div>
             ) : null}

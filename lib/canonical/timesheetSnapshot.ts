@@ -136,9 +136,9 @@ export type TimesheetExtrasSheet = {
   /** 1.54.0: stops the person adding late extras (as stored, see below). */
   exportedAt?: InstantLike
   /**
-   * 1.54.0 (review of #337): whether the stored document's `exportedAt` is set as the security rules test it
-   * (`timesheetExportedFieldSet`). Pass it when `exportedAt` above is a value an app resolved (an export leftover
-   * of an invoice reads as not exported in the lists), so the add control and the rules always agree.
+   * 1.54.0 (review of #337): whether something is stored in the document's `exportedAt` (`timesheetExportedFieldSet`).
+   * Pass it when `exportedAt` above is a value an app resolved (an export leftover of an invoice reads as not exported
+   * in the lists).
    */
   exportedAtStored?: boolean | null
   /** 1.55.0: REV N (0 or missing for an original) — a revision never takes owner extras. */
@@ -148,9 +148,10 @@ export type TimesheetExtrasSheet = {
 }
 
 /**
- * Rulebook 1.54.0 (review of #337): a stored `exportedAt` the security rules count as set — a timestamp or a number
- * (`resource.data.exportedAt is timestamp || is number`). The person's late-extras writes are refused from then on,
- * so the screens offer no add, edit or delete control.
+ * Rulebook 1.54.0 (review of #337): something is stored in `exportedAt` — a timestamp, a number or a date text. The
+ * screens offer no add, edit or delete of late extras from then on, and Export never stamps such a sheet again. Since
+ * 1.54.1 the security rules ignore a time an invoice left within a minute (`resolveTimesheetExportedAtMs`); late extras
+ * stay closed on that sheet all the same, because Export would leave them out.
  */
 export function timesheetExportedFieldSet(value: unknown): boolean {
   if (value == null) return false

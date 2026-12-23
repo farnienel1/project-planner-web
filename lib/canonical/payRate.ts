@@ -26,6 +26,9 @@ import { employmentTypeOnDay, normalizeEmploymentType, type EmploymentType, type
 import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
 
+/** The pay-rate history collection, `organizations/{orgId}/operativeDayRateHistory/{id}` (§1, §8; P496). */
+export const PAY_RATE_HISTORY_COLLECTION = 'operativeDayRateHistory'
+
 export type PayBasis = 'day' | 'hourly'
 
 export type StoredPay = {

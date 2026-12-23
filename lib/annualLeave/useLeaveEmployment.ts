@@ -14,6 +14,7 @@ import {
   PAY_PROFILES_COLLECTION,
   annualLeaveEmploymentInput,
   parsePayProfileDocument,
+  personPayProfileIds,
   type EmploymentTypeUser,
   type PayProfileDocument,
 } from '@/lib/canonical'
@@ -53,9 +54,8 @@ export async function loadLeaveEmployment(
   await securitySwitchesReady()
   const privatePay = privatePayFor(organizationId)
   if (!privatePay) return annualLeaveEmploymentInput({ person: record, privatePay, payProfileRead: true })
-  const ids = [person.id, ...(person.formerUserIds ?? [])].map((id) => String(id || '').trim()).filter(Boolean)
   let readAny = false
-  for (const id of ids) {
+  for (const id of personPayProfileIds(record)) {
     const result = await readPayProfile(organizationId, id)
     if (result.read) readAny = true
     if (result.profile) return annualLeaveEmploymentInput({ person: record, payProfile: result.profile, privatePay, payProfileRead: true })

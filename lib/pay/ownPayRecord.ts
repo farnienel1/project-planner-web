@@ -17,6 +17,7 @@ import {
   PAY_PROFILE_FIELDS,
   parseUserDocument,
   payEditorStartingValues,
+  personPayProfileIds,
   type PayProfileDocument,
 } from '@/lib/canonical'
 import type { User } from '@/types'
@@ -108,8 +109,7 @@ export async function readOwnPayProfile(
 ): Promise<OwnPayRead> {
   let failed = false
   let ownIdRead = true
-  for (const id of [person.id, ...(person.formerUserIds ?? [])]) {
-    if (!id) continue
+  for (const id of personPayProfileIds(person)) {
     const result = await read(organizationId, id)
     if (result.status === 'found' && result.profile) return result
     if (ownIdRead && result.status === 'refused') return { status: 'refused', profile: null }

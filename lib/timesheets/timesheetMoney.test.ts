@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseTimesheetManagerAmount, parseTimesheetMoneyAmount } from './timesheetMoney.ts'
+import { parseTimesheetManagerAmount } from './timesheetMoney.ts'
+import { timesheetEntryAmount } from '../canonical/timesheetEntryDraft.ts'
 
-test('parseTimesheetMoneyAmount strips a pound sign like iOS', () => {
-  assert.equal(parseTimesheetMoneyAmount('£12.50'), 12.5)
-  assert.equal(parseTimesheetMoneyAmount('  40  '), 40)
-  assert.equal(parseTimesheetMoneyAmount('£0'), null)
-  assert.equal(parseTimesheetMoneyAmount(''), null)
-  assert.equal(parseTimesheetMoneyAmount('abc'), null)
+test('timesheetEntryAmount strips a pound sign like iOS', () => {
+  assert.equal(timesheetEntryAmount('£12.50'), 12.5)
+  assert.equal(timesheetEntryAmount('  40  '), 40)
+  assert.equal(timesheetEntryAmount('£0'), null)
+  assert.equal(timesheetEntryAmount(''), null)
+  assert.equal(timesheetEntryAmount('abc'), null)
 })
 
 test('parseTimesheetManagerAmount allows zero like the iOS amount sheet', () => {
@@ -17,6 +18,6 @@ test('parseTimesheetManagerAmount allows zero like the iOS amount sheet', () => 
 })
 
 test('timesheet money parsers refuse an out-of-range amount', () => {
-  assert.equal(parseTimesheetMoneyAmount('1e20'), null)
+  assert.equal(timesheetEntryAmount('1e20'), null)
   assert.equal(parseTimesheetManagerAmount('1e20'), null)
 })

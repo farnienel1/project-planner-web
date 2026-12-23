@@ -1659,7 +1659,10 @@ export {
   rateHistoryQueryPlan,
   catalogueOperativePaySubjects,
   sharedDocumentPayWrite,
+  personPayProfile,
+  personPayProfileIds,
 } from './payProfile'
+export { PAY_RATE_HISTORY_COLLECTION } from './payRate'
 export type {
   BookingSlotChoice,
   CustomHoursBreakBooking,
@@ -3382,6 +3385,9 @@ export {
 export type { LeaveChangedForPersonNotice } from './leaveDecisions'
 // 1.139.0 (P234): what a timesheet save writes, its notices, and the partial-write diff it falls back to
 export * from './timesheetSavePlan'
+export * from './timesheetOwnerSign'
+export * from './timesheetEntryDraft'
+export * from './timesheetManagerChanges'
 export * from './timesheetNotices'
 export { changedFirestoreFields } from './changedFields'
 // 1.140.0 (P233): a reviewer's new amount on a price work, expense or late-extra line

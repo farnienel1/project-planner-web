@@ -241,8 +241,8 @@ function snapshotScenarios(): Array<{ name: string; value: unknown }> {
     expenseEntries: first.expenseEntries.map((entry) => (entry.id === 'e1' ? { ...entry, managerDecision: 'declined' as const } : entry)),
   }
   out.push({ name: 'later-save-reapply', value: applyWeeklyReportOverride({ ...base, draft: later }).weeklyReportOverride })
-  out.push({ name: 'later-save-refresh-money', value: applyWeeklyReportOverride({ ...base, draft: later, refreshSignedMoney: true }).weeklyReportOverride })
-  out.push({ name: 'rebuild', value: applyWeeklyReportOverride({ ...base, draft: later, rebuildSnapshot: true }).weeklyReportOverride })
+  out.push({ name: 'later-save-refresh-money', value: applyWeeklyReportOverride({ ...base, draft: later, signing: { action: 'counterSign', bookingsReopened: false } }).weeklyReportOverride })
+  out.push({ name: 'rebuild', value: applyWeeklyReportOverride({ ...base, draft: later, signing: { action: 'counterSign', bookingsReopened: true } }).weeklyReportOverride })
   // A snapshot frozen with no labour lines is repaired from the live bookings.
   const empty = { ...first, weeklyReportOverride: { ...first.weeklyReportOverride!, lines: [], approvedAt: new Date('2026-10-03T09:00:00Z') } }
   out.push({ name: 'empty-snapshot-repair', value: applyWeeklyReportOverride({ ...base, draft: empty }).weeklyReportOverride })

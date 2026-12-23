@@ -20,7 +20,8 @@ import {
   type PayrollLineLiveBooking,
   type PayrollLineReview,
 } from '@/lib/canonical/timesheetEntryReviews'
-import { timesheetTotals, type TimesheetTotals } from '@/lib/canonical/timesheetTotals'
+import { timesheetTotalsShown, type TimesheetTotalsShown } from '@/lib/canonical/timesheetManagerChanges'
+import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput } from '@/lib/canonical/timesheetTotals'
 import { timesheetLateExtraFingerprintMap } from '@/lib/canonical/timesheetLateExtras'
 import { timesheetSheetReviewEntries, timesheetSheetStoredExported } from '@/lib/canonical/timesheetSavePlan'
 import type { TimesheetEntryReviewInput } from '@/lib/canonical/timesheetEntryReviews'
@@ -162,15 +163,26 @@ export function draftEntryFingerprints(draft: TimesheetDraft): Record<string, st
  * reviewer's screen also applies their labour reviews before they sign. List rows pass `decided: true` (the export
  * invoice). `timesheetDays` (`timesheetDayKeysForPeriod`) leaves out rows on PAYE days, as the invoice does.
  */
-export function draftTimesheetTotals(input: {
+export function draftTimesheetTotals(input: DraftTotalsInput): TimesheetTotals {
+  return timesheetTotals(draftTotalsInput(input))
+}
+
+/** `timesheetTotalsShown`: the person's own totals block — the same totals, with the rulebook's words beside them. */
+export function draftTotalsShown(input: DraftTotalsInput & { managerHasSigned: boolean }): TimesheetTotalsShown {
+  return timesheetTotalsShown({ ...draftTotalsInput(input), managerHasSigned: input.managerHasSigned })
+}
+
+type DraftTotalsInput = {
   lines: TimesheetPayrollLineItem[]
   draft: TimesheetDraft
   decided: boolean
   reviewing?: boolean
   timesheetDays?: ReadonlyArray<string> | null
   timeZone?: string
-}): TimesheetTotals {
-  return timesheetTotals({
+}
+
+function draftTotalsInput(input: DraftTotalsInput): TimesheetTotalsInput<TimesheetPayrollLineItem> {
+  return {
     sheet: timesheetSheetFields(input.draft, { reviewerPreview: input.reviewing === true }),
     payrollLines: input.lines,
     extrasMode: input.decided ? 'decided' : 'raw',
@@ -179,27 +191,11 @@ export function draftTimesheetTotals(input: {
     timeZone: input.timeZone ?? null,
     // Rulebook 1.45.0: the draft is the loaded copy; its entries carry the reader's fingerprints.
     entryFingerprints: draftEntryFingerprints(input.draft),
-  })
+  }
 }
 
 export function managerAdjustmentCount(draft: TimesheetDraft): number {
   return managerAdjustmentRows(draft).length
-}
-
-export function showsTimesheetAdjustment(input: {
-  original: number
-  effective: number
-  decision: TimesheetManagerDecision
-  managerHasSigned: boolean
-  applyLiveReview?: boolean
-}): boolean {
-  const { original, effective, decision, managerHasSigned, applyLiveReview = false } = input
-  return (
-    (managerHasSigned || applyLiveReview) &&
-    decision !== 'approved' &&
-    decision !== 'pending' &&
-    (original !== effective || decision === 'declined')
-  )
 }
 
 type AdjustmentLine = { id: string; date: Date; jobNumber?: string | null; projectName?: string | null }

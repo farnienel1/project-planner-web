@@ -132,8 +132,10 @@ test('P234: plain JSON gives every write of the golden matrix', () => {
   // The only differences, each explained by what JSON can say:
   // - with nothing loaded, a stored time finer than a millisecond is not written again (the next test);
   // - a time stored as a plain `{ seconds, nanoseconds }` map (no app writes one) is read as the Timestamp it is.
+  //   A self-signed person signing over an old sign-off (review of release B) compares the stored signed copy, whose own
+  //   `approvedAt` is such a map in that fixture: web writes the same copy again, JSON leaves it.
   assert.deepEqual(
-    finer.filter((name) => name.endsWith('|loaded') && !/^timestampShapes\|.*\|makingChanges\|/.test(name) && !/^hiddenLateRows\|(owner|bad)LateExtra\|/.test(name)),
+    finer.filter((name) => name !== 'timestampShapes|ownerSigns|selfSigned|loaded' && name.endsWith('|loaded') && !/^timestampShapes\|.*\|makingChanges\|/.test(name) && !/^hiddenLateRows\|(owner|bad)LateExtra\|/.test(name)),
     []
   )
   assert.equal(same + finer.length, caseNames.length)
@@ -219,6 +221,8 @@ const samples: Array<[string, string, string, string, boolean]> = [
   ['reviewer counter-signs', 'signed', 'reviewerSigns', 'reviewer', true],
   ["owner's save after the line manager signed: late extras only", 'counterSigned', 'ownerLateExtra', 'owner', true],
   ["owner's entries changed after the line manager signed: not written", 'counterSigned', 'ownerExtras', 'owner', true],
+  ["owner's entries changed after signing: their signature goes", 'signed', 'ownerExtras', 'owner', true],
+  ["a self-signed person's entries, once signed off by a line manager: every signature goes", 'counterSigned', 'ownerExtras', 'selfSigned', true],
   ['late extras keep the rows the reader skipped', 'hiddenLateRows', 'ownerLateExtra', 'owner', true],
   ['a no-change save', 'signed', 'nothing', 'owner', true],
   ['self-signed', 'open', 'selfSigns', 'selfSigned', true],

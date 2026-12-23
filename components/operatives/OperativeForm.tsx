@@ -1,7 +1,7 @@
 'use client'
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { dayKeyInOrganizationZone } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
 import { dateFromDayKey } from '@/lib/ios-parity/londonTime'
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -201,7 +201,7 @@ export function OperativeForm({
         const { db } = await import('@/lib/firebase/config')
         const { addPayProfileWrite } = await import('@/lib/pay/payProfileService')
         const batch = writeBatch(db)
-        for (const row of historyRows) batch.set(doc(db, 'organizations', organization.id, 'operativeDayRateHistory', row.id), row.fields)
+        for (const row of historyRows) batch.set(doc(db, 'organizations', organization.id, PAY_RATE_HISTORY_COLLECTION, row.id), row.fields)
         // Rulebook 1.13.0 (Q1): a catalogue operative's pay also goes to its private pay profile (payProfiles/{rowId}).
         if (payChanged) {
           addPayProfileWrite(

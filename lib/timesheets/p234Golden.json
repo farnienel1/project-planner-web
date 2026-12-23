@@ -690,6 +690,318 @@
  "owner's entries after the line manager signed": {
   "calls": [],
   "result": {
+   "$error": "This timesheet is signed off — add it to your next timesheet."
+  }
+ },
+ "owner's entries after signing: their signature goes": {
+  "calls": [
+   {
+    "op": "update",
+    "path": "organizations/org1/settings/timesheet_u1_1794787200",
+    "data": {
+     "expenseEntries": [
+      {
+       "amount": 12.5,
+       "date": {
+        "$timestamp": [
+         1794873600,
+         0
+        ]
+       },
+       "details": "Site visit",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_1.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_1.jpg"
+        }
+       ],
+       "id": "EXP-1",
+       "jobNumber": "",
+       "managerDecision": "approved",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Parking"
+      },
+      {
+       "amount": 6.8,
+       "date": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "details": "",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_3.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_3.jpg"
+        }
+       ],
+       "id": "new-exp",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Tube"
+      }
+     ],
+     "operativeSignatureImageBase64": "",
+     "operativeSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookings": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedByName": "",
+     "priceWorkEntries": [
+      {
+       "agreedManagerName": "Pat Lee",
+       "amount": 150,
+       "details": "Kitchen",
+       "endDate": null,
+       "id": "new-pw",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "startDate": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "title": "Second fix"
+      }
+     ],
+     "updatedAt": {
+      "$sentinel": "serverTimestamp"
+     },
+     "updatedBy": "u1",
+     "updatedFrom": "web"
+    }
+   }
+  ],
+  "result": null
+ },
+ "a self-signed person's entries after signing: their signature goes": {
+  "calls": [
+   {
+    "op": "update",
+    "path": "organizations/org1/settings/timesheet_u1_1794787200",
+    "data": {
+     "expenseEntries": [
+      {
+       "amount": 12.5,
+       "date": {
+        "$timestamp": [
+         1794873600,
+         0
+        ]
+       },
+       "details": "Site visit",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_1.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_1.jpg"
+        }
+       ],
+       "id": "EXP-1",
+       "jobNumber": "",
+       "managerDecision": "approved",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Parking"
+      },
+      {
+       "amount": 6.8,
+       "date": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "details": "",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_3.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_3.jpg"
+        }
+       ],
+       "id": "new-exp",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Tube"
+      }
+     ],
+     "operativeSignatureImageBase64": "",
+     "operativeSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookings": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedByName": "",
+     "priceWorkEntries": [
+      {
+       "agreedManagerName": "Pat Lee",
+       "amount": 150,
+       "details": "Kitchen",
+       "endDate": null,
+       "id": "new-pw",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "startDate": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "title": "Second fix"
+      }
+     ],
+     "updatedAt": {
+      "$sentinel": "serverTimestamp"
+     },
+     "updatedBy": "u1",
+     "updatedFrom": "web"
+    }
+   }
+  ],
+  "result": null
+ },
+ "a self-signed person's entries, once signed off by a line manager: that sign-off goes too": {
+  "calls": [
+   {
+    "op": "update",
+    "path": "organizations/org1/settings/timesheet_u1_1794787200",
+    "data": {
+     "approvedAt": {
+      "$sentinel": "deleteField"
+     },
+     "approvedByName": "",
+     "expenseEntries": [
+      {
+       "amount": 12.5,
+       "date": {
+        "$timestamp": [
+         1794873600,
+         0
+        ]
+       },
+       "details": "Site visit",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_1.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_1.jpg"
+        }
+       ],
+       "id": "EXP-1",
+       "jobNumber": "",
+       "managerDecision": "approved",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Parking"
+      },
+      {
+       "amount": 6.8,
+       "date": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "details": "",
+       "evidence": [
+        {
+         "contentType": "image/jpeg",
+         "kind": "photo",
+         "name": "u1_3.jpg",
+         "path": "organizations/org1/payeClaims/u1/u1_3.jpg"
+        }
+       ],
+       "id": "new-exp",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "receiptName": "",
+       "title": "Tube"
+      }
+     ],
+     "managerSignatureImageBase64": "",
+     "managerSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "managerSignedByName": "",
+     "managerSignedByUserId": "",
+     "operativeSignatureImageBase64": "",
+     "operativeSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookings": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedBookingsSignedAt": {
+      "$sentinel": "deleteField"
+     },
+     "operativeSignedByName": "",
+     "priceWorkEntries": [
+      {
+       "agreedManagerName": "Pat Lee",
+       "amount": 150,
+       "details": "Kitchen",
+       "endDate": null,
+       "id": "new-pw",
+       "jobNumber": "C1",
+       "managerDecision": "pending",
+       "managerRevisedAmount": null,
+       "startDate": {
+        "$timestamp": [
+         1795132800,
+         0
+        ]
+       },
+       "title": "Second fix"
+      }
+     ],
+     "updatedAt": {
+      "$sentinel": "serverTimestamp"
+     },
+     "updatedBy": "u1",
+     "updatedFrom": "web",
+     "weeklyReportOverride": {
+      "$sentinel": "deleteField"
+     }
+    }
+   }
+  ],
+  "result": {
    "pw-1": {
     "decision": "approved",
     "lateExtra": false,
@@ -1926,12 +2238,12 @@
   "open|reviewerSigns|owner|not loaded": "ac77e429ff2bc6b8",
   "open|reviewerSigns|selfSigned|loaded": "7d027f4dc5c31942",
   "open|reviewerSigns|selfSigned|not loaded": "923d325b35efc7d1",
-  "open|reviewerSigns|reviewer|loaded": "a74afa9187a68a0e",
-  "open|reviewerSigns|reviewer|not loaded": "2c4d7ff60bed0368",
-  "open|reviewerSigns|makingChanges|loaded": "a74afa9187a68a0e",
-  "open|reviewerSigns|makingChanges|not loaded": "2c4d7ff60bed0368",
-  "open|reviewerSigns|unstated|loaded": "a74afa9187a68a0e",
-  "open|reviewerSigns|unstated|not loaded": "2c4d7ff60bed0368",
+  "open|reviewerSigns|reviewer|loaded": "2f20e388eb5e9c34",
+  "open|reviewerSigns|reviewer|not loaded": "2f20e388eb5e9c34",
+  "open|reviewerSigns|makingChanges|loaded": "2f20e388eb5e9c34",
+  "open|reviewerSigns|makingChanges|not loaded": "2f20e388eb5e9c34",
+  "open|reviewerSigns|unstated|loaded": "2f20e388eb5e9c34",
+  "open|reviewerSigns|unstated|not loaded": "2f20e388eb5e9c34",
   "open|reviewerExports|owner|loaded": "5731dcc594d4763d",
   "open|reviewerExports|owner|not loaded": "ac77e429ff2bc6b8",
   "open|reviewerExports|selfSigned|loaded": "5731dcc594d4763d",
@@ -1992,10 +2304,10 @@
   "signed|ownerNote|makingChanges|not loaded": "80db922ef47956a6",
   "signed|ownerNote|unstated|loaded": "db06ad0746df65b7",
   "signed|ownerNote|unstated|not loaded": "80db922ef47956a6",
-  "signed|ownerExtras|owner|loaded": "178673e04232c6f1",
-  "signed|ownerExtras|owner|not loaded": "7f6ce2dce4a504b8",
-  "signed|ownerExtras|selfSigned|loaded": "178673e04232c6f1",
-  "signed|ownerExtras|selfSigned|not loaded": "7f6ce2dce4a504b8",
+  "signed|ownerExtras|owner|loaded": "e92af8ee4c2178c3",
+  "signed|ownerExtras|owner|not loaded": "95c4822b5e6e8370",
+  "signed|ownerExtras|selfSigned|loaded": "e92af8ee4c2178c3",
+  "signed|ownerExtras|selfSigned|not loaded": "95c4822b5e6e8370",
   "signed|ownerExtras|reviewer|loaded": "988ced3075aec267",
   "signed|ownerExtras|reviewer|not loaded": "13391ce5a1a11b16",
   "signed|ownerExtras|makingChanges|loaded": "988ced3075aec267",
@@ -2122,10 +2434,10 @@
   "counterSigned|ownerNote|makingChanges|not loaded": "f1b248128514789a",
   "counterSigned|ownerNote|unstated|loaded": "68109be280474d48",
   "counterSigned|ownerNote|unstated|not loaded": "6260a0288f98ea9b",
-  "counterSigned|ownerExtras|owner|loaded": "a0f0049129142411",
-  "counterSigned|ownerExtras|owner|not loaded": "eff9760797569f9f",
-  "counterSigned|ownerExtras|selfSigned|loaded": "a0f0049129142411",
-  "counterSigned|ownerExtras|selfSigned|not loaded": "eff9760797569f9f",
+  "counterSigned|ownerExtras|owner|loaded": "1c32cd1af63e780b",
+  "counterSigned|ownerExtras|owner|not loaded": "1c32cd1af63e780b",
+  "counterSigned|ownerExtras|selfSigned|loaded": "37dc2e0c2c61d02d",
+  "counterSigned|ownerExtras|selfSigned|not loaded": "6bad81db0a21fd4d",
   "counterSigned|ownerExtras|reviewer|loaded": "a3f8471f0d69cdb8",
   "counterSigned|ownerExtras|reviewer|not loaded": "03d3a40b97a33e8e",
   "counterSigned|ownerExtras|makingChanges|loaded": "18a0b0d537422fc8",
@@ -2134,8 +2446,8 @@
   "counterSigned|ownerExtras|unstated|not loaded": "03d3a40b97a33e8e",
   "counterSigned|ownerSigns|owner|loaded": "d4e6ab43450c7c55",
   "counterSigned|ownerSigns|owner|not loaded": "d4e6ab43450c7c55",
-  "counterSigned|ownerSigns|selfSigned|loaded": "d4e6ab43450c7c55",
-  "counterSigned|ownerSigns|selfSigned|not loaded": "d4e6ab43450c7c55",
+  "counterSigned|ownerSigns|selfSigned|loaded": "eb5602488f734072",
+  "counterSigned|ownerSigns|selfSigned|not loaded": "b956368415277cd2",
   "counterSigned|ownerSigns|reviewer|loaded": "292b42f8a3c67655",
   "counterSigned|ownerSigns|reviewer|not loaded": "c65a07df25ada472",
   "counterSigned|ownerSigns|makingChanges|loaded": "434f5bc179948e99",
@@ -2154,8 +2466,8 @@
   "counterSigned|clearsSignature|unstated|not loaded": "6eb21a720f12a359",
   "counterSigned|selfSigns|owner|loaded": "d4e6ab43450c7c55",
   "counterSigned|selfSigns|owner|not loaded": "d4e6ab43450c7c55",
-  "counterSigned|selfSigns|selfSigned|loaded": "41c3d1aaeaa2fbdf",
-  "counterSigned|selfSigns|selfSigned|not loaded": "c931c6bc55cfd543",
+  "counterSigned|selfSigns|selfSigned|loaded": "8fb11a6d317cb148",
+  "counterSigned|selfSigns|selfSigned|not loaded": "afc8793491d37700",
   "counterSigned|selfSigns|reviewer|loaded": "a17b0a0d6e4c7215",
   "counterSigned|selfSigns|reviewer|not loaded": "ef73f78fbf66d9fa",
   "counterSigned|selfSigns|makingChanges|loaded": "160c08ae80dacd07",
@@ -2252,10 +2564,10 @@
   "exported|ownerNote|makingChanges|not loaded": "6d0ceb6ddebd2662",
   "exported|ownerNote|unstated|loaded": "3b69df622303206e",
   "exported|ownerNote|unstated|not loaded": "6d0ceb6ddebd2662",
-  "exported|ownerExtras|owner|loaded": "e70c5764fd6db920",
-  "exported|ownerExtras|owner|not loaded": "2ebdae10f729ea3c",
-  "exported|ownerExtras|selfSigned|loaded": "e70c5764fd6db920",
-  "exported|ownerExtras|selfSigned|not loaded": "2ebdae10f729ea3c",
+  "exported|ownerExtras|owner|loaded": "03bd6440625c80ba",
+  "exported|ownerExtras|owner|not loaded": "03bd6440625c80ba",
+  "exported|ownerExtras|selfSigned|loaded": "03bd6440625c80ba",
+  "exported|ownerExtras|selfSigned|not loaded": "03bd6440625c80ba",
   "exported|ownerExtras|reviewer|loaded": "af0e2988b09e4965",
   "exported|ownerExtras|reviewer|not loaded": "6da2da04fc6c4fa1",
   "exported|ownerExtras|makingChanges|loaded": "af0e2988b09e4965",
@@ -2382,10 +2694,10 @@
   "hiddenLateRows|ownerNote|makingChanges|not loaded": "44d72451eff7be72",
   "hiddenLateRows|ownerNote|unstated|loaded": "68109be280474d48",
   "hiddenLateRows|ownerNote|unstated|not loaded": "36e7e125c020f5df",
-  "hiddenLateRows|ownerExtras|owner|loaded": "a0f0049129142411",
-  "hiddenLateRows|ownerExtras|owner|not loaded": "d785b25043578524",
-  "hiddenLateRows|ownerExtras|selfSigned|loaded": "a0f0049129142411",
-  "hiddenLateRows|ownerExtras|selfSigned|not loaded": "d785b25043578524",
+  "hiddenLateRows|ownerExtras|owner|loaded": "1c32cd1af63e780b",
+  "hiddenLateRows|ownerExtras|owner|not loaded": "1c32cd1af63e780b",
+  "hiddenLateRows|ownerExtras|selfSigned|loaded": "37dc2e0c2c61d02d",
+  "hiddenLateRows|ownerExtras|selfSigned|not loaded": "1d57ba34780a8b5e",
   "hiddenLateRows|ownerExtras|reviewer|loaded": "a3f8471f0d69cdb8",
   "hiddenLateRows|ownerExtras|reviewer|not loaded": "fc5510d2ed539928",
   "hiddenLateRows|ownerExtras|makingChanges|loaded": "18a0b0d537422fc8",
@@ -2394,8 +2706,8 @@
   "hiddenLateRows|ownerExtras|unstated|not loaded": "fc5510d2ed539928",
   "hiddenLateRows|ownerSigns|owner|loaded": "d4e6ab43450c7c55",
   "hiddenLateRows|ownerSigns|owner|not loaded": "5c4c2ffb208633c7",
-  "hiddenLateRows|ownerSigns|selfSigned|loaded": "d4e6ab43450c7c55",
-  "hiddenLateRows|ownerSigns|selfSigned|not loaded": "5c4c2ffb208633c7",
+  "hiddenLateRows|ownerSigns|selfSigned|loaded": "eb5602488f734072",
+  "hiddenLateRows|ownerSigns|selfSigned|not loaded": "546c733cd57344dd",
   "hiddenLateRows|ownerSigns|reviewer|loaded": "292b42f8a3c67655",
   "hiddenLateRows|ownerSigns|reviewer|not loaded": "17f327bee65180bb",
   "hiddenLateRows|ownerSigns|makingChanges|loaded": "434f5bc179948e99",
@@ -2414,8 +2726,8 @@
   "hiddenLateRows|clearsSignature|unstated|not loaded": "fa7ffb6fc1e6f009",
   "hiddenLateRows|selfSigns|owner|loaded": "d4e6ab43450c7c55",
   "hiddenLateRows|selfSigns|owner|not loaded": "5c4c2ffb208633c7",
-  "hiddenLateRows|selfSigns|selfSigned|loaded": "41c3d1aaeaa2fbdf",
-  "hiddenLateRows|selfSigns|selfSigned|not loaded": "d83e8b4a5c90bd80",
+  "hiddenLateRows|selfSigns|selfSigned|loaded": "8fb11a6d317cb148",
+  "hiddenLateRows|selfSigns|selfSigned|not loaded": "0f2e950e08ada886",
   "hiddenLateRows|selfSigns|reviewer|loaded": "a17b0a0d6e4c7215",
   "hiddenLateRows|selfSigns|reviewer|not loaded": "100c71da9abc5ac9",
   "hiddenLateRows|selfSigns|makingChanges|loaded": "160c08ae80dacd07",
@@ -2512,10 +2824,10 @@
   "revision|ownerNote|makingChanges|not loaded": "a4bbf71323f86fc1",
   "revision|ownerNote|unstated|loaded": "38bd62191b38fa13",
   "revision|ownerNote|unstated|not loaded": "a4bbf71323f86fc1",
-  "revision|ownerExtras|owner|loaded": "7fd6e8d6958e76a6",
-  "revision|ownerExtras|owner|not loaded": "539701c8d0c0d2a0",
-  "revision|ownerExtras|selfSigned|loaded": "7fd6e8d6958e76a6",
-  "revision|ownerExtras|selfSigned|not loaded": "c5a0a536d1a19dc7",
+  "revision|ownerExtras|owner|loaded": "b9b5ab8d90b15180",
+  "revision|ownerExtras|owner|not loaded": "b9b5ab8d90b15180",
+  "revision|ownerExtras|selfSigned|loaded": "b9b5ab8d90b15180",
+  "revision|ownerExtras|selfSigned|not loaded": "b9b5ab8d90b15180",
   "revision|ownerExtras|reviewer|loaded": "b18fe1da02506d39",
   "revision|ownerExtras|reviewer|not loaded": "f793470d2e25c68b",
   "revision|ownerExtras|makingChanges|loaded": "b18fe1da02506d39",
@@ -2576,12 +2888,12 @@
   "revision|reviewerSigns|owner|not loaded": "12c2e5f06b8d63e2",
   "revision|reviewerSigns|selfSigned|loaded": "04f08b56638de3d5",
   "revision|reviewerSigns|selfSigned|not loaded": "e58dd24d6fd4fe79",
-  "revision|reviewerSigns|reviewer|loaded": "ce078d81a404df6a",
-  "revision|reviewerSigns|reviewer|not loaded": "8ee1ea3c50491cd6",
-  "revision|reviewerSigns|makingChanges|loaded": "ce078d81a404df6a",
-  "revision|reviewerSigns|makingChanges|not loaded": "8ee1ea3c50491cd6",
-  "revision|reviewerSigns|unstated|loaded": "ce078d81a404df6a",
-  "revision|reviewerSigns|unstated|not loaded": "8ee1ea3c50491cd6",
+  "revision|reviewerSigns|reviewer|loaded": "2f20e388eb5e9c34",
+  "revision|reviewerSigns|reviewer|not loaded": "2f20e388eb5e9c34",
+  "revision|reviewerSigns|makingChanges|loaded": "2f20e388eb5e9c34",
+  "revision|reviewerSigns|makingChanges|not loaded": "2f20e388eb5e9c34",
+  "revision|reviewerSigns|unstated|loaded": "2f20e388eb5e9c34",
+  "revision|reviewerSigns|unstated|not loaded": "2f20e388eb5e9c34",
   "revision|reviewerExports|owner|loaded": "a0f0049129142411",
   "revision|reviewerExports|owner|not loaded": "12c2e5f06b8d63e2",
   "revision|reviewerExports|selfSigned|loaded": "a0f0049129142411",
@@ -2642,10 +2954,10 @@
   "draftRevision|ownerNote|makingChanges|not loaded": "75c11d7fddb6e2e1",
   "draftRevision|ownerNote|unstated|loaded": "3c3ba85cc0c2fe65",
   "draftRevision|ownerNote|unstated|not loaded": "75c11d7fddb6e2e1",
-  "draftRevision|ownerExtras|owner|loaded": "7fd6e8d6958e76a6",
-  "draftRevision|ownerExtras|owner|not loaded": "539701c8d0c0d2a0",
-  "draftRevision|ownerExtras|selfSigned|loaded": "7fd6e8d6958e76a6",
-  "draftRevision|ownerExtras|selfSigned|not loaded": "c5a0a536d1a19dc7",
+  "draftRevision|ownerExtras|owner|loaded": "b9b5ab8d90b15180",
+  "draftRevision|ownerExtras|owner|not loaded": "b9b5ab8d90b15180",
+  "draftRevision|ownerExtras|selfSigned|loaded": "b9b5ab8d90b15180",
+  "draftRevision|ownerExtras|selfSigned|not loaded": "b9b5ab8d90b15180",
   "draftRevision|ownerExtras|reviewer|loaded": "28adef22242fda11",
   "draftRevision|ownerExtras|reviewer|not loaded": "9a838cdece9e09b7",
   "draftRevision|ownerExtras|makingChanges|loaded": "28adef22242fda11",
@@ -2706,12 +3018,12 @@
   "draftRevision|reviewerSigns|owner|not loaded": "12c2e5f06b8d63e2",
   "draftRevision|reviewerSigns|selfSigned|loaded": "04f08b56638de3d5",
   "draftRevision|reviewerSigns|selfSigned|not loaded": "e58dd24d6fd4fe79",
-  "draftRevision|reviewerSigns|reviewer|loaded": "c778aa46f2918bff",
-  "draftRevision|reviewerSigns|reviewer|not loaded": "c466267dfa717d88",
-  "draftRevision|reviewerSigns|makingChanges|loaded": "c778aa46f2918bff",
-  "draftRevision|reviewerSigns|makingChanges|not loaded": "c466267dfa717d88",
-  "draftRevision|reviewerSigns|unstated|loaded": "c778aa46f2918bff",
-  "draftRevision|reviewerSigns|unstated|not loaded": "c466267dfa717d88",
+  "draftRevision|reviewerSigns|reviewer|loaded": "2f20e388eb5e9c34",
+  "draftRevision|reviewerSigns|reviewer|not loaded": "2f20e388eb5e9c34",
+  "draftRevision|reviewerSigns|makingChanges|loaded": "2f20e388eb5e9c34",
+  "draftRevision|reviewerSigns|makingChanges|not loaded": "2f20e388eb5e9c34",
+  "draftRevision|reviewerSigns|unstated|loaded": "2f20e388eb5e9c34",
+  "draftRevision|reviewerSigns|unstated|not loaded": "2f20e388eb5e9c34",
   "draftRevision|reviewerExports|owner|loaded": "a0f0049129142411",
   "draftRevision|reviewerExports|owner|not loaded": "12c2e5f06b8d63e2",
   "draftRevision|reviewerExports|selfSigned|loaded": "a0f0049129142411",
@@ -2772,10 +3084,10 @@
   "timestampShapes|ownerNote|makingChanges|not loaded": "db5f105efa3e4214",
   "timestampShapes|ownerNote|unstated|loaded": "2627fea2083f478f",
   "timestampShapes|ownerNote|unstated|not loaded": "91542968c5664d4e",
-  "timestampShapes|ownerExtras|owner|loaded": "5731dcc594d4763d",
-  "timestampShapes|ownerExtras|owner|not loaded": "4599af7dce7e02b8",
-  "timestampShapes|ownerExtras|selfSigned|loaded": "5731dcc594d4763d",
-  "timestampShapes|ownerExtras|selfSigned|not loaded": "5908c0fa155a4e98",
+  "timestampShapes|ownerExtras|owner|loaded": "1c32cd1af63e780b",
+  "timestampShapes|ownerExtras|owner|not loaded": "1c32cd1af63e780b",
+  "timestampShapes|ownerExtras|selfSigned|loaded": "7c2ef1d3414aecc5",
+  "timestampShapes|ownerExtras|selfSigned|not loaded": "60904918f4f0a00d",
   "timestampShapes|ownerExtras|reviewer|loaded": "7c26dbf9d8e181b2",
   "timestampShapes|ownerExtras|reviewer|not loaded": "42bd514a65815f59",
   "timestampShapes|ownerExtras|makingChanges|loaded": "c2272a5f15e5ba55",
@@ -2784,8 +3096,8 @@
   "timestampShapes|ownerExtras|unstated|not loaded": "42bd514a65815f59",
   "timestampShapes|ownerSigns|owner|loaded": "3f7dfc21d9350cb8",
   "timestampShapes|ownerSigns|owner|not loaded": "3f7dfc21d9350cb8",
-  "timestampShapes|ownerSigns|selfSigned|loaded": "3f7dfc21d9350cb8",
-  "timestampShapes|ownerSigns|selfSigned|not loaded": "9aaeb838c50b990b",
+  "timestampShapes|ownerSigns|selfSigned|loaded": "31c35e7857250886",
+  "timestampShapes|ownerSigns|selfSigned|not loaded": "899413c9b9ddf41d",
   "timestampShapes|ownerSigns|reviewer|loaded": "7066d3f8e9a95c3b",
   "timestampShapes|ownerSigns|reviewer|not loaded": "1636573ac27a2ed8",
   "timestampShapes|ownerSigns|makingChanges|loaded": "227971edcad3dab5",
@@ -2804,8 +3116,8 @@
   "timestampShapes|clearsSignature|unstated|not loaded": "9b9afb5d351b60ed",
   "timestampShapes|selfSigns|owner|loaded": "3f7dfc21d9350cb8",
   "timestampShapes|selfSigns|owner|not loaded": "3f7dfc21d9350cb8",
-  "timestampShapes|selfSigns|selfSigned|loaded": "e87ff13d13cb1393",
-  "timestampShapes|selfSigns|selfSigned|not loaded": "a50596c55fcebd9e",
+  "timestampShapes|selfSigns|selfSigned|loaded": "89308082e35a8303",
+  "timestampShapes|selfSigns|selfSigned|not loaded": "51e7fb84c2878614",
   "timestampShapes|selfSigns|reviewer|loaded": "c533c062570c3bc2",
   "timestampShapes|selfSigns|reviewer|not loaded": "f9eff214b035ca1a",
   "timestampShapes|selfSigns|makingChanges|loaded": "3129af027147db91",
@@ -2902,10 +3214,10 @@
   "otherCase|ownerNote|makingChanges|not loaded": "5ff844efc02a1c37",
   "otherCase|ownerNote|unstated|loaded": "2cb8a92726696ec6",
   "otherCase|ownerNote|unstated|not loaded": "5ff844efc02a1c37",
-  "otherCase|ownerExtras|owner|loaded": "437cfc119f58b280",
-  "otherCase|ownerExtras|owner|not loaded": "360b6455d8714eeb",
-  "otherCase|ownerExtras|selfSigned|loaded": "437cfc119f58b280",
-  "otherCase|ownerExtras|selfSigned|not loaded": "360b6455d8714eeb",
+  "otherCase|ownerExtras|owner|loaded": "393cbe6e3fea933a",
+  "otherCase|ownerExtras|owner|not loaded": "94753639b45d1d18",
+  "otherCase|ownerExtras|selfSigned|loaded": "393cbe6e3fea933a",
+  "otherCase|ownerExtras|selfSigned|not loaded": "94753639b45d1d18",
   "otherCase|ownerExtras|reviewer|loaded": "9d744d6378684da0",
   "otherCase|ownerExtras|reviewer|not loaded": "70e292ae3c881430",
   "otherCase|ownerExtras|makingChanges|loaded": "9d744d6378684da0",
@@ -3096,12 +3408,12 @@
   "old|reviewerSigns|owner|not loaded": "e3cf38fb0100e5a9",
   "old|reviewerSigns|selfSigned|loaded": "3793479b51df7969",
   "old|reviewerSigns|selfSigned|not loaded": "e3cf38fb0100e5a9",
-  "old|reviewerSigns|reviewer|loaded": "ad5040842511a7bf",
-  "old|reviewerSigns|reviewer|not loaded": "8d31c97f2182676d",
-  "old|reviewerSigns|makingChanges|loaded": "ad5040842511a7bf",
-  "old|reviewerSigns|makingChanges|not loaded": "8d31c97f2182676d",
-  "old|reviewerSigns|unstated|loaded": "ad5040842511a7bf",
-  "old|reviewerSigns|unstated|not loaded": "8d31c97f2182676d",
+  "old|reviewerSigns|reviewer|loaded": "2f20e388eb5e9c34",
+  "old|reviewerSigns|reviewer|not loaded": "2f20e388eb5e9c34",
+  "old|reviewerSigns|makingChanges|loaded": "2f20e388eb5e9c34",
+  "old|reviewerSigns|makingChanges|not loaded": "2f20e388eb5e9c34",
+  "old|reviewerSigns|unstated|loaded": "2f20e388eb5e9c34",
+  "old|reviewerSigns|unstated|not loaded": "2f20e388eb5e9c34",
   "old|reviewerExports|owner|loaded": "4a0543778ae048b6",
   "old|reviewerExports|owner|not loaded": "e3cf38fb0100e5a9",
   "old|reviewerExports|selfSigned|loaded": "4a0543778ae048b6",
@@ -3226,12 +3538,12 @@
   "noEnd|reviewerSigns|owner|not loaded": "416525d6ea7f785c",
   "noEnd|reviewerSigns|selfSigned|loaded": "4ce9cec3fbfbada4",
   "noEnd|reviewerSigns|selfSigned|not loaded": "8c1bcfd3d659978b",
-  "noEnd|reviewerSigns|reviewer|loaded": "e47a5a2763b8b438",
-  "noEnd|reviewerSigns|reviewer|not loaded": "fb02903048cd0f59",
-  "noEnd|reviewerSigns|makingChanges|loaded": "e47a5a2763b8b438",
-  "noEnd|reviewerSigns|makingChanges|not loaded": "fb02903048cd0f59",
-  "noEnd|reviewerSigns|unstated|loaded": "e47a5a2763b8b438",
-  "noEnd|reviewerSigns|unstated|not loaded": "fb02903048cd0f59",
+  "noEnd|reviewerSigns|reviewer|loaded": "2f20e388eb5e9c34",
+  "noEnd|reviewerSigns|reviewer|not loaded": "2f20e388eb5e9c34",
+  "noEnd|reviewerSigns|makingChanges|loaded": "2f20e388eb5e9c34",
+  "noEnd|reviewerSigns|makingChanges|not loaded": "2f20e388eb5e9c34",
+  "noEnd|reviewerSigns|unstated|loaded": "2f20e388eb5e9c34",
+  "noEnd|reviewerSigns|unstated|not loaded": "2f20e388eb5e9c34",
   "noEnd|reviewerExports|owner|loaded": "77de71b1bf94df82",
   "noEnd|reviewerExports|owner|not loaded": "416525d6ea7f785c",
   "noEnd|reviewerExports|selfSigned|loaded": "77de71b1bf94df82",

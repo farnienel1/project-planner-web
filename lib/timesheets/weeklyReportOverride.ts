@@ -10,13 +10,14 @@ import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { MyScheduleOptions, OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import { isTimesheetFullyApproved, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
+import { userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
 import { draftStoredExported } from '@/lib/timesheets/timesheetAdjustments'
 import { bookingIdFromLineId } from '@/lib/timesheets/payrollLineBookingLookup'
 import { collectTimesheetPayroll, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import { userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import type { PayrollTimePolicyState } from '@/lib/canonical'
+import { timesheetSnapshotStep } from '@/lib/canonical/timesheetOwnerSign'
 import {
   timesheetSignedSnapshot,
   type TimesheetPayrollLine,
@@ -60,18 +61,10 @@ export type WeeklyReportOverrideInput = {
   scheduleOptions?: MyScheduleOptions
   timeZone?: string
   /**
-   * Rulebook 1.47.0 §8 (`signedTimesheetActions(...).rebuildSnapshot`): the sheet's bookings changed since it was signed
-   * and it is being signed (counter-signed) again — build the snapshot afresh from the live bookings, with the new
-   * signatures. Never for an exported sheet (it stays frozen). Any other save keeps the stored lines.
+   * The signature this save puts on the sheet, when it is one; any other save leaves it out. `timesheetSnapshotStep`
+   * decides from it whether the signed copy is built afresh and its price work and expenses taken again.
    */
-  rebuildSnapshot?: boolean
-  /**
-   * Rulebook 1.76.0 §8 (owner answer 23 Nov, b): the signed price work and expense rows are taken afresh from the decided
-   * entries only when the line manager signs (counter-signs) the sheet, never on any other save. A review written after
-   * the counter-signature (Make changes) then reads as a change waiting for the line manager
-   * (`timesheetSignedEntriesChangedSinceSignOff`) until they sign it off again. Late extra rows are always refreshed.
-   */
-  refreshSignedMoney?: boolean
+  signing?: { action: 'ownerSign' | 'counterSign'; bookingsReopened: boolean } | null
 }
 
 function personName(user: User | null | undefined): string {
@@ -123,22 +116,25 @@ function webOverride(copy: TimesheetSignedCopy): WeeklyReportOverride {
 /**
  * Write or clear `weeklyReportOverride`. Rulebook 1.136.0 (P232): a thin wrapper over the rulebook's
  * `timesheetSignedSnapshot` (moved from here unchanged). Existing labour lines are not rebuilt from bookings (1.47.0:
- * unless re-signed after a booking change, `rebuildSnapshot`; 1.43.0: a snapshot frozen empty is repaired).
+ * unless re-signed after a booking change, `timesheetSnapshotStep`; 1.43.0: a snapshot frozen empty is repaired).
  */
 export function applyWeeklyReportOverride(input: WeeklyReportOverrideInput): TimesheetDraft {
   const existing = input.draft.weeklyReportOverride
-  // The collector runs only when the rulebook may build labour lines from it (a first snapshot, a re-sign after a
-  // booking change, or the repair of a snapshot frozen with no labour lines), as before the move.
-  const needsLines = !existing || (!input.draft.exportedAt && (input.rebuildSnapshot === true || existing.lines.length === 0))
-  const fullyApproved = isTimesheetFullyApproved(input.draft, input.user, input.users ?? [])
-  const lines = fullyApproved && needsLines ? payrollSummaryFor(input).lineItems : []
+  const selfSigned = userTimesheetSelfSigned(input.user, input.users ?? [])
+  const step = timesheetSnapshotStep({
+    sheet: input.draft as unknown as Record<string, unknown>,
+    action: input.signing?.action ?? 'save',
+    bookingsReopened: input.signing?.bookingsReopened === true,
+    selfSigned,
+  })
+  const lines = step.collectLines ? payrollSummaryFor(input).lineItems : []
   const snapshot = timesheetSignedSnapshot({
     sheet: input.draft as unknown as Record<string, unknown>,
     lines: lines.map((line) => rulebookLineFromItem(line, input.managerSiteBookings)),
     approver: input.viewer ? { userId: input.viewer.id, name: personName(input.viewer) } : null,
     person: { id: input.user.id, name: personName(input.user) },
     approvedAtMs: Date.now(),
-    selfSigned: userTimesheetSelfSigned(input.user, input.users ?? []),
+    selfSigned,
     policyState: input.payrollPolicyState ?? {
       current: input.payrollPolicy || DEFAULT_PAYROLL_POLICY,
       prior: input.payrollPolicyPrior ?? null,
@@ -147,8 +143,8 @@ export function applyWeeklyReportOverride(input: WeeklyReportOverrideInput): Tim
     },
     timeZone: input.timeZone || organizationZoneOr(),
     exportedAtStored: draftStoredExported(input.draft),
-    rebuildSnapshot: input.rebuildSnapshot === true,
-    refreshSignedMoney: input.refreshSignedMoney === true,
+    rebuildSnapshot: step.rebuildSnapshot,
+    refreshSignedMoney: step.refreshSignedMoney,
   })
   if (!snapshot) {
     if (!existing) return input.draft

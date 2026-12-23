@@ -605,12 +605,18 @@ export function timesheetWriterIsReviewer(input: {
  * The result is what the owner may send: each app writes only the fields that changed, as a partial update
  * (`updateDoc` / `updateData`), so stored manager values are never resent. A reviewer saving someone else's
  * sheet does not use this.
+ *
+ * `clearsManagerSignOff` (owner decision 23 Dec): a self-signed person changed price work or an expense on a sheet an
+ * earlier line manager had signed. The entries go even though the sheet is signed, and the sign-off fields that are
+ * blank in `fields` stay in so the write clears them; a value is never written, `exportedAt` never in either case, and
+ * with a line manager the option does nothing.
  */
 export function timesheetOwnerWriteFields<T extends Record<string, unknown>>(
   fields: T,
-  input: { subjectHasLineManager: boolean; managerSigned: boolean }
+  input: { subjectHasLineManager: boolean; managerSigned: boolean; clearsManagerSignOff?: boolean }
 ): Partial<T> {
   const output: Record<string, unknown> = { ...fields }
+  const clearing = input.clearsManagerSignOff === true && !input.subjectHasLineManager
   const drop = (key: string) => {
     for (const written of Object.keys(output)) {
       if (written === key || written.startsWith(`${key}.`)) delete output[written]
@@ -619,11 +625,14 @@ export function timesheetOwnerWriteFields<T extends Record<string, unknown>>(
   for (const key of TIMESHEET_REVIEWER_ONLY_FIELDS) drop(key)
   // 1.99.0: the server's pay-change marker is never an app write.
   drop(TIMESHEET_PAY_CHANGE_MARKER_FIELD)
-  for (const key of TIMESHEET_MANAGER_SIGN_OFF_FIELDS) drop(key)
+  for (const key of TIMESHEET_MANAGER_SIGN_OFF_FIELDS) {
+    const blank = output[key] === null || output[key] === ''
+    if (!(clearing && blank && !key.startsWith('exportedAt'))) drop(key)
+  }
   if (input.subjectHasLineManager) {
     for (const key of TIMESHEET_SELF_SIGNED_OWNER_FIELDS) drop(key)
   }
-  if (input.managerSigned) {
+  if (input.managerSigned && !clearing) {
     for (const key of TIMESHEET_ENTRY_ARRAY_FIELDS) drop(key)
   }
   // 1.45.0 (review #322): a fingerprint is never stored on an entry (the reader computes it; a stored one is ignored).

@@ -41,7 +41,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { invitationListConstraints, invitationReadErrorIsSkippable, parseFormerUserIds, sharedDocumentPayWrite } from '@/lib/canonical'
+import { invitationListConstraints, invitationReadErrorIsSkippable, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
@@ -446,7 +446,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
     batch.set(doc(db, 'organizations', orgId, MEMBER_LINE_MANAGERS_COLLECTION, user.id), { ...lineManagerRecord, updatedAt: serverTimestamp() })
   }
   if (orgId) {
-    for (const row of historyRows) batch.set(doc(db, 'organizations', orgId, 'operativeDayRateHistory', row.id), row.fields)
+    for (const row of historyRows) batch.set(doc(db, 'organizations', orgId, PAY_RATE_HISTORY_COLLECTION, row.id), row.fields)
     if (payWriter) addPayProfileWrite(batch, orgId, user.id, payload, saverId)
     if (email) batch.set(doc(db, 'organizations', orgId, 'userEmails', email), { userId: user.id })
     // Same-email copies are users documents of THIS organisation (their home is here), and the operatives / managers

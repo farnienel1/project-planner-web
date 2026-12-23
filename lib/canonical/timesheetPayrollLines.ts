@@ -825,7 +825,7 @@ export type SignedTimesheetChangeForPeriodInput = TimesheetPayrollLinesInput & {
   payLoaded?: boolean
   /** `timesheetSelfSigned(person, roster)`. */
   selfSigned: boolean
-  /** The stored `exportedAt` is set as the security rules test it (`timesheetExportedFieldSet`). Missing: `exportedAt`. */
+  /** The stored `exportedAt` is set (`timesheetExportedFieldSet`). Missing: `exportedAt`. */
   exportedAtStored?: boolean
   /** Reader fingerprints of the entries; missing = each entry's own `reviewFingerprint`. */
   entryFingerprints?: Record<string, string> | null
@@ -1104,7 +1104,8 @@ function copyFrom(value: unknown): TimesheetSignedCopy | null {
   }
 }
 
-function statusFieldsOf(sheet: Record<string, unknown>) {
+/** The signatures of a sheet an app holds, for `isTimesheetFullySigned`. */
+export function statusFieldsOf(sheet: Record<string, unknown>) {
   return {
     operativeSignedAtMs: timesheetTimestampMs(sheet.operativeSignedAt),
     operativeSignedByName: text(sheet.operativeSignedByName),
@@ -1336,8 +1337,10 @@ export function timesheetSignedCopyStoredFields(copy: TimesheetSignedCopy): { ov
 }
 
 /**
- * Rulebook 1.136.0 §8 (P232 c): the signed snapshot (`weeklyReportOverride`) of a fully approved sheet — null when the
- * sheet is not fully approved (the caller clears a stored one). The first approval snapshots the live labour lines with
+ * Rulebook 1.136.0 §8 (P232 c): the signed snapshot (`weeklyReportOverride`) of a fully approved sheet. **Null means the
+ * sheet is not fully approved, and the save clears the stored copy** (write `weeklyReportOverride: null`; never leave the
+ * old one). `unchanged` means the stored copy stays as it is. `timesheetSnapshotStep` says which options and whether any
+ * lines are needed. The first approval snapshots the live labour lines with
  * the line reviews applied (`payrollLineReview`, Edit hours parts `payrollLineReviewSnapshotParts`) and the decided
  * price work, expenses and approved late extras. Later saves keep the signed lines and re-apply reviews against the
  * sheet AS SIGNED (1.46.0); the signed money rows stay unless the line manager is signing (1.76.0). A sheet re-signed

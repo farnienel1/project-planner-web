@@ -164,7 +164,7 @@ test('1.47.0 web: a changed booking reopens a signed sheet for the person; re-si
   const countersigned = applyWeeklyReportOverride({
     ...collectorBase,
     draft: { ...resigned, managerSignedAt: new Date('2026-09-19T10:00:00Z') },
-    rebuildSnapshot: true,
+    signing: { action: 'counterSign', bookingsReopened: true },
     user: person,
     users,
     weekStart: period.start,
@@ -195,7 +195,7 @@ test('1.47.0 web: an exported sheet is never rebuilt and reads as frozen', () =>
   const rebuilt = applyWeeklyReportOverride({
     ...collectorBase,
     draft: exported,
-    rebuildSnapshot: true,
+    signing: { action: 'counterSign', bookingsReopened: true },
     user: person,
     users,
     weekStart: period.start,
