@@ -1420,7 +1420,11 @@ export function ruleCallCases(): RuleCallCase[] {
   amount140('within a penny is the same amount', 'approved', 40.004)
   amount140('nothing to pay', 'approved', 0)
   amount140('declined, back to the original amount: approved', 'declined', 40)
-  amount140('declined, another amount: approved with the amount beside it (pays the entry\'s own amount today)', 'declined', 25)
+  // 1.145.0: a declined entry given another amount pays that amount.
+  amount140('declined, another amount: edited to it (pays the amount typed)', 'declined', 25)
+  amount140('declined, a higher amount: edited to it', 'declined', 55.5)
+  amount140('declined, one penny more: still the amount typed', 'declined', 40.01)
+  amount140('approved, one penny more: the same amount (open question)', 'approved', 40.01)
   const signed140 = { operativeSignedAtMs: Date.UTC(2026, 10, 30, 17), operativeSignedByName: 'Sam Lee', managerNote: '', payrollLineReviews: {}, extraEntryReviews: {} }
   const priceWork140 = { id: 'PW-1', title: 'Boxing in', details: '', jobNumber: 'C646', agreedManagerName: 'Pat Lee', startMs: Date.UTC(2026, 10, 18), endMs: Date.UTC(2026, 10, 19), amount: 300, managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-pw-1' }
   const expense140 = { id: 'EXP-1', title: 'Parking', details: '', jobNumber: '', dateMs: Date.UTC(2026, 10, 17), amount: 40, receiptName: '', managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-exp-1' }
@@ -1443,7 +1447,10 @@ export function ruleCallCases(): RuleCallCase[] {
   edit140('an expense after both signed: sign off again', { sheet: counterSigned140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
   edit140('back to the original amount', { sheet: edited140, list: 'priceWorkEntries', entryId: 'PW-1', newAmount: 300 })
   edit140('a late extra', { sheet: counterSigned140, list: 'lateExtras', entryId: 'LATE-1', newAmount: 35.5 })
-  edit140('declined before, another amount', { sheet: declined140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
+  edit140('declined before, another amount: pays it', { sheet: declined140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
+  edit140('declined before, back to the original amount: approved', { sheet: declined140, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 40 })
+  const declinedLate140 = { ...counterSigned140, lateExtras: [{ ...late140, managerDecision: 'declined', lateState: 'declined' }], extraEntryReviews: { ...counterSigned140.extraEntryReviews, 'LATE-1': { ...review140(40, 'declined', 'fp-late-1'), lateExtra: true } } }
+  edit140('a late extra declined before, another amount: pays it', { sheet: declinedLate140, list: 'lateExtras', entryId: 'LATE-1', newAmount: 25 })
   edit140('someone who is not the line manager: refused', { sheet: sheet140, list: 'priceWorkEntries', entryId: 'PW-1', newAmount: 250, writerUserId: 'UID-OTHER', writerIsReviewer: false })
   edit140('an exported sheet: refused', { sheet: { ...counterSigned140, exportedAtMs: Date.UTC(2026, 11, 1, 8) }, list: 'expenseEntries', entryId: 'EXP-1', newAmount: 25 })
   edit140('an entry that has gone: refused', { sheet: sheet140, list: 'expenseEntries', entryId: 'EXP-9', newAmount: 25 })
