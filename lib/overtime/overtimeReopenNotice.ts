@@ -1,18 +1,13 @@
 /**
  * Rulebook 1.33.0 §25 (owner 6 Nov, reopen): when a manager or admin changes or deletes a PAYE person's booking, the
  * overtime line it carried reopens on the person's page and the cycle starts again for it. This file only reads what
- * the editor may read and sends the notices; the rules are `overtimeLineReopened`, `overtimeReopenedRecipients` and
- * `overtimeReopenedMessage`. Best effort: a failure never blocks the booking edit.
+ * the editor may read and saves the notices; the rule is `overtimeReopenedNotifications` (1.146.0). Best effort: a failure never blocks the booking edit.
  */
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import {
-  OVERTIME_REQUEST_REVIEWED_TYPE,
-  OVERTIME_REQUEST_SUBMITTED_TYPE,
   normalizeEmploymentType,
   notificationRecipientAccountId,
-  overtimeLineReopened,
-  overtimeReopenedMessage,
-  overtimeReopenedRecipients,
+  overtimeReopenedNotifications,
   parseOvertimeRequestDocument,
   parseOvertimeReviewDocument,
   type OvertimeBookingInput,
@@ -25,7 +20,7 @@ import { privatePayFor, securitySwitchesLoaded } from '@/lib/access/securitySwit
 import { cachedPayProfileFor } from '@/lib/pay/payProfileOverlay'
 import { auth, db } from '@/lib/firebase/config'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
-import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
 /**
@@ -33,7 +28,7 @@ import type { User } from '@/types'
  * employment type (as before). While it is on, the employment type is pay data: when this editor read the person's pay
  * profile, that profile's employment type decides; when they could not (a manager who is not the person's line
  * manager, after the strip) the row reads self-employed whatever the truth, so the check is left to
- * `overtimeLineReopened` (`unknown`). Before the switches are read the caller passes `privatePay: true` (unknown is not
+ * `overtimeReopenedNotifications` (`unknown`). Before the switches are read the caller passes `privatePay: true` (unknown is not
  * off), so the check is never skipped on a stripped row.
  */
 export function reopenPayePreCheck(input: {
@@ -82,40 +77,31 @@ export async function notifyOvertimeLineReopened(input: {
     const snap = await getDocs(query(collection(db, 'organizations', orgId, 'overtimeRequests'), where('userId', '==', accountId)))
     return snap.docs.map((row) => parseOvertimeRequestDocument(row.id, row.data()))
   })
-  const outcome = overtimeLineReopened({
+  const notices = overtimeReopenedNotifications({
+    organizationId: orgId,
     before: input.before,
     after: input.after,
     organization: input.organization,
     timeZone: input.timeZone,
+    roster,
+    operatives: catalogue,
+    users: input.users,
+    actorUserId: auth?.currentUser?.uid || null,
     reviews,
     requests,
   })
-  if (!outcome.reopened) return
-  const actorId = auth?.currentUser?.uid || ''
-  const actor = actorId ? rulebookPerson(input.users.find((row) => row.id === actorId) || ({ id: actorId } as User), input.users) : null
-  const recipients = overtimeReopenedRecipients({
-    bookedId: input.before.personId,
-    actor,
-    roster,
-    operatives: catalogue,
-    returned: outcome.returned,
-  })
-  const personName = [person.firstName, person.surname].filter(Boolean).join(' ') || person.email || null
   await Promise.all(
-    recipients.map((userId) => {
-      const forPerson = userId === accountId
-      const notice = overtimeReopenedMessage({ dayKey: input.before.dayKey, jobNumber: input.before.jobNumber, forLineManager: !forPerson, personName })
-      return saveInboxNotification({
+    notices.map((notice) =>
+      saveInboxNotification({
         organizationId: orgId,
-        // Existing types (no new push type): the person's Overtime, or Users' → that person → Overtime.
-        type: forPerson ? OVERTIME_REQUEST_REVIEWED_TYPE : OVERTIME_REQUEST_SUBMITTED_TYPE,
+        type: notice.type,
         title: notice.title,
         message: notice.message,
-        userId,
+        userId: notice.userId,
         relatedId: input.before.id,
-        deepLinkUserId: forPerson ? null : accountId,
+        deepLinkUserId: notice.deepLinkUserId ? String(notice.deepLinkUserId) : null,
         dayKey: input.before.dayKey,
       }).catch(() => undefined)
-    })
+    )
   )
 }

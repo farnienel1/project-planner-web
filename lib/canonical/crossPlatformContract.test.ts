@@ -300,6 +300,23 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'timesheetRateChangeNotes',
     'timesheetRevisionCopy',
     'timesheetDocument',
+    'bookLabourCandidates',
+    'warningScopeListsUnbookedLabour',
+    'bookLabourOperativeDraft',
+    'personRoleChips',
+    'overtimeReopenedNotifications',
+    'variationSaveRow',
+    'variationFields',
+    'variationEditFields',
+    'variationStatusChangeFields',
+    'newVariationNumberChoice',
+    'newVariationRow',
+    'variationRenumberCopyWrites',
+    'variationLogSave',
+    'variationAddedNotices',
+    'variationRenumberedNotices',
+    'editUserTradeError',
+    'paymentRunSettingsAfterModeChange',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {
@@ -328,5 +345,29 @@ test('1.122.0 §21 (P19): the packed job card functions give every worksCards fi
     let got = bundle[entry.call](...entry.args)
     if (entry.call === 'worksListSearch') got = (got as Array<{ id: string }>).map((job) => job.id)
     assert.deepEqual(JSON.parse(JSON.stringify(got)), entry.expected, `${entry.call}: ${entry.name}`)
+  }
+})
+
+test('1.146.0: no rule call depends on the order of the fields it is given (a phone keeps none)', () => {
+  const source = readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8')
+  const sandbox: { ProjectPlannerCanonical?: Record<string, (...args: unknown[]) => unknown> } = {}
+  runInContext(source, createContext(sandbox))
+  const bundle = sandbox.ProjectPlannerCanonical!
+  const reversed = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(reversed)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).reverse().map(([key, field]) => [key, reversed(field)]))
+        : value
+  // These lists name fields, so they follow the fields' order; every other list keeps the expected order.
+  const NAME_LISTS = ['timestampFields', 'serverTimestampFields', 'serverTimeFields']
+  const plain = (value: unknown): unknown =>
+    JSON.parse(
+      JSON.stringify(value, (key, field) => (NAME_LISTS.includes(key) && Array.isArray(field) ? [...field].sort() : field))
+    )
+  for (const entry of onDisk.ruleCalls as Array<{ function: string; name: string; input?: unknown; args?: unknown[]; expected: unknown }>) {
+    const args = entry.args ?? [entry.input]
+    const got = bundle[entry.function](...(reversed(args) as unknown[]))
+    assert.deepEqual(plain(got), plain(entry.expected), `${entry.function}: ${entry.name}`)
   }
 })

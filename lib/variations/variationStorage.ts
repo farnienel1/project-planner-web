@@ -21,18 +21,25 @@ import { deleteObject, ref } from 'firebase/storage'
 import { retainLoadedRows } from '@/lib/staff/rosterRetain'
 import { db, storage } from '@/lib/firebase/config'
 import { newUuid, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
-import { variationEditWriteFields, variationFromFirestore, variationLogEntry, variationToFirestore } from '@/lib/variations/variationCodec'
+import {
+  firestoreSaveFields,
+  variationEditWriteFields,
+  variationFromFirestore,
+  variationFromSaveRow,
+  variationLogEntry,
+  variationSaveRowOf,
+  variationToFirestore,
+} from '@/lib/variations/variationCodec'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
-  excludeActor,
   parseVariationTrackerDocument,
-  receivesJobNotification,
   parseVariationTrades,
   VARIATION_TRADES_DOCUMENT_ID,
-  variationLogWriteFields,
+  variationLogSave,
   variationRenumberWriteFields,
   variationTrackerWriteFields,
   variationTradesWriteFields,
+  variationStatusWriteFields,
   variationWriteFields,
   variationEvidenceRemovalWriteFields,
   variationCustomLineFields,
@@ -46,18 +53,27 @@ import {
   variationRenumberPlan,
   variationStaleNumberLocks,
   variationNumberChangeWriteFields,
-  variationStatusWriteFields,
+  newVariationRow,
+  variationAddedNotices,
+  variationNoticeRecipients,
+  variationCopyDocumentIds,
+  variationItemCopyFields,
+  variationRenumberCopyWrites,
+  variationRenumberedNotices,
+  variationRowWithCounters,
+  variationRowWithStatus,
+  variationStatusChangeFields,
+  type VariationSaveFields,
+  type VariationNotice,
   variationSubcontractorLineFields,
   VARIATION_RENUMBER_STALE_MESSAGE,
   writeMetadataFields,
 } from '@/lib/canonical'
+import type { DocumentWriteFields } from '@/lib/canonical/peopleDocuments'
 import { firestoreUpdateFields, savePartialDocument } from '@/lib/firebase/partialWrite'
-import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
-import { staffAccountRole } from '@/lib/permissions'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 import {
-  TRACKER_ADDED_DESCRIPTION,
-  variationCounters,
   type Variation,
   type VariationEvidence,
   type VariationLabourLine,
@@ -79,8 +95,6 @@ import { formatVoNumber, newVariationNumberChoice, nextFreeVoNumber, orderForTra
 import {
   fallbackItemMaps,
   mergeVariationSources,
-  variationItemDocId,
-  variationsLogDocId,
 } from '@/lib/variations/variationFallback'
 
 export { variationFromFirestore, variationToFirestore } from '@/lib/variations/variationCodec'
@@ -106,6 +120,16 @@ function settingsDoc(organizationId: string, docId: string) {
   return doc(db, 'organizations', organizationId, 'settings', docId)
 }
 
+/** `settings/variationItem_{id}`, the copy older iOS builds read (`variationCopyDocumentIds`). */
+function itemCopyRef(organizationId: string, variationId: string) {
+  return settingsDoc(organizationId, variationCopyDocumentIds({ variationId, parentId: '' }).item)
+}
+
+/** `settings/variations_{jobId}`, the job's settings log (`variationCopyDocumentIds`). */
+function settingsLogRef(organizationId: string, parentId: string) {
+  return settingsDoc(organizationId, variationCopyDocumentIds({ variationId: '', parentId }).log)
+}
+
 function variationsFromMaps(rows: Record<string, unknown>[]): Variation[] {
   return rows.map((row) => variationFromFirestore(typeof row.id === 'string' ? row.id : '', row))
 }
@@ -121,7 +145,7 @@ async function readCollectionVariations(organizationId: string, parentId: string
 
 async function readFallbackVariations(organizationId: string, parentId: string): Promise<Variation[]> {
   try {
-    const snap = await getDoc(settingsDoc(organizationId, variationsLogDocId(parentId)))
+    const snap = await getDoc(settingsLogRef(organizationId, parentId))
     if (!snap.exists()) return []
     return variationsFromMaps(fallbackItemMaps(snap.data() as Record<string, unknown>))
   } catch {
@@ -148,24 +172,36 @@ async function readItemDocVariations(organizationId: string, parentId: string): 
 
 async function saveVariationSettingsLog(
   organizationId: string,
-  variation: Variation,
-  map: Record<string, unknown>
+  parent: Pick<Variation, 'parentId' | 'parentType'>,
+  entry: VariationSaveFields
 ): Promise<void> {
-  const ref = settingsDoc(organizationId, variationsLogDocId(variation.parentId))
-  // Rulebook 1.9.0 `variationLogWriteFields`: this entry laid over its stored entry (others untouched), entries
+  const ref = settingsLogRef(organizationId, parent.parentId)
+  // Rulebook 1.146.0 `variationLogSave`: this entry laid over its stored entry (others untouched), entries
   // stored without an id get their `variationLogItemId`. A failed read never rewrites the log from a local copy.
   const existing = await getDoc(ref)
   const stored = existing.exists() ? (existing.data() as Record<string, unknown>) : null
-  const write = variationLogWriteFields(stored, map, {
-    parentId: variation.parentId,
-    parentType: variation.parentType,
-    organizationId,
-  })
+  const write = variationLogSave(stored, entry, { parentId: parent.parentId, parentType: parent.parentType, organizationId })
   if (!write) return
-  const fields = { ...write.set, updatedAt: Timestamp.fromDate(new Date()) }
+  const fields = { ...firestoreSaveFields(write), updatedAt: Timestamp.fromDate(new Date()) }
   if (stored) await updateDoc(ref, fields)
   else await setDoc(ref, fields, { merge: true })
 }
+
+/** The job whose settings log an entry goes in: the screen's row, else the entry's own, else the open job. */
+function logParent(
+  log: VariationSaveFields,
+  screen: Pick<Variation, 'parentId' | 'parentType'> | undefined,
+  open?: Pick<Variation, 'parentId' | 'parentType'>
+): Pick<Variation, 'parentId' | 'parentType'> {
+  const own = log.fields as Pick<Variation, 'parentId' | 'parentType'>
+  return {
+    parentId: screen?.parentId || own.parentId || open?.parentId || '',
+    parentType: screen?.parentType || own.parentType || open?.parentType || 'project',
+  }
+}
+
+/** A log entry whose dates are Firestore Timestamps already. */
+const storedEntry = (fields: Record<string, unknown>): VariationSaveFields => ({ fields, timestampFields: [] })
 
 /** Thrown when the variation itself saved but one of its copies did not (rulebook 1.52.0: never silent). */
 export type VariationSaveOutcome = {
@@ -177,32 +213,40 @@ export type VariationSaveOutcome = {
  * Rulebook 1.52.0: the variation document (`variations/{id}`) is written first — it is the copy the security rules
  * judge (a refused write leaves no copy behind) — then its two copies older iOS builds read
  * (`settings/variationItem_{id}`, the settings log entry) in parallel. An edit is a partial update of the changed
- * fields (`variationWriteFields`); the log entry is laid over its stored entry (`variationLogWriteFields`). A failed
+ * fields (`variationWriteFields`); the log entry is laid over its stored entry (`variationLogSave`). A failed
  * copy is logged and returned, never swallowed; a failed variation write throws.
  */
 async function persistVariationDocument(
   organizationId: string,
   variation: Variation,
   mode: 'create' | 'update' = 'update',
-  base?: Variation | null
+  base?: Variation | null,
+  /** The changed fields when the rulebook worked them out for this action (`variationStatusChangeFields`). */
+  change?: DocumentWriteFields | null
 ): Promise<VariationSaveOutcome> {
   const map = variationToFirestore(variation)
-  const extras = { recordType: 'variationItem', parentId: variation.parentId, parentType: variation.parentType, organizationId }
+  const extras = variationItemCopyFields(variation, organizationId)
   const itemPayload = { ...map, ...extras }
-  const itemRef = settingsDoc(organizationId, variationItemDocId(variation.id))
+  const itemRef = itemCopyRef(organizationId, variation.id)
   const collectionRef = variationRef(organizationId, variation.id)
   const userId = variation.updatedByUid || undefined
   // Review of #330, HIGH 2: an edit is diffed against the copy the editor opened (`base`, serialised the same way),
   // so a field changed elsewhere since (a tracker renumber, a status, evidence linked in the background) is not
   // written back from the editor's stale copy.
   const baseMap = base ? variationToFirestore(base) : null
+  // With no stored copy yet the whole variation is written.
+  const writeFields: typeof variationWriteFields = (before, next) => (change && before ? change : variationWriteFields(before, next))
   if (mode === 'create') await setDoc(collectionRef, map, { merge: true })
-  else await savePartialDocument(collectionRef, map, variationWriteFields, { userId, base: baseMap })
+  else await savePartialDocument(collectionRef, map, writeFields, { userId, base: baseMap })
   const [item, log] = await Promise.allSettled([
     mode === 'create'
       ? setDoc(itemRef, itemPayload, { merge: true })
-      : savePartialDocument(itemRef, itemPayload, variationWriteFields, { userId, base: baseMap ? { ...baseMap, ...extras } : null }),
-    saveVariationSettingsLog(organizationId, variation, mode === 'create' ? map : variationLogEntry(base, variation)),
+      : savePartialDocument(itemRef, itemPayload, writeFields, { userId, base: baseMap ? { ...baseMap, ...extras } : null }),
+    saveVariationSettingsLog(
+      organizationId,
+      variation,
+      storedEntry(mode === 'create' ? map : change ? { id: variation.id, ...change.set } : variationLogEntry(base, variation))
+    ),
   ])
   const copiesFailed: Array<'item' | 'log'> = []
   if (item.status === 'rejected') {
@@ -300,7 +344,7 @@ export function subscribeParentVariations(
       }
     ),
     onSnapshot(
-      settingsDoc(organizationId, variationsLogDocId(parentId)),
+      settingsLogRef(organizationId, parentId),
       (snap) => {
         sources.fallback = snap.exists()
           ? variationsFromMaps(fallbackItemMaps(snap.data() as Record<string, unknown>))
@@ -429,9 +473,10 @@ async function listParentVariations(organizationId: string, parentId: string): P
   return mergeVariationSources(collectionRows, fallbackRows, itemDocs)
 }
 
+/** The three counters worked out from the lines (rulebook 1.146.0 `variationRowWithCounters`). */
 function withCounters(row: Variation): Variation {
-  const counters = variationCounters(row)
-  return { ...row, ...counters }
+  const { totalLabourHours, materialLineCount, evidenceCount } = variationRowWithCounters(variationSaveRowOf(row))
+  return { ...row, totalLabourHours, materialLineCount, evidenceCount }
 }
 
 /**
@@ -444,41 +489,21 @@ export function variationRecipientIds(
   actorId: string | null | undefined,
   assignedManagerUserIds: ReadonlyArray<string>
 ): string[] {
-  const managers = [...assignedManagerUserIds]
-  const ids = users
-    .filter((person) => receivesJobNotification({ userId: person.id, role: staffAccountRole(person), assignedManagerUserIds: managers }))
-    .map((person) => person.id)
-  const actorKey = String(actorId ?? '').trim()
-  const actorUser = actorKey ? users.find((person) => person.id === actorKey) : undefined
-  return excludeActor(ids, actorUser ? rulebookPerson(actorUser, users) : actorKey || null, rulebookRoster(users))
+  return variationNoticeRecipients({ roster: rulebookRoster(users), jobManagerUserIds: assignedManagerUserIds, actorUserId: actorId })
 }
 
-async function notifyCreated(input: {
-  organizationId: string
-  variation: Variation
-  users: User[]
-  creatorId: string
-  managerIds: string[]
-}) {
-  // The job's assigned managers for every variation, whatever its origin.
-  const assignedManagerUserIds = input.managerIds
-  const recipients = variationRecipientIds(input.users, input.creatorId, assignedManagerUserIds)
-  const title = input.variation.origin === 'tracker' ? 'New variation from the QS' : 'New variation added'
-  const message =
-    input.variation.origin === 'tracker'
-      ? `${input.variation.voNumber} added to ${input.variation.parentName} — hours and materials needed`
-      : `New variation added to ${input.variation.parentName}`
+/** Saves a rulebook notice's rows; the actor is the signed-in user, who `saveInboxNotification` names. */
+async function saveVariationNotices(organizationId: string, notices: VariationNotice[]): Promise<void> {
   await Promise.all(
-    recipients.map((userId) =>
+    notices.map((notice) =>
       saveInboxNotification({
-        organizationId: input.organizationId,
-        type: 'variation',
-        title,
-        message,
-        userId,
-        relatedId: input.variation.id,
-        // 1.79.0: the job's collection rides along so the notice can open the variation on its job.
-        catalogue: input.variation.parentType === 'smallWork' ? 'smallWorks' : 'projects',
+        organizationId,
+        type: notice.type,
+        title: notice.title,
+        message: notice.message,
+        userId: notice.userId,
+        relatedId: notice.relatedId,
+        ...('catalogue' in notice ? { catalogue: notice.catalogue as 'projects' | 'smallWorks' } : {}),
       })
     )
   )
@@ -507,57 +532,44 @@ export async function createVariation(input: {
 }): Promise<Variation & { saveOutcome: VariationSaveOutcome }> {
   const allRows = input.existingRows ?? (await listParentVariations(input.organizationId, input.parentId))
   const tracker = input.tracker ?? (await loadVariationTracker(input.organizationId, input.parentId))
-  // Owner 26 Nov: the number the person saw in the field (pre-filled with the rulebook's next number, editable whether
-  // or not the tracker is on) is saved exactly as typed; only a caller with no field (the tracker's quick add) gets
-  // `nextVariationNumber`. Either way a number held or ever held on the job is refused (`variationNumberTaken`).
-  const choice = newVariationNumberChoice(
-    input.voNumber?.trim() || nextFreeVoNumber(allRows, tracker.prefix, tracker.padding),
-    allRows
-  )
-  if (choice.error) throw new Error(choice.error)
-  const voNumber = choice.voNumber
-  const now = new Date()
-  const id = newUuid()
-  const draft = withCounters({
-    id,
-    orgId: input.organizationId,
+  // Rulebook 1.146.0 `newVariationRow` (owner 26 Nov): the number the person saw in the field is saved exactly as typed;
+  // only a caller with no field (the tracker's quick add) gets the next number. A number ever held is refused.
+  const created = newVariationRow({
+    id: newUuid(),
+    organizationId: input.organizationId,
     parentType: input.parentType,
     parentId: input.parentId,
     parentName: input.parentName,
     origin: input.origin,
-    voNumber,
-    // Rulebook 1.52.0: one past the highest position on the job (deleted included), never the live count + 1.
-    sequence: allRows.reduce((highest, row) => Math.max(highest, Number.isFinite(row.sequence) ? row.sequence : 0), 0) + 1,
-    voNumberLocked: false,
-    numberHistory: [],
-    heading: input.heading.trim(),
-    description: input.origin === 'tracker' ? input.description || TRACKER_ADDED_DESCRIPTION : input.description,
-    status: input.status || 'open',
+    voNumber: input.voNumber,
+    heading: input.heading,
+    description: input.description,
+    status: input.status,
     labour: input.labour,
     materials: input.materials,
-    evidence: input.evidence,
-    totalLabourHours: 0,
-    materialLineCount: 0,
-    evidenceCount: 0,
-    createdByUid: input.actor.uid,
-    createdByName: input.actor.name,
-    createdAt: now,
-    updatedByUid: input.actor.uid,
-    updatedAt: now,
-    statusHistory: [{ status: input.status || 'open', byUid: input.actor.uid, byName: input.actor.name, at: now }],
-    isDeleted: false,
-    customLines: input.customLines || [],
-    subcontractorLines: input.subcontractorLines || [],
+    customLines: input.customLines,
+    subcontractorLines: input.subcontractorLines,
+    evidence: input.evidence.map(({ uploadedAt, ...item }) => ({ ...item, uploadedAtMs: uploadedAt.getTime() })),
+    existing: allRows,
+    tracker,
+    actor: input.actor,
+    nowMs: Date.now(),
   })
+  if (!created.row) throw new Error(created.error)
+  // A new variation has neither date yet and no removed evidence: the screen's copy leaves them off.
+  const { submittedAt: _submittedAt, closedAt: _closedAt, removedEvidence: _removedEvidence, ...draft } = variationFromSaveRow(created.row)
   const outcome = await persistVariationDocument(input.organizationId, draft, 'create')
   if (input.users) {
-    void notifyCreated({
-      organizationId: input.organizationId,
-      variation: draft,
-      users: input.users,
-      creatorId: input.actor.uid,
-      managerIds: input.managerIds || [],
-    }).catch(() => {})
+    void saveVariationNotices(
+      input.organizationId,
+      variationAddedNotices({
+        organizationId: input.organizationId,
+        variation: draft,
+        roster: rulebookRoster(input.users),
+        jobManagerUserIds: input.managerIds || [],
+        actorUserId: input.actor.uid,
+      })
+    ).catch(() => {})
   }
   return { ...draft, saveOutcome: outcome }
 }
@@ -592,7 +604,7 @@ export async function addVariationEvidence(input: {
 }): Promise<{ linked: string[]; notLinked: string[]; copiesFailed: Array<'item' | 'log'>; error: unknown | null }> {
   if (!db) throw new Error('Firestore not configured')
   const collectionRef = variationRef(input.organizationId, input.variation.id)
-  const itemRef = settingsDoc(input.organizationId, variationItemDocId(input.variation.id))
+  const itemRef = itemCopyRef(input.organizationId, input.variation.id)
   const now = Timestamp.now()
   const entries = input.entries.map((item) => sanitizeForFirestore({ ...item, uploadedAt: Timestamp.fromDate(item.uploadedAt) }) as Record<string, unknown>)
   const keys = entries.map((entry) => String(entry.storagePath || entry.id))
@@ -647,7 +659,7 @@ export async function addVariationEvidence(input: {
     }
     try {
       const next = variationFromFirestore(input.variation.id, { ...result.stored, ...result.write.set })
-      await saveVariationSettingsLog(input.organizationId, next, { id: next.id, evidence: result.write.set.evidence, evidenceCount: result.write.set.evidenceCount })
+      await saveVariationSettingsLog(input.organizationId, next, storedEntry({ id: next.id, evidence: result.write.set.evidence, evidenceCount: result.write.set.evidenceCount }))
     } catch (error) {
       copiesFailed.push('log')
       console.error('[variations] evidence did not reach the settings log', error)
@@ -671,7 +683,7 @@ export async function removeVariationEvidence(input: {
 }): Promise<Variation | null> {
   if (!db) throw new Error('Firestore not configured')
   const collectionRef = variationRef(input.organizationId, input.variation.id)
-  const itemRef = settingsDoc(input.organizationId, variationItemDocId(input.variation.id))
+  const itemRef = itemCopyRef(input.organizationId, input.variation.id)
   const removedAt = Timestamp.now()
   const metadata = writeMetadataFields(input.actorUid, 'web') ?? {}
   const stamp = { updatedByUid: input.actorUid, updatedAt: removedAt, ...metadata }
@@ -710,7 +722,7 @@ export async function removeVariationEvidence(input: {
   }
   const next = variationFromFirestore(input.variation.id, { ...stored, ...write.set, updatedByUid: input.actorUid, updatedAt: removedAt })
   // The settings log (iOS fallback) gets the shorter evidence list through its own partial write.
-  await saveVariationSettingsLog(input.organizationId, next, variationToFirestore(next)).catch(() => undefined)
+  await saveVariationSettingsLog(input.organizationId, next, storedEntry(variationToFirestore(next))).catch(() => undefined)
   return next
 }
 
@@ -720,22 +732,16 @@ export async function setVariationStatus(input: {
   status: VariationStatus
   actor: { uid: string; name: string }
 }): Promise<Variation> {
-  const now = new Date()
-  const next = withCounters({
-    ...input.variation,
-    // Rulebook 1.63.0 (`variationStatusWriteFields`): Submitted / Closed lock the number; Open clears the lock in the
-    // same write, so a reopened variation is unpinned (before 1.63.0 the lock stayed and the rules refused renumbering).
-    ...variationStatusWriteFields(input.status),
-    submittedAt: input.status === 'submitted' ? now : input.variation.submittedAt,
-    closedAt: input.status === 'closed' ? now : input.variation.closedAt,
-    statusHistory: [
-      ...input.variation.statusHistory,
-      { status: input.status, byUid: input.actor.uid, byName: input.actor.name, at: now },
-    ],
-    updatedByUid: input.actor.uid,
-    updatedAt: now,
+  // Rulebook 1.146.0 `variationStatusChangeFields`: Submitted / Closed lock the number, Open clears the lock in the
+  // same write; `variationRowWithStatus` is the variation as the screen then holds it.
+  const change = { status: input.status, actor: input.actor, nowMs: Date.now() }
+  const row = variationRowWithCounters(variationSaveRowOf(input.variation))
+  const next = { ...variationFromSaveRow(variationRowWithStatus(row, change)), removedEvidence: input.variation.removedEvidence }
+  const write = variationStatusChangeFields(row, change)
+  await persistVariationDocument(input.organizationId, next, 'update', withCounters(input.variation), {
+    set: firestoreSaveFields({ fields: write.set, timestampFields: write.timestampFields }),
+    remove: write.remove,
   })
-  await updateVariation({ organizationId: input.organizationId, variation: next, actorUid: input.actor.uid, base: input.variation })
   return next
 }
 
@@ -991,21 +997,28 @@ export async function applyVariationOrder(input: {
   const copiesFailed: string[] = []
   await Promise.all(
     outcome.writes.map(async (write) => {
-      const itemRef = settingsDoc(input.organizationId, variationItemDocId(write.id))
+      const itemRef = itemCopyRef(input.organizationId, write.id)
+      const copies = (item: Record<string, unknown> | null) =>
+        variationRenumberCopyWrites({
+          variationId: write.id,
+          stored: outcome.stored.get(write.id),
+          set: write.set,
+          item,
+          actorUserId: input.actor.uid,
+          atMs: now.toMillis(),
+        })
       try {
         const item = await getDoc(itemRef)
-        if (item.exists()) {
-          const itemWrite = variationRenumberWriteFields({ stored: item.data() as Record<string, unknown>, to: write.set.voNumber ?? (item.data() as Record<string, unknown>).voNumber, sequence: write.set.sequence ?? (item.data() as Record<string, unknown>).sequence, at: now, byUid: input.actor.uid })
-          if (itemWrite) await updateDoc(itemRef, { ...itemWrite.set, ...stamp })
-        }
+        const copy = item.exists() ? copies(item.data() as Record<string, unknown>).item : null
+        if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })
       } catch (error) {
         copiesFailed.push(write.id)
         console.error('[variations] a renumbered settings copy did not save', error)
       }
       try {
-        const next = variationFromFirestore(write.id, { ...(outcome.stored.get(write.id) || {}), ...write.set })
+        const { log } = copies(null)
         const parent = input.baseRows.find((row) => row.id === write.id)
-        await saveVariationSettingsLog(input.organizationId, { ...next, parentId: parent?.parentId || next.parentId, parentType: parent?.parentType || next.parentType }, variationToFirestore(next))
+        if (log) await saveVariationSettingsLog(input.organizationId, logParent(log, parent), log)
       } catch (error) {
         if (!copiesFailed.includes(write.id)) copiesFailed.push(write.id)
         console.error('[variations] a renumbered settings log entry did not save', error)
@@ -1014,18 +1027,17 @@ export async function applyVariationOrder(input: {
   )
   const changed = outcome.plan.rows.filter((row) => row.changed).map((row) => ({ id: row.id, from: row.from, to: row.to }))
   if (changed.length > 0) {
-    const parentName = input.baseRows[0]?.parentName || 'this job'
-    await Promise.all(
-      excludeActor(input.notifyUserIds || [], input.actor.uid).map((userId) =>
-        saveInboxNotification({
-          organizationId: input.organizationId,
-          type: 'variation_renumbered',
-          title: 'Variation numbers updated',
-          message: `Variation numbers updated on ${parentName} by ${input.actor.name}`,
-          userId,
-          relatedId: input.parentId,
-        })
-      )
+    const parentName = input.baseRows[0]?.parentName
+    await saveVariationNotices(
+      input.organizationId,
+      variationRenumberedNotices({
+        organizationId: input.organizationId,
+        parentId: input.parentId,
+        parentName,
+        actorName: input.actor.name,
+        actorUserId: input.actor.uid,
+        recipientUserIds: input.notifyUserIds || [],
+      })
     ).catch(() => {})
   }
   return { changed, copiesFailed }
@@ -1133,52 +1145,44 @@ export async function changeVariationNumber(input: {
   })
 
   let copiesFailed = false
-  const itemRef = settingsDoc(input.organizationId, variationItemDocId(outcome.id))
+  const itemRef = itemCopyRef(input.organizationId, outcome.id)
+  const copies = (item: Record<string, unknown> | null) =>
+    variationRenumberCopyWrites({
+      variationId: outcome.id,
+      stored: outcome.stored,
+      set: outcome.writes.variationSet,
+      item,
+      actorUserId: input.actor.uid,
+      atMs: now.toMillis(),
+      numberChange: { variations: outcome.rows, tracker: outcome.tracker },
+    })
   try {
     const item = await getDoc(itemRef)
-    if (item.exists()) {
-      const itemWrite = variationNumberChangeWriteFields({
-        stored: item.data() as Record<string, unknown>,
-        variationId: outcome.id,
-        variations: outcome.rows,
-        tracker: outcome.tracker,
-        number: outcome.writes.to,
-        at: now,
-        byUid: input.actor.uid,
-        platform: 'web',
-      })
-      // 1.108.0: the copy takes the same place as `variations/{id}` (the transaction's `sequence`, when it moved).
-      const sequence = outcome.writes.variationSet.sequence
-      if (itemWrite) await updateDoc(itemRef, sequence != null ? { ...itemWrite.set, sequence } : itemWrite.set)
-    }
+    const copy = item.exists() ? copies(item.data() as Record<string, unknown>).item : null
+    if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })
   } catch (error) {
     copiesFailed = true
     console.error('[variations] a changed number\'s settings copy did not save', error)
   }
   try {
-    const next = variationFromFirestore(outcome.id, { ...outcome.stored, ...outcome.writes.variationSet })
+    const { log } = copies(null)
     const parent = input.screenRows.find((row) => row.id.toLowerCase() === outcome.id.toLowerCase())
-    await saveVariationSettingsLog(
-      input.organizationId,
-      { ...next, parentId: parent?.parentId || next.parentId || input.parentId, parentType: parent?.parentType || next.parentType || input.parentType },
-      variationToFirestore(next)
-    )
+    if (log) await saveVariationSettingsLog(input.organizationId, logParent(log, parent, input), log)
   } catch (error) {
     copiesFailed = true
     console.error('[variations] a changed number\'s settings log entry did not save', error)
   }
-  const parentName = input.screenRows.find((row) => row.parentName)?.parentName || 'this job'
-  await Promise.all(
-    excludeActor(input.notifyUserIds || [], input.actor.uid).map((userId) =>
-      saveInboxNotification({
-        organizationId: input.organizationId,
-        type: 'variation_renumbered',
-        title: 'Variation numbers updated',
-        message: `Variation numbers updated on ${parentName} by ${input.actor.name}`,
-        userId,
-        relatedId: input.parentId,
-      })
-    )
+  const parentName = input.screenRows.find((row) => row.parentName)?.parentName
+  await saveVariationNotices(
+    input.organizationId,
+    variationRenumberedNotices({
+      organizationId: input.organizationId,
+      parentId: input.parentId,
+      parentName,
+      actorName: input.actor.name,
+      actorUserId: input.actor.uid,
+      recipientUserIds: input.notifyUserIds || [],
+    })
   ).catch(() => {})
   return { id: outcome.id, from: outcome.writes.from, to: outcome.writes.to, copiesFailed }
 }

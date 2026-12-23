@@ -1,5 +1,5 @@
 export {
-  paymentRunModeChange,
+  paymentRunSettingsAfterModeChange,
   validateInvoicingSettings,
   validatePaymentDates,
   validatePaymentRunDateRanges,

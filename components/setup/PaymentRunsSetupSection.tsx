@@ -9,6 +9,7 @@ import {
 } from '@/components/setup/setupFormPrimitives'
 import {
   DAY_OF_MONTH_OPTIONS,
+  paymentRunSettingsAfterModeChange,
   validateInvoicingSettings,
 } from '@/lib/settings/invoicingValidation'
 import {
@@ -40,19 +41,9 @@ export function PaymentRunsSetupSection({
   }
 
   function setPaymentRunMode(mode: OrgInvoicingSettings['paymentRunMode']) {
-    if (mode === 'recurring_timeframe') {
-      patch({ paymentRunMode: mode, paymentDateMode: 'recurring_date' })
-      return
-    }
-    patch({
-      paymentRunMode: mode,
-      paymentDateMode: 'specific_dates',
-      paymentRunDateRanges: DEFAULT_PAYMENT_RUN_DATE_RANGES.map((r) => ({ ...r })),
-      paymentDates:
-        value.paymentDates.length >= 2
-          ? value.paymentDates
-          : ['', ''],
-    })
+    const { draft } = paymentRunSettingsAfterModeChange(value, mode)
+    // Setup starts again from the default date ranges; the rulebook (and Settings) keep the ones typed (owner question 7).
+    onChange(mode === 'date_ranges' ? { ...draft, paymentRunDateRanges: DEFAULT_PAYMENT_RUN_DATE_RANGES.map((r) => ({ ...r })) } : draft)
   }
 
   function patchDateRange(index: number, partial: Partial<PaymentRunDateRange>) {

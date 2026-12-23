@@ -6,7 +6,6 @@
 
 import { VARIATION_EVIDENCE_MAX_BYTES, uploadLimitError } from '@/lib/security/uploadLimits'
 import { UPLOAD_ALLOWED_TYPES } from '@/lib/canonical/uploadPolicy'
-import { variationTotals } from '@/lib/canonical/variations'
 
 export const VARIATION_STATUSES = ['open', 'submitted', 'closed'] as const
 export type VariationStatus = (typeof VARIATION_STATUSES)[number]
@@ -216,21 +215,7 @@ export const EVIDENCE_ACCEPT = [...UPLOAD_ALLOWED_TYPES.variation_evidence.conte
 export const EVIDENCE_EXTENSIONS = [...UPLOAD_ALLOWED_TYPES.variation_evidence.extensions]
 export const EVIDENCE_MAX_FILES = 10
 export const EVIDENCE_MAX_BYTES = VARIATION_EVIDENCE_MAX_BYTES
-export const TRACKER_ADDED_DESCRIPTION = 'Added from the tracker. Site needs to confirm the scope and add hours and materials.'
-
-/** The stored counters, from the rulebook's `variationTotals` (the reader's evidence rule: a path or a URL). */
-export function variationCounters(input: {
-  labour: VariationLabourLine[]
-  materials: VariationMaterialLine[]
-  evidence: VariationEvidence[]
-}): { totalLabourHours: number; materialLineCount: number; evidenceCount: number } {
-  const totals = variationTotals(input)
-  return {
-    totalLabourHours: totals.labourHours,
-    materialLineCount: totals.materialsCount,
-    evidenceCount: totals.evidenceCount,
-  }
-}
+export { VARIATION_TRACKER_ADDED_DESCRIPTION as TRACKER_ADDED_DESCRIPTION } from '@/lib/canonical/variationSaves'
 
 export function evidenceFileAllowed(file: { name: string; type: string; size: number }): string | null {
   return uploadLimitError(file, 'variation')

@@ -1272,6 +1272,11 @@ function isValidDay(day: number): boolean {
   return Number.isInteger(day) && day >= 1 && day <= MONTH_DAYS
 }
 
+/**
+ * §4.5: what choosing the other payment run mode changes. The payment date goes with the mode (`recurring_date` with a
+ * set period, `specific_dates` with two ranges), and two date ranges get the default ranges and two empty payment dates
+ * when there are not two. Choosing the mode already in use changes nothing.
+ */
 export function paymentRunModeChange(
   current: OrgInvoicingSettings,
   mode: OrgInvoicingSettings['paymentRunMode']
@@ -1289,6 +1294,21 @@ export function paymentRunModeChange(
         : DEFAULT_PAYMENT_RUN_DATE_RANGES.map((range) => ({ ...range })),
     paymentDates: current.paymentDates.length >= 2 ? current.paymentDates : ['', ''],
   }
+}
+
+/**
+ * 1.146.0 (P116): the settings after the payment run mode is switched. `draft` is what the screen keeps while editing:
+ * the reminders stay as they were, so switching back loses nothing. `saved` is what the screen shows and Save writes
+ * (`invoicingToFirestore`): the same settings with the reminders rebuilt for the new mode
+ * (`parseTimesheetSubmissionList`: one for a set period, one per date range).
+ */
+export function paymentRunSettingsAfterModeChange(
+  settings: OrgInvoicingSettings,
+  nextMode: OrgInvoicingSettings['paymentRunMode']
+): { draft: OrgInvoicingSettings; saved: OrgInvoicingSettings } {
+  const draft = { ...settings, ...paymentRunModeChange(settings, nextMode) }
+  const { paymentRunMode, paymentDates, recurringPaymentDay, timesheetSubmission } = draft
+  return { draft, saved: { ...draft, timesheetSubmission: parseTimesheetSubmissionList({ paymentRunMode, paymentDates, recurringPaymentDay, timesheetSubmission }) } }
 }
 
 export function validatePaymentRunDateRanges(ranges: PaymentRunDateRange[]): string | null {

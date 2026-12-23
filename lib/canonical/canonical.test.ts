@@ -23938,7 +23938,7 @@ test('1.128.0 editUserAccess: the Super Admin and the creator only by themself, 
   assert.equal(R112.editUserAccess(operatives, { ...operative, organizationId: 'other' }, { ...options, organizationId: 'org1' }).canEdit, false)
   assert.equal(R112.editUserAccess(admin, { ...operative, ghost: true }, options).sections.changeUserType, false)
   assert.deepEqual(R112.editUserAccess(operatives, operative, options).sections, {
-    lineManagers: false, allowance: true, sensitive: false, permissions: true, changeUserType: false, activeAction: true, adminMembershipWrite: false,
+    lineManagers: false, allowance: true, sensitive: false, permissions: true, changeUserType: false, activeAction: true, adminMembershipWrite: false, trade: true,
   })
   const own = R112.editUserAccess({ id: 'boss', role: 'admin', adminAccess: true }, { id: 'boss', role: 'admin', adminAccess: true }, options).sections
   assert.deepEqual([own.lineManagers, own.changeUserType, own.activeAction, own.sensitive], [false, false, false, true])

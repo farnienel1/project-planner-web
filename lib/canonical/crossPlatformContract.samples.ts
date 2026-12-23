@@ -1749,6 +1749,94 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('resolveSubcontractorBookingPeople', 'stored names win, each once', [{ bookedContactIds: ['c2'], bookedOperativeNames: [' Sam Steele ', 'Sam Steele', ' '] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names: the contacts, ids without case', [{ bookedContactIds: ['C2', 'c1', 'gone'], bookedOperativeNames: [] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names and no firm', [{ bookedContactIds: ['c1'] }, null], rule1124.resolveSubcontractorBookingPeople)
+  // 1.146.0, Android launch P214–P216, P72, P132, P133, P247, P248, P303 and P116.
+  const people146 = [
+    { id: 'BOSS', firstName: 'Pat', surname: 'Hall', email: 'pat@site.test', isActive: true, passwordSet: true, role: 'manager', permissions: { manager: true } },
+    { id: 'U-1', firstName: 'Ann', surname: 'Lee', email: 'ann@site.test', isActive: true, passwordSet: true, role: 'operative', permissions: { operativeMode: true }, assignedManagerUserIds: ['BOSS'], formerUserIds: ['old-ann'], tradeTypePreset: 'Plumber' },
+    { id: 'u-2', firstName: 'Bo', surname: 'Fox', email: 'bo@site.test', isActive: true, passwordSet: true, role: 'operative', permissions: { operativeMode: true } },
+    { id: 'u-3', firstName: 'Cy', surname: 'Orr', email: 'cy@site.test', isActive: true, passwordSet: false, role: 'operative', permissions: { operativeMode: true } },
+  ]
+  const rows146 = [{ id: 'OP-2', email: 'BO@site.test', isActive: true, firstName: 'Bo', lastName: 'Fox', tradeTypePreset: 'Other', tradeTypeCustom: 'Hoist driver' }]
+  const book146 = {
+    dayKey: '2026-12-22', timeZone: 'Europe/London', users: people146, operatives: rows146,
+    bookings: [{ id: 'b1', operativeId: 'boss', date: '2026-12-22T12:00:00Z', timeSlot: 'FULL_DAY', status: 'Confirmed' }],
+    managerSiteBookings: [],
+    holidays: [{ id: 'h1', userId: 'OLD-ANN', startDayKey: '2026-12-22', endDayKey: '2026-12-22', dayKeyTimeZone: 'Europe/London', timeSlot: 'AM', status: 'approved' }],
+    warningDetection: { includeWeekendsForUnbookedLabour: false, excludedUserIdsFromUnbookedWarnings: [] },
+    payrollPolicy: rule1124.DEFAULT_PAYROLL_POLICY, bankHolidayDayKeys: ['2026-12-25'], scope: null,
+  }
+  call1123('bookLabourCandidates', 'nothing booked, a half-day row by a former id, a pending invite left out', book146, rule1124.bookLabourCandidates as never)
+  call1123('bookLabourCandidates', 'the people named on the warning first', { ...book146, focusedUserIds: ['op-2'] }, rule1124.bookLabourCandidates as never)
+  call1123('bookLabourCandidates', 'a bank holiday lists nobody', { ...book146, dayKey: '2026-12-25' }, rule1124.bookLabourCandidates as never)
+  for (const [name, scope] of [['no scope', null], ['an operative', { kind: 'jobs', unbookedLabour: false, jobIds: [], personIds: [] }], ['a manager', { kind: 'jobs', unbookedLabour: true, jobIds: [], personIds: ['u-1'] }]] as const)
+    call1125('warningScopeListsUnbookedLabour', name, [scope], rule1124.warningScopeListsUnbookedLabour as never)
+  const day146 = (extra: Record<string, unknown>) => ({ personId: 'OLD-ANN', dayKey: '2026-12-22', status: 'Confirmed', timeSlot: 'CUSTOM_HOURS', ...extra })
+  const draft146 = { dayKey: '2026-12-22', personIds: ['U-1', 'old-ann'], policy: rule1124.DEFAULT_PAYROLL_POLICY, timeZone: 'Europe/London' }
+  for (const [name, input] of [
+    ['nothing booked', draft146],
+    ['booked to 11:00 under a former id', { ...draft146, bookings: [day146({ workStartTime: '07:30', workEndTime: '11:00' })] }],
+    ['the whole day booked: one hour after it', { ...draft146, bookings: [day146({ workStartTime: '07:30', workEndTime: '16:00' })] }],
+    ['a night shift from the day before', { ...draft146, bookings: [day146({ dayKey: '2026-12-21', workStartTime: '22:00', workEndTime: '09:00' })] }],
+    ['a half-day row opens on its gap', { ...draft146, leaveCoverHours: { start: '11:45', end: '16:00' } }],
+    ['a Saturday has no Full day button', { ...draft146, dayKey: '2026-12-19' }],
+    ['the person set 07:00 to 18:00, no break', { ...draft146, draft: { start: '07:00', end: '18:00', isBreakRemoved: true } }],
+  ] as const) call1123('bookLabourOperativeDraft', name, input, rule1124.bookLabourOperativeDraft as never)
+  for (const person of [people146[0], people146[1], { id: 'a', adminAccess: true, role: 'admin' }, null]) call1125('personRoleChips', String(person?.id ?? 'nobody'), [person], rule1124.personRoleChips as never)
+
+  const role146 = (kind: string) => ({ isSuperAdmin: false, isAdmin: kind === 'admin', isManager: kind === 'manager', isOperativeMode: kind === 'operative' })
+  const roster146 = [
+    { id: 'BOSS', email: 'pat@site.test', isActive: true, passwordSet: true, role: role146('manager') },
+    { id: 'ADM', email: 'adm@site.test', isActive: true, passwordSet: true, role: role146('admin') },
+    { id: 'U-1', email: 'ann@site.test', isActive: true, passwordSet: true, role: role146('operative'), assignedManagerUserIds: ['BOSS'], formerUserIds: ['old-ann'], firstName: 'Ann', surname: 'Lee', employmentType: 'paye' },
+  ]
+  const ot146 = { id: 'b9', collection: 'bookings', personId: 'old-ann', dayKey: '2026-12-22', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:00', status: 'Confirmed', jobNumber: 'C1' }
+  const review146 = { userId: 'U-1', bookingId: 'b9', collection: 'bookings', decision: 'approved', fingerprint: rule1124.overtimeBookingFingerprint(ot146 as never), requestId: 'R1' }
+  const reopen146 = { organizationId: 'org', before: ot146, after: { ...ot146, workEndTime: '19:00' }, organization: { countryCode: 'GB', payrollTimePolicy: rule1124.DEFAULT_PAYROLL_POLICY }, timeZone: 'Europe/London', roster: roster146, operatives: [], actorUserId: 'ADM', reviews: [review146], requests: [] }
+  call1123('overtimeReopenedNotifications', 'a returned line changed: the person and their line manager', reopen146, rule1124.overtimeReopenedNotifications as never)
+  call1123('overtimeReopenedNotifications', 'the line manager changed it: the person only', { ...reopen146, actorUserId: 'BOSS' }, rule1124.overtimeReopenedNotifications as never)
+  call1123('overtimeReopenedNotifications', 'unchanged: nobody', { ...reopen146, after: ot146 }, rule1124.overtimeReopenedNotifications as never)
+
+  const ms146 = 1766404800000
+  const stored146 = {
+    id: 'V1', orgId: 'org', parentType: 'project', parentId: 'P1', parentName: 'Dock Road', origin: 'app', voNumber: 'VO-001', sequence: 1, status: 'open', heading: 'Extra sockets', description: 'Level 2',
+    labour: [{ id: 'l1', trade: 'Electrician', hours: 8 }, { id: 'l2', trade: 'Plumber', hours: 8, operatives: 2, hoursEach: 4 }],
+    materials: [{ id: 'm1', name: 'Cable', quantity: '100m' }, { id: 'm2', name: 'Clips', quantity: '4no', quantityValue: 4, unit: 'no' }],
+    evidence: [{ id: 'e1', fileName: 'a.jpg', contentType: 'image/jpeg', sizeBytes: 9, storagePath: 'organizations/org/x/a.jpg', downloadURL: '', uploadedByUid: 'BOSS', uploadedAt: ms146 }],
+    createdByUid: 'BOSS', createdByName: 'Pat Hall', createdAt: ms146, updatedByUid: 'BOSS', updatedAt: ms146, statusHistory: [{ status: 'open', byUid: 'BOSS', byName: 'Pat Hall', at: ms146 }], numberHistory: [],
+  }
+  const row146 = rule1124.variationSaveRow('V1', stored146, { nowMs: ms146 })!
+  const actor146 = { uid: 'ADM', name: 'Adi Min' }
+  call1125('variationSaveRow', 'a stored variation, crew and quantity only where stored', ['V1', stored146, { nowMs: ms146 }], rule1124.variationSaveRow as never)
+  call1125('variationFields', 'the whole document', [row146], rule1124.variationFields as never)
+  call1125('variationEditFields', 'a new heading writes the heading alone', [row146, { ...row146, heading: 'More sockets' }], rule1124.variationEditFields as never)
+  const submitted146 = rule1124.variationRowWithStatus(row146, { status: 'submitted', actor: actor146, nowMs: ms146 + 1000 })
+  for (const [name, row, status] of [['submitted', row146, 'submitted'], ['closed', row146, 'closed'], ['reopened keeps the date sent', submitted146, 'open']] as const)
+    call1125('variationStatusChangeFields', name, [row, { status, actor: actor146, nowMs: ms146 + 2000 }], rule1124.variationStatusChangeFields as never)
+  const existing146 = [{ id: 'V1', voNumber: 'VO-001', sequence: 1 }, { id: 'V2', voNumber: 'VO-005', sequence: 4, numberHistory: [{ from: 'VO-002', to: 'VO-005' }] }]
+  for (const [name, typed] of [['blank', ' '], ['free', ' VO-007 '], ['held before by another', 'vo-002']] as const) call1125('newVariationNumberChoice', name, [typed, existing146], rule1124.newVariationNumberChoice as never)
+  const new146 = { id: 'V9', organizationId: 'org', parentType: 'smallWork', parentId: 'S1', parentName: 'Flat 2', origin: 'tracker', heading: ' Doors ', description: '', existing: existing146, tracker: { prefix: 'VO-', padding: 3 }, actor: actor146, nowMs: ms146 }
+  call1123('newVariationRow', 'the tracker quick add: next number, after the last place', new146, rule1124.newVariationRow as never)
+  call1123('newVariationRow', 'a number already used is refused', { ...new146, voNumber: 'VO-005' }, rule1124.newVariationRow as never)
+  const set146 = { voNumber: 'VO-003', sequence: 2, numberHistory: [{ from: 'VO-001', to: 'VO-003', at: ms146, byUid: 'ADM' }] }
+  const copies146 = { variationId: 'V1', stored: stored146, set: set146, item: { ...stored146, recordType: 'variationItem' }, actorUserId: 'ADM', atMs: ms146 }
+  call1123('variationRenumberCopyWrites', 'both copies take the new number', copies146, rule1124.variationRenumberCopyWrites as never)
+  call1123('variationRenumberCopyWrites', 'no item copy: the log only', { ...copies146, item: null }, rule1124.variationRenumberCopyWrites as never)
+  const log146 = { items: [{ id: 'v0', voNumber: 'VO-000', createdAt: { seconds: 1766404800, nanoseconds: 0 } }, { id: 'v1', voNumber: 'VO-001', note: 'kept' }] }
+  call1125('variationLogSave', 'laid over its stored entry; the other entry’s date named', [log146, rule1124.variationLogEntryFields(row146, { ...row146, heading: 'More sockets' }), { parentId: 'P1', parentType: 'project', organizationId: 'org' }], rule1124.variationLogSave as never)
+  const notice146 = { organizationId: 'org', roster: roster146, jobManagerUserIds: ['BOSS'], actorUserId: 'ADM' }
+  call1123('variationAddedNotices', 'the job manager, never the actor', { ...notice146, variation: row146 }, rule1124.variationAddedNotices as never)
+  call1123('variationAddedNotices', 'from the tracker, on a small works job', { ...notice146, actorUserId: 'BOSS', variation: { id: 'V9', voNumber: 'VO-006', origin: 'tracker', parentName: 'Flat 2', parentType: 'smallWork' } }, rule1124.variationAddedNotices as never)
+  call1123('variationRenumberedNotices', 'named job', { ...notice146, parentId: 'P1', parentName: 'Dock Road', actorName: 'Adi Min' }, rule1124.variationRenumberedNotices as never)
+  call1123('variationRenumberedNotices', 'no job name', { ...notice146, parentId: 'P1', parentName: '', actorName: 'Adi Min' }, rule1124.variationRenumberedNotices as never)
+  for (const [name, before, after] of [
+    ['Other with no name', { tradeTypePreset: 'Plumber' }, { tradeTypePreset: 'Other', tradeTypeCustom: ' ' }],
+    ['cleared', { tradeTypePreset: 'Plumber' }, { tradeTypePreset: null }],
+    ['stored incomplete and untouched', { tradeTypePreset: 'Other' }, { tradeTypePreset: 'Other', tradeTypeCustom: '' }],
+    ['complete', {}, { tradeTypePreset: 'Other', tradeTypeCustom: 'Hoist driver' }],
+  ] as const) call1125('editUserTradeError', name, [before, after], rule1124.editUserTradeError as never)
+  const runs146 = { ...rule1124.DEFAULT_INVOICING, paymentRunMode: 'recurring_timeframe', paymentDateMode: 'recurring_date', recurringPaymentDay: 'friday', paymentDates: [], paymentRunDateRanges: [], timesheetSubmission: [] } as typeof rule1124.DEFAULT_INVOICING
+  for (const mode of ['date_ranges', 'recurring_timeframe'] as const) call1125('paymentRunSettingsAfterModeChange', `a set period to ${mode}`, [runs146, mode], rule1124.paymentRunSettingsAfterModeChange as never)
+  call1125('paymentRunSettingsAfterModeChange', 'two date ranges to a set period', [rule1124.paymentRunSettingsAfterModeChange(runs146, 'date_ranges').saved, 'recurring_timeframe'], rule1124.paymentRunSettingsAfterModeChange as never)
   return out
 }
 

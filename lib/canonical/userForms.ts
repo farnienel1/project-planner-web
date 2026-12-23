@@ -38,6 +38,8 @@ export type EditUserAccess = {
     changeUserType: boolean
     activeAction: boolean
     adminMembershipWrite: boolean
+    /** 1.146.0: the trade. Always shown; read only (`staffTradeLabel`) when false. */
+    trade: boolean
   }
 }
 
@@ -49,7 +51,8 @@ export type EditUserAccess = {
  * the operative level, and everyone else, edits nobody. `lineManagers` follows `canChangeLineManager` (an Operatives
  * manager only on their own invitation that is not accepted yet) and, like `activeAction`, is never someone's own or
  * the Super Admin's; `permissions` never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
- * ghost's; `changeUserType`, `activeAction` never for the Super Admin. Pay is `canChangePersonPay`, delete
+ * ghost's; `changeUserType`, `activeAction` never for the Super Admin; `trade` whoever may edit the person, a ghost
+ * included. Pay is `canChangePersonPay`, delete
  * `canDeleteUser`.
  */
 export function editUserAccess(
@@ -66,7 +69,7 @@ export function editUserAccess(
     canEdit: false,
     sections: {
       lineManagers: false, allowance: false, sensitive: false, permissions: false,
-      changeUserType: false, activeAction: false, adminMembershipWrite: false,
+      changeUserType: false, activeAction: false, adminMembershipWrite: false, trade: false,
     },
   }
   const viewerId = normalizeDocumentId(viewer?.id)
@@ -101,6 +104,7 @@ export function editUserAccess(
       changeUserType: admin && !ghost && !superTarget,
       activeAction: !superTarget && !self,
       adminMembershipWrite: admin,
+      trade: true,
     },
   }
 }
@@ -117,6 +121,23 @@ export function inviteEmailValid(email: unknown): boolean {
 export const INVITE_NAMES_REQUIRED_MESSAGE = 'First name and surname are required.'
 export const INVITE_EMAIL_INVALID_MESSAGE = 'Enter a valid email address.'
 export const INVITE_TRADE_REQUIRED_MESSAGE = 'Trade is required.'
+
+/** Edit user's refusal of a changed trade that is not complete (`editUserTradeError`). */
+export const EDIT_USER_TRADE_REQUIRED_MESSAGE = 'Please choose a trade type. If you select Other, enter the trade name.'
+
+type StaffTradeFields = { tradeTypePreset?: string | null; tradeTypeCustom?: string | null } | null | undefined
+
+/**
+ * 1.146.0 (P303): why Edit user cannot save the trade, or null. Only a trade the viewer changed is judged, so a person
+ * stored with none, or with "Other" and no name, never blocks another change. The save is `userProfileWriteFields` with
+ * `tradeTypePreset` / `tradeTypeCustom` (null when cleared), then the copy on the person's own roster row
+ * (`linkedRosterRowFor`, `linkedRosterRowProfileFields`).
+ * Web does not call it yet: web saves an incomplete trade, so calling it would refuse a save (owner question 6).
+ */
+export function editUserTradeError(before: StaffTradeFields, after: StaffTradeFields): string | null {
+  const same = (['tradeTypePreset', 'tradeTypeCustom'] as const).every((key) => text(before?.[key]) === text(after?.[key]))
+  return same || staffTradeComplete(after?.tradeTypePreset, after?.tradeTypeCustom) ? null : EDIT_USER_TRADE_REQUIRED_MESSAGE
+}
 
 /** What stops Add user going past the person's details, or null. A trade is needed for an operative or a manager. */
 export function inviteDetailsError(

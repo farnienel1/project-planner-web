@@ -1062,17 +1062,11 @@ function Avatar({ name, operative }: { name: string; operative?: boolean }) {
 function RoleChips({ person }: { person: BookLabourCandidate }) {
   return (
     <span className="bl-chips">
-      {person.user.permissions.operativeMode ? (
-        <Chip tone="blue">Operative</Chip>
-      ) : (
-        person.roleChips
-          .filter((chip) => chip !== 'Operative')
-          .map((chip) => (
-            <Chip key={chip} tone="purple">
-              {chip}
-            </Chip>
-          ))
-      )}
+      {person.roleChips.map((chip) => (
+        <Chip key={chip} tone={chip === 'Operative' ? 'blue' : 'purple'}>
+          {chip}
+        </Chip>
+      ))}
       {person.tradeDisplay ? <Chip tone="outline">{person.tradeDisplay}</Chip> : null}
     </span>
   )
@@ -1188,10 +1182,7 @@ export function PickPerson({
                   <b className="bl-ellipsis">{person.displayName}</b>
                   <RoleChips person={person} />
                   {person.leaveCover ? (
-                    <small className="bl-cover">
-                      {person.leaveCover.leaveLabel} annual leave · book the {person.leaveCover.workingLabel}
-                      {person.leaveCover.hours ? ` ${person.leaveCover.hours.start}–${person.leaveCover.hours.end}` : ''}
-                    </small>
+                    <small className="bl-cover">{person.leaveCover.line}</small>
                   ) : null}
                 </span>
                 {person.leaveCover ? (
