@@ -1,11 +1,8 @@
+import { personSignatureName } from '@/lib/canonical'
 import { displayTradeType } from '@/lib/staff/staffTradeTypes'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import { isGhostUser } from '@/lib/canonical/userRosterSegment'
 import type { User } from '@/types'
-
-export function userDisplayName(user: Pick<User, 'firstName' | 'surname' | 'email'>): string {
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email
-}
 
 export function userTradeLabel(user: Pick<User, 'tradeTypePreset' | 'tradeTypeCustom'>): string {
   const trade = displayTradeType(user.tradeTypePreset, user.tradeTypeCustom)
@@ -33,7 +30,7 @@ export function filterHsRecipients(users: User[], search: string, trade: string)
     if (tradeFilter && tradeFilter !== 'All' && userTradeLabel(user) !== tradeFilter) return false
     if (!q) return true
     return (
-      userDisplayName(user).toLowerCase().includes(q) ||
+      personSignatureName(user).toLowerCase().includes(q) ||
       user.email.toLowerCase().includes(q) ||
       userTradeLabel(user).toLowerCase().includes(q)
     )
@@ -51,7 +48,7 @@ export function groupRecipientsByTrade(users: User[]): HsRecipientGroup[] {
   return Array.from(map.entries())
     .map(([trade, grouped]) => ({
       trade,
-      users: [...grouped].sort((a, b) => userDisplayName(a).localeCompare(userDisplayName(b))),
+      users: [...grouped].sort((a, b) => personSignatureName(a).localeCompare(personSignatureName(b))),
     }))
     .sort((a, b) => {
       if (a.trade === 'General' && b.trade !== 'General') return 1

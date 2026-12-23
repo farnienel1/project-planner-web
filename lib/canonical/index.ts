@@ -1686,6 +1686,7 @@ export {
   MATERIAL_ORDER_NO_RECIPIENT_MESSAGE,
   MATERIAL_ORDER_SEND_REFUSED_MESSAGE,
   MATERIAL_ORDER_TYPED_RECIPIENTS_MAX,
+  materialRecipientEmailKey,
   MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE,
   MATERIAL_REQUEST_FROM_SUFFIX,
   canSendMaterialOrders,
@@ -3050,7 +3051,9 @@ export { PUSH_TOKEN_STORED_LIMIT, nextStoredPushTokens, pushTokensReplacedBy, pu
 export {
   WRITE_METADATA_BY_BUILDER,
   builderWritesMetadata,
+  OFFLINE_RETRY_DELAYS_SECONDS,
   WRITE_TIMINGS,
+  offlineRetryDelaySeconds,
   bookingWriteWaitSeconds,
   WRITE_TIMED_OUT_MESSAGE,
   READ_TIMED_OUT_MESSAGE,
@@ -3256,6 +3259,7 @@ export {
   addUserLeaveDays,
   editUserAccess,
   inviteDetailsError,
+  inviteNeedsTrade,
   inviteEmailValid,
   invitePlaceholderUserCreateFields,
   operativeCreatedNotices,
@@ -3407,3 +3411,6 @@ export * from './bookLabour'
 export * from './variationSaves'
 // 1.146.0 (§4.5): switching between a set period and two date ranges.
 export { paymentRunModeChange, paymentRunSettingsAfterModeChange } from './organizationSettings'
+
+// 1.147.0 (P79, P402–P405): the material send sheet: a one-off recipient, a sent line, what a send writes and a failed send.
+export * from './materialSend'

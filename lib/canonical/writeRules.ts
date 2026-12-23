@@ -94,6 +94,19 @@ export const LATE_REFUSAL_MESSAGE = "This change couldn't be saved. Please check
 export const SIGN_OUT_FINISHING_SYNC_TEXT = 'Finishing sync…'
 
 /**
+ * 1.147.0 (P150): how long a phone waits before each timer pass over its queued changes, in seconds: 1, 2 and 5
+ * minutes, then every 10. A newly queued change starts again at the first. A pass is not itself a try: an item is
+ * tried at most `WRITE_TIMINGS.offlineMaxAttempts` times. Web has no queue (§2: online only).
+ */
+export const OFFLINE_RETRY_DELAYS_SECONDS = [60, 120, 300, 600] as const
+
+/** The wait before timer pass `pass` (0 = the first); the last wait repeats. */
+export function offlineRetryDelaySeconds(pass: number): number {
+  const index = Math.max(0, Math.floor(Number(pass) || 0))
+  return OFFLINE_RETRY_DELAYS_SECONDS[Math.min(index, OFFLINE_RETRY_DELAYS_SECONDS.length - 1)]
+}
+
+/**
  * The sign-out question (iOS `SignOutConfirmation`): `pendingCount` queued changes and `siteAuditDraftCount` unsent
  * site audits on this phone. With nothing pending: "Sign Out" / "Are you sure you want to sign out?" with Cancel and
  * Sign Out. Otherwise "Changes waiting to sync" with Sync now, Sign out anyway and Cancel.

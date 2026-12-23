@@ -1,6 +1,6 @@
 'use client'
 
-import { PAY_RATE_REQUIRED_MESSAGE, ghostBadgeLabel, isGhostUser, personPhone } from '@/lib/canonical'
+import { PAY_RATE_REQUIRED_MESSAGE, ghostBadgeLabel, isGhostUser, personPhone, personSignatureName } from '@/lib/canonical'
 import { usersWithoutPayRate } from '@/lib/staff/payRateRequired'
 import { useEffect, useMemo, useState } from 'react'
 import { usePendingNavigation } from '@/lib/navigation/usePendingNavigation'
@@ -84,10 +84,6 @@ function userHref(user: User, from: 'users' | 'operatives' | 'managers'): string
  */
 export type ManageUsersScope = 'all' | 'operatives' | 'managers'
 
-function displayName(user: User): string {
-  return `${user.firstName} ${user.surname}`.trim() || user.email
-}
-
 function avatarGradient(user: User): string {
   if (user.isSuperAdmin || user.permissions.adminAccess || user.role === 'admin') return 'from-[#4F46E5] to-[#2563EB]'
   if (user.permissions.operativeMode) return 'from-[#16A34A] to-[#0D9488]'
@@ -167,7 +163,7 @@ function PeopleNotice({
       <span style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6 }}>
         {people.map((user) => (
           <button key={user.id} type="button" onClick={() => onOpen(user)} className="pu-link" style={{ color: 'inherit' }}>
-            {displayName(user)}
+            {personSignatureName(user)}
           </button>
         ))}
       </span>
@@ -306,16 +302,16 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
   const filtered = useMemo(() => {
     if (singleListScope) {
       const bySegment = tabUsers.filter((user) => matchesRosterSegment(user, segment))
-      return filterRosterByNameQuery(bySegment, search, phones).sort((a, b) => displayName(a).localeCompare(displayName(b)))
+      return filterRosterByNameQuery(bySegment, search, phones).sort((a, b) => personSignatureName(a).localeCompare(personSignatureName(b)))
     }
     const q = search.trim().toLowerCase()
     let list = filterUsersForManageTabAndSegment(users, effectiveTab, segment, claimedEmails)
     if (q) {
       list = list.filter(
-        (user) => displayName(user).toLowerCase().includes(q) || user.email.toLowerCase().includes(q)
+        (user) => personSignatureName(user).toLowerCase().includes(q) || user.email.toLowerCase().includes(q)
       )
     }
-    return list.sort((a, b) => displayName(a).localeCompare(displayName(b)))
+    return list.sort((a, b) => personSignatureName(a).localeCompare(personSignatureName(b)))
   }, [singleListScope, tabUsers, phones, users, effectiveTab, segment, search, claimedEmails])
 
   // `usersMissingLineManager`: active people saved before the line-manager rule who still need one. Admins only.
@@ -643,7 +639,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                             selectUser(user)
                           }}
                         >
-                          <b className="truncate">{displayName(user)}</b>
+                          <b className="truncate">{personSignatureName(user)}</b>
                         </button>
                         <small className="truncate">{user.email || ghostBadgeLabel(user)}</small>
                       </span>
@@ -666,7 +662,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                           disabled={busy}
                           onClick={() => sendReset(user)}
                           title="Send password reset email"
-                          aria-label={`Send password reset email to ${displayName(user)}`}
+                          aria-label={`Send password reset email to ${personSignatureName(user)}`}
                           className="pu-btn icon sm"
                         >
                           <KeyIcon width={16} height={16} aria-hidden="true" />
@@ -678,7 +674,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                           disabled={busy}
                           onClick={() => resendInvite(user)}
                           title="Resend sign-up email with verification code"
-                          aria-label={`Resend sign-up email with verification code to ${displayName(user)}`}
+                          aria-label={`Resend sign-up email with verification code to ${personSignatureName(user)}`}
                           className="pu-btn icon sm"
                         >
                           <EnvelopeIcon width={16} height={16} aria-hidden="true" />
@@ -688,7 +684,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                         type="button"
                         onClick={() => selectUser(user)}
                         onFocus={() => prefetch(userHref(user, from))}
-                        aria-label={`Open ${displayName(user)}`}
+                        aria-label={`Open ${personSignatureName(user)}`}
                         aria-busy={pendingHref === userHref(user, from) || undefined}
                         className="pu-btn icon sm"
                       >

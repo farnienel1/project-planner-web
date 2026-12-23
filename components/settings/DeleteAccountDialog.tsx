@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -272,7 +273,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
             {admins.length === 0 ? <p className="text-sm text-(--ink3)">{SUPER_ADMIN_SUCCESSOR_EMPTY}</p> : null}
             {admins.map((row) => (
               <Button key={row.id} variant="secondary" disabled={busy} onClick={() => void handOver(row, false)}>
-                {`${row.firstName} ${row.surname}`.trim() || row.email}
+                {personSignatureName(row)}
               </Button>
             ))}
             {members.length > 0 ? (
@@ -280,7 +281,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
                 <p className="text-sm font-semibold text-(--ink)">{ACCOUNT_DELETE_COPY.handoverPromoteLabel}</p>
                 {members.map((row) => (
                   <Button key={row.id} variant="secondary" disabled={busy} onClick={() => void handOver(row, true)}>
-                    {`${row.firstName} ${row.surname}`.trim() || row.email}
+                    {personSignatureName(row)}
                   </Button>
                 ))}
               </>

@@ -9,7 +9,7 @@ import { searchMaterialCatalogue, type MaterialSuggestion } from '@/lib/material
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import type { MaterialContentMeasure, Project, ProjectMaterialLine } from '@/types'
-import { materialBrandText, materialLineText, materialQuantityError, materialSizeText } from '@/lib/canonical'
+import { materialBrandText, materialLineText, materialQuantityError, materialSizeText, personSignatureName } from '@/lib/canonical'
 import {
   OrderUnitFields,
   orderUnitDraftFrom,
@@ -114,8 +114,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
     try {
       const displayName =
         existing?.addedBy ||
-        `${user.firstName || ''} ${user.surname || ''}`.trim() ||
-        user.email.split('@')[0]
+        personSignatureName({ firstName: user.firstName, surname: user.surname, email: user.email.split('@')[0] })
       await saveMaterialLine(organization.id, {
         id: existing?.id,
         quantity: parsedQuantity,

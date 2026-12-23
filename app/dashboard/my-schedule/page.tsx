@@ -10,7 +10,7 @@ import { userBookingRemoveAction, userCanWriteBooking } from '@/lib/access/booki
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { useProjectStore } from '@/lib/stores/projectStore'
-import { bookingIdsForAccount, bookingOccupiesDay } from '@/lib/canonical'
+import { bookingIdsForAccount, bookingOccupiesDay, personSignatureName } from '@/lib/canonical'
 import {
   findOperativeForUser,
   getActiveOperativesForScheduling,
@@ -105,7 +105,7 @@ function MySchedulePageContent() {
   const operativesById = useMemo(() => {
     const map = new Map<string, string>()
     operatives.forEach((o) => {
-      map.set(o.id, `${o.firstName || ''} ${o.lastName || ''}`.trim() || o.email || o.id)
+      map.set(o.id, personSignatureName({ firstName: o.firstName, surname: o.lastName, email: o.email }) || o.id)
     })
     return map
   }, [operatives])

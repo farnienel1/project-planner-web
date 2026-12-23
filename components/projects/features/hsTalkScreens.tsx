@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
 import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
@@ -271,7 +272,7 @@ export function HsSignatureList({
       {signatures.map((signature) => {
         const person = users.find((entry) => entry.id === signature.userId)
         const name = person
-          ? `${person.firstName} ${person.surname}`.trim() || person.email
+          ? personSignatureName(person)
           : signature.userId
         return (
           <li key={signature.id} className="flex justify-between gap-3 text-xs text-slate-600">

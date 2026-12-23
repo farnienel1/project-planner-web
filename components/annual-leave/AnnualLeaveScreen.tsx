@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -158,7 +159,7 @@ export function AnnualLeaveScreen() {
 
       {(tab === 'mine' || !canTeam) && user ? (
         <AnnualLeaveReportButton
-          personName={`${user.firstName ?? ''} ${user.surname ?? ''}`.trim() || user.email}
+          personName={personSignatureName(user)}
           personSubtitle={user.email}
           bookings={myBookings}
           personIds={myLeaveIds}

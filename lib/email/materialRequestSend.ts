@@ -1,3 +1,4 @@
+import { materialRecipientEmailKey } from '@/lib/canonical'
 import {
   EmailBatchUnsupportedError,
   EmailUnconfirmedError,
@@ -57,7 +58,7 @@ export async function sendMaterialRequestMessages(
   deps: MaterialRequestSendDeps
 ): Promise<MaterialRequestSendOutcome> {
   const log = deps.log || (() => {})
-  const sender = input.senderEmail.trim().toLowerCase()
+  const sender = materialRecipientEmailKey(input.senderEmail)
   try {
     const batch = await deps.sendBatch({
       messages: input.messages,
@@ -68,7 +69,7 @@ export async function sendMaterialRequestMessages(
       ccCaller: true,
       requestId: input.requestId,
     })
-    const failedSet = new Set(batch.failed.map((row) => row.toLowerCase()))
+    const failedSet = new Set(batch.failed.map(materialRecipientEmailKey))
     const outcome: MaterialRequestSendOutcome = {
       sent: 0,
       copies: 0,
@@ -78,7 +79,7 @@ export async function sendMaterialRequestMessages(
       mode: 'batch',
     }
     for (const message of input.messages) {
-      const to = message.to.trim().toLowerCase()
+      const to = materialRecipientEmailKey(message.to)
       const result = batch.results.find((row) => row.to === to)
       if (failedSet.has(to) || !result) {
         outcome.failed.push(to)
@@ -110,8 +111,8 @@ export async function sendMaterialRequestMessages(
       return {
         sent: 0,
         copies: 0,
-        failed: input.messages.map((row) => row.to.trim().toLowerCase()),
-        failures: input.messages.map((row) => ({ email: row.to.trim().toLowerCase(), reason: deps.reason(message) })),
+        failed: input.messages.map((row) => materialRecipientEmailKey(row.to)),
+        failures: input.messages.map((row) => ({ email: materialRecipientEmailKey(row.to), reason: deps.reason(message) })),
         messageIds: [],
         mode: 'batch',
       }
@@ -124,7 +125,7 @@ export async function sendMaterialRequestMessages(
   const outcome: MaterialRequestSendOutcome = { sent: 0, copies: 0, failed: [], failures: [], messageIds: [], mode: 'single' }
   const results = await Promise.all(
     input.messages.map(async (message) => {
-      const to = message.to.trim().toLowerCase()
+      const to = materialRecipientEmailKey(message.to)
       try {
         const result = await deps.sendOne({
           to,

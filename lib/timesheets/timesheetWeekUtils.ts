@@ -1,3 +1,4 @@
+import { personSignatureName } from '@/lib/canonical'
 import type { Operative, User } from '@/types'
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { dayKey, startOfLondonWeek } from '@/lib/ios-parity/londonTime'
@@ -27,7 +28,7 @@ export function subjectForUser(user: User, operatives: Operative[]): TimesheetSu
   return {
     key: linked ? `operative:${linked.id}` : `user:${user.id}`,
     kind: linked ? 'operative' : 'manager',
-    name: `${user.firstName} ${user.surname}`.trim() || user.email,
+    name: personSignatureName(user),
     userId: user.id,
     operativeId: linked?.id,
     dayRate: user.dayRate ?? linked?.dayRate,

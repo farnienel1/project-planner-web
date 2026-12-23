@@ -1,3 +1,4 @@
+import { personSignatureName } from '@/lib/canonical'
 import type { Booking } from '@/types'
 import {
   managerSiteBookingToScheduleBooking,
@@ -31,11 +32,11 @@ export function buildPeopleNameMap(
   for (const operative of operatives) {
     map.set(
       operative.id,
-      `${operative.firstName || ''} ${operative.lastName || ''}`.trim() || operative.email || operative.id
+      personSignatureName({ firstName: operative.firstName, surname: operative.lastName, email: operative.email }) || operative.id
     )
   }
   for (const user of users) {
-    map.set(user.id, `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || user.id)
+    map.set(user.id, personSignatureName(user) || user.id)
   }
   return map
 }

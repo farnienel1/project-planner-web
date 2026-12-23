@@ -1,3 +1,4 @@
+import { personSignatureName } from '@/lib/canonical'
 import type { Manager, Operative } from '@/types'
 import { dedupeOperativesByEmail } from '@/lib/operatives/operativeRosterUtils'
 import { isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
@@ -90,7 +91,7 @@ export function taskPickerExtras(input: {
     seen.add(key)
     const rows: ReadonlyArray<Manager | Operative> = kind === 'manager' ? input.allManagers : input.allOperatives
     const row = rows.find((entry) => idKey(entry.id) === idKey(id))
-    const name = row ? `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email : ''
+    const name = row ? personSignatureName({ firstName: row.firstName, surname: row.lastName, email: row.email }) : ''
     extras.push({ kind, id, label: name || `Unknown person · ${bookingPersonIdHint(id)}` })
   }
   for (const id of input.selectedManagers) add('manager', id)

@@ -18,8 +18,6 @@ import {
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
-import { materialSendQuantityFields } from '@/lib/materials/sendListLogic'
-
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
@@ -33,16 +31,24 @@ import {
   CANONICAL_TIME_ZONE,
   MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
   MATERIAL_ORDER_ONE_WHOLESALER_TITLE,
+  MATERIAL_ONE_OFF_NEEDS_NAME_MESSAGE,
   MATERIAL_RESEND_REVIEW_COPY,
+  MATERIAL_SEND_UNCONFIRMED_MESSAGE,
   clockMinutesFromDeliveryInstant,
   defaultMaterialDeliveryRequiredAt,
   formatClockMinutes,
   formatMaterialCutOffClock,
   formatMaterialDeliveryRequired,
   materialDeliveryInstant,
+  materialOneOffNeedsName,
   materialOrderIncludesDeliveryRequired,
+  materialRecipientAdded,
+  materialRecipientEmailKey,
+  materialSendFailureMessage,
+  materialSendLineQuantityFields,
   materialWhatsAppRows,
   parseClockMinutes,
+  personSignatureName,
   resolveMaterialCutOffClock,
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -137,7 +143,7 @@ export function MaterialsSendListSheet({
   const pendingOneOff = useMemo(() => {
     const parsed = parseOneOffRecipient(newRecipientName, newEmail, newPhone)
     if (!parsed) return null
-    if (oneOffRecipients.some((row) => row.email.toLowerCase() === parsed.email.toLowerCase())) return null
+    if (materialRecipientAdded(oneOffRecipients, parsed.email)) return null
     if (oneOffRecipients.length >= MATERIAL_ORDER_TYPED_RECIPIENTS_MAX) return null
     return parsed
   }, [newRecipientName, newEmail, newPhone, oneOffRecipients])
@@ -145,7 +151,7 @@ export function MaterialsSendListSheet({
     () => (pendingOneOff ? [...oneOffRecipients, pendingOneOff] : oneOffRecipients),
     [oneOffRecipients, pendingOneOff]
   )
-  const oneOffNeedsName = newEmail.trim().includes('@') && !newRecipientName.trim()
+  const oneOffNeedsName = materialOneOffNeedsName(newRecipientName, newEmail)
   const recipientCount = selectedContactIds.size + effectiveOneOffRecipients.length
   const selectedMaterials = useMemo(
     () => materials.filter((item) => selectedMaterialIds.has(item.id)),
@@ -175,12 +181,12 @@ export function MaterialsSendListSheet({
   const addOneOff = () => {
     const parsed = parseOneOffRecipient(newRecipientName, newEmail, newPhone)
     if (!parsed) return
-    const replacing = oneOffRecipients.some((row) => row.email.toLowerCase() === parsed.email.toLowerCase())
+    const replacing = materialRecipientAdded(oneOffRecipients, parsed.email)
     if (!replacing && oneOffLimitReached) {
       setError(MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE)
       return
     }
-    setOneOffRecipients((prev) => [...prev.filter((row) => row.email.toLowerCase() !== parsed.email.toLowerCase()), parsed])
+    setOneOffRecipients((prev) => [...prev.filter((row) => !materialRecipientAdded([row], parsed.email)), parsed])
     setNewRecipientName('')
     setNewEmail('')
     setNewPhone('')
@@ -197,11 +203,10 @@ export function MaterialsSendListSheet({
   // `materialWhatsAppRows`: the message, the wa.me number and any landline refusal come from the rulebook.
   const whatsAppRow = useMemo(() => {
     if (!whatsAppOpen || !activeWhatsAppRecipient) return null
-    const senderName = `${user?.firstName || ''} ${user?.surname || ''}`.trim() || user?.email || ''
     const [row] = materialWhatsAppRows({
       requestType: whatsAppType,
       organisationName: organization?.name || '',
-      requestingUserName: senderName,
+      requestingUserName: personSignatureName(user),
       jobNumber: project.jobNumber,
       projectName: project.siteName,
       projectAddress: siteAddress,
@@ -209,7 +214,7 @@ export function MaterialsSendListSheet({
       countryCode,
       materials: selectedMaterials.map((item) => ({
         material: item.material,
-        ...materialSendQuantityFields(item),
+        ...materialSendLineQuantityFields(item),
         brand: item.brand,
         productCode: item.productCode,
         notes: item.notes,
@@ -322,7 +327,6 @@ export function MaterialsSendListSheet({
     setError(null)
     const items = materials.filter((item) => materialIds.includes(item.id))
     const recipients = buildRecipientSnapshots(wholesalers, selectedContactIds, effectiveOneOffRecipients)
-    const senderName = `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email
     // One id for this Send press: the email function never sends this request to the same recipient twice.
     const requestId = newUuid()
     try {
@@ -346,7 +350,7 @@ export function MaterialsSendListSheet({
           recipients: recipients.map((row) => ({ name: row.name, email: row.email })),
           materials: items.map((item) => ({
             material: item.material,
-            ...materialSendQuantityFields(item),
+            ...materialSendLineQuantityFields(item),
             brand: item.brand,
             productCode: item.productCode,
             notes: item.notes,
@@ -363,7 +367,7 @@ export function MaterialsSendListSheet({
       }
       if (!response.ok && payload.unconfirmed) {
         // The email service could not confirm the send: it may have gone. Never say "not sent".
-        const message = payload.error || 'The email may not have been sent. Check your sent items before sending again.'
+        const message = payload.error || MATERIAL_SEND_UNCONFIRMED_MESSAGE
         toast(message)
         throw new Error(message)
       }
@@ -387,8 +391,8 @@ export function MaterialsSendListSheet({
           sentAt: new Date(),
           materialsDate: materialsDay,
           deliveryRequiredAt: materialOrderIncludesDeliveryRequired(type) ? deliveryAt : undefined,
-          sentBy: senderName,
-          recipients: recipients.filter((row) => !partialFailures.some((failure) => failure.email === row.email.trim().toLowerCase())).map((row) => ({
+          sentBy: personSignatureName(user),
+          recipients: recipients.filter((row) => !partialFailures.some((failure) => failure.email === materialRecipientEmailKey(row.email))).map((row) => ({
             name: row.name,
             email: row.email,
             wholesalerName: row.wholesalerName,
@@ -396,7 +400,7 @@ export function MaterialsSendListSheet({
           lines: items.map((item) => ({
             materialId: item.id,
             name: item.material,
-            ...materialSendQuantityFields(item),
+            ...materialSendLineQuantityFields(item),
             brand: item.brand,
             productCode: item.productCode,
           })),
@@ -404,7 +408,6 @@ export function MaterialsSendListSheet({
         await updateMaterialWorkflowStatuses(
           organization.id,
           items.map((item) => item.id),
-          type === 'order' ? 'ordered' : 'sentForQuote',
           type
         )
       } catch (persistErr: unknown) {
@@ -412,12 +415,7 @@ export function MaterialsSendListSheet({
       }
       setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length })
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to send material list'
-      if (/insufficient permissions|permission-denied/i.test(message)) {
-        setError('Could not send this list. Check you are signed in to this organisation and try again.')
-      } else {
-        setError(message)
-      }
+      setError(materialSendFailureMessage(err instanceof Error ? err.message : 'Failed to send material list'))
     } finally {
       setIsSending(false)
     }
@@ -760,7 +758,7 @@ export function MaterialsSendListSheet({
                   placeholder="Mobile (for WhatsApp)"
                 />
                 {oneOffNeedsName ? (
-                  <p className="text-[11px] text-amber-700">Add a name to include this email.</p>
+                  <p className="text-[11px] text-amber-700">{MATERIAL_ONE_OFF_NEEDS_NAME_MESSAGE}</p>
                 ) : null}
                 <div className="flex justify-end">
                   <button

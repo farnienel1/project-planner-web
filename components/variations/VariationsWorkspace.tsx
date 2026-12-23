@@ -56,6 +56,7 @@ import {
   variationPreviousNumbers,
   variationTotals,
   variationRemoveConfirmText,
+  personSignatureName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -67,7 +68,7 @@ const STATUS_LABEL: Record<VariationStatus, string> = { open: 'Open', submitted:
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Someone'
+  return personSignatureName(user) || 'Someone'
 }
 
 function hoursText(hours: number): string {

@@ -1,3 +1,4 @@
+import { personSignatureName } from '@/lib/canonical'
 import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { companyLogoWriteFields } from '@/lib/canonical/companyLogo'
@@ -242,7 +243,7 @@ export async function createPendingOrganization(
     } catch {
       // Dashboard layout can be seeded later; do not block org creation.
     }
-    const founderName = `${input.firstName} ${input.surname}`.trim() || email
+    const founderName = personSignatureName({ firstName: input.firstName, surname: input.surname, email })
     void seedStarterMaterialCatalogue({
       organizationId,
       createdByUserId: userId,

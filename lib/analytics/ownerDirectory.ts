@@ -1,3 +1,4 @@
+import { personSignatureName } from '@/lib/canonical'
 import { parseAppUserDocument, defaultUserPermissions } from '@/lib/ios-parity/converters'
 import { asDate } from '@/lib/ios-parity/firestoreCodec'
 import { isPlatformOwnerSentinelOrg } from '@/lib/platform/owner'
@@ -123,7 +124,7 @@ export function isPermissionDenied(error: unknown): boolean {
 }
 
 export function ownerPersonName(user: { firstName?: string; surname?: string; email?: string }): string {
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Unknown user'
+  return personSignatureName(user) || 'Unknown user'
 }
 
 export function ownerRoleLabel(role?: string): string {

@@ -17,7 +17,7 @@ import { useDeadlineStore } from '@/lib/stores/deadlineStore'
 import { isOperativeMode } from '@/lib/permissions'
 import { liveUserIdsOnJob } from '@/lib/access/workAccess'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
-import { DEADLINE_MULTIPLE_FLOORS_GROUP, DEADLINE_TABS, deadlineSummaryLine, deadlineTabCounts, personIdSet } from '@/lib/canonical'
+import { DEADLINE_MULTIPLE_FLOORS_GROUP, DEADLINE_TABS, deadlineSummaryLine, deadlineTabCounts, personIdSet, personSignatureName } from '@/lib/canonical'
 import type { DeadlineTabKey } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { healthSafetyFilePath, uploadFile } from '@/lib/firebase/storageUtils'
@@ -72,10 +72,6 @@ const GROUP_LABELS: { id: DeadlineGrouping; label: string }[] = [
   { id: 'assignee', label: 'Who' },
 ]
 
-function displayName(user: User): string {
-  return `${user.firstName} ${user.surname}`.trim() || user.email
-}
-
 export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Project; isSmallWorks: boolean }) {
   const { organization, user } = useAuthStore()
   const { users, loadUsers } = useOrgUserStore()
@@ -103,7 +99,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
 
   const canManage = !isOperativeMode(user)
   const contextKind = isSmallWorks ? 'Small Work' : 'Project'
-  const authorName = user ? displayName(user) : 'Unknown'
+  const authorName = user ? personSignatureName(user) : 'Unknown'
 
   useEffect(() => {
     if (!organization?.id) return
@@ -180,7 +176,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       .filter((member) => member.isActive !== false && !isPendingPerson(member))
       .map((member) => ({
         id: member.id,
-        name: displayName(member),
+        name: personSignatureName(member),
         subtitle: member.tradeTypeCustom || member.tradeTypePreset || member.email,
         isLive: live.has(member.id),
       }))

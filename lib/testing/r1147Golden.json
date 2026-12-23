@@ -1,0 +1,625 @@
+{
+ "sendList": {
+  "oneOffs": {
+   "[\"Pat Hall\",\"pat@site.test\"]": {
+    "id": "oneoff-pat@site.test",
+    "name": "Pat Hall",
+    "email": "pat@site.test"
+   },
+   "[\"  Pat Hall \",\"  Pat@Site.TEST \"]": {
+    "id": "oneoff-pat@site.test",
+    "name": "Pat Hall",
+    "email": "Pat@Site.TEST"
+   },
+   "[\"Pat\",\"pat@site.test\",\" 07700 900123 \"]": {
+    "id": "oneoff-pat@site.test",
+    "name": "Pat",
+    "email": "pat@site.test",
+    "phone": "07700 900123"
+   },
+   "[\"Pat\",\"pat@site.test\",\"  \"]": {
+    "id": "oneoff-pat@site.test",
+    "name": "Pat",
+    "email": "pat@site.test"
+   },
+   "[\"\",\"pat@site.test\"]": null,
+   "[\"   \",\"pat@site.test\"]": null,
+   "[\"Pat\",\"\"]": null,
+   "[\"Pat\",\"pat.site.test\"]": null,
+   "[\"Pat\",\"@\"]": {
+    "id": "oneoff-@",
+    "name": "Pat",
+    "email": "@"
+   },
+   "[\"Pat\",\"pat smith@x\"]": {
+    "id": "oneoff-pat smith@x",
+    "name": "Pat",
+    "email": "pat smith@x"
+   },
+   "[\"Ünal\",\"ÜNAL@SITE.TEST\"]": {
+    "id": "oneoff-ünal@site.test",
+    "name": "Ünal",
+    "email": "ÜNAL@SITE.TEST"
+   },
+   "[\"Pat\",\"\\tpat@site.test\\n\"]": {
+    "id": "oneoff-pat@site.test",
+    "name": "Pat",
+    "email": "pat@site.test"
+   }
+  },
+  "quantities": [
+   {
+    "quantity": 2,
+    "unit": "Drum",
+    "lengthDisplay": "50 m",
+    "orderUnit": "Drum",
+    "contentAmount": 50,
+    "contentMeasure": "m",
+    "quantityText": "2no 50m drums"
+   },
+   {
+    "quantity": 100,
+    "unit": "Length",
+    "lengthDisplay": "1 m",
+    "orderUnit": "Metre",
+    "quantityText": "100m"
+   },
+   {
+    "quantity": 12.5,
+    "unit": "Length",
+    "lengthDisplay": "1 m",
+    "orderUnit": "Metre",
+    "quantityText": "12.5m"
+   },
+   {
+    "quantity": 10,
+    "unit": "Length",
+    "lengthDisplay": "3 m",
+    "orderUnit": "Length",
+    "contentAmount": 3,
+    "contentMeasure": "m",
+    "quantityText": "10no 3m lengths"
+   },
+   {
+    "quantity": 4,
+    "unit": "Length",
+    "lengthDisplay": "150 mm",
+    "orderUnit": "Length",
+    "contentAmount": 150,
+    "contentMeasure": "mm"
+   },
+   {
+    "quantity": 2,
+    "unit": "Box",
+    "orderUnit": "Box",
+    "contentAmount": 100,
+    "contentMeasure": "pcs",
+    "quantityText": "2no boxes of 100"
+   },
+   {
+    "quantity": 4,
+    "unit": "Number",
+    "orderUnit": "Each",
+    "quantityText": "4no"
+   },
+   {
+    "quantity": 1,
+    "unit": "Drum",
+    "lengthDisplay": "25 m",
+    "orderUnit": "Reel",
+    "contentAmount": 25,
+    "contentMeasure": "m"
+   },
+   {
+    "quantity": 3,
+    "unit": "Number"
+   },
+   {
+    "quantity": 0,
+    "unit": "Pallet",
+    "orderUnit": "Pallet"
+   },
+   {
+    "quantity": 3,
+    "unit": "Number",
+    "orderUnit": "odd"
+   }
+  ],
+  "unconfirmed": "The email may not have been sent. Check your sent items before sending again."
+ },
+ "sendWrites": {
+  "an order": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/org/materialSendRecords/S1",
+     "data": {
+      "id": "S1",
+      "projectId": "P1",
+      "requestType": "Order",
+      "sentAt": {
+       "timestamp": 1798018200000
+      },
+      "sentBy": "Pat Hall",
+      "recipients": [
+       {
+        "name": "Sam",
+        "email": "Sam@W.test",
+        "wholesalerName": "W Ltd"
+       }
+      ],
+      "lines": [
+       {
+        "materialId": "M1",
+        "name": "Cable",
+        "quantity": 2,
+        "unit": "Drum",
+        "productCode": "C1",
+        "lengthDisplay": "50 m",
+        "quantityText": "2no 50m drums"
+       },
+       {
+        "materialId": "M2",
+        "name": "Clips",
+        "quantity": 4,
+        "unit": "Number",
+        "quantityText": "4no"
+       }
+      ],
+      "materialsDate": {
+       "timestamp": 1798070400000
+      },
+      "deliveryRequiredAt": {
+       "timestamp": 1798099200000
+      }
+     }
+    }
+   ],
+   "materials": [
+    {
+     "id": "M1",
+     "status": "draft"
+    },
+    {
+     "id": "M2",
+     "status": "ordered"
+    },
+    {
+     "id": "M3",
+     "status": "Sent for Quote"
+    }
+   ],
+   "sendRecords": [
+    {
+     "id": "S1",
+     "projectId": "P1",
+     "requestType": "order",
+     "sentAt": "2026-12-23T09:30:00.000Z",
+     "materialsDate": "2026-12-24T00:00:00.000Z",
+     "sentBy": "Pat Hall",
+     "deliveryRequiredAt": "2026-12-24T08:00:00.000Z",
+     "recipients": [
+      {
+       "name": "Sam",
+       "email": "Sam@W.test",
+       "wholesalerName": "W Ltd"
+      }
+     ],
+     "lines": [
+      {
+       "materialId": "M1",
+       "name": "Cable",
+       "quantity": 2,
+       "unit": "Drum",
+       "productCode": "C1",
+       "lengthDisplay": "50 m",
+       "quantityText": "2no 50m drums"
+      },
+      {
+       "materialId": "M2",
+       "name": "Clips",
+       "quantity": 4,
+       "unit": "Number",
+       "quantityText": "4no"
+      }
+     ]
+    }
+   ]
+  },
+  "a quote leaves the delivery time out": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/org/materialSendRecords/S1",
+     "data": {
+      "id": "S1",
+      "projectId": "P1",
+      "requestType": "Quote",
+      "sentAt": {
+       "timestamp": 1798018200000
+      },
+      "sentBy": "Pat Hall",
+      "recipients": [
+       {
+        "name": "Sam",
+        "email": "Sam@W.test",
+        "wholesalerName": "W Ltd"
+       }
+      ],
+      "lines": [
+       {
+        "materialId": "M1",
+        "name": "Cable",
+        "quantity": 2,
+        "unit": "Drum",
+        "productCode": "C1",
+        "lengthDisplay": "50 m",
+        "quantityText": "2no 50m drums"
+       },
+       {
+        "materialId": "M2",
+        "name": "Clips",
+        "quantity": 4,
+        "unit": "Number",
+        "quantityText": "4no"
+       }
+      ],
+      "materialsDate": {
+       "timestamp": 1798070400000
+      }
+     }
+    }
+   ],
+   "materials": [
+    {
+     "id": "M1",
+     "status": "draft"
+    },
+    {
+     "id": "M2",
+     "status": "ordered"
+    },
+    {
+     "id": "M3",
+     "status": "Sent for Quote"
+    }
+   ],
+   "sendRecords": [
+    {
+     "id": "S1",
+     "projectId": "P1",
+     "requestType": "quote",
+     "sentAt": "2026-12-23T09:30:00.000Z",
+     "materialsDate": "2026-12-24T00:00:00.000Z",
+     "sentBy": "Pat Hall",
+     "recipients": [
+      {
+       "name": "Sam",
+       "email": "Sam@W.test",
+       "wholesalerName": "W Ltd"
+      }
+     ],
+     "lines": [
+      {
+       "materialId": "M1",
+       "name": "Cable",
+       "quantity": 2,
+       "unit": "Drum",
+       "productCode": "C1",
+       "lengthDisplay": "50 m",
+       "quantityText": "2no 50m drums"
+      },
+      {
+       "materialId": "M2",
+       "name": "Clips",
+       "quantity": 4,
+       "unit": "Number",
+       "quantityText": "4no"
+      }
+     ]
+    }
+   ]
+  },
+  "no materials day": {
+   "writes": [
+    {
+     "op": "set",
+     "path": "organizations/org/materialSendRecords/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "data": {
+      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+      "projectId": "P1",
+      "requestType": "Order",
+      "sentAt": {
+       "timestamp": 1798018200000
+      },
+      "sentBy": "Pat Hall",
+      "recipients": [
+       {
+        "name": "Sam",
+        "email": "Sam@W.test",
+        "wholesalerName": "W Ltd"
+       }
+      ],
+      "lines": [
+       {
+        "materialId": "M1",
+        "name": "Cable",
+        "quantity": 2,
+        "unit": "Drum",
+        "productCode": "C1",
+        "lengthDisplay": "50 m",
+        "quantityText": "2no 50m drums"
+       },
+       {
+        "materialId": "M2",
+        "name": "Clips",
+        "quantity": 4,
+        "unit": "Number",
+        "quantityText": "4no"
+       }
+      ]
+     }
+    }
+   ],
+   "materials": [
+    {
+     "id": "M1",
+     "status": "draft"
+    },
+    {
+     "id": "M2",
+     "status": "ordered"
+    },
+    {
+     "id": "M3",
+     "status": "Sent for Quote"
+    }
+   ],
+   "sendRecords": [
+    {
+     "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
+     "projectId": "P1",
+     "requestType": "order",
+     "sentAt": "2026-12-23T09:30:00.000Z",
+     "sentBy": "Pat Hall",
+     "recipients": [
+      {
+       "name": "Sam",
+       "email": "Sam@W.test",
+       "wholesalerName": "W Ltd"
+      }
+     ],
+     "lines": [
+      {
+       "materialId": "M1",
+       "name": "Cable",
+       "quantity": 2,
+       "unit": "Drum",
+       "productCode": "C1",
+       "lengthDisplay": "50 m",
+       "quantityText": "2no 50m drums"
+      },
+      {
+       "materialId": "M2",
+       "name": "Clips",
+       "quantity": 4,
+       "unit": "Number",
+       "quantityText": "4no"
+      }
+     ]
+    }
+   ]
+  },
+  "sent as order": {
+   "writes": [
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M1",
+     "data": {
+      "status": "ordered",
+      "lastSentRequestType": "Order",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M2",
+     "data": {
+      "status": "ordered",
+      "lastSentRequestType": "Order",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M3",
+     "data": {
+      "status": "ordered",
+      "lastSentRequestType": "Order",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    }
+   ],
+   "materials": [
+    {
+     "id": "M1",
+     "status": "ordered",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Order"
+    },
+    {
+     "id": "M2",
+     "status": "ordered",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Order"
+    },
+    {
+     "id": "M3",
+     "status": "ordered",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Order"
+    }
+   ],
+   "sendRecords": []
+  },
+  "sent as quote": {
+   "writes": [
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M1",
+     "data": {
+      "status": "sentForQuote",
+      "lastSentRequestType": "Quote",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M2",
+     "data": {
+      "status": "ordered",
+      "lastSentRequestType": "Quote",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/materials/M3",
+     "data": {
+      "status": "sentForQuote",
+      "lastSentRequestType": "Quote",
+      "lastSentAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedAt": {
+       "_methodName": "serverTimestamp"
+      }
+     }
+    }
+   ],
+   "materials": [
+    {
+     "id": "M1",
+     "status": "sentForQuote",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Quote"
+    },
+    {
+     "id": "M2",
+     "status": "ordered",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Quote"
+    },
+    {
+     "id": "M3",
+     "status": "sentForQuote",
+     "lastSentAt": "2026-12-23T09:30:00.000Z",
+     "lastSentRequestType": "Quote"
+    }
+   ],
+   "sendRecords": []
+  }
+ },
+ "superAdmin": [
+  [
+   true,
+   false,
+   false
+  ],
+  [
+   true,
+   false,
+   false
+  ],
+  [
+   true,
+   true,
+   true
+  ],
+  [
+   true,
+   true,
+   true
+  ],
+  [
+   false,
+   false,
+   false
+  ],
+  [
+   false,
+   false,
+   false
+  ],
+  [
+   false,
+   false,
+   false
+  ],
+  [
+   false,
+   false,
+   false
+  ]
+ ],
+ "invite": [
+  [
+   null,
+   null,
+   null,
+   null
+  ],
+  [
+   "Trade is required.",
+   null,
+   "Trade is required.",
+   null
+  ],
+  [
+   "Trade is required.",
+   null,
+   "Trade is required.",
+   null
+  ],
+  [
+   "Trade is required.",
+   null,
+   "Trade is required.",
+   null
+  ],
+  [
+   "Trade is required.",
+   null,
+   "Trade is required.",
+   null
+  ]
+ ],
+ "stamp": {
+  "timestamp": 1798018200000
+ }
+}

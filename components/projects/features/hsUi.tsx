@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useMemo, useState, type ReactNode } from 'react'
 import { CheckIcon, MagnifyingGlassIcon } from '@heroicons/react/24/solid'
 import type { HSToolboxTalk, User } from '@/types'
@@ -7,7 +8,6 @@ import {
   filterHsRecipients,
   groupRecipientsByTrade,
   recipientTradeFilters,
-  userDisplayName,
   userTradeLabel,
 } from '@/lib/healthSafety/hsPeople'
 import { filterToolboxTalks, groupTalksByCategory, talkTradeFilters } from '@/lib/healthSafety/hsTalks'
@@ -208,7 +208,7 @@ export function HsRecipientPicker({
                       className="flex w-full items-center justify-between gap-3 border-t border-[#EEF1F5] px-4 py-2.5 text-left"
                     >
                       <span>
-                        <span className="block text-sm font-medium text-slate-900">{userDisplayName(user)}</span>
+                        <span className="block text-sm font-medium text-slate-900">{personSignatureName(user)}</span>
                         <span className="text-[11px] text-slate-500">{userTradeLabel(user)}</span>
                       </span>
                       <span

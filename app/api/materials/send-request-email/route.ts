@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
 import { bearerToken, firestoreCreateServerTime, firestoreGet, firestoreListCollection, firestoreQueryEqual, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { defaultMaterialRequestSendDeps, sendMaterialRequestMessages } from '@/lib/email/materialRequestSend'
-import { MATERIAL_EMAIL_UNCONFIRMED_MESSAGE } from '@/lib/email/resendClient'
 import { buildMaterialRequestEmail } from '@/lib/email/materialRequestEmail'
 import {
+  MATERIAL_SEND_UNCONFIRMED_MESSAGE,
+  materialRecipientEmailKey,
   defaultMaterialDeliveryRequiredAt,
   formatMaterialDeliveryRequired,
   materialOrderIncludesDeliveryRequired,
@@ -115,8 +116,8 @@ function parseRecipients(rows: RecipientBody[] | undefined) {
     const email = clampString(row.email, 254)
     if (!name || !email || !isValidEmail(email)) return null
     // The same address twice (two wholesalers sharing a contact, a typed address that is also saved) gets one email.
-    if (recipients.some((row) => row.email === email.toLowerCase())) continue
-    recipients.push({ name, email: email.toLowerCase() })
+    if (recipients.some((row) => row.email === materialRecipientEmailKey(email))) continue
+    recipients.push({ name, email: materialRecipientEmailKey(email) })
   }
   return recipients
 }
@@ -137,7 +138,7 @@ async function materialJobCheck(
   /** The caller's users document, already read by the route (null when it could not be read). */
   callerDoc: Record<string, unknown> | null
 ): Promise<{ ok: true; job: Record<string, unknown> | null } | { ok: false; status: number; message: string }> {
-  const email = (user.email || '').trim().toLowerCase()
+  const email = materialRecipientEmailKey(user.email)
   // The sender's own documents and managers-list rows do not depend on the job: read them while the job is read.
   const callerReads = Promise.all([
     Promise.resolve(callerDoc),
@@ -338,7 +339,7 @@ export async function POST(request: NextRequest) {
       context: {
         supplierName: recipient.name,
         userName: senderName,
-        userEmail: senderEmail.toLowerCase(),
+        userEmail: materialRecipientEmailKey(senderEmail),
         userPhone: senderPhone,
         userCompany: senderCompany,
         jobNumber,
@@ -373,10 +374,10 @@ export async function POST(request: NextRequest) {
   const { sent, copies, failed, failures, messageIds } = outcome
   // Review of #370 (L2): every address that was sent to now has its `materialContacts` document (created once, never
   // changed), so later sends carry no box. Best effort: a refused or failed write only means a box next time.
-  const failedEmails = new Set(failures.map((row) => row.email.trim().toLowerCase()))
+  const failedEmails = new Set(failures.map((row) => materialRecipientEmailKey(row.email)))
   await Promise.all(
     recipients
-      .filter((recipient) => contactKnown.get(recipient.email) === false && !failedEmails.has(recipient.email.trim().toLowerCase()))
+      .filter((recipient) => contactKnown.get(recipient.email) === false && !failedEmails.has(materialRecipientEmailKey(recipient.email)))
       .map((recipient) => {
         const path = materialContactPath(access.organizationId, recipient.email)
         return path
@@ -386,7 +387,7 @@ export async function POST(request: NextRequest) {
   )
   if (outcome.unconfirmed) {
     // It may have gone: never "Email not sent". The same request id is never sent twice by the function.
-    return Response.json({ ok: false, unconfirmed: true, error: MATERIAL_EMAIL_UNCONFIRMED_MESSAGE }, { status: 502 })
+    return Response.json({ ok: false, unconfirmed: true, error: MATERIAL_SEND_UNCONFIRMED_MESSAGE }, { status: 502 })
   }
 
   if (sent === 0) {

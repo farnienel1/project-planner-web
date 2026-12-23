@@ -46,11 +46,11 @@ import {
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import type { Project, User } from '@/types'
-import { currencySymbol, formatMoney, variationMaterialLineFields, variationMaterialQuantity } from '@/lib/canonical'
+import { currencySymbol, formatMoney, variationMaterialLineFields, variationMaterialQuantity, personSignatureName } from '@/lib/canonical'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Someone'
+  return personSignatureName(user) || 'Someone'
 }
 
 /** One evidence upload in progress (rulebook 1.52.0: progress and the real error are shown, never swallowed). */

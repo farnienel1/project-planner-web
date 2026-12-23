@@ -61,6 +61,7 @@ import {
   ghostBadgeLabel,
   isGhostUser,
   leaveRecordsForAccount,
+  personSignatureName,
 } from '@/lib/canonical'
 import { loadTaxIds, saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
@@ -91,6 +92,7 @@ import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualificati
 import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
 import { canManageOperativesOnly, canManageOrganisationQualifications, staffAccountRole } from '@/lib/permissions'
 import {
+  editUserAccess,
   LINE_MANAGER_LOCKED_MESSAGE,
   canChangeLineManager,
   canDeleteUser,
@@ -110,7 +112,7 @@ import {
   type PersonAccessChange,
 } from '@/lib/canonical'
 import { PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
-import { subjectIsSuperAdmin, userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
+import { userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { accountTypeSubject } from '@/lib/staff/accountTypeChange'
 import {
@@ -665,12 +667,14 @@ export function EditUserProfile({
       : MEMBER_NAME_REFUSED_MESSAGE
     : undefined
   const canEditMatrix = target ? canEditPermissionsMatrix(currentUser, target) : false
-  // Rulebook 1.132.0 (row 2 / P282, owner 20 Dec, the iPhone way): the company's creator is its Super Admin even with
-  // no `isSuperAdmin` stored (`isOrganizationSuperAdmin`), so the founder gets the Super Admin card and is never
-  // demoted here by accident. Passing it on stays Change Super Admin.
-  const targetIsSuperAdmin = subjectIsSuperAdmin(target, organization)
+  // Rulebook 1.132.0 (row 2 / P282, owner 20 Dec, the iPhone way; `editUserAccess(...)` from 1.147.0): the company's
+  // creator is its Super Admin even with no `isSuperAdmin` stored, so the founder gets the Super Admin card and is
+  // never demoted here by accident. Passing it on stays Change Super Admin.
+  const subjectIsSuperAdmin = (person: User | null | undefined) =>
+    editUserAccess(currentUser && { ...currentUser }, person && { ...person }, { creatorUserId: organization?.creatorUserId }).targetIsSuperAdmin
+  const targetIsSuperAdmin = subjectIsSuperAdmin(target)
   // The viewer passes Super Admin on (Change Super Admin) by the same answer, so a creator with no flag stored can.
-  const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser, organization)
+  const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser)
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -1174,7 +1178,7 @@ export function EditUserProfile({
         saveId: Date.now(),
         organizationId: organization.id,
         personId: toSave.id,
-        name: `${toSave.firstName} ${toSave.surname}`.trim() || toSave.email,
+        name: personSignatureName(toSave),
       }
       let failure: ProfileSaveStageError | null = null
       persist.catch((error: unknown) => {
@@ -1346,7 +1350,7 @@ export function EditUserProfile({
       saveId: Date.now(),
       organizationId: organization?.id ?? '',
       personId: previous.id,
-      name: `${previous.firstName} ${previous.surname}`.trim() || previous.email,
+      name: personSignatureName(previous),
     }
     try {
       // Bounded like every save (second review of #371): confirmed within 15 s, else the amber note, red at 90 s.
@@ -1400,7 +1404,7 @@ export function EditUserProfile({
     if (lineManagerBlocks(target, { kind: 'delete' })) return
     setBusyAction('delete')
     const deleted = target
-    const deletedName = `${deleted.firstName} ${deleted.surname}`.trim() || deleted.email
+    const deletedName = personSignatureName(deleted)
     const noticeTarget: ProfileSaveTarget = {
       saveId: Date.now(),
       organizationId: organization?.id ?? '',
@@ -1530,7 +1534,7 @@ export function EditUserProfile({
       saveId: Date.now(),
       organizationId: orgId,
       personId: previous.id,
-      name: `${previous.firstName} ${previous.surname}`.trim() || previous.email,
+      name: personSignatureName(previous),
     }
     try {
       // Rulebook 1.11.0 `accountTypeChangeWrites`: users docs, `members.{uid}` and the membership together; the profile

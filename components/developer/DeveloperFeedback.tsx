@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -192,7 +193,7 @@ export function DeveloperFeedbackScreen() {
                       void updateAdmin({
                         suggestion: row,
                         actorUserId: user.id,
-                        actorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                        actorName: personSignatureName(user),
                         patch: { status: 'under_review' },
                       })
                     }
@@ -209,7 +210,7 @@ export function DeveloperFeedbackScreen() {
                       void updateAdmin({
                         suggestion: row,
                         actorUserId: user.id,
-                        actorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                        actorName: personSignatureName(user),
                         patch: { status: 'not_planned' },
                       })
                     }
@@ -223,7 +224,7 @@ export function DeveloperFeedbackScreen() {
                       void updateAdmin({
                         suggestion: row,
                         actorUserId: user.id,
-                        actorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                        actorName: personSignatureName(user),
                         patch: { hidden: true },
                       })
                     }
@@ -311,7 +312,7 @@ function OwnerIdeaComposer({ onClose }: { onClose: () => void }) {
         category,
         relatedFeature: CATEGORY_FEATURE[category],
         userId: user.id,
-        authorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+        authorName: personSignatureName(user),
         organizationId: organization?.id || user.organizationId,
         organizationName: organization?.name || 'Project Planner',
       })
@@ -414,7 +415,7 @@ export function DeveloperRoadmapScreen() {
                           void updateAdmin({
                             suggestion: row,
                             actorUserId: user.id,
-                            actorName: `${user.firstName} ${user.surname}`.trim() || user.email,
+                            actorName: personSignatureName(user),
                             patch: { productDecision: e.target.value as ProductDecision },
                           })
                         }}

@@ -1,5 +1,6 @@
 'use client'
 
+import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -75,7 +76,7 @@ export function DeveloperFeedbackDetailScreen({ ideaId }: { ideaId: string }) {
     (row) => row.id !== suggestion.id && !row.mergedIntoId && row.relatedFeature === suggestion.relatedFeature
   )
 
-  const actor = user ? { id: user.id, name: `${user.firstName} ${user.surname}`.trim() || user.email } : null
+  const actor = user ? { id: user.id, name: personSignatureName(user) } : null
 
   const runAdmin = async (
     kind: 'response' | 'notes' | 'other',

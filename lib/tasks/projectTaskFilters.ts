@@ -1,4 +1,4 @@
-import { isTaskOverdue as canonicalIsTaskOverdue } from '@/lib/canonical'
+import { isTaskOverdue as canonicalIsTaskOverdue, personSignatureName } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 /**
  * Small task helpers for screens. 1.89.0 §34: the old job-tab scopes, stat cards and filters (`filterTasksForScope`,
@@ -30,5 +30,5 @@ export function isTaskOverdue(task: ProjectTask, now = new Date()): boolean {
 }
 
 export function personDisplayName(row: { firstName: string; lastName: string; email: string }): string {
-  return `${row.firstName} ${row.lastName}`.trim() || row.email
+  return personSignatureName({ firstName: row.firstName, surname: row.lastName, email: row.email })
 }

@@ -33,6 +33,7 @@ import {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   type LinkedRosterRowActor,
+  personSignatureName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
@@ -906,7 +907,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     // Rulebook 1.31.0 §13: the admins hear that an operative was deleted (`operative_deleted`, company activity,
     // never the actor). Best effort — the delete is done.
     if (target && staffAccountRole(target).isOperativeMode && !staffAccountRole(target).isAdmin) {
-      const name = `${target.firstName || ''} ${target.surname || ''}`.trim() || email || 'An operative'
+      const name = personSignatureName({ firstName: target.firstName, surname: target.surname, email }) || 'An operative'
       void notifyCompanyActivity({
         organizationId: orgId,
         type: 'operative_deleted',
@@ -966,7 +967,7 @@ export const useUserStore = create<UserStoreState>(() => ({
       }
       await batch.commit()
     }
-    const name = `${person.firstName || ''} ${person.surname || ''}`.trim() || person.email
+    const name = personSignatureName(person)
     const text = jobManagerRemovedNoticeText(name, writes.length)
     void notifyCompanyActivity({
       organizationId: org,

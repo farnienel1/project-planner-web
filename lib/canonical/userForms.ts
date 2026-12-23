@@ -29,6 +29,8 @@ function ownIds(person: Row): Set<string> {
 export type EditUserAccess = {
   /** True: "Edit profile". False: "View full profile" with "View only". */
   canEdit: boolean
+  /** 1.147.0 (P282): the person gets the Super Admin card: marked Super Admin, or this organisation's creator. */
+  targetIsSuperAdmin: boolean
   /** Each true = this viewer may change it here. */
   sections: {
     lineManagers: boolean
@@ -52,8 +54,8 @@ export type EditUserAccess = {
  * manager only on their own invitation that is not accepted yet) and, like `activeAction`, is never someone's own or
  * the Super Admin's; `permissions` never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
  * ghost's; `changeUserType`, `activeAction` never for the Super Admin; `trade` whoever may edit the person, a ghost
- * included. Pay is `canChangePersonPay`, delete
- * `canDeleteUser`.
+ * included. Pay is `canChangePersonPay`, delete `canDeleteUser`. `targetIsSuperAdmin` is about the person alone, so it
+ * is answered with no viewer too.
  */
 export function editUserAccess(
   viewer: Row | null | undefined,
@@ -65,21 +67,23 @@ export function editUserAccess(
     invitation?: { accepted?: boolean | null; invitedBy?: string | null } | null
   } | null
 ): EditUserAccess {
+  const targetId = normalizeDocumentId(target?.id)
+  const creator = normalizeDocumentId(options?.creatorUserId)
+  const targetIsSuperAdmin = (creator !== '' && creator === targetId) || isSuperAdminAccount(target as LeaveSelfBookUser | null)
   const nothing: EditUserAccess = {
     canEdit: false,
+    targetIsSuperAdmin,
     sections: {
       lineManagers: false, allowance: false, sensitive: false, permissions: false,
       changeUserType: false, activeAction: false, adminMembershipWrite: false, trade: false,
     },
   }
   const viewerId = normalizeDocumentId(viewer?.id)
-  const targetId = normalizeDocumentId(target?.id)
   if (!viewer || !target || !viewerId || !targetId) return nothing
   const level = permissionLevelOf(viewer)
-  const creator = normalizeDocumentId(options?.creatorUserId)
   const viewerIds = ownIds(viewer)
   const targetIds = ownIds(target)
-  const superTarget = (creator !== '' && targetIds.has(creator)) || isSuperAdminAccount(target as LeaveSelfBookUser)
+  const superTarget = targetIsSuperAdmin || (creator !== '' && targetIds.has(creator))
   const email = text(viewer.email).toLowerCase()
   // Two users documents on one email are one person (§8).
   const self = viewerIds.has(targetId) || targetIds.has(viewerId) || (email !== '' && email === text(target.email).toLowerCase())
@@ -96,6 +100,7 @@ export function editUserAccess(
   const ghost = isGhostUser(target)
   return {
     canEdit: true,
+    targetIsSuperAdmin,
     sections: {
       lineManagers: !superTarget && !self && canChangeLineManager(viewer, target, { invitation: options?.invitation }),
       allowance: true,
@@ -139,7 +144,12 @@ export function editUserTradeError(before: StaffTradeFields, after: StaffTradeFi
   return same || staffTradeComplete(after?.tradeTypePreset, after?.tradeTypeCustom) ? null : EDIT_USER_TRADE_REQUIRED_MESSAGE
 }
 
-/** What stops Add user going past the person's details, or null. A trade is needed for an operative or a manager. */
+/** 1.147.0 (P285): whether Add user needs a trade: an operative or a manager, never an admin (no level yet: yes). */
+export function inviteNeedsTrade(level: 'admin' | 'manager' | 'operative' | null | undefined): boolean {
+  return level !== 'admin'
+}
+
+/** What stops Add user going past the person's details, or null. A trade is needed when `inviteNeedsTrade`. */
 export function inviteDetailsError(
   draft: {
     firstName?: string | null
@@ -152,7 +162,7 @@ export function inviteDetailsError(
 ): string | null {
   if (!text(draft?.firstName) || !text(draft?.surname)) return INVITE_NAMES_REQUIRED_MESSAGE
   if (!inviteEmailValid(draft?.email)) return INVITE_EMAIL_INVALID_MESSAGE
-  if (draft?.level !== 'admin' && !staffTradeComplete(draft?.tradeTypePreset, draft?.tradeTypeCustom)) return INVITE_TRADE_REQUIRED_MESSAGE
+  if (inviteNeedsTrade(draft?.level) && !staffTradeComplete(draft?.tradeTypePreset, draft?.tradeTypeCustom)) return INVITE_TRADE_REQUIRED_MESSAGE
   return null
 }
 

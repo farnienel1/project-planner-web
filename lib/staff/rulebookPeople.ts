@@ -115,16 +115,3 @@ export function inboxOwnerIds(user: User | null | undefined, users: ReadonlyArra
   if (!user?.id) return []
   return personIdSet(rulebookPerson(user, users), rulebookRoster(users))
 }
-
-/**
- * Rulebook 1.132.0 (row 2 / P282, owner 20 Dec): the person shown on Edit user is the Super Admin when their stored
- * flag says so or when they are the open organisation's creator (`isOrganizationSuperAdmin`), as on the iPhone, so
- * the founder is never demoted by accident. Nobody loses the card they had (the stored flag still counts).
- */
-export function subjectIsSuperAdmin(
-  user: { id?: string | null; isSuperAdmin?: boolean | null; organizationId?: string | null } | null | undefined,
-  organization: { id?: string | null; creatorUserId?: unknown } | null | undefined
-): boolean {
-  if (!user) return false
-  return user.isSuperAdmin === true || isOrganizationSuperAdmin(user, organization)
-}

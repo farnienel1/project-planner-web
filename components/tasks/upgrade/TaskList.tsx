@@ -43,6 +43,7 @@ import {
   taskTabCounts,
   type TaskScopeKey,
   type TaskTabKey,
+  personSignatureName,
 } from '@/lib/canonical'
 import { LoadingSpinner, ErrorBanner } from '@/components/dashboard/PageShell'
 import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
@@ -213,7 +214,7 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     const seen = new Set<string>()
     const keyOf = (id: string) => ws.personKeys[id.toLowerCase()] || `id:${id.toLowerCase()}`
     return [...mgrs, ...ops]
-      .map(({ row }) => ({ key: keyOf(row.id), name: `${row.firstName || ''} ${row.lastName || ''}`.trim() || row.email }))
+      .map(({ row }) => ({ key: keyOf(row.id), name: personSignatureName({ firstName: row.firstName, surname: row.lastName, email: row.email }) }))
       .filter((option) => option.name && !seen.has(option.key) && seen.add(option.key))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [ws.operatives, ws.managers, ws.personIndex, ws.personKeys])
