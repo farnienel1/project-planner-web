@@ -5,6 +5,7 @@
  * Doc id: timesheet_{userId}_{unixStartOfDay} using the organisation origin-country zone.
  * Legacy yyyy-MM-dd / ISO-week keys are still read so older web drafts are not lost.
  */
+import { timesheetExportStampDecision, type TimesheetExportStampDecision } from '@/lib/canonical/timesheetExport'
 import { collection, deleteField, doc, documentId, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
@@ -31,7 +32,6 @@ import {
   type TimesheetEntryDecision,
   type TimesheetEntryReview,
   timesheetExportedFieldSet,
-  timesheetLateExtrasSummary,
   parseTimesheetLateExtras,
   TIMESHEET_LATE_EXTRAS_FIELD,
   isTimesheetRevisionDocId,
@@ -1202,7 +1202,7 @@ export function timesheetSaveTarget(input: {
 }
 
 /** Why `stampTimesheetExport` did not stamp a sheet. */
-export type TimesheetExportStampResult = 'stamped' | 'already-exported' | 'late-extras-waiting' | 'missing'
+export type TimesheetExportStampResult = TimesheetExportStampDecision
 
 /**
  * Rulebook 1.54.0 (third review of #337): Export's stamp. In one transaction it re-reads the stored sheet (every copy
@@ -1245,13 +1245,16 @@ export async function stampTimesheetExport({
     if (present.length === 0) return 'missing'
     for (const { snap } of present) {
       const stored = snap.data() as Record<string, unknown>
-      if (timesheetExportedFieldSet(stored.exportedAt)) return 'already-exported'
       const loaded = draftFromFirestoreMap(stored, { includeSignatures: false, sheetDocId: snap.id, timeZone })
-      const late = timesheetLateExtrasSummary(
-        { ...stored, weeklyReportOverride: fields.weeklyReportOverride },
-        { entryFingerprints: draftEntryFingerprints(loaded), exportedAtStored: false, sheetDocId: snap.id }
-      )
-      if (late.waitingForLineManager) return 'late-extras-waiting'
+      // Rulebook 1.142.0 (P235): `timesheetExportStampDecision`. Web does not look for the next version here.
+      const decision = timesheetExportStampDecision({
+        stored,
+        weeklyReportOverride: fields.weeklyReportOverride,
+        nextVersionExists: false,
+        sheetDocId: snap.id,
+        entryFingerprints: draftEntryFingerprints(loaded),
+      })
+      if (decision !== 'stamped') return decision
     }
     const metadata = { ...(writeMetadataFields(writerId, 'web') ?? {}), updatedAt: serverTimestamp() }
     for (const { ref } of present) transaction.update(ref, { ...fields, ...metadata })

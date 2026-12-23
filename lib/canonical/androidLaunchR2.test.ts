@@ -53,6 +53,10 @@ test('1.141.0 P111 b: a logo is a new object the file rules recognise', () => {
   assert.equal(companyLogoStoragePath({ organizationId: ' ', uid: 'UID1', nowMs: 1 }), '')
   assert.equal(companyLogoStoragePath({ organizationId: 'ORG', uid: '', nowMs: 1766361600000 }), '')
   assert.equal(companyLogoStoragePath({ organizationId: 'ORG/x', uid: 'UID1', nowMs: 1766361600000 }), '')
+  // 1.142.0: an id that is a folder step, not a name.
+  for (const id of ['.', '..', ' .. ']) assert.equal(companyLogoStoragePath({ organizationId: id, uid: 'UID1', nowMs: 1766361600000 }), '')
+  for (const uid of ['.', '..', 'a/b']) assert.equal(companyLogoStoragePath({ organizationId: 'ORG', uid, nowMs: 1766361600000 }), '')
+  assert.equal(companyLogoStoragePath({ organizationId: 'ORG', uid: 'UID1', fileName: '..', nowMs: 1766361600000 }), 'organizations/ORG/branding/company_logo/UID1_1766361600000')
 })
 
 test('1.141.0 P111 b: the logo write, alone and in a Company details save', () => {

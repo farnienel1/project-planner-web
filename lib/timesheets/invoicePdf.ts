@@ -3,12 +3,11 @@
  * Produces a real PDF 1.4 document (A4) so Generate Timesheet and manager export
  * download .pdf files the same way iOS does.
  */
-import { formatCurrency } from '@/lib/weekly-report/weeklyReportPayroll'
 import { currencySymbol, normalizeCurrencyCode } from '@/lib/canonical/money'
-import { TIMESHEET_DOCUMENT_NUMBER_LABEL, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOCUMENT_TOTAL_LABEL } from '@/lib/canonical/timesheetClarity'
+import { timesheetDocument } from '@/lib/canonical/timesheetDocument'
+import { timesheetGeneratedFileName } from '@/lib/canonical/timesheetExport'
 import { currentOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
-import { formatPaymentPeriodLine } from '@/lib/timesheets/paymentRunCopy'
-import { formatStampInZone } from '@/lib/orgTime/zoneTime'
+import { dayKey } from '@/lib/ios-parity/londonTime'
 import type { TimesheetSubject } from '@/lib/timesheets/timesheetWeekUtils'
 import type { TimesheetInvoiceLine } from '@/lib/timesheets/timesheetExport'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -132,29 +131,37 @@ export function pdfMoneyText(value: string, currencyCode: string): string {
 }
 
 export function timesheetInvoicePdfFileName(userName: string, generatedAt: Date = new Date()): string {
-  const cleaned = userName.replace(/[/\\:?%*|<>"]/g, '-').replace(/\s+/g, '_').trim() || 'Timesheet'
-  return `Timesheet-${cleaned}-${Math.floor(generatedAt.getTime() / 1000)}.pdf`
+  return timesheetGeneratedFileName(userName, generatedAt.getTime())
 }
 
-export function timesheetExportPdfFileName(userName: string, paymentRunStamp: string): string {
-  return `${userName} timesheet for payment run date ${paymentRunStamp}.pdf`
-}
+export { timesheetExportFileName as timesheetExportPdfFileName } from '@/lib/canonical/timesheetExport'
 
 export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   const timeZone = input.timeZone || organizationZoneOr()
   const generatedAt = input.generatedAt || new Date()
-  const title = input.documentTitle || TIMESHEET_DOCUMENT_TITLE
-  const period = formatPaymentPeriodLine(input.weekStart, input.weekEnd, timeZone)
-  const generated = formatStampInZone(generatedAt, timeZone)
   const currencyCode = input.currencyCode || currentOrganizationCurrency()
   const money = (value: string) => pdfMoneyText(value, currencyCode)
-  const totalText = input.amount != null ? money(formatCurrency(input.amount, currencyCode)) : 'Rate not set'
-  const lines = (input.lines || []).map((line) => ({
-    ...line,
-    details: money(line.details),
-    description: money(line.description),
-  }))
-  const notes = (input.notes || []).map(money)
+  // Rulebook 1.142.0 (P235): every word and row is `timesheetDocument`; this function only draws it.
+  const document = timesheetDocument({
+    organizationName: input.organizationName,
+    personName: input.subject.name,
+    startDayKey: dayKey(input.weekStart, timeZone),
+    endDayKey: dayKey(input.weekEnd, timeZone),
+    timeZone,
+    generatedAtMs: generatedAt.getTime(),
+    lines: input.lines ?? [],
+    amount: input.amount,
+    currency: currencyCode,
+    notes: input.notes,
+    vatNumber: input.vatNumber,
+    utrNumber: input.utrNumber,
+    invoiceNumber: input.invoiceNumber,
+    revisionNote: input.revisionNote ? money(input.revisionNote) : input.revisionNote,
+    title: input.documentTitle,
+    periodLabel: input.periodMetaLabel,
+    totalLabel: input.totalLabel,
+    emptyMessage: input.emptyStateMessage,
+  })
 
   const pages: string[] = []
   let stream = ''
@@ -173,9 +180,9 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   const top = (fromTop: number) => PAGE_H - fromTop
 
   stream += rgbOf(INVOICE_PDF_STYLE.navy)
-  stream += text(title, MARGIN, (y += 31), 31, true)
+  stream += text(document.title, MARGIN, (y += 31), 31, true)
   stream += rgbOf(INVOICE_PDF_STYLE.cyan)
-  stream += text('Project Planner', MARGIN, (y += 14), 10, true)
+  stream += text(document.brand, MARGIN, (y += 14), 10, true)
   y += 12
   stream += rgbOf(INVOICE_PDF_STYLE.navy)
   stream += rect(MARGIN, top(y), PAGE_W - MARGIN * 2, 1.6, true)
@@ -195,42 +202,34 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
     return chunk
   }
 
-  stream += meta('Company', input.organizationName, MARGIN, y)
-  stream += meta('Name', input.subject.name, MARGIN + col + 14, y)
-  y += 40
-  stream += meta('Generated', generated, MARGIN, y)
-  stream += meta(input.periodMetaLabel || 'TIMESHEET PERIOD', period, MARGIN + col + 14, y)
-  y += 40
-  if (input.invoiceNumber || input.revisionNote) {
-    if (input.invoiceNumber) stream += meta(TIMESHEET_DOCUMENT_NUMBER_LABEL, input.invoiceNumber, MARGIN, y)
-    if (input.revisionNote) stream += meta('Revision', money(input.revisionNote), MARGIN + col + 14, y)
+  for (const [left, right] of document.metaRows) {
+    if (left) stream += meta(left.label, left.value, MARGIN, y)
+    if (right) stream += meta(right.label, right.value, MARGIN + col + 14, y)
     y += 40
   }
-  if (input.vatNumber) stream += meta('VAT number', input.vatNumber, MARGIN, y)
-  if (input.utrNumber) stream += meta('UTR number', input.utrNumber, MARGIN + col + 14, y)
-  if (input.vatNumber || input.utrNumber) y += 40
   y += 8
 
   const tableWidth = PAGE_W - MARGIN * 2
   stream += rgbOf(INVOICE_PDF_STYLE.navy)
   stream += rect(MARGIN, top(y + 24), tableWidth, 24, true)
   stream += fill(1, 1, 1)
-  stream += text('Date / Project', MARGIN + 10, y + 16, 9.5, true)
-  stream += text('Details', MARGIN + 156, y + 16, 9.5, true)
-  stream += text('Amount', MARGIN + tableWidth - 54, y + 16, 9.5, true)
+  stream += text(document.columns[0], MARGIN + 10, y + 16, 9.5, true)
+  stream += text(document.columns[1], MARGIN + 156, y + 16, 9.5, true)
+  stream += text(document.columns[2], MARGIN + tableWidth - 54, y + 16, 9.5, true)
   y += 24
 
-  if (lines.length === 0) {
+  if (document.rows.length === 0) {
     y += 12
     stream += fill(0.3, 0.3, 0.3)
-    stream += text(input.emptyStateMessage || 'No work entries were found for this timesheet period.', MARGIN, y + 12, 11)
+    stream += text(document.emptyMessage, MARGIN, y + 12, 11)
     y += 24
   } else {
-    for (const line of lines) {
+    for (const [index, line] of document.rows.entries()) {
       // 17 Nov (owner): the details wrap onto as many lines as they need — never cut off with "…", so the sum
       // ("0.29 days × £225.00/day = £66.18") is always readable.
-      const nameLines = wrapPdfText(line.projectName || line.description, INVOICE_DETAILS_WIDTH, 11.5, true)
-      const detailLines = wrapPdfText(line.details || line.description, INVOICE_DETAILS_WIDTH, 9.5)
+      // A project's own name is printed as typed; only a fallback to the description carries money text.
+      const nameLines = wrapPdfText(input.lines?.[index]?.projectName ? line.name : money(line.name), INVOICE_DETAILS_WIDTH, 11.5, true)
+      const detailLines = wrapPdfText(money(line.details), INVOICE_DETAILS_WIDTH, 9.5)
       // The project name wraps too (review of #363: never over the amount); the details start under its last line.
       const detailsOffset = 34 + 14 * (nameLines.length - 1)
       const rowHeight = Math.max(50, detailsOffset + 12 * (detailLines.length - 1) + 16)
@@ -242,9 +241,9 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
       stream += rgbOf(INVOICE_PDF_STYLE.navy)
       stream += text(line.date, MARGIN + 10, y + 18, 10.5, true)
       stream += rgbOf(INVOICE_PDF_STYLE.slate)
-      stream += text(line.jobNumber || '—', MARGIN + 10, y + 32, 9.5, false, 70)
+      stream += text(line.jobNumber, MARGIN + 10, y + 32, 9.5, false, 70)
       stream += rgbOf(INVOICE_PDF_STYLE.navy)
-      stream += text(money(formatCurrency(line.amount, currencyCode)), MARGIN + tableWidth - 64, y + 26, 11.5, true, 56)
+      stream += text(money(line.amountText), MARGIN + tableWidth - 64, y + 26, 11.5, true, 56)
       let cursor = y + 18
       let continued = false
       const placeLine = (value: string, size: number, bold: boolean, color: readonly [number, number, number], step: number) => {
@@ -256,7 +255,7 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
           stream += rgbOf(INVOICE_PDF_STYLE.navy)
           stream += text(line.date, MARGIN + 10, y + 18, 10.5, true, 70)
           stream += rgbOf(INVOICE_PDF_STYLE.slate)
-          stream += text(line.jobNumber || '—', MARGIN + 10, y + 32, 9.5, false, 70)
+          stream += text(line.jobNumber, MARGIN + 10, y + 32, 9.5, false, 70)
           stream += text('(cont.)', MARGIN + 10, y + 45, 9.5)
         }
         stream += rgbOf(color)
@@ -274,19 +273,19 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   stream += rgbOf(INVOICE_PDF_STYLE.totalBox)
   stream += rect(MARGIN, top(y + 46), tableWidth, 46, true)
   stream += fill(1, 1, 1)
-  stream += text(input.totalLabel || TIMESHEET_DOCUMENT_TOTAL_LABEL, MARGIN + 16, y + 28, 12, true)
-  stream += text(totalText, MARGIN + tableWidth - 90, y + 28, 14, true, 74)
+  stream += text(document.totalLabel, MARGIN + 16, y + 28, 12, true)
+  stream += text(money(document.totalText), MARGIN + tableWidth - 90, y + 28, 14, true, 74)
   y += 58
 
-  if (notes.length > 0) {
+  if (document.notes.length > 0) {
     ensure(24)
     stream += fill(0, 0, 0)
-    stream += text('Rate change notes', MARGIN, y + 14, 12, true)
+    stream += text(document.notesTitle, MARGIN, y + 14, 12, true)
     y += 20
-    for (const note of notes) {
+    for (const note of document.notes) {
       ensure(20)
       stream += fill(0.3, 0.3, 0.3)
-      stream += text(`• ${note}`, MARGIN, y + 12, 10, false, tableWidth)
+      stream += text(`• ${money(note)}`, MARGIN, y + 12, 10, false, tableWidth)
       y += 20
     }
   }

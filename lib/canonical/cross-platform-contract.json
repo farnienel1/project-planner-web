@@ -58454,6 +58454,2093 @@
         "c646"
       ],
       "expected": []
+    },
+    {
+      "function": "timesheetExportStampDecision",
+      "name": "stamped",
+      "input": {
+        "nextVersionExists": false,
+        "weeklyReportOverride": {
+          "lines": [
+            {
+              "id": "op-1-normal",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "07:00–16:00",
+              "paidHours": 8.5,
+              "days": 1,
+              "amount": 225,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-1-ot",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "16:00–22:00",
+              "paidHours": 6,
+              "days": 0.71,
+              "amount": 238.24,
+              "payBasis": "day",
+              "isOvertime": true,
+              "otMultiplier": 1.5,
+              "otBaseDayRate": 225,
+              "otDayRateHours": 8.5,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-2-normal",
+              "date": "2026-09-18T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "AM",
+              "paidHours": 4,
+              "days": 0.5,
+              "amount": 112.5,
+              "payBasis": "day",
+              "decision": "declined",
+              "bookingId": "op-2"
+            },
+            {
+              "id": "op-3-normal",
+              "date": "2026-09-21T00:00:00Z",
+              "jobNumber": "J-2",
+              "projectName": "Office move",
+              "details": "07:00–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": true,
+              "bookingId": "op-3"
+            }
+          ],
+          "priceWork": [
+            {
+              "id": "p1",
+              "title": "Fit out",
+              "details": "Level 2",
+              "jobNumber": "",
+              "date": "2026-09-16T00:00:00Z",
+              "amount": 150,
+              "decision": "approved"
+            }
+          ],
+          "expenses": [
+            {
+              "id": "e1",
+              "title": "Parking",
+              "details": "Parking",
+              "jobNumber": "J-1",
+              "date": "2026-09-17T00:00:00Z",
+              "amount": 12.5,
+              "decision": "approved"
+            }
+          ]
+        },
+        "sheetDocId": "timesheet_u1_1789513200",
+        "stored": {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "stamped"
+    },
+    {
+      "function": "timesheetExportStampDecision",
+      "name": "no stored sheet",
+      "input": {
+        "nextVersionExists": false,
+        "weeklyReportOverride": {
+          "lines": [
+            {
+              "id": "op-1-normal",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "07:00–16:00",
+              "paidHours": 8.5,
+              "days": 1,
+              "amount": 225,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-1-ot",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "16:00–22:00",
+              "paidHours": 6,
+              "days": 0.71,
+              "amount": 238.24,
+              "payBasis": "day",
+              "isOvertime": true,
+              "otMultiplier": 1.5,
+              "otBaseDayRate": 225,
+              "otDayRateHours": 8.5,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-2-normal",
+              "date": "2026-09-18T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "AM",
+              "paidHours": 4,
+              "days": 0.5,
+              "amount": 112.5,
+              "payBasis": "day",
+              "decision": "declined",
+              "bookingId": "op-2"
+            },
+            {
+              "id": "op-3-normal",
+              "date": "2026-09-21T00:00:00Z",
+              "jobNumber": "J-2",
+              "projectName": "Office move",
+              "details": "07:00–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": true,
+              "bookingId": "op-3"
+            }
+          ],
+          "priceWork": [
+            {
+              "id": "p1",
+              "title": "Fit out",
+              "details": "Level 2",
+              "jobNumber": "",
+              "date": "2026-09-16T00:00:00Z",
+              "amount": 150,
+              "decision": "approved"
+            }
+          ],
+          "expenses": [
+            {
+              "id": "e1",
+              "title": "Parking",
+              "details": "Parking",
+              "jobNumber": "J-1",
+              "date": "2026-09-17T00:00:00Z",
+              "amount": 12.5,
+              "decision": "approved"
+            }
+          ]
+        },
+        "sheetDocId": "timesheet_u1_1789513200",
+        "stored": null
+      },
+      "expected": "missing"
+    },
+    {
+      "function": "timesheetExportStampDecision",
+      "name": "exported on another device",
+      "input": {
+        "nextVersionExists": false,
+        "weeklyReportOverride": {
+          "lines": [
+            {
+              "id": "op-1-normal",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "07:00–16:00",
+              "paidHours": 8.5,
+              "days": 1,
+              "amount": 225,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-1-ot",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "16:00–22:00",
+              "paidHours": 6,
+              "days": 0.71,
+              "amount": 238.24,
+              "payBasis": "day",
+              "isOvertime": true,
+              "otMultiplier": 1.5,
+              "otBaseDayRate": 225,
+              "otDayRateHours": 8.5,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-2-normal",
+              "date": "2026-09-18T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "AM",
+              "paidHours": 4,
+              "days": 0.5,
+              "amount": 112.5,
+              "payBasis": "day",
+              "decision": "declined",
+              "bookingId": "op-2"
+            },
+            {
+              "id": "op-3-normal",
+              "date": "2026-09-21T00:00:00Z",
+              "jobNumber": "J-2",
+              "projectName": "Office move",
+              "details": "07:00–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": true,
+              "bookingId": "op-3"
+            }
+          ],
+          "priceWork": [
+            {
+              "id": "p1",
+              "title": "Fit out",
+              "details": "Level 2",
+              "jobNumber": "",
+              "date": "2026-09-16T00:00:00Z",
+              "amount": 150,
+              "decision": "approved"
+            }
+          ],
+          "expenses": [
+            {
+              "id": "e1",
+              "title": "Parking",
+              "details": "Parking",
+              "jobNumber": "J-1",
+              "date": "2026-09-17T00:00:00Z",
+              "amount": 12.5,
+              "decision": "approved"
+            }
+          ]
+        },
+        "sheetDocId": "timesheet_u1_1789513200",
+        "stored": {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          },
+          "exportedAt": "2026-10-05T08:00:00Z"
+        }
+      },
+      "expected": "already-exported"
+    },
+    {
+      "function": "timesheetExportStampDecision",
+      "name": "the next version exists",
+      "input": {
+        "nextVersionExists": true,
+        "weeklyReportOverride": {
+          "lines": [
+            {
+              "id": "op-1-normal",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "07:00–16:00",
+              "paidHours": 8.5,
+              "days": 1,
+              "amount": 225,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-1-ot",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "16:00–22:00",
+              "paidHours": 6,
+              "days": 0.71,
+              "amount": 238.24,
+              "payBasis": "day",
+              "isOvertime": true,
+              "otMultiplier": 1.5,
+              "otBaseDayRate": 225,
+              "otDayRateHours": 8.5,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-2-normal",
+              "date": "2026-09-18T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "AM",
+              "paidHours": 4,
+              "days": 0.5,
+              "amount": 112.5,
+              "payBasis": "day",
+              "decision": "declined",
+              "bookingId": "op-2"
+            },
+            {
+              "id": "op-3-normal",
+              "date": "2026-09-21T00:00:00Z",
+              "jobNumber": "J-2",
+              "projectName": "Office move",
+              "details": "07:00–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": true,
+              "bookingId": "op-3"
+            }
+          ],
+          "priceWork": [
+            {
+              "id": "p1",
+              "title": "Fit out",
+              "details": "Level 2",
+              "jobNumber": "",
+              "date": "2026-09-16T00:00:00Z",
+              "amount": 150,
+              "decision": "approved"
+            }
+          ],
+          "expenses": [
+            {
+              "id": "e1",
+              "title": "Parking",
+              "details": "Parking",
+              "jobNumber": "J-1",
+              "date": "2026-09-17T00:00:00Z",
+              "amount": 12.5,
+              "decision": "approved"
+            }
+          ]
+        },
+        "sheetDocId": "timesheet_u1_1789513200",
+        "stored": {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          }
+        }
+      },
+      "expected": "superseded"
+    },
+    {
+      "function": "timesheetExportStampDecision",
+      "name": "a late extra waits for the line manager",
+      "input": {
+        "nextVersionExists": false,
+        "weeklyReportOverride": {
+          "lines": [
+            {
+              "id": "op-1-normal",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "07:00–16:00",
+              "paidHours": 8.5,
+              "days": 1,
+              "amount": 225,
+              "payBasis": "day",
+              "isPayeDay": false,
+              "isLeave": false,
+              "isOvertime": false,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-1-ot",
+              "date": "2026-09-17T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "16:00–22:00",
+              "paidHours": 6,
+              "days": 0.71,
+              "amount": 238.24,
+              "payBasis": "day",
+              "isOvertime": true,
+              "otMultiplier": 1.5,
+              "otBaseDayRate": 225,
+              "otDayRateHours": 8.5,
+              "decision": "approved",
+              "bookingId": "op-1"
+            },
+            {
+              "id": "op-2-normal",
+              "date": "2026-09-18T00:00:00Z",
+              "jobNumber": "J-1",
+              "projectName": "Site One",
+              "details": "AM",
+              "paidHours": 4,
+              "days": 0.5,
+              "amount": 112.5,
+              "payBasis": "day",
+              "decision": "declined",
+              "bookingId": "op-2"
+            },
+            {
+              "id": "op-3-normal",
+              "date": "2026-09-21T00:00:00Z",
+              "jobNumber": "J-2",
+              "projectName": "Office move",
+              "details": "07:00–16:00",
+              "paidHours": 8,
+              "days": 1,
+              "amount": 0,
+              "payBasis": "day",
+              "isPayeDay": true,
+              "bookingId": "op-3"
+            }
+          ],
+          "priceWork": [
+            {
+              "id": "p1",
+              "title": "Fit out",
+              "details": "Level 2",
+              "jobNumber": "",
+              "date": "2026-09-16T00:00:00Z",
+              "amount": 150,
+              "decision": "approved"
+            }
+          ],
+          "expenses": [
+            {
+              "id": "e1",
+              "title": "Parking",
+              "details": "Parking",
+              "jobNumber": "J-1",
+              "date": "2026-09-17T00:00:00Z",
+              "amount": 12.5,
+              "decision": "approved"
+            }
+          ]
+        },
+        "sheetDocId": "timesheet_u1_1789513200",
+        "stored": {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          },
+          "lateExtras": [
+            {
+              "kind": "expense",
+              "id": "late1",
+              "title": "Taxi",
+              "details": "",
+              "jobNumber": "J-1",
+              "date": "2026-09-20T00:00:00Z",
+              "amount": 20
+            }
+          ]
+        }
+      },
+      "expected": "late-extras-waiting"
+    },
+    {
+      "function": "timesheetExportRunGroups",
+      "name": "two runs, oldest first",
+      "input": null,
+      "args": [
+        [
+          {
+            "startDayKey": "2026-12-16",
+            "endDayKey": "2027-01-15"
+          },
+          {
+            "startDayKey": "2026-12-01",
+            "endDayKey": "2026-12-15"
+          },
+          {
+            "startDayKey": "2026-12-16",
+            "endDayKey": "2027-01-15"
+          }
+        ]
+      ],
+      "expected": [
+        {
+          "startDayKey": "2026-12-01",
+          "endDayKey": "2026-12-15",
+          "periodText": "1 – 15 December 2026",
+          "indexes": [
+            1
+          ],
+          "paymentRunStamp": "01.12.26 15.12.26"
+        },
+        {
+          "startDayKey": "2026-12-16",
+          "endDayKey": "2027-01-15",
+          "periodText": "16 December 2026 – 15 January 2027",
+          "indexes": [
+            0,
+            2
+          ],
+          "paymentRunStamp": "16.12.26 15.01.27"
+        }
+      ]
+    },
+    {
+      "function": "timesheetExportEmailData",
+      "name": "three sheets, one not built and one with no backup",
+      "input": {
+        "run": {
+          "periodText": "1 – 15 December 2026",
+          "paymentRunStamp": "01.12.26 15.12.26"
+        },
+        "files": [
+          {
+            "fileName": "a.pdf",
+            "downloadUrl": "https://files.test/a.pdf",
+            "byteLength": 40000
+          },
+          null,
+          {
+            "fileName": "c.pdf",
+            "downloadUrl": null,
+            "byteLength": 40000
+          }
+        ]
+      },
+      "expected": {
+        "weekTitle": "1 – 15 December 2026",
+        "paymentRunStamp": "01.12.26 15.12.26",
+        "timesheetCount": 2,
+        "attachmentNames": [
+          "a.pdf",
+          "c.pdf"
+        ],
+        "downloadLinks": [
+          {
+            "fileName": "a.pdf",
+            "url": "https://files.test/a.pdf"
+          }
+        ],
+        "fileIndexes": [
+          0,
+          2
+        ],
+        "delivery": "attach"
+      }
+    },
+    {
+      "function": "timesheetExportEmailData",
+      "name": "over 10 MB, every file has a link",
+      "input": {
+        "run": {
+          "periodText": "1 – 15 December 2026",
+          "paymentRunStamp": "01.12.26 15.12.26"
+        },
+        "files": [
+          {
+            "fileName": "a.pdf",
+            "downloadUrl": "https://files.test/a.pdf",
+            "byteLength": 6000000
+          },
+          {
+            "fileName": "b.pdf",
+            "downloadUrl": "https://files.test/b.pdf",
+            "byteLength": 6000000
+          }
+        ]
+      },
+      "expected": {
+        "weekTitle": "1 – 15 December 2026",
+        "paymentRunStamp": "01.12.26 15.12.26",
+        "timesheetCount": 2,
+        "attachmentNames": [
+          "a.pdf",
+          "b.pdf"
+        ],
+        "downloadLinks": [
+          {
+            "fileName": "a.pdf",
+            "url": "https://files.test/a.pdf"
+          },
+          {
+            "fileName": "b.pdf",
+            "url": "https://files.test/b.pdf"
+          }
+        ],
+        "fileIndexes": [
+          0,
+          1
+        ],
+        "delivery": "linksOnly"
+      }
+    },
+    {
+      "function": "timesheetExportEmailData",
+      "name": "over 10 MB, one has no link",
+      "input": {
+        "run": {
+          "periodText": "1 – 15 December 2026",
+          "paymentRunStamp": "01.12.26 15.12.26"
+        },
+        "files": [
+          {
+            "fileName": "a.pdf",
+            "downloadUrl": "https://files.test/a.pdf",
+            "byteLength": 6000000
+          },
+          {
+            "fileName": "b.pdf",
+            "downloadUrl": null,
+            "byteLength": 6000000
+          }
+        ]
+      },
+      "expected": {
+        "weekTitle": "1 – 15 December 2026",
+        "paymentRunStamp": "01.12.26 15.12.26",
+        "timesheetCount": 2,
+        "attachmentNames": [
+          "a.pdf",
+          "b.pdf"
+        ],
+        "downloadLinks": [
+          {
+            "fileName": "a.pdf",
+            "url": "https://files.test/a.pdf"
+          }
+        ],
+        "fileIndexes": [
+          0,
+          1
+        ],
+        "delivery": "tooLarge"
+      }
+    },
+    {
+      "function": "timesheetExportEmailData",
+      "name": "none built: no email",
+      "input": {
+        "run": {
+          "periodText": "1 – 15 December 2026",
+          "paymentRunStamp": "01.12.26 15.12.26"
+        },
+        "files": [
+          null
+        ]
+      },
+      "expected": null
+    },
+    {
+      "function": "timesheetExportFileName",
+      "name": "the export",
+      "input": null,
+      "args": [
+        "Ada Booked",
+        "16.09.26 30.09.26"
+      ],
+      "expected": "Ada Booked timesheet for payment run date 16.09.26 30.09.26.pdf"
+    },
+    {
+      "function": "timesheetGeneratedFileName",
+      "name": "the person's own",
+      "input": null,
+      "args": [
+        " A/B: D ",
+        1791187620000
+      ],
+      "expected": "Timesheet-_A-B-_D_-1791187620.pdf"
+    },
+    {
+      "function": "timesheetExportRecipientCheck",
+      "name": "their own sign-in email",
+      "input": {
+        "requested": " Ada@Site.test ",
+        "callerEmail": "ada@site.test"
+      },
+      "expected": {
+        "allowed": true,
+        "recipient": "ada@site.test"
+      }
+    },
+    {
+      "function": "timesheetExportRecipientCheck",
+      "name": "someone else",
+      "input": {
+        "requested": "accounts@site.test",
+        "callerEmail": "ada@site.test"
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "not_caller",
+        "message": "Timesheet exports are emailed to your own sign-in email address only."
+      }
+    },
+    {
+      "function": "timesheetExportRecipientCheck",
+      "name": "no sign-in email",
+      "input": {
+        "requested": "ada@site.test",
+        "callerEmail": null
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "no_caller_email",
+        "message": "Your account has no sign-in email address, so the export could not be emailed."
+      }
+    },
+    {
+      "function": "timesheetExportSkipReason",
+      "name": "a change that cannot be read",
+      "input": null,
+      "args": [
+        null
+      ],
+      "expected": "bookingsChanged"
+    },
+    {
+      "function": "timesheetExportSkipLines",
+      "name": "named by reason, in a fixed order",
+      "input": null,
+      "args": [
+        [
+          {
+            "name": "Sam Lee",
+            "reason": "lateExtras"
+          },
+          {
+            "name": "Ada Booked",
+            "reason": "bookingsChanged"
+          },
+          {
+            "name": "Jo Fox",
+            "reason": "lateExtras"
+          }
+        ]
+      ],
+      "expected": [
+        "Not exported — bookings changed since it was signed; it is back with the person to sign again. (Ada Booked)",
+        "Not exported — price work or expenses added after sign-off are waiting for the line manager. (Sam Lee, Jo Fox)"
+      ]
+    },
+    {
+      "function": "timesheetExportSummaryMessage",
+      "name": "two runs, one failed",
+      "input": {
+        "stamped": [
+          "Ada Booked",
+          "Sam Lee",
+          "Jo Fox"
+        ],
+        "notSent": [],
+        "emailProblem": null,
+        "recipientEmail": "pat@site.test",
+        "sentCount": 3,
+        "backupSkipped": [
+          "Jo Fox"
+        ],
+        "skipped": [],
+        "stampError": null,
+        "emailRuns": [
+          {
+            "run": "1 – 15 December 2026",
+            "sent": true,
+            "count": 2
+          },
+          {
+            "run": "16 – 31 December 2026",
+            "sent": false,
+            "count": 1,
+            "reason": "too many requests"
+          }
+        ]
+      },
+      "expected": "3 exported. Sent: 2 emailed to pat@site.test for filing (1 – 15 December 2026). Couldn't send: the email for 16 – 31 December 2026 (too many requests). Storage backup skipped: Jo Fox. Open Exported to download any timesheet again."
+    },
+    {
+      "function": "timesheetDocumentLines",
+      "name": "the signed copy: declined and PAYE rows are not on it",
+      "input": {
+        "sheet": {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "lines": [],
+        "timeZone": "Europe/London",
+        "extrasMode": "decided",
+        "currency": "GBP",
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null,
+          "history": []
+        }
+      },
+      "expected": [
+        {
+          "date": "Thu 17 Sept",
+          "jobNumber": "J-1",
+          "projectName": "Site One",
+          "details": "07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+          "description": "J-1 Site One · 07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+          "amount": 225,
+          "kind": "labour",
+          "entryId": "op-1-normal"
+        },
+        {
+          "date": "Thu 17 Sept",
+          "jobNumber": "J-1",
+          "projectName": "Site One",
+          "details": "16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+          "description": "J-1 Site One · 16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+          "amount": 238.24,
+          "kind": "labour",
+          "entryId": "op-1-ot"
+        },
+        {
+          "date": "Wed 16 Sept",
+          "jobNumber": "—",
+          "projectName": "Price work",
+          "details": "Fit out · Level 2",
+          "description": "— Price work · Fit out · Level 2",
+          "amount": 150,
+          "kind": "priceWork",
+          "entryId": "p1"
+        },
+        {
+          "date": "Thu 17 Sept",
+          "jobNumber": "J-1",
+          "projectName": "Expense",
+          "details": "Parking",
+          "description": "J-1 Expense · Parking",
+          "amount": 12.5,
+          "kind": "expense",
+          "entryId": "e1"
+        }
+      ]
+    },
+    {
+      "function": "timesheetDocumentLines",
+      "name": "live lines, a Full day with its times",
+      "input": {
+        "sheet": {
+          "userId": "u1"
+        },
+        "lines": [
+          {
+            "id": "op-9",
+            "bookingId": "op-9",
+            "dateMs": 1789516800000,
+            "dayKey": "2026-09-16",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 240,
+            "standardDayHours": 8,
+            "amount": 240,
+            "isPayeDay": false,
+            "isOvertimeLine": false,
+            "hasRate": true
+          },
+          {
+            "id": "op-9-ot",
+            "bookingId": "op-9",
+            "dateMs": 1789516800000,
+            "dayKey": "2026-09-16",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "16:00–19:00 · OT 3h",
+            "paidHours": 3,
+            "payrollBasis": "dayRate",
+            "dayRate": 360,
+            "standardDayHours": 8,
+            "amount": 135,
+            "isPayeDay": false,
+            "isOvertimeLine": true,
+            "hasRate": true,
+            "otMultiplier": 1.5,
+            "otClockHours": 3,
+            "otBaseRate": 240
+          },
+          {
+            "id": "op-10",
+            "bookingId": "op-10",
+            "dateMs": 1789603200000,
+            "dayKey": "2026-09-17",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "FULL DAY",
+            "paidHours": 8,
+            "payrollBasis": "dayRate",
+            "dayRate": 240,
+            "standardDayHours": 8,
+            "amount": 0,
+            "isPayeDay": true,
+            "isOvertimeLine": false,
+            "hasRate": true
+          }
+        ],
+        "timeZone": "Europe/London",
+        "extrasMode": "raw",
+        "currency": "GBP",
+        "policyState": {
+          "current": {
+            "standardDayStart": "07:30",
+            "standardDayEnd": "16:00",
+            "unpaidBreakMinutes": 30,
+            "standardPaidHours": 8,
+            "breakWindowStart": "12:00",
+            "breakWindowEnd": "12:30",
+            "weekdayOutsideStandardMultiplier": 1.5,
+            "saturday": {
+              "allHoursAtMultiplierMode": false,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "13:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "sunday": {
+              "allHoursAtMultiplierMode": true,
+              "allHoursMultiplier": 2,
+              "definedWindowStart": "07:30",
+              "definedWindowEnd": "16:00",
+              "countsAsStandardHours": 8,
+              "outsideWindowMultiplier": 2,
+              "sameAsSaturday": false,
+              "breakPaid": true
+            },
+            "paidHoursDerived": true
+          },
+          "prior": null,
+          "effectiveFrom": null,
+          "scheduled": null,
+          "history": []
+        }
+      },
+      "expected": [
+        {
+          "date": "Wed 16 Sept",
+          "jobNumber": "J-1",
+          "projectName": "Site One",
+          "details": "Full day 07:30–16:00 · 1.00 day × £240.00/day = £240.00",
+          "description": "J-1 Site One · Full day 07:30–16:00 · 1.00 day × £240.00/day = £240.00",
+          "amount": 240,
+          "kind": "labour",
+          "entryId": "op-9"
+        },
+        {
+          "date": "Wed 16 Sept",
+          "jobNumber": "J-1",
+          "projectName": "Site One",
+          "details": "16:00–19:00 · 3h × 1.5 = 4.5h · 4.5h × £30.00/h = £135.00 (£240.00/day ÷ 8h)",
+          "description": "J-1 Site One · 16:00–19:00 · 3h × 1.5 = 4.5h · 4.5h × £30.00/h = £135.00 (£240.00/day ÷ 8h)",
+          "amount": 135,
+          "kind": "labour",
+          "entryId": "op-9-ot"
+        }
+      ]
+    },
+    {
+      "function": "timesheetDocumentTotal",
+      "name": "the signed copy",
+      "input": null,
+      "args": [
+        [
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+            "description": "J-1 Site One · 07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+            "amount": 225,
+            "kind": "labour",
+            "entryId": "op-1-normal"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+            "description": "J-1 Site One · 16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+            "amount": 238.24,
+            "kind": "labour",
+            "entryId": "op-1-ot"
+          },
+          {
+            "date": "Wed 16 Sept",
+            "jobNumber": "—",
+            "projectName": "Price work",
+            "details": "Fit out · Level 2",
+            "description": "— Price work · Fit out · Level 2",
+            "amount": 150,
+            "kind": "priceWork",
+            "entryId": "p1"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Expense",
+            "details": "Parking",
+            "description": "J-1 Expense · Parking",
+            "amount": 12.5,
+            "kind": "expense",
+            "entryId": "e1"
+          }
+        ]
+      ],
+      "expected": 625.74
+    },
+    {
+      "function": "timesheetSignatureNotes",
+      "name": "both signatures, in summer time",
+      "input": null,
+      "args": [
+        {
+          "userId": "u1",
+          "operativeSignedAt": "2026-10-01T09:00:00Z",
+          "operativeSignedByName": "Ada Booked",
+          "managerSignedAt": "2026-10-02T23:30:00Z",
+          "managerSignedByName": "Pat Lee",
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "op-1-normal",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "07:00–16:00",
+                "paidHours": 8.5,
+                "days": 1,
+                "amount": 225,
+                "payBasis": "day",
+                "isPayeDay": false,
+                "isLeave": false,
+                "isOvertime": false,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-1-ot",
+                "date": "2026-09-17T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "16:00–22:00",
+                "paidHours": 6,
+                "days": 0.71,
+                "amount": 238.24,
+                "payBasis": "day",
+                "isOvertime": true,
+                "otMultiplier": 1.5,
+                "otBaseDayRate": 225,
+                "otDayRateHours": 8.5,
+                "decision": "approved",
+                "bookingId": "op-1"
+              },
+              {
+                "id": "op-2-normal",
+                "date": "2026-09-18T00:00:00Z",
+                "jobNumber": "J-1",
+                "projectName": "Site One",
+                "details": "AM",
+                "paidHours": 4,
+                "days": 0.5,
+                "amount": 112.5,
+                "payBasis": "day",
+                "decision": "declined",
+                "bookingId": "op-2"
+              },
+              {
+                "id": "op-3-normal",
+                "date": "2026-09-21T00:00:00Z",
+                "jobNumber": "J-2",
+                "projectName": "Office move",
+                "details": "07:00–16:00",
+                "paidHours": 8,
+                "days": 1,
+                "amount": 0,
+                "payBasis": "day",
+                "isPayeDay": true,
+                "bookingId": "op-3"
+              }
+            ],
+            "priceWork": [
+              {
+                "id": "p1",
+                "title": "Fit out",
+                "details": "Level 2",
+                "jobNumber": "",
+                "date": "2026-09-16T00:00:00Z",
+                "amount": 150,
+                "decision": "approved"
+              }
+            ],
+            "expenses": [
+              {
+                "id": "e1",
+                "title": "Parking",
+                "details": "Parking",
+                "jobNumber": "J-1",
+                "date": "2026-09-17T00:00:00Z",
+                "amount": 12.5,
+                "decision": "approved"
+              }
+            ]
+          }
+        },
+        "Europe/London"
+      ],
+      "expected": [
+        "Operative signed by Ada Booked on 1 Oct 2026, 10:00.",
+        "Line manager counter-signed by Pat Lee on 3 Oct 2026, 00:30."
+      ]
+    },
+    {
+      "function": "timesheetRateChangeNotes",
+      "name": "a new rate, and one cleared",
+      "input": {
+        "history": [
+          {
+            "id": "h1",
+            "userId": "U1",
+            "operativeId": null,
+            "dayRate": 260,
+            "payBasis": "day",
+            "effectiveAtMs": 1789945200000
+          },
+          {
+            "id": "h2",
+            "userId": null,
+            "operativeId": "op1",
+            "dayRate": null,
+            "payBasis": null,
+            "effectiveAtMs": 1790294400000
+          },
+          {
+            "id": "h3",
+            "userId": "u2",
+            "operativeId": null,
+            "dayRate": 1,
+            "payBasis": "day",
+            "effectiveAtMs": 1790294400000
+          }
+        ],
+        "person": {
+          "id": "u1",
+          "email": "ada@site.test"
+        },
+        "operatives": [
+          {
+            "id": "op1",
+            "email": "ada@site.test"
+          }
+        ],
+        "startDayKey": "2026-09-16",
+        "endDayKey": "2026-09-30",
+        "timeZone": "Europe/London",
+        "currency": "GBP"
+      },
+      "expected": [
+        "Operative rate cleared from Fri 25 Sept.",
+        "Rate updated to £260.00/day from Mon 21 Sept."
+      ]
+    },
+    {
+      "function": "timesheetRevisionCopy",
+      "name": "REV 1",
+      "input": {
+        "documentId": "timesheet_u1_1789513200_rev1",
+        "chain": [
+          {
+            "documentId": "timesheet_u1_1789513200",
+            "revision": 0,
+            "data": {
+              "userId": "u1",
+              "operativeSignedAt": "2026-10-01T09:00:00Z",
+              "operativeSignedByName": "Ada Booked",
+              "managerSignedAt": "2026-10-02T23:30:00Z",
+              "managerSignedByName": "Pat Lee",
+              "weeklyReportOverride": {
+                "lines": [
+                  {
+                    "id": "op-1-normal",
+                    "date": "2026-09-17T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "07:00–16:00",
+                    "paidHours": 8.5,
+                    "days": 1,
+                    "amount": 225,
+                    "payBasis": "day",
+                    "isPayeDay": false,
+                    "isLeave": false,
+                    "isOvertime": false,
+                    "decision": "approved",
+                    "bookingId": "op-1"
+                  },
+                  {
+                    "id": "op-1-ot",
+                    "date": "2026-09-17T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "16:00–22:00",
+                    "paidHours": 6,
+                    "days": 0.71,
+                    "amount": 238.24,
+                    "payBasis": "day",
+                    "isOvertime": true,
+                    "otMultiplier": 1.5,
+                    "otBaseDayRate": 225,
+                    "otDayRateHours": 8.5,
+                    "decision": "approved",
+                    "bookingId": "op-1"
+                  },
+                  {
+                    "id": "op-2-normal",
+                    "date": "2026-09-18T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "AM",
+                    "paidHours": 4,
+                    "days": 0.5,
+                    "amount": 112.5,
+                    "payBasis": "day",
+                    "decision": "declined",
+                    "bookingId": "op-2"
+                  },
+                  {
+                    "id": "op-3-normal",
+                    "date": "2026-09-21T00:00:00Z",
+                    "jobNumber": "J-2",
+                    "projectName": "Office move",
+                    "details": "07:00–16:00",
+                    "paidHours": 8,
+                    "days": 1,
+                    "amount": 0,
+                    "payBasis": "day",
+                    "isPayeDay": true,
+                    "bookingId": "op-3"
+                  }
+                ],
+                "priceWork": [
+                  {
+                    "id": "p1",
+                    "title": "Fit out",
+                    "details": "Level 2",
+                    "jobNumber": "",
+                    "date": "2026-09-16T00:00:00Z",
+                    "amount": 150,
+                    "decision": "approved"
+                  }
+                ],
+                "expenses": [
+                  {
+                    "id": "e1",
+                    "title": "Parking",
+                    "details": "Parking",
+                    "jobNumber": "J-1",
+                    "date": "2026-09-17T00:00:00Z",
+                    "amount": 12.5,
+                    "decision": "approved"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "documentId": "timesheet_u1_1789513200_rev1",
+            "revision": 1,
+            "data": {
+              "userId": "u1",
+              "operativeSignedAt": "2026-10-01T09:00:00Z",
+              "operativeSignedByName": "Ada Booked",
+              "managerSignedAt": "2026-10-02T23:30:00Z",
+              "managerSignedByName": "Pat Lee",
+              "weeklyReportOverride": {
+                "lines": [
+                  {
+                    "id": "op-1-normal",
+                    "date": "2026-09-17T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "07:00–16:00",
+                    "paidHours": 8.5,
+                    "days": 1,
+                    "amount": 225,
+                    "payBasis": "day",
+                    "isPayeDay": false,
+                    "isLeave": false,
+                    "isOvertime": false,
+                    "decision": "approved",
+                    "bookingId": "op-1"
+                  },
+                  {
+                    "id": "op-1-ot",
+                    "date": "2026-09-17T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "16:00–22:00",
+                    "paidHours": 6,
+                    "days": 0.71,
+                    "amount": 238.24,
+                    "payBasis": "day",
+                    "isOvertime": true,
+                    "otMultiplier": 1.5,
+                    "otBaseDayRate": 225,
+                    "otDayRateHours": 8.5,
+                    "decision": "approved",
+                    "bookingId": "op-1"
+                  },
+                  {
+                    "id": "op-2-normal",
+                    "date": "2026-09-18T00:00:00Z",
+                    "jobNumber": "J-1",
+                    "projectName": "Site One",
+                    "details": "AM",
+                    "paidHours": 4,
+                    "days": 0.5,
+                    "amount": 112.5,
+                    "payBasis": "day",
+                    "decision": "declined",
+                    "bookingId": "op-2"
+                  },
+                  {
+                    "id": "op-3-normal",
+                    "date": "2026-09-21T00:00:00Z",
+                    "jobNumber": "J-2",
+                    "projectName": "Office move",
+                    "details": "07:00–16:00",
+                    "paidHours": 8,
+                    "days": 1,
+                    "amount": 0,
+                    "payBasis": "day",
+                    "isPayeDay": true,
+                    "bookingId": "op-3"
+                  }
+                ],
+                "priceWork": [
+                  {
+                    "id": "p1",
+                    "title": "Fit out",
+                    "details": "Level 2",
+                    "jobNumber": "",
+                    "date": "2026-09-16T00:00:00Z",
+                    "amount": 150,
+                    "decision": "approved"
+                  }
+                ],
+                "expenses": [
+                  {
+                    "id": "e1",
+                    "title": "Parking",
+                    "details": "Parking",
+                    "jobNumber": "J-1",
+                    "date": "2026-09-17T00:00:00Z",
+                    "amount": 12.5,
+                    "decision": "approved"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "total": 669.86,
+        "currency": "GBP"
+      },
+      "expected": {
+        "label": "REV 1",
+        "invoiceNumber": "TS-1789513200-U1-REV1",
+        "differenceText": "+£44.12",
+        "note": "REV 1 · +£44.12 from the previous version"
+      }
+    },
+    {
+      "function": "timesheetDocument",
+      "name": "an export of REV 1",
+      "input": {
+        "organizationName": "Raccord",
+        "personName": "Ada Booked",
+        "startDayKey": "2026-09-16",
+        "endDayKey": "2026-09-30",
+        "timeZone": "Europe/London",
+        "generatedAtMs": 1791187620000,
+        "currency": "GBP",
+        "lines": [
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+            "description": "J-1 Site One · 07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+            "amount": 225,
+            "kind": "labour",
+            "entryId": "op-1-normal"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Site One",
+            "details": "16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+            "description": "J-1 Site One · 16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+            "amount": 238.24,
+            "kind": "labour",
+            "entryId": "op-1-ot"
+          },
+          {
+            "date": "Wed 16 Sept",
+            "jobNumber": "—",
+            "projectName": "Price work",
+            "details": "Fit out · Level 2",
+            "description": "— Price work · Fit out · Level 2",
+            "amount": 150,
+            "kind": "priceWork",
+            "entryId": "p1"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "projectName": "Expense",
+            "details": "Parking",
+            "description": "J-1 Expense · Parking",
+            "amount": 12.5,
+            "kind": "expense",
+            "entryId": "e1"
+          }
+        ],
+        "amount": 625.74,
+        "notes": [
+          "Line manager counter-signed by Pat Lee on 3 Oct 2026, 00:30."
+        ],
+        "vatNumber": "GB 123",
+        "invoiceNumber": "TS-1789513200-U1-REV1",
+        "revisionNote": "REV 1 · +£44.12 from the previous version",
+        "periodLabel": "PAYMENT RUN"
+      },
+      "expected": {
+        "title": "Timesheet",
+        "brand": "Project Planner",
+        "metaRows": [
+          [
+            {
+              "label": "Company",
+              "value": "Raccord"
+            },
+            {
+              "label": "Name",
+              "value": "Ada Booked"
+            }
+          ],
+          [
+            {
+              "label": "Generated",
+              "value": "5 Oct 2026, 09:07"
+            },
+            {
+              "label": "PAYMENT RUN",
+              "value": "16 – 30 September 2026"
+            }
+          ],
+          [
+            {
+              "label": "Timesheet no.",
+              "value": "TS-1789513200-U1-REV1"
+            },
+            {
+              "label": "Revision",
+              "value": "REV 1 · +£44.12 from the previous version"
+            }
+          ],
+          [
+            {
+              "label": "VAT number",
+              "value": "GB 123"
+            },
+            null
+          ]
+        ],
+        "columns": [
+          "Date / Project",
+          "Details",
+          "Amount"
+        ],
+        "rows": [
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "name": "Site One",
+            "details": "07:00–16:00 · 1.00 day × £225.00/day = £225.00",
+            "amount": 225,
+            "amountText": "£225.00"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "name": "Site One",
+            "details": "16:00–22:00 · 6h × 1.5 = 9h · 9h × £26.47/h (rounded) = £238.24 (£225.00/day ÷ 8.5h)",
+            "amount": 238.24,
+            "amountText": "£238.24"
+          },
+          {
+            "date": "Wed 16 Sept",
+            "jobNumber": "—",
+            "name": "Price work",
+            "details": "Fit out · Level 2",
+            "amount": 150,
+            "amountText": "£150.00"
+          },
+          {
+            "date": "Thu 17 Sept",
+            "jobNumber": "J-1",
+            "name": "Expense",
+            "details": "Parking",
+            "amount": 12.5,
+            "amountText": "£12.50"
+          }
+        ],
+        "emptyMessage": "No work entries were found for this timesheet period.",
+        "totalLabel": "Total timesheet amount",
+        "totalText": "£625.74",
+        "notesTitle": "Rate change notes",
+        "notes": [
+          "Line manager counter-signed by Pat Lee on 3 Oct 2026, 00:30."
+        ]
+      }
+    },
+    {
+      "function": "timesheetDocument",
+      "name": "nothing on it, no rate",
+      "input": {
+        "organizationName": "Raccord",
+        "personName": "Ada Booked",
+        "startDayKey": "2026-09-16",
+        "endDayKey": "2026-09-30",
+        "timeZone": "Europe/London",
+        "generatedAtMs": 1791187620000,
+        "currency": "GBP",
+        "lines": [],
+        "amount": null
+      },
+      "expected": {
+        "title": "Timesheet",
+        "brand": "Project Planner",
+        "metaRows": [
+          [
+            {
+              "label": "Company",
+              "value": "Raccord"
+            },
+            {
+              "label": "Name",
+              "value": "Ada Booked"
+            }
+          ],
+          [
+            {
+              "label": "Generated",
+              "value": "5 Oct 2026, 09:07"
+            },
+            {
+              "label": "TIMESHEET PERIOD",
+              "value": "16 – 30 September 2026"
+            }
+          ]
+        ],
+        "columns": [
+          "Date / Project",
+          "Details",
+          "Amount"
+        ],
+        "rows": [],
+        "emptyMessage": "No work entries were found for this timesheet period.",
+        "totalLabel": "Total timesheet amount",
+        "totalText": "Rate not set",
+        "notesTitle": "Rate change notes",
+        "notes": []
+      }
     }
   ],
   "worksCards": [

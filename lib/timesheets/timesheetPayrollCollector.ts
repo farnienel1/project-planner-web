@@ -5,7 +5,6 @@ import type { PayrollTimePolicyScheduledChange, PayrollTimePolicyState } from '@
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { DEFAULT_PAYROLL_POLICY, type MyScheduleOptions, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
-import { formatMoney, timesheetLineClockText } from '@/lib/canonical'
 import {
   TIMESHEET_OVERTIME_LINE_MIN_HOURS,
   timesheetPayrollLinesOrThrow,
@@ -18,7 +17,6 @@ import {
 } from '@/lib/canonical/timesheetPayrollLines'
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { PayrollRateBasis } from '@/lib/timesheets/payrollRateResolver'
-import { isClockSpanLabel, orgDayHours, payLineDisplay, quantityText } from '@/lib/timesheets/payBasis'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -114,42 +112,8 @@ export type TimesheetPayrollSummary = {
   workAmount: number
 }
 
-export function timesheetRateAnnotation(line: TimesheetPayrollLineItem, currencyCode?: string): string {
-  if (line.isPayeDay) return 'PAYE'
-  if (!line.hasRate) return 'rate not set'
-  if (line.payrollBasis === 'hourly') return `${formatMoney(line.hourlyRate ?? 0, currencyCode)}/hr`
-  return `${formatMoney(line.dayRate, currencyCode)}/day`
-}
-
-export function timesheetHoursRateLine(line: TimesheetPayrollLineItem, currencyCode?: string): string {
-  // 1.44.0: every line carries the paid day in effect on its own day (`weekdayPaidHours`, set by the collector).
-  const standard = orgDayHours(line.standardDayHours)
-  if (line.isPayeDay) return `${quantityText(line.paidHours, 'hours')} = ${formatMoney(0, currencyCode)}`
-  const hourly = line.payrollBasis === 'hourly'
-  const rate = !line.hasRate ? null : hourly ? (line.hourlyRate ?? 0) : line.dayRate
-  return payLineDisplay({
-    payBasis: hourly ? 'hourly' : 'day',
-    paidHours: line.paidHours,
-    standardDayHours: standard,
-    rate,
-    pay: line.amount,
-    isOvertime: line.isOvertimeLine,
-    otMultiplier: line.otMultiplier ?? null,
-    currencyCode,
-    clockHours: line.otClockHours ?? null,
-    breakHours: line.otBreakHours ?? null,
-    baseRate: line.otBaseRate ?? null,
-  }).equation
-}
-
-/** Clock span may sit beside the equation. A slot name such as FULL DAY is not the quantity. */
-export function timesheetLabourDetails(line: TimesheetPayrollLineItem, currencyCode?: string): string {
-  const equation = timesheetHoursRateLine(line, currencyCode)
-  // 1.43.0: only the clock part of the details (`timesheetLineClockText`), so the multiplied text is not shown twice.
-  const clock = timesheetLineClockText(line.details)
-  if (isClockSpanLabel(clock)) return `${clock} · ${equation}`
-  return equation
-}
+/** Rulebook 1.142.0 (P235): how a line reads moved into `lib/canonical/timesheetPayLineText.ts`. */
+export { timesheetHoursRateLine, timesheetLabourDetails, timesheetRateAnnotation } from '@/lib/canonical/timesheetPayLineText'
 
 /**
  * Rulebook 1.136.0 (P232): a thin wrapper over the rulebook's `timesheetPayrollLines` — the collector moved into

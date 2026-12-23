@@ -14,11 +14,11 @@ function text(value: unknown): string {
 /**
  * `organizations/{orgId}/branding/company_logo/{uid}_{nowMs}.{ext}`: a new object for every upload, so the logo it
  * replaces stays in Storage. `uid` is the signed-in account's Auth uid and `fileName` the file to be uploaded (only
- * its extension is used). '' when there is no organisation, or when the uid or time cannot name an object.
+ * its extension is used). '' when there is no organisation, when its id cannot be one folder (`.`, `..` or a slash), or when the uid or time cannot name an object.
  */
 export function companyLogoStoragePath(input: { organizationId: unknown; uid: unknown; fileName?: unknown; nowMs: unknown }): string {
   const org = text(input?.organizationId)
-  if (!org || org.includes('/') || typeof input.nowMs !== 'number') return ''
+  if (!org || org === '.' || org === '..' || org.includes('/') || typeof input.nowMs !== 'number') return ''
   const name = storedFileObjectName({ uid: text(input.uid), unixMs: input.nowMs, extension: uploadFileExtension(text(input.fileName)) })
   return name ? `organizations/${org}/branding/company_logo/${name}` : ''
 }

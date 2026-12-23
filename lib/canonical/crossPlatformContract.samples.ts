@@ -1502,6 +1502,76 @@ export function ruleCallCases(): RuleCallCase[] {
   const suggestJobs = [{ jobNumber: 'C646', siteName: '1 Carnaby Street' }, { jobNumber: 'c646', siteName: 'A twin' }, { jobNumber: 'C123', siteName: 'Station Rd' }, { jobNumber: '', siteName: 'No number' }]
   call1125('jobNumberSuggestions', 'by site name, one job a number', [suggestJobs, 'st'], rule1124.jobNumberSuggestions)
   call1125('jobNumberSuggestions', 'the number typed in full is not offered', [suggestJobs, 'c646'], rule1124.jobNumberSuggestions)
+  // 1.142.0, Android launch P235: exporting signed timesheets by email, and the timesheet PDF as rows and words.
+  const signedCopy142 = {
+    lines: [
+      { id: 'op-1-normal', date: '2026-09-17T00:00:00Z', jobNumber: 'J-1', projectName: 'Site One', details: '07:00–16:00', paidHours: 8.5, days: 1, amount: 225, payBasis: 'day', isPayeDay: false, isLeave: false, isOvertime: false, decision: 'approved', bookingId: 'op-1' },
+      { id: 'op-1-ot', date: '2026-09-17T00:00:00Z', jobNumber: 'J-1', projectName: 'Site One', details: '16:00–22:00', paidHours: 6, days: 0.71, amount: 238.24, payBasis: 'day', isOvertime: true, otMultiplier: 1.5, otBaseDayRate: 225, otDayRateHours: 8.5, decision: 'approved', bookingId: 'op-1' },
+      { id: 'op-2-normal', date: '2026-09-18T00:00:00Z', jobNumber: 'J-1', projectName: 'Site One', details: 'AM', paidHours: 4, days: 0.5, amount: 112.5, payBasis: 'day', decision: 'declined', bookingId: 'op-2' },
+      { id: 'op-3-normal', date: '2026-09-21T00:00:00Z', jobNumber: 'J-2', projectName: 'Office move', details: '07:00–16:00', paidHours: 8, days: 1, amount: 0, payBasis: 'day', isPayeDay: true, bookingId: 'op-3' },
+    ],
+    priceWork: [{ id: 'p1', title: 'Fit out', details: 'Level 2', jobNumber: '', date: '2026-09-16T00:00:00Z', amount: 150, decision: 'approved' }],
+    expenses: [{ id: 'e1', title: 'Parking', details: 'Parking', jobNumber: 'J-1', date: '2026-09-17T00:00:00Z', amount: 12.5, decision: 'approved' }],
+  }
+  const signedSheet142 = { userId: 'u1', operativeSignedAt: '2026-10-01T09:00:00Z', operativeSignedByName: 'Ada Booked', managerSignedAt: '2026-10-02T23:30:00Z', managerSignedByName: 'Pat Lee', weeklyReportOverride: signedCopy142 }
+  const waiting142 = { ...signedSheet142, lateExtras: [{ kind: 'expense', id: 'late1', title: 'Taxi', details: '', jobNumber: 'J-1', date: '2026-09-20T00:00:00Z', amount: 20 }] }
+  const stamp142 = (name: string, input: Record<string, unknown>) =>
+    call1123('timesheetExportStampDecision', name, { nextVersionExists: false, weeklyReportOverride: signedCopy142, sheetDocId: 'timesheet_u1_1789513200', ...input }, rule1124.timesheetExportStampDecision)
+  stamp142('stamped', { stored: signedSheet142 })
+  stamp142('no stored sheet', { stored: null })
+  stamp142('exported on another device', { stored: { ...signedSheet142, exportedAt: '2026-10-05T08:00:00Z' } })
+  stamp142('the next version exists', { stored: signedSheet142, nextVersionExists: true })
+  stamp142('a late extra waits for the line manager', { stored: waiting142 })
+  const run142 = (startDayKey: string, endDayKey: string) => ({ startDayKey, endDayKey })
+  call1125('timesheetExportRunGroups', 'two runs, oldest first', [[run142('2026-12-16', '2027-01-15'), run142('2026-12-01', '2026-12-15'), run142('2026-12-16', '2027-01-15')]], rule1124.timesheetExportRunGroups)
+  const file142 = (fileName: string, linked = true, byteLength = 40_000) => ({ fileName, downloadUrl: linked ? `https://files.test/${fileName}` : null, byteLength })
+  const email142 = { periodText: '1 – 15 December 2026', paymentRunStamp: '01.12.26 15.12.26' }
+  call1123('timesheetExportEmailData', 'three sheets, one not built and one with no backup', { run: email142, files: [file142('a.pdf'), null, file142('c.pdf', false)] }, rule1124.timesheetExportEmailData)
+  call1123('timesheetExportEmailData', 'over 10 MB, every file has a link', { run: email142, files: [file142('a.pdf', true, 6_000_000), file142('b.pdf', true, 6_000_000)] }, rule1124.timesheetExportEmailData)
+  call1123('timesheetExportEmailData', 'over 10 MB, one has no link', { run: email142, files: [file142('a.pdf', true, 6_000_000), file142('b.pdf', false, 6_000_000)] }, rule1124.timesheetExportEmailData)
+  call1123('timesheetExportEmailData', 'none built: no email', { run: email142, files: [null] }, rule1124.timesheetExportEmailData)
+  call1125('timesheetExportFileName', 'the export', ['Ada Booked', '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('timesheetGeneratedFileName', "the person's own", [' A/B: D ', Date.UTC(2026, 9, 5, 8, 7)], rule1124.timesheetGeneratedFileName)
+  call1123('timesheetExportRecipientCheck', 'their own sign-in email', { requested: ' Ada@Site.test ', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
+  call1123('timesheetExportRecipientCheck', 'someone else', { requested: 'accounts@site.test', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
+  call1123('timesheetExportRecipientCheck', 'no sign-in email', { requested: 'ada@site.test', callerEmail: null }, rule1124.timesheetExportRecipientCheck)
+  call1125('timesheetExportSkipReason', 'a change that cannot be read', [null], rule1124.timesheetExportSkipReason)
+  call1125('timesheetExportSkipLines', 'named by reason, in a fixed order', [[{ name: 'Sam Lee', reason: 'lateExtras' }, { name: 'Ada Booked', reason: 'bookingsChanged' }, { name: 'Jo Fox', reason: 'lateExtras' }]], rule1124.timesheetExportSkipLines)
+  call1123('timesheetExportSummaryMessage', 'two runs, one failed', {
+    stamped: ['Ada Booked', 'Sam Lee', 'Jo Fox'], notSent: [], emailProblem: null, recipientEmail: 'pat@site.test', sentCount: 3, backupSkipped: ['Jo Fox'], skipped: [], stampError: null,
+    emailRuns: [{ run: '1 – 15 December 2026', sent: true, count: 2 }, { run: '16 – 31 December 2026', sent: false, count: 1, reason: 'too many requests' }],
+  }, rule1124.timesheetExportSummaryMessage)
+  const state142 = { current: POLICY_1200, prior: null, effectiveFrom: null, scheduled: null, history: [] }
+  const live142 = (partial: Record<string, unknown>) => ({
+    id: 'op-9', bookingId: 'op-9', dateMs: Date.UTC(2026, 8, 16), dayKey: '2026-09-16', jobNumber: 'J-1', projectName: 'Site One', details: 'FULL DAY', paidHours: 8, payrollBasis: 'dayRate', dayRate: 240,
+    standardDayHours: 8, amount: 240, isPayeDay: false, isOvertimeLine: false, hasRate: true, ...partial,
+  })
+  const lines142 = [
+    live142({}),
+    live142({ id: 'op-9-ot', details: '16:00–19:00 · OT 3h', paidHours: 3, isOvertimeLine: true, otMultiplier: 1.5, otClockHours: 3, dayRate: 360, otBaseRate: 240, amount: 135 }),
+    live142({ id: 'op-10', bookingId: 'op-10', dateMs: Date.UTC(2026, 8, 17), dayKey: '2026-09-17', isPayeDay: true, amount: 0 }),
+  ]
+  call1123('timesheetDocumentLines', 'the signed copy: declined and PAYE rows are not on it', { sheet: signedSheet142, lines: [], timeZone: 'Europe/London', extrasMode: 'decided', currency: 'GBP', policyState: state142 }, rule1124.timesheetDocumentLines)
+  call1123('timesheetDocumentLines', 'live lines, a Full day with its times', { sheet: { userId: 'u1' }, lines: lines142, timeZone: 'Europe/London', extrasMode: 'raw', currency: 'GBP', policyState: state142 }, rule1124.timesheetDocumentLines)
+  const rows142 = rule1124.timesheetDocumentLines({ sheet: signedSheet142, lines: [], timeZone: 'Europe/London', extrasMode: 'decided', currency: 'GBP', policyState: state142 } as never)
+  call1125('timesheetDocumentTotal', 'the signed copy', [rows142], rule1124.timesheetDocumentTotal)
+  call1125('timesheetSignatureNotes', 'both signatures, in summer time', [signedSheet142, 'Europe/London'], rule1124.timesheetSignatureNotes)
+  call1123('timesheetRateChangeNotes', 'a new rate, and one cleared', {
+    history: [
+      { id: 'h1', userId: 'U1', operativeId: null, dayRate: 260, payBasis: 'day', effectiveAtMs: Date.UTC(2026, 8, 20, 23) },
+      { id: 'h2', userId: null, operativeId: 'op1', dayRate: null, payBasis: null, effectiveAtMs: Date.UTC(2026, 8, 25) },
+      { id: 'h3', userId: 'u2', operativeId: null, dayRate: 1, payBasis: 'day', effectiveAtMs: Date.UTC(2026, 8, 25) },
+    ],
+    person: { id: 'u1', email: 'ada@site.test' }, operatives: [{ id: 'op1', email: 'ada@site.test' }], startDayKey: '2026-09-16', endDayKey: '2026-09-30', timeZone: 'Europe/London', currency: 'GBP',
+  }, rule1124.timesheetRateChangeNotes)
+  const chain142 = [
+    { documentId: 'timesheet_u1_1789513200', revision: 0, data: signedSheet142 },
+    { documentId: 'timesheet_u1_1789513200_rev1', revision: 1, data: signedSheet142 },
+  ]
+  call1123('timesheetRevisionCopy', 'REV 1', { documentId: 'timesheet_u1_1789513200_rev1', chain: chain142, total: 669.86, currency: 'GBP' }, rule1124.timesheetRevisionCopy)
+  const page142 = { organizationName: 'Raccord', personName: 'Ada Booked', startDayKey: '2026-09-16', endDayKey: '2026-09-30', timeZone: 'Europe/London', generatedAtMs: Date.UTC(2026, 9, 5, 8, 7), currency: 'GBP' }
+  call1123('timesheetDocument', 'an export of REV 1', { ...page142, lines: rows142, amount: 625.74, notes: ['Line manager counter-signed by Pat Lee on 3 Oct 2026, 00:30.'], vatNumber: 'GB 123', invoiceNumber: 'TS-1789513200-U1-REV1', revisionNote: 'REV 1 · +£44.12 from the previous version', periodLabel: rule1124.TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL }, rule1124.timesheetDocument)
+  call1123('timesheetDocument', 'nothing on it, no rate', { ...page142, lines: [], amount: null }, rule1124.timesheetDocument)
   return out
 }
 

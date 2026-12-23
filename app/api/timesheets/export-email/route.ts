@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { bearerToken, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
-import { safeExternalUrl } from '@/lib/canonical'
+import { safeExternalUrl, TIMESHEET_EXPORT_MAX_ATTACHMENT_BASE64_CHARS, TIMESHEET_EXPORT_MAX_ATTACHMENTS } from '@/lib/canonical'
 import { timesheetExportRecipientCheck } from '@/lib/timesheets/exportEmailRecipients'
 import { EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS } from '@/lib/timesheets/exportEmailSend'
 import { sendProjectPlannerEmail, type ProjectPlannerEmailAttachment } from '@/lib/email/resendClient'
@@ -34,18 +34,16 @@ type ExportBody = {
   pdfAttachments?: PdfAttachment[]
 }
 
-const MAX_PDF_ATTACHMENTS = 80
-const MAX_PDF_BASE64_CHARS = 2_000_000
 
 function parsePdfAttachments(raw: PdfAttachment[] | undefined): ProjectPlannerEmailAttachment[] {
   if (!Array.isArray(raw)) return []
   const attachments: ProjectPlannerEmailAttachment[] = []
-  for (const row of raw.slice(0, MAX_PDF_ATTACHMENTS)) {
+  for (const row of raw.slice(0, TIMESHEET_EXPORT_MAX_ATTACHMENTS)) {
     const filename = clampString(row.fileName || row.filename, 200)
     const content = typeof row.content === 'string' ? row.content.replace(/\s+/g, '') : ''
     if (!filename || !content) continue
     if (/[\\/]/.test(filename) || !filename.toLowerCase().endsWith('.pdf')) continue
-    if (content.length > MAX_PDF_BASE64_CHARS) continue
+    if (content.length > TIMESHEET_EXPORT_MAX_ATTACHMENT_BASE64_CHARS) continue
     if (content.length % 4 !== 0 || /[^A-Za-z0-9+/=]/.test(content)) continue
     attachments.push({
       filename,
@@ -113,7 +111,7 @@ export async function POST(request: NextRequest) {
     : []
   const timesheetCount =
     typeof body.value.timesheetCount === 'number' && Number.isFinite(body.value.timesheetCount)
-      ? Math.max(1, Math.min(Math.round(body.value.timesheetCount), MAX_PDF_ATTACHMENTS))
+      ? Math.max(1, Math.min(Math.round(body.value.timesheetCount), TIMESHEET_EXPORT_MAX_ATTACHMENTS))
       : Math.max(1, attachments.length || downloadLinks.length || names.length)
 
   if (names.length === 0 && downloadLinks.length === 0 && attachments.length === 0) {

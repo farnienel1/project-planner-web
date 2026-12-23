@@ -8,7 +8,9 @@ import { TIMESHEET_DOCUMENT_NUMBER_LABEL, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DO
 import { currentOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
 import { orgDayHours, payLineDisplay, readStoredRates } from '@/lib/timesheets/payBasis'
 import { formatPaymentPeriodLine } from '@/lib/timesheets/paymentRunCopy'
-import { formatStampInZone } from '@/lib/orgTime/zoneTime'
+import { dayKey } from '@/lib/ios-parity/londonTime'
+import { TIMESHEET_DOCUMENT_PERIOD_LABEL, timesheetDocument } from '@/lib/canonical/timesheetDocument'
+import { timesheetGeneratedFileName } from '@/lib/canonical/timesheetExport'
 import type { TimesheetSubject } from '@/lib/timesheets/timesheetWeekUtils'
 import type { TimesheetInvoiceLine } from '@/lib/timesheets/timesheetExport'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -22,8 +24,7 @@ function escapeHtml(value: string): string {
 }
 
 export function timesheetInvoiceFileName(userName: string, generatedAt: Date = new Date()): string {
-  const cleaned = userName.replace(/[/\\:?%*|<>"]/g, '-').replace(/\s+/g, '_').trim() || 'Timesheet'
-  return `Timesheet-${cleaned}-${Math.floor(generatedAt.getTime() / 1000)}.html`
+  return timesheetGeneratedFileName(userName, generatedAt.getTime(), 'html')
 }
 
 export function buildTimesheetInvoiceHtml({
@@ -41,7 +42,7 @@ export function buildTimesheetInvoiceHtml({
   standardDayHours,
   generatedAt = new Date(),
   documentTitle = TIMESHEET_DOCUMENT_TITLE,
-  periodMetaLabel = 'TIMESHEET PERIOD',
+  periodMetaLabel = TIMESHEET_DOCUMENT_PERIOD_LABEL,
   totalLabel = TIMESHEET_DOCUMENT_TOTAL_LABEL,
   notes = [],
   currencyCode = currentOrganizationCurrency(),
@@ -73,9 +74,27 @@ export function buildTimesheetInvoiceHtml({
   /** Rulebook 1.55.0: "REV 1 · +£44.12 from the previous version" (`timesheetRevisionLabel`, `timesheetRevisionDifference`). */
   revisionNote?: string
 }): string {
+  // Rulebook 1.142.0 (P235): every word and row is `timesheetDocument`; this page only lays it out.
+  const model = timesheetDocument({
+    organizationName,
+    personName: subject.name,
+    startDayKey: dayKey(weekStart, timeZone),
+    endDayKey: dayKey(weekEnd, timeZone),
+    timeZone,
+    generatedAtMs: generatedAt.getTime(),
+    lines: lines ?? [],
+    amount,
+    currency: currencyCode,
+    notes,
+    vatNumber,
+    utrNumber,
+    invoiceNumber,
+    revisionNote,
+    title: documentTitle,
+    periodLabel: periodMetaLabel,
+    totalLabel,
+  })
   const period = formatPaymentPeriodLine(weekStart, weekEnd, timeZone)
-  const generated = formatStampInZone(generatedAt, timeZone)
-  const totalText = amount != null ? formatCurrency(amount, currencyCode) : 'Rate not set'
   const stored = readStoredRates(subject)
   const standard = orgDayHours(standardDayHours)
   const fallbackPay = payLineDisplay({
@@ -90,19 +109,19 @@ export function buildTimesheetInvoiceHtml({
     currencyCode,
   }).equation
   const rows =
-    lines && lines.length > 0
-      ? lines
+    model.rows.length > 0
+      ? model.rows
           .map(
             (line) => `<tr>
       <td>
         <div class="date">${escapeHtml(line.date)}</div>
-        <div class="muted">${escapeHtml(line.jobNumber || '—')}</div>
+        <div class="muted">${escapeHtml(line.jobNumber)}</div>
       </td>
       <td>
-        <div class="project">${escapeHtml(line.projectName || line.description)}</div>
-        <div class="muted">${escapeHtml(line.details || line.description)}</div>
+        <div class="project">${escapeHtml(line.name)}</div>
+        <div class="muted">${escapeHtml(line.details)}</div>
       </td>
-      <td class="amount">${escapeHtml(formatCurrency(line.amount, currencyCode))}</td>
+      <td class="amount">${escapeHtml(line.amountText)}</td>
     </tr>`
           )
           .join('')
@@ -116,6 +135,11 @@ export function buildTimesheetInvoiceHtml({
       </td>
       <td class="amount">${amount != null ? escapeHtml(formatCurrency(amount, currencyCode)) : '—'}</td>
     </tr>`
+
+  const metaCell = (label: string) => {
+    const cell = model.metaRows.flat().find((entry) => entry?.label === label)
+    return cell ? `<div><div class="label">${escapeHtml(cell.label)}</div><div class="value">${escapeHtml(cell.value)}</div></div>` : ''
+  }
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -166,31 +190,31 @@ export function buildTimesheetInvoiceHtml({
   </style>
 </head>
 <body>
-  <h1>${escapeHtml(documentTitle)}</h1>
-  <div class="brand">Project Planner</div>
+  <h1>${escapeHtml(model.title)}</h1>
+  <div class="brand">${escapeHtml(model.brand)}</div>
   <div class="rule"></div>
   <div class="meta">
-    <div><div class="label">Company</div><div class="value">${escapeHtml(organizationName)}</div></div>
-    <div><div class="label">Name</div><div class="value">${escapeHtml(subject.name)}</div></div>
-    <div><div class="label">Generated</div><div class="value">${escapeHtml(generated)}</div></div>
-    <div><div class="label">${escapeHtml(periodMetaLabel)}</div><div class="value">${escapeHtml(period)}</div></div>
-    ${invoiceNumber ? `<div><div class="label">${escapeHtml(TIMESHEET_DOCUMENT_NUMBER_LABEL)}</div><div class="value">${escapeHtml(invoiceNumber)}</div></div>` : ''}
-    ${revisionNote ? `<div><div class="label">Revision</div><div class="value">${escapeHtml(revisionNote)}</div></div>` : ''}
-    ${vatNumber ? `<div><div class="label">VAT number</div><div class="value">${escapeHtml(vatNumber)}</div></div>` : ''}
-    ${utrNumber ? `<div><div class="label">UTR number</div><div class="value">${escapeHtml(utrNumber)}</div></div>` : ''}
+    ${metaCell('Company')}
+    ${metaCell('Name')}
+    ${metaCell('Generated')}
+    ${metaCell(periodMetaLabel)}
+    ${metaCell(TIMESHEET_DOCUMENT_NUMBER_LABEL)}
+    ${metaCell('Revision')}
+    ${metaCell('VAT number')}
+    ${metaCell('UTR number')}
   </div>
   <table>
     <thead>
-      <tr><th>Date / Project</th><th>Details</th><th style="text-align:right">Amount</th></tr>
+      <tr><th>${escapeHtml(model.columns[0])}</th><th>${escapeHtml(model.columns[1])}</th><th style="text-align:right">${escapeHtml(model.columns[2])}</th></tr>
     </thead>
     <tbody>
-      ${rows || `<tr><td colspan="3">No work entries were found for this timesheet period.</td></tr>`}
+      ${rows}
     </tbody>
   </table>
-  <div class="total"><span>${escapeHtml(totalLabel)}</span><span>${escapeHtml(totalText)}</span></div>
+  <div class="total"><span>${escapeHtml(model.totalLabel)}</span><span>${escapeHtml(model.totalText)}</span></div>
   ${
-    notes.length
-      ? `<h2 style="font-size:12px;margin:18px 0 8px;">Rate change notes</h2>${notes
+    model.notes.length
+      ? `<h2 style="font-size:12px;margin:18px 0 8px;">${escapeHtml(model.notesTitle)}</h2>${model.notes
           .map((note) => `<p class="muted">• ${escapeHtml(note)}</p>`)
           .join('')}`
       : ''

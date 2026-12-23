@@ -2688,3 +2688,7 @@ export * from './timesheetAmountEdit'
 export { companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
 export { canOpenClients, canOpenJobTypes } from './navigationPages'
 export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from './homeQuickActions'
+// 1.142.0 (P235): exporting signed timesheets by email, and the timesheet PDF as rows and words
+export * from './timesheetExport'
+export * from './timesheetDocument'
+export * from './timesheetPayLineText'
