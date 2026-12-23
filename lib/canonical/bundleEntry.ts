@@ -2692,3 +2692,10 @@ export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from '.
 export * from './timesheetExport'
 export * from './timesheetDocument'
 export * from './timesheetPayLineText'
+// 1.143.0 (P236): the Weekly report — its figures, sections, words, checks and the clash rows it prints
+export * from './clashRows'
+export * from './unbookedLabourInput'
+export * from './weeklyReportData'
+export * from './weeklyReportFeed'
+export * from './weeklyReportPeople'
+export * from './weeklyReportSections'

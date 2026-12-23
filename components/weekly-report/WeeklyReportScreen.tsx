@@ -4,7 +4,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import type { OrganizationDetails, OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
 import { formatInvoicingSubtitle } from '@/lib/settings/organizationSettings'
-import { canOpenWeeklyReport, organizationTimeZone, PAYRUN_SNAPSHOT_LABEL, type AcceptedClashRecord } from '@/lib/canonical'
+import {
+  canOpenWeeklyReport,
+  organizationTimeZone,
+  PAYRUN_SNAPSHOT_LABEL,
+  WEEKLY_REPORT_CHOOSE_PERIOD_TEXT,
+  WEEKLY_REPORT_EXCEL_FAILED_MESSAGE,
+  WEEKLY_REPORT_PDF_FAILED_MESSAGE,
+  weeklyReportFileName,
+  weeklyReportGenerateCheck,
+  type AcceptedClashRecord,
+} from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { PayrunSnapshot } from '@/components/weekly-report/PayrunSnapshot'
 import { addLondonDays, dateFromDayKey, dayKey, startOfLondonWeek } from '@/lib/ios-parity/londonTime'
@@ -367,6 +377,15 @@ export function WeeklyReportScreen({
     statusOf: payStatusOf,
     nameOf: (person) => person.name,
   })
+  // Rulebook 1.143.0 §7 (P236): when Generate Report may run, in the rulebook's order.
+  const generateReady = weeklyReportGenerateCheck({
+    viewer,
+    periodChosen: Boolean(period),
+    organizationPayStatus: payStatusOrg,
+    bankHolidaysLoaded: bank.loaded,
+    buildFailed: Boolean(buildError),
+    people: pricedPeople.map((person) => ({ name: person.name, status: payStatusOf(person) })),
+  }).ready
   const payStatus = payGate.status
   const payReady = payStatus === 'ready'
   const builtReport = payReady ? candidateReport : null
@@ -462,11 +481,9 @@ export function WeeklyReportScreen({
 
   const handleDownload = () => {
     if (!report || !period) return
-    const filename = `WeeklyReport-${dayKey(period.start, timeZone).replace(/-/g, '')}.xlsx`
+    const filename = weeklyReportFileName({ periodStartDayKey: dayKey(period.start, timeZone), extension: 'xlsx' })
     setDownloadError('')
-    void downloadWeeklyReportWorkbook(report, filename).catch(() =>
-      setDownloadError('The Excel file could not be made. Check your connection and try again.')
-    )
+    void downloadWeeklyReportWorkbook(report, filename).catch(() => setDownloadError(WEEKLY_REPORT_EXCEL_FAILED_MESSAGE))
   }
 
   const handleDownloadPdf = async () => {
@@ -475,9 +492,9 @@ export function WeeklyReportScreen({
     try {
       const bytes = await buildWeeklyReportPdf(report)
       const { downloadWeeklyReportPdf } = await import('@/lib/weekly-report/weeklyReportPdf')
-      downloadWeeklyReportPdf(bytes, `WeeklyReport-${dayKey(period.start, timeZone).replace(/-/g, '')}.pdf`)
+      downloadWeeklyReportPdf(bytes, weeklyReportFileName({ periodStartDayKey: dayKey(period.start, timeZone), extension: 'pdf' }))
     } catch {
-      setDownloadError('The PDF could not be made. Check your connection and try again.')
+      setDownloadError(WEEKLY_REPORT_PDF_FAILED_MESSAGE)
     }
   }
 
@@ -572,7 +589,7 @@ export function WeeklyReportScreen({
       <section className="hero" data-hue="rep">
         <div className="relative z-1">
           <p className="eb">{organizationName}</p>
-          <div className="big">{period ? formatReportPeriodLabel(period.start, period.end, timeZone) : 'Choose a period'}</div>
+          <div className="big">{period ? formatReportPeriodLabel(period.start, period.end, timeZone) : WEEKLY_REPORT_CHOOSE_PERIOD_TEXT}</div>
           <p className="mt-1.5 opacity-85">Weekly report</p>
         </div>
       </section>
@@ -735,7 +752,7 @@ export function WeeklyReportScreen({
             </p>
             <button
               type="button"
-              disabled={!report || generating}
+              disabled={!report || !generateReady || generating}
               onClick={handleGenerateReport}
               className="btn primary block"
               style={{ marginTop: 16 }}

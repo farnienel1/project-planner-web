@@ -173,11 +173,6 @@ export function resolveReportPeriod({
   }
 }
 
-export function isDateWithinReportPeriod(date: Date, period: ReportPeriod, timeZone: string = organizationZoneOr()): boolean {
-  const key = dayKey(date, timeZone)
-  return key >= dayKey(period.start, timeZone) && key <= dayKey(period.end, timeZone)
-}
-
 export function eachDayInReportPeriod(period: ReportPeriod, timeZone: string = organizationZoneOr()): Date[] {
   const days: Date[] = []
   const endKey = dayKey(period.end, timeZone)

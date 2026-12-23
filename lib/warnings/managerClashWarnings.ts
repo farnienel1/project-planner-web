@@ -6,19 +6,18 @@ import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import {
-  clockText,
   formatWarningHours,
   managerClashInterval,
   paidHoursForOperativeBooking,
 } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { managerSiteBookingDisplayTitle } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
-import { clashEntryFromOperativeBooking, clashManagerIdsForUsers } from '@/lib/scheduling/bookingClashUtils'
+import { clashEntryFromOperativeBooking } from '@/lib/scheduling/bookingClashUtils'
 import {
   ORPHAN_BOOKING_LABEL,
-  managerClashGroups,
-  rosterAliasIdsFor,
+  clashBookingPeople,
+  clashTimeText,
+  managerClashRows,
   standardDayOn,
   type BookingPersonInput,
   type PayrollTimePolicyState,
@@ -47,10 +46,6 @@ export function clashEntryFromManagerBooking(
 ): ClashTimelineEntry {
   const iv = managerClashInterval(booking, payrollPolicy) ?? { start: 8 * 60, end: 17 * 60 }
   const hours = paidHoursForOperativeBooking(booking, payrollPolicy)
-  const clock =
-    booking.workStartTime?.trim() && booking.workEndTime?.trim()
-      ? `${booking.workStartTime}–${booking.workEndTime}`
-      : String(booking.timeSlot).replace('_', ' ')
   const isProject = booking.locationType === 'project' || booking.locationType === 'small_work'
   return {
     bookingId: booking.id,
@@ -59,19 +54,13 @@ export function clashEntryFromManagerBooking(
     siteName: isProject ? project?.siteName : undefined,
     isSmallWorks: isProject && project ? jobKind(project, project.collection) === 'smallWorks' : false,
     locationLabel,
-    timeLabel: clock,
+    timeLabel: clashTimeText(booking, 'manager'),
     startMinutes: iv.start,
     endMinutes: iv.end,
     hoursLabel: `${formatWarningHours(hours)}h`,
   }
 }
 
-
-function personName(userId: string, usersById: Map<string, User>): string {
-  const user = usersById.get(userId)
-  if (!user) return 'Manager'
-  return `${user.firstName || ''} ${user.surname || ''}`.trim() || user.email || 'Manager'
-}
 
 function projectLabel(project: Project | undefined): string {
   if (!project) return ORPHAN_BOOKING_LABEL
@@ -87,21 +76,13 @@ export function bookingPeopleForRoster(
   operatives: readonly Operative[],
   userIdAliases?: Readonly<Record<string, string>> | null
 ): BookingPersonInput {
-  return {
-    accounts: users.map((user) => ({
-      id: user.id,
-      email: user.email,
-      formerIds: user.formerUserIds ?? [],
-      aliasIds: rosterAliasIdsFor(user.id, userIdAliases),
-    })),
-    operatives: operatives.map((operative) => ({ id: operative.id, email: operative.email })),
-  }
+  return clashBookingPeople(users, operatives, userIdAliases)
 }
 
 /**
- * Manager and admin double bookings: the rulebook's `managerClashGroups` (its `personDayItems` reads each
+ * Manager and admin double bookings: the rulebook's `managerClashRows` (1.143.0) over `managerClashGroups` (its `personDayItems` reads each
  * stored id through `resolveBookingPerson`, so a booking under a folded same-email id, a sign-in uid with
- * no catalogue row, or a former invite id is theirs). Rows, labels and timelines stay here.
+ * no catalogue row, or a former invite id is theirs). Only the card's message and timeline are built here.
  */
 export function computeManagerBookingClashWarnings(
   managerSiteBookings: ManagerSiteBooking[],
@@ -120,77 +101,55 @@ export function computeManagerBookingClashWarnings(
   }
 ): ManagerBookingClashWarning[] {
   const zone = organizationZoneOr(options?.timeZone)
-  const usersById = new Map(users.map((u) => [u.id, u]))
   const projectsById = new Map(projects.map((p) => [p.id, p]))
-  const projectTitles = new Map(projects.map((p) => [p.id, projectLabel(p)]))
   const payrollPolicy = options?.payrollPolicy ?? DEFAULT_PAYROLL_POLICY
   const operativeBookings = options?.operativeBookings || []
+  // 1.23.0: each booking's named slot under the working hours in effect on its own day.
   const dayInput = options?.payrollPolicyState ?? payrollPolicy
   const policyOn = (date: Date): OrgPayrollTimePolicy =>
     (standardDayOn(dayInput, dayKey(date, zone)) as OrgPayrollTimePolicy | null) ?? payrollPolicy
 
-  const groups = managerClashGroups({
-    managerIds: clashManagerIdsForUsers(users),
-    people: bookingPeopleForRoster(users, options?.operatives || [], options?.userIdAliases),
-    // 1.23.0: each booking's named slot under the working hours in effect on its own day.
+  return managerClashRows({
+    managerBookings: managerSiteBookings,
+    bookings: operativeBookings,
+    operatives: options?.operatives || [],
+    users,
+    jobs: projects,
     day: dayInput,
-    managerBookings: managerSiteBookings.map((booking) => ({
-      id: booking.id,
-      userId: booking.userId,
-      dayKey: dayKey(booking.date, zone),
-      timeSlot: String(booking.timeSlot ?? ''),
-      workStartTime: clockText(booking.workStartTime),
-      workEndTime: clockText(booking.workEndTime),
-    })),
-    operativeBookings: operativeBookings.map((booking) => ({
-      id: booking.id,
-      operativeId: booking.operativeId,
-      dayKey: dayKey(booking.date, zone),
-      timeSlot: String(booking.timeSlot ?? ''),
-      workStartTime: clockText(booking.workStartTime),
-      workEndTime: clockText(booking.workEndTime),
-      status: String(booking.status ?? ''),
-    })),
-  })
-
-  return groups
-    .map((group) => {
-      const rows = group.items.map((item) => {
-        if (item.kind === 'manager') {
-          const booking = managerSiteBookings[item.index]
-          const locationLabel = managerSiteBookingDisplayTitle(booking, projectTitles)
-          const project = booking.locationId ? projectsById.get(booking.locationId) : undefined
-          return {
-            date: booking.date,
-            locationLabel,
-            entry: clashEntryFromManagerBooking(booking, project, locationLabel, policyOn(booking.date)),
-          }
-        }
-        const booking = operativeBookings[item.index]
-        const project = projectsById.get(booking.projectId)
+    userIdAliases: options?.userIdAliases,
+    timeZone: zone,
+  }).map(({ group, name, dayKey: clashKey, places }) => {
+    const rows = places.map((item) => {
+      if (item.kind === 'manager') {
+        const booking = managerSiteBookings[item.index]
+        const project = booking.locationId ? projectsById.get(booking.locationId) : undefined
         return {
-          date: booking.date,
-          locationLabel: projectLabel(project),
-          entry: clashEntryFromOperativeBooking(booking, project, policyOn(booking.date)),
+          locationLabel: item.label,
+          entry: clashEntryFromManagerBooking(booking, project, item.label, policyOn(booking.date)),
         }
-      })
-      const name = personName(group.userId, usersById)
-      const place = rows.length === 2 ? 'two' : String(rows.length)
-      // Rulebook 1.53.0: dated on the clash's own organisation day (an overnight booking clashes on the later day).
-      const day = dateFromDayKeyInZone(group.dayKey, zone)
+      }
+      const booking = operativeBookings[item.index]
+      const project = projectsById.get(booking.projectId)
       return {
-        id: group.pairKey,
-        resolutionKey: group.resolutionKey,
-        userId: group.userId,
-        personName: name,
-        date: day,
-        bookingAId: group.bookingAId,
-        bookingBId: group.bookingBId,
-        locationALabel: rows[0].locationLabel,
-        locationBLabel: rows[1].locationLabel,
-        message: `${name} is booked in ${place} places on ${new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric' }).format(day)}. Approve if it's intentional and it'll be noted on the weekly report.`,
-        entries: rows.map((row) => row.entry),
+        locationLabel: projectLabel(project),
+        entry: clashEntryFromOperativeBooking(booking, project, policyOn(booking.date)),
       }
     })
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    const place = rows.length === 2 ? 'two' : String(rows.length)
+    // Rulebook 1.53.0: dated on the clash's own organisation day (an overnight booking clashes on the later day).
+    const day = dateFromDayKeyInZone(clashKey, zone)
+    return {
+      id: group.pairKey,
+      resolutionKey: group.resolutionKey,
+      userId: group.userId,
+      personName: name,
+      date: day,
+      bookingAId: group.bookingAId,
+      bookingBId: group.bookingBId,
+      locationALabel: rows[0].locationLabel,
+      locationBLabel: rows[1].locationLabel,
+      message: `${name} is booked in ${place} places on ${new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', month: 'short', year: 'numeric' }).format(day)}. Approve if it's intentional and it'll be noted on the weekly report.`,
+      entries: rows.map((row) => row.entry),
+    }
+  })
 }

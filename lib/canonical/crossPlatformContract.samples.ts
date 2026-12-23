@@ -678,6 +678,12 @@ export type RuleCallCase = {
   expected: unknown
 }
 
+/** 1.143.0 §7 (P236): the organisation settings the Weekly report samples read. */
+function weeklyReportSampleOrganization() {
+  const policy = { ...POLICY_1200 }
+  return { countryCode: 'GB', currencyCode: 'GBP', payrollTimePolicy: policy, payrollTimePolicyState: { current: policy, prior: null, effectiveFrom: null, scheduled: null, history: [] }, warningDetection: rule1124.parseWarningDetection({ detectClashes: true, clashLookaheadMode: 'set_days', clashLookaheadDays: 7 }) }
+}
+
 const POLICY_1200 = {
   ...DEFAULT_PAYROLL_POLICY,
   standardDayStart: '07:30',
@@ -1572,6 +1578,61 @@ export function ruleCallCases(): RuleCallCase[] {
   const page142 = { organizationName: 'Raccord', personName: 'Ada Booked', startDayKey: '2026-09-16', endDayKey: '2026-09-30', timeZone: 'Europe/London', generatedAtMs: Date.UTC(2026, 9, 5, 8, 7), currency: 'GBP' }
   call1123('timesheetDocument', 'an export of REV 1', { ...page142, lines: rows142, amount: 625.74, notes: ['Line manager counter-signed by Pat Lee on 3 Oct 2026, 00:30.'], vatNumber: 'GB 123', invoiceNumber: 'TS-1789513200-U1-REV1', revisionNote: 'REV 1 · +£44.12 from the previous version', periodLabel: rule1124.TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL }, rule1124.timesheetDocument)
   call1123('timesheetDocument', 'nothing on it, no rate', { ...page142, lines: [], amount: null }, rule1124.timesheetDocument)
+  // 1.143.0, Android launch P236: the Weekly report's figures, sections and words, and its generate checks.
+  const organization143 = weeklyReportSampleOrganization()
+  const report143 = {
+    organizationName: 'Raccord', startDayKey: '2026-11-16', endDayKey: '2026-11-22', organization: organization143,
+    users: [
+      { id: 'u1', firstName: 'Ada', surname: 'Booked', email: 'ada@site.test', role: 'operative', operativeMode: true, passwordSet: true, isActive: true, employmentType: 'self_employed', payBasis: 'day', dayRate: 240 },
+      { id: 'u2', firstName: 'Pat', surname: 'Lee', email: 'pat@site.test', role: 'admin', adminAccess: true, passwordSet: true, isActive: true, employmentType: 'self_employed', payBasis: 'hourly', hourlyRate: 30 },
+    ],
+    operatives: [{ id: 'op1', firstName: 'Ada', lastName: 'Booked', email: 'ada@site.test', tradeTypePreset: 'Electrician', isActive: true }],
+    projects: [{ id: 'job-1', jobNumber: 'C646', siteName: 'Station Rd' }], smallWorks: [],
+    bookings: [
+      { id: 'b1', operativeId: 'u1', projectId: 'job-1', date: '2026-11-16T00:00:00Z', status: 'Confirmed', timeSlot: 'FULL DAY' },
+      { id: 'b2', operativeId: 'op1', projectId: 'job-1', date: '2026-11-17T00:00:00Z', status: 'Confirmed', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:00' },
+      { id: 'b3', operativeId: 'u1', projectId: 'job-1', date: '2026-11-17T00:00:00Z', status: 'Confirmed', timeSlot: 'CUSTOM_HOURS', workStartTime: '17:00', workEndTime: '19:00' },
+    ],
+    managerSiteBookings: [{ id: 'm1', userId: 'u2', date: '2026-11-18T00:00:00Z', timeSlot: 'FULL DAY', locationType: 'office' }],
+    subcontractorBookings: [{ id: 's1', subcontractorId: 'sub1', projectId: 'job-1', date: '2026-11-19T00:00:00Z', timeSlot: 'AM', status: 'Confirmed', bookedContactIds: ['c1'] }],
+    subcontractors: [{ id: 'sub1', name: 'Steele Roofing', subcontractorType: 'Roofer', contacts: [{ id: 'c1', name: 'Sam Steele' }] }],
+    holidays: [{ id: 'h1', userId: 'u1', startDate: '2026-11-19T00:00:00Z', endDate: '2026-11-20T00:00:00Z', timeSlot: 'FULL DAY', status: 'approved' }],
+  }
+  const admin143 = { id: 'u2', role: 'admin', adminAccess: true }
+  const figures143 = (name: string, partial: Record<string, unknown>) => {
+    const input = { ...report143, ...partial }
+    call1123('weeklyReportFigures', name, input, rule1124.weeklyReportFigures)
+    return rule1124.weeklyReportFigures(input as never)
+  }
+  const open143 = figures143('an admin, nothing signed', { viewer: admin143 })
+  call1123('weeklyReportSections', 'an admin, nothing signed', open143, rule1124.weeklyReportSections)
+  const approved143 = figures143('the clash approved', { viewer: admin143, warningDecisions: { resolvedKeys: [], approvedKeys: [], acceptedClashes: [{ bookingAId: 'B3', bookingBId: 'b2' }] } })
+  call1123('weeklyReportSections', 'the clash approved', approved143, rule1124.weeklyReportSections)
+  const empty143 = figures143('nothing in the period, no viewer', { bookings: [], managerSiteBookings: [], subcontractorBookings: [], holidays: [], users: [], operatives: [] })
+  const emptySections143 = rule1124.weeklyReportSections(empty143)
+  call1123('weeklyReportSections', 'nothing in the period: the empty words', empty143, rule1124.weeklyReportSections)
+  call1123('weeklyReportSheetRows', 'the Excel rows of an empty report', { organizationName: 'Raccord', periodText: '16 – 22 November 2026', invoicingPeriodLabel: '—', generatedText: '23 Nov 2026 at 09:05', sections: emptySections143 }, rule1124.weeklyReportSheetRows)
+  call1125('weeklyReportOrganization', 'the settings from the stored document', [{ name: 'Raccord', countryCode: 'GB', settings: { currencyCode: 'GBP' } }, Date.UTC(2026, 10, 23)], rule1124.weeklyReportOrganization)
+  call1123('weeklyReportFileName', 'the first day', { periodStartDayKey: '2026-11-16', extension: 'xlsx' }, rule1124.weeklyReportFileName)
+  call1123('weeklyReportPeriodText', 'across two years', { startDayKey: '2026-12-16', endDayKey: '2027-01-15' }, rule1124.weeklyReportPeriodText)
+  call1123('weeklyReportGeneratedLabel', 'the next day in London', { atMs: Date.UTC(2026, 8, 30, 23, 7), timeZone: 'Europe/London' }, rule1124.weeklyReportGeneratedLabel)
+  call1123('weeklyReportGeneratedLabel', 'the evening before in New York', { atMs: Date.UTC(2026, 8, 30, 23, 7), timeZone: 'America/New_York' }, rule1124.weeklyReportGeneratedLabel)
+  const check143 = { viewer: admin143, periodChosen: true, organizationPayStatus: 'ready', bankHolidaysLoaded: true, buildFailed: false, people: [{ name: 'Ada Booked', status: 'ready' }] }
+  for (const [name, partial] of [
+    ['ready', {}],
+    ['a manager', { viewer: { role: 'manager', manager: true, weeklyReports: true } }],
+    ['no period', { periodChosen: false }],
+    ['the pay could not be read', { organizationPayStatus: 'failed' }],
+    ['the bank holidays are loading', { bankHolidaysLoaded: false }],
+    ['the figures failed', { buildFailed: true }],
+    ["one person's pay is loading", { people: [{ name: 'Ada Booked', status: 'loading' }] }],
+    ["two people's pay could not be read", { people: [{ name: 'Ada Booked', status: 'failed' }, { name: 'Jo Fox', status: 'failed' }] }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('weeklyReportGenerateCheck', name, { ...check143, ...partial }, rule1124.weeklyReportGenerateCheck)
+  const change143 = (partial: Record<string, unknown>) => ({ changed: true, exported: false, reopened: true, waitingFor: 'person', ...partial })
+  call1123('weeklyReportFeedKeepsSignedWeek', 'nothing changed', { revision: 0, exported: false, change: null }, rule1124.weeklyReportFeedKeepsSignedWeek)
+  call1123('weeklyReportFeedKeepsSignedWeek', 'back with the person', { revision: 0, exported: false, change: change143({}) }, rule1124.weeklyReportFeedKeepsSignedWeek)
+  call1123('weeklyReportFeedKeepsSignedWeek', 'only late extras wait', { revision: 0, exported: false, change: change143({ waitingFor: 'lineManager', bookingsChanged: false }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
+  call1123('weeklyReportFeedKeepsSignedWeek', 'a revision is due', { revision: 0, exported: true, change: change143({ exported: true, reopened: false, waitingFor: null }) }, rule1124.weeklyReportFeedKeepsSignedWeek)
   return out
 }
 

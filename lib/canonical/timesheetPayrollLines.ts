@@ -156,6 +156,22 @@ function preferredOperative(a: TimesheetPayrollOperative, b: TimesheetPayrollOpe
 }
 
 /**
+ * One `operatives` row per email: the active row holding the most qualifications, then the newest. Placeholder rows and
+ * rows with no email never count. Display only.
+ */
+export function operativesOnePerEmail<T extends TimesheetPayrollOperative>(operatives: ReadonlyArray<T>): T[] {
+  const byEmail = new Map<string, T>()
+  for (const row of operatives) {
+    if (isPlaceholderOperativeRow(row as never)) continue
+    const rowEmail = emailKey(row.email)
+    if (!rowEmail) continue
+    const held = byEmail.get(rowEmail)
+    byEmail.set(rowEmail, held ? (preferredOperative(held, row) as T) : row)
+  }
+  return Array.from(byEmail.values())
+}
+
+/**
  * The `operatives` row shown as a person's own (display and the live-rate fallback): their id when they have no
  * email, else one row per email — the active row holding the most qualifications, then the newest. Placeholder rows
  * never count. Never used to decide which bookings or rate history are theirs (`bookingIdsForAccount`).
@@ -166,15 +182,7 @@ export function timesheetLinkedOperative<T extends TimesheetPayrollOperative>(
 ): T | undefined {
   const email = emailKey(person.email)
   if (!email) return operatives.find((row) => row.id.toLowerCase() === person.id.toLowerCase())
-  const byEmail = new Map<string, T>()
-  for (const row of operatives) {
-    if (isPlaceholderOperativeRow(row as never)) continue
-    const rowEmail = emailKey(row.email)
-    if (!rowEmail) continue
-    const held = byEmail.get(rowEmail)
-    byEmail.set(rowEmail, held ? (preferredOperative(held, row) as T) : row)
-  }
-  return Array.from(byEmail.values()).find((row) => emailKey(row.email) === email)
+  return operativesOnePerEmail(operatives).find((row) => emailKey(row.email) === email)
 }
 
 export type PersonRateHistoryIds = {

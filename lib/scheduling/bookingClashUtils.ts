@@ -25,12 +25,11 @@ import type { ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
 import {
   ORPHAN_BOOKING_LABEL,
   bookingRequestClashIds,
-  clashManagerIds,
-  operativeClashGroups,
-  resolveBookingPerson,
-  rosterAliasIdsFor,
+  clashJobPlaceLabel,
+  clashManagerIdsFromUsers,
+  clashTimeText,
+  operativeClashRows,
   standardDayOn,
-  type BookingPersonInput,
   type PayrollTimePolicyState,
 } from '@/lib/canonical'
 import { isSameBookingRequest, normalizeDocumentId } from '@/lib/canonical'
@@ -77,15 +76,7 @@ function isActiveBooking(booking: Booking): boolean {
 
 /** Rulebook 1.23.0 §5 `clashManagerIds`: active admins and people with the manager flag (Medium clashes). */
 export function clashManagerIdsForUsers(users: readonly User[]): string[] {
-  return clashManagerIds(
-    users.map((user) => ({
-      id: user.id,
-      isActive: user.isActive,
-      role: user.role ?? null,
-      isSuperAdmin: user.isSuperAdmin ?? null,
-      permissions: (user.permissions ?? null) as unknown as Record<string, unknown> | null,
-    }))
-  )
+  return clashManagerIdsFromUsers(users)
 }
 
 function parseMinutes(value?: string): number | null {
@@ -108,17 +99,13 @@ export function clashEntryFromOperativeBooking(
 ): ClashTimelineEntry {
   const iv = operativeClashInterval(booking, payrollPolicy) ?? { start: 8 * 60, end: 17 * 60 }
   const hours = paidHoursForOperativeBooking(booking, payrollPolicy)
-  const clock =
-    booking.workStartTime?.trim() && booking.workEndTime?.trim()
-      ? `${booking.workStartTime}–${booking.workEndTime}`
-      : String(booking.timeSlot)
   return {
     bookingId: booking.id,
     jobNumber: project?.jobNumber,
     siteName: project?.siteName,
     isSmallWorks: project ? jobKind(project, project.collection) === 'smallWorks' : false,
-    locationLabel: project ? `${project.jobNumber} ${project.siteName}`.trim() : 'Project',
-    timeLabel: clock,
+    locationLabel: clashJobPlaceLabel(project),
+    timeLabel: clashTimeText(booking, 'operative'),
     startMinutes: iv.start,
     endMinutes: iv.end,
     hoursLabel: `${formatWarningHours(hours)}h`,
@@ -267,10 +254,10 @@ export function formatClashSummary(clashes: OperativeBookingClash[]): string {
 }
 
 /**
- * Operative double bookings: the rulebook's `operativeClashGroups` (person-day by `bookingPersonKey`,
+ * Operative double bookings: the rulebook's `operativeClashRows` (1.143.0) over `operativeClashGroups` (person-day by `bookingPersonKey`,
  * overlapping `slotInterval`s, manager and admin accounts left out). One row per cluster; `pairs` lists every
  * overlapping pair, which is what approve / un-approve write and what `isClashGroupApproved` checks.
- * Labels, names and timelines stay here.
+ * Only the card's message and timeline are built here.
  */
 export function computeOperativeBookingClashWarnings(
   bookings: Booking[],
@@ -289,58 +276,28 @@ export function computeOperativeBookingClashWarnings(
 ): OperativeBookingClashWarning[] {
   const zone = organizationZoneOr(options?.timeZone)
   const projectsById = new Map(projects.map((p) => [p.id, p]))
-  const operativesById = new Map(operatives.map((o) => [o.id, o]))
   const payrollPolicy = options?.payrollPolicy ?? DEFAULT_PAYROLL_POLICY
-  const users = options?.users || []
-  const people: BookingPersonInput = {
-    accounts: users.map((user) => ({
-      id: user.id,
-      email: user.email,
-      formerIds: user.formerUserIds ?? [],
-      aliasIds: rosterAliasIdsFor(user.id, options?.userIdAliases),
-    })),
-    operatives: operatives.map((operative) => ({ id: operative.id, email: operative.email })),
-  }
-
-  const groups = operativeClashGroups({
-    operativeBookings: bookings.map((booking) => ({
-      id: booking.id,
-      operativeId: booking.operativeId,
-      dayKey: dayKey(booking.date, zone),
-      timeSlot: String(booking.timeSlot ?? ''),
-      workStartTime: clockText(booking.workStartTime),
-      workEndTime: clockText(booking.workEndTime),
-      status: String(booking.status ?? ''),
-    })),
-    people,
-    managerIds: clashManagerIdsForUsers(users),
-    // 1.23.0: each booking's named slot under the working hours in effect on its own day.
-    day: options?.payrollPolicyState ?? payrollPolicy,
-  })
-
-  const warnings: OperativeBookingClashWarning[] = groups.map((group) => {
-    const sorted = group.items.map((item) => bookings[item.index])
-    const person = resolveBookingPerson(group.operativeId, people)
-    const operative =
-      operativesById.get(group.operativeId) ||
-      (person.operativeId ? operativesById.get(person.operativeId) : undefined)
-    const account = person.accountId ? users.find((user) => user.id === person.accountId) : undefined
-    const operativeName = operative
-      ? `${operative.firstName} ${operative.lastName}`.trim() || operative.email
-      : account
-        ? `${account.firstName} ${account.surname}`.trim() || account.email
-        : 'Operative'
+  // 1.23.0: each booking's named slot under the working hours in effect on its own day.
+  const day = options?.payrollPolicyState ?? payrollPolicy
+  return operativeClashRows({
+    bookings,
+    operatives,
+    users: options?.users || [],
+    jobs: projects,
+    day,
+    userIdAliases: options?.userIdAliases,
+    timeZone: zone,
+  }).map(({ group, name, dayKey: clashKey, places }) => {
+    const sorted = places.map((place) => bookings[place.index])
     const a = sorted[0]
     const b = sorted[1]
     const place = sorted.length === 2 ? 'two' : String(sorted.length)
-    // Rulebook 1.53.0: the row is dated on the clash's own day (`group.dayKey`, organisation zone) — an overnight
-    // booking from the day before is listed on the later day, never on its own start day.
-    const clashDay = dateFromDayKeyInZone(group.dayKey, zone)
+    const clashDay = dateFromDayKeyInZone(clashKey, zone)
     return {
       id: group.pairKey,
       resolutionKey: group.resolutionKey,
       operativeId: group.operativeId,
-      operativeName,
+      operativeName: name,
       date: clashDay,
       bookingAId: group.bookingAId,
       bookingBId: group.bookingBId,
@@ -349,16 +306,14 @@ export function computeOperativeBookingClashWarnings(
       projectBId: b.projectId,
       projectALabel: projectLabel(a.projectId, projectsById),
       projectBLabel: projectLabel(b.projectId, projectsById),
-      message: `${operativeName} is booked in ${place} places on ${formatLondonDay(clashDay, zone)}. Approve if it's intentional and it'll be noted on the weekly report.`,
+      message: `${name} is booked in ${place} places on ${formatLondonDay(clashDay, zone)}. Approve if it's intentional and it'll be noted on the weekly report.`,
       entries: sorted.map((booking) =>
         clashEntryFromOperativeBooking(
           booking,
           projectsById.get(booking.projectId),
-          (standardDayOn(options?.payrollPolicyState ?? payrollPolicy, dayKey(booking.date, zone)) as OrgPayrollTimePolicy | null) ?? payrollPolicy
+          (standardDayOn(day, dayKey(booking.date, zone)) as OrgPayrollTimePolicy | null) ?? payrollPolicy
         )
       ),
     }
   })
-
-  return warnings.sort((a, b) => a.date.getTime() - b.date.getTime())
 }
