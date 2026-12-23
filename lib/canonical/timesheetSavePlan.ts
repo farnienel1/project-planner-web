@@ -26,10 +26,25 @@ import {
   type TimesheetEntryReviewInput,
 } from './timesheetEntryReviews'
 import { TIMESHEET_LATE_EXTRAS_FIELD, parseTimesheetLateExtras } from './timesheetLateExtras'
+import {
+  TIMESHEET_LINE_MANAGER_SIGNATURE_FIELDS,
+  TIMESHEET_PERSON_SIGNATURE_FIELDS,
+  timesheetLineManagerSigned,
+  timesheetOwnerEntriesChanged,
+  timesheetOwnerEntriesNext,
+  timesheetSelfApproved,
+  timesheetSignaturesFrozen,
+} from './timesheetOwnerSign'
 import { timesheetSignedCopyStoredFields, type TimesheetSignedCopy } from './timesheetPayrollLines'
 import { parseTimesheetStatusFields, timesheetPeriodWriteFields, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetReviewerReviewRecord } from './timesheetReviewerUndo'
-import { timesheetEvidenceOwnerIds } from './workDocumentReaders'
+import {
+  TIMESHEET_EXPORTED_EXTRAS_MESSAGE,
+  TIMESHEET_REVISION_EXTRAS_MESSAGE,
+  TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE,
+  timesheetSheetIsRevision,
+} from './timesheetSnapshot'
+import { parseTimesheetEntries, timesheetEvidenceOwnerIds } from './workDocumentReaders'
 
 type Row = Record<string, unknown>
 
@@ -455,7 +470,7 @@ export function timesheetDocumentWriteFields(sheet: TimesheetSheetInput): {
 
 // MARK: - Who may save what
 
-/** Whether the stored sheet is exported as the security rules test it (`timesheetExportedFieldSet`), or by its export time. */
+/** Whether something is stored in the sheet's `exportedAt` (`timesheetExportedFieldSet`: the app's flag, or its export time). */
 export function timesheetSheetStoredExported(sheet: TimesheetSheetInput): boolean {
   return sheet.exportedAtStored === true || Boolean(sheet.exportedAt ?? sheet.exportedAtMs)
 }
@@ -562,6 +577,76 @@ export function timesheetSaveRefusal(input: TimesheetSaveRefusalInput): string |
 
 // MARK: - The plan
 
+/** Shown to a line manager whose sign-off is not saved: the person's signature it would stand beside is gone, or is another one. */
+export const TIMESHEET_COUNTER_SIGN_CHANGED_MESSAGE =
+  'This timesheet changed while you were reviewing it, so your signature was not saved. Reload it: you can sign it off once the person has signed it.'
+
+type OwnerSignatureChange = {
+  /** The sheet to write, its signatures off (or, when it is being signed, an earlier line manager's). */
+  next: TimesheetSheetInput
+  /** A self-signed person's stored sheet carries an earlier line manager's sign-off, which goes. */
+  clearsManagerSignOff: boolean
+  signatureRemoved: boolean
+}
+
+/**
+ * Owner decision 23 Dec: what the owner's price work or expense change does to the signatures (`timesheetOwnerEntriesNext`,
+ * judged on the STORED sheet too, so a signature made on another device goes as well). Null: nothing about them changes.
+ *
+ * A change the sheet cannot take is a refusal, in words to show, and never dropped while the rest is saved: an exported
+ * sheet, a revision, or a line manager who counter-signs has signed the stored sheet — whatever this editor had loaded.
+ *
+ * Signing is not a change: a save that puts a new signature on the sheet keeps it. A self-signed person's new signature
+ * ends an earlier line manager's sign-off in the same write (`timesheetSelfApproved`), together with any entry they
+ * changed before it was sent. Anyone else's leaves the stored sign-off and signed copy for the line manager's next
+ * signature to replace (1.47.0): no owner's save writes those fields.
+ */
+function ownerSignatureChange(input: {
+  stored: Row
+  loaded: TimesheetSheetInput | null
+  next: TimesheetSheetInput
+  selfSigned: boolean
+  /** The entries of a stored sheet as an app's reader gives them: text dates read, a row without a title left out. */
+  read: (sheet: Row) => Row
+}): OwnerSignatureChange | { refusal: string } | null {
+  const { stored, loaded, next, selfSigned, read } = input
+  // With no loaded copy both sides go through the reader, so a row it reads differently or drops is not a change.
+  const changed = loaded
+    ? timesheetOwnerEntriesChanged(sheetFields(loaded), sheetFields(next))
+    : timesheetOwnerEntriesChanged(read(stored), read(sheetFields(next)))
+  const managerSigned = timesheetLineManagerSigned(stored)
+  const signing = personSignedAtMs(next) != null && !sameSignature(personSignedAtMs(next), personSignedAtMs(loaded ?? stored))
+  const signedOver: OwnerSignatureChange = { next: timesheetSelfApproved(next, { selfSigned }), clearsManagerSignOff: true, signatureRemoved: false }
+  if (!changed) return signing && selfSigned && managerSigned && !timesheetSignaturesFrozen(stored) ? signedOver : null
+  if (timesheetSignaturesFrozen(stored)) return { refusal: TIMESHEET_EXPORTED_EXTRAS_MESSAGE }
+  if (timesheetSheetIsRevision(stored) || timesheetSheetIsRevision(next)) return { refusal: TIMESHEET_REVISION_EXTRAS_MESSAGE }
+  if (managerSigned && !selfSigned) return { refusal: TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE }
+  if (signing) return managerSigned ? signedOver : null
+  // `before` holds no entries: that they changed is already known.
+  const signatures = { operativeSignedAt: personSignedAtMs(stored) ?? personSignedAtMs(loaded ?? stored), managerSignedAt: managerSigned ? 1 : null }
+  const { sheet, signatureRemoved } = timesheetOwnerEntriesNext({ before: signatures, sheet: next, selfSigned, entriesChanged: true })
+  return signatureRemoved ? { next: sheet, clearsManagerSignOff: managerSigned, signatureRemoved } : null
+}
+
+/** One signature's time in two copies: a copy may have lost the part of a second (the security rules allow the same). */
+const sameSignature = (a: number | null, b: number | null): boolean => a != null && b != null && Math.abs(a - b) < 1000
+
+const personSignedAtMs = (sheet: Row | null | undefined): number | null =>
+  sheet ? (instant(sheet.operativeSignedAt, sheet.operativeSignedAtMs)?.ms ?? null) : null
+
+/**
+ * A reviewer's NEW sign-off stands only beside the person's signature they were looking at: refused when the stored sheet
+ * has none, or another one (the person changed or signed it again meanwhile). A save that puts no new sign-off on the
+ * sheet is never refused, and a self-signed person needs nobody else's signature.
+ */
+function counterSignRefusal(stored: Row, loaded: TimesheetSheetInput | null, next: TimesheetSheetInput): string | null {
+  // An older sheet holds the sign-off as `approvedAt` only, which the reader gives as `managerSignedAt`.
+  const managerAt = (sheet: Row | null) => (sheet ? (instant(sheet.managerSignedAt, sheet.managerSignedAtMs, sheet.approvedAt)?.ms ?? null) : null)
+  const signing = managerAt(next)
+  if (signing == null || sameSignature(signing, managerAt(loaded)) || sameSignature(signing, managerAt(stored))) return null
+  return sameSignature(personSignedAtMs(stored), personSignedAtMs(loaded ?? next)) ? null : TIMESHEET_COUNTER_SIGN_CHANGED_MESSAGE
+}
+
 export type TimesheetSavePlanInput = TimesheetSaveRefusalInput & {
   /** Read fresh, just before the write. Null: no stored sheet. */
   stored: Record<string, unknown> | null
@@ -603,6 +688,11 @@ export type TimesheetSavePlan = {
   withWriteMetadata: boolean
   /** Why nothing is saved, in words to show. */
   refusal: string | null
+  /**
+   * This save takes a signature off the stored sheet because price work or an expense changed. Say it when the editor's own
+   * copy showed none: the person signed on another device.
+   */
+  signatureRemoved: boolean
   /** The stored entry reviews after this save, for the editor's own copy. */
   entryReviews: Record<string, TimesheetEntryReview> | null
 }
@@ -612,7 +702,9 @@ export type TimesheetSavePlan = {
  *
  * - **Owner:** `timesheetOwnerWriteFields` decides the keys — never a review map, the manager's signature or the export
  *   stamp, the signed copy only when self-signed, and once the STORED sheet is signed by the line manager no price work or
- *   expenses either (late extras only; the security rules stop those at export).
+ *   expenses either (late extras only; the security rules stop those at export). A price work or expense change on a
+ *   signed sheet takes the signature off in the same write (`ownerSignatureChange`), whatever the app did to `next`; for
+ *   a self-signed person an earlier line manager's sign-off and the signed copy too.
  * - **Reviewer:** the whole sheet, and the decisions that changed (`timesheetEntryReviewWriteFields`) in the same write;
  *   while making changes, also the review each one replaced (`timesheetReviewerReviewRecord`).
  * - **A stored sheet** gets only what this editor changed since it loaded it (`timesheetChangedFields`), so another
@@ -624,16 +716,31 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
   const readable = (sheet: TimesheetSheetInput, before: ReadonlyArray<Row> | null) =>
     withKeptDates(json && stored ? withHiddenLateExtras(sheet, stored, given, before) : sheet, stored, given.loaded)
   const before = Array.isArray(given.loaded?.lateExtras) ? rowsOf(given.loaded.lateExtras) : null
-  const next = readable(given.next, before)
+  const edited = readable(given.next, before)
   const loaded = given.loaded ? readable(given.loaded, before) : given.loaded
+  const reviewer = given.writerIsReviewer
+  const selfSigned = given.subjectHasLineManager === false
+  const read = (sheet: Row): Row =>
+    sheetFields(
+      parseTimesheetEntries(given.documentId ?? '', { userId: given.userId || given.writerUserId, ...sheet }, {
+        timeZone: given.timeZone,
+        organizationId: given.organizationId,
+        ownerUserIds: [given.writerUserId, ...(given.ownerUserIds ?? [])],
+      }) as unknown as Row
+    )
+  const signatures = !reviewer && stored ? ownerSignatureChange({ stored, loaded, next: edited, selfSigned, read }) : null
+  const closed =
+    signatures && 'refusal' in signatures ? signatures.refusal : reviewer && stored && !selfSigned ? counterSignRefusal(stored, loaded, edited) : null
+  const taken = signatures && 'next' in signatures ? signatures : null
+  const next = taken?.next ?? edited
   const input = { ...given, stored, loaded, next }
-  const reviewer = input.writerIsReviewer
   const userId = input.userId || input.writerUserId
   const priorReviews = (next.extraEntryReviews ?? null) as Record<string, TimesheetEntryReview> | null
-  const nothing = { update: {}, deleteKeys: [], serverTimestampFields: [], timestampFields: [], withWriteMetadata: false }
+  const nothing = { update: {}, deleteKeys: [], serverTimestampFields: [], timestampFields: [], withWriteMetadata: false, signatureRemoved: false }
 
   const refusal = input.refusalChecked ? null : timesheetSaveRefusal(input)
   if (refusal) return { ...nothing, action: 'refused', refusal, entryReviews: priorReviews }
+  if (closed) return { ...nothing, action: 'refused', refusal: closed, entryReviews: priorReviews }
 
   const periodFields = timesheetPeriodWriteFields({ userId, startDayKey: input.period.startDayKey, endDayKey: input.period.endDayKey })
   const dayInstant = (ms: number | null | undefined, dayKey: string) => new Instant(ms ?? dateFromDayKeyInZone(dayKey, input.timeZone).getTime())
@@ -642,7 +749,11 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
     return clean({
       ...(reviewer
         ? fields
-        : timesheetOwnerWriteFields(fields, { subjectHasLineManager: input.subjectHasLineManager !== false, managerSigned })),
+        : timesheetOwnerWriteFields(fields, {
+            subjectHasLineManager: input.subjectHasLineManager !== false,
+            managerSigned,
+            clearsManagerSignOff: taken?.clearsManagerSignOff === true,
+          })),
       ...periodFields,
       userId: typeof stored?.userId === 'string' && stored.userId.trim() ? stored.userId : userId,
       weekStart: dayInstant(input.period.startMs, input.period.startDayKey),
@@ -676,6 +787,7 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
       serverTimestampFields: ['updatedAt', ...sheetServerFields(next)],
       withWriteMetadata: true,
       refusal: null,
+      signatureRemoved: taken?.signatureRemoved === true,
       entryReviews,
     }
   }
@@ -708,7 +820,12 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
   let set: Row
   let remove: string[] = []
   if (loaded) {
-    const write = timesheetChangedFields(payloadOf(loaded, managerSigned), payload)
+    const base = payloadOf(loaded, managerSigned)
+    // The signatures being taken off are the stored ones, whatever this editor had loaded.
+    if (taken) {
+      for (const key of [...TIMESHEET_PERSON_SIGNATURE_FIELDS, ...TIMESHEET_LINE_MANAGER_SIGNATURE_FIELDS, 'weeklyReportOverride']) if (stored[key] != null) base[key] = stored[key]
+    }
+    const write = timesheetChangedFields(base, payload)
     set = write.set
     remove = write.remove
     for (const key of Object.keys(periodFields)) if (payload[key] !== undefined && stored[key] === undefined) set[key] = payload[key]

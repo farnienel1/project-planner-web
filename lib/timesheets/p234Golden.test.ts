@@ -140,6 +140,10 @@ const named: Array<[string, string, string, string, boolean]> = [
   ["reviewer's first save", 'none', 'reviewerDecides', 'reviewer', false],
   ["owner's save after the line manager signed (late extras only)", 'counterSigned', 'ownerLateExtra', 'owner', true],
   ["owner's entries after the line manager signed", 'counterSigned', 'ownerExtras', 'owner', true],
+  // Release B (owner decision 23 Dec): changing entries on a signed sheet takes the signature off in the same write.
+  ["owner's entries after signing: their signature goes", 'signed', 'ownerExtras', 'owner', true],
+  ["a self-signed person's entries after signing: their signature goes", 'signed', 'ownerExtras', 'selfSigned', true],
+  ["a self-signed person's entries, once signed off by a line manager: that sign-off goes too", 'counterSigned', 'ownerExtras', 'selfSigned', true],
   ['late extras keep the rows the reader skipped', 'hiddenLateRows', 'ownerLateExtra', 'owner', true],
   ['a no-change save', 'signed', 'nothing', 'owner', true],
   ['a no-change reviewer save', 'counterSigned', 'nothing', 'reviewer', true],
@@ -195,5 +199,26 @@ test('P234: export stamp and revision create', async () => {
         storage.createTimesheetRevision({ organizationId: ORG, previousDocumentId: sheet.documentId, writerIsSubject, liveLines: [], draft: !writerIsSubject })
       ))
     }
+  }
+})
+
+test('Release B: the save says when it took off a signature made on another device, and never otherwise', async () => {
+  const sheet = sheets.signed
+  const read = (data: Record<string, unknown>) => storage.draftFromFirestoreMap(data, { sheetDocId: sheet.documentId, timeZone: 'Europe/London', ownerUserIds: ['u1', 'u1-old'] })
+  const { operativeSignedAt, operativeSignedByName, operativeSignatureImageBase64, ...unsigned } = sheet.data!
+  assert.ok(operativeSignedAt && operativeSignedByName !== operativeSignatureImageBase64)
+  for (const [edit, says] of [['ownerExtras', 1], ['ownerNote', 0]] as const) {
+    let said = 0
+    const base = read(unsigned)
+    const save = storage.saveTimesheetDraft as unknown as (input: Record<string, unknown>) => Promise<unknown>
+    const { result } = await run('u1', { [sheet.documentId]: sheet.data! }, () =>
+      save({
+        organizationId: ORG, userId: 'u1', weekStart: sheet.weekStart, weekEnd: sheet.weekEnd, draft: edits[edit](read(unsigned)), timeZone: 'Europe/London', documentId: sheet.documentId,
+        access: writers.owner.access, base, onSignatureRemoved: () => (said += 1),
+      })
+    )
+    assert.equal((result as { $error?: string } | null)?.$error, undefined)
+    assert.equal(said, says, edit)
+    assert.equal(calls.some((call) => 'operativeSignedAt' in ((call.data ?? {}) as object)), says === 1, edit)
   }
 })

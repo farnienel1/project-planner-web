@@ -14,7 +14,7 @@ import {
   type LinkBookingPersonFiledUnder,
   type LinkCandidateProfile,
 } from '@/lib/canonical'
-import { applyMemberNames } from '@/lib/canonical'
+import { applyMemberNames, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
 import { currentMemberNames } from '@/lib/staff/memberNamesLive'
 import { rosterWithFreshPerson } from './rosterWithFreshPerson'
 
@@ -67,8 +67,8 @@ export async function loadFiledUnder(organizationId: string, personId: string): 
   const prefix = `timesheet_${personId}_`
   const [rateHistoryRows, leaveRecords, timesheets, overtimeRequests, priceWorkItems, expenseItems] = await Promise.all([
     count([
-      query(org('operativeDayRateHistory'), where('userId', '==', personId)),
-      query(org('operativeDayRateHistory'), where('operativeId', '==', personId)),
+      query(org(PAY_RATE_HISTORY_COLLECTION), where('userId', '==', personId)),
+      query(org(PAY_RATE_HISTORY_COLLECTION), where('operativeId', '==', personId)),
     ]),
     count([
       query(org('holidayBookings'), where('userId', '==', personId)),

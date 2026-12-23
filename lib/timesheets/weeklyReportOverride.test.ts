@@ -215,7 +215,7 @@ test('later schedule changes do not rebuild stored labour lines', () => {
   // ... and signing it off again takes them afresh from the decided entries.
   const resigned = applyWeeklyReportOverride({
     ...base,
-    refreshSignedMoney: true,
+    signing: { action: 'counterSign', bookingsReopened: false },
     draft: { ...second, managerSignedAt: new Date(day.getTime() + 3_600_000) },
   })
   assert.equal(resigned.weeklyReportOverride?.priceWork[0].amount, 40)
@@ -548,7 +548,7 @@ test('1.76.0: the empty-snapshot repair keeps the signed price work and expense 
   const repaired = applyWeeklyReportOverride({ ...base, bookings: [existed], draft: declined })
   assert.equal(repaired.weeklyReportOverride?.lines.length, 1)
   assert.equal(repaired.weeklyReportOverride?.expenses[0].amount, 12)
-  const resigned = applyWeeklyReportOverride({ ...base, bookings: [existed], draft: declined, refreshSignedMoney: true })
+  const resigned = applyWeeklyReportOverride({ ...base, bookings: [existed], draft: declined, signing: { action: 'counterSign', bookingsReopened: false } })
   assert.equal(resigned.weeklyReportOverride?.expenses[0].amount, 0)
 })
 

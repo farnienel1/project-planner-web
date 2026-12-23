@@ -7,7 +7,7 @@ import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 import { captureOrganizationContext } from '@/lib/canonical/engine'
 import { sharedRateHistoryKey, sharedRateHistoryListener } from '@/lib/timesheets/sharedRateHistory'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
-import { rateHistoryQueryPlan, type RateHistoryQueryPlan } from '@/lib/canonical'
+import { PAY_RATE_HISTORY_COLLECTION, rateHistoryQueryPlan, type RateHistoryQueryPlan } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { payPlanSubjects } from '@/lib/pay/payProfileOverlay'
@@ -142,7 +142,7 @@ function planQueries(plan: Extract<RateHistoryQueryPlan, { kind: 'people' }>): A
 }
 
 async function readRateHistoryDocs(organizationId: string, complete = false): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
-  const col = collection(db, 'organizations', organizationId, 'operativeDayRateHistory')
+  const col = collection(db, 'organizations', organizationId, PAY_RATE_HISTORY_COLLECTION)
   await securitySwitchesReady()
   const plan = rateHistoryPlanFor(organizationId)
   const queries = plan.kind === 'all' ? [col] : planQueries(plan).map((entry) => query(col, ...entry.constraints))
@@ -205,7 +205,7 @@ function startRateHistoryListener(
   onError: () => void
 ): Unsubscribe {
   if (plan.kind === 'all') {
-    return watchOrgCollection(organizationId, 'operativeDayRateHistory', (docs) => onHistory(historyFromDocs(docs)), { onError })
+    return watchOrgCollection(organizationId, PAY_RATE_HISTORY_COLLECTION, (docs) => onHistory(historyFromDocs(docs)), { onError })
   }
   // 1.26.0: one listener per person (`rateHistoryQueryPlan`), merged.
   const perPerson = new Map<string, Array<{ id: string; data: Record<string, unknown> }>>()
@@ -217,7 +217,7 @@ function startRateHistoryListener(
   const stops = planQueries(plan).map((entry) =>
     watchOrgCollection(
       organizationId,
-      'operativeDayRateHistory',
+      PAY_RATE_HISTORY_COLLECTION,
       (docs) => {
         perPerson.set(entry.key, docs)
         emit()
@@ -270,7 +270,7 @@ export async function recordOperativeDayRateChange({
     timeZone: timeZone || openOrganizationTimeZone(),
   })
   if (!fields) return
-  const ref = doc(db, 'organizations', organizationId, 'operativeDayRateHistory', newUuid())
+  const ref = doc(db, 'organizations', organizationId, PAY_RATE_HISTORY_COLLECTION, newUuid())
   const payload: Record<string, unknown> = {
     dayRate: fields.dayRate,
     payBasis: fields.payBasis,

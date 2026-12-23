@@ -170,6 +170,40 @@ export function parsePayProfileDocument(docId: string, data: Record<string, unkn
 }
 
 /**
+ * The ids whose `payProfiles/{id}` document may hold a person's pay, in the order they are tried (P495, §8): their own
+ * id first, then each `formerUserIds` entry in stored order. Ids are given as stored (trimmed; document ids are exact),
+ * each once. The profile that counts is the first of these that exists (`personPayProfile`). A same-email account's
+ * profile is that account's own and is never used here.
+ */
+export function personPayProfileIds(
+  person: { id?: string | null; formerUserIds?: ReadonlyArray<unknown> | null; [key: string]: unknown } | null | undefined
+): string[] {
+  const former = Array.isArray(person?.formerUserIds) ? person.formerUserIds : []
+  const out: string[] = []
+  for (const raw of [person?.id, ...former]) {
+    const id = typeof raw === 'string' ? raw.trim() : ''
+    if (id && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+/**
+ * The pay profile that counts for a person among the ones read (P495, §8): the first of `personPayProfileIds` that has
+ * a document, or null when none does. Profiles are never mixed: the own profile, once it exists, is the whole answer
+ * even when it stores fewer fields than a former id's.
+ */
+export function personPayProfile(
+  person: { id?: string | null; formerUserIds?: ReadonlyArray<unknown> | null; [key: string]: unknown } | null | undefined,
+  profiles: ReadonlyArray<PayProfileDocument | null | undefined> | null | undefined
+): PayProfileDocument | null {
+  for (const id of personPayProfileIds(person)) {
+    const found = (profiles || []).find((row) => row?.subjectId === id)
+    if (found) return found
+  }
+  return null
+}
+
+/**
  * The person's document with pay taken from their pay profile: every field the profile stores replaces the one on
  * `person` (the profile is the source once it exists); fields it does not store stay as read from `person` (older
  * data before the backfill). A missing profile returns `person` unchanged.

@@ -5,11 +5,12 @@ import {
   awaitingManagerSignOff,
   hoursWarningCopy,
   isTimesheetFullyApproved,
-  postSignExtraWarningCopy,
   requiresLineManagerCounterSign,
   userHasLineManager,
 } from './timesheetApprovalPolicy.ts'
 import { emptyTimesheetDraft } from './timesheetDraft.ts'
+import { entryChangeWarning } from './timesheetOwnerSave.ts'
+import { TIMESHEET_ENTRY_CHANGE_CLEARS_SIGNATURE_MESSAGE } from '../canonical/timesheetOwnerSign.ts'
 
 function user(partial: Partial<User> & { id: string }): User {
   return {
@@ -124,12 +125,21 @@ test('a bare operativeSignedAt or a date on or before 1 Jan 2020 is not signed',
   assert.equal(isTimesheetFullyApproved(image, admin), true)
 })
 
-test('post-sign extras copy distinguishes line-manager counter-sign', () => {
+test('changing price work or an expense says beforehand that the signature goes, self-signed or not', () => {
   const admin = user({ id: 'admin' })
-  const signed = { ...emptyTimesheetDraft(), operativeSignedAt: new Date(), operativeSignedByName: 'Test User' }
-  assert.match(postSignExtraWarningCopy(admin, signed), /sign it again before generating an invoice/)
   // 1.28.0: Timesheet self-sign off, so their line manager counter-signs.
   const operative = user({ id: 'op', assignedManagerUserIds: ['mgr'], permissions: { ...admin.permissions, timesheetSelfSign: false } })
+  const unsigned = emptyTimesheetDraft()
+  const signed = { ...unsigned, operativeSignedAt: new Date(), operativeSignedByName: 'Test User' }
   const countersigned = { ...signed, managerSignedAt: new Date() }
-  assert.match(postSignExtraWarningCopy(operative, countersigned), /yourself and your line manager/)
+  const exported = { ...signed, exportedAt: new Date() }
+  assert.match(TIMESHEET_ENTRY_CHANGE_CLEARS_SIGNATURE_MESSAGE, /sign it again/)
+  for (const person of [admin, operative]) {
+    assert.equal(entryChangeWarning(unsigned, person, []), null)
+    assert.equal(entryChangeWarning(signed, person, []), TIMESHEET_ENTRY_CHANGE_CLEARS_SIGNATURE_MESSAGE)
+    assert.equal(entryChangeWarning(exported, person, []), null)
+  }
+  // Counter-signed: the entries are closed for them (late extras), but a self-signed person may still change theirs.
+  assert.equal(entryChangeWarning(countersigned, operative, []), null)
+  assert.equal(entryChangeWarning(countersigned, admin, []), TIMESHEET_ENTRY_CHANGE_CLEARS_SIGNATURE_MESSAGE)
 })

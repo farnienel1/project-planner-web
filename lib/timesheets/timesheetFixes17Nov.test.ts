@@ -136,7 +136,7 @@ test('(a)/(f) re-sign and counter-sign after a booking change: the invoice keeps
     applyWeeklyReportOverride({
       ...common,
       bookings,
-      rebuildSnapshot: afterSign?.reopened === true,
+      signing: { action: 'counterSign', bookingsReopened: afterSign?.reopened === true },
       draft: { ...draft, managerSignedAt: new Date(Date.now() + 1000), managerSignedByName: 'Test Admin', managerSignedByUserId: 'mgr' },
     })
   )

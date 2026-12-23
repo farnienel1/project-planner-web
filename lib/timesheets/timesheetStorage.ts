@@ -857,11 +857,14 @@ export async function saveTimesheetDraft({
   weekEnd = null,
   access,
   base = null,
+  onSignatureRemoved,
 }: {
   organizationId: string
   userId: string
   weekStart: Date
   draft: TimesheetDraft
+  /** The write took a signature off the stored sheet (`signatureRemoved` of the plan). */
+  onSignatureRemoved?: () => void
   timeZone?: string
   documentId?: string | null
   weekEnd?: Date | null
@@ -940,6 +943,8 @@ export async function saveTimesheetDraft({
         refusalChecked: true,
         storedInstants: 'sdk',
       })
+      // The sheet changed on another device meanwhile (signed off, or exported): say so, never a silent "saved".
+      if (plan.action === 'refused') throw new Error(plan.refusal ?? 'Could not save the timesheet')
       entryReviews = plan.entryReviews
       if (plan.action !== 'create' && plan.action !== 'update') return
       const fields = {
@@ -950,6 +955,7 @@ export async function saveTimesheetDraft({
       }
       if (plan.action === 'create') await setDoc(ref, fields, { merge: true })
       else await updateDoc(ref, fields)
+      if (plan.signatureRemoved) onSignatureRemoved?.()
     })
   )
   return entryReviews

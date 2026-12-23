@@ -12,6 +12,8 @@
  * are the write rules. Pure, JSON in / JSON out, never throw.
  */
 
+import { PAY_RATE_HISTORY_COLLECTION } from './payRate'
+
 /** Where the listener reads: the open organisation, the signed-in user, or the whole platform. */
 export type LiveCollectionScope = 'organization' | 'user' | 'platform'
 
@@ -49,7 +51,7 @@ export const LIVE_COLLECTIONS: ReadonlyArray<LiveCollection> = [
   { id: 'managers', path: 'organizations/{orgId}/managers', scope: 'organization', listen: true, note: '' },
   { id: 'clients', path: 'organizations/{orgId}/clients', scope: 'organization', listen: true, note: '' },
   { id: 'subcontractors', path: 'organizations/{orgId}/subcontractors', scope: 'organization', listen: true, note: '' },
-  { id: 'operativeDayRateHistory', path: 'organizations/{orgId}/operativeDayRateHistory', scope: 'organization', listen: true, note: 'Pay history, while its screen is open.' },
+  { id: PAY_RATE_HISTORY_COLLECTION, path: `organizations/{orgId}/${PAY_RATE_HISTORY_COLLECTION}`, scope: 'organization', listen: true, note: 'Pay history, while its screen is open.' },
   { id: 'warningResolutions', path: 'organizations/{orgId}/warningResolutions', scope: 'organization', listen: true, note: 'Warnings and the Home warning count.' },
   { id: 'acceptedBookingClashes', path: 'organizations/{orgId}/acceptedBookingClashes', scope: 'organization', listen: true, note: 'Warnings and the Home warning count.' },
   { id: 'dismissedWarnings', path: 'organizations/{orgId}/dismissedWarnings', scope: 'organization', listen: true, note: 'Warnings and the Home warning count.' },

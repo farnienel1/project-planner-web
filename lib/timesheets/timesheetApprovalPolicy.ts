@@ -13,6 +13,7 @@ import {
   isTimesheetFullySigned,
   isTimesheetOperativeSigned,
   timesheetRequiresManagerCounterSign,
+  timesheetSelfApproved,
   timesheetSelfSigned,
   timesheetTimestampMs,
 } from '@/lib/canonical'
@@ -73,53 +74,11 @@ export function awaitingManagerSignOff(draft: TimesheetDraft, user: User, users:
   return isTimesheetAwaitingSignOff(statusFields(draft), requiresLineManagerCounterSign(user, users))
 }
 
+/** `timesheetSelfApproved`: a line manager's signature left on a self-signed person's signed sheet is not shown beside theirs. */
 export function applySelfApprovalIfNoLineManager(draft: TimesheetDraft, user: User, users: Roster = []): TimesheetDraft {
-  if (requiresLineManagerCounterSign(user, users) || !draft.operativeSignedAt) return draft
-  if (
-    draft.managerSignedAt ||
-    draft.managerSignedByName ||
-    draft.managerSignedByUserId ||
-    draft.managerSignatureImageBase64
-  ) {
-    return {
-      ...draft,
-      managerSignedAt: null,
-      managerSignedByName: null,
-      managerSignedByUserId: null,
-      managerSignatureImageBase64: null,
-    }
-  }
-  return draft
-}
-
-export function clearSignatures(draft: TimesheetDraft): TimesheetDraft {
-  return {
-    ...draft,
-    operativeSignedAt: null,
-    operativeSignedByName: null,
-    operativeSignatureImageBase64: null,
-    operativeSignedBookings: null,
-    operativeSignedBookingsAt: null,
-    operativeSignedBookingsSignedAt: null,
-    operativeSignedBookingsAtPending: false,
-    managerSignedAt: null,
-    managerSignedByName: null,
-    managerSignedByUserId: null,
-    managerSignatureImageBase64: null,
-    exportedAt: null,
-    weeklyReportOverride: null,
-    payrollLineReviews: {},
-    expenseEntries: draft.expenseEntries.map((entry) => ({
-      ...entry,
-      managerDecision: 'approved' as const,
-      managerRevisedAmount: null,
-    })),
-    priceWorkEntries: draft.priceWorkEntries.map((entry) => ({
-      ...entry,
-      managerDecision: 'approved' as const,
-      managerRevisedAmount: null,
-    })),
-  }
+  return timesheetSelfApproved(draft as unknown as Record<string, unknown>, {
+    selfSigned: userTimesheetSelfSigned(user, users),
+  }) as unknown as TimesheetDraft
 }
 
 export function hoursWarningCopy(user: User, users: Roster = []): string {
@@ -131,11 +90,3 @@ export function hoursWarningCopy(user: User, users: Roster = []): string {
 /** Shown under Signed off. Exact copy shared with iOS. */
 export const SIGNED_OFF_EDIT_NOTE =
   'To edit this timesheet, please go to the signed off timesheets page, export it and then edit within the exported timesheets tab.'
-
-/** iOS MyTimesheetView.postSignWarningMessage — only used once the sheet is fully approved. */
-export function postSignExtraWarningCopy(user: User, draft: TimesheetDraft, users: Roster = []): string {
-  if (requiresLineManagerCounterSign(user, users) && draft.managerSignedAt) {
-    return 'You have already signed your timesheet and your line manager has signed it off. If you add price work or expenses, you will need to have your timesheet signed again by yourself and your line manager.'
-  }
-  return 'You have already signed your timesheet. If you add price work or expenses, you will need to sign it again before generating an invoice.'
-}

@@ -1539,6 +1539,93 @@ export function ruleCallCases(): RuleCallCase[] {
   const saveInput = (name: string) => saveSamples.find((sample) => sample.name === name)!.input
   call1123('timesheetDocumentWriteFields', 'a signed sheet with entries: the whole stored map', saveInput("owner's save after signing").next, rule1124.timesheetDocumentWriteFields)
   const signedMs = Date.UTC(2026, 10, 30, 18)
+  // P490, P491, P493: the person signs, a change takes the signature off again, and what the signed copy needs.
+  const day490 = (day: number) => Date.UTC(2026, 11, day)
+  const booking490 = { id: 'B-1', bookingId: 'B-1', bookingCollection: 'bookings', bookingFingerprint: '2026-12-01|FULL DAY|||||Confirmed', amount: 250, isPayeDay: false }
+  const sheet490 = {
+    id: 'timesheet_U-1_1796083200', userId: 'U-1', weekStartKey: '2026-12-01', weekEndKey: '2026-12-15',
+    priceWorkEntries: [{ id: 'PW-1', title: 'First fix', details: '', jobNumber: 'J-1', agreedManagerName: 'Pat', startDate: day490(2), endDate: null, amount: 100, evidence: [], managerDecision: 'approved', managerRevisedAmount: null }],
+    expenseEntries: [], managerNote: 'Two sites', extraEntryReviews: {}, payrollLineReviews: {}, weeklyReportOverride: null, exportedAt: null,
+  }
+  const signed490 = { ...sheet490, operativeSignedAt: day490(16), operativeSignedByName: 'Sam Lee', operativeSignatureImageBase64: 'c2ln', operativeSignedBookings: [], operativeSignedBookingsAt: day490(16), operativeSignedBookingsSignedAt: day490(16) }
+  const signedOff490 = {
+    ...signed490, managerSignedAt: day490(17), managerSignedByName: 'Pat Lee', managerSignedByUserId: 'M-1', managerSignatureImageBase64: 'c2ln', approvedAt: day490(17), approvedByName: 'Pat Lee',
+    payrollLineReviews: { 'B-1': { decision: 'approved' } }, extraEntryReviews: { 'PW-1': { decision: 'edited', revisedAmount: 80, reviewedAmount: 100 } },
+    priceWorkEntries: [{ ...sheet490.priceWorkEntries[0], managerDecision: 'edited', managerRevisedAmount: 80 }],
+    weeklyReportOverride: { approvedAt: day490(17), approvedByName: 'Pat Lee', lines: [{ id: 'B-1', amount: 250 }], priceWork: [{ id: 'PW-1', amount: 80, decision: 'edited' }], expenses: [] },
+  }
+  const sign490 = { signedAtMs: day490(18), signedByName: 'Sam Lee', signatureImageBase64: 'bmV3', liveLines: [booking490], liveBookings: [] }
+  call1123('timesheetOwnerSignNext', 'a line manager signs next: theirs is not touched', { sheet: signedOff490, ...sign490, selfSigned: false }, rule1124.timesheetOwnerSignNext)
+  call1123('timesheetOwnerSignNext', "self-signed: the old line manager's signature goes", { sheet: signedOff490, ...sign490, selfSigned: true }, rule1124.timesheetOwnerSignNext)
+  call1125('timesheetSelfApproved', 'self-signed and signed', [signedOff490, { selfSigned: true }], rule1124.timesheetSelfApproved)
+  call1125('timesheetSelfApproved', 'someone else signs it off: as it is', [signedOff490, { selfSigned: false }], rule1124.timesheetSelfApproved)
+  call1123('timesheetClearedSignatures', 'every signature and the signed copy; the decisions stay', signedOff490, rule1124.timesheetClearedSignatures)
+  for (const [name, sheet, selfSigned] of [
+    ['not signed', sheet490, false], ['signed by the person', signed490, false], ['signed off by the line manager', signedOff490, false],
+    ['self-signed, an old line manager sign-off', signedOff490, true], ['exported', { ...signedOff490, exportedAt: day490(19) }, true],
+  ] as const) {
+    call1125('timesheetEntryChangeWarning', name, [sheet, { selfSigned }], rule1124.timesheetEntryChangeWarning)
+    call1123('timesheetOwnerEntriesNext', `an expense added: ${name}`, {
+      before: sheet, sheet: { ...sheet, expenseEntries: [{ id: 'EX-1', title: 'Parking', amount: 12, date: day490(3) }] }, selfSigned,
+    }, rule1124.timesheetOwnerEntriesNext)
+  }
+  call1123('timesheetOwnerEntriesNext', 'nothing changed: the signature stays', { before: signed490, sheet: { ...signed490, managerNote: 'Three sites' }, selfSigned: false }, rule1124.timesheetOwnerEntriesNext)
+  call1125('timesheetOwnerEntriesChanged', 'an amount changed', [signed490, { ...signed490, priceWorkEntries: [{ ...sheet490.priceWorkEntries[0], amount: 101 }] }], rule1124.timesheetOwnerEntriesChanged)
+  call1125('timesheetOwnerEntriesChanged', 'only the note', [signed490, { ...signed490, managerNote: 'Three sites' }], rule1124.timesheetOwnerEntriesChanged)
+  for (const [name, sheet] of [['the person only', signed490], ['signed off', signedOff490], ['nobody', null]] as const) {
+    call1125('timesheetPersonSigned', name, [sheet], rule1124.timesheetPersonSigned)
+    call1125('timesheetLineManagerSigned', name, [sheet], rule1124.timesheetLineManagerSigned)
+  }
+  call1125('timesheetSignaturesFrozen', 'exported', [{ ...signedOff490, exportedAt: 1796200000000 }], rule1124.timesheetSignaturesFrozen)
+  call1125('timesheetSignaturesFrozen', 'a time left by an invoice', [{ ...signedOff490, exportedAt: 1796200000000, invoiceGeneratedAt: 1796199980000 }], rule1124.timesheetSignaturesFrozen)
+  for (const [name, input] of [
+    ['a plain save of a signed-off sheet', { sheet: signedOff490, action: 'save', bookingsReopened: false, selfSigned: false }],
+    ['the first counter-signature', { sheet: { ...signedOff490, weeklyReportOverride: null }, action: 'counterSign', bookingsReopened: false, selfSigned: false }],
+    ['counter-signed again after a booking change', { sheet: signedOff490, action: 'counterSign', bookingsReopened: true, selfSigned: false }],
+    ['the person signs, a line manager still to sign', { sheet: signed490, action: 'ownerSign', bookingsReopened: true, selfSigned: false }],
+    ['a self-signed person signs', { sheet: signed490, action: 'ownerSign', bookingsReopened: false, selfSigned: true }],
+    ['a self-signed person signs again after a booking change', { sheet: { ...signed490, weeklyReportOverride: signedOff490.weeklyReportOverride }, action: 'ownerSign', bookingsReopened: true, selfSigned: true }],
+  ] as const) call1123('timesheetSnapshotStep', name, input, rule1124.timesheetSnapshotStep)
+  // P492: the price work and expense form.
+  const work490 = { kind: 'priceWork', id: 'PW-9', title: ' Second fix ', details: ' Level 2 ', jobNumber: ' J-2 ', amount: '£1,250.50', dateKey: '2026-12-02', includeEndDate: true, endDateKey: '2026-12-04', agreedManagerName: '', evidence: [], timeZone: 'Europe/London' }
+  const expense490 = { kind: 'expense', id: 'EX-9', title: '', details: null, jobNumber: '', amount: '12.5', dateKey: '2026-03-29', evidence: [{ path: 'organizations/ORG/payeClaims/U-1/U-1_1.jpg', name: 'receipt.jpg', kind: 'photo' }], timeZone: 'Europe/London' }
+  for (const [name, input] of [
+    ['price work', work490],
+    ['price work with no title and no end date', { ...work490, title: '', includeEndDate: false }],
+    ['end date ticked but empty', { ...work490, endDateKey: '' }],
+    ['every field missing: the job number first', { ...work490, jobNumber: '', amount: '', dateKey: '', endDateKey: '' }],
+    ['an expense on a clock-change day', expense490],
+    ['an expense with no evidence', { ...expense490, evidence: [] }],
+    ['a late extra', { ...expense490, lateExtra: true }],
+    ['no amount above zero', { ...expense490, amount: '0' }],
+  ] as const) call1123('timesheetEntryDraft', name, input, rule1124.timesheetEntryDraft)
+  for (const typed of ['£1,250.50', ' 12 ', '1.005', '0', '-5', 'ten', '', null, 45]) call1125('timesheetEntryAmount', String(typed), [typed], rule1124.timesheetEntryAmount)
+  // P494: what the person sees of the line manager's changes.
+  call1125('timesheetEntryListTitles', 'before the line manager signs', [false], rule1124.timesheetEntryListTitles)
+  call1125('timesheetEntryListTitles', 'after', [true], rule1124.timesheetEntryListTitles)
+  for (const [name, input] of [
+    ['approved', { amount: 100, paidAmount: 100, decision: 'approved', decisionsApply: true }],
+    ['edited', { amount: 100, paidAmount: 80, decision: 'edited', decisionsApply: true }],
+    ['edited back to the same', { amount: 100, paidAmount: 100, decision: 'edited', decisionsApply: true }],
+    ['declined', { amount: 100, paidAmount: 0, decision: 'declined', decisionsApply: true }],
+    ['before the line manager signs', { amount: 100, paidAmount: 0, decision: 'declined', decisionsApply: false }],
+  ] as const) call1123('timesheetLineAmountShown', name, input, rule1124.timesheetLineAmountShown)
+  const lines490 = [{ ...booking490, paidHours: 8, isOvertimeLine: false }]
+  const totals490 = (name: string, input: Record<string, unknown>) => call1123('timesheetTotalsShown', name, { payrollLines: lines490, ...input }, rule1124.timesheetTotalsShown)
+  totals490('before the line manager signs', { sheet: signed490, extrasMode: 'raw', managerHasSigned: false })
+  totals490('signed off with one price cut', { sheet: signedOff490, extrasMode: 'decided', managerHasSigned: true })
+  totals490('signed off as submitted: no note', {
+    sheet: { ...signedOff490, extraEntryReviews: {}, priceWorkEntries: sheet490.priceWorkEntries, weeklyReportOverride: { ...signedOff490.weeklyReportOverride, priceWork: [{ id: 'PW-1', amount: 100, decision: 'approved' }] } },
+    extrasMode: 'decided', managerHasSigned: true,
+  })
+  // P495: which pay profile document counts.
+  const person495 = { id: 'U-1', formerUserIds: ['INVITE-1', ' INVITE-2 ', 'U-1', null] }
+  const profile495 = (subjectId: string, dayRate: number) => ({ ...rule1124.parsePayProfileDocument(subjectId, { payBasis: 'day', dayRate }) })
+  call1125('personPayProfileIds', 'own id, then former ids, each once', [person495], rule1124.personPayProfileIds)
+  call1125('personPayProfileIds', 'nobody', [null], rule1124.personPayProfileIds)
+  call1125('personPayProfile', 'their own profile wins', [person495, [profile495('INVITE-1', 200), profile495('U-1', 250)]], rule1124.personPayProfile)
+  call1125('personPayProfile', 'only a former id has one', [person495, [profile495('INVITE-2', 180), profile495('INVITE-1', 200)]], rule1124.personPayProfile)
+  call1125('personPayProfile', 'none of theirs', [person495, [profile495('U-2', 300)]], rule1124.personPayProfile)
   call1123('timesheetSignOffWriteFields', 'the line manager signs: the …Ms keys and the stored fields', { role: 'manager', signedAtMs: signedMs, signedByName: 'Pat Lee', signedByUserId: 'M-9' }, rule1124.timesheetSignOffWriteFields)
   call1123('timesheetSignOffWriteFields', 'the person signs', { role: 'operative', signedAtMs: signedMs, signedByName: 'Sam Lee' }, rule1124.timesheetSignOffWriteFields)
   call1125('timesheetExportWriteFields', 'the export stamp', [signedMs], rule1124.timesheetExportWriteFields)
@@ -1711,6 +1798,13 @@ export function ruleCallCases(): RuleCallCase[] {
       { documentId: sheets542.storedSheets[0].id, timeZone: zone542, nowMs: sheets542.nowMs },
     ], rule1124.timesheetLoadedSheet as never)
     call1125('timesheetLoadedSignedCopy', name, [signedCopy542(map), sheets542.nowMs], rule1124.timesheetLoadedSignedCopy as never)
+  }
+  // An export time an older web build left beside a generated invoice: `exportedAt` reads null, `exportedAtStored` true.
+  for (const [name, invoiceGeneratedAt] of [['an export time left beside a generated invoice', '2026-11-22T18:00:20.000Z'], ['exported', '2026-11-22T17:00:00.000Z']] as const) {
+    call1125('timesheetLoadedSheet', name, [
+      { ...sheets542.storedSheets[0].data, exportedAt: '2026-11-22T18:00:00.000Z', invoiceGeneratedAt },
+      { documentId: sheets542.storedSheets[0].id, timeZone: zone542, nowMs: sheets542.nowMs },
+    ], rule1124.timesheetLoadedSheet as never)
   }
   call1123('reportChangeFields', 'a sheet with the line manager for changed pay', { changed: true, reopened: true, waitingFor: 'lineManager', bookingsChanged: false, payChangedBookingIds: ['bookings:b1'], message: 'left out' }, rule1124.reportChangeFields)
   for (const [name, partial] of [

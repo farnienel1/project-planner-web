@@ -188,6 +188,6 @@ test('1.60.1 call sites: TimesheetPeriodPage passes the signature instants to bo
   }
   assert.match(call('notifyTimesheetPendingManagerSignoff'), /\n\s*signedAt,\n/)
   assert.match(call('notifyTimesheetSignedByManager'), /\n\s*signedAt: managerSignedAt,\n/)
-  assert.match(page, /operativeSignedAt: signedAt,/)
+  assert.match(page, /ownerSignedDraft\(\{[^}]*\n\s*signedAt,\n/)
   assert.match(page, /managerSignedAt,\n\s*managerSignedByName/)
 })
