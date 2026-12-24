@@ -370,6 +370,12 @@ export function orgCollectionParitySource(
   }
 }
 
+/** True once the server has answered this key's listener, as it is asked for now, and the listener has not been refused since. */
+export function orgCollectionLoaded(key: string, organizationId: string): boolean {
+  if (!organizationId || orgs.get(key) !== organizationId || failedKeys.has(key)) return false
+  return serverDelivered.get(key) === `${organizationId}|${queryIds.get(key) ?? ''}`
+}
+
 /** The server's `count()` of exactly the listener's query (server source); null when it cannot be read. */
 export async function countOrgCollectionFromServer(key: string, organizationId: string): Promise<number | null> {
   const source = orgCollectionParitySource(key, organizationId)

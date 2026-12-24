@@ -131,6 +131,19 @@ test('Owner 23 Dec: a report is built only from complete reads; nothing to read 
   )
 })
 
+test('annual leave, the bank holidays and a person who could not be read stop the report too, each named', () => {
+  const says = (input: Parameters<typeof reportReadsCheck>[0]) => reportReadsCheck(input).message
+  assert.equal(says({ leaveFailed: true }), 'Could not load annual leave, so this report cannot be built yet. Try again.')
+  assert.equal(says({ bankHolidaysFailed: true }), 'Could not load bank holidays, so this report cannot be built yet. Try again.')
+  assert.equal(says({ payFailedNames: ['Jo Smith', 'Al Day'] }), 'Could not load pay details for Jo Smith, Al Day, so this report cannot be built yet. Try again.')
+  assert.deepEqual(reportReadsCheck({ bookingsFailed: true, leaveFailed: true, bankHolidaysFailed: true, payFailedNames: ['Jo Smith'], timesheetsFailedNames: ['Jo Smith', 'Al Day'] }), {
+    ready: false,
+    failedNames: ['Jo Smith', 'Al Day'],
+    message: 'Could not load bookings and jobs, annual leave, bank holidays, pay details for Jo Smith and timesheets for Jo Smith, Al Day, so this report cannot be built yet. Try again.',
+  })
+  assert.deepEqual(reportReadsCheck({ leaveFailed: false, bankHolidaysFailed: null, payFailedNames: [] }), { ready: true, failedNames: [], message: null })
+})
+
 test('P542: a stored date reads the same as a Timestamp, a { seconds, nanoseconds } map, a Date or ISO text', () => {
   const ms = Date.UTC(2026, 10, 22, 18, 4, 5, 678)
   const map = { seconds: Math.floor(ms / 1000), nanoseconds: 678_000_000 }

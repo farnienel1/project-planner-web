@@ -217,6 +217,8 @@ export type WeeklyReportFigures = {
   unmatchedLeave?: Array<{ recordId: string; userId: string | null; operativeId: string | null }>
   /** Rulebook 1.32.0: people whose rate and pay were hidden for this viewer (`reportPayForViewer`); exports add the note. */
   payHiddenPeople?: number
+  /** Whose details the server refused (`weeklyReportUnreadNotice`), under the Warnings Summary. Missing = nobody. */
+  unreadNotice?: string
   /**
    * Rulebook 1.29.0 §7: PAYE people are not in the hours and pay rows; this section lists their overtime per job,
    * always live (`weeklyReportPayeOvertime`). Hours only.
@@ -390,6 +392,8 @@ export type WeeklyReportInput = {
   bankHolidayDayKeys?: readonly string[]
   /** Rulebook 1.70.0 §7, §11: former-person records (`deletedPeople`); their leave reads "Former: Jane Smith". */
   formerPeople?: ReadonlyArray<FormerPersonInput>
+  /** `weeklyReportUnreadNotice`: printed under the Warnings Summary. It changes no figure. */
+  unreadNotice?: string | null
 }
 
 const PROJECT_LOCATION_KINDS = new Set(['project', 'small_work'])
@@ -1049,6 +1053,7 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
     payHiddenPeople: pay.hiddenPeople,
     allProjectHoursTotal,
     unmatchedLeave: leave.unmatched,
+    ...(input.unreadNotice ? { unreadNotice: input.unreadNotice } : {}),
   }
 }
 

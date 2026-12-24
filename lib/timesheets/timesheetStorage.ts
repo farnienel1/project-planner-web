@@ -6,7 +6,7 @@
  * Legacy yyyy-MM-dd / ISO-week keys are still read so older web drafts are not lost.
  */
 import { timesheetExportStampDecision, type TimesheetExportStampDecision } from '@/lib/canonical/timesheetExport'
-import { collection, deleteField, doc, documentId, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
+import { collection, deleteField, doc, documentId, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Transaction } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
@@ -996,64 +996,88 @@ export function timesheetSaveTarget(input: {
   return { ids: [timesheetDocId(input.userId, input.weekStart, input.timeZone)], subjectUserId: input.userId }
 }
 
-/** Why `stampTimesheetExport` did not stamp a sheet. */
-export type TimesheetExportStampResult = TimesheetExportStampDecision
+/** What `stampTimesheetExport` did with one sheet. `draft` is the sheet as stamped: the PDF is drawn from it. */
+export type TimesheetExportStampResult<L> =
+  | { result: 'stamped'; draft: TimesheetDraft }
+  | { result: 'left-out'; leftOut: L }
+  | { result: Exclude<TimesheetExportStampDecision, 'stamped'> }
 
 /**
- * Rulebook 1.54.0 (third review of #337): Export's stamp. In one transaction it re-reads the stored sheet (every copy
- * `saveTimesheetDraft` would write) and writes ONLY the export fields — the signed snapshot and `exportedAt` — never a
- * whole sheet from the copy Export loaded, so a late extra the person added, edited or deleted meanwhile is never written
- * back over. It refuses (writes nothing) when the stored sheet is already exported, or when its late extras now wait for
- * the line manager with the snapshot about to be written (`timesheetLateExtrasSummary`).
+ * Whether the version after the sheet stored at `documentId` exists (rulebook 1.55.0 §8), read in the transaction. A
+ * refused read answers no: the person who may read this version may read every stored version of it, and only the id of one
+ * that is not there can be refused (a sheet filed under an id the person no longer goes by).
  */
-export async function stampTimesheetExport({
+async function nextTimesheetVersionExists(transaction: Transaction, organizationId: string, documentId: string): Promise<boolean> {
+  const version = parseTimesheetRevisionDocId(documentId)
+  const nextId = version ? timesheetRevisionDocId(version.baseDocumentId, version.revision + 1) : null
+  if (!nextId) return false
+  try {
+    return (await transaction.get(doc(db, 'organizations', organizationId, 'settings', nextId))).exists()
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'permission-denied') return false
+    throw error
+  }
+}
+
+/**
+ * Export's stamp (rulebook §8). In one transaction it re-reads the stored sheet, has `build` make the signed copy from
+ * THAT copy (or leave the sheet out), and writes ONLY the export fields, the signed copy and `exportedAt`, so what another
+ * device changed meanwhile is in the export and is never written back over. The draft it answers with is the sheet as
+ * stamped. It writes nothing when `timesheetExportStampDecision` does not answer `stamped` (already exported, replaced by a
+ * newer version, late extras waiting) or when `build` leaves the sheet out.
+ */
+export async function stampTimesheetExport<L>({
   organizationId,
   userId,
   weekStart,
-  draft,
   timeZone,
   documentId = null,
+  ownerUserIds = null,
+  exportedAt,
+  build,
 }: {
   organizationId: string
   userId: string
   weekStart: Date
-  /** The prepared sheet: its `weeklyReportOverride` and `exportedAt` are written. */
-  draft: TimesheetDraft
   /** The organisation's business time zone (required: never a London default). */
   timeZone: string
   documentId?: string | null
-}): Promise<TimesheetExportStampResult> {
+  /** The ids the sheet's owner goes by (`loadTimesheetDraftAt`). */
+  ownerUserIds?: ReadonlyArray<string> | null
+  exportedAt: Date
+  /** The sheet as it stands with its signed copy, or why it may not be exported. Pure: a transaction may run it again. */
+  build: (stored: TimesheetDraft) => { draft: TimesheetDraft; leftOut?: undefined } | { draft?: undefined; leftOut: L }
+}): Promise<TimesheetExportStampResult<L>> {
   const writerId = auth?.currentUser?.uid || ''
-  if (!draft.exportedAt || !draft.weeklyReportOverride) return 'missing'
-  const sourceId = documentId || timesheetSourceDocumentId(draft)
   // Rulebook 1.55.0: a revision is stamped on its own document only (its original is already exported). Review of #368
   // (B1): a sheet filed under another id the person goes by is stamped on that document only.
-  const { ids } = timesheetSaveTarget({ userId, weekStart, timeZone, sourceId })
-  const fields = sanitizeForFirestore({
-    weeklyReportOverride: weeklyReportOverrideToFirestore(draft.weeklyReportOverride),
-    exportedAt: Timestamp.fromDate(draft.exportedAt),
-  }) as Record<string, unknown>
-  return runTransaction(db, async (transaction) => {
-    const refs = ids.map((id) => doc(db, 'organizations', organizationId, 'settings', id))
-    const snaps = await Promise.all(refs.map((ref) => transaction.get(ref)))
-    const present = snaps.map((snap, index) => ({ snap, ref: refs[index] })).filter((row) => row.snap.exists())
-    if (present.length === 0) return 'missing'
-    for (const { snap } of present) {
-      const stored = snap.data() as Record<string, unknown>
-      const loaded = draftFromFirestoreMap(stored, { includeSignatures: false, sheetDocId: snap.id, timeZone })
-      // Rulebook 1.142.0 (P235): `timesheetExportStampDecision`. Web does not look for the next version here.
-      const decision = timesheetExportStampDecision({
-        stored,
-        weeklyReportOverride: fields.weeklyReportOverride,
-        nextVersionExists: false,
-        sheetDocId: snap.id,
-        entryFingerprints: draftEntryFingerprints(loaded),
-      })
-      if (decision !== 'stamped') return decision
-    }
-    const metadata = { ...(writeMetadataFields(writerId, 'web') ?? {}), updatedAt: serverTimestamp() }
-    for (const { ref } of present) transaction.update(ref, { ...fields, ...metadata })
-    return 'stamped'
+  const [id] = timesheetSaveTarget({ userId, weekStart, timeZone, sourceId: documentId }).ids
+  const ref = doc(db, 'organizations', organizationId, 'settings', id)
+  return runTransaction(db, async (transaction): Promise<TimesheetExportStampResult<L>> => {
+    const snap = await transaction.get(ref)
+    if (!snap.exists()) return { result: 'missing' }
+    const stored = snap.data() as Record<string, unknown>
+    const nextVersionExists = await nextTimesheetVersionExists(transaction, organizationId, snap.id)
+    const loaded = rememberSource(draftFromFirestoreMap(stored, { includeSignatures: true, sheetDocId: snap.id, timeZone, ownerUserIds }), snap.id)
+    const built = build(loaded)
+    const signedCopy = built.draft?.weeklyReportOverride
+    const fields = sanitizeForFirestore({
+      ...(signedCopy ? { weeklyReportOverride: weeklyReportOverrideToFirestore(signedCopy) } : {}),
+      exportedAt: Timestamp.fromDate(exportedAt),
+    }) as Record<string, unknown>
+    // Rulebook 1.142.0 (P235): `timesheetExportStampDecision`; a sheet `build` left out is asked with its stored signed copy.
+    const decision = timesheetExportStampDecision({
+      stored,
+      weeklyReportOverride: built.draft ? fields.weeklyReportOverride : (stored.weeklyReportOverride ?? {}),
+      nextVersionExists,
+      sheetDocId: snap.id,
+      entryFingerprints: draftEntryFingerprints(loaded),
+    })
+    if (decision === 'already-exported' || decision === 'superseded') return { result: decision }
+    if (!built.draft) return { result: 'left-out', leftOut: built.leftOut }
+    if (decision !== 'stamped') return { result: decision }
+    transaction.update(ref, { ...fields, ...(writeMetadataFields(writerId, 'web') ?? {}), updatedAt: serverTimestamp() })
+    return { result: 'stamped', draft: rememberSource({ ...built.draft, exportedAt }, snap.id) }
   })
 }
 

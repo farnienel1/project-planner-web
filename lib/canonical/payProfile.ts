@@ -20,6 +20,7 @@
  */
 
 import { lineManagerIds } from './leaveRequests'
+import { documentOrganizationId } from './peopleDocuments'
 import { effectivePermissions, permissionLevelOf } from './permissionLevels'
 import { idKey, personIdSet, type PersonRosterRow } from './personIds'
 import { readStoredRates, type PayRateProfile, type StoredPay } from './payRate'
@@ -213,6 +214,26 @@ export function overlayPayProfile<T extends Record<string, unknown>>(person: T, 
   const out: Record<string, unknown> = { ...person }
   for (const [key, value] of Object.entries(profile.fields)) out[key] = value
   return out as T
+}
+
+/**
+ * §7, §8: a person's document with the pay this company gives them. Somebody in two companies has one users document,
+ * and its pay belongs to the company it names (`organizationId`: their home, or the one they opened last). For any
+ * other company the pay on it is left out and only that company's own pay profile is laid over it, as for the signed-in
+ * person (`organizationSessionUser`, `HOME_COMPANY_ONLY_USER_FIELDS`); with no pay profile there (`payProfile` null, or
+ * private pay off) the rate is that company's rate history or `operatives` row, else "Rate not set". A person whose
+ * document names this company, or no company, is returned unchanged.
+ */
+export function organizationPayPerson<T extends Record<string, unknown>>(input: {
+  organizationId: string
+  person: T
+  payProfile?: PayProfileDocument | null
+}): T {
+  const home = documentOrganizationId(input.person.organizationId)
+  if (!home || idKey(home) === idKey(documentOrganizationId(input.organizationId))) return input.person
+  const out: Record<string, unknown> = { ...input.person }
+  for (const key of PAY_PROFILE_FIELDS) delete out[key]
+  return overlayPayProfile(out as T, input.payProfile)
 }
 
 /**

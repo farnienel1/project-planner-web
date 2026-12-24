@@ -291,6 +291,17 @@ export function bankHolidayNagerCountry(region: unknown): string {
 }
 
 /**
+ * What the bank holiday service answered for a country and year, from its HTTP status (rulebook §4.1): `list` (read the
+ * rows), `none` (204, or 404 for a country it does not know: that country has no list, which counts as no bank holidays)
+ * or `failed` (anything else: the bank holidays did not load).
+ */
+export function bankHolidayServiceAnswer(httpStatus: unknown): 'list' | 'none' | 'failed' {
+  const status = Number(httpStatus)
+  if (status === 204 || status === 404) return 'none'
+  return status >= 200 && status < 300 ? 'list' : 'failed'
+}
+
+/**
  * Rulebook 1.121.0 §4.1: whether one Nager row is a bank holiday for the stored region value (`bankHolidayRegionId`,
  * else `countryCode`). The row's country (the country asked for when the row has none) must be the region's country.
  * A global row, or one without counties, applies to the whole country. Otherwise: in GB, a county of the region's

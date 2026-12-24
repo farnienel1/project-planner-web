@@ -190,9 +190,13 @@ test('P234: the stored map of every sheet', () => {
 test('P234: export stamp and revision create', async () => {
   for (const name of ['counterSigned', 'signed', 'exported', 'hiddenLateRows', 'revision', 'timestampShapes']) {
     const sheet = sheets[name]
-    const read = storage.draftFromFirestoreMap(sheet.data!, { sheetDocId: sheet.documentId, timeZone: 'Europe/London', ownerUserIds: ['u1'] })
     keep(`export: ${name}`, await run('m1', { [sheet.documentId]: sheet.data! }, () =>
-      storage.stampTimesheetExport({ organizationId: ORG, userId: 'u1', weekStart: sheet.weekStart, draft: { ...read, exportedAt: new Date(NOW) }, timeZone: 'Europe/London', documentId: sheet.documentId })
+      storage
+        .stampTimesheetExport({
+          organizationId: ORG, userId: 'u1', weekStart: sheet.weekStart, exportedAt: new Date(NOW), timeZone: 'Europe/London', documentId: sheet.documentId, ownerUserIds: ['u1'],
+          build: (draft: GoldenDraft) => ({ draft }),
+        })
+        .then((stamp) => stamp.result)
     ))
     for (const writerIsSubject of [true, false]) {
       keep(`revise: ${name}, ${writerIsSubject ? 'the person' : 'a reviewer'}`, await run(writerIsSubject ? 'u1' : 'm1', { [sheet.documentId]: sheet.data! }, () =>

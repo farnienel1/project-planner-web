@@ -1062,6 +1062,7 @@ export {
   bankHolidayRegion,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
+  bankHolidayServiceAnswer,
   companyDetailsRegionPrompt,
   defaultBankHolidayRegionForCountry,
   nagerHolidayMatchesRegion,
@@ -1665,6 +1666,7 @@ export {
   PAY_PROFILES_COLLECTION,
   PAY_PROFILE_FIELDS,
   canViewPersonPay,
+  organizationPayPerson,
   overlayPayProfile,
   parsePayProfileDocument,
   payProfileBackfillWrites,
@@ -3600,6 +3602,7 @@ export * from './weeklyReportFeed'
 export * from './weeklyReportPeople'
 export * from './weeklyReportSections'
 export * from './weeklyReportTimesheets'
+export * from './weeklyReportUnread'
 export * from './timesheetLoadedSheet'
 
 // 1.144.0 (P20): annual leave as the apps show it — a person's rows, away soon, also off, the calendar colour key,

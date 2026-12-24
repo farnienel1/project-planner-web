@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import {
@@ -18,13 +18,15 @@ import {
 /**
  * The organisation region's bank holidays for the calendar years of `rangeStart`–`rangeEnd`, this year and next.
  * `options.years` adds more calendar years: a leave balance passes `annualLeaveBankHolidayRange(...).years`
- * (rulebook 1.35.0, the previous leave year too, for carry-over). `loaded` is true once the region is known and the
+ * (rulebook 1.35.0, the previous leave year too, for carry-over). `options.onlyYears`: these years and no others, for
+ * the Weekly report, which another year's failed list must not stop. `loaded` is true once the region is known and the
  * holidays for exactly these years have been fetched (or the fetch failed) — a screen that counts leave waits for it.
  */
-export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: { years?: ReadonlyArray<number> }) {
+export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: { years?: ReadonlyArray<number>; onlyYears?: ReadonlyArray<number> }) {
   const organizationId = useAuthStore((state) => state.organization?.id)
   const [region, setRegion] = useState(BANK_HOLIDAY_DEFAULT_REGION)
   const [regionResolved, setRegionResolved] = useState(false)
+  const [regionFailed, setRegionFailed] = useState(false)
   const [holidays, setHolidays] = useState<BankHoliday[]>(NO_BANK_HOLIDAYS)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
@@ -32,16 +34,16 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
   const startMs = rangeStart.getTime()
   const endMs = rangeEnd.getTime()
   const extraYears = (options?.years ?? []).join(',')
+  const onlyYears = (options?.onlyYears ?? []).join(',')
   const years = useMemo(() => {
-    const values = [
-      new Date(startMs).getFullYear(),
-      new Date(endMs).getFullYear(),
-      new Date().getFullYear(),
-      new Date().getFullYear() + 1,
-      ...extraYears.split(',').filter(Boolean).map(Number),
-    ].filter((value) => Number.isFinite(value))
+    const listed = (list: string) => list.split(',').filter(Boolean).map(Number)
+    const values = (
+      onlyYears
+        ? listed(onlyYears)
+        : [new Date(startMs).getFullYear(), new Date(endMs).getFullYear(), new Date().getFullYear(), new Date().getFullYear() + 1, ...listed(extraYears)]
+    ).filter((value) => Number.isFinite(value))
     return Array.from(new Set(values)).sort((a, b) => a - b)
-  }, [startMs, endMs, extraYears])
+  }, [startMs, endMs, extraYears, onlyYears])
 
   // Review of #551 (AGENTS rule 2): a new organisation starts from nothing — the default region, no holidays, not
   // loaded — until its own details and holidays load (render-time reset, not an effect). A company with no
@@ -50,6 +52,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
   if (prevOrganizationId !== organizationId) {
     setPrevOrganizationId(organizationId)
     setRegionResolved(false)
+    setRegionFailed(false)
     setRegion(BANK_HOLIDAY_DEFAULT_REGION)
     setHolidays(NO_BANK_HOLIDAYS)
     setLoadedKey(null)
@@ -65,7 +68,9 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
         const region = details?.bankHolidayRegionId || details?.countryCode
         if (region) setRegion(region)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setRegionFailed(true)
+      })
       .finally(() => {
         if (!cancelled) setRegionResolved(true)
       })
@@ -103,14 +108,40 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
   }, [organizationId, region, years])
 
   const loaded = orgBankHolidaysLoaded({ organizationId, regionResolved, loadedKey, requestKey })
-  const failed = loaded && failedKey === requestKey
+  const failed = loaded && (regionFailed || failedKey === requestKey)
+
+  const requestKeyRef = useRef(requestKey)
+  useEffect(() => {
+    requestKeyRef.current = requestKey
+  }, [requestKey])
+  /** Reads again what failed (the company's region, then its holidays). False when it failed again, or something else is asked for by now. */
+  const retry = async (): Promise<boolean> => {
+    try {
+      let nextRegion = region
+      if (regionFailed && organizationId) {
+        const details = await loadOrganizationDetails(organizationId)
+        nextRegion = details?.bankHolidayRegionId || details?.countryCode || region
+      }
+      const rows = await loadBankHolidays(nextRegion, years)
+      if (requestKeyRef.current !== requestKey) return false
+      setRegion(nextRegion)
+      setRegionFailed(false)
+      setHolidays(rows)
+      setFailedKey(null)
+      setLoadedKey(bankHolidayRequestKey(organizationId, nextRegion, years))
+      return true
+    } catch {
+      return false
+    }
+  }
 
   const yearCount = countHolidaysInRange(holidays, rangeStart, rangeEnd)
   return {
     region,
     loaded,
-    /** True when this request's fetch failed: `loaded` with no holidays (screens then count every day as a working day). */
+    /** True when the region or this request's fetch failed: `loaded`, but these are not the company's bank holidays. */
     failed,
+    retry,
     holidays: loaded ? holidays : NO_BANK_HOLIDAYS,
     sentence: bankHolidaySentence(region, yearCount),
     nameOn: (day: Date) => holidayNameOn(holidays, day),

@@ -62,11 +62,11 @@ import {
   type TimesheetQueueBucketRow,
   type TimesheetQueueRow,
 } from '@/lib/timesheets/timesheetQueue'
-import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
+import { exportReadySheet, type ExportSheetLeftOut } from '@/lib/timesheets/exportReadySheet'
 import { exportedTimesheetRosterGroups, subjectForUser, timesheetRosterGroups, userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, payRunListStartDayKey, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
-import { periodBookingChanges, signedTimesheetSheetFromDraft, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
+import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import {
   invoiceLinesForTimesheet,
   invoiceLinesTotal,
@@ -135,8 +135,7 @@ import { FORMER_PERSON_CHIP, UNRESOLVED_BOOKING_PERSON_CHIP } from '@/lib/canoni
 import { loadFormerPeople } from '@/lib/people/formerPeople'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import type { FormerPerson } from '@/lib/canonical'
-import { signedTimesheetActions } from '@/lib/canonical'
-import { exportSkipReason, exportSkipSummaryLines, type ExportSkipReason } from '@/lib/timesheets/exportSkipReasons'
+import { exportSkipSummaryLines, type ExportSkipReason } from '@/lib/timesheets/exportSkipReasons'
 
 /** Third review #325: Export left a sheet out because the bookings or pay inputs were still loading. */
 /**
@@ -425,7 +424,7 @@ export function TimesheetsScreen({
   }
   const changeCatalogueRef = useRef(changeCatalogue)
   // Review #325 nit: the people Export left out because their sheet changed since it was signed, each with the reason
-  // (bookings, pay, late extras, signed price work / expenses — `exportSkipReason`).
+  // (bookings, pay, late extras, signed price work / expenses — `exportReadySheet`).
   const changeSkippedRef = useRef<Array<{ name: string; reason: ExportSkipReason }>>([])
   // Third review #325: the people Export left out because the bookings or pay inputs were still loading.
   const inputsSkippedRef = useRef<string[]>([])
@@ -545,87 +544,67 @@ export function TimesheetsScreen({
   const exportPayWait = timesheetExportPayWait(visible.map((row) => payStatusFor(row.member)))
 
   /**
-   * Rulebook 1.43.0 (review r318): one sheet of an export, prepared without writing anything — re-read fresh (the
-   * stamp and the invoice are built from this copy); a sheet already exported is left exactly as it is; a fresh copy
-   * the person has not signed is left out; the snapshot is built (rebuilt if frozen empty,
-   * `timesheetSnapshotNeedsRebuild`) BEFORE `exportedAt` is set, because an exported snapshot is never rebuilt.
+   * Rulebook 1.43.0 (review r318): one sheet of an export, prepared without writing anything — re-read fresh; a sheet
+   * already exported is left exactly as it is; a fresh copy the person has not signed is left out; the snapshot is built
+   * (rebuilt if frozen empty, `timesheetSnapshotNeedsRebuild`) BEFORE `exportedAt` is set, because an exported snapshot is
+   * never rebuilt. `stampExport` asks the same of the sheet as it stands when it is marked exported.
    */
   type PreparedSheet = { draft: TimesheetDraft; documentId: string | null; member: User; period: PayRun }
+  const readyToExport = (stored: TimesheetDraft, member: User, period: PayRun, viewer: User) =>
+    exportReadySheet({
+      stored,
+      member,
+      viewer,
+      period: { start: period.start, end: period.end },
+      catalogue: changeCatalogueRef.current,
+      inputsReady: payInputsRef.current.ready && changeCatalogueRef.current.liveLoaded,
+      payLoaded: payInputsRef.current.ready && !payUnknownFor(member),
+    })
+  /** Names who was left out, and why, for the message after the export (third review #325: never silently). */
+  const nameLeftOut = (member: User, leftOut: ExportSheetLeftOut) => {
+    if (leftOut.why === 'inputsLoading') inputsSkippedRef.current.push(personSignatureName(member))
+    if (leftOut.why === 'changed') changeSkippedRef.current.push({ name: personSignatureName(member), reason: leftOut.reason })
+  }
   const prepareExport = async (row: TimesheetQueueRow, exportedAt: Date): Promise<PreparedSheet | { skip: 'exported' } | null> => {
     if (!organization?.id || !user) return null
     const { member, period } = row
-    const periodStart = period.start
-    const periodEnd = period.end
     // 17 Nov follow-up: re-read exactly the document the row listed (its own pay run and stored id — a sheet filed under
     // a former invite id or a second users document included); the person's own id only when the row has none.
     const ownerIds = timesheetMemberIds(member, users)
     const listedId = timesheetSourceDocumentId(row.draft)
     const full =
       (listedId ? await loadTimesheetDraftAt(organization.id, listedId, timeZone, ownerIds) : null) ??
-      (await loadTimesheetDraft(organization.id, member.id, periodStart, timeZone, periodEnd, ownerIds))
-    if (full.exportedAt) return { skip: 'exported' }
-    if (!full.operativeSignedAt) return null
-    // Second review #325: never export when the booking change cannot be read (bookings or pay inputs not loaded —
-    // `periodBookingChanges` is then null, which must not count as "unchanged").
-    if (!payInputsRef.current.ready || !changeCatalogueRef.current.liveLoaded) {
-      // Third review #325: never silently — the summary names who was left out and why.
-      inputsSkippedRef.current.push(personSignatureName(member))
+      (await loadTimesheetDraft(organization.id, member.id, period.start, timeZone, period.end, ownerIds))
+    const ready = readyToExport(full, member, period, user)
+    if (ready.leftOut) {
+      if (ready.leftOut.why === 'exported') return { skip: 'exported' }
+      nameLeftOut(member, ready.leftOut)
       return null
     }
-    // Rulebook 1.47.0 §8 (`signedTimesheetActions`): never export a sheet whose bookings changed since it was signed —
-    // its snapshot is stale until the person signs again and the line manager counter-signs again.
-    // 1.54.0: nor one whose late extras (added after sign-off) wait for the line manager.
-    // Rulebook 1.102.0 (owner 2 Dec, item 3): Export compares pay itself — the pay inputs are ready (checked above and
-    // for this person), so a rate or working-hours change since sign-off is seen even with no server marker yet.
-    const change = periodBookingChanges(
-      changeCatalogueRef.current,
-      member,
-      full,
-      { start: periodStart, end: periodEnd },
-      { payLoaded: payInputsRef.current.ready && !payUnknownFor(member) }
-    )
-    if (!signedTimesheetActions(change).mayExport) {
-      changeSkippedRef.current.push({ name: personSignatureName(member), reason: exportSkipReason(change, signedTimesheetSheetFromDraft(full)) })
-      return null
-    }
-    const built = applyWeeklyReportOverride({
-      draft: { ...full, exportedAt: null },
-      user: member,
-      users,
-      viewer: user,
-      weekStart: periodStart,
-      weekEnd: periodEnd,
-      bookings,
-      managerSiteBookings,
-      operatives,
-      projects,
-      smallWorks,
-      history,
-      payrollPolicy,
-      payrollPolicyPrior,
-      payrollPolicyEffectiveFrom,
-      payrollPolicyState,
-      scheduleOptions,
-      timeZone,
-    })
-    return { draft: { ...built, exportedAt }, documentId: timesheetSourceDocumentId(full) ?? listedId, member, period }
+    return { draft: { ...ready.draft, exportedAt }, documentId: timesheetSourceDocumentId(full) ?? listedId, member, period }
   }
 
-  const stampExport = async (sheet: PreparedSheet): Promise<boolean> => {
-    if (!organization?.id) return false
-    // Rulebook 1.54.0 (third review of #337): only the export fields, in a transaction that re-reads the sheet — a late
-    // extra added, edited or deleted since it was prepared is never written back over, and such a sheet is not stamped.
-    const result = await stampTimesheetExport({
+  /** Marks one sheet exported and answers with it as it was marked: the PDF is drawn from that copy. */
+  const stampExport = async (sheet: PreparedSheet, exportedAt: Date): Promise<{ sheet: PreparedSheet } | { skip: 'exported' } | false> => {
+    if (!organization?.id || !user) return false
+    // Rulebook 1.54.0 (third review of #337): only the export fields, in a transaction that re-reads the sheet — what
+    // changed since it was prepared is exported as it stands, or the sheet is left out; it is never written back over.
+    const stamp = await stampTimesheetExport({
       organizationId: organization.id,
       userId: sheet.member.id,
       // 17 Nov follow-up: the row's own pay run and stored document, never the screen's current run.
       weekStart: sheet.period.start,
-      draft: sheet.draft,
       timeZone,
       documentId: sheet.documentId,
+      ownerUserIds: timesheetMemberIds(sheet.member, users),
+      exportedAt,
+      build: (stored) => readyToExport(stored, sheet.member, sheet.period, user),
     })
-    if (result === 'stamped') return true
-    if (result === 'late-extras-waiting') changeSkippedRef.current.push({ name: personSignatureName(sheet.member), reason: 'lateExtras' })
+    if (stamp.result === 'stamped') return { sheet: { ...sheet, draft: stamp.draft } }
+    // A newer version took its place (as the iPhone does): named with the sheets already exported.
+    if (stamp.result === 'superseded') return { skip: 'exported' }
+    if (stamp.result === 'left-out') nameLeftOut(sheet.member, stamp.leftOut)
+    if (stamp.result === 'late-extras-waiting') changeSkippedRef.current.push({ name: personSignatureName(sheet.member), reason: 'lateExtras' })
     return false
   }
 
@@ -838,7 +817,7 @@ export function TimesheetsScreen({
         // Rulebook 1.43.0 (review r318): every person is prepared (and the gate checked) before anyone is stamped.
         gateReady: () => payInputsRef.current.ready,
         prepare: (row) => prepareExport(row, exportedAt),
-        stamp: (row) => stampExport(row.sheet),
+        stamp: (row) => stampExport(row.sheet, exportedAt),
         forgetHistory: forgetExportedTimesheetHistory,
         deliverInBackground: true,
         // Every sheet that was stamped gets its PDF, backup and email — also when a later stamp failed. Each person is

@@ -72,6 +72,17 @@ function fitText(text: string, font: PDFFont, size: number, maxWidth: number): s
   return clipped ? `${clipped}...` : ''
 }
 
+/** A note on as many lines as it needs: a cell cuts what does not fit, and a note names people. One that fits is one line. */
+function noteLines(text: string, font: PDFFont): string[] {
+  const lines: string[] = []
+  for (const word of text.split(' ')) {
+    const longer = lines.length > 0 ? `${lines[lines.length - 1]} ${word}` : word
+    if (lines.length === 0 || font.widthOfTextAtSize(pdfText(longer), 8) > PAGE_W - MARGIN * 2 - 6) lines.push(word)
+    else lines[lines.length - 1] = longer
+  }
+  return lines
+}
+
 const AMBER = rgb(0.996, 0.953, 0.78)
 const AMBER_INK = rgb(0.57, 0.25, 0.05)
 
@@ -203,7 +214,7 @@ export async function buildWeeklyReportPdf(data: WeeklyReportData): Promise<Uint
     section(draw, part.title)
     const rows = part.rows.length ? part.rows : [[part.empty, ...part.headers.slice(1).map(() => '')]]
     table(draw, part.headers, rows.map((row) => row.map(pdfCell)), { weights: part.weights, tones: part.rows.length ? part.tones : undefined })
-    if (part.note) table(draw, [''], [[part.note]])
+    if (part.note) table(draw, [''], noteLines(part.note, font).map((line) => [line]))
   }
 
   return doc.save()

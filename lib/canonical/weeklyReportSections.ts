@@ -43,7 +43,7 @@ export type WeeklyReportSection = {
   weights?: number[]
   /** Per row: `warn` for an amber check line, `good` for a ticked one, `total` for a total row. */
   tones?: WeeklyReportSectionTone[]
-  /** A note under the table (pay hidden, days rounded). */
+  /** A note under the table (pay hidden, days rounded; whose details could not be read). */
   note?: string
 }
 
@@ -84,6 +84,7 @@ export function weeklyReportSections(data: WeeklyReportSectionFigures): WeeklyRe
     rows: data.warnings.map((row) => [row.status, row.priority, row.type, row.date, row.description, row.detail, row.forPerson]),
     empty: 'No warnings in period',
     weights: [0.7, 0.7, 1.1, 0.9, 1.2, 3.4, 1.2],
+    ...(data.unreadNotice ? { note: data.unreadNotice } : {}),
   })
 
   sections.push({
@@ -360,14 +361,19 @@ export type ReportReadsCheck = {
 
 /**
  * The Weekly report and the Payrun Snapshot are built only from complete reads (owner, 23 Dec): when anyone's
- * timesheets, the pay-rate history, the approved clashes, the Snapshot's own records or (1.166.0, for an app that would
- * otherwise use the phone's own copy) the bookings and jobs could not be loaded, nothing is
- * shown but why, naming the people. The app says a read failed only when it did: a person with no timesheet, or a
- * company with no history or clashes, is a complete read of nothing.
+ * timesheets or pay details, the bookings, jobs or annual leave, the bank holidays, the pay-rate history, the approved
+ * clashes or the Snapshot's own records could not be loaded, nothing is shown but why, naming the people. The app says a
+ * read failed only when it did: a person with no timesheet, a company with no leave, history or clashes, or a country with
+ * no bank holiday list (`bankHolidayServiceAnswer`), is a complete read of nothing.
  */
 export function reportReadsCheck(input: {
-  /** 1.166.0: the bookings or the jobs came only from the phone's own copy. Named first. */
+  /** The bookings (manager and sub contractor ones too) or the jobs did not load from the server. Named first. */
   bookingsFailed?: boolean | null
+  leaveFailed?: boolean | null
+  /** The bank holidays of the company's region, or which region it is. */
+  bankHolidaysFailed?: boolean | null
+  /** People of the company, with something in the period, whose own record could not be read. */
+  payFailedNames?: ReadonlyArray<string> | null
   /** The people one or more of whose timesheet reads failed. */
   timesheetsFailedNames?: ReadonlyArray<string> | null
   payRateHistoryFailed?: boolean | null
@@ -375,13 +381,19 @@ export function reportReadsCheck(input: {
   /** Payrun Snapshot: overtime requests, reviews and reports, claim reports, price work or expenses. */
   payrunRecordsFailed?: boolean | null
 }): ReportReadsCheck {
-  const failedNames = [...new Set((input.timesheetsFailedNames ?? []).map((name) => String(name ?? '').trim() || 'Unknown'))]
+  const names = (list: ReadonlyArray<string> | null | undefined) => [...new Set((list ?? []).map((name) => String(name ?? '').trim() || 'Unknown'))]
+  const payFailedNames = names(input.payFailedNames)
+  const timesheetsFailedNames = names(input.timesheetsFailedNames)
+  const failedNames = [...new Set([...payFailedNames, ...timesheetsFailedNames])]
   const missing = [
     ...(input.bookingsFailed ? ['bookings and jobs'] : []),
+    ...(input.leaveFailed ? ['annual leave'] : []),
+    ...(input.bankHolidaysFailed ? ['bank holidays'] : []),
     ...(input.payRateHistoryFailed ? ['pay-rate history'] : []),
     ...(input.clashApprovalsFailed ? ['approved clashes'] : []),
     ...(input.payrunRecordsFailed ? ['overtime, price work and expense records'] : []),
-    ...(failedNames.length > 0 ? [`timesheets for ${failedNames.join(', ')}`] : []),
+    ...(payFailedNames.length > 0 ? [`pay details for ${payFailedNames.join(', ')}`] : []),
+    ...(timesheetsFailedNames.length > 0 ? [`timesheets for ${timesheetsFailedNames.join(', ')}`] : []),
   ]
   if (missing.length === 0) return { ready: true, failedNames, message: null }
   const last = missing[missing.length - 1]
