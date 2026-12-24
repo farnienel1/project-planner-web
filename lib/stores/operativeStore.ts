@@ -47,8 +47,9 @@ async function countBookingsUnder(organizationId: string, id: string): Promise<n
 }
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { confirmQualificationWrite } from '@/lib/qualifications/certificateUpload'
+import { newQualificationRow } from '@/lib/qualifications/newQualificationRow'
 import { operativeQualificationPatch } from '@/lib/qualifications/qualificationPatch'
-import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, personSignatureName } from '@/lib/canonical'
+import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROWS_NOT_LOADED_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, personSignatureName } from '@/lib/canonical'
 import { asTimestamp } from '@/lib/ios-parity/firestoreCodec'
 import {
   noteOperativeRows,
@@ -149,9 +150,6 @@ async function refuseDuplicateOperativeRow(organizationId: string, operative: Op
   const name = existing ? personSignatureName({ firstName: existing.firstName, surname: existing.lastName, email: existing.email }) : ''
   throw new Error(name ? `${OPERATIVE_ROW_DUPLICATE_MESSAGE} Existing record: ${name}.` : OPERATIVE_ROW_DUPLICATE_MESSAGE)
 }
-
-/** A person's row is created only once the list is known: before that, their existing row cannot be seen. */
-export const OPERATIVE_ROWS_NOT_LOADED_MESSAGE = 'The Operatives list is still loading. Wait a moment, then save again.'
 
 export const useOperativeStore = create<OperativeState>((set, get) => ({
   operatives: [],
@@ -414,9 +412,12 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
           throw error
         }
       } else {
-        await confirmQualificationWrite(
-          setDoc(ref, sharedDocumentPayWrite(payload, { privatePay: privatePayFor(organizationId) }), { merge: true })
-        )
+        const created = newQualificationRow(mergedOperative, payload, {
+          organizationId,
+          currencyCode: currentOrganizationCurrency(),
+          privatePay: privatePayFor(organizationId),
+        })
+        await confirmQualificationWrite(setDoc(ref, created, { merge: true }))
       }
     } finally {
       operativeMutationEpoch += 1

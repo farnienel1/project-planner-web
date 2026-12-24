@@ -476,7 +476,7 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
   row('timesheet_signoff_reminder', 'The organisation\'s 1–3 days (default 2) before payday at 08:00 (organisation zone), timesheets of that pay run still waiting for the reviewer\'s sign-off (1.78.0)', 'timesheetSignOffReminderRecipients', ['function'],
     'written by the timesheetSignOffReminders scheduled Cloud Function (timesheetSignOffReminderDue, timesheetSignOffReminderNotice), one row per recipient per pay run (timesheetSignOffReminderNoticeId); relatedId = the payday, dayKey = the pay run\'s first day; opens User Timesheets → Awaiting sign-off. Names in the inbox-only detail. Toggle: timesheetSignOff. iOS: accept the type and route it to User Timesheets → Awaiting.'),
   row('line_manager_peer_update', 'One line manager signs a timesheet or decides leave for a shared report', 'lineManagerPeerRecipients', ['web', 'ios'],
-    'web: not written for leave decisions (iOS is).'),
+    'a leave decision: leaveDecisionPeerNotices.'),
   row('timesheet_submission_reminder', 'Scheduled reminder before the submit deadline', 'dueTimesheetSubmissionNotices (schedule); recipients are each participating user', ['web', 'ios'],
     'scheduled: rows carry actorUserId: null (nobody caused them). Who participates is still decided in each app; no shared recipient rule yet.'),
   row('material_order_placed', 'A line is added to a job material list', 'materialOrderRecipients, then excludeActor', ['web', 'ios'],

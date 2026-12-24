@@ -5,11 +5,13 @@
  * the day, the line's owner test and the catalogue item are the iPhone's (`MaterialsCatalogueFlow`, `MaterialsView`,
  * `materialCanBeManagedByCurrentUser`, `upsertMaterialCatalogueFromMaterial`).
  */
-import { materialCatalogueItemFields } from './operationsDocuments'
+import { materialCatalogueItemFields, normalizeMaterialWorkflowStatus } from './operationsDocuments'
 import { materialIdentityKey } from './materialCatalogueImport'
 import { calendarDaysBetween } from './dueDates'
+import { dayKeyInOrganizationZone } from './engine'
 import { canManageMaterialCatalogue, materialRecipientEmailKey } from './materialOrderAccess'
 import { materialOrderRecipients } from './materialOrderRecipients'
+import { materialBrandStored } from './materialQuantity'
 import { excludeActor, type NotificationPerson, type NotificationRosterMember } from './notificationRecipients'
 import { permissionLevelOf } from './permissionLevels'
 import { taskViewerRole } from './taskRules'
@@ -50,6 +52,48 @@ export function materialsNearestDayWithLines(input: {
   if (!isDayKey(selected)) return null
   const distance = (day: string) => Math.abs(calendarDaysBetween(selected, day))
   return [...new Set((input.dayKeys ?? []).map(text).filter(isDayKey))].sort((a, b) => distance(a) - distance(b) || (a < b ? -1 : 1))[0] ?? null
+}
+
+// MARK: - "Draft ready to send" (P692)
+
+/**
+ * The "Draft ready to send" banner on a job's Materials page: shown while any line of the job is a draft, on any day.
+ * Pressing it opens the send list of the day on screen with every line of that day ticked, drafts or not. Who may send
+ * is `canSendMaterialOrders`.
+ */
+export function materialDraftSend(input: {
+  /** Every line of the job (`parseMaterialLineDocument`). */
+  lines: ReadonlyArray<{ id: string; dayKey?: string | null; status?: unknown }> | null | undefined
+  selectedDayKey: string | null | undefined
+}): { show: boolean; dayKey: string; lineIds: string[] } {
+  const lines = input?.lines ?? []
+  const dayKey = text(input?.selectedDayKey)
+  return {
+    show: lines.some((line) => normalizeMaterialWorkflowStatus(line.status) === 'draft'),
+    dayKey,
+    lineIds: lines.filter((line) => dayKey !== '' && text(line.dayKey) === dayKey).map((line) => line.id),
+  }
+}
+
+// MARK: - The catalogue's three figures (P691)
+
+/**
+ * The figures at the top of the material catalogue, over all of it whatever is searched. Brands: each brand as stored
+ * (`materialBrandStored`; "no brand" is not one), so two that differ only in capitals are two. Categories: as stored,
+ * items with none together as "Other". Added today: today is the organisation's day (§1), never the device's.
+ */
+export function materialCatalogueCounts(
+  items: ReadonlyArray<{ brand?: unknown; category?: string | null; createdAtMs?: number | null }> | null | undefined,
+  options: { nowMs: number; timeZone: string }
+): { brands: number; categories: number; addedToday: number } {
+  const rows = items ?? []
+  const dayOf = (ms: number) => dayKeyInOrganizationZone(new Date(ms).toISOString(), options.timeZone)
+  const today = dayOf(options.nowMs)
+  return {
+    brands: new Set(rows.map((item) => materialBrandStored(item.brand)).filter(Boolean)).size,
+    categories: new Set(rows.map((item) => text(item.category) || 'Other')).size,
+    addedToday: rows.filter((item) => typeof item.createdAtMs === 'number' && Number.isFinite(item.createdAtMs) && dayOf(item.createdAtMs) === today).length,
+  }
 }
 
 // MARK: - Who may change a line (P340)

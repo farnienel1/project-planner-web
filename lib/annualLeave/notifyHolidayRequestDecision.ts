@@ -9,6 +9,7 @@
 
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
   holidayBookedForYouNotice,
@@ -16,7 +17,7 @@ import {
   holidayCancelledByManagerNotice,
   holidayDecisionNotice,
   holidayDecisionRecipients,
-  lineManagerPeerRecipients,
+  leaveDecisionPeerNotices,
   notificationDestination,
   personSignatureName,
   type LeaveChangedForPersonNotice,
@@ -61,36 +62,6 @@ export function holidayDecisionRecipientUserId(
       row.email.toLowerCase() === email
   )
   return account?.id ? trimmed(account.id) || null : null
-}
-
-function abbreviatedLeaveDay(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)
-}
-
-function zoneDayKey(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
-}
-
-/**
- * iOS `AnnualLeaveNoticeText.decisionDateText` — abbreviated start/end plus timeSlot raw value, in the
- * organisation business time zone (RULEBOOK §1; defaults to the open organisation's zone).
- */
-export function annualLeaveDecisionDateText(
-  booking: Pick<HolidayBooking, 'startDate' | 'endDate' | 'timeSlot'>,
-  timeZone: string = currentOrganizationTimeZone()
-): string {
-  const start = abbreviatedLeaveDay(booking.startDate, timeZone)
-  const end = abbreviatedLeaveDay(booking.endDate, timeZone)
-  const slot = booking.timeSlot
-  if (zoneDayKey(booking.startDate, timeZone) === zoneDayKey(booking.endDate, timeZone)) {
-    return `${start} (${slot})`
-  }
-  return `${start} – ${end} (${slot})`
 }
 
 export function holidayRequestDecisionMessage(input: {
@@ -170,8 +141,8 @@ export function buildHolidayRequestDecisionNotification(input: {
     holidayId: input.booking.id,
     recipientUserId: userId,
     decidedByName: input.decidedByName,
-    startDayKey: zoneDayKey(input.booking.startDate, timeZone),
-    endDayKey: zoneDayKey(input.booking.endDate, timeZone),
+    startDayKey: dayKeyInZone(input.booking.startDate, timeZone),
+    endDayKey: dayKeyInZone(input.booking.endDate, timeZone),
     timeSlot: input.booking.timeSlot,
     reason: note,
   })
@@ -193,23 +164,9 @@ export function buildHolidayRequestDecisionNotification(input: {
   }
 }
 
-export const LINE_MANAGER_PEER_UPDATE_TYPE = 'line_manager_peer_update'
-
-export type LeaveDecisionPeerWrite = {
-  dedupeKey: string
-  organizationId: string
-  type: typeof LINE_MANAGER_PEER_UPDATE_TYPE
-  title: string
-  message: string
-  userId: string
-  relatedId: string
-}
-
 /**
- * `line_manager_peer_update` (inbox only, no push) after a leave decision: one row per
- * `lineManagerPeerRecipients(requester, decider, roster)` — the requester's other active line managers, never the
- * decider or the requester. Same copy and key as iOS: "{decider} {approved|declined} {name}'s annual leave request.
- * {dates}" ("annual leave cancellation" for a cancellation request), key `lmPeer|{decider}|{dates}|{peer}|{verb}`.
+ * The rows for the requester's other line managers after a leave decision (inbox only, no push): rulebook
+ * `leaveDecisionPeerNotices`. Nobody when the requester has no account.
  */
 export function buildLeaveDecisionPeerNotifications(input: {
   organizationId: string
@@ -219,34 +176,28 @@ export function buildLeaveDecisionPeerNotifications(input: {
   decidedByUserId?: string | null
   users?: ReadonlyArray<User>
   operatives?: ReadonlyArray<Operative>
-}): LeaveDecisionPeerWrite[] {
-  const organizationId = trimmed(input.organizationId)
+}): ReturnType<typeof leaveDecisionPeerNotices> {
   const requesterId = holidayDecisionRecipientUserId(input.booking, input.users, input.operatives)
   const users = input.users ?? []
   const requesterUser = requesterId ? users.find((row) => row.id === requesterId) : undefined
-  if (!organizationId || !requesterUser) return []
+  if (!trimmed(input.organizationId) || !requesterUser) return []
   const deciderId = trimmed(input.decidedByUserId)
   const deciderUser = deciderId ? users.find((row) => row.id === deciderId) : undefined
-  const peers = lineManagerPeerRecipients(
-    rulebookPerson(requesterUser, users),
-    deciderUser ? rulebookPerson(deciderUser, users) : deciderId || null,
-    rulebookRoster(users)
-  )
-  if (peers.length === 0) return []
-  const actorName = trimmed(input.decidedByName) || 'Manager'
-  const verb = input.approved === true ? 'approved' : 'declined'
-  const name = personSignatureName(requesterUser).trim()
-  const subject = holidayCancellationRequested(input.booking) ? 'annual leave cancellation' : 'annual leave request'
-  const dates = annualLeaveDecisionDateText(input.booking)
-  return peers.map((peerId) => ({
-    dedupeKey: `lmPeer|${actorName}|${dates}|${peerId}|${verb}`,
-    organizationId,
-    type: LINE_MANAGER_PEER_UPDATE_TYPE,
-    title: 'Line manager update',
-    message: `${actorName} ${verb} ${name}'s ${subject}. ${dates}`,
-    userId: peerId,
-    relatedId: input.booking.id,
-  }))
+  const timeZone = currentOrganizationTimeZone()
+  const cancellation = holidayCancellationRequested(input.booking)
+  const approved = input.approved === true
+  return leaveDecisionPeerNotices({
+    kind: cancellation ? (approved ? 'cancellationApproved' : 'cancellationDeclined') : approved ? 'approved' : 'declined',
+    holidayId: input.booking.id,
+    subject: rulebookPerson(requesterUser, users),
+    subjectName: personSignatureName(requesterUser),
+    decider: deciderUser ? rulebookPerson(deciderUser, users) : deciderId || null,
+    decidedByName: input.decidedByName,
+    startDayKey: dayKeyInZone(input.booking.startDate, timeZone),
+    endDayKey: dayKeyInZone(input.booking.endDate, timeZone),
+    timeSlot: input.booking.timeSlot,
+    roster: rulebookRoster(users),
+  })
 }
 
 export async function notifyHolidayRequestDecisionToUser(input: {
@@ -265,8 +216,8 @@ export async function notifyHolidayRequestDecisionToUser(input: {
   for (const peer of buildLeaveDecisionPeerNotifications(input)) {
     try {
       await saveInboxNotification({
-        id: await syntheticUuidFromKey(peer.dedupeKey),
-        organizationId: peer.organizationId,
+        id: peer.id,
+        organizationId: trimmed(input.organizationId),
         type: peer.type,
         title: peer.title,
         message: peer.message,
@@ -335,8 +286,8 @@ export function buildLeaveChangedForPersonNotification(input: {
   const shared = {
     holidayId: input.booking.id,
     recipientUserId: userId,
-    startDayKey: zoneDayKey(input.booking.startDate, timeZone),
-    endDayKey: zoneDayKey(input.booking.endDate, timeZone),
+    startDayKey: dayKeyInZone(input.booking.startDate, timeZone),
+    endDayKey: dayKeyInZone(input.booking.endDate, timeZone),
     timeSlot: input.booking.timeSlot,
     person: personUser,
   }

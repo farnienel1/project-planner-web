@@ -146,7 +146,7 @@
   {
     "path": "lib/operatives/operativeRosterUtils.ts",
     "pattern": "findOperativeForUser",
-    "count": 3,
+    "count": 2,
     "reason": "Definition of findOperativeForUser and its display helpers (edit-user link, qualifications host). Logic callers are FU-5."
   },
   {

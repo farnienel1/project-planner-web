@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { activePaymentRunSummary, formatPaymentRunDay } from '@/lib/canonical'
+import { activePaymentRunSummary, formatPaymentRunDay, paymentRunGlanceLines } from '@/lib/canonical'
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
@@ -222,22 +222,7 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
   const dateMode = draft.paymentDateMode
   const showMonthCoverage = paymentRunShowsMonthCoverage(draft)
 
-  const paidOn = (index: number) => {
-    const day = Number(draft.paymentDates[index]) || 0
-    return day ? `paid on the ${ordinalDay(day)}` : 'pay date not set'
-  }
-  const summary =
-    runMode === 'date_ranges'
-      ? ranges.map((range, index) => {
-          const span = range.startDay && range.endDay ? `${ordinalDay(range.startDay)}–${ordinalDay(range.endDay)}` : 'not set'
-          return `Run ${index + 1}: work from the ${span}, ${dateMode === 'specific_dates' ? paidOn(index) : 'pay date not set'}`
-        })
-      : [
-          `Weekly in arrears: work ${capitalizeDay(draft.recurringRunStartDay)} to ${capitalizeDay(draft.recurringRunEndDay)}`,
-          dateMode === 'recurring_date'
-            ? `Paid on the ${capitalizeDay(draft.recurringPaymentDay)} after the week ends`
-            : `Paid on ${draft.paymentDates.filter((d) => Number(d) > 0).map((d) => `the ${ordinalDay(Number(d))}`).join(' and ') || 'dates not set'}`,
-        ]
+  const summary = paymentRunGlanceLines({ ...draft, paymentRunDateRanges: ranges })
   // The run containing today (organisation zone) and its pay date, from the draft being edited.
   const activeRun = activePaymentRunSummary(draft, new Date(), timeZone)
 

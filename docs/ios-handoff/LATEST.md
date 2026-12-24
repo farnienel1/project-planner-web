@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.168.0
+# iOS follow-on — rulebook 1.169.0
 
 Generated 2026-12-24 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.167.0 → 1.168.0
-Packed hash: 849ebd9d2402db702684125d5df5bcb2feb89e13edd515f172fcea6fd8722fef
-Rulebook sha256: 1962e86a7c39c93e0ed1057f217008c1bba91aeee5143a896d0749ab1dc903bd
+Rulebook version: 1.168.0 → 1.169.0
+Packed hash: 237186306559c345265d4b14f278dec59dedfc7c6ca999bbab37560abd9fb302
+Rulebook sha256: 87b675af3de8ea79833af288b4d0cf488ebc9d80596d5f12a127af6243de1409
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,52 +19,54 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: a787b0d41a3eca7a8a317b766f23415e1abc1d4f6c8b6a218b829c168ed3dc5a
+Contract sha256: dd7348541d71bd9e9bb8da6217408082087797aa2214c0a3e107f8d2ce5075b0
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: ONLINE_REPLACE_DECISIONS, onlineReplaceDecision
+Exports added: DEADLINE_DEPENDANTS_NOTE, DEADLINE_FORM_DELETED_MESSAGE, DEADLINE_STATUS_LABELS, LINE_MANAGER_PEER_NOTICE_TITLE, LINE_MANAGER_PEER_NOTICE_TYPE, OPERATIVE_ROWS_NOT_LOADED_MESSAGE, QUALIFICATION_NAME_TAKEN_MESSAGE, QUALIFICATION_ROW_NOT_LINKED_MESSAGE, deadlineDependants, deadlineFormOverNewer, deadlineFormValues, deadlineHistoryLines, deadlineStampText, deadlineStatusLabel, leaveDecisionPeerNotices, materialCatalogueCounts, materialDraftSend, operativeRowRateFields, paymentRunGlanceLines, qualificationLibraryWrite, qualificationNameCheck, qualificationRowCreateDocument, qualificationRowPlan, taskSearch
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/index.ts, lib/canonical/onlineReplace.test.ts, lib/canonical/onlineReplace.ts, lib/canonical/peopleDocuments.ts, lib/canonical/storedTimes.test.ts, storage.rules
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/deadlineFormOverNewer.test.ts, lib/canonical/deadlineFormOverNewer.ts, lib/canonical/deadlineHistory.test.ts, lib/canonical/deadlineHistory.ts, lib/canonical/index.ts, lib/canonical/leaveDeadlineTaskWords.samples.ts, lib/canonical/leaveDecisionPeerNotices.test.ts, lib/canonical/leaveDecisions.ts, lib/canonical/materialLines.ts, lib/canonical/notificationRecipients.ts, lib/canonical/paymentRunGlance.test.ts, lib/canonical/paymentRuns.ts, lib/canonical/qualificationLibrary.samples.ts, lib/canonical/qualificationLibrary.test.ts, lib/canonical/qualificationLibrary.ts, lib/canonical/taskSearch.test.ts, lib/canonical/taskViewing.ts
 Done when:
-- [ ] Packed hash in iOS equals 849ebd9d2402db702684125d5df5bcb2feb89e13edd515f172fcea6fd8722fef
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 1962e86a7c39c93e0ed1057f217008c1bba91aeee5143a896d0749ab1dc903bd)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.168.0)
+- [ ] Packed hash in iOS equals 237186306559c345265d4b14f278dec59dedfc7c6ca999bbab37560abd9fb302
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 87b675af3de8ea79833af288b4d0cf488ebc9d80596d5f12a127af6243de1409)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.169.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.168.0
+## What changed in 1.169.0
 
-- **Two people adding a variation at the same moment never get the same number** (§22, P658). Web checked the number against the rows on screen and wrote the job's log afterwards, so both saves went through. The check, the variation and its two copies are now one transaction. Add to tracker, a drag and Change number see such a save too.
-- A drag that changed several variations could lose some of their log entries (one read and write of the log per variation, all at once). The log is now written once.
-- Adding a new variation with no connection fails with "Connect to the internet to change this"; it used to wait. An edit or a status change with no connection can still wait, as before. Pressing Save again on a new variation never adds a second one.
-- **Web lists variations an older iPhone filed under the job's id in capitals** (§1, P659): job page, company list, counts, renumbering and the company export. Their numbers are not given out again. Only jobs the person already sees. The export lists a variation once when two jobs differ only in the letter case of their id.
-- Known, no change: the rules let an admin, not the job's manager, reorder or renumber such an old variation when the job's id is not a UUID (they look the job up under the old id). The manager reads "Nothing was renumbered: Missing or insufficient permissions." and nothing is written.
-- **Materials, leave and My Schedule on a computer in another time zone than the company** (§1). Materials: a line picked on the 22nd was saved on the 21st and listed under the 23rd; a wholesaler's order history and its "Last order" name the company's day too. Leave: on a Madrid computer for a London company Monday was refused and Saturday accepted, and west of the company a leave row named the day before. The today mark, "past" and the today / this week / past counts of the week screens and the booking calendar used the computer's day. A computer in the company's zone sees no change.
-- Job ids are compared without letter case in two more places: catalogue suggestions "used on this job", and who counts as on the job in the deadline assignee picker. Neither decides who may see or do anything.
-- Checked, no change: the website has no edit of a job site audit. The only save is a new audit from the outbox, which must create the document.
-- New `onlineReplaceDecision` (§5, `ONLINE_REPLACE_DECISIONS`): whether a Replace chosen online goes on, which web and iOS each decided in their own code. Same refusals, same words.
-- Fixed on web: when a Replace was saved but the answer was lost, the page said "The existing booking was already removed on another device — not replaced." It now reads as saved, once, and the overtime and "Booking cancelled" notices are sent.
-- Fixed on web: when two people replaced the same booking at once, the second could read "Not replaced — you can no longer remove the existing booking." The save is now read once more and says it was already removed.
-- **A stored day no calendar has** ("2026-02-30", §1) is read the same everywhere: `documentInstantMs` asked the browser, and Safari and the iPhone answered "no date" where Chrome says 2 March. Found by the iPhone's own test run. No app writes such a day.
-- **A manager can open the timesheet PDF they have just exported** (§8, §24). `storage.rules` tested "admin of this organisation" before "their own file"; a manager whose users document holds a full `permissions` map then ran out of the 1,000 expressions one request may use, and Android's email went without the link to the PDF. The exporter's own file is tested first now. Who may read an export does not change. Publish the Storage rules after the merge.
+- **Leave decision, other line managers** (P664, §13): new `leaveDecisionPeerNotices`. Web `notifyHolidayRequestDecision.ts`; its own date text and row code are deleted.
+- **Payment runs at a glance** (P586, §4.5): new `paymentRunGlanceLines`. Web `PaymentRunsPanel.tsx`.
+- **Deadline history and dependants** (P634, §23): new `deadlineHistoryLines`, `deadlineStampText`, `deadlineStatusLabel`, `deadlineDependants` (`deadlineHistory.ts`). Web `lib/deadlines/logic.ts`, `DeadlinePanels.tsx`.
+- **Deadline form over a newer copy** (P636, §23): new `deadlineFormValues`, `deadlineFormOverNewer` (`deadlineFormOverNewer.ts`). Web `lib/deadlines/editForm.ts`, `DeadlinePanels.tsx`.
+- **Task search** (P153, §34): new `taskSearch`. Web `TaskList.tsx`.
+- **Qualification library** (P673, §11): new `qualificationNameCheck`, `qualificationLibraryWrite` (`qualificationLibrary.ts`). Web: `QualificationsScreen.tsx`, `orgQualificationStorage.ts`, `starterLibrary.ts` (through `qualificationTemplateFirestoreFields`); `qualificationNameTaken` and `qualificationEditCanSave` deleted. Nothing stored or shown changes.
+- **A person's qualifications row** (P674, §11): new `qualificationRowPlan`, `qualificationRowCreateDocument`, `operativeRowRateFields`. Web: `operativeRosterUtils.ts`, `operativeStore.ts` (`newQualificationRow.ts`), `payBasis.ts`. Nothing stored or shown changes.
+- **Catalogue figures** (P691, §28): new `materialCatalogueCounts`. One visible change on web: "Added today" uses the company's time zone, so it differs only on a computer set to another zone (an item added 00:30 in London on 15 July now counts on 15 July on a computer in New York too).
+- **Draft ready to send** (P692, §28): new `materialDraftSend`; web shows the same banner at the same times.
+- Fixed on web: in a browser that writes a Canadian date as "10/20/2026", a leave decision notice lost its dates. The day comes from the shared zone helper now.
+- Three small differences on web: a person with no name and no email reads "Someone" in the notice to the other line managers, as in every other notice (owner, 20 Dec); the short month in a leave notice to the other line managers is always "Sept" (some browsers wrote "Sep", which gave the same notice another id), and the deadlines that wait on one are found whatever the letter case of the id.
+- Nothing else shown or stored changes on web; each function is compared with the code it replaces in its own test. Nothing to deploy. No minimumIosBuild change.
 
-## iOS work for 1.168.0
+## iOS work for 1.169.0
 
-Three things for the iPhone. None changes a screen, button or step, except where it says so.
+The words and small rules Android asked for are now shared. For the iPhone nothing is urgent, and no screen, button or step changes. Each one below replaces the iPhone's own code with the same answer; the ones marked **wait** differ from the website today and wait for the owner's answer.
 
-**1. Replacing a booking while online** (P712). `FirebaseBackend.runReplaceTransaction` and `createBookingReplacing` decide in their own code. In the transaction, read the new booking (`createRef`) and `deletedBookings/{new id}`, then every replaced booking and its tombstone, and ask `onlineReplaceDecision` through `CanonicalBusinessEngine` (each live document in the shape `offlineReplaceReplayDecision` gets, `NSNull` when missing, `fingerprint` = `row.expected`, the organisation's time zone). `apply`: write as today. `alreadySaved`: write nothing and finish as after a save. Anything else: `bookingReplaceError(message)` with the rulebook's words. No answer from the script: write nothing, `BookingReplaceMessages.notSaved`. On error 7 or 5 from the server run it once more and take that answer. What a person notices: after a lost answer it no longer says the booking "was already removed".
-
-**2. Two people adding a variation at once** (P658). `saveVariation` checks only the rows on screen (`VariationEditorSheet.swift`, about 2040). Make the id once per opened sheet; in one transaction read `settings/variationItem_{id}` (an earlier save of that id is kept) and the log `settings/variations_{jobId}`, run `newVariationNumberChoice` over the screen's rows plus the log's, and write the variation, its copy and the log together. The log is written in a transaction for edits, order and number changes too (`FirebaseBackend+Variations.swift` 230, 330, 485, 586). **Wait for the owner:** a transaction needs a connection, so adding a variation offline would be refused instead of saved for later. The website already does this.
-
-**3. Nothing to do.** The Storage rule for a manager's own exported timesheet, and the website's day fixes.
+1. **Leave decision, the other line managers** (P664): `notifyAnnualLeavePeerManagers` (`AnnualLeaveDashboardUI.swift`) and `notifyPeerLineManagers` / `peerNotice` (`HolidayView.swift`) save the rows `leaveDecisionPeerNotices` gives. Same ids and words as today. Take `kind` from the rulebook.
+2. **Qualification library** (P673): `OperativeStore.addQualification` / `updateQualification` and `FirebaseBackend.qualificationTemplateFirestoreFields` call `qualificationNameCheck` and `qualificationLibraryWrite`. Check first whether spaces inside the optional text fields are trimmed today; the shared function does.
+3. **Catalogue figures** (P691): `MaterialCatalogStore.countAddedToday` and `brandCount` → `materialCatalogueCounts`. **Wait** (company clock, and capitals in a brand).
+4. **Deadlines** (P634, P636): `DLModels.swift` 177 and `DLComponents.swift` 496 → `deadlineHistoryLines`; `DLScreens.swift` 862 → `deadlineDependants` (same words today). `deadlineFormOverNewer` once a refused save keeps the form open. **Wait** for the history words and the clock.
+5. **Payment runs, "At a glance"** (P586): `glanceLines` in `OrganisationInvoicingSettingsView.swift` → `paymentRunGlanceLines`. The date range lines are the same; **wait** for the weekly ones.
+6. **Task search** (P153): `TasksDetailView.swift` 171 and `ProjectDetailView.swift` 2792 → `taskSearch`. **Wait** (it finds people too).
+7. **A person's qualifications row** (P674): `OperativeProfileLinkPolicy` and `UserStore.swift` 640 → `qualificationRowPlan`, `qualificationRowCreateDocument`. **Wait.**
+8. **"Draft ready to send"** (P692): the banner already matches; **wait** for what it opens.
 
 `minimumIosBuild` not needed.
 
 ## New rulebook sections
 
-- 1.168.0 — 2026-12-24
+- 1.169.0 — 2026-12-24
 
 ## Workflow for the iOS agent
 

@@ -2831,3 +2831,23 @@ Two questions of 23 Dec (1.144.0) are still open and hold up the rest of P570 an
 | 24 Dec | **Question (pay): a Replace on a booking that is on a signed timesheet.** The website asks first, the iPhone warns and goes on. Recommended: the iPhone asks too. | question; each app unchanged |
 | 24 Dec | **Question (pay and access): somebody moved from manager to operative during a pay run** cannot read their own manager bookings, so those days are missing from the timesheet they sign, on every app. Recommended: people may always read their own. | question; unchanged |
 | 24 Dec | A manager may open the timesheet PDF they exported themselves, as the rule always said; the Storage rules ran out of room before they got there. Who may read an export does not change. | done rules (1.168.0), works once the Storage rules are published |
+
+## 24 Dec: 1.169.0, the Android batch, and what came up beside it
+
+The full wording of each question, with an example, was sent to the owner on 24 Dec (list of 115, numbers 99 to 115). Until an answer: every app stays as it is.
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 24 Dec | **Question (pay shown): an old timesheet exported without a line manager's signature, with a declined item.** A reviewer sees the full amount on the iPhone, 0 on the website; the invoice does not change. Recommended: the website's way. | question |
+| 24 Dec | **Questions: the qualification library.** A renamed entry shows its id as a code on the website; a deleted one comes back on the website while somebody has it; the iPhone says saved when a save failed. Recommended: no code, stays deleted, say it failed. | questions |
+| 24 Dec | **Questions: a person with no staff record.** The website lets an operative fill in a page it then refuses; the iPhone makes the record as soon as the page opens, with a random id and today as start date; the website adds the day rate, which refuses a manager without the Operatives permission. Recommended: the iPhone's sentence at the start; made only on save, under the login's id, with the real start date, without the rate. | questions (the rate is stored pay) |
+| 24 Dec | **Question: what "Draft ready to send" opens.** The day on screen today, on the website and the iPhone, even with no draft on it. Recommended: the nearest day with a draft, only the drafts ticked. | question |
+| 24 Dec | **Question: the iPhone says old material items are deleted after about a year.** Nothing deletes them. Recommended: keep them, remove the notice. | question |
+| 24 Dec | **Question (access): somebody who works for two companies.** An admin of both who changes a toggle, the trade or the leave setting in one changes it in the person's home company, on the website and the iPhone. Recommended: it counts for that company only; until built, refuse with words. | question |
+| 24 Dec | **Question: an account with no company stored.** Which level it has in the company it is listed in, and whether an admin may save it. | question |
+| 24 Dec | **Question: two overtime rates on one day in My Schedule.** The website's "incl." line multiplies all of it by the higher rate. Recommended: hours only, as decided for Daily Overview on 11 and 16 Nov. The pay is right. | question |
+| 24 Dec | **Question: a second leave decision is not told to the other line managers** when it is by the same person for the same dates (another person, or a later cancellation). Website and iPhone. Recommended: both are told, all three apps in one release. | question |
+| 24 Dec | **Questions: words.** The weekly lines of "At a glance", "Moved" or "Pushed" in a deadline's history. Recommended: the website's. | questions |
+| 24 Dec | **Question: task search on the iPhone skips people**, and on a job's page the job. Recommended: as the website. | question |
+| 24 Dec | "Added today" in the material catalogue counts the company's day, as every other "today" (standing rule, §1). | done web (1.169.0) |
+| 24 Dec | A person with no name reads "Someone" in the leave notice to the other line managers too (answer of 20 Dec, row 14). | done web (1.169.0) |

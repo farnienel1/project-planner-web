@@ -9,21 +9,23 @@ import {
   deadlineCompleted,
   deadlineCreatedHistory,
   deadlineDayText,
+  deadlineDependants,
   deadlineEditedHistory,
   deadlineFileAttached,
   deadlineFloors,
+  deadlineHistoryLines,
   deadlineItemDisplay,
-  deadlineMovedNote,
   deadlineProgressed,
   deadlineReopened,
   deadlineRescheduled,
   deadlineShortDayText,
+  deadlineStampText,
   dueDayKey,
 } from '@/lib/canonical'
-import type { DeadlineDisplay } from '@/lib/canonical'
+import type { DeadlineDependants, DeadlineDisplay, DeadlineHistoryLine } from '@/lib/canonical'
 import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import type { Deadline, DeadlineChange, DeadlineStatus } from '@/lib/deadlines/types'
+import type { Deadline } from '@/lib/deadlines/types'
 
 /** Rulebook 1.23.0 §23: a date's day in the organisation zone (`dueDayKey`), never London or the browser. */
 function dayKey(date: Date): string {
@@ -61,31 +63,14 @@ export function progressPercent(item: Pick<Deadline, 'progress'>): number {
   return Math.round(item.progress * 100)
 }
 
-export function statusLabel(status: DeadlineStatus): string {
-  switch (status) {
-    case 'notStarted':
-      return 'Not started'
-    case 'inProgress':
-      return 'In progress'
-    case 'blocked':
-      return 'Blocked'
-    case 'complete':
-      return 'Complete'
-  }
-}
-
-const londonDate = (date: Date, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: organizationZoneOr(), ...options }).format(date)
-
 /** Rulebook `deadlineShortDayText` of a date's organisation day: "27 Nov". */
 export function formatDay(date: Date): string {
   return deadlineShortDayText(dayKey(date))
 }
 
+/** Rulebook `deadlineStampText`: "27 Nov, 14:05" on the organisation's clock. */
 export function formatStamp(date: Date): string {
-  const day = formatDay(date)
-  const time = londonDate(date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  return `${day}, ${time}`
+  return deadlineStampText(date.getTime(), organizationZoneOr())
 }
 
 export function formatWeekCommencing(date: Date): string {
@@ -97,31 +82,9 @@ export function formatWeekCommencing(date: Date): string {
   return `W/C ${formatDay(monday)}`
 }
 
-export function historyLine(change: DeadlineChange): string {
-  const kind = change.kind
-  switch (kind.type) {
-    case 'created':
-      return kind.due ? `Created, due ${formatDay(kind.due)}` : 'Created'
-    case 'rescheduled': {
-      // Rulebook 1.94.0 §23 `deadlineMovedNote`: "Moved 1 day from 27 Nov" (never "1 days").
-      const note = deadlineMovedNote(kind.from, kind.to, organizationZoneOr())
-      return `${note || 'Moved'} → ${formatDay(kind.to)} · ${kind.reason}`
-    }
-    case 'progress':
-      return `Progress updated to ${kind.progress}%`
-    case 'status':
-      return `Marked ${statusLabel(kind.status).toLowerCase()}`
-    case 'note':
-      return kind.note
-    case 'completed':
-      return `Completed on ${formatDay(kind.completedOn)}`
-    case 'assigned':
-      return `Assigned to ${kind.assignedTo}`
-    case 'fileAttached':
-      return `Attached file · ${kind.name}`
-    case 'siteAuditAttached':
-      return `Attached site audit · ${kind.name}`
-  }
+/** Rulebook §23 `deadlineHistoryLines`: what happened, and who and when, newest first. */
+export function historyLines(item: Deadline): DeadlineHistoryLine[] {
+  return deadlineHistoryLines(deadlineToDocument(item), organizationZoneOr())
 }
 
 /** "Ground Floor, 1st Floor" — every floor of the deadline, for cards and the detail sheet. */
@@ -134,8 +97,9 @@ export function predecessors(items: Deadline[], item: Deadline): Deadline[] {
   return items.filter((row) => ids.has(row.id))
 }
 
-export function dependents(items: Deadline[], item: Deadline): Deadline[] {
-  return items.filter((row) => row.dependsOn.includes(item.id))
+/** Rulebook §23 `deadlineDependants`: the deadlines that wait on this one, with Reschedule's words about them. */
+export function dependants(items: Deadline[], item: Deadline): DeadlineDependants {
+  return deadlineDependants(items.map(deadlineToDocument), item.id, organizationZoneOr())
 }
 
 /** Who is changing a deadline, when, and ids for the history lines it adds. */

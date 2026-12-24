@@ -8,6 +8,7 @@ import { canSendMaterialOrders } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import { addDays, format, startOfDay } from 'date-fns'
 import {
+  calendarDayKey,
   organizationCurrentWeekStart,
   organizationMidnightOfCalendarDate,
   organizationTodayCalendarDate,
@@ -23,6 +24,7 @@ import {
   canViewMaterialOrderHistory,
   formatMaterialDeliveryRequired,
   materialBrandStored,
+  materialDraftSend,
   materialSendLineText,
   materialSizeText,
   materialStatusLabel,
@@ -183,7 +185,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
     return n
   }, [projectMaterials, weekStart])
 
-  const draftCount = projectMaterials.filter((m) => `${m.status}`.toLowerCase().includes('draft')).length
+  const draftSend = materialDraftSend({ lines: projectMaterials, selectedDayKey: calendarDayKey(selectedDate) })
 
   if (loading && projectMaterials.length === 0) return <LoadingSpinner />
 
@@ -319,7 +321,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
         )}
       </div>
 
-      {canSend && draftCount > 0 && (
+      {canSend && draftSend.show && (
         <FeatureCard className="mt-4 border-[#FAEEDA] bg-[#FAEEDA]/40 p-3">
           <p className="text-xs font-semibold text-[#854F0B]">Draft ready to send</p>
           <button

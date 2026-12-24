@@ -31,26 +31,8 @@ export { isClockSpanLabel, payLineDisplay, payLineQuantityText as quantityText }
 /** The rate contract lives in the rulebook (`lib/canonical/payRate.ts`). */
 export { exclusiveRates, readStoredRates } from '@/lib/canonical/payRate'
 
-/**
- * iOS saveOperative writes both amounts. loadOperatives does
- * `dayRate: loadedDay ?? loadedHourly`, so a missing dayRate becomes the hourly
- * amount and payroll then treats that person as day-rate. 0 keeps the fields apart.
- * `payBasis` is for web reads; iOS ignores it.
- */
-export function operativeRosterRateFields(input: {
-  payBasis?: unknown
-  dayRate?: unknown
-  hourlyRate?: unknown
-}): Record<string, unknown> {
-  const stored = readStoredRates(input)
-  if (stored.payBasis === 'hourly' && stored.hourlyRate != null) {
-    return { payBasis: 'hourly', hourlyRate: stored.hourlyRate, dayRate: 0 }
-  }
-  if (stored.payBasis === 'day' && stored.dayRate != null) {
-    return { payBasis: 'day', dayRate: stored.dayRate, hourlyRate: 0 }
-  }
-  return { hourlyRate: 0, dayRate: 0 }
-}
+/** Pay on an `operatives` row: the rulebook's `operativeRowRateFields`. */
+export { operativeRowRateFields as operativeRosterRateFields } from '@/lib/canonical/qualificationLibrary'
 
 /** Fields for a user-document write. iOS saveUser deletes the unused rate. */
 export function exclusiveRateDocumentFields(input: {

@@ -11,15 +11,8 @@
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { parseQualificationDocument } from '@/lib/canonical'
+import { parseQualificationDocument, qualificationLibraryWrite } from '@/lib/canonical'
 import type { Operative, Qualification } from '@/types'
-
-/** iOS EditOrganisationQualificationView.canSave — unchanged trimmed name cannot be saved. */
-export function qualificationEditCanSave(name: string, original: string, saving = false): boolean {
-  const trimmed = name.trim()
-  if (!trimmed || saving) return false
-  return trimmed !== original.trim()
-}
 
 /** Rulebook 1.156.0 §1 `parseQualificationDocument`; web's own fallbacks: no code reads as the id, no created time as 1970. */
 export function parseQualificationDoc(id: string, data: Record<string, unknown>): Qualification | null {
@@ -113,16 +106,9 @@ export async function restoreOrganisationQualificationsFromAssignments(
   return loadOrganisationQualifications(organizationId)
 }
 
-export function qualificationNameTaken(name: string, existing: Qualification[], ignoreId?: string): boolean {
-  const needle = name.trim().toLowerCase()
-  return existing.some((row) => row.id !== ignoreId && row.name.trim().toLowerCase() === needle)
-}
-
-/**
- * iOS saveQualification always writes name, hasEndDate, createdAt, and updatedAt.
- * Assigned qualifications are skipped on iOS unless hasEndDate is a Bool and both dates are Timestamps.
- */
+/** What adding, renaming or seeding a library entry stores: the rulebook's `qualificationLibraryWrite` (P673), as Timestamps. */
 export function qualificationTemplateFirestoreFields(input: {
+  id: string
   name: string
   hasEndDate?: boolean
   createdAt?: Date
@@ -138,24 +124,15 @@ export function qualificationTemplateFirestoreFields(input: {
   status?: string
   notes?: string
 }): Record<string, unknown> {
-  const now = input.updatedAt || new Date()
-  const createdAt = input.createdAt || now
-  const fields: Record<string, unknown> = {
-    name: input.name.trim(),
-    hasEndDate: input.hasEndDate === true,
-    createdAt: Timestamp.fromDate(createdAt),
-    updatedAt: Timestamp.fromDate(now),
-  }
-  if (input.endDate) fields.endDate = Timestamp.fromDate(input.endDate)
-  if (input.code?.trim()) fields.code = input.code.trim()
-  if (input.section?.trim()) fields.section = input.section.trim()
-  if (input.subsection?.trim()) fields.subsection = input.subsection.trim()
-  if (input.awardingBody?.trim()) fields.awardingBody = input.awardingBody.trim()
-  if (input.level != null && Number.isFinite(input.level)) fields.level = input.level
-  if (input.renewYears != null && Number.isFinite(input.renewYears)) fields.renewYears = input.renewYears
-  if (input.renewalType?.trim()) fields.renewalType = input.renewalType.trim()
-  if (input.status?.trim()) fields.status = input.status.trim()
-  if (input.notes?.trim()) fields.notes = input.notes.trim()
+  const write = qualificationLibraryWrite({
+    documentId: input.id,
+    name: input.name,
+    stored: { ...input, createdAtMs: input.createdAt?.getTime(), endDateMs: input.endDate?.getTime() },
+    nowMs: (input.updatedAt ?? new Date()).getTime(),
+  })
+  if (!write.ok) throw new Error('Could not save qualifications. Try again.')
+  const fields: Record<string, unknown> = { ...write.set }
+  for (const field of write.timestampFields) fields[field] = Timestamp.fromMillis(fields[field] as number)
   return fields
 }
 

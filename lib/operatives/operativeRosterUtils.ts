@@ -1,7 +1,7 @@
 import type { Operative, User } from '@/types'
-import { isAnonymisedDeletedProfile } from '@/lib/canonical/userRosterSegment'
 import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
+import { qualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
 
@@ -69,16 +69,14 @@ export function findOperativeForUser(user: User, operatives: Operative[]): Opera
 }
 
 /**
- * Qualifications host for this login. After delete, the catalogue row is gone
- * and invite does not write operativeProfiles. Use the user document id so
- * My qualifications can add rows. A Deleted-user tombstone is not a host.
+ * The `operatives` row this login's qualifications are kept on (`qualificationRowPlan`, P674). With none yet, a draft of
+ * the row the first save makes (`qualificationRowCreateDocument`); nobody without an email gets one.
  */
 export function operativeRecordForUser(user: User, operatives: Operative[]): Operative | undefined {
-  const linked = findOperativeForUser(user, operatives)
-  if (linked) return linked
-  const byId = operatives.find((row) => row.id === user.id)
-  if (byId) return byId
-  if (isAnonymisedDeletedProfile(user) || !normalizeEmail(user.email) || !user.id.trim()) return undefined
+  // A list still loading is refused by the save (`patchOperativeQualifications`), never by the page.
+  const plan = qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], listLoaded: true })
+  if (plan.decision === 'existing') return operatives.find((row) => row.id === plan.rowId)
+  if (plan.decision !== 'create') return undefined
   const now = new Date()
   return {
     id: user.id,

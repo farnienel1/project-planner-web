@@ -6,7 +6,7 @@ import { parseDeadline, serializeDeadline } from './codec.ts'
 import { deadlinesFromRows } from './deadlineSaver.ts'
 import { deadlineToDocument } from './document.ts'
 import { deadlineFormChange, deadlineFormValues } from './editForm.ts'
-import { daysRemaining, deadlineView, historyLine, rescheduleDeadline, setDeadlineProgress } from './logic.ts'
+import { daysRemaining, deadlineView, historyLines, rescheduleDeadline, setDeadlineProgress } from './logic.ts'
 import type { Deadline } from './types.ts'
 
 const NOW = new Date('2026-06-11T11:00:00Z')
@@ -50,9 +50,9 @@ test('Reschedule sets a first due date, and its history line invents no earlier 
   assert.ok(moved?.due)
   const line = moved.history[0]
   assert.deepEqual(line.kind.type === 'rescheduled' ? [line.kind.from, line.kind.reason] : null, [null, 'Access'])
-  assert.equal(historyLine(line), 'Moved → 20 Jun · Access')
+  assert.equal(historyLines(moved)[0].text, 'Moved → 20 Jun · Access')
   const again = parseDeadline(serializeDeadline(moved), 'JOB-1')
-  assert.equal(again && historyLine(again.history[0]), 'Moved → 20 Jun · Access')
+  assert.equal(again && historyLines(again)[0].text, 'Moved → 20 Jun · Access')
 })
 
 test('a stored list puts it last', () => {
