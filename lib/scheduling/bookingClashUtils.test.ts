@@ -37,7 +37,8 @@ test('detectOperativeClashes finds an iOS upper-case booking for a web lower-cas
   } as Booking
   const clashes = detectOperativeClashes({
     operativeIds: ['abcd-op-1'],
-    slots: [{ date: day, slot: 'FULL DAY' }],
+    // The picked cell: a calendar date (midnight on the computer).
+    slots: [{ date: new Date(2026, 9, 14), slot: 'FULL DAY' }],
     bookings: [existing],
     operatives: [{ id: 'abcd-op-1', firstName: 'Ada', lastName: 'Site' } as Operative],
     projects: [{ id: 'P-OTHER', siteName: 'Other', jobNumber: 'J2' } as Project],
@@ -61,7 +62,8 @@ test('1.33.0 h5: detectOperativeClashes ignores letter case both ways (upper-cas
   } as Booking
   const clashes = detectOperativeClashes({
     operativeIds: ['ABCD-OP-2'],
-    slots: [{ date: day, slot: 'FULL DAY' }],
+    // The picked cell: a calendar date (midnight on the computer).
+    slots: [{ date: new Date(2026, 9, 14), slot: 'FULL DAY' }],
     bookings: [existing],
     operatives: [{ id: 'Abcd-Op-2', firstName: 'Bo', lastName: 'Site' } as Operative],
     projects: [{ id: 'P-OTHER', siteName: 'Other', jobNumber: 'J2' } as Project],

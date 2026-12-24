@@ -38,7 +38,7 @@ import { isOrganizationSuperAdmin } from './organizationDeletion'
 import { formatPaymentRunDay, paymentRunPayDate } from './paymentRuns'
 import { organizationLevelFor, organizationSelfManageFlags } from './orgRoster'
 import { withOrganizationLineManager } from './orgLineManagers'
-import { documentInstantMs, documentOrganizationId } from './peopleDocuments'
+import { documentDayKey, documentInstantMs, documentOrganizationId } from './peopleDocuments'
 import { permissionLevelOf } from './permissionLevels'
 import { idKey, personIdSet, rosterMemberFor } from './personIds'
 import { signedTimesheetBookingChanges } from './timesheetBookingChanges'
@@ -457,8 +457,7 @@ function viewerOf(reviewer: TimesheetSignOffReminderMember, roster: ReadonlyArra
 function sheetDayKey(data: Record<string, unknown>, keyField: string, instantField: string, timeZone: string): string {
   const stored = text(data[keyField])
   if (DAY_KEY.test(stored)) return stored
-  const ms = documentInstantMs(data[instantField])
-  return ms == null ? '' : dayKeyInZone(new Date(ms), timeZone)
+  return documentDayKey(data[instantField], timeZone) ?? ''
 }
 
 /**

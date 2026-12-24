@@ -54,7 +54,29 @@ export const TOOLBOX_ISSUE_COPY = {
   noPeople: 'No people match this search.',
   selectAll: 'Select all',
   clearGroup: 'Clear',
+  // What a repeated Issue came to (1.166.0, `toolboxTalkIssueWrite` action `none`). PROPOSED WORDS, waiting for the owner:
+  // neither the website nor the iPhone has any, so these are the ones the Android app already shows.
+  alreadySent: 'This talk had already been sent, so it was not sent again. The page shows who has it.',
+  alreadySentAdded: 'This talk had already been sent. The people you picked since then now have it too.',
+  alreadyScheduled: 'This talk had already been scheduled, so it was not saved again. The page shows who will get it.',
+  alreadyScheduledAdded: 'This talk had already been scheduled. The people you picked since then will get it too.',
+  nobodyNew: 'Everyone you picked already has this talk, so nothing was sent.',
+  otherTalkSent: 'The talk you picked first was saved. The one picked now was not sent. Press the button again to send it too.',
+  notConfirmed:
+    'We could not confirm that the talk was saved. Check your connection, then press the button again. It will not be sent to anybody twice.',
 } as const
+
+/**
+ * The talk is saved, but the notice of `count` people could not be written ('' for none). PROPOSED WORDS, waiting for the
+ * owner, as the ones in `TOOLBOX_ISSUE_COPY`.
+ */
+export function toolboxTalkNotNotifiedText(count: number, options?: { scheduled?: boolean } | null): string {
+  if (!(count > 0)) return ''
+  const people = `${count} ${count === 1 ? 'person' : 'people'}`
+  return options?.scheduled
+    ? `The talk is scheduled, but ${people} could not be notified. They will see it to sign in the app once it goes out.`
+    : `The talk is saved, but ${people} could not be notified. They will still see it to sign in the app.`
+}
 
 /** Why a talk is not issued, in the words to show. A time in the past is not one of them (`issueNowPast`). */
 export const TOOLBOX_ISSUE_REFUSALS = {
@@ -420,13 +442,20 @@ export type ToolboxTalkWrite = {
   message: string | null
   /** Written after the save is confirmed, each with `notificationCreateFields` under its own `id`. */
   notices: ToolboxIssueNotice[]
+  /** 1.166.0, issuing, only with `none`: the talk picked now is the one on the stored issue (id or reference, any case). */
+  sameTalk?: boolean
+  /** 1.166.0, issuing, only with `none`: the people picked now (the issuer too when ticked) the stored issue does not hold. */
+  notOnIssueUserIds?: string[]
+  /** 1.166.0, adding people: who this write puts on the talk. Kept until the save is answered (`earlierTry`). */
+  addedUserIds?: string[]
 }
 
 /**
  * The write that issues or schedules a talk on `settings/healthSafety_…` (`healthSafetyDocumentWriteFields`). `stored` is
  * that document as read straight before the write, best inside the same transaction, or null when there is none: the
  * lists are written whole, so rows another device added since would be lost. An issue already stored writes nothing and
- * gives the notices for the people it was sent to.
+ * gives the notices for the people it was sent to, and says how this press differs from it: `sameTalk` and
+ * `notOnIssueUserIds` (1.166.0). Those people can be sent the stored talk with `toolboxTalkAddRecipientsWrite`.
  */
 export function toolboxTalkIssueWrite(
   input: Omit<ToolboxTalkIssueInput, 'storedTalks'> & { stored: Record<string, unknown> | null | undefined }
@@ -444,7 +473,12 @@ export function toolboxTalkIssueWrite(
       !input.talk || talkMatchesId(input.talk, text(already.talkId))
         ? input.talk
         : { ...input.talk, title: toolboxIssueTitle({ issue: already as never, talks: storedRows(stored, 'talks') as never }) }
-    return { ...emptyWrite('none'), notices: toolboxTalkIssueRows({ ...input, talk, recipientUserIds: sentTo, includeIssuer: false }).notices }
+    return {
+      ...emptyWrite('none'),
+      notices: toolboxTalkIssueRows({ ...input, talk, recipientUserIds: sentTo, includeIssuer: false }).notices,
+      sameTalk: talkMatchesId(input.talk as ToolboxLibraryTalk, text(already.talkId)),
+      notOnIssueUserIds: onePerPerson(issue.recipientUserIds, sentTo, input.roster),
+    }
   }
   return healthSafetyWrite(
     stored,
@@ -474,6 +508,11 @@ export type ToolboxAddRecipientsInput = ToolboxJob & {
   sender: object | string | null | undefined
   /** The talk's title as shown (`toolboxIssueTitle`). */
   talkTitle?: string | null
+  /**
+   * 1.166.0: only when an earlier try of this same press got no answer (it may be stored): `nowMs` of its first try and
+   * every `addedUserIds` its tries gave. Whoever of them is on the talk now is told, also when nobody is left to add.
+   */
+  earlierTry?: { nowMs: number; addedUserIds: ReadonlyArray<string> } | null
 }
 
 export type ToolboxAddRecipientsRows = {
@@ -488,29 +527,45 @@ export type ToolboxAddRecipientsRows = {
   notices: ToolboxIssueNotice[]
 }
 
-/** Who is added to a talk already issued, their pending signatures and notices (1.111.0). */
+/**
+ * Who is added to a talk already issued, their pending signatures and notices (1.111.0). A notice id holds the time of
+ * the press, because somebody taken off a talk and added again is told again. A try again after a lost answer
+ * (`earlierTry`, 1.166.0) gives the ids of its first try, so a notice written then is never written twice.
+ */
 export function toolboxTalkAddRecipientsRows(input: ToolboxAddRecipientsInput): ToolboxAddRecipientsRows {
-  const none = (refusal: ToolboxIssueRefusal | null, current: ReadonlyArray<string>): ToolboxAddRecipientsRows => ({
+  const none = (
+    refusal: ToolboxIssueRefusal | null,
+    current: ReadonlyArray<string>,
+    notices: ToolboxIssueNotice[] = []
+  ): ToolboxAddRecipientsRows => ({
     refusal,
     message: refusal ? TOOLBOX_ISSUE_REFUSALS[refusal] : null,
     addedUserIds: [],
     recipientUserIds: [...current],
     status: null,
     signatures: [],
-    notices: [],
+    notices,
   })
   const issue = input.issue
   if (!issue || !text(issue.id)) return none('missingIssue', [])
   const current = [...(issue.recipientUserIds || [])]
   if (!(input.addedUserIds || []).some(text)) return none('noRecipients', current)
   const added = onePerPerson(input.addedUserIds, current, input.roster)
-  if (added.length === 0) return none(null, current)
+  const roster = [...(input.roster || [])]
+  const pressedAtMs = input.earlierTry?.nowMs ?? input.nowMs
+  const told = (userIds: ReadonlyArray<string>) =>
+    issuedNotices(input, input.sender, text(input.talkTitle), userIds, (userId) => `toolboxIssued|${issue.id.toUpperCase()}|${userId}|${pressedAtMs}`)
+  // Put on the talk by an earlier try whose answer was lost, so nobody has told them yet.
+  const tried = onePerPerson(input.earlierTry?.addedUserIds ?? [], [], input.roster)
+  const notOnTalk = onePerPerson(tried, current, input.roster)
+  const landed = told(
+    toolboxTalkRecipients(tried.filter((id) => !notOnTalk.includes(id)), (input.sender ?? null) as NotificationPerson, roster as never)
+  )
+  if (added.length === 0) return none(null, current, landed)
   const issueKey = idKey(issue.id)
   const signed = new Set(
     (input.signatures || []).filter((row) => idKey(row?.issueId) === issueKey).map((row) => idKey(row.userId))
   )
-  const roster = [...(input.roster || [])]
-  const talk = text(input.talkTitle)
   return {
     refusal: null,
     message: null,
@@ -518,14 +573,10 @@ export function toolboxTalkAddRecipientsRows(input: ToolboxAddRecipientsInput): 
     recipientUserIds: [...current, ...added],
     status: normalizeHSIssueStatus(issue.status) === 'complete' ? 'awaiting' : null,
     signatures: pendingSignatures(issue.id, added.filter((id) => !signed.has(idKey(id)))),
-    notices: issuedNotices(
-      input,
-      input.sender,
-      talk,
-      toolboxTalkAddedRecipients(current, added, (input.sender ?? null) as NotificationPerson, roster as never),
-      // Somebody taken off a talk and added again is told again, so the time is part of the id.
-      (userId) => `toolboxIssued|${issue.id.toUpperCase()}|${userId}|${input.nowMs}`
-    ),
+    notices: [
+      ...told(toolboxTalkAddedRecipients(current, added, (input.sender ?? null) as NotificationPerson, roster as never)),
+      ...landed,
+    ],
   }
 }
 
@@ -550,8 +601,8 @@ export function toolboxTalkAddRecipientsWrite(
     signatures: storedSignatures(stored),
   })
   if (rows.refusal) return refusedWrite(rows.refusal)
-  if (rows.addedUserIds.length === 0) return emptyWrite('none')
-  return healthSafetyWrite(
+  if (rows.addedUserIds.length === 0) return { ...emptyWrite('none'), notices: rows.notices, addedUserIds: [] }
+  const write = healthSafetyWrite(
     stored,
     {
       issues: issues.map((row, at) =>
@@ -566,6 +617,7 @@ export function toolboxTalkAddRecipientsWrite(
     [],
     rows.notices
   )
+  return { ...write, addedUserIds: rows.addedUserIds }
 }
 
 // MARK: - Shared parts

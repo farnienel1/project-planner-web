@@ -278,7 +278,7 @@ export function OperativeAnnualLeaveCalendar({
           timeSlot: bookSlot,
           approvedByUserId: status === 'approved' ? user.id : null,
         },
-      ])
+      ], timeZone)
       stored = true
       // Owner decision 5: approved leave booked here is leaveBooked; a pending request is leaveRequested. Played once
       // the leave is saved, before the notice, so a failed notice never turns it into the error sound.

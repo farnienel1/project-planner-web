@@ -360,11 +360,14 @@ export type ReportReadsCheck = {
 
 /**
  * The Weekly report and the Payrun Snapshot are built only from complete reads (owner, 23 Dec): when anyone's
- * timesheets, the pay-rate history, the approved clashes or the Snapshot's own records could not be loaded, nothing is
+ * timesheets, the pay-rate history, the approved clashes, the Snapshot's own records or (1.166.0, for an app that would
+ * otherwise use the phone's own copy) the bookings and jobs could not be loaded, nothing is
  * shown but why, naming the people. The app says a read failed only when it did: a person with no timesheet, or a
  * company with no history or clashes, is a complete read of nothing.
  */
 export function reportReadsCheck(input: {
+  /** 1.166.0: the bookings or the jobs came only from the phone's own copy. Named first. */
+  bookingsFailed?: boolean | null
   /** The people one or more of whose timesheet reads failed. */
   timesheetsFailedNames?: ReadonlyArray<string> | null
   payRateHistoryFailed?: boolean | null
@@ -374,6 +377,7 @@ export function reportReadsCheck(input: {
 }): ReportReadsCheck {
   const failedNames = [...new Set((input.timesheetsFailedNames ?? []).map((name) => String(name ?? '').trim() || 'Unknown'))]
   const missing = [
+    ...(input.bookingsFailed ? ['bookings and jobs'] : []),
     ...(input.payRateHistoryFailed ? ['pay-rate history'] : []),
     ...(input.clashApprovalsFailed ? ['approved clashes'] : []),
     ...(input.payrunRecordsFailed ? ['overtime, price work and expense records'] : []),

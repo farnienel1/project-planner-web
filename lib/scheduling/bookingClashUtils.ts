@@ -1,7 +1,7 @@
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ScheduleDateSlot } from '@/lib/scheduling/scheduleUtils'
 import { slotToFirestore } from '@/lib/scheduling/scheduleUtils'
-import { dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
+import { dayKey } from '@/lib/ios-parity/londonTime'
 
 function formatLondonDay(date: Date, timeZone?: string): string {
   return new Intl.DateTimeFormat('en-GB', {
@@ -26,6 +26,7 @@ import {
 import { isSameBookingRequest, normalizeDocumentId } from '@/lib/canonical'
 import { operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 
@@ -86,7 +87,8 @@ function projectLabel(projectId: string, projectsById: Map<string, Project>): st
 /**
  * Rulebook 1.23.0 §5 `bookingRequestClashIds`: the person's existing labour bookings a booking being made would
  * clash with — clock intervals (`slotInterval`) under the working hours in effect on the booked day, touching
- * times do not clash. `day` is the organisation's working-hours state (or one policy).
+ * times do not clash. `day` is the organisation's working-hours state (or one policy). A slot's `date` is a calendar
+ * date (the picked cell), so its day is its own Y-M-D (`calendarDayKey`), never read in the organisation zone.
  */
 export function detectOperativeClashes({
   operativeIds,
@@ -124,7 +126,7 @@ export function detectOperativeClashes({
       const firestoreSlot = slotToFirestore(slot)
       const ids = bookingRequestClashIds({
         request: {
-          dayKey: dayKey(slot.date, timeZone),
+          dayKey: calendarDayKey(slot.date),
           timeSlot: firestoreSlot.timeSlot,
           workStartTime: firestoreSlot.workStartTime ?? null,
           workEndTime: firestoreSlot.workEndTime ?? null,
@@ -145,7 +147,7 @@ export function detectOperativeClashes({
         clashes.push({
           operativeId,
           operativeName,
-          date: londonMidnight(slot.date),
+          date: organizationMidnightOfCalendarDate(slot.date, timeZone),
           newTimeSlot: firestoreSlot.timeSlot,
           existingBookingId: existing.id,
           existingProjectId: existing.projectId,
@@ -198,7 +200,7 @@ export function isExactDuplicateBooking(
   personIds.add(normalizeDocumentId(operativeId))
   const wanted = {
     personId: operativeId,
-    dayKey: dayKey(slot.date, zone),
+    dayKey: calendarDayKey(slot.date),
     timeSlot: firestoreSlot.timeSlot,
     locationId: projectId,
     workStartTime: firestoreSlot.workStartTime ?? null,

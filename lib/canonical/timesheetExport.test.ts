@@ -1,19 +1,24 @@
 /** Rulebook 1.142.0 (Android launch P235): exporting signed timesheets by email, and the timesheet PDF as rows and words. */
 import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
 import test from 'node:test'
 import { englishInstantDayText } from './englishText.ts'
 import { DEFAULT_PAYROLL_POLICY, weekdayPaidHours } from './organizationSettings.ts'
 import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from './payrollPolicySchedule.ts'
 import { timesheetDocument, timesheetDocumentLines, timesheetDocumentTotal, timesheetRateChangeNotes, timesheetSignatureNotes } from './timesheetDocument.ts'
 import {
+  TIMESHEET_EXPORT_FILE_NAME_MAX,
   TIMESHEET_EXPORT_MAX_ATTACHMENTS,
   TIMESHEET_EXPORT_MAX_ATTACHMENT_BYTES,
   timesheetExportEmailData,
+  timesheetExportFileName,
   timesheetExportRecipientCheck,
   timesheetExportRunGroups,
   timesheetExportStampDecision,
+  timesheetGeneratedFileName,
   timesheetPaymentRunStamp,
 } from './timesheetExport.ts'
+import { timesheetExportStoragePath } from './timesheetPeriod.ts'
 
 const signedCopy = { lines: [], priceWork: [], expenses: [] }
 const signed = { userId: 'u1', operativeSignedAt: '2026-10-01T09:00:00Z', managerSignedAt: '2026-10-02T09:00:00Z' }
@@ -122,4 +127,29 @@ test('1.142.0 P235: the page’s words', () => {
   const row = (partial: Record<string, unknown>) => ({ id: 'h', userId: 'u1', operativeId: null, dayRate: 260, payBasis: 'day', effectiveAtMs: Date.UTC(2026, 8, 20, 23), ...partial })
   const notes = (history: unknown[]) => timesheetRateChangeNotes({ history, person: { id: 'U1' }, operatives: [], startDayKey: '2026-09-21', endDayKey: '2026-09-30', timeZone: 'Europe/London', currency: 'GBP' } as never)
   assert.deepEqual(notes([row({}), row({ userId: 'u2' }), row({ effectiveAtMs: Date.UTC(2026, 8, 20, 22, 59) })]), ['Rate updated to £260.00/day from Mon 21 Sept.'])
+})
+
+test('1.166.0 P652: every person’s name gives an attachment name the email function takes', () => {
+  // The function itself: one name it refuses stops the whole pay run's email.
+  const { parseAttachments } = createRequire(import.meta.url)('../../functions/email/attachments.js') as {
+    parseAttachments: (raw: unknown, kinds: string[]) => { filename: string }[]
+  }
+  const stamp = '16.09.26 30.09.26'
+  const file = (name: string) => {
+    const fileName = timesheetExportFileName(name, stamp)
+    assert.equal(parseAttachments([{ filename: fileName, content: 'QUJD' }], ['pdf'])[0].filename, fileName.trim(), name)
+    assert.ok(fileName.endsWith(` timesheet for payment run date ${stamp}.pdf`), 'the pay run is always whole')
+    return fileName
+  }
+  assert.equal(file('A/B Fox \\ Sons'), `A-B Fox - Sons timesheet for payment run date ${stamp}.pdf`)
+  assert.equal(file('Ada "Ace" Booked'), `Ada -Ace- Booked timesheet for payment run date ${stamp}.pdf`)
+  assert.equal(file('Ada\nBooked'), `Ada Booked timesheet for payment run date ${stamp}.pdf`)
+  const long = file('Ada Booked '.repeat(30))
+  assert.ok(long.length <= TIMESHEET_EXPORT_FILE_NAME_MAX && long.startsWith('Ada Booked Ada Booked'))
+  assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(file(`x${'\u{1F600}'.repeat(150)}`)), 'an emoji is never cut in half')
+  // Exactly today's name for everybody else, spaces and accents included.
+  for (const name of ['Ada Booked', 'Zoë  O’Brien-Løv', 'Jr. Sam (Lee) & Co', '', ' Ada '])
+    assert.equal(file(name), `${name} timesheet for payment run date ${stamp}.pdf`)
+  assert.equal(timesheetGeneratedFileName(' A/B: D ', 1_791_187_620_000), 'Timesheet-_A-B-_D_-1791187620.pdf')
+  assert.equal(timesheetExportStoragePath('org', 'A/B "C".pdf', 5, 'u1'), 'organizations/org/timesheetExports/u1_5_A-B_-C-.pdf')
 })

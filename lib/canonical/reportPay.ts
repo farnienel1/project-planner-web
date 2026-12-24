@@ -13,9 +13,8 @@ import { timesheetLineIsEmptyStandardPart, type TimesheetLineOrderInput } from '
 import { normalizeEmploymentType } from './userProfile'
 import { canViewPersonPay } from './payProfile'
 import { permissionLevelOf } from './permissionLevels'
-import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey } from './peopleDocuments'
 import { roundPennies } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
@@ -241,10 +240,7 @@ export function timesheetInvoiceRows<L extends InvoiceLineInput & { id: string; 
   const days = input.timesheetDays ? new Set(input.timesheetDays.map((day) => String(day).trim())) : null
   const zone = zoneOrLondon(input.timeZone)
   const onCountedDay = (dayKey: string | null | undefined): boolean => !days || !dayKey || days.has(dayKey)
-  const entryDay = (entry: Record<string, unknown>): string | null => {
-    const ms = documentInstantMs(entry.date) ?? documentInstantMs(entry.startDate)
-    return ms == null ? null : dayKeyInZone(new Date(ms), zone)
-  }
+  const entryDay = (entry: Record<string, unknown>): string | null => documentDayKey(entry.date, zone) ?? documentDayKey(entry.startDate, zone)
 
   if (override && typeof override === 'object') {
     const snapshot = override as Record<string, unknown>

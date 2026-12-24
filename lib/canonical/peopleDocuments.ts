@@ -31,9 +31,9 @@
  * non-null in `next` is set and nothing is removed.
  */
 
-import { dayKeyInZone } from '../orgTime/zoneTime'
+import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
 import { derivedRowId } from './derivedIds'
-import { eachDayKey, zoneOrLondon } from './dayKeys'
+import { eachDayKey, isPlainCalendarDay, zoneOrLondon } from './dayKeys'
 import { isAdminOutsideOperativeMode } from './leaveRequests'
 import { effectivePermissions, keepStoredLockedPermissions } from './permissionLevels'
 import { DEFAULT_ANNUAL_LEAVE, parseAnnualLeaveDefaults, type OrgAnnualLeaveDefaults } from './organizationSettings'
@@ -138,6 +138,30 @@ export function documentInstantMs(raw: unknown): number | null {
 }
 
 /**
+ * Rulebook 1.166.0 §1: the calendar day (`YYYY-MM-DD`) of a stored date, the one place that answers it. A plain
+ * "2026-10-12" is that day in every time zone; anything else (Timestamp, epoch, ISO text) is the day of its instant
+ * (`documentInstantMs`) in the organisation's zone, London when none is given. Null when nothing readable is stored.
+ * `documentInstantMs` reads a plain day as midday UTC, which from UTC+12 (New Zealand, Fiji, Tonga) is already the
+ * next day, so a day is never taken from that instant.
+ */
+export function documentDayKey(raw: unknown, timeZone?: string | null): string | null {
+  const plain = typeof raw === 'string' ? raw.trim() : ''
+  if (isPlainCalendarDay(plain)) return plain
+  const ms = documentInstantMs(raw)
+  return ms == null ? null : dayKeyInZone(new Date(ms), zoneOrLondon(timeZone))
+}
+
+/**
+ * `documentDayKey`, for the fields that keep a typed day as it is stored: employment and catalogue start dates, a task's
+ * due date, a material line, a site audit, a toolbox talk week, report and timesheet lines. A day no calendar has
+ * ("2026-02-30") stays as typed there, as before 1.166.0; `documentDayKey` reads it as 2 March.
+ */
+export function typedDayKey(raw: unknown, timeZone?: string | null): string | null {
+  const typed = typeof raw === 'string' ? raw.trim() : ''
+  return /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : documentDayKey(raw, timeZone)
+}
+
+/**
  * A stored organisation reference as the organisation id (1.8.0). Accepts the id itself, a path
  * (`organizations/{id}` or `/organizations/{id}`, what some iOS builds stored), or a Firestore DocumentReference
  * (`{ id, path }`, or the SDK's `_key.path.segments`). Null when nothing readable is stored.
@@ -162,10 +186,6 @@ export function documentOrganizationId(raw: unknown): string | null {
     if (typeof row.id === 'string' && row.id.trim()) return row.id.trim()
   }
   return null
-}
-
-function dayKeyOf(ms: number | null, zone: string): string | null {
-  return ms == null ? null : dayKeyInZone(new Date(ms), zone)
 }
 
 function idList(value: unknown): string[] {
@@ -465,15 +485,13 @@ export function parseUserDocument(
     employmentType,
     employmentTypeTransitionFrom: transitionFrom,
     employmentTypeEffectiveAtMs: transitionFrom ? effectiveAtMs : null,
-    employmentTypeEffectiveDayKey: transitionFrom ? dayKeyOf(effectiveAtMs, zone) : null,
+    employmentTypeEffectiveDayKey: transitionFrom ? documentDayKey(row.employmentTypeEffectiveAt, zone) : null,
     annualLeaveEnabled: flagIn(row, 'annualLeaveEnabled') ?? true,
     annualLeaveDaysPerYear: leaveStored.daysPerYear ?? leaveDefaults.daysPerYear,
     annualLeaveYearStartMonth: leaveStored.startMonth ?? leaveDefaults.startMonth,
     annualLeaveYearEndMonth: leaveStored.endMonth ?? leaveDefaults.endMonth,
     annualLeaveCarriesOver: leaveStored.carriesOver ?? leaveDefaults.carriesOver,
-    employmentStartDayKey: /^\d{4}-\d{2}-\d{2}$/.test(text(row.employmentStartDate))
-      ? text(row.employmentStartDate)
-      : dayKeyOf(documentInstantMs(row.employmentStartDate), zone),
+    employmentStartDayKey: typedDayKey(row.employmentStartDate, zone),
     annualLeaveStored: leaveStored,
     annualLeaveDefaultsPending:
       !options?.annualLeaveDefaults &&
@@ -691,8 +709,7 @@ export function parseOperativeDocument(
   const email = text(row.email)
   if (!names.name && !email) return null
   const startDateMs = documentInstantMs(row.startDate) ?? documentInstantMs(row.createdAt)
-  const startRaw = text(row.startDate)
-  const startDayKey = /^\d{4}-\d{2}-\d{2}$/.test(startRaw) ? startRaw : dayKeyOf(startDateMs, zone)
+  const startDayKey = typedDayKey(row.startDate, zone) ?? documentDayKey(row.createdAt, zone)
   return {
     id,
     ...names,
@@ -785,12 +802,18 @@ export function parsePayRateHistoryDocument(
   const cleared = row.dayRate === null
   const amount = documentNumber(row.dayRate)
   if (!cleared && amount == null) return null
-  const effectiveAt = documentInstantMs(row.effectiveAt)
-  if (effectiveAt == null) return null
+  const effectiveMs = documentInstantMs(row.effectiveAt)
+  const effectiveDayKey = documentDayKey(row.effectiveAt, timeZone)
+  if (effectiveMs == null || effectiveDayKey == null) return null
   const userId = text(row.userId) || null
   const operativeId = text(row.operativeId) || null
   if (!userId && !operativeId) return null
   const basis = text(row.payBasis).toLowerCase()
+  // 1.166.0: a plain day's instant (midday UTC) is already the next day in New Zealand, and `payRateOnDay` takes the day
+  // from this instant, so there the rate starts at the first instant of its day. Any other value is its instant.
+  const zone = zoneOrLondon(timeZone)
+  const effectiveAt =
+    dayKeyInZone(new Date(effectiveMs), zone) === effectiveDayKey ? effectiveMs : dateFromDayKeyInZone(effectiveDayKey, zone).getTime()
   return {
     id,
     userId,
@@ -800,7 +823,7 @@ export function parsePayRateHistoryDocument(
     payBasis: cleared ? null : basis === 'hourly' ? 'hourly' : 'day',
     effectiveAt,
     createdAt: documentInstantMs(row.createdAt) ?? effectiveAt,
-    effectiveDayKey: dayKeyInZone(new Date(effectiveAt), zoneOrLondon(timeZone)),
+    effectiveDayKey,
   }
 }
 
@@ -1251,9 +1274,9 @@ const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 function timesheetEmploymentOnDayKey(user: TimesheetPerson, dayKey: string, zone: string): EmploymentType {
   const current = normalizeEmploymentType(text(user.employmentType) || null)
   const from = text(user.employmentTypeTransitionFrom)
-  const effectiveMs = documentInstantMs(user.employmentTypeEffectiveAt)
-  if (!from || effectiveMs == null) return current
-  return dayKey < dayKeyInZone(new Date(effectiveMs), zone) ? normalizeEmploymentType(from) : current
+  const effectiveDay = documentDayKey(user.employmentTypeEffectiveAt, zone)
+  if (!from || effectiveDay == null) return current
+  return dayKey < effectiveDay ? normalizeEmploymentType(from) : current
 }
 
 /**

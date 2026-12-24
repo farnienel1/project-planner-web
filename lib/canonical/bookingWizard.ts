@@ -467,12 +467,14 @@ export const BOOKING_WHEEL_FALLBACK = { start: '08:00', end: '16:30' } as const
 /**
  * What the quarter-hour wheels open on: the nearest quarter hour to each time (07:20 → 07:15; the later one when it is
  * half way), never past 23:45; `BOOKING_WHEEL_FALLBACK` for a missing or unreadable time. `moved` is true for a time that
- * is not on a quarter hour: the app keeps the stored time when that wheel is not touched.
+ * is not on a quarter hour: the app keeps the stored time when that wheel is not touched. `midnightFinish` (1.166.0,
+ * owner 24 Dec): the stored finish is exactly 24:00, so the finish wheel offers 24:00 as one more choice after 23:45 and
+ * opens on it. No other booking is offered midnight.
  */
 export function bookingWheelTimes(
   start: unknown,
   end: unknown
-): { start: string; end: string; startMoved: boolean; endMoved: boolean } {
+): { start: string; end: string; startMoved: boolean; endMoved: boolean; midnightFinish: boolean } {
   const open = (value: unknown, fallback: string) => {
     const minutes = parseClockMinutes(bookingClock(value))
     if (minutes === null) return { time: fallback, moved: false }
@@ -481,5 +483,6 @@ export function bookingWheelTimes(
   }
   const from = open(start, BOOKING_WHEEL_FALLBACK.start)
   const to = open(end, BOOKING_WHEEL_FALLBACK.end)
-  return { start: from.time, end: to.time, startMoved: from.moved, endMoved: to.moved }
+  const midnightFinish = parseClockMinutes(bookingClock(end)) === 24 * 60
+  return { start: from.time, end: to.time, startMoved: from.moved, endMoved: to.moved, midnightFinish }
 }

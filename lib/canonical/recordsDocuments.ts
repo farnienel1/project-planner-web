@@ -29,6 +29,7 @@ import { NOTIFICATION_CATALOG } from './notificationRecipients'
 import { notificationCreatedAtIsServerTime } from './notificationPreferences'
 import {
   documentBool,
+  typedDayKey,
   documentInstantMs,
   documentNumber,
   documentOrganizationId,
@@ -94,10 +95,6 @@ function idList(value: unknown): string[] {
     out.push(id)
   }
   return out
-}
-
-function dayKeyOf(ms: number | null, zone: string): string | null {
-  return ms == null ? null : dayKeyInZone(new Date(ms), zone)
 }
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -277,7 +274,7 @@ function parseIssue(row: Record<string, unknown>, projectId: string, zone: strin
     projectId: text(row.projectId) || projectId,
     talkId: text(row.talkId),
     weekCommencingMs,
-    weekCommencingDayKey: DAY_KEY.test(text(row.weekCommencing)) ? text(row.weekCommencing) : dayKeyOf(weekCommencingMs, zone),
+    weekCommencingDayKey: typedDayKey(row.weekCommencing, zone),
     issuedByUserId: text(row.issuedByUserId),
     issuedAtMs: documentInstantMs(row.issuedAt),
     publishAtMs: documentInstantMs(row.publishAt),

@@ -118,10 +118,8 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
   const { organization } = useAuthStore()
   const { projects, smallWorks } = useProjectStore()
 
-  const project =
-    projects.find((entry) => entry.id === audit.projectId) ??
-    smallWorks.find((entry) => entry.id === audit.projectId) ??
-    null
+  const jobKey = normalizeDocumentId(audit.projectId)
+  const project = [...projects, ...smallWorks].find((entry) => normalizeDocumentId(entry.id) === jobKey) ?? null
 
   const pdfContext = buildSiteAuditPdfContextFromProject(audit, project, organization)
 
@@ -284,7 +282,7 @@ function ProjectAuditsView({
   const [selectedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
 
   const projectAudits = useMemo(
-    () => audits.filter((a) => a.projectId === projectId),
+    () => audits.filter((a) => normalizeDocumentId(a.projectId) === normalizeDocumentId(projectId)),
     [audits, projectId]
   )
 
@@ -462,7 +460,7 @@ function ProjectListView({
     return worksInTab(projects, tab, undefined, timeZone)
   }, [projects, filter, timeZone])
 
-  const auditCountForProject = (id: string) => audits.filter((a) => a.projectId === id).length
+  const auditCountForProject = (id: string) => audits.filter((a) => normalizeDocumentId(a.projectId) === normalizeDocumentId(id)).length
 
   return (
     <div className="space-y-4">

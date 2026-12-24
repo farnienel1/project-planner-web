@@ -1108,6 +1108,8 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('bookingWheelTimes', 'on a quarter hour', ['07:30', '16:00'], bookingWheelTimes)
   call1125('bookingWheelTimes', 'nearest quarter hour', ['07:20', '23:55'], bookingWheelTimes)
   call1125('bookingWheelTimes', 'missing', [null, ''], bookingWheelTimes)
+  call1125('bookingWheelTimes', 'the stored finish is midnight: 24:00 is offered too', ['16:00', '24:00'], bookingWheelTimes)
+  call1125('bookingWheelTimes', 'a start at midnight does not offer it', ['00:00', '23:45'], bookingWheelTimes)
   for (const [name, bookedBy] of [['an older booking: a users id', 'u-op'], ['no name: the email', 'U-X'], ['a stored name', 'Sam Boss'], ['an id nobody has', 'GONE']] as const)
     call1125('homeUpNextBookerName', name, [bookedBy, [...quickUsers, { id: 'U-X', email: 'sam.x@x.test' }]], homeUpNextBookerName as never)
   const csvRow = (id: string, name: string, productCode: string, size = '') => ({ id, name, category: 'Other', brand: '', productCode, orderUnit: 'Each', contentAmount: null, contentMeasure: null, size, rowNumber: 2 })
@@ -1370,6 +1372,15 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('signedTimesheetChangeForPeriod', 'signed, nothing changed', { ...p232, sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
   call1123('signedTimesheetChangeForPeriod', 'a booking moved: back with the person', { ...p232, bookings: p232.bookings.map((row) => (row.id === 'B-1' ? { ...row, date: '2026-11-06T00:00:00.000Z' } : row)), sheet: p232Sheet, liveLoaded: true, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
   call1123('signedTimesheetChangeForPeriod', 'bookings not loaded: late extras and the marker only', { ...p232, sheet: p232Sheet, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  // 1.166.0 (P602): both signatures in one second, the line manager's the earlier one: signed again since, so not counter-signed.
+  const at166 = (seconds: number, nanoseconds: number) => ({ seconds, nanoseconds })
+  const second166 = Date.UTC(2026, 10, 16, 9) / 1000
+  const marker166 = { forSignedAtMs: second166 * 1000 + 900, forManagerSignedAtMs: 0, waitingFor: 'person', dayKeys: ['2026-11-03'], source: 'payRate', sourceId: 'h-1' }
+  const sheet166 = { ...p232Sheet, operativeSignedAt: at166(second166, 900_000_000), managerSignedAt: at166(second166, 100_000_000), payChangeMarker: marker166 }
+  call1123('signedTimesheetChangeForPeriod', 'signed again 0.8 seconds after the counter-signature, and a pay rate changed', { ...p232, sheet: sheet166, liveLoaded: false, selfSigned: false }, rule1124.signedTimesheetChangeForPeriod)
+  call1125('timesheetTimestampMs', 'the part of the second counts', [at166(second166, 900_999_999)], rule1124.timesheetTimestampMs)
+  call1125('timesheetTimestampMs', 'the other spelling', [{ _seconds: second166, _nanoseconds: 100_000_000 }], rule1124.timesheetTimestampMs)
+  call1125('timesheetTimestampMs', 'whole seconds only', [{ seconds: second166 }], rule1124.timesheetTimestampMs)
   // P84: a stored sheet's pay run, every sheet's booking changes in one call, and the "could not be checked" row.
   const p84Weekly = { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recurringPaymentDay: 'friday' }
   call1123('payrunSnapshotSheetRun', 'no stored end: the live run that starts on its start', { sheet: { startDayKey: '2026-11-02', endDayKey: '' }, invoicing: p84Weekly, todayKey: '2026-11-04', timeZone: 'Europe/London' }, rule1124.payrunSnapshotSheetRun)
@@ -1749,6 +1760,11 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('timesheetExportEmailData', 'over 10 MB, one has no link', { run: email142, files: [file142('a.pdf', true, 6_000_000), file142('b.pdf', false, 6_000_000)] }, rule1124.timesheetExportEmailData)
   call1123('timesheetExportEmailData', 'none built: no email', { run: email142, files: [null] }, rule1124.timesheetExportEmailData)
   call1125('timesheetExportFileName', 'the export', ['Ada Booked', '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('timesheetExportFileName', 'a slash and a backslash in the name', ['A/B Fox \\ Sons', '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('timesheetExportFileName', 'a nickname in double quotes', ['Ada "Ace"  Booked', '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('timesheetExportFileName', 'a pasted line break', ['Ada\nBooked', '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('timesheetExportFileName', 'a very long name: the pay run stays', ['Ada Booked '.repeat(30), '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
+  call1125('fileNameSafeText', 'every character a file name cannot hold', ['a/b\\c:d?e%f*g|h<i>j"k l'], rule1124.fileNameSafeText)
   call1125('timesheetGeneratedFileName', "the person's own", [' A/B: D ', Date.UTC(2026, 9, 5, 8, 7)], rule1124.timesheetGeneratedFileName)
   call1123('timesheetExportRecipientCheck', 'their own sign-in email', { requested: ' Ada@Site.test ', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
   call1123('timesheetExportRecipientCheck', 'someone else', { requested: 'accounts@site.test', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
@@ -1826,6 +1842,47 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('weeklyReportSheetRows', 'the Excel rows of an empty report', { organizationName: 'Raccord', periodText: '16 – 22 November 2026', invoicingPeriodLabel: '—', generatedText: '23 Nov 2026 at 09:05', sections: emptySections143 }, rule1124.weeklyReportSheetRows)
   call1125('weeklyReportOrganization', 'the settings from the stored document', [{ name: 'Raccord', countryCode: 'GB', settings: { currencyCode: 'GBP' } }, Date.UTC(2026, 10, 23)], rule1124.weeklyReportOrganization)
   call1123('weeklyReportFileName', 'the first day', { periodStartDayKey: '2026-11-16', extension: 'xlsx' }, rule1124.weeklyReportFileName)
+  // 1.166.0: a plain day is that day in every zone. Auckland and Fiji are a day ahead of midday UTC.
+  for (const [name, raw, zone] of [
+    ['a plain day', '2026-10-12', 'Europe/London'],
+    ['a plain day in New Zealand', '2026-10-12', 'Pacific/Auckland'],
+    ['a plain day in Fiji', ' 2026-10-12 ', 'Pacific/Fiji'],
+    ['an instant in New Zealand', '2026-10-11T11:00:00.000Z', 'Pacific/Auckland'],
+    ['a stored time in Hawaii', { seconds: Date.UTC(2026, 9, 12, 9) / 1000, nanoseconds: 0 }, 'Pacific/Honolulu'],
+    ['not a real day: read as a date', '2026-02-30', 'Europe/London'],
+    ['no date', 'soon', 'Europe/London'],
+  ] as const) call1125('documentDayKey', name, [raw, zone], rule1124.documentDayKey)
+  for (const [name, user] of [
+    ['an admin', { role: 'admin' }],
+    ['a manager', { role: 'manager' }],
+    ['no level stored', { role: 'viewer' }],
+    ['an operative', { role: 'operative' }],
+    ['a manager in operative mode', { role: 'manager', permissions: { operativeMode: true } }],
+    ['an admin with a stray operative mode', { role: 'viewer', permissions: { adminAccess: true, operativeMode: true } }],
+  ] as const) call1125('canManageDeadlines', name, [user], rule1124.canManageDeadlines)
+  const week166 = ['2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16']
+  const feed166 = {
+    weeks: [{
+      userId: 'U-1', weekStart: week166[0], weekEnd: week166[4],
+      override: { lines: week166.map((date) => ({ id: `L-${date}`, date, days: 1, amount: 200, decision: 'approved' })), priceWork: [], expenses: [{ id: 'E-1', date: week166[0], amount: 12, title: 'Parking', decision: 'approved' }] },
+    }],
+    people: [{ id: 'U-1', email: 'sam@x.com' }],
+    range: { start: week166[0], end: week166[4] },
+    timeZone: 'Pacific/Auckland',
+  }
+  call1123('weeklyReportTimesheetFeed', 'a New Zealand company, plain days: the whole week', feed166, rule1124.weeklyReportTimesheetFeed)
+  // The signed copy as stored: each day at midnight in New Zealand.
+  const midnight166 = (dayKey: string) => ({ seconds: Date.parse(`${dayKey}T00:00:00+13:00`) / 1000, nanoseconds: 0 })
+  const signedWeek166 = {
+    ...feed166.weeks[0],
+    weekStart: midnight166(week166[0]),
+    weekEnd: midnight166(week166[4]),
+    override: { ...feed166.weeks[0].override, lines: feed166.weeks[0].override.lines.map((line) => ({ ...line, date: midnight166(line.date) })), expenses: [] },
+  }
+  call1123('weeklyReportPayRows', 'a New Zealand company: Monday of the signed week is paid too', {
+    people: [{ id: 'U-1', name: 'Sam Lee', ids: ['U-1'], user: { id: 'U-1', payBasis: 'day', dayRate: 200, employmentType: 'self_employed' }, hasLineManager: true }],
+    bookings: [], timesheetWeeks: [signedWeek166], organization: POLICY_1200, payRateHistory: [], range: feed166.range, timeZone: 'Pacific/Auckland', currency: 'NZD', showAllPay: true,
+  }, rule1124.weeklyReportPayRows as never)
   call1123('weeklyReportPeriodText', 'across two years', { startDayKey: '2026-12-16', endDayKey: '2027-01-15' }, rule1124.weeklyReportPeriodText)
   call1123('weeklyReportGeneratedLabel', 'the next day in London', { atMs: Date.UTC(2026, 8, 30, 23, 7), timeZone: 'Europe/London' }, rule1124.weeklyReportGeneratedLabel)
   call1123('weeklyReportGeneratedLabel', 'the evening before in New York', { atMs: Date.UTC(2026, 8, 30, 23, 7), timeZone: 'America/New_York' }, rule1124.weeklyReportGeneratedLabel)
@@ -1884,6 +1941,8 @@ export function ruleCallCases(): RuleCallCase[] {
     ['one person', { timesheetsFailedNames: ['Jo Lee'] }],
     ['everything', { timesheetsFailedNames: ['Jo Lee', 'Al Lee', 'Jo Lee', ' '], payRateHistoryFailed: true, clashApprovalsFailed: true }],
     ["the Snapshot's records", { payrunRecordsFailed: true }],
+    ["bookings and jobs only from the phone's own copy", { bookingsFailed: true }],
+    ['bookings and one person’s timesheets', { bookingsFailed: true, timesheetsFailedNames: ['Jo Lee'] }],
   ] as Array<[string, Record<string, unknown>]>) call1123('reportReadsCheck', name, partial, rule1124.reportReadsCheck)
   // 1.144.0, Android launch P20, P32, P74, P75 and P218: leave display, a job's Active users, Edit booking slots, sub contractor people.
   const leave144 = (id: string, startDayKey: string, endDayKey: string, status: string, extra: Record<string, unknown> = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })

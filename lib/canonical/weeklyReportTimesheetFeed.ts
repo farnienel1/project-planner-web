@@ -14,13 +14,12 @@
  * - **Lines in range.** Labour lines in the report range except declined ones; price work and expenses in range
  *   except declined ones and amounts of 0.0001 or less.
  *
- * Dates may be a Date, epoch ms, an ISO string or a `YYYY-MM-DD` key (`documentInstantMs`). Plain data in, plain
+ * Dates may be a Date, epoch ms, an ISO string or a `YYYY-MM-DD` key (`documentDayKey`). Plain data in, plain
  * data out; selected lines carry the index of their week in the merged list (`weekIndex`).
  */
 
-import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey } from './peopleDocuments'
 
 export type FeedLabourLine = {
   id?: string | null
@@ -57,8 +56,7 @@ export type FeedWeek<L extends FeedLabourLine = FeedLabourLine, M extends FeedMo
 export type FeedPerson = { id: string; email?: string | null }
 
 function dayKeyOf(raw: unknown, zone: string): string {
-  const ms = documentInstantMs(raw)
-  return ms == null ? '' : dayKeyInZone(new Date(ms), zone)
+  return documentDayKey(raw, zone) ?? ''
 }
 
 function personKey(userId: string, people: ReadonlyArray<FeedPerson>): string {

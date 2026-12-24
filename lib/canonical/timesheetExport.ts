@@ -22,7 +22,7 @@ import {
   timesheetLateExtrasSummary,
   type TimesheetChanges,
 } from './timesheetLateExtras'
-import { timesheetTimestampMs } from './timesheetPeriod'
+import { fileNameSafeText, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetExportedFieldSet } from './timesheetSnapshot'
 
 export type TimesheetExportStampDecision = 'missing' | 'already-exported' | 'superseded' | 'late-extras-waiting' | 'stamped'
@@ -68,14 +68,28 @@ export function timesheetPaymentRunStamp(startDayKey: string, endDayKey: string)
   return start && end ? `${start} ${end}` : ''
 }
 
-/** "Ada Booked timesheet for payment run date 16.09.26 30.09.26.pdf": the exported PDF, its backup and the attachment. */
+/** The longest attachment name the email function takes (`functions/email/attachments.js`), in characters. */
+export const TIMESHEET_EXPORT_FILE_NAME_MAX = 200
+
+/**
+ * "Ada Booked timesheet for payment run date 16.09.26 30.09.26.pdf": the exported PDF, its backup and the attachment.
+ * Rulebook 1.166.0 §16: always a name the email function takes, because one refused name stops the whole pay run's email
+ * after its sheets are stamped. The name's file characters are cleaned (`fileNameSafeText`), a control character (a
+ * pasted tab or line break) becomes a space, and a name too long for `TIMESHEET_EXPORT_FILE_NAME_MAX` is cut at its end,
+ * never the pay run's dates. Any other name is the file name it always was.
+ */
 export function timesheetExportFileName(personName: string, paymentRunStamp: string): string {
-  return `${personName} timesheet for payment run date ${paymentRunStamp}.pdf`
+  const rest = ` timesheet for payment run date ${paymentRunStamp}.pdf`
+  let name = fileNameSafeText(personName).replace(/[\u0000-\u001f\u007f]/g, ' ')
+  const room = Math.max(0, TIMESHEET_EXPORT_FILE_NAME_MAX - rest.length)
+  // A cut never leaves half of a two-part character (an emoji) behind.
+  if (name.length > room) name = name.slice(0, room).replace(/[\ud800-\udbff]$/, '').trimEnd()
+  return `${name}${rest}`
 }
 
 /** "Timesheet-Ada_Booked-1791187620.pdf": the PDF a person generates themself. */
 export function timesheetGeneratedFileName(personName: string, generatedAtMs: number, extension = 'pdf'): string {
-  const cleaned = String(personName ?? '').replace(/[/\\:?%*|<>"]/g, '-').replace(/\s+/g, '_').trim() || 'Timesheet'
+  const cleaned = fileNameSafeText(personName).replace(/\s+/g, '_').trim() || 'Timesheet'
   return `Timesheet-${cleaned}-${Math.floor(generatedAtMs / 1000)}.${extension}`
 }
 

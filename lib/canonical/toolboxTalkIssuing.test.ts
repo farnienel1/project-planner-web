@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { UserRole, type User } from '../../types/index.ts'
 import {
+  TOOLBOX_ISSUE_COPY,
   TOOLBOX_ISSUE_REFUSALS,
   parseHealthSafetyDocument,
   parseUserDocument,
@@ -13,11 +14,13 @@ import {
   toolboxTalkAddRecipientsRows,
   toolboxTalkAddRecipientsWrite,
   toolboxTalkIssueRows,
+  toolboxTalkNotNotifiedText,
   toolboxTalkIssueWrite,
   toolboxTalkRecipientChoices,
   toolboxTalkRecipientEligible,
   type ToolboxLibraryTalk,
 } from './index.ts'
+import { notificationDocumentId } from './bookingLeaveNotices.ts'
 
 const NOW = Date.UTC(2026, 11, 24, 9, 30)
 const LONDON = 'Europe/London'
@@ -376,6 +379,29 @@ test('the same issue sent again writes nothing but still gives its notices; a re
   assert.deepEqual([refused.action, refused.refusal, refused.message, refused.notices], ['refused', 'noTalk', 'Choose a toolbox talk.', []])
 })
 
+test('1.166.0 P610: a repeated issue says whether the talk is the stored one, and who picked now it does not hold', () => {
+  const roster = [stored('jo', 'operative', { formerUserIds: ['old-invite'] }), ...people]
+  const first = toolboxTalkIssueWrite({ ...issuing, roster, recipientUserIds: ['op-1', 'old-invite'], stored: null })
+  assert.deepEqual([first.sameTalk, first.notOnIssueUserIds], [undefined, undefined], 'only for a talk already stored')
+  const again = (extra: object) => {
+    const write = toolboxTalkIssueWrite({ ...issuing, roster, ...extra, stored: first.update })
+    assert.deepEqual([write.action, write.update], ['none', {}])
+    return [write.sameTalk, write.notOnIssueUserIds]
+  }
+  assert.deepEqual(again({ recipientUserIds: ['OP-1', 'jo'] }), [true, []], 'under any of their ids')
+  assert.deepEqual(again({ recipientUserIds: ['op-1', 'op-2'], includeIssuer: true }), [true, ['op-2', 'mgr']], 'the issuer too when ticked')
+  assert.deepEqual(again({ talk: { ...talk, id: 'own-id', referenceCode: 'tbt-gen-001' } }), [true, []], 'by reference, in any letter case')
+  assert.deepEqual(again({ talk: { ...talk, id: 'TBT-GEN-099', referenceCode: 'TBT-GEN-099' } }), [false, []])
+})
+
+test('1.166.0 P610: the notices that could not be written', () => {
+  assert.equal(toolboxTalkNotNotifiedText(0), '')
+  assert.equal(toolboxTalkNotNotifiedText(1), 'The talk is saved, but 1 person could not be notified. They will still see it to sign in the app.')
+  assert.equal(toolboxTalkNotNotifiedText(2, { scheduled: true }), 'The talk is scheduled, but 2 people could not be notified. They will see it to sign in the app once it goes out.')
+  assert.ok(TOOLBOX_ISSUE_COPY.alreadySent && TOOLBOX_ISSUE_COPY.alreadySentAdded && TOOLBOX_ISSUE_COPY.alreadyScheduled && TOOLBOX_ISSUE_COPY.alreadyScheduledAdded)
+  assert.ok(TOOLBOX_ISSUE_COPY.nobodyNew && TOOLBOX_ISSUE_COPY.otherTalkSent && TOOLBOX_ISSUE_COPY.notConfirmed)
+})
+
 // MARK: - Send to further operatives
 
 const issue = { id: 'issue-1', recipientUserIds: ['mgr', 'op-1'], status: 'awaiting' }
@@ -435,4 +461,33 @@ test('adding to a talk that was deleted elsewhere, or nobody, is refused with th
     'Select at least one recipient.'
   )
   assert.equal(write({ issueId: 'issue-1', stored: { issues: [issue] }, addedUserIds: ['op-1'] }).action, 'none')
+})
+
+test('1.166.0 P610: adding people again after a lost answer tells them under the ids of the first try, and nobody twice', () => {
+  const { issue: _issue, ...input } = adding
+  const document = { issues: [issue], signatures: [] }
+  const add = (extra: object) => toolboxTalkAddRecipientsWrite({ ...input, issueId: 'issue-1', stored: document, ...extra })
+  const ids = (write: { notices: { id: string }[] }) => write.notices.map((row) => row.id)
+  const first = add({})
+  assert.deepEqual([first.action, first.addedUserIds, ids(first).length], ['update', ['op-2'], 1])
+  // What every version so far has given: the issue, the person and the time of the press.
+  assert.deepEqual(ids(first), [notificationDocumentId(`toolboxIssued|ISSUE-1|op-2|${NOW}`)])
+  const since = { ...document, ...first.update }
+  const later = { nowMs: NOW + 60_000 }
+  // Stored after all, and its answer was lost.
+  const landed = add({ ...later, stored: since, earlierTry: { nowMs: NOW, addedUserIds: first.addedUserIds } })
+  assert.deepEqual([landed.action, landed.update, ids(landed)], ['none', {}, ids(first)])
+  // Never stored: added now, still under the first try's ids.
+  assert.deepEqual(ids(add({ ...later, earlierTry: { nowMs: NOW, addedUserIds: first.addedUserIds } })), ids(first))
+  // Stored, and somebody else picked as well before the second press: both are told.
+  const more = add({ ...later, stored: since, addedUserIds: ['op-2', 'boss'], earlierTry: { nowMs: NOW, addedUserIds: first.addedUserIds } })
+  assert.deepEqual([more.addedUserIds, more.notices.map((row) => row.userId).sort()], [['boss'], ['boss', 'op-2']])
+  assert.ok(ids(more).includes(ids(first)[0]))
+  // A press on somebody who already had the talk tells nobody, with or without an earlier try.
+  assert.deepEqual(ids(add({ addedUserIds: ['op-1'] })), [])
+  assert.deepEqual(ids(add({ addedUserIds: ['op-1'], earlierTry: { nowMs: NOW, addedUserIds: [] } })), [])
+  // Taken off the talk since: not told of a talk they are no longer on.
+  assert.deepEqual(ids(add({ ...later, addedUserIds: ['op-1'], earlierTry: { nowMs: NOW, addedUserIds: ['op-2'] } })), [])
+  // Taken off and added again is a new press, told again.
+  assert.notDeepEqual(ids(add(later)), ids(first))
 })

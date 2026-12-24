@@ -9,6 +9,7 @@ import {
   toolboxScheduleDefaults,
   toolboxScheduleTime,
   toolboxTalkAddRecipientsWrite,
+  toolboxTalkNotNotifiedText,
   toolboxTalkIssueWrite,
   toolboxTalkRecipientChoices,
   toolboxTalkRecipientEligible,
@@ -132,6 +133,9 @@ export function toolboxTalkCases() {
   push('toolboxTalkIssueWrite', 'a time that has passed: issued now', [{ ...ISSUE, stored: null, scheduled: true, publishAt: NOW - 60_000 }], toolboxTalkIssueWrite as never)
   push('toolboxTalkIssueWrite', 'a retry: already stored', [{ ...ISSUE, issueId: 'issue-1', stored: TOOLBOX_STORED_DOCUMENT }], toolboxTalkIssueWrite as never)
   push('toolboxTalkIssueWrite', 'a retry with other people: only those on the stored talk are told', [{ ...ISSUE, issueId: 'issue-1', stored: { issues: [{ id: 'ISSUE-1', talkId: 'TBT-GEN-001', recipientUserIds: ['U-2'] }] }, recipientUserIds: ['U-1', 'U-4'] }], toolboxTalkIssueWrite as never)
+  const sent = { issues: [{ id: 'ISSUE-1', talkId: 'tbt-gen-001', recipientUserIds: ['U-2'] }] }
+  push('toolboxTalkIssueWrite', 'a retry with more people: who the stored talk does not hold', [{ ...ISSUE, issueId: 'issue-1', stored: sent, recipientUserIds: ['old-ann', 'U-1', 'U-2'] }], toolboxTalkIssueWrite as never)
+  push('toolboxTalkIssueWrite', 'a retry with another talk', [{ ...ISSUE, issueId: 'issue-1', talk: { ...TOOLBOX_LIBRARY[1], id: 'TBT-GEN-099', referenceCode: 'TBT-GEN-099' }, stored: sent, recipientUserIds: ['U-2'], includeIssuer: false }], toolboxTalkIssueWrite as never)
   push('toolboxTalkIssueWrite', 'the sender known by id only: named from the roster', [{ ...ISSUE, issuer: { id: 'u-3' }, stored: TOOLBOX_STORED_DOCUMENT }], toolboxTalkIssueWrite as never)
   push('toolboxTalkIssueWrite', 'no talk chosen', [{ ...ISSUE, stored: null, talk: null }], toolboxTalkIssueWrite as never)
   push('toolboxTalkIssueWrite', 'nobody chosen', [{ ...ISSUE, stored: null, recipientUserIds: [], includeIssuer: false }], toolboxTalkIssueWrite as never)
@@ -139,6 +143,16 @@ export function toolboxTalkCases() {
 
   push('toolboxTalkAddRecipientsWrite', 'two more people; one had it under an old id; a finished talk opens again', [{ ...ADD, addedUserIds: ['U-1', 'U-2', 'U-4'] }], toolboxTalkAddRecipientsWrite as never)
   push('toolboxTalkAddRecipientsWrite', 'only people who have it', [{ ...ADD, addedUserIds: ['U-1'] }], toolboxTalkAddRecipientsWrite as never)
+  const later = { ...ADD, nowMs: NOW + 60_000 }
+  const added = toolboxTalkAddRecipientsWrite({ ...ADD, addedUserIds: ['U-2'] } as never)
+  const storedSince = { ...TOOLBOX_STORED_DOCUMENT, ...added.update }
+  push('toolboxTalkAddRecipientsWrite', 'the same people again', [{ ...later, stored: storedSince, addedUserIds: ['U-2'] }], toolboxTalkAddRecipientsWrite as never)
+  const earlierTry = { nowMs: NOW, addedUserIds: added.addedUserIds }
+  push('toolboxTalkAddRecipientsWrite', 'a try again after a lost answer: told under the ids of the first try', [{ ...later, stored: storedSince, addedUserIds: ['U-2'], earlierTry }], toolboxTalkAddRecipientsWrite as never)
+  push('toolboxTalkAddRecipientsWrite', 'a try again that was never stored', [{ ...later, addedUserIds: ['U-2'], earlierTry }], toolboxTalkAddRecipientsWrite as never)
+  push('toolboxTalkNotNotifiedText', 'nobody', [0], toolboxTalkNotNotifiedText)
+  push('toolboxTalkNotNotifiedText', 'one person', [1], toolboxTalkNotNotifiedText)
+  push('toolboxTalkNotNotifiedText', 'a scheduled talk', [2, { scheduled: true }], toolboxTalkNotNotifiedText)
   push('toolboxTalkAddRecipientsWrite', 'nobody chosen', [{ ...ADD, addedUserIds: [] }], toolboxTalkAddRecipientsWrite as never)
   push('toolboxTalkAddRecipientsWrite', 'deleted on another device', [{ ...ADD, issueId: 'gone', addedUserIds: ['U-2'] }], toolboxTalkAddRecipientsWrite as never)
   return out

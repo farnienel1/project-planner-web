@@ -19,7 +19,7 @@
 import { overtimeBookingFingerprint } from './payeOvertime'
 import { bookingFingerprintSlot } from './bookingFingerprint'
 import { formatMoney } from './money'
-import { documentInstantMs } from './peopleDocuments'
+import { typedDayKey } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import {
   signedTimesheetBookingChanges,
@@ -37,7 +37,6 @@ import { timesheetSignedEntryChanges, type TimesheetSignedEntryChange } from './
 import { isTimesheetManagerSigned, isTimesheetOperativeSigned, parseTimesheetStatusFields, resolveTimesheetExportedAtMs } from './timesheetPeriod'
 import { timesheetMakeChangesAction, TIMESHEET_MAKE_CHANGES_REOPEN_HELP } from './timesheetMakeChanges'
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
-import { dayKeyInZone } from '../orgTime/zoneTime'
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim()
@@ -242,9 +241,7 @@ export const PART_WORDS: Record<TimesheetChangePart, string> = {
 type RefRow = { fingerprint: string; place: string; storedText: string | null; dayKey: string; storedJob: string }
 
 function snapshotDayKey(raw: unknown, timeZone: string): string {
-  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return raw.trim()
-  const ms = documentInstantMs(raw as never)
-  return ms == null ? '' : dayKeyInZone(new Date(ms), timeZone)
+  return typedDayKey(raw, timeZone) ?? ''
 }
 
 export function sideFrom(

@@ -9,6 +9,7 @@ import {
 } from '@/lib/scheduling/draftProjectBooking'
 import { BOOKING_REPLACE_LABEL } from '@/lib/canonical'
 import { slotKey, slotToFirestore, type ScheduleDateSlot } from '@/lib/scheduling/scheduleUtils'
+import { organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { hoursBreakdownForDates } from '@/lib/scheduling/bookingSlotRules'
 import { useOrganizationPayrollPolicy } from '@/lib/scheduling/useOrganizationPayrollPolicy'
 import { HoursBreakdownBox } from '@/components/scheduling/HoursBreakdownBox'
@@ -107,7 +108,7 @@ export function ScheduleBookingReviewStep({
             if (stored.timeSlot !== 'CUSTOM_HOURS' || !stored.workStartTime || !stored.workEndTime) continue
             const key = `${stored.workStartTime}|${stored.workEndTime}`
             const group = timeGroups.get(key) ?? { start: stored.workStartTime, end: stored.workEndTime, dates: [] }
-            group.dates.push(slot.date)
+            group.dates.push(organizationMidnightOfCalendarDate(slot.date))
             timeGroups.set(key, group)
           }
           const breakdowns = Array.from(timeGroups.values()).map((group) => ({

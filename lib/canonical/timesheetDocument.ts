@@ -7,13 +7,13 @@
  * `timesheetEvidencePages`.
  */
 import { dayKeyInZone } from '../orgTime/zoneTime'
-import { englishInstantDayText, englishInstantStampText } from './englishText'
+import { englishDayKeyText, englishInstantStampText } from './englishText'
 import { formatMoney } from './money'
 import { weekdayPaidHours, type OrgPayrollTimePolicy } from './organizationSettings'
 import { roundPennies } from './payRate'
 import { timesheetLineClockText } from './payrollHours'
 import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from './payrollPolicySchedule'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey, documentInstantMs } from './peopleDocuments'
 import type { PersonIdsInput } from './personIds'
 import { priceWorkJobNumberText } from './priceWorkJobNumber'
 import { timesheetInvoiceRows } from './reportPay'
@@ -67,8 +67,7 @@ type SignedLine = Parameters<typeof signedTimesheetLineDetails>[0] & { jobNumber
 
 /** "Wed 16 Sept" of a stored instant in the organisation's zone; '' when there is none. */
 function dayText(value: unknown, timeZone: string): string {
-  const ms = documentInstantMs(value)
-  return ms == null ? '' : englishInstantDayText(new Date(ms), timeZone, 'shortWeekdayDayShortMonth')
+  return englishDayKeyText(documentDayKey(value, timeZone) ?? '', 'shortWeekdayDayShortMonth')
 }
 
 /** A price work or expense row's details: its title, then its description when it has another one. Never a rate. */
@@ -134,13 +133,12 @@ export function timesheetDocumentLines(input: TimesheetDocumentLinesInput, dayRu
       .map(({ row, index }) => {
         const live = row.line
         const stored = row.source === 'override' ? row.stored : null
-        const ms = live ? live.dateMs : documentInstantMs(stored?.date)
         return {
           index,
           id: row.id,
           bookingId: live?.bookingId ?? (typeof stored?.bookingId === 'string' && stored.bookingId ? stored.bookingId : undefined),
           bookingCollection: live?.bookingCollection,
-          dayKey: live?.dayKey || (ms == null ? '' : dayKeyOf(ms)),
+          dayKey: live?.dayKey || documentDayKey(live ? live.dateMs : stored?.date, timeZone) || '',
           isOvertimeLine: live ? live.isOvertimeLine === true : stored?.isOvertime === true,
           paidHours: live ? live.paidHours : typeof stored?.paidHours === 'number' ? stored.paidHours : null,
           amount: row.amount,
@@ -160,10 +158,10 @@ export function timesheetDocumentLines(input: TimesheetDocumentLinesInput, dayRu
     if (row.kind === 'labour') {
       const live = row.line
       const signed = row.source === 'override' ? (row.stored as unknown as SignedLine) : null
-      const signedMs = signed ? documentInstantMs(signed.date) : null
+      const signedDay = signed ? documentDayKey(signed.date, timeZone) : null
       const details = live
         ? timesheetLabourDetails(row.amount === live.amount ? live : { ...live, amount: row.amount }, currency)
-        : signedTimesheetLineDetails(signed as SignedLine, signedMs != null && standardOn ? standardOn(dayKeyOf(signedMs)) : (input.standardDayHours as number), currency)
+        : signedTimesheetLineDetails(signed as SignedLine, signedDay != null && standardOn ? standardOn(signedDay) : (input.standardDayHours as number), currency)
       const jobNumber = row.source === 'override' ? (live?.jobNumber || signed?.jobNumber || '—').trim() || '—' : live?.jobNumber || '—'
       const projectName = live?.projectName || signed?.projectName || ''
       // 1.70.0 (`timesheetLineDisplay`): a live Full day / AM / PM line reads its times on that day.

@@ -12,7 +12,7 @@ import { zoneOrLondon } from './dayKeys'
 import { invoicingPeriod } from './engine'
 import { timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parsePaymentRunDateRanges, type OrgInvoicingSettings } from './organizationSettings'
-import { documentInstantMs, timesheetParticipant } from './peopleDocuments'
+import { documentDayKey, documentInstantMs, timesheetParticipant } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import type { TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetEntryFingerprintMap } from './timesheetEntryReviews'
@@ -141,7 +141,7 @@ function sheetsByRunStart(
       .sort((a, b) => b.startMs - a.startMs)
       .slice(0, Math.max(1, read.limit))
       .map((row) => [
-        dayKeyInZone(new Date(row.startMs), zone),
+        documentDayKey(row.data.weekStart, zone) ?? '',
         timesheetLoadedSheet(row.data, { documentId: row.documentId, timeZone: zone, includeSignatures: false, nowMs }),
       ])
   )
