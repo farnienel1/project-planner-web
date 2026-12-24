@@ -112,6 +112,23 @@ const firestore = {
       return result
     }
   },
+  // All or nothing, as the web SDK: kept until the commit, and none is made when one of them is refused.
+  writeBatch: () => {
+    const staged: Array<['set' | 'merge' | 'update' | 'delete', string, Data]> = []
+    return {
+      set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
+      update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
+      delete: (ref: Ref) => staged.push(['delete', ref.path, {}]),
+      commit: async () => {
+        const blocked = staged.find(([, path]) => refused.has(path))
+        if (blocked) throw new Error(`refused ${blocked[1]}`)
+        for (const [op, path, data] of staged) {
+          if (op === 'delete') store.delete(path)
+          else write(op, path, data)
+        }
+      },
+    }
+  },
   onSnapshot: () => () => undefined,
 }
 

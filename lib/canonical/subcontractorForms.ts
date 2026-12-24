@@ -5,8 +5,8 @@
  * document is read with `parseSubcontractorDocument` and an edit is written with `subcontractorWriteFields`.
  */
 import { documentIdSpellings } from './derivedIds'
+import { changedSinceOpened, rowsOverStored } from './editMerge'
 import { documentInstantMs, subcontractorContactId, subcontractorStoredContactId } from './peopleDocuments'
-import { normalizeDocumentId } from './scheduleSources'
 
 const text = (value: unknown): string => (value == null ? '' : String(value).trim())
 const lower = (value: unknown): string => (typeof value === 'string' ? value : '').toLowerCase()
@@ -89,7 +89,7 @@ export function subcontractorContactsWith<T extends { id: string }>(contacts: Re
   return list.some((row) => row.id === contact.id) ? list.map((row) => (row.id === contact.id ? contact : row)) : [...list, contact]
 }
 
-const contactFields = (contact: SubcontractorContactInput) => ({
+const contactFields = (contact: Pick<SubcontractorContactInput, 'name' | 'email' | 'contactNumber' | 'position' | 'tradeType'>) => ({
   name: text(contact.name),
   email: text(contact.email),
   contactNumber: text(contact.contactNumber),
@@ -97,47 +97,36 @@ const contactFields = (contact: SubcontractorContactInput) => ({
   tradeType: text(contact.tradeType) || null,
 })
 
-/** The first of `list` with one of `ids` (without case), taken off it, so two rows with one id keep their own values. */
-function takeById<T extends { id: string }>(list: T[], ids: ReadonlyArray<string>): T | null {
-  const at = list.findIndex((row) => ids.some((id) => normalizeDocumentId(id) === normalizeDocumentId(row.id)))
-  return at < 0 ? null : list.splice(at, 1)[0]
-}
-
 /** The operatives list of a save laid over the stored one. See `subcontractorFirmFields`. */
 function contactsOverStored(
   firm: SubcontractorFirmInput,
-  context: { nowMs: number; storedContacts?: ReadonlyArray<unknown> | null; openedContacts?: ReadonlyArray<SubcontractorContactInput> | null }
+  opened: ReadonlyArray<SubcontractorContactInput>,
+  context: { nowMs: number; storedContacts?: ReadonlyArray<unknown> | null }
 ): unknown[] {
-  const saved = [...(firm.contacts ?? [])]
-  const opened = [...(context.openedContacts ?? [])]
-  const write = (contact: SubcontractorContactInput, stored?: Record<string, unknown>) => ({
-    ...stored,
-    id: text(stored?.id) || contact.id,
-    ...contactFields(contact),
-    createdAt: stored && documentInstantMs(stored.createdAt) !== null ? stored.createdAt : contact.createdAtMs ?? context.nowMs,
+  const touched = (contact: SubcontractorContactInput, was: SubcontractorContactInput | null) =>
+    was ? changedSinceOpened(contactFields(was), contactFields(contact)) : contactFields(contact)
+  const changed = (contact: SubcontractorContactInput, was: SubcontractorContactInput | null) => !was || Object.keys(touched(contact, was)).length > 0
+  return rowsOverStored({
+    stored: context.storedContacts,
+    opened,
+    saved: firm.contacts ?? [],
+    idsOf: (stored, index) => {
+      const storedId = subcontractorStoredContactId(stored)
+      return storedId ? [storedId] : documentIdSpellings(firm.id).map((id) => subcontractorContactId(id, index, stored))
+    },
+    changed,
+    write: (contact, was, stored) => {
+      if (stored && !changed(contact, was)) return { ...stored, id: text(stored.id) || contact.id }
+      return {
+        ...stored,
+        id: text(stored?.id) || contact.id,
+        // A box somebody else changed meanwhile, and this person did not, stays theirs.
+        ...contactFields(stored ? { ...stored, position: text(stored.position) || null } : contact),
+        ...touched(contact, was),
+        createdAt: stored && documentInstantMs(stored.createdAt) !== null ? stored.createdAt : contact.createdAtMs ?? context.nowMs,
+      }
+    },
   })
-  const untouched = (contact: SubcontractorContactInput, was: SubcontractorContactInput | null) =>
-    was !== null && JSON.stringify(Object.values(contactFields(contact))) === JSON.stringify(Object.values(contactFields(was)))
-  const out: unknown[] = []
-  for (const [index, entry] of (Array.isArray(context.storedContacts) ? context.storedContacts : []).entries()) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      out.push(entry)
-      continue
-    }
-    const stored = entry as Record<string, unknown>
-    const storedId = subcontractorStoredContactId(stored)
-    const ids = storedId ? [storedId] : documentIdSpellings(firm.id).map((id) => subcontractorContactId(id, index, stored))
-    const contact = takeById(saved, ids)
-    const was = takeById(opened, ids)
-    if (contact) out.push(untouched(contact, was) ? { ...stored, id: text(stored.id) || contact.id } : write(contact, stored))
-    // Added on another device since the editor opened, or a row no reader shows: kept as it is.
-    else if (!was) out.push(stored)
-  }
-  for (const contact of saved) {
-    // Unchanged here and gone from the stored list: removed on another device, never brought back.
-    if (!untouched(contact, takeById(opened, [contact.id]))) out.push(write(contact))
-  }
-  return out
 }
 
 /**
@@ -153,6 +142,11 @@ function contactsOverStored(
  * took off is removed, and one removed on another device does not come back unless the person changed them. Without
  * `openedContacts` nothing stored is ever removed. A kept row's `createdAt` is returned as it was stored: only a number is turned into a Timestamp.
  * Without `storedContacts` the list is written as given: for a new firm only.
+ *
+ * Give `opened`, the whole firm as the editor opened it, on every edit (its operatives are then `openedContacts`): `fields`
+ * holds the name, trade, website and address only when this person changed them, and of an operative they changed only
+ * the boxes they changed are laid over the stored row. So a website or a phone number a colleague saved meanwhile is
+ * not put back (`changedSinceOpened`, `rowsOverStored`).
  */
 export function subcontractorFirmFields(
   firm: SubcontractorFirmInput,
@@ -160,18 +154,24 @@ export function subcontractorFirmFields(
     nowMs: number
     storedContacts?: ReadonlyArray<unknown> | null
     openedContacts?: ReadonlyArray<SubcontractorContactInput> | null
+    opened?: Omit<SubcontractorFirmInput, 'id'> | null
   }
 ): { fields: Record<string, unknown>; timestampFields: string[]; contactTimestampFields: string[] } | null {
   if (!subcontractorFirmReady(firm)) return null
-  const nowMs = context.nowMs
+  const { nowMs, opened } = context
+  const boxes = (row: Omit<SubcontractorFirmInput, 'id'>) => ({
+    name: text(row.name),
+    subcontractorType: text(row.subcontractorType),
+    website: text(row.website) || null,
+    address: text(row.address) || null,
+  })
   return {
     fields: {
       id: firm.id,
-      name: text(firm.name),
-      subcontractorType: text(firm.subcontractorType),
-      website: text(firm.website) || null,
-      address: text(firm.address) || null,
-      contacts: contactsOverStored(firm, Array.isArray(context.storedContacts) ? context : { nowMs }),
+      ...(opened ? changedSinceOpened(boxes(opened), boxes(firm)) : boxes(firm)),
+      contacts: Array.isArray(context.storedContacts)
+        ? contactsOverStored(firm, context.openedContacts ?? opened?.contacts ?? [], context)
+        : contactsOverStored(firm, [], { nowMs }),
       createdAt: firm.createdAtMs ?? nowMs,
       updatedAt: nowMs,
     },

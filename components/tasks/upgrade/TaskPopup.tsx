@@ -155,8 +155,8 @@ export function TaskPopup({
           lockedLocation={location}
           onCancel={() => onNavigate({ task: task.id, mode: 'view' })}
           onDeleteRequest={access.canDelete ? () => setDeleting(true) : undefined}
-          onDone={() => {
-            toast(TASK_COPY.toasts.saved)
+          onDone={({ message }) => {
+            toast(message ?? TASK_COPY.toasts.saved)
             onNavigate({ task: task.id, mode: 'view' })
           }}
         />

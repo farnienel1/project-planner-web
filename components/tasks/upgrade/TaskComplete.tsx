@@ -41,15 +41,16 @@ export function TaskComplete({
   onDone: (outcome: 'completed' | 'saved') => void
   onBack: () => void
 }) {
-  const [ticks, setTicks] = useState<string[]>(task.completedItemIds ?? [])
-  const [notes, setNotes] = useState(task.completionNotes ?? '')
+  // The task as it was when this step opened: only what differs from it is this person's change (`taskEditFields`).
+  const [opened] = useState(task)
+  const [ticks, setTicks] = useState<string[]>(opened.completedItemIds ?? [])
+  const [notes, setNotes] = useState(opened.completionNotes ?? '')
   const [saving, setSaving] = useState<null | 'progress' | 'complete'>(null)
   const [error, setError] = useState<string | null>(null)
   const [pickError, setPickError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<ViewerFile | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const uploads = useTaskUploads()
-  const [startTicks] = useState<string[]>(() => task.completedItemIds ?? [])
   const step = useMemo(() => taskCompleteStep({ items: task.items, completedItemIds: ticks }), [task.items, ticks])
 
   const existing: ViewerFile[] = [
@@ -57,7 +58,7 @@ export function TaskComplete({
     ...(task.completionFiles ?? []).map((url) => ({ url, name: completionFileLabel(url), isImage: false })),
   ]
   const dirty =
-    ticks.join() !== startTicks.join() || notes.trim() !== (task.completionNotes ?? '').trim() || uploads.items.length > 0
+    ticks.join() !== (opened.completedItemIds ?? []).join() || notes.trim() !== (opened.completionNotes ?? '').trim() || uploads.items.length > 0
 
   const close = () => {
     if (saving) return
@@ -77,26 +78,23 @@ export function TaskComplete({
         return
       }
       const fields = taskProofFields({
-        task,
+        task: opened,
         uploaded: { images: up.images, documents: up.documents.map((doc) => doc.url) },
         notes,
         completedItemIds: ticks,
       })
       const proof = { ...fields, completionNotes: fields.completionNotes ?? undefined }
-      if (kind === 'complete') {
-        const done = taskStatusChangeFields(task, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() })
-        await useTaskStore.getState().saveTask({
-          ...task,
+      // F2: Save progress never changes the status.
+      const done = kind === 'complete' ? taskStatusChangeFields(opened, 'Completed', { completedBy: personDisplay(ws.user), now: new Date() }) : null
+      await useTaskStore.getState().saveTask(
+        {
+          ...opened,
           ...proof,
-          status: done.status as ProjectTaskStatus,
-          completedAt: done.completedAt ?? undefined,
-          completedBy: done.completedBy ?? undefined,
+          ...(done && { status: done.status as ProjectTaskStatus, completedAt: done.completedAt ?? undefined, completedBy: done.completedBy ?? undefined }),
           updatedAt: new Date(),
-        })
-      } else {
-        // F2: Save progress never changes the status.
-        await useTaskStore.getState().saveTask({ ...task, ...proof, updatedAt: new Date() })
-      }
+        },
+        opened
+      )
       uploads.clear()
       onDone(kind === 'complete' ? 'completed' : 'saved')
     } catch (err) {

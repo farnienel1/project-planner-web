@@ -789,6 +789,8 @@ export const TASK_COPY = {
     deleted: 'Task deleted',
     progressSaved: 'Progress saved',
     linkCopied: 'Link copied',
+    /** Two people changed the task's one PDF: the last save keeps theirs and says so (`taskEditFields`). */
+    pdfReplaced: 'Changes saved. Your PDF replaced one somebody else put on this task while you had it open.',
   },
   errors: {
     uploadStalled: '{name} stopped uploading. Check your connection and retry.',

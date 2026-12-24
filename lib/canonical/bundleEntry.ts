@@ -2481,6 +2481,7 @@ export {
   organizationSessionProfile,
   organizationSessionUser,
   HOME_COMPANY_ONLY_USER_FIELDS,
+  homeCompanyEditRefusal,
   organizationOpenDecision,
   ORGANIZATION_OPEN_REFUSED_MESSAGE,
   ORGANIZATION_NOT_MEMBER_MESSAGE,
@@ -2938,3 +2939,6 @@ export * from './organisationRoleCounts'
 export * from './deadlineReminderRows'
 export * from './healthSafetyDocumentSearch'
 export * from './storedFileTarget'
+
+// Two people editing one task (§1, §34).
+export { taskEditFields } from './taskEdit'

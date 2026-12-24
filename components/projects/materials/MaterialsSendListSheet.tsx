@@ -293,13 +293,10 @@ export function MaterialsSendListSheet({
     if (!wholesaler) return
     setSavingContactPhone(true)
     try {
-      await saveWholesaler(organization.id, {
-        ...wholesaler,
-        contacts: wholesaler.contacts.map((contact) =>
-          contact.id === activeWhatsAppRecipient.id ? { ...contact, phone: whatsAppPhone.trim() } : contact
-        ),
-        updatedAt: new Date(),
-      })
+      const contacts = wholesaler.contacts.map((contact) =>
+        contact.id === activeWhatsAppRecipient.id ? { ...contact, phone: whatsAppPhone.trim() } : contact
+      )
+      await saveWholesaler(organization.id, { ...wholesaler, contacts, updatedAt: new Date() }, wholesaler)
       toast('Mobile number saved to this contact.')
     } catch (err: unknown) {
       setWhatsAppCopyHint(err instanceof Error ? err.message : 'Could not save the mobile number.')

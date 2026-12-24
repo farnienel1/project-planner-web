@@ -41,7 +41,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
+import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
@@ -427,6 +427,15 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
       platform: 'web',
     })
   }
+  // The toggles, trade and annual leave settings are still one per person (`homeCompanyEditRefusal`): outside their home
+  // company the whole save is refused. When the read above failed, the company on the copy the editor loaded decides.
+  const homeRefusal = homeCompanyEditRefusal({
+    organizationId: orgId,
+    homeOrganizationId: homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId),
+    changedFields: Object.keys(payload),
+    firstName: user.firstName,
+  })
+  if (homeRefusal) throw new Error(homeRefusal)
   // Outside the person's home company the users document is not this company's to write: with nothing left for it
   // (only write metadata), it is not updated at all.
   const accountUpdateNeeded =

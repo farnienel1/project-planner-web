@@ -1,7 +1,8 @@
-import { deleteField, getDoc, serverTimestamp, setDoc, updateDoc, type DocumentReference } from 'firebase/firestore'
+import { deleteField, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc, type DocumentReference, type DocumentSnapshot } from 'firebase/firestore'
 import type { DocumentWriteFields } from '@/lib/canonical/peopleDocuments'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { EDIT_OF_MISSING_DOCUMENT_MESSAGE } from '@/lib/canonical/liveSources'
+import { browserOnlineForChecks } from '@/lib/onlineStatus'
 
 /**
  * Web glue for the rulebook partial-write helpers (`documentWriteFields`, `jobWriteFields`, `bookingUpdateWriteFields`,
@@ -50,6 +51,13 @@ export function firestoreUpdateFields(write: DocumentWriteFields): Record<string
   return out
 }
 
+/** The document as it is stored once `write` has been made on it, for the row a screen shows straight after a save. */
+export function documentAfterWrite(before: Record<string, unknown> | null, write: DocumentWriteFields): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...before, ...write.set }
+  for (const key of write.remove) delete out[key]
+  return out
+}
+
 /** The base an edit is diffed against: the editor's loaded copy when given, else the stored copy. */
 export function changeBase(
   base: Record<string, unknown> | null | undefined,
@@ -81,6 +89,10 @@ export class MissingDocumentError extends Error {
  * it — the fields this editor changed — never against a fresh server read, so a field changed on another device
  * after the editor opened (and untouched here) is not written back (rulebook §1 "Never re-save what you didn't
  * change", as `timesheetChangedFields` does for timesheets). Without `base`, the stored copy is the base.
+ *
+ * `atomic`: the read and the write are one transaction, for a save that lays a list over the stored one (contacts, a
+ * task's photos): a colleague's save landing between the two is read again, never written over. Offline there are no
+ * transactions, so the save is queued as every other one is.
  */
 export async function savePartialDocument(
   ref: DocumentReference,
@@ -92,22 +104,40 @@ export async function savePartialDocument(
     missing?: 'create' | 'refuse'
     /** The copy the editor loaded, serialized like `payload`. */
     base?: Record<string, unknown> | null
+    /** Read and write as one transaction. */
+    atomic?: boolean
   }
 ): Promise<boolean> {
   const metadata = writeMetadataFields(options?.userId, 'web')
-  const snap = await getDoc(ref)
   const next = plainWritePayload(payload)
   delete next.updatedAt
-  if (!snap.exists()) {
-    if (options?.missing === 'refuse') throw new MissingDocumentError(ref.path)
-    const create = writeFields(null, next)
-    await setDoc(ref, { ...create.set, updatedAt: serverTimestamp(), ...(metadata ?? {}) })
-    return true
+  const planned = (snap: DocumentSnapshot): { create?: Record<string, unknown>; update?: Record<string, unknown> } => {
+    if (!snap.exists()) {
+      if (options?.missing === 'refuse') throw new MissingDocumentError(ref.path)
+      const create = writeFields(null, next)
+      return { create: { ...create.set, updatedAt: serverTimestamp(), ...(metadata ?? {}) } }
+    }
+    const write = writeFields(changeBase(options?.base, snap.data() as Record<string, unknown>), next)
+    if (Object.keys(write.set).length === 0 && write.remove.length === 0) return {}
+    return { update: { ...firestoreUpdateFields(write), updatedAt: serverTimestamp(), ...(metadata ?? {}) } }
   }
-  const write = writeFields(changeBase(options?.base, snap.data() as Record<string, unknown>), next)
-  if (Object.keys(write.set).length === 0 && write.remove.length === 0) return false
-  await updateDoc(ref, { ...firestoreUpdateFields(write), updatedAt: serverTimestamp(), ...(metadata ?? {}) })
-  return true
+  if (options?.atomic && browserOnlineForChecks(typeof navigator === 'undefined' ? undefined : navigator.onLine)) {
+    try {
+      return await runTransaction(ref.firestore, async (transaction) => {
+        const { create, update } = planned(await transaction.get(ref))
+        if (create) transaction.set(ref, create)
+        if (update) transaction.update(ref, update)
+        return Boolean(create || update)
+      })
+    } catch (error) {
+      // No connection, or one too slow for a transaction: the plain read and write below, which wait for it.
+      if (!['unavailable', 'deadline-exceeded'].includes(String((error as { code?: unknown } | null)?.code))) throw error
+    }
+  }
+  const { create, update } = planned(await getDoc(ref))
+  if (create) await setDoc(ref, create)
+  if (update) await updateDoc(ref, update)
+  return Boolean(create || update)
 }
 
 /**
