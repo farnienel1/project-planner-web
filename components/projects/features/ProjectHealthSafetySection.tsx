@@ -33,7 +33,7 @@ import {
   HsTalkBody,
   HsTrackingIssueCard,
 } from '@/components/projects/features/hsTalkScreens'
-import { nextRamsVersion } from '@/lib/healthSafety/hsTalks'
+import { withOtherDocument, withRamsDocument } from '@/lib/healthSafety/healthSafetySave'
 import { STAFF_TRADE_PRESETS } from '@/lib/staff/staffTradeTypes'
 import { SignaturePad } from '@/components/signature/SignaturePad'
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
@@ -489,23 +489,20 @@ export function ProjectHealthSafetySection({
         const path = healthSafetyFilePath(organization.id, project.id, 'rams', prepared.file.name)
         fileURL = await uploadHsFile(path, prepared.file, prepared.file.type, { onProgress: onUploadProgress })
       }
-      const version = nextRamsVersion(data.ramsDocuments, ramsTitle)
-      await save(organization.id, project.id, isSmallWorks, {
-        ...data,
-        ramsDocuments: [
-          {
-            id: newUuid(),
-            title: ramsTitle.trim(),
-            trade: ramsTrade,
-            version,
-            status: 'Active',
-            uploadedAt: new Date(),
-            fileURL,
-            fileName: ramsFile?.name,
-          },
-          ...data.ramsDocuments,
-        ],
-      })
+      await save(
+        organization.id,
+        project.id,
+        isSmallWorks,
+        withRamsDocument({
+          id: newUuid(),
+          title: ramsTitle.trim(),
+          trade: ramsTrade,
+          status: 'Active',
+          uploadedAt: new Date(),
+          fileURL,
+          fileName: ramsFile?.name,
+        })
+      )
       setRamsTitle('')
       setRamsFile(null)
       setShowAddRams(false)
@@ -531,21 +528,20 @@ export function ProjectHealthSafetySection({
         const path = healthSafetyFilePath(organization.id, project.id, 'other', prepared.file.name)
         fileURL = await uploadHsFile(path, prepared.file, prepared.file.type, { onProgress: onUploadProgress })
       }
-      await save(organization.id, project.id, isSmallWorks, {
-        ...data,
-        otherDocuments: [
-          {
-            id: newUuid(),
-            title: otherTitle.trim(),
-            trade: otherTrade,
-            category: 'Trade',
-            uploadedAt: new Date(),
-            fileURL,
-            fileName: otherFile?.name,
-          },
-          ...data.otherDocuments,
-        ],
-      })
+      await save(
+        organization.id,
+        project.id,
+        isSmallWorks,
+        withOtherDocument({
+          id: newUuid(),
+          title: otherTitle.trim(),
+          trade: otherTrade,
+          category: 'Trade',
+          uploadedAt: new Date(),
+          fileURL,
+          fileName: otherFile?.name,
+        })
+      )
       setOtherTitle('')
       setOtherFile(null)
       setShowAddOther(false)
@@ -963,6 +959,7 @@ export function ProjectHealthSafetySection({
               onRemind={() => {
                 if (!organization?.id) return
                 setReminding(true)
+                setUploadError(null)
                 void remindPending(
                   organization.id,
                   project.id,
@@ -970,7 +967,9 @@ export function ProjectHealthSafetySection({
                   trackIssue.id,
                   resolveTalk(trackIssue)?.title || 'Toolbox talk',
                   { actor: user, users }
-                ).finally(() => setReminding(false))
+                )
+                  .catch((err) => setUploadError(err instanceof Error ? err.message : 'Could not send reminder'))
+                  .finally(() => setReminding(false))
               }}
               onAddRecipients={() => {
                 setExtraRecipients([])

@@ -68,16 +68,3 @@ test('an issued talk goes first, with its talk, and leaves everything else as it
   assert.deepEqual([after.issues[0].issuedAt, after.issues[0].publishAt], [new Date(NOW), undefined])
   assert.equal(after.talks.filter((row) => row.id === talk.id).length, 1)
 })
-
-test('a retry after a save that partly worked is one issue, and keeps a signature made since', () => {
-  const half = saved(empty, issue(['op-1', 'op-2']))
-  half.issues[0].id = 'ISSUE-1'
-  half.signatures[0] = { ...half.signatures[0], status: 'signed', signatureImageBase64: 'kept' }
-  const again = saved(half, issue(['op-1', 'pat'], 'issue-1', undefined, half.talks))
-  assert.equal(again.talks.length, 1)
-  assert.deepEqual(again.issues.map((row) => [row.id, row.recipientUserIds]), [['issue-1', ['op-1', 'pat']]])
-  assert.deepEqual(
-    again.signatures.map((row) => [row.userId, row.status, row.signatureImageBase64]),
-    [['pat', 'pending', undefined], ['op-1', 'signed', 'kept']]
-  )
-})

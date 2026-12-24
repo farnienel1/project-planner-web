@@ -474,7 +474,8 @@ export const HEALTH_SAFETY_ARRAY_FIELDS = ['talks', 'issues', 'signatures', 'ram
  * Each next row is laid over its stored row by id, so fields the other app writes are kept; an issue status is
  * written as `HS_ISSUE_STATUS_STORED`; an empty list never replaces a stored non-empty one (an empty or failed load);
  * an unchanged array is not written; `signatureRecords` is never touched (signing uses
- * `healthSafetySignatureWriteFields`). The app adds `updatedAt`.
+ * `healthSafetySignatureWriteFields`). The app adds `updatedAt`. A stored row the caller does not send is dropped,
+ * unless it asks for `keepStoredRows` (1.165.0).
  */
 export type HealthSafetyArrayField = (typeof HEALTH_SAFETY_ARRAY_FIELDS)[number]
 
@@ -517,6 +518,14 @@ export function healthSafetyDocumentWriteFields(
      * an empty list is still treated as an empty or failed load and is not written.
      */
     removedIds?: Partial<Record<HealthSafetyArrayField, ReadonlyArray<string>>> | null
+    /**
+     * 1.165.0: a stored row that is not in `next` stays exactly as it is stored, also one without an id, unless its
+     * id is in `removedIds`: a row somebody else saved since is never dropped for not being in the caller's copy.
+     * `next` is then only the rows this save adds or changes, never the whole copy: every row sent is written, so an
+     * old copy sent whole would put back what others changed or removed. New rows go first, in the order sent; a row
+     * already stored keeps its place. Left out: as before, `next` is the whole list.
+     */
+    keepStoredRows?: boolean | null
   } | null
 ): DocumentWriteFields {
   const before = record(stored)
@@ -525,9 +534,9 @@ export function healthSafetyDocumentWriteFields(
     const list = next?.[field]
     if (!Array.isArray(list)) continue
     const storedRows = rows(before[field])
-    if (list.length === 0 && storedRows.length > 0) {
-      const removed = new Set((options?.removedIds?.[field] || []).map(normalizeDocumentId))
-      removed.delete('')
+    const removed = new Set((options?.removedIds?.[field] || []).map(normalizeDocumentId))
+    removed.delete('')
+    if (list.length === 0 && storedRows.length > 0 && !options?.keepStoredRows) {
       const everyRowRemoved = storedRows.every((row) => removed.has(normalizeDocumentId(row.id)))
       if (!everyRowRemoved) continue
       out[field] = []
@@ -538,7 +547,7 @@ export function healthSafetyDocumentWriteFields(
       const key = normalizeDocumentId(row.id)
       if (key) byId.set(key, row)
     }
-    out[field] = list.map((row) => {
+    const written = list.map((row) => {
       const merged: Record<string, unknown> = { ...(byId.get(normalizeDocumentId(row?.id)) ?? {}) }
       for (const [key, value] of Object.entries(row || {})) {
         if (value === undefined) continue
@@ -551,8 +560,33 @@ export function healthSafetyDocumentWriteFields(
       if (field === 'signatures') merged.status = normalizeHSSignatureStatus(merged.status)
       return merged
     })
+    out[field] = options?.keepStoredRows ? withStoredRows(written, storedRows, removed) : written
   }
   return documentWriteFields(stored ? before : null, out)
+}
+
+/** `keepStoredRows`: the stored rows in their order, each sent row in its own place, and the new ones before them. */
+function withStoredRows(
+  written: ReadonlyArray<Record<string, unknown>>,
+  storedRows: ReadonlyArray<Record<string, unknown>>,
+  removed: ReadonlySet<string>
+): Record<string, unknown>[] {
+  const sent = new Map(written.map((row) => [normalizeDocumentId(row.id), row]))
+  sent.delete('')
+  const placed = new Set<string>()
+  const kept: Record<string, unknown>[] = []
+  for (const row of storedRows) {
+    const id = normalizeDocumentId(row.id)
+    if (removed.has(id) || placed.has(id)) continue
+    const change = sent.get(id)
+    if (change) placed.add(id)
+    kept.push(change ?? row)
+  }
+  const added = written.filter((row) => {
+    const id = normalizeDocumentId(row.id)
+    return !removed.has(id) && !placed.has(id)
+  })
+  return [...added, ...kept]
 }
 
 /** One removal for `healthSafetySignatureRemovalWrites`: a whole issue, or one recipient of it. */
