@@ -41,6 +41,7 @@ import {
   overtimeLineChoice,
   overtimeLineDetailText,
   overtimeNotificationRange,
+  overtimePendingRequests,
   overtimeReportOutOfDate,
   overtimeRequestLineText,
   overtimeReturnReady,
@@ -455,7 +456,7 @@ function OvertimeLinkResolver(props: {
 function PendingRequests({ organizationId, subjectId, onOpen }: { organizationId: string; subjectId: string; onOpen: (request: OvertimeRequestRecord) => void }) {
   const [requests, setRequests] = useState<OvertimeRequestRecord[]>([])
   useEffect(() => listenOvertimeRequests(organizationId, subjectId, setRequests, () => setRequests([])), [organizationId, subjectId])
-  const pending = requests.filter((row) => row.status === 'pending').sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+  const pending = overtimePendingRequests(requests)
   if (pending.length === 0) return null
   return (
     <Card title={PAYE_PAGES_COPY.waitingForApproval} count={pending.length}>
@@ -729,9 +730,7 @@ function OvertimeLines(props: {
     [operativeIds, bookings, organization, timeZone, range, reviews, requests, names, jobRows]
   )
   const bookingById = useMemo(() => new Map(bookings.map((row) => [row.id.toLowerCase(), row])), [bookings])
-  const pending = requests
-    .filter((row) => row.status === 'pending' && row.rangeStart <= range.end && row.rangeEnd >= range.start)
-    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+  const pending = overtimePendingRequests(requests, range)
   const rangeReports = reports.filter((row) => row.rangeStart === range.start && row.rangeEnd === range.end)
   const viewerAccess = webJobAccessViewer(props.viewerUser)
   const jobFor = (id: string | null) => props.jobs.find((job) => id && job.id.toLowerCase() === id.toLowerCase()) ?? null

@@ -190,10 +190,3 @@ async function persistJobTypes(organizationId: string, change: { add?: string[];
     await setDoc(ref, { ...write.set, organizationId, updatedAt: serverTimestamp(), ...metadata })
   }
 }
-
-export function validateJobTypeName(name: string, existing: string[]): string | null {
-  const trimmed = name.trim()
-  if (!trimmed) return 'Job type name cannot be empty'
-  if (existing.includes(trimmed)) return 'This job type already exists'
-  return null
-}

@@ -1515,6 +1515,17 @@ export function jobTypesChangeWriteFields(
   return jobTypesWriteFields(stored, [...kept, ...added], { removed: change?.remove ?? [] })
 }
 
+/**
+ * 1.175.0 (P655): a job type typed on the Job types page, against the names that page shows (`mergeJobTypeCatalogues`:
+ * stored, on a job, or a default). Null when it may be added, else the words to show. The same name in other letters
+ * ("cat a") is not refused: the save keeps one of them (`jobTypesChangeWriteFields`).
+ */
+export function jobTypeNameRefusal(typed: string | null | undefined, shown: ReadonlyArray<string> | null | undefined): string | null {
+  const name = String(typed ?? '').trim()
+  if (!name) return 'Job type name cannot be empty'
+  return (shown || []).includes(name) ? 'This job type already exists' : null
+}
+
 // MARK: - settings/tradeTypeInventory
 
 export const TRADE_TYPE_INVENTORY_DOCUMENT_ID = 'tradeTypeInventory'

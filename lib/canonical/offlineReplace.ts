@@ -41,6 +41,14 @@ export const OFFLINE_REPLACE_CHANGED_MESSAGE = 'Changed on another device — no
 export const OFFLINE_REPLACE_REFUSED_MESSAGE =
   'Not replaced — you can no longer remove the existing booking, so both bookings are as they were'
 
+/**
+ * 1.175.0 (P60): Replace refused on the device before anything is queued. The booking to replace is the new booking of an
+ * earlier Replace that has not been sent yet; or its own save is being sent at this moment. The iPhone's words.
+ */
+export const OFFLINE_REPLACE_OF_UNSENT_REPLACE_MESSAGE =
+  'That booking is still waiting to sync from an earlier Replace. Connect to the internet, or undo the earlier Replace, then try again.'
+export const OFFLINE_REPLACE_WHILE_SENDING_MESSAGE = 'That booking is being sent right now. Try Replace again in a moment.'
+
 /** One replaced booking as the device queued it. */
 export type QueuedOfflineReplaceTarget = {
   bookingId: string

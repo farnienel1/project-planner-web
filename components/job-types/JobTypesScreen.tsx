@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import { FolderIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canManageJobTypes } from '@/lib/permissions'
+import { jobTypeNameRefusal } from '@/lib/canonical'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { runOrgLoad } from '@/lib/stores/orgLoadCache'
@@ -20,7 +21,6 @@ import {
   RESTORED_JOB_TYPES,
   saveJobTypes,
   watchJobTypes,
-  validateJobTypeName,
 } from '@/lib/jobTypes/jobTypesStorage'
 
 export function JobTypesScreen() {
@@ -121,7 +121,7 @@ export function JobTypesScreen() {
 
   const handleAdd = async (event: FormEvent) => {
     event.preventDefault()
-    const message = validateJobTypeName(name, jobTypes)
+    const message = jobTypeNameRefusal(name, jobTypes)
     if (message) {
       setError(message)
       return

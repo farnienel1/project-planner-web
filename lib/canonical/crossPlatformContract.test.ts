@@ -498,6 +498,9 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'staffAccountRoleOf',
     'overtimeLineDetailText',
     'overtimeRequestLineText',
+    'annualLeaveDaysPerYearCheck',
+    'jobTypeNameRefusal',
+    'overtimePendingRequests',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

@@ -10,6 +10,7 @@ import {
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
 import { bankHolidaySelectionFromStored } from '@/lib/orgSetup/orgSetupSettings'
 import {
+  annualLeaveDaysPerYearCheck,
   bankHolidayRegionLabel,
   bankHolidayRegionsForCountry,
   leaveYearEndMonth,
@@ -17,7 +18,6 @@ import {
   parseMaxCarryOverDays,
   SUGGESTED_MAX_CARRY_OVER_DAYS,
 } from '@/lib/canonical'
-import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
 import { settingsHeader } from '@/lib/settings/settingsHeader'
 import { settingsSaveBarHint } from '@/lib/settings/settingsDirty'
 import {
@@ -115,17 +115,16 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
 
   async function save() {
     if (!organization?.id) return
-    const normalized = daysText.replace(',', '.').trim()
-    const parsed = parseBoundedNumber(normalized, { min: Number.MIN_VALUE, max: LEAVE_DAYS_SAVE_MAX })
-    if (parsed == null) {
-      setError('Enter a valid annual leave allowance (a positive number of days, up to 365).')
+    const typed = annualLeaveDaysPerYearCheck(daysText)
+    if (typed.days == null) {
+      setError(typed.message)
       return
     }
     setSaving(true)
     setError('')
     try {
       const defaults: OrgAnnualLeaveDefaults = {
-        daysPerYear: parsed,
+        daysPerYear: typed.days,
         startMonth,
         endMonth,
         carriesOver,

@@ -483,6 +483,20 @@ function parseDecision(raw: unknown): OvertimeDecision | null {
   return null
 }
 
+/**
+ * 1.175.0 (P97): a person's overtime requests still waiting for an answer, newest first (one with no time last). With
+ * `range`, only those that share a day with it, as the page of one range shows them; without, all of them, as the list
+ * under the ranges does.
+ */
+export function overtimePendingRequests<T extends Pick<OvertimeRequestRecord, 'status' | 'rangeStart' | 'rangeEnd' | 'createdAtMs'>>(
+  requests: ReadonlyArray<T> | null | undefined,
+  range?: { start: string; end: string } | null
+): T[] {
+  return (requests || [])
+    .filter((row) => row.status === 'pending' && (!range || (row.rangeStart <= range.end && row.rangeEnd >= range.start)))
+    .sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0))
+}
+
 /** Reads `organizations/{orgId}/overtimeRequests/{id}`. Never throws; the document id is the record id. */
 export function parseOvertimeRequestDocument(docId: string, data: Record<string, unknown> | null | undefined): OvertimeRequestRecord {
   const row = data && typeof data === 'object' ? data : {}
