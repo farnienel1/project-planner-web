@@ -2,7 +2,7 @@
  * Cross-platform contract cases for P763 (a save from a page that has not seen what another device stored) and P764
  * (whether the line manager's decisions count). `ruleCallCases` adds them; iOS and Android run each through the packed script.
  */
-import { timesheetDecisionsApply, timesheetEmptyFields, timesheetEntryRowsForSave, timesheetSavePlan } from '.'
+import { timesheetDecisionsApply, timesheetEmptyFields, timesheetEntryId, timesheetEntryRowsForSave, timesheetReviewerReviewRecord, timesheetReviewerUndoPlan, timesheetSavePlan } from '.'
 
 type Case = { function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }
 
@@ -62,6 +62,23 @@ export function timesheetEntryRowsCases(): Case[] {
     ['nothing was stored when the page opened: everything stored stays', { stored: [work('P1', 40)], loaded: null, next: [work('P3', 5)] }],
     ['a stored entry without an id of its own: the list as the page has it', { stored: [work('D1', 40, { idStored: false }), work('P2', 50)], loaded: [work('D1', 40)], next: [work('D1', 45)] }],
   ] as const) call('timesheetEntryRowsForSave', name, input, timesheetEntryRowsForSave)
+
+  // P785 (1.173.0): Cancel changes puts the entry's own decision back too.
+  const review = (decision: string, revisedAmount: number | null, reviewedAmount: number) => ({ decision, revisedAmount, reviewedAmount, reviewedByUserId: 'BOSS', reviewedAtMs: at(12).seconds * 1000 })
+  const session = (entryId: string, before: unknown, over = {}) => ({ [`review__extra__${entryId.toLowerCase()}`]: { kind: 'extraReview', entryId, before, editedBy: 'BOSS', forSignedAtMs: at(11).seconds * 1000, forManagerSignedAtMs: at(12).seconds * 1000, ...over } })
+  const signedOff = { ...samSigned, operativeSignedAt: at(11), managerSignedAt: at(12) }
+  const undone = { expenseEntries: [spent('E0', 7), spent('E1', 12.5, { managerDecision: 'declined' })], extraEntryReviews: { E1: review('declined', null, 12.5) } }
+  for (const [name, input] of [
+    ['approved, declined while making changes: both go back', { ...undone, reviewerBookingEdits: session('E1', review('approved', null, 12.5), { beforeEntry: { managerDecision: 'approved', managerRevisedAmount: null } }) }],
+    ['recorded before 1.173.0: the entry gets the decision of the review it replaced', { ...undone, reviewerBookingEdits: session('E1', review('edited', 9, 12.5)) }],
+    ['price work cut to 5, no review before: the entry alone', { priceWorkEntries: [work('P1', 100, { managerDecision: 'edited', managerRevisedAmount: 5 })], extraEntryReviews: { P1: review('edited', 5, 100) }, reviewerBookingEdits: session('P1', null, { beforeEntry: { managerDecision: 'approved', managerRevisedAmount: null } }) }],
+    ['no review and no entry decision known: the entry stays', { ...undone, reviewerBookingEdits: session('E1', null) }],
+    ['the sheet had no reviews before: it has none after', { expenseEntries: [spent('E1', 12.5, { managerDecision: 'declined' })], extraEntryReviews: { E1: review('declined', null, 12.5) }, reviewerBookingEdits: session('E1', null, { beforeReviews: false, beforeEntry: { managerDecision: 'edited', managerRevisedAmount: 20 } }) }],
+    ['the entry is no longer on the sheet: only its review', { extraEntryReviews: undone.extraEntryReviews, reviewerBookingEdits: session('E1', review('approved', null, 12.5)) }],
+  ] as const) call('timesheetReviewerUndoPlan', name, { sheet: { ...signedOff, ...input }, bookings: [], timeZone: 'Europe/London' }, timesheetReviewerUndoPlan as never)
+  call('timesheetReviewerReviewRecord', 'a decision changed while making changes: the review and the entry’s own decision are kept', { sheet: { ...signedOff, expenseEntries: [spent('E1', 12.5, { managerDecision: 'edited', managerRevisedAmount: 9 })] }, entryId: 'E1', before: review('edited', 9, 12.5), editedBy: 'BOSS', makingChanges: true, after: review('declined', null, 12.5) }, timesheetReviewerReviewRecord as never)
+  const { id: _none, ...bare } = spent('', 12.5, { managerDecision: 'approved' })
+  call('timesheetReviewerReviewRecord', 'an entry stored without an id, on a sheet without reviews', { sheet: { ...signedOff, expenseEntries: [bare] }, sheetDocId: SAM.documentId, entryId: timesheetEntryId(SAM.documentId, 'expense', 0, bare), before: null, editedBy: 'BOSS', makingChanges: true, after: review('declined', null, 12.5) }, timesheetReviewerReviewRecord as never)
 
   call('timesheetEmptyFields', 'every kind of empty, and what is not', { note: '', at: null, rows: [], map: {}, zero: 0, no: false, one: [1], text: ' ' }, timesheetEmptyFields)
 

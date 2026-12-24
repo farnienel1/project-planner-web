@@ -2866,3 +2866,16 @@ The full wording of each question, with an example, was sent to the owner on 24 
 | 24 Dec | **Question: words.** An overtime booking with no times is "Full day" on the website and "FULL DAY" on the iPhone. Recommended: "Full day". | question |
 | 24 Dec | **Question: "Report a problem with this file" while evidence is still uploading.** Only the iPhone hides it. Recommended: hidden everywhere. | question |
 | 24 Dec | **Question: "Report a problem with this file" on your own certificate.** The website never offers it. The iPhone does when you open your own profile from Manage Users, not from My qualifications. Recommended: never. | question |
+
+## 24 Dec, evening: the last versions before launch, and the 21 faults
+
+The owner cut the list of open questions down ("131 questions? Are you joking me?"): only faults with wrong pay, lost work or data, or access to another company are fixed before launch; everything else waits until after it, and every app stays as it is there. Asked "Shall I put the five website updates live and then fix the 21 faults?", the owner answered "Crack on / And give android what it needs".
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 24 Dec | **1.168.0 to 1.172.0 go live** in order, each once reviewed and with every check green. | done (web #609 to #613) |
+| 24 Dec | **Fault: Cancel changes** left a declined or cut expense at £0 or the cut amount (P785). It puts back what the sheet paid, as decided on 24 Nov. The whole session goes back, also what another reviewer decided in it, as bookings and the stored reviews already did; the 24 Nov answer did not name that case, so the owner was told and may say otherwise. | done web + rulebook (1.173.0); iPhone and Android follow |
+| 24 Dec | **Faults, pay (yes):** the iPhone's Edit group keeps a booking's own overtime rate; a sub contractor's AM or PM booking opens on its own half; an exported PDF is the timesheet as it now stands; the website refuses to export a version replaced by a newer one; the Weekly report stops and says what did not load; it uses only this company's rate for somebody in two companies; an old timesheet under an older id is found on the phones. | open |
+| 24 Dec | **Faults, pay and access (yes):** a person may always read their own manager bookings, so they are on the timesheet they sign after becoming an operative; bookings on a person's second record on the same email count as theirs. Security rules. | open |
+| 24 Dec | **Faults, lost work (yes):** Accept on "Re-sign required" only opens the form; a signature that failed to save comes off the screen and nobody is told it was given; two people editing a sub contractor, a wholesaler or a task keep both changes and both photos; an invitation is refused when the email cannot be checked; a delete that stopped half way says what is left; the iPhone never deletes look-alike manager bookings by itself; VAT and UTR numbers that could not be loaded say so and are never saved over. | open |
+| 24 Dec | **Faults, access (yes):** the server takes a change to a job's deadlines from admins and managers only; an admin's change to somebody in company B never changes them in company A. Security rules for the first. | open |

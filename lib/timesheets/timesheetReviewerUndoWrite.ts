@@ -136,11 +136,17 @@ export async function cancelTimesheetReviewerChanges(
     const pairs: unknown[] = []
     for (const [path, value] of Object.entries(plan.reviews.set)) pairs.push(new FieldPath(...path.split(/\.(.+)/).filter(Boolean)), value)
     for (const path of plan.reviews.remove) pairs.push(new FieldPath(...path.split(/\.(.+)/).filter(Boolean)), deleteField())
+    // 1.173.0: the decision kept on the entry itself goes back with it, on the lists as they are stored.
+    for (const list of new Set(plan.entries.map((entry) => entry.list))) {
+      const back = new Map(plan.entries.filter((entry) => entry.list === list).map((entry) => [entry.index, entry.set]))
+      const rows = sheetNow.data()[list] as Record<string, unknown>[]
+      pairs.push(new FieldPath(list), rows.map((row, index) => (back.has(index) ? { ...row, ...back.get(index) } : row)))
+    }
     for (const key of reviewKeys) pairs.push(new FieldPath(TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD, key), deleteField())
     if (pairs.length === 0) return 0
     const [first, firstValue, ...rest] = pairs
     transaction.update(sheetRef, first as FieldPath, firstValue, ...rest, ...metaPairs)
-    return plan.reviews.remove.length + Object.keys(plan.reviews.set).length
+    return reviewKeys.length
   })
   undone += reviewsUndone
   return { undone, refused }

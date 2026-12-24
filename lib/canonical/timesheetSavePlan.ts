@@ -1125,6 +1125,7 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
     const row = (value: unknown) => (value && typeof value === 'object' ? (value as Row) : null)
     const record = timesheetReviewerReviewRecord({
       sheet: signedSheet,
+      sheetDocId: input.documentId,
       entryId,
       before: row(storedReviews[entryId]),
       editedBy: input.writerUserId,
