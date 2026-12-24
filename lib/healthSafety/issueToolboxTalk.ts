@@ -1,9 +1,4 @@
-import {
-  normalizeDocumentId,
-  normalizeHSSignatureStatus,
-  type ToolboxTalkIssueRows,
-  type ToolboxTalkSender,
-} from '@/lib/canonical'
+import type { ToolboxTalkIssueRows, ToolboxTalkSender } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { HSProjectSafetyData, HSToolboxTalk, User } from '@/types'
 
@@ -29,28 +24,17 @@ export function toolboxTalkRoster(users: User[]) {
   })
 }
 
-/**
- * The job's data with an issued talk on it (rows from the rulebook's `toolboxTalkIssueRows`). A retry of a save that
- * only partly worked has the same issue id, so it takes the place of that issue and its unsigned rows; a signature
- * somebody has made since stays, and that person gets no second row.
- */
+/** The job's data with a newly issued talk on it (rows from the rulebook's `toolboxTalkIssueRows`). */
 export function dataWithIssuedTalk(
   current: HSProjectSafetyData,
   rows: ToolboxTalkIssueRows & { issue: NonNullable<ToolboxTalkIssueRows['issue']> },
   talk: HSToolboxTalk | undefined
 ): HSProjectSafetyData {
   const { publishAt, ...issue } = rows.issue
-  const issueKey = normalizeDocumentId(issue.id)
-  const signatures = current.signatures.filter(
-    (row) => normalizeDocumentId(row.issueId) !== issueKey || normalizeHSSignatureStatus(row.status) === 'signed'
-  )
-  const signed = new Set(
-    signatures.filter((row) => normalizeDocumentId(row.issueId) === issueKey).map((row) => normalizeDocumentId(row.userId))
-  )
   return {
     ...current,
     // The issued talk goes onto the job in the same save, never the whole library.
-    talks: rows.talkToCopy && talk ? [{ ...talk, updatedAt: new Date() }, ...current.talks] : current.talks,
+    talks: rows.talkToCopy && talk ? [{ ...talk, updatedAt: new Date(issue.issuedAt) }, ...current.talks] : current.talks,
     issues: [
       {
         ...issue,
@@ -58,8 +42,8 @@ export function dataWithIssuedTalk(
         issuedAt: new Date(issue.issuedAt),
         publishAt: publishAt == null ? undefined : new Date(publishAt),
       },
-      ...current.issues.filter((row) => normalizeDocumentId(row.id) !== issueKey),
+      ...current.issues,
     ],
-    signatures: [...rows.signatures.filter((row) => !signed.has(normalizeDocumentId(row.userId))), ...signatures],
+    signatures: [...rows.signatures, ...current.signatures],
   }
 }

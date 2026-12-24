@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.164.0
+# iOS follow-on — rulebook 1.165.0
 
 Generated 2026-12-24 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.163.0 → 1.164.0
-Packed hash: 37c8596cd822ff0d54760dd362daf63a5b0bb1ea2cb047675bc1d4c4813fb8fe
-Rulebook sha256: 0aeabecbf9e4461651cae7aa230a24bd624647926431739beb139aec8175a01b
+Rulebook version: 1.164.0 → 1.165.0
+Packed hash: e99106890a8a8493b1e6db88af73fc82159d7abaa53b1c2068254fe27bb0ddbe
+Rulebook sha256: a0940bbb8f9fcb30714bd15ec67971914a2ffa7bfc085b10faae00b22531ee44
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,48 +24,38 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/cross-platform-contract.json, lib/canonical/deadlineList.samples.ts, lib/canonical/deadlineList.test.ts, lib/canonical/deadlineList.ts, lib/canonical/deadlineWrites.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/recordsDocuments.ts
 Done when:
-- [ ] Packed hash in iOS equals 37c8596cd822ff0d54760dd362daf63a5b0bb1ea2cb047675bc1d4c4813fb8fe
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0aeabecbf9e4461651cae7aa230a24bd624647926431739beb139aec8175a01b)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.164.0)
+- [ ] Packed hash in iOS equals e99106890a8a8493b1e6db88af73fc82159d7abaa53b1c2068254fe27bb0ddbe
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 a0940bbb8f9fcb30714bd15ec67971914a2ffa7bfc085b10faae00b22531ee44)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.165.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.164.0
+## What changed in 1.165.0
 
-- **The owner's answers on toolbox talks and the deadline list** (24 Dec, all eleven; §23, §39). Three change what the rule gives; the other eight confirm what 1.162.0 and 1.163.0 already do.
-- Deadlines due on the same day go A to Z by title (`deadlineList`, `sortDeadlines`, `groupDeadlines`, `deadlineTimeline`); before, two due at the same moment stayed as they were stored and the hour counted. The summary's "Next", and which spelling of a floor or person the filters show first, follow the same order. `deadlineList` takes its `items` in any order; `sortDeadlines` takes the time zone as a third input.
-- A job with no deadlines says "No deadlines yet" on All, and each other tab its own words, even with a filter on (`deadlineEmptyText` input `noDeadlines`; `deadlineList` gives it).
-- A deadline with no due date reads "No due date" on the website too: the page no longer fills in the moment it was opened, and no longer saves that moment as the due date or in the history (`deadlineItemWriteFields` keeps a missing `due` and `from` null).
+- **A Health & safety save no longer loses what somebody else saved meanwhile** (§1). `healthSafetyDocumentWriteFields` takes `options.keepStoredRows`: the caller sends only the rows it adds or changes, a stored row it did not send stays exactly as it is stored, and only a row named in `removedIds` goes. Without it the answer is as before.
+- The website uses it for every save (issue, schedule, send to more people, sign, remind, and uploading a talk, RAMS or another document), in one transaction on both stored copies. Before, it wrote back the whole copy the page showed: two saves at once kept only the second, a long upload put the job back to how it was when it started, and saving anything put back a talk or a person the iPhone had removed. One case stays until the owner answers which stored copy counts (24 Dec): a talk a phone removed comes back when somebody on the website, which still shows it, sends it to more people.
+- A save the website runs again because its answer was lost leaves a talk or an upload that is already stored alone, and each person is told once. Sending a talk to more people when somebody has removed it in that moment is refused, with the reason, and tells nobody.
+- When the last two people sign a talk at once it is completed; before, it could stay awaiting. A signature that is stored is never reported as failed because the talk's status was not saved: the next save on the job puts the status right. Two RAMS uploads of one title at once are two versions, not the same one twice.
 
-## iOS work for 1.164.0
+## iOS work for 1.165.0
 
-The owner answered all eleven toolbox talk and deadline questions on 24 Dec: the recommendation each time. With this version the rule gives every answer; the iPhone gets them by calling `deadlineList` (hand-off v1.163.0) and the toolbox functions (v1.162.0). Nothing in those two notes waits for the owner any more.
+Health & safety saves on the website. Nothing to change on the phones for this version: `healthSafetyDocumentWriteFields` answers their calls exactly as before.
 
-**1. No due date: pass the null.** `FirebaseBackend.swift` (about 13009, `?? Date()`) fills in the moment of loading, so the deadline reads "Due today" every day, and a save stores that moment. `DLDeadline.due` becomes optional: a missing date stays missing, on screen, in what is saved (`due: null`) and in the history lines (`created` and `rescheduled` `from`). The rule then says "No due date", puts it under Later, last, and leaves it off the timeline. Editing it asks for a due date (`deadlineFormSave` refuses without one); Reschedule sets the first one, with "No due date" as the current date.
+**1. New, only for a caller that asks.** `healthSafetyDocumentWriteFields(stored, next, { removedIds, keepStoredRows: true })`: `next` holds only the rows this save adds or changes. A stored row that is not in it stays exactly as it is stored, also one without an id; a row named in `removedIds` goes; new rows go first and a stored row keeps its place. Never send the whole copy with it: every row sent is written, so an old copy would put back what others changed or removed. Without the input a stored row that is not sent is dropped, so `next` has to be the whole list, built from the stored document.
 
-**2. Two due the same day** go A to Z by title. `deadlineList` does it; give `items` in any order. Called on its own, `sortDeadlines(items, sort, timeZone)` now takes the time zone.
+**2. Same on the website now.** It wrote back the whole copy its page showed, so it could drop a talk, a person or an upload saved on a phone in the same moment, and could put back a talk or a person the phone had just removed. Both are gone, except that a talk the phone removed comes back when somebody on the website sends it to more people: the website still shows it from its second copy.
 
-**3. A job with no deadlines** says "No deadlines yet" on All even with a filter on (the other tabs keep their own words, such as "Nothing overdue"), as the iPhone already does. `deadlineList` gives it as `empty`; called on its own, `deadlineEmptyText` takes `noDeadlines: true`.
+**3. Waiting for the owner, build nothing yet:** which of the website's two stored copies counts, and one shared rule for sending RAMS for signature.
 
-**4. The other eight answers** are what the rules already do, and what the iPhone changes to:
-- a talk is not offered to someone who has not finished signing up (`toolboxTalkRecipientChoices`);
-- the talk library is in the rulebook's order (`toolboxTalkPicker`), which replaces the iPhone's own order ("My uploads" last, newest first);
-- people are told about a scheduled talk as soon as it is saved (`toolboxTalkIssueWrite`);
-- the timeline lists a deadline outside its six weeks with no bar (`bar` null);
-- beside each deadline on the timeline, `whenText`;
-- "Due date", "Add deadline" and "Everyone" (`DEADLINE_GROUPINGS`, `DEADLINE_LIST_COPY`, `DEADLINE_EVERYONE`);
-- Completed on All has Hide / Show (`canCollapse`);
-- a completed deadline shows the day it was finished (`dayText`).
-
-`minimumIosBuild` not needed: display only.
+`minimumIosBuild` not needed: nothing stored has a new shape.
 
 ## New rulebook sections
 
-- 1.164.0 — 2026-12-24
+- 1.165.0 — 2026-12-24
 
 ## Workflow for the iOS agent
 

@@ -7350,6 +7350,40 @@ test('1.9.0 removing the last health & safety row or job type needs an explicit 
   assert.deepEqual(jobTypesWriteFields(['Electrical'], ['Plumbing']), { set: { jobTypes: ['Plumbing'] } })
 })
 
+test('1.165.0 a stored health & safety row the caller did not send is kept only when it asks, and a removed one goes', async () => {
+  const { healthSafetyDocumentWriteFields } = await import('./recordsDocuments.ts')
+  // I2, the code-only talk and R1 were saved after the caller read the document.
+  const stored = {
+    issues: [{ id: 'I2', status: 'completed', ramsDocumentId: 'R1' }, { id: 'I1', status: 'awaiting', recipientUserIds: ['u1'], issuedAt: 5 }],
+    talks: [{ referenceCode: 'TBT-1', title: 'No id' }, { id: 'T1', title: 'Ladders' }],
+    signatures: [{ id: 'S1', issueId: 'I1', userId: 'u1', status: 'pending' }, { id: 's1', issueId: 'I1', userId: 'u1', status: 'signed' }, { id: 'S2', status: 'pending' }],
+    ramsDocuments: [{ id: 'R1', fileURL: 'https://f/r1' }],
+  }
+  const change = { issues: [{ id: 'i1', status: 'complete' }, { id: 'I3', status: 'awaiting' }], talks: [{ id: 'T2', title: 'New' }] }
+  // Asked for nothing: as before, the list is what was sent.
+  assert.deepEqual((healthSafetyDocumentWriteFields(stored, change).set.issues as { id: string }[]).map((row) => row.id), ['i1', 'I3'])
+  const keep = (next: object, removedIds?: object) => healthSafetyDocumentWriteFields(stored, next, { keepStoredRows: true, removedIds })
+  assert.deepEqual(keep(change), {
+    set: {
+      issues: [{ id: 'I3', status: 'awaiting' }, stored.issues[0], { ...stored.issues[1], id: 'i1', status: 'completed' }],
+      talks: [{ id: 'T2', title: 'New' }, ...stored.talks],
+    },
+    remove: [],
+  })
+  // Nothing changed is nothing written, an empty list included.
+  assert.deepEqual(keep({ issues: [], talks: [{ id: 'T1', title: 'Ladders' }], ramsDocuments: [{ id: 'R1', fileURL: '' }] }), { set: {}, remove: [] })
+  // Removed is removed, one of several or the last one, with nothing else to send; also when it is sent as well.
+  assert.deepEqual(keep({ issues: [] }, { issues: ['i2'] }).set, { issues: [stored.issues[1]] })
+  assert.deepEqual(keep({ ramsDocuments: [] }, { ramsDocuments: ['R1'] }).set, { ramsDocuments: [] })
+  assert.deepEqual(keep({ issues: [{ id: 'I2', status: 'awaiting' }] }, { issues: ['I2', 'gone'] }).set, { issues: [stored.issues[1]] })
+  // Two stored rows with one id are one row once it is changed, laid over the later one, as before.
+  assert.deepEqual(keep({ signatures: [{ id: 'S1', reminderSentAt: 7 }] }).set.signatures, [
+    { id: 'S1', issueId: 'I1', userId: 'u1', status: 'signed', reminderSentAt: 7 },
+    stored.signatures[2],
+  ])
+  assert.deepEqual(healthSafetyDocumentWriteFields(null, change, { keepStoredRows: true }), healthSafetyDocumentWriteFields(null, change))
+})
+
 test('1.9.0 removing a recipient or an issue removes only those signatures', async () => {
   const { healthSafetySignatureRemovalWrites, healthSafetySignatureKey } = await import('./recordsDocuments.ts')
   const stored = {

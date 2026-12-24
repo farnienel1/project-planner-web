@@ -7,6 +7,7 @@ import {
   FieldPath,
   getDoc,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -18,7 +19,18 @@ import { db } from '@/lib/firebase/config'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { healthSafetyDocPath } from '@/lib/healthSafety/healthSafetyPaths'
 import { parseHealthSafetyPayload, mergeHealthSafetyPayload } from '@/lib/healthSafety/parseHealthSafety'
-import { serializeHealthSafetyPayload } from '@/lib/healthSafety/serializeHealthSafety'
+import {
+  emptyHealthSafetyData,
+  issueIn,
+  NothingToSave,
+  planHealthSafetySave,
+  remindedRows,
+  statusAfterSigning,
+  untilSaved,
+  withAddedPeople,
+  withUploadedTalk,
+  type HealthSafetyChange,
+} from '@/lib/healthSafety/healthSafetySave'
 import type { HSProjectSafetyData, HSToolboxTalk, User } from '@/types'
 import {
   dataWithIssuedTalk,
@@ -26,20 +38,16 @@ import {
   toolboxTalkSender,
   type ToolboxTalkAudience,
 } from '@/lib/healthSafety/issueToolboxTalk'
-import { newUuid, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
+import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
   healthSafetyDocumentId,
   healthSafetyDocumentIds,
-  healthSafetyDocumentWriteFields,
-  healthSafetyIssueStatus,
-  healthSafetySignatureKey,
   healthSafetySignatureWriteFields,
-  normalizeHSIssueStatus,
-  normalizeHSSignatureStatus,
   toolboxTalkAddRecipientsRows,
   toolboxTalkIssueRows,
+  toolboxTalkIssueWrite,
   toolboxTalkReminder,
   type HealthSafetySignatureWrite,
   type ToolboxIssueNotice,
@@ -47,15 +55,6 @@ import {
 import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { keyedSingleFlight } from '@/lib/healthSafety/singleFlight'
-
-const emptyData = (): HSProjectSafetyData => ({
-  talks: [],
-  issues: [],
-  signatures: [],
-  ramsDocuments: [],
-  otherDocuments: [],
-  updatedAt: new Date(),
-})
 
 function hsDocRef(organizationId: string, projectId: string, isSmallWorks: boolean) {
   const { segments } = healthSafetyDocPath(organizationId, projectId, isSmallWorks)
@@ -67,30 +66,23 @@ function legacyHsDocRef(organizationId: string, projectId: string, isSmallWorks:
   return doc(db, 'organizations', organizationId, 'settings', healthSafetyDocumentId(projectId, isSmallWorks))
 }
 
-type HSArrays = Parameters<typeof healthSafetyDocumentWriteFields>[1]
-/** Rulebook 1.9.0: row ids the user deliberately removed in this save (lets the last row go). */
-type HSRemovedIds = NonNullable<NonNullable<Parameters<typeof healthSafetyDocumentWriteFields>[2]>['removedIds']>
+/** Every document that may hold the job's data: the two copies a save writes, then a settings id older builds wrote. */
+function hsReadRefs(organizationId: string, projectId: string, isSmallWorks: boolean) {
+  const [, ...olderIds] = healthSafetyDocumentIds(projectId, isSmallWorks)
+  return [
+    hsDocRef(organizationId, projectId, isSmallWorks),
+    legacyHsDocRef(organizationId, projectId, isSmallWorks),
+    ...olderIds.map((id) => doc(db, 'organizations', organizationId, 'settings', id)),
+  ] as const
+}
+
+function hsProjectKey(organizationId: string, projectId: string, isSmallWorks: boolean) {
+  return `${organizationId}:${projectId}:${isSmallWorks ? 'sw' : 'p'}`
+}
 
 /** The live listeners for the job whose health & safety screen is open (rulebook 1.9.0 §1). */
 let hsUnsubs: Unsubscribe[] = []
 let hsListeningKey = ''
-
-/** One health & safety copy saved as `healthSafetyDocumentWriteFields` says (create when missing). */
-async function saveHealthSafetyArrays(
-  ref: DocumentReference,
-  payload: Record<string, unknown>,
-  removedIds?: HSRemovedIds
-): Promise<void> {
-  const snap = await getDoc(ref)
-  const stored = snap.exists() ? (snap.data() as Record<string, unknown>) : null
-  const write = healthSafetyDocumentWriteFields(stored, payload as HSArrays, { removedIds })
-  if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
-  if (!stored) {
-    await setDoc(ref, { ...write.set, updatedAt: serverTimestamp() }, { merge: true })
-    return
-  }
-  await updateDoc(ref, { ...firestoreUpdateFields(write), updatedAt: serverTimestamp() })
-}
 
 /** Per-signer field-path updates (`signatureRecords.{key}`) plus an arrayUnion of each row onto `signatures`. */
 async function writeSignatures(ref: DocumentReference, writes: HealthSafetySignatureWrite[]): Promise<void> {
@@ -152,8 +144,8 @@ interface HealthSafetyState {
     organizationId: string,
     projectId: string,
     isSmallWorks: boolean,
-    data: HSProjectSafetyData,
-    options?: { removedIds?: HSRemovedIds }
+    /** Made on the documents as stored when the save runs, never on the copy the page shows. */
+    change: HealthSafetyChange
   ) => Promise<void>
   /** Stop listening (the screen closed). */
   stopListening: () => void
@@ -215,7 +207,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   // web document and each settings id, `healthSafetyDocumentIds`) has a listener; the merged result is published on
   // each change, so an issue or signature from iOS appears without reopening the screen.
   load: async (organizationId, projectId, isSmallWorks) => {
-    const projectKey = `${organizationId}:${projectId}:${isSmallWorks ? 'sw' : 'p'}`
+    const projectKey = hsProjectKey(organizationId, projectId, isSmallWorks)
     const stale = get().projectKey !== projectKey
     if (stale || !get().data) set({ loading: true, error: null, data: stale ? null : get().data, projectKey })
     else set({ error: null })
@@ -226,10 +218,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     for (const stop of hsUnsubs) stop()
     hsUnsubs = []
     hsListeningKey = projectKey
-    const refs = [
-      hsDocRef(organizationId, projectId, isSmallWorks),
-      ...healthSafetyDocumentIds(projectId, isSmallWorks).map((id) => doc(db, 'organizations', organizationId, 'settings', id)),
-    ]
+    const refs = hsReadRefs(organizationId, projectId, isSmallWorks)
     const latest: Array<HSProjectSafetyData | undefined> = refs.map(() => undefined)
     await new Promise<void>((resolve) => {
       let resolved = false
@@ -253,12 +242,12 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
             (snap) => {
               latest[index] = snap.exists()
                 ? parseHealthSafetyPayload(snap.data() as Record<string, unknown>, projectId)
-                : emptyData()
+                : emptyHealthSafetyData()
               publish()
             },
             (error) => {
               // A copy this account cannot read counts as empty; the others still publish.
-              latest[index] = emptyData()
+              latest[index] = emptyHealthSafetyData()
               if (latest.every((entry) => entry !== undefined)) publish()
               else if (index === 0) set({ error: error.message })
               finish()
@@ -276,42 +265,67 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     hsListeningKey = ''
   },
 
-  save: async (organizationId, projectId, isSmallWorks, data, options) => {
-    const payload = sanitizeForFirestore(serializeHealthSafetyPayload(data)) as Record<string, unknown>
-    // Rulebook 1.8.0 §1 (`healthSafetyDocumentWriteFields`): only arrays that changed are written, each row laid over
-    // its stored row (iOS-only fields kept), an empty list never replaces a stored one, issue status stored
-    // `completed`, and `signatureRecords` (per-signer signatures) is never touched.
-    await Promise.all(
-      [hsDocRef(organizationId, projectId, isSmallWorks), legacyHsDocRef(organizationId, projectId, isSmallWorks)].map(
-        (ref) => saveHealthSafetyArrays(ref, payload, options?.removedIds)
-      )
+  save: async (organizationId, projectId, isSmallWorks, change) => {
+    const [own, settings, ...older] = hsReadRefs(organizationId, projectId, isSmallWorks)
+    // Rulebook §1 (`healthSafetyDocumentWriteFields`, `keepStoredRows`): both copies are read and written in one
+    // transaction, so a row a colleague saved meanwhile stays, and one they removed is not put back.
+    let shown = get().data
+    const data = await untilSaved(() =>
+      runTransaction(db, async (transaction) => {
+        shown = get().data
+        const stored = async (ref: DocumentReference) => ((await transaction.get(ref)).data() as Record<string, unknown> | undefined) ?? null
+        const [ownDoc, settingsDoc, ...olderDocs] = await Promise.all([stored(own), stored(settings), ...older.map(stored)])
+        const plan = planHealthSafetySave([ownDoc, settingsDoc, ...olderDocs], projectId, change)
+        const copies = [
+          { ref: own, missing: !ownDoc, write: plan.writes[0] },
+          { ref: settings, missing: !settingsDoc, write: plan.writes[1] },
+        ].filter(({ write }) => Object.keys(write.set).length > 0 || write.remove.length > 0)
+        if (copies.length === 0) throw new NothingToSave(plan.data)
+        for (const { ref, missing, write } of copies) {
+          const fields = { ...firestoreUpdateFields(write), updatedAt: serverTimestamp() }
+          if (missing) transaction.set(ref, fields, { merge: true })
+          else transaction.update(ref, fields)
+        }
+        return plan.data
+      })
     )
-    set({ data: { ...data, updatedAt: new Date() } })
+    // Not when the listener has shown something newer meanwhile, or the person has opened another job.
+    if (get().data === shown && get().projectKey === hsProjectKey(organizationId, projectId, isSmallWorks)) {
+      set({ data: { ...data, updatedAt: new Date() } })
+    }
   },
 
   issueToolboxTalk: async (organizationId, projectId, isSmallWorks, talk, recipientUserIds, audience, options) => {
-    const current = get().data ?? emptyData()
-    const rows = toolboxTalkIssueRows({
+    const input = {
       ...toolboxTalkContext(projectId, isSmallWorks, audience),
       issueId: options.issueId,
       talk,
-      storedTalks: current.talks,
       recipientUserIds,
       includeIssuer: options.includeIssuer,
       issuer: toolboxTalkSender(audience, inboxActorUserId()),
       scheduled: options.scheduled,
       publishAt: options.publishAtMs,
       timeZone: organizationZoneOr(),
-    })
+    }
+    const rows = toolboxTalkIssueRows(input)
     const { issue } = rows
     if (!issue) return rows.message
-    await get().save(organizationId, projectId, isSmallWorks, dataWithIssuedTalk(current, { ...rows, issue }, talk))
-    await saveToolboxTalkNotices(organizationId, rows.notices)
+    let notices: ToolboxIssueNotice[] | null = null
+    await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+      // Rulebook §39 (`toolboxTalkIssueWrite`): tried again after a save whose answer was lost, the talk is already
+      // stored, so nothing is written and what colleagues did with it since stays. The first try says who is told:
+      // somebody a colleague has added since was told by that colleague.
+      const write = toolboxTalkIssueWrite({ ...input, stored: { ...all } })
+      notices ??= write.notices
+      if (write.action === 'none') return copy
+      return dataWithIssuedTalk(copy, { ...toolboxTalkIssueRows({ ...input, storedTalks: copy.talks }), issue }, talk)
+    })
+    await saveToolboxTalkNotices(organizationId, notices ?? [])
     return null
   },
 
   signToolboxTalk: async (organizationId, projectId, isSmallWorks, issueId, userId, signatureImageBase64, aliasUserIds) => {
-    const current = get().data ?? emptyData()
+    const current = get().data ?? emptyHealthSafetyData()
     const now = new Date()
     const ids = new Set([userId, ...(aliasUserIds || [])].filter(Boolean).map((id) => id.toLowerCase()))
     const own = current.signatures.filter((sig) => sig.issueId === issueId && ids.has(sig.userId.toLowerCase()))
@@ -337,29 +351,14 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         (ref) => writeSignatures(ref, writes)
       )
     )
-    const signedKeys = new Set(writes.map((write) => write.fieldPath[1]))
-    const signatures = current.signatures.map((sig) =>
-      signedKeys.has(healthSafetySignatureKey(sig.issueId, sig.userId))
-        ? { ...sig, status: 'signed', readConfirmed: true, signatureImageBase64, signedAt: now }
-        : sig
-    )
-    const issue = current.issues.find((row) => row.id === issueId)
-    const status = issue
-      ? healthSafetyIssueStatus(
-          { id: issue.id, status: normalizeHSIssueStatus(issue.status), recipientUserIds: issue.recipientUserIds },
-          signatures.map((sig) => ({ issueId: sig.issueId, userId: sig.userId, status: normalizeHSSignatureStatus(sig.status) }))
-        )
-      : null
-    if (issue && status && status !== normalizeHSIssueStatus(issue.status)) {
-      const issues = current.issues.map((row) => (row.id === issueId ? { ...row, status } : row))
-      await get().save(organizationId, projectId, isSmallWorks, { ...current, signatures, issues })
-    } else {
-      set({ data: { ...current, signatures, updatedAt: now } })
-    }
+    // Read after the signature is stored, so the last two people to sign at once still complete the talk. The person has
+    // signed also when this fails: the next save on the job puts the status right (`planHealthSafetySave`).
+    await get()
+      .save(organizationId, projectId, isSmallWorks, statusAfterSigning)
+      .catch((error) => console.warn('toolbox talk status not saved', issueId, error))
   },
 
   addToolboxTalk: async (organizationId, projectId, isSmallWorks, talk) => {
-    const current = get().data ?? emptyData()
     const entry: HSToolboxTalk = {
       id: talk.id || newUuid(),
       referenceCode: talk.referenceCode,
@@ -375,38 +374,35 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       updatedAt: new Date(),
       fileURL: talk.fileURL,
     }
-    await get().save(organizationId, projectId, isSmallWorks, {
-      ...current,
-      talks: [entry, ...current.talks.filter((t) => t.id !== entry.id)],
-    })
+    await get().save(organizationId, projectId, isSmallWorks, withUploadedTalk(entry))
   },
 
   remindPending: async (organizationId, projectId, isSmallWorks, issueId, talkTitle, audience) => {
-    const current = get().data ?? emptyData()
     const now = new Date()
     const users = audience?.users ?? []
-    const issue = current.issues.find((row) => row.id === issueId)
     // Rulebook §1 / §13 (P472, `toolboxTalkReminder`): who is asked again, the stamp on their rows and one notice each,
     // never the sender. Web keeps its own words until both apps use one text (owner question, 23 Dec). Web stamps the
     // `signatures` list only (`save`), never a signer's own `signatureRecords` entry, so a signature made meanwhile that has one stays.
-    const reminder = toolboxTalkReminder({
-      issue: { id: issueId, publishAtMs: issue?.publishAt?.getTime() ?? null },
-      signatures: current.signatures,
-      talkTitle,
-      sender: audience?.actor ? toolboxTalkSender({ actor: audience.actor, users: [...users] }, null) : inboxActorUserId() || null,
-      roster: rulebookRoster(users),
-      jobId: projectId,
-      jobCollection: isSmallWorks ? 'smallWorks' : 'projects',
-      nowMs: now.getTime(),
-      words: 'web',
+    const reminderFor = (data: HSProjectSafetyData) =>
+      toolboxTalkReminder({
+        issue: { id: issueId, publishAtMs: issueIn(data, issueId)?.publishAt?.getTime() ?? null },
+        signatures: data.signatures,
+        talkTitle,
+        sender: audience?.actor ? toolboxTalkSender({ actor: audience.actor, users: [...users] }, null) : inboxActorUserId() || null,
+        roster: rulebookRoster(users),
+        jobId: projectId,
+        jobCollection: isSmallWorks ? 'smallWorks' : 'projects',
+        nowMs: now.getTime(),
+        words: 'web',
+      })
+    let notices: ReturnType<typeof toolboxTalkReminder>['notices'] = []
+    await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+      const reminder = reminderFor(all)
+      notices = reminder.notices
+      return remindedRows(copy, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), now)
     })
-    const remindedKeys = new Set(reminder.fieldWrites.map((write) => write.fieldPath[1]))
-    const signatures = current.signatures.map((sig) =>
-      remindedKeys.has(healthSafetySignatureKey(sig.issueId, sig.userId)) ? { ...sig, reminderSentAt: now } : sig
-    )
-    await get().save(organizationId, projectId, isSmallWorks, { ...current, signatures })
     await Promise.all(
-      reminder.notices.map((notice) =>
+      notices.map((notice) =>
         saveInboxNotification({ organizationId, ...notice, relatedId: notice.relatedId ?? projectId })
       )
     )
@@ -416,27 +412,30 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     // A second call for the same issue while the first is saving joins it (double click), so the added people
     // get one notice each.
     return addRecipientsOnce(`${organizationId}:${issueId}`, async () => {
-      const current = get().data ?? emptyData()
-      const rows = toolboxTalkAddRecipientsRows({
-        ...toolboxTalkContext(projectId, isSmallWorks, audience),
-        issue: current.issues.find((row) => row.id === issueId),
-        signatures: current.signatures,
-        addedUserIds: userIds,
-        sender: toolboxTalkSender(audience, inboxActorUserId()),
-        talkTitle: audience.talkTitle,
+      const context = toolboxTalkContext(projectId, isSmallWorks, audience)
+      const rowsFor = (data: HSProjectSafetyData) =>
+        toolboxTalkAddRecipientsRows({
+          ...context,
+          issue: issueIn(data, issueId),
+          signatures: data.signatures,
+          addedUserIds: userIds,
+          sender: toolboxTalkSender(audience, inboxActorUserId()),
+          talkTitle: audience.talkTitle,
+        })
+      const shown = rowsFor(get().data ?? emptyHealthSafetyData())
+      if (shown.addedUserIds.length === 0) return shown.message
+      const change = withAddedPeople(issueId, rowsFor)
+      let saved: typeof shown | null = null
+      await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+        const rows = rowsFor(all)
+        // Tried again after a save whose answer was lost, nobody is left to add: those people are still told. Not when
+        // the talk is gone by now: then nothing is sent, and the person is told why.
+        if (!saved || rows.addedUserIds.length > 0 || rows.refusal) saved = rows
+        return change(copy, all)
       })
-      if (rows.addedUserIds.length === 0) return rows.message
-      await get().save(organizationId, projectId, isSmallWorks, {
-        ...current,
-        issues: current.issues.map((row) =>
-          row.id === issueId
-            ? { ...row, recipientUserIds: rows.recipientUserIds, status: rows.status ?? row.status }
-            : row
-        ),
-        signatures: [...rows.signatures, ...current.signatures],
-      })
-      await saveToolboxTalkNotices(organizationId, rows.notices)
-      return null
+      const { message, notices } = saved ?? shown
+      await saveToolboxTalkNotices(organizationId, notices)
+      return message
     })
   },
 }))
