@@ -6,7 +6,12 @@ The canonical rulebook is the single source of business rules for this web app a
 
 `docs/RULEBOOK.md` is the one rulebook for web, iOS and Android (versioned, with a changelog). The code that implements each rule is `lib/canonical`. iOS keeps a byte-identical mirror; never let them drift.
 
-@docs/RULEBOOK.md
+**Two files are not loaded into the chat, on purpose** (owner, 24 Dec). `docs/RULEBOOK.md` and `docs/OWNER_DECISIONS.md` are about 2 MB together, which filled a chat before any work started. They are still binding. Open only the parts you need, every time:
+
+- **Rules.** Before you change or review an area, find its section with `grep -nE '^## |^### [0-9]+\.[0-9]+ ' docs/RULEBOOK.md` and read that section's whole line range (`sed -n '<from>,<to>p'`). Read a long section in several ranges; never cut a section's text. Then search the whole file for the function you will call (`grep -noE '.{0,250}<function>.{0,350}' docs/RULEBOOK.md`), because a rule is often named in more than one section.
+- **Owner decisions.** At the start of every chat read `sed -n '1,36p' docs/OWNER_DECISIONS.md` (how the register works and the standing rules). Before you plan, build or ask the owner anything, search it for the area, the screen and the function (`grep -niE '<narrow words>' docs/OWNER_DECISIONS.md | cut -c1-900`; open a row that was cut by its line number, because the status is at the end), and read the newest sections: `grep -n '^## ' docs/OWNER_DECISIONS.md | tail`. A later row can replace an earlier one. Never tell the owner a decision does not exist, and never ask a question again, without this search.
+- Never print either file whole, and never add an `@` import of them back.
+
 @AGENTS.md
 @docs/agent-rules/canonical-architecture.md
 @docs/agent-rules/shared-operational-change.md
@@ -14,7 +19,6 @@ The canonical rulebook is the single source of business rules for this web app a
 @docs/agent-rules/ios-parity-upgrades.md
 @docs/agent-rules/feature-completeness.md
 @docs/agent-rules/platform-guardrails.md
-@docs/OWNER_DECISIONS.md
 @docs/agent-rules/owner-working-style.md
 
 The full boundary, every shared function and the iOS side are described in `docs/CANONICAL_ARCHITECTURE.md`. Read it before changing bookings, warnings, invoicing, labour, organisation context, dates, people, invites, notifications or billing.

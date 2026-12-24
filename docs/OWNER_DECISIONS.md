@@ -1,6 +1,6 @@
 # Owner decisions register
 
-Every product decision the owner has made, with the date and the release that delivers it. **Every Claude session reads this before planning work** (imported from `CLAUDE.md`). The rulebook (`docs/RULEBOOK.md`) is the specification; this file is the reason behind it and the list of what is still owed.
+Every product decision the owner has made, with the date and the release that delivers it. **Every Claude session searches this for its area before planning work** (how: `CLAUDE.md`; it is not loaded whole). The rulebook (`docs/RULEBOOK.md`) is the specification; this file is the reason behind it and the list of what is still owed.
 
 How to use it:
 - A new decision is added here in the same change that acts on it, or by the session lead the day it is made: date, what was decided, and the release.
@@ -33,6 +33,7 @@ How to use it:
 | 21 Nov | **Framework upgrades before launch** (owner: "do all three before launch but ensure nothing breaks"): React 19, Tailwind CSS 4, TypeScript. 22 Nov (owner: "go with your recommendation"): TypeScript **6.0** now (pinned below 6.1), 7 once typescript-eslint supports it; the 59 Tailwind classes that never showed on Tailwind 3 (card shadows, icon tints, see-through headers) **stay off** so the live look is unchanged. UI-only (guardrail 7): screenshots matched. | done web (#402, #403, #404); TypeScript 7 open (Dependabot #397); the 59 styles a post-launch option |
 | 16 Nov | **Rules publish button:** Claude may publish Firestore rules, Storage rules and indexes through the GitHub Actions workflow (key stored by the owner as a GitHub secret), after the full rules bar passes; functions stay owner-deployed for now. Supersedes the rules part of 4 Nov 'deployed by the owner by hand'. (`.github/workflows/firebase-rules-deploy.yml`, `docs/firebase-rules-deploy.md`) | done (#346, merged 16 Nov): environment `firebase-rules` (main only) with its secret, key rotated; first run 16 Nov published main's 1.54.2 Firestore rules, Storage rules and indexes, live ruleset checked against main |
 | 23 Dec | **Faster checks on GitHub, in one small pull request, no test removed, skipped or weakened.** Pull requests: a new push stops the older run. Main: one run at a time and the newest waits. The slowest job (`build-and-test`) runs as two parts at the same time with one final check of the same name that is red if any part is missing or red. Avoid needless pushes: web, iPhone and Android share one limit on jobs at once. | done web (draft PR, `local/ci`); iOS already cancels older pull request runs (`rulebook.yml`) |
+| 24 Dec | **Chats no longer load the whole rulebook and decisions register** (owner: "What ever is fastest", to "may I change the project's instruction file so chats stop loading them?"). `CLAUDE.md` says how to open the parts needed; both files stay binding. No rule or decision changes. | done (`CLAUDE.md`) |
 
 ## Scheduling, bookings and working hours
 
@@ -2474,7 +2475,7 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 
 | Date | Decision | Status |
 |---|---|---|
-| 23 Dec | **Clearing the signatures on a timesheet also clears the old "approved" time and the approver's name.** | **question: the owner had asked to be asked before this was built, and was not** (corrected 23 Dec) · in web + rulebook 1.151.0 (`timesheetClearedSignatures`); iPhone hand-off waits for the answer |
+| 23 Dec | **Clearing the signatures on a timesheet also clears the old "approved" time and the approver's name.** | **kept** (owner 24 Dec: "What ever is fastest", to "keep it or take it out?", keep recommended). It was built before the owner was asked (corrected 23 Dec) · in web + rulebook 1.151.0 (`timesheetClearedSignatures`); iPhone and Android may now follow |
 | 23 Dec | **A person who now signs their own timesheet can change price work or an expense on one an earlier line manager signed off** (not exported): the change is saved, the old sign-off goes and they sign again. Never for someone whose line manager signs. | owner yes (asked about an expense; price work works the same, to confirm) · done web + rulebook (`timesheetSavePlan`); today's security rules accept it (emulator); iPhone hand-off |
 | 23 Dec | **Adding, changing or deleting price work or an expense after signing, before the line manager signs, removes the person's signature on every app**, and the screen says so first. Late extras after sign-off are unchanged; a save that changes nothing removes nothing. | owner yes (asked about an expense; price work works the same, to confirm) · done web + rulebook (`timesheetEntryChangeWarning`, `timesheetOwnerEntriesNext`); iPhone hand-off |
 | 23 Dec | **The price work and expense form follows the website**, plus "Choose an end date." when the end date is ticked and empty. | owner yes (the words "Choose an end date." to confirm) · done web + rulebook (`timesheetEntryDraft`); iPhone hand-off |
