@@ -52,7 +52,7 @@ import {
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
-import { timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
+import { timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
@@ -134,6 +134,7 @@ import {
   TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE,
   TIMESHEET_ENTRY_DECLINED_WAITING_LABEL,
   TIMESHEET_SIGNATURE_REMOVED_MESSAGE,
+  TIMESHEET_REVIEW_CHANGED_MESSAGE,
   TIMESHEET_SIGN_CHANGED_MESSAGE,
   timesheetEntryDeclinedWaiting,
   TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE,
@@ -381,8 +382,12 @@ export function TimesheetPeriodPage({
   const localEdits = useRef(false)
   const lastPersistAt = useRef(0)
   // Rulebook 1.9.0 `timesheetChangedFields`: the sheet as loaded (or last saved / refreshed), the base a save diffs.
-  const baseDraft = useRef<TimesheetDraft | null>(null)
+  // A new object each time the sheet is read from the server, so a save on its way keeps to the one it was made from.
+  const sheetRead = useRef<{ base: TimesheetDraft | null }>({ base: null })
+  /** The message of a save that failed, until a later save, which holds the same change, worked. */
+  const saveError = useRef<string | null>(null)
   const pendingRemote = useRef<TimesheetDraft | null>(null)
+  const readAgain = useRef(false)
   const [updatedElsewhere, setUpdatedElsewhere] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -659,9 +664,9 @@ export function TimesheetPeriodPage({
   const entryAccess = canEditTimesheetEntry(draft, { viewerIsOwner: mode === 'mine', selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   // Rulebook 1.22.0 (§8): every figure below is `timesheetTotals` — the invoice rows summed — never an app sum.
   const sheetDays = subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : null
-  // 1.167.0 (P601): the line manager's decisions count before anyone signs too, as in the list and in the copy a signature
-  // makes. An exported sheet keeps the figures it was exported with: the decided ones when it holds a signed copy.
-  const decisionsApply = managerHasSigned || !draft.exportedAt || figuresDraft.weeklyReportOverride != null
+  // `timesheetDecisionsApply`: the line manager's decisions count before anyone signs too (1.167.0, P601).
+  const decisions = timesheetDecisionsApply({ ...draft, weeklyReportOverride: figuresDraft.weeklyReportOverride })
+  const decisionsApply = decisions.onLines
   const shownTotals = draftTotalsShown({
     managerHasSigned,
     lines: payroll.lineItems,
@@ -669,7 +674,7 @@ export function TimesheetPeriodPage({
     // Review of #344: a revision is priced in `decided` mode for everyone (its copied entries carry their decisions).
     // Review of #413: a reviewer viewing an exported sheet keeps the decided totals they saw before 1.71.0 hid the
     // line actions (an older self-signed export with review decisions and no snapshot).
-    decided: decisionsApply || isRevision || (mode === 'review' && viewerIsReviewer),
+    decided: decisions.inTotals || (mode === 'review' && viewerIsReviewer),
     reviewing: canManagerReview,
     timesheetDays: sheetDays,
     timeZone,
@@ -807,6 +812,8 @@ export function TimesheetPeriodPage({
 
   const persistOrganizationId = organization?.id
   const [saves] = useState(savesInFlight)
+  // One more after each save has its answer: a change from another device waits for that (below).
+  const [savesAnswered, setSavesAnswered] = useState(0)
   const persist = useCallback(
     async (
       next: TimesheetDraft,
@@ -856,31 +863,51 @@ export function TimesheetPeriodPage({
         subjectLineManagerIds: lineManagerUserIds(subjectUser, users),
         roster: rulebookRoster(users),
       })
-      const signedHere = Boolean(baseDraft.current?.operativeSignedAt || baseDraft.current?.managerSignedAt)
-      const reviews = await saves.track(saveTimesheetDraft({
-        organizationId: persistOrganizationId,
-        userId: subjectUser.id,
-        weekStart: periodStart,
-        weekEnd: periodEnd,
-        draft: withOverride,
-        timeZone,
-        documentId: sourceDocumentId.current,
-        base: baseDraft.current,
-        bookingsShown,
-        // Rulebook 1.90.0 (review of #457 finding 2): decisions are recorded for Cancel changes only while making changes.
-        access: { reviewer, subjectHasLineManager: !userTimesheetSelfSigned(subjectUser, users), makingChanges },
-        // They were told before the change unless they signed on another device since this screen loaded.
-        onSignatureRemoved: () => setReviewNotice(signedHere ? null : TIMESHEET_SIGNATURE_REMOVED_MESSAGE),
-      }))
+      const signedHere = Boolean(sheetRead.current.base?.operativeSignedAt || sheetRead.current.base?.managerSignedAt)
+      let changedElsewhere = false
+      const [opened, storedId] = [sheetRead.current, sourceDocumentId.current]
       // 1.47.0: the record's server time was written once with this save; later saves never re-stamp it.
       // Third review #325: cleared on the draft as it is now, also when it changed during this save.
       const signedInstant = withOverride.operativeSignedBookingsAtPending ? withOverride.operativeSignedBookingsSignedAt ?? null : null
       const saved = clearSignedBookingsPending(withOverride, signedInstant)
-      baseDraft.current = saved
+      const reviews = await saves.inTurn(async () => {
+        lastPersistAt.current = Date.now()
+        const stored = await saveTimesheetDraft({
+          organizationId: persistOrganizationId,
+          userId: subjectUser.id,
+          weekStart: periodStart,
+          weekEnd: periodEnd,
+          draft: withOverride,
+          timeZone,
+          documentId: storedId,
+          // The sheet this change was made on, with this page's own saves since.
+          base: opened.base,
+          ownerUserIds: subjectEvidenceOwnerIds(subjectUser, users),
+          bookingsShown,
+          // Rulebook 1.90.0 (review of #457 finding 2): decisions are recorded for Cancel changes only while making changes.
+          access: { reviewer, subjectHasLineManager: !userTimesheetSelfSigned(subjectUser, users), makingChanges },
+          // They were told before the change unless they signed on another device since this screen loaded.
+          onSignatureRemoved: () => setReviewNotice(signedHere ? null : TIMESHEET_SIGNATURE_REMOVED_MESSAGE),
+          onChangedElsewhere: () => { changedElsewhere = true },
+        })
+        opened.base = saved
+        if (sheetRead.current !== opened) changedElsewhere = true
+        const failed = saveError.current
+        saveError.current = null
+        if (failed) setError((shown) => (shown === failed ? null : shown))
+        return stored
+      }).finally(() => setSavesAnswered((count) => count + 1))
       if (signedInstant || reviews !== (withOverride.extraEntryReviews ?? null)) {
         setDraft((current) =>
           clearSignedBookingsPending(current === withOverride ? { ...saved, extraEntryReviews: reviews } : current, signedInstant)
         )
+      }
+      // 1.171.0: another device's entry was kept in this save, or its change arrived while this one was being made. The copy
+      // waiting here does not have this save in it, so the sheet is read again once nothing is open on the page.
+      if (changedElsewhere || pendingRemote.current) {
+        pendingRemote.current = null
+        readAgain.current = true
+        setUpdatedElsewhere(true)
       }
     },
     [
@@ -910,12 +937,23 @@ export function TimesheetPeriodPage({
     ]
   )
 
+  const readSheetAgain = useCallback(() => {
+    pendingRemote.current = null
+    setUpdatedElsewhere(false)
+    setLoadAttempt((attempt) => attempt + 1)
+  }, [])
+
   const persistOrReport = useCallback(
     (next: TimesheetDraft) =>
       persist(next).catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Could not save the timesheet')
+        // What they typed is still only here: a change from another device never replaces it. A save waiting its turn has it too.
+        if (!saves.waiting()) localEdits.current = true
+        saveError.current = err instanceof Error ? err.message : 'Could not save the timesheet'
+        setError(saveError.current)
+        // 1.171.0: decided on figures that are no longer the sheet's. Loaded again, so the next press is for the new ones.
+        if (err instanceof Error && err.message === TIMESHEET_REVIEW_CHANGED_MESSAGE) readSheetAgain()
       }),
-    [persist]
+    [persist, readSheetAgain, saves]
   )
 
   // The roster at load time, without reloading the sheet each time the roster listener republishes.
@@ -957,7 +995,8 @@ export function TimesheetPeriodPage({
         if (cancelled) return
         sourceDocumentId.current = timesheetSourceDocumentId(loaded)
         setVersionChain(timesheetVersionChain(loaded))
-        baseDraft.current = sourceDocumentId.current ? loaded : null
+        sheetRead.current = { base: sourceDocumentId.current ? loaded : null }
+        localEdits.current = false
         setDraft(applySelfApprovalIfNoLineManager(loaded, subjectRef.current, usersRef.current))
       })
       .catch((err: unknown) => {
@@ -990,7 +1029,7 @@ export function TimesheetPeriodPage({
       const parsed = draftFromFirestoreMap(data, { sheetDocId: docId, timeZone, ownerUserIds: subjectEvidenceOwnerIds(subjectRef.current, usersRef.current) })
       // 1.43.0: the first snapshot is no longer skipped (a change saved between the load and the listener starting
       // was lost); a snapshot that equals the sheet as loaded or last saved is simply not news.
-      if (baseDraft.current && JSON.stringify(parsed) === JSON.stringify(baseDraft.current)) return
+      if (sheetRead.current.base && JSON.stringify(parsed) === JSON.stringify(sheetRead.current.base)) return
       const remote = applySelfApprovalIfNoLineManager(parsed, subjectRef.current, usersRef.current)
       pendingRemote.current = remote
       setUpdatedElsewhere(true)
@@ -1013,15 +1052,21 @@ export function TimesheetPeriodPage({
     void persistOrReport(draft)
   }, [loading, busy, payInputs.ready, updatedElsewhere, draft, payroll.lineItems, subjectUser, users, viewerIsReviewer, mode, periodStart, persistOrReport])
 
-  // Apply a remote change when nothing local is in progress.
+  // Apply a remote change when nothing local is in progress: nothing open, nothing typed, and no save without its answer
+  // (the copy waiting here does not have that save in it; once it is answered the sheet is read again).
   useEffect(() => {
-    if (!updatedElsewhere || !pendingRemote.current) return
-    if (busy || localEdits.current || editingLineId || extraMode || signOpen || managerSignOpen) return
-    setDraft(pendingRemote.current)
-    baseDraft.current = pendingRemote.current
+    if (!updatedElsewhere || (!pendingRemote.current && !readAgain.current)) return
+    if (busy || saves.waiting() || localEdits.current || editingLineId || extraMode || signOpen || managerSignOpen) return
+    if (readAgain.current) {
+      readAgain.current = false
+      setLoadAttempt((attempt) => attempt + 1)
+    } else {
+      setDraft(pendingRemote.current!)
+      sheetRead.current = { base: pendingRemote.current }
+    }
     pendingRemote.current = null
     setUpdatedElsewhere(false)
-  }, [updatedElsewhere, busy, editingLineId, extraMode, signOpen, managerSignOpen, draft])
+  }, [updatedElsewhere, busy, saves, savesAnswered, editingLineId, extraMode, signOpen, managerSignOpen, draft])
 
   /** Said before a price work or expense change that takes a signature off this sheet, else null. */
   const changeWarning = entryChangeWarning(draft, subjectUser, users)
@@ -1275,7 +1320,7 @@ export function TimesheetPeriodPage({
       reviewerBookingEdits: { ...(current.reviewerBookingEdits ?? {}), [recorded.key]: { ...recorded.value } },
     })
     setDraft((current) => apply(current))
-    if (baseDraft.current) baseDraft.current = apply(baseDraft.current)
+    if (sheetRead.current.base) sheetRead.current.base = apply(sheetRead.current.base)
     setReviewNotice(TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE)
   }
 
@@ -1531,15 +1576,15 @@ export function TimesheetPeriodPage({
     } catch (err: unknown) {
       // Not saved, so the signature does not stay on the screen.
       setDraft(draft)
+      // Nor was a change made before it, when its own save failed: it is still only here.
+      if (saveError.current) localEdits.current = true
       setError(err instanceof Error ? err.message : 'Failed to sign timesheet')
       // 1.167.0 (P601): they would have signed figures this page had not shown. Back to the sheet, loaded again, so the
       // next Sign is for the new ones.
       if (err instanceof Error && err.message === TIMESHEET_SIGN_CHANGED_MESSAGE) {
         setSignOpen(false)
         setSignature(null)
-        pendingRemote.current = null
-        setUpdatedElsewhere(false)
-        setLoadAttempt((attempt) => attempt + 1)
+        readSheetAgain()
       }
     } finally {
       signingRef.current = false
@@ -1561,6 +1606,7 @@ export function TimesheetPeriodPage({
       return
     }
     setBusy(true)
+    setError(null)
     try {
       const name = personSignatureName(viewer)
       // Rulebook 1.60.1: the counter-sign instant also keys its notices, so a counter-sign again is its own row and push.
@@ -1607,7 +1653,14 @@ export function TimesheetPeriodPage({
     } catch (err: unknown) {
       // Not saved (the person's signature changed meanwhile, say), so the sign-off does not stay on the screen.
       setDraft(draft)
+      if (saveError.current) localEdits.current = true
       setError(err instanceof Error ? err.message : 'Failed to counter-sign')
+      // 1.171.0: they would have signed off figures this page had not shown. Back to the sheet, as for the person's own Sign.
+      if (err instanceof Error && err.message === TIMESHEET_SIGN_CHANGED_MESSAGE) {
+        setManagerSignOpen(false)
+        setSignature(null)
+        readSheetAgain()
+      }
     } finally {
       setBusy(false)
     }
@@ -1733,7 +1786,7 @@ export function TimesheetPeriodPage({
       timeZone,
       // Rulebook 1.53.0 (B12): the invoice applies the decisions (`decided`) even before a signed snapshot is written:
       // the same invoice the summary shows. 1.167.0: on a self-signed sheet too, unless it is exported already.
-      extrasMode: decisionsApply || isRevision ? 'export' : 'raw',
+      extrasMode: decisions.inTotals ? 'export' : 'raw',
       standardDayHours: weekdayPaidHours(payrollPolicy),
       standardDayHoursOn: (date: Date) => weekdayPaidHours(policyOnDay(date)),
       dayPolicyOn: policyOnDay,
@@ -1744,7 +1797,7 @@ export function TimesheetPeriodPage({
     const invoiceHours = draftTimesheetTotals({
       lines: payroll.lineItems,
       draft: figuresDraft,
-      decided: decisionsApply || isRevision,
+      decided: decisions.inTotals,
       timesheetDays: subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : [],
       timeZone,
     }).hours

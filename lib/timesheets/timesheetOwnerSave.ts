@@ -64,14 +64,22 @@ export function entryChangeWarning(draft: TimesheetDraft, subject: User, users: 
  */
 export function savesInFlight() {
   const open = new Set<Promise<unknown>>()
+  /** The save itself, given back; a failed one counts as answered. */
+  const track = <T>(save: Promise<T>): Promise<T> => {
+    open.add(save)
+    const answered = () => void open.delete(save)
+    save.then(answered, answered)
+    return save
+  }
   return {
-    /** The save itself, given back; a failed one counts as answered. */
-    track<T>(save: Promise<T>): Promise<T> {
-      open.add(save)
-      const answered = () => void open.delete(save)
-      save.then(answered, answered)
-      return save
-    },
+    track,
+    /**
+     * 1.171.0: `save` once every save made before it has its answer, so it is compared with the sheet as those left it. A
+     * line manager who approves something and declines it straight away was otherwise refused for their own first press.
+     */
+    inTurn: <T>(save: () => Promise<T>): Promise<T> => track(Promise.allSettled([...open]).then(save)),
+    /** Whether one has no answer yet. */
+    waiting: (): boolean => open.size > 0,
     async answered(): Promise<void> {
       while (open.size > 0) await Promise.allSettled([...open])
     },

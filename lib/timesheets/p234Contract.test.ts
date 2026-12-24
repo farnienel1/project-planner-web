@@ -99,6 +99,8 @@ function place(value: unknown, path: string): unknown {
 }
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted)
+  // A row kept as stored may hold the fixture's plain Date: as JSON says it.
+  if (value instanceof Date) return value.toJSON()
   if (!value || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, sorted(entry)]))
 }
