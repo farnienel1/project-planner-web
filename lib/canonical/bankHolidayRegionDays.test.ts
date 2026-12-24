@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { NAGER_ROWS_2026 } from '../annualLeave/bankHolidayNagerRows.fixture'
-import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidaysForRegion, nagerHolidayMatchesRegion } from './bankHolidayRegions'
+import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry, bankHolidayServiceAnswer, bankHolidaysForRegion, nagerHolidayMatchesRegion } from './bankHolidayRegions'
 
 /**
  * Rulebook 1.121.0 §4.1: the bank-holiday region rule, moved from web `lib/annualLeave/bankHolidays.ts` unchanged;
@@ -58,4 +58,9 @@ test('1.121.5 bank holidays: the owner\'s answers of 8 Dec where the iPhone and 
   // Unchanged (web's rule kept; iOS changes): a non-global row without counties applies to every region; iOS drops it
   // for a GB region with subdivisions.
   assert.equal(nagerHolidayMatchesRegion({ date: '2026-06-15', localName: 'x', countryCode: 'GB', global: false, counties: [] }, 'GB-SCT'), true)
+})
+
+test('a country the bank holiday service has no list for has no bank holidays; any other refusal is a failed load', () => {
+  assert.deepEqual([200, 204, 404].map(bankHolidayServiceAnswer), ['list', 'none', 'none'])
+  assert.deepEqual([400, 401, 429, 500, 502, 504, 0, null, undefined].map(bankHolidayServiceAnswer), Array(9).fill('failed'))
 })

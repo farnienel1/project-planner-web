@@ -53,14 +53,17 @@ import { WEEKLY_REPORT_SECTION_ICONS, weeklyReportSections } from '@/lib/weekly-
 import type { WeeklyReportPaySheet } from '@/lib/canonical'
 import { loadWeeklyReportInputs } from '@/lib/weekly-report/loadTimesheetFeed'
 import { createReportRequests, runReportRequest } from '@/lib/weekly-report/latestReport'
+import { readReportLists } from '@/lib/weekly-report/reportLists'
+import { readReportPeople, reportUsersWithOwnPay } from '@/lib/weekly-report/reportPeople'
 import { readOrNull, readStoredTimesheets } from '@/lib/weekly-report/reportReads'
+import { currentMemberNames } from '@/lib/staff/memberNamesLive'
 import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
 import { emptyDayRateHistory, readOperativeDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { Booking, HolidayBooking, Operative, Project, Subcontractor, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
-import { bookingCoverageCoversDay, bookingsCoveredFromDayKey } from '@/lib/timesheets/timesheetBookingChanges'
+import { bookingCoverageCoversDay } from '@/lib/timesheets/timesheetBookingChanges'
 import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import { WEEKLY_REPORT_BUILD_FAILED_MESSAGE, WEEKLY_REPORT_GENERATE_FAILED_MESSAGE, WEEKLY_REPORT_PRINT_FAILED_MESSAGE, guardedReportBuild } from '@/lib/weekly-report/reportGuard'
 
@@ -255,12 +258,13 @@ export function WeeklyReportScreen({
   const [rateHistory, setRateHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
   // Clash approvals from both collections, read on Generate. Reports are built live and never stored.
   const [warningDecisions, setWarningDecisions] = useState<WeeklyReportWarningDecisions | null>(null)
+  // Rulebook §7 (`weeklyReportUnreadNotice`): whose details the server refused, on this page and in every export.
+  const [unreadNotice, setUnreadNotice] = useState<string | null>(null)
   const [unapprovingKey, setUnapprovingKey] = useState<string | null>(null)
   const [unapproveError, setUnapproveError] = useState('')
   // The workbook and PDF libraries load on demand; a failed load (e.g. offline) is shown, never silent.
   const [downloadError, setDownloadError] = useState('')
-  // Rulebook §7 (`reportReadsCheck`): why the report cannot be built — someone's timesheets, the pay-rate history or the
-  // approved clashes could not be read.
+  // Rulebook §7 (`reportReadsCheck`): why the report cannot be built — what could not be read, and whose.
   const [readError, setReadError] = useState('')
   // An answer for a period no longer chosen is ignored (`latestReport.ts`).
   const [requests] = useState(createReportRequests)
@@ -286,7 +290,9 @@ export function WeeklyReportScreen({
   const bankFallback = useMemo(() => new Date(), [])
   const bankRangeStart = period?.start ?? bankFallback
   const bankRangeEnd = period?.end ?? bankRangeStart
-  const bank = useOrgBankHolidays(bankRangeStart, bankRangeEnd)
+  // The period's own years, in the company's time zone.
+  const bankYears = [bankRangeStart, bankRangeEnd].map((day) => Number(dayKey(day, timeZone).slice(0, 4)))
+  const bank = useOrgBankHolidays(bankRangeStart, bankRangeEnd, { onlyYears: bankYears })
   const bankHolidayDayKeys = useMemo(() => bank.holidays.map((holiday) => holiday.date), [bank.holidays])
   // Pay strip: pay and employment types are read from the pay profiles while `privatePay` is on; the report waits for
   // the pay laid over the roster (`payProfilesStatusFor`), never pricing a stripped users document.
@@ -298,6 +304,9 @@ export function WeeklyReportScreen({
   // prices (`pricedUserIds`: its bookings, approved weeks and timesheets in the range) are waited for. Someone with no
   // bookings in the range (offline, added since the last read) never blocks it.
   const orgPayReady = payStatusOrg === 'ready'
+  // Somebody in two companies is paid here by this company's rate only. The pay is final while `orgPayReady`, and a change
+  // of it reads the roster again.
+  const reportUsers = useMemo(() => (orgPayReady ? reportUsersWithOwnPay(organizationId, users) : users), [orgPayReady, organizationId, users])
   // Rulebook 1.70.0 §7, §11: leave of a deleted person reads "Former: Jane Smith" (`weeklyReportLeaveRows`).
   const formerPeople = useFormerPeople(organizationId)
   // Owner 7 Dec: a report that cannot be built for this period says so on this page (and is reported to Errors), never
@@ -308,6 +317,7 @@ export function WeeklyReportScreen({
       const built = buildWeeklyReportData({
         bankHolidayDayKeys,
         formerPeople,
+        unreadNotice,
         organizationName,
         companyLogoURL,
         period,
@@ -316,7 +326,7 @@ export function WeeklyReportScreen({
         subcontractorBookings,
         subcontractors,
         operatives,
-        users,
+        users: reportUsers,
         projects,
         smallWorks,
         holidays,
@@ -338,6 +348,7 @@ export function WeeklyReportScreen({
     bank.loaded,
     bankHolidayDayKeys,
     formerPeople,
+    unreadNotice,
     timesheetSheets,
     viewer,
     period,
@@ -348,7 +359,7 @@ export function WeeklyReportScreen({
     subcontractorBookings,
     subcontractors,
     operatives,
-    users,
+    reportUsers,
     userIdAliases,
     projects,
     smallWorks,
@@ -464,25 +475,26 @@ export function WeeklyReportScreen({
       () =>
         loadWeeklyReportInputs(
           {
-            users,
             operatives,
+            memberNames: currentMemberNames(organizationId),
+            formerPeople,
             rangeStart: period.start,
             rangeEnd: period.end,
             invoicing,
-            bookings,
-            managerSiteBookings,
-            projects,
-            smallWorks,
             payrollPolicy: orgDetails?.payrollTimePolicy,
             payrollPolicyPrior: orgDetails?.payrollTimePolicyPrior,
             payrollPolicyEffectiveFrom: orgDetails?.payrollTimePolicyEffectiveFrom,
             payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
             scheduleOptions: orgDetails?.myScheduleOptions,
             timeZone,
-            // Rulebook 1.47.0 (review #325 item 6): a signed sheet is read as changed only when its pay run is loaded.
-            bookingsCoverFromDayKey: bookingsCoveredFromDayKey([bookingCoverage, managerCoverage], organizationId),
           },
           {
+            lists: () => readReportLists(organizationId),
+            people: async () => {
+              const people = await readReportPeople({ organizationId, organization: organizationDocument, signedInUserId: viewer?.id })
+              return { ...people, users: reportUsersWithOwnPay(organizationId, people.users) }
+            },
+            bankHolidays: async () => !bank.failed || bank.retry(),
             timesheets: (userId) => readStoredTimesheets(organizationId, userId),
             payRateHistory: () => readOperativeDayRateHistory(organizationId),
             clashApprovals: () => readWarningDecisions(organizationId),
@@ -490,6 +502,7 @@ export function WeeklyReportScreen({
         ),
       {
         ready: (inputs) => {
+          setUnreadNotice(inputs.unreadNotice)
           setWarningDecisions(inputs.warningDecisions)
           setRateHistory(inputs.history)
           setTimesheetWeeks(inputs.weeks)
@@ -533,6 +546,7 @@ export function WeeklyReportScreen({
     setGenerated(false)
     setReadError('')
     setDownloadError('')
+    setUnreadNotice(null)
     setTimesheetWeeks([])
     // The previous period's payment runs never price the next period's check lines.
     setTimesheetSheets([])
@@ -803,6 +817,11 @@ export function WeeklyReportScreen({
                 <button type="button" className="btn" disabled={!report || !generateReady} onClick={handleGenerateReport}>
                   Retry
                 </button>
+              </p>
+            ) : null}
+            {generated && report && unreadNotice ? (
+              <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
+                {unreadNotice}
               </p>
             ) : null}
             {period && payStatus === 'loading' ? (

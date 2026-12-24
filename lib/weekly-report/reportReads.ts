@@ -14,14 +14,19 @@ export async function readStoredTimesheets(organizationId: string, userId: strin
   return snap.docs.map((row) => ({ id: row.id, data: row.data() as Record<string, unknown> }))
 }
 
-/** The answer, or null when the read failed. */
-export async function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+/** The answer, or that the read failed, and whether the server refused it: asking again cannot help then. */
+export async function readOrRefused<T>(read: () => Promise<T>): Promise<{ value: T; refused: false } | { value: null; refused: boolean }> {
   try {
-    return await read()
+    return { value: await read(), refused: false }
   } catch (error) {
     void reportClientError('caught', error)
-    return null
+    return { value: null, refused: (error as { code?: unknown } | null)?.code === 'permission-denied' }
   }
+}
+
+/** The answer, or null when the read failed. */
+export async function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
+  return (await readOrRefused(read)).value
 }
 
 /** Every document of the given people (once each), and the names of the people whose timesheets could not all be read. */

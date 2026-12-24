@@ -82,6 +82,7 @@ export function buildWeeklyReportData({
   showAllPay = false,
   bankHolidayDayKeys = [],
   formerPeople = [],
+  unreadNotice = null,
 }: {
   organizationName: string
   companyLogoURL?: string
@@ -115,6 +116,8 @@ export function buildWeeklyReportData({
   bankHolidayDayKeys?: readonly string[]
   /** Rulebook 1.70.0 §7, §11: former-person records (`deletedPeople`); their leave reads "Former: Jane Smith". */
   formerPeople?: ReadonlyArray<FormerPersonInput>
+  /** `weeklyReportUnreadNotice`: whose details the server refused, printed under the Warnings Summary. */
+  unreadNotice?: string | null
 }): WeeklyReportData {
   const zone = organizationTimeZone(orgDetails?.countryCode)
   const { range: _range, periodText: _periodText, ...figures } = weeklyReportFigures({
@@ -140,6 +143,7 @@ export function buildWeeklyReportData({
     showAllPay,
     bankHolidayDayKeys,
     formerPeople,
+    unreadNotice,
   })
   return { ...figures, companyLogoURL, reportPeriod: period, generatedAt: new Date() }
 }

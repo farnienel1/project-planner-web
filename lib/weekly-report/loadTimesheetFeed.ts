@@ -14,6 +14,10 @@ import {
   weeklyReportPersonName,
   weeklyReportTimesheetInputs,
   weeklyReportTimesheetReads,
+  weeklyReportUnreadNames,
+  weeklyReportUnreadNotice,
+  type FormerPersonInput,
+  type MemberNames,
   type PayrollTimePolicyState,
   type WeeklyReportFeedWeek,
   type WeeklyReportPaySheet,
@@ -25,7 +29,9 @@ import { userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolic
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
 import type { WeeklyReportWarningDecisions } from '@/lib/weekly-report/weeklyReportData'
-import { readOrNull, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
+import type { WeeklyReportLists } from '@/lib/weekly-report/reportLists'
+import type { ReportPeople } from '@/lib/weekly-report/reportPeople'
+import { readOrNull, readOrRefused, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 /** Rulebook 1.51.0: the approved-timesheet feed and the payment runs behind each self-employed person's check line. */
@@ -112,41 +118,92 @@ export function weeklyReportTimesheetLoad(
 
 /** The reads behind Generate Report. Each rejects when it could not be made; an empty answer means there is nothing. */
 export type WeeklyReportReaders = {
+  /** The bookings, jobs and annual leave as they now stand, and which of them did not load (`readReportLists`). */
+  lists: () => Promise<WeeklyReportLists>
+  /** The roster with this company's pay, and who of the company could not be read (`readReportPeople`). */
+  people: () => Promise<ReportPeople>
+  /** Whether the bank holidays of the period are known. A country with no list has none. */
+  bankHolidays: () => Promise<boolean>
   timesheets: (userId: string) => Promise<WeeklyReportStoredSheet[]>
   payRateHistory: () => Promise<OperativeDayRateHistoryCollection>
   clashApprovals: () => Promise<WeeklyReportWarningDecisions>
 }
 
 export type WeeklyReportInputs =
-  | ({ message: null; history: OperativeDayRateHistoryCollection; warningDecisions: WeeklyReportWarningDecisions } & WeeklyReportTimesheetLoad)
+  | ({
+      message: null
+      /** The line about people the server refuses (`weeklyReportUnreadNotice`), or null. */
+      unreadNotice: string | null
+      history: OperativeDayRateHistoryCollection
+      warningDecisions: WeeklyReportWarningDecisions
+    } & WeeklyReportTimesheetLoad)
   | { message: string }
 
 /**
- * Everything Generate Report reads, or why the report cannot be built (`reportReadsCheck`: anyone's timesheets, the
- * pay-rate history or the approved clashes could not be read). Never a report from part of the reads.
+ * Everything Generate Report reads, or why the report cannot be built (`reportReadsCheck`: the bookings, jobs or annual
+ * leave, the bank holidays, anyone's record or timesheets, the pay-rate history or the approved clashes could not be
+ * read). Never a report from part of the reads without saying so: somebody the server refuses is named in it.
  */
 export async function loadWeeklyReportInputs(
-  input: Omit<WeeklyReportTimesheetLoadInput, 'history'>,
+  input: Omit<WeeklyReportTimesheetLoadInput, 'history' | 'users' | 'bookings' | 'managerSiteBookings' | 'projects' | 'smallWorks' | 'bookingsCoverFromDayKey'> & {
+    /** Who an unread person is: the company's own names, and the people it deleted. */
+    memberNames?: MemberNames | null
+    formerPeople?: ReadonlyArray<FormerPersonInput> | null
+  },
   readers: WeeklyReportReaders
 ): Promise<WeeklyReportInputs> {
   const timeZone = input.timeZone || organizationZoneOr()
-  const usersById = new Map(input.users.map((user) => [user.id, user]))
-  const people = weeklyReportTimesheetReads({
-    users: reportUsers(input.users),
-    range: { startDayKey: dayKey(input.rangeStart, timeZone), endDayKey: dayKey(input.rangeEnd, timeZone) },
-    invoicing: input.invoicing,
-    timeZone,
-  }).map((read) => ({ name: weeklyReportPersonName(usersById.get(read.personId), null), userIds: read.userIds }))
-  const [timesheets, history, warningDecisions] = await Promise.all([
-    readTimesheetsOf(people, readers.timesheets),
+  const range = { startDayKey: dayKey(input.rangeStart, timeZone), endDayKey: dayKey(input.rangeEnd, timeZone) }
+  const sheetsOf = async (people: Promise<ReportPeople>) => {
+    const { users, unread: missing } = await people
+    const usersById = new Map(users.map((user) => [user.id, user]))
+    const reads = weeklyReportTimesheetReads({ users: reportUsers(users), range, invoicing: input.invoicing, timeZone })
+    const [timesheets, unread] = await Promise.all([
+      readTimesheetsOf(reads.map((read) => ({ name: weeklyReportPersonName(usersById.get(read.personId), null), userIds: read.userIds })), readers.timesheets),
+      Promise.all(
+        missing.map(async (person) => {
+          const { value, refused } = await readOrRefused(() => readers.timesheets(person.id))
+          return { ...person, timesheets: value, timesheetsRefused: refused }
+        })
+      ),
+    ])
+    return { users, timesheets, unread }
+  }
+  const [lists, { users, timesheets, unread }, bankHolidaysKnown, history, warningDecisions] = await Promise.all([
+    readers.lists(),
+    sheetsOf(readers.people()),
+    readers.bankHolidays(),
     readOrNull(readers.payRateHistory),
     readOrNull(readers.clashApprovals),
   ])
+  const { bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey } = lists
+  const unreadPeople = {
+    unread,
+    users,
+    operatives: input.operatives,
+    formerPeople: input.formerPeople,
+    memberNames: input.memberNames,
+    bookings,
+    managerSiteBookings,
+    leave: lists.holidays,
+    range,
+    timeZone,
+  }
   const check = reportReadsCheck({
+    bookingsFailed: lists.bookingsFailed,
+    leaveFailed: lists.leaveFailed,
+    bankHolidaysFailed: !bankHolidaysKnown,
+    payFailedNames: weeklyReportUnreadNames(unreadPeople),
     timesheetsFailedNames: timesheets.failedNames,
     payRateHistoryFailed: !history,
     clashApprovalsFailed: !warningDecisions,
   })
   if (check.message !== null || !history || !warningDecisions) return { message: check.message ?? '' }
-  return { message: null, history, warningDecisions, ...weeklyReportTimesheetLoad({ ...input, history, storedSheets: timesheets.documents }) }
+  return {
+    message: null,
+    unreadNotice: weeklyReportUnreadNotice(unreadPeople),
+    history,
+    warningDecisions,
+    ...weeklyReportTimesheetLoad({ ...input, users, bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey, history, storedSheets: timesheets.documents }),
+  }
 }

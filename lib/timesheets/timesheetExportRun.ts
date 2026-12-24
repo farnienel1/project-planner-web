@@ -3,8 +3,8 @@
  *
  * 1. Prepare every sheet first (fresh read, snapshot built — rebuilt if frozen empty), checking the bookings gate
  *    before each person. Nothing is written in this pass, so a gate that closes stops the export with nobody stamped.
- * 2. Stamp the prepared sheets exported, one by one.
- * 3. Deliver (PDF, storage backup, email) every sheet that WAS stamped — also when a later stamp failed — and forget
+ * 2. Stamp the prepared sheets exported, one by one, each from the stored sheet as it stands then.
+ * 3. Deliver (PDF, storage backup, email) every sheet that WAS stamped, as it was stamped — also when a later stamp failed — and forget
  *    the cached exported history, so no sheet is ever left exported without its invoice.
  */
 
@@ -19,10 +19,12 @@ export type TimesheetExportRunInput<M, T> = {
   /** Fresh read + built snapshot with `exportedAt`; `{ skip: 'exported' }` for a sheet already exported, `null` to leave out. */
   prepare: (member: M) => Promise<T | { skip: 'exported' } | null>
   /**
-   * Stamps one sheet exported. 1.54.0 (third review of #337): `false` = not stamped and not an error (the sheet changed
-   * since it was prepared — the caller names it); the export goes on with the next person.
+   * Stamps one sheet exported and answers with it as stamped (`{ sheet }`): that copy is delivered, never the prepared
+   * one, because the sheet can change in between. 1.54.0 (third review of #337): `false` = not stamped and not an error
+   * (the sheet changed since it was prepared — the caller names it); the export goes on with the next person.
+   * `{ skip: 'exported' }` = a newer version took its place, left as it was and named with the sheets already exported.
    */
-  stamp: (prepared: TimesheetExportPrepared<T>) => Promise<void | boolean>
+  stamp: (prepared: TimesheetExportPrepared<T>) => Promise<void | boolean | { sheet: T } | { skip: 'exported' }>
   deliver: (stamped: ReadonlyArray<TimesheetExportPrepared<T>>) => Promise<void>
   forgetHistory: () => void
   /**
@@ -36,7 +38,7 @@ export type TimesheetExportRunInput<M, T> = {
 
 export type TimesheetExportRunResult<T> = {
   stamped: Array<TimesheetExportPrepared<T>>
-  /** Names of sheets already exported (left exactly as they are). */
+  /** Names of sheets already exported or replaced by a newer version (left exactly as they are). */
   skipped: string[]
   /** Why the export stopped, or null. `gate` = nothing was stamped; `stamp` = some were, and were still delivered. */
   stopped: { reason: 'gate' | 'stamp'; error?: unknown } | null
@@ -77,7 +79,11 @@ export async function runTimesheetExport<M, T>(input: TimesheetExportRunInput<M,
     try {
       const result = await input.stamp(row)
       if (result === false) continue
-      stamped.push(row)
+      if (isSkip(result)) {
+        skipped.push(row.name)
+        continue
+      }
+      stamped.push(result && typeof result === 'object' ? { ...row, sheet: result.sheet } : row)
     } catch (error) {
       stopped = { reason: 'stamp', error }
       break

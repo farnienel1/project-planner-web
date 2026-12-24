@@ -13,7 +13,7 @@ export type GoldenStorage = {
   draftFromFirestoreMap: (data: Record<string, unknown>, options?: { sheetDocId?: string | null; timeZone?: string; ownerUserIds?: string[] }) => TimesheetDraft
   draftToFirestoreMap: (draft: TimesheetDraft) => Record<string, unknown>
   saveTimesheetDraft: (input: Record<string, unknown>) => Promise<Record<string, TimesheetEntryReview> | null>
-  stampTimesheetExport: (input: Record<string, unknown>) => Promise<unknown>
+  stampTimesheetExport: (input: Record<string, unknown>) => Promise<{ result: string }>
   createTimesheetRevision: (input: Record<string, unknown>) => Promise<unknown>
 }
 export type StoredSheet = {

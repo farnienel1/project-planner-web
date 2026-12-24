@@ -2028,7 +2028,53 @@ export function ruleCallCases(): RuleCallCase[] {
     ["the Snapshot's records", { payrunRecordsFailed: true }],
     ["bookings and jobs only from the phone's own copy", { bookingsFailed: true }],
     ['bookings and one person’s timesheets', { bookingsFailed: true, timesheetsFailedNames: ['Jo Lee'] }],
+    ['annual leave', { leaveFailed: true }],
+    ['the bank holidays', { bankHolidaysFailed: true }],
+    ["one person's own record", { payFailedNames: ['Jo Lee'] }],
+    ['every list, and people whose record or timesheets failed', { bookingsFailed: true, leaveFailed: true, bankHolidaysFailed: true, payRateHistoryFailed: true, clashApprovalsFailed: true, payFailedNames: ['Jo Lee', 'Al Lee'], timesheetsFailedNames: ['Jo Lee', ''] }],
   ] as Array<[string, Record<string, unknown>]>) call1123('reportReadsCheck', name, partial, rule1124.reportReadsCheck)
+  for (const status of [200, 204, 404, 400, 429, 500, null]) call1123('bankHolidayServiceAnswer', `HTTP ${status}`, status, rule1124.bankHolidayServiceAnswer)
+  // Faults of 24 Dec: somebody in two companies is paid by the one the report is for, and people who could not be read are named.
+  const twoCompanies = { id: 'jo', firstName: 'Jo', organizationId: 'org-b', payBasis: 'day', dayRate: 250, hourlyRate: null, employmentType: 'paye' }
+  const paidHere = { subjectId: 'jo', fields: { payBasis: 'day', dayRate: 200 } }
+  for (const [name, input] of [
+    ["the other company's document, with a pay profile here", { organizationId: 'org-a', person: twoCompanies, payProfile: paidHere }],
+    ["the other company's document, with no pay profile here", { organizationId: 'org-a', person: twoCompanies, payProfile: null }],
+    ["this company's document, in another letter case", { organizationId: 'ORG-B', person: twoCompanies, payProfile: paidHere }],
+    ['a document that names no company', { organizationId: 'org-a', person: { ...twoCompanies, organizationId: null }, payProfile: null }],
+    ['a stored path to the other company', { organizationId: 'org-a', person: { ...twoCompanies, organizationId: 'organizations/org-b' }, payProfile: null }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('organizationPayPerson', name, input, rule1124.organizationPayPerson)
+  const unreadPerson = {
+    unread: [{ id: 'jo', timesheets: [] as unknown[] }], users: [{ id: 'al', formerUserIds: ['old-al'] }], operatives: [] as unknown[], formerPeople: [] as unknown[], memberNames: {} as Record<string, unknown>,
+    bookings: [] as unknown[], managerSiteBookings: [] as unknown[], leave: [] as unknown[], range: { startDayKey: '2026-12-14', endDayKey: '2026-12-20' }, timeZone: 'Europe/London',
+  }
+  const booked = { bookings: [{ operativeId: 'JO', status: 'Confirmed', date: '2026-12-15T00:00:00.000Z' }] }
+  for (const [name, partial] of [
+    ['nothing in the period', { bookings: [{ operativeId: 'jo', status: 'Confirmed', date: '2026-12-21T00:00:00.000Z' }] }],
+    ['a booking, no name known', booked],
+    ['a cancelled booking', { bookings: [{ operativeId: 'jo', status: 'Cancelled', date: '2026-12-15T00:00:00.000Z' }] }],
+    ["a booking, named by the company's own name", { ...booked, memberNames: { jo: { userId: 'jo', firstName: 'Jo', surname: 'Lee', displayName: 'Jo Lee' } } }],
+    ["a booking under their operatives row, named by it", { bookings: [{ operativeId: 'row-1', status: 'Confirmed', date: '2026-12-15T00:00:00.000Z' }], operatives: [{ id: 'row-1', linkedUserId: 'jo', firstName: 'Jo', lastName: 'Row' }] }],
+    ['a manager site booking', { managerSiteBookings: [{ userId: 'jo', date: '2026-12-20T00:00:00.000Z' }] }],
+    ['approved leave across the end of the period', { leave: [{ userId: 'jo', status: 'approved', startDayKey: '2026-12-20', endDayKey: '2026-12-24' }] }],
+    ['leave not approved yet', { leave: [{ userId: 'jo', status: 'pending', startDayKey: '2026-12-15', endDayKey: '2026-12-16' }] }],
+    ['a timesheet in the period', { unread: [{ id: 'jo', timesheets: [{ id: 'timesheet_jo_1', data: { userId: 'jo', weekStart: '2026-12-14T00:00:00.000Z', weekEnd: '2026-12-20T00:00:00.000Z' } }] }] }],
+    ['their timesheets could not be read either', { unread: [{ id: 'jo', timesheets: null }] }],
+    ['an id somebody on the roster used before', { ...booked, unread: [{ id: 'OLD-AL', timesheets: null }] }],
+    ['a deleted person', { ...booked, formerPeople: [{ id: 'jo', displayName: 'Jo Lee' }] }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('weeklyReportUnreadNames', name, { ...unreadPerson, ...partial }, rule1124.weeklyReportUnreadNames)
+  const refusedJo = { id: 'jo', refused: true, timesheets: [] }
+  for (const [name, partial] of [
+    ['the server refuses them: a line, and nobody stops the report', { ...booked, unread: [refusedJo] }],
+    ['only a timesheet in the period, and that is refused too', { unread: [{ id: 'jo', refused: true, timesheets: null, timesheetsRefused: true }] }],
+    ['their timesheets failed another way: the report stops', { ...booked, unread: [{ id: 'jo', refused: true, timesheets: null }] }],
+    ['a booking under their own operatives row is priced from it', { bookings: [{ operativeId: 'row-1', status: 'Confirmed', date: '2026-12-15' }], operatives: [{ id: 'row-1', linkedUserId: 'jo', firstName: 'Jo', lastName: 'Row' }], unread: [refusedJo] }],
+    ['two people, and nothing of a third in the period', { ...booked, unread: [refusedJo, { id: 'kim', refused: true, timesheets: null, timesheetsRefused: true }, { id: 'old', refused: true, timesheets: [] }] }],
+  ] as Array<[string, Record<string, unknown>]>) {
+    const input = { ...unreadPerson, ...partial }
+    call1123('weeklyReportUnreadNotice', name, input, rule1124.weeklyReportUnreadNotice)
+    call1123('weeklyReportUnreadNames', name, input, rule1124.weeklyReportUnreadNames)
+  }
   // 1.144.0, Android launch P20, P32, P74, P75 and P218: leave display, a job's Active users, Edit booking slots, sub contractor people.
   const leave144 = (id: string, startDayKey: string, endDayKey: string, status: string, extra: Record<string, unknown> = {}) => ({ id, startDayKey, endDayKey, status, timeSlot: 'FULL DAY', ...extra })
   const holidays144 = ['2026-12-25', '2026-12-28']

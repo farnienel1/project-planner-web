@@ -15,7 +15,7 @@ import {
   loadOrganizationDetails,
   type OrganizationDetails,
 } from '@/lib/settings/organizationSettings'
-import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
+import { watchReportSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { WeeklyReportScreen } from '@/components/weekly-report/WeeklyReportScreen'
 import {
@@ -64,6 +64,7 @@ export default function WeeklyReportPage() {
       setRememberedInvoicing(remembered)
       setInvoicingReadFinished(Boolean(remembered))
       setSubsLoading(true)
+      setSubcontractorBookings([])
     }
   }
 
@@ -99,16 +100,13 @@ export default function WeeklyReportPage() {
         if (!cancelled && readRememberedInvoicing(organization.id)) setInvoicingReadFinished(true)
       })
     // Rulebook 1.10.0 (1.9.0 leftover): subcontractor bookings are live while the weekly report is open.
-    const stopSubs = watchSubcontractorBookings(
+    const stopSubs = watchReportSubcontractorBookings(
       organization.id,
       (rows) => {
         setSubcontractorBookings(rows)
         setSubsLoading(false)
       },
-      () => {
-        setSubcontractorBookings([])
-        setSubsLoading(false)
-      }
+      () => setSubsLoading(false)
     )
     return () => {
       cancelled = true

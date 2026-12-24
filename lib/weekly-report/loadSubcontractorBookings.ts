@@ -8,6 +8,8 @@ import { parseSubcontractorBookingDocument } from '@/lib/canonical/workDocumentR
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+import { subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 
 /**
  * One stored `subcontractorBookings` document as a web row. Reading is the rulebook's
@@ -66,6 +68,34 @@ export async function loadSubcontractorBookings(organizationId: string): Promise
     }
   }
   return rows
+}
+
+function rowsFromDocuments(docs: ReadonlyArray<OrgCollectionDoc>): SubcontractorBookingRow[] {
+  return docs.flatMap((entry) => subcontractorBookingRowFromDocument(entry.id, entry.data) ?? [])
+}
+
+/** The Weekly report's own listener, under a fixed key so Generate can tell whether it loaded and read it again (`reportLists.ts`). */
+export const REPORT_SUBCONTRACTOR_BOOKINGS_KEY = 'weeklyReport:subcontractorBookings'
+
+/**
+ * The company's sub contractor bookings for the Weekly report, live while it is open. Everyone who may open the report
+ * (`canOpenWeeklyReport`, admins) reads the whole collection. A failed read keeps the rows held; Generate then stops.
+ */
+export function watchReportSubcontractorBookings(
+  organizationId: string,
+  onRows: (rows: SubcontractorBookingRow[]) => void,
+  onError: () => void
+): Unsubscribe {
+  subscribeOrgCollection(
+    REPORT_SUBCONTRACTOR_BOOKINGS_KEY,
+    organizationId,
+    'subcontractorBookings',
+    (docs) => {
+      if (liveResultStillCurrent(organizationId)) onRows(rowsFromDocuments(docs))
+    },
+    onError
+  )
+  return () => unsubscribeOrgCollection(REPORT_SUBCONTRACTOR_BOOKINGS_KEY)
 }
 
 let watchSequence = 0
