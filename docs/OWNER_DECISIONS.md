@@ -2851,3 +2851,18 @@ The full wording of each question, with an example, was sent to the owner on 24 
 | 24 Dec | **Question: task search on the iPhone skips people**, and on a job's page the job. Recommended: as the website. | question |
 | 24 Dec | "Added today" in the material catalogue counts the company's day, as every other "today" (standing rule, §1). | done web (1.169.0) |
 | 24 Dec | A person with no name reads "Someone" in the leave notice to the other line managers too (answer of 20 Dec, row 14). | done web (1.169.0) |
+
+## 24 Dec: 1.172.0, differences the last Android pages brought up
+
+"Ask about the differences always. / I am worried you change flows on iphone and it breaks the app" (24 Dec): one question for each difference, however small, and no iPhone screen, button or step changes without an answer that covers it. Until an answer: every app stays as it is.
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 24 Dec | **Question: the User roles line in Settings.** The website counts inactive admins too and words one and many ("1 manager"); the iPhone does neither. Recommended: active people only, the website's words. | question |
+| 24 Dec | **Question: deadline reminders in the inbox.** Only the iPhone writes them, and never changes or removes one when the deadline moves or is finished. Recommended: every app writes and corrects them. | question |
+| 24 Dec | **Question: search on RAMS and Other documents.** Only the phones have it, and "site wide" finds nothing there although a row reads "Site Wide". Recommended: the website too, and it finds it. | question |
+| 24 Dec | **Question: the size of a profile photo.** 512 px on the website, up to 2,560 px on the iPhone, both cropped to a square. Recommended: 512 px everywhere. | question |
+| 24 Dec | **Question: a stored file with a plain `http://` link** that has its token, or is on Google's own storage address, opens on the website and is no file on the iPhone. Recommended: it opens everywhere. | question |
+| 24 Dec | **Question: words.** An overtime booking with no times is "Full day" on the website and "FULL DAY" on the iPhone. Recommended: "Full day". | question |
+| 24 Dec | **Question: "Report a problem with this file" while evidence is still uploading.** Only the iPhone hides it. Recommended: hidden everywhere. | question |
+| 24 Dec | **Question: "Report a problem with this file" on your own certificate.** The website never offers it. The iPhone does when you open your own profile from Manage Users, not from My qualifications. Recommended: never. | question |

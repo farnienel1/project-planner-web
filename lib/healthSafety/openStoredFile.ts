@@ -3,7 +3,7 @@
 import { getDownloadURL, ref } from 'firebase/storage'
 import { storage } from '@/lib/firebase/config'
 import { withTimeout } from '@/lib/client/withTimeout'
-import { storedFileTarget } from '@/lib/healthSafety/storedFile'
+import { storedFileTarget } from '@/lib/canonical'
 
 const RESOLVE_TIMEOUT_MS = 15_000
 

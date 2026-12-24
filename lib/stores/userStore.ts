@@ -41,7 +41,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { invitationListConstraints, invitationReadErrorIsSkippable, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
+import { invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
@@ -232,7 +232,7 @@ async function linkedRowEmailClaims(
       try {
         const snap = await getDoc(doc(db, 'organizations', organizationId, 'userEmails', email))
         readAny = true
-        const userId = snap.exists() ? String(snap.data()?.userId ?? '').trim() : ''
+        const userId = parseUserEmailClaim(snap.data())
         if (userId) claims.set(email, userId)
       } catch (error) {
         console.warn('[userStore] email claim read skipped', error)

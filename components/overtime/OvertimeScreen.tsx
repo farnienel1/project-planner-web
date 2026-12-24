@@ -19,7 +19,7 @@ import {
   personPayFailedMessage,
 } from '@/components/pay/PayStatusNotice'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   BOOKING_TIME_STEP_MINUTES,
@@ -39,8 +39,10 @@ import {
   overtimeChoiceView,
   overtimeGenerateReady,
   overtimeLineChoice,
+  overtimeLineDetailText,
   overtimeNotificationRange,
   overtimeReportOutOfDate,
+  overtimeRequestLineText,
   overtimeReturnReady,
   overtimeSubmitLines,
   overtimeSubmitReady,
@@ -843,16 +845,13 @@ function OvertimeLines(props: {
         const view = booking && choice ? overtimeChoiceView({ choice, booking, organization, timeZone, role: 'person' }) : null
         const locked = line.state === 'waiting'
         const struck = line.state === 'cancelled' || line.state === 'deleted' || line.state === 'returnedDeclined'
-        const requested = line.requestLine
         return (
           <div key={`${line.collection}/${line.bookingId}`} className="pu-card pu-pad" style={{ opacity: line.state === 'cancelled' || line.state === 'deleted' ? 0.6 : 1 }}>
             <div className="row" style={{ justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div className="grow" style={{ minWidth: 0 }}>
                 <b style={{ textDecoration: line.state === 'cancelled' || line.state === 'deleted' ? 'line-through' : 'none' }}>{line.title}</b>
                 <div className="pu-sub">
-                  {line.dayLabel} · {line.start && line.end ? `${line.start}–${line.end}` : namedSlotLabel(line.timeSlot)}
-                  {requested && requested.action === 'edit' && requested.proposedStart ? ` (asked ${requested.proposedStart}–${requested.proposedEnd})` : ''}
-                  {line.figures?.dayWindow ? ` · day ${line.figures.dayWindow}` : ''}
+                  {overtimeLineDetailText(line, namedSlotLabel(line.timeSlot))}
                 </div>
               </div>
               <div style={{ textAlign: 'right' }}>
@@ -1085,14 +1084,6 @@ function RequestReview(props: {
   const ready = overtimeReturnReady({ request, decisions, skipBookingIds: skip })
   const choose = (bookingId: string, event: OvertimeChoiceEvent) =>
     props.setChoices((d) => ({ ...d, [bookingId]: overtimeChoiceAfter(d[bookingId], event) }))
-  const describe = (line: OvertimeRequestLine): ReactNode =>
-    line.cancel
-      ? 'Not worked — asks to remove the booking'
-      : line.action === 'edit'
-        ? `Changed to ${line.proposedStart}–${line.proposedEnd}${line.proposedMultiplier ? ` at ×${line.proposedMultiplier}` : ''}: ${line.overtimeHoursBefore}h → ${line.overtimeHoursAfter}h`
-        : line.action === 'strike'
-          ? `Not worked — trim to ${line.proposedStart}–${line.proposedEnd}: ${line.overtimeHoursBefore}h → ${line.overtimeHoursAfter}h`
-          : `Confirmed as booked: ${line.overtimeHoursBefore}h`
   return (
     <div className="pu-card pu-pad stack" style={{ gap: 10 }}>
       <b>
@@ -1107,7 +1098,7 @@ function RequestReview(props: {
         return (
           <div key={line.bookingId} className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'space-between' }}>
             <div className="grow small" style={{ minWidth: 0 }}>
-              {formatPayePayrunDay(line.dayKey)} · {describe(line)}
+              {formatPayePayrunDay(line.dayKey)} · {overtimeRequestLineText(line)}
               {view?.label ? <span className="pill" data-hue={view.cross === 'filled' ? 'red' : view.tick === 'filled' ? 'green' : 'warn'} style={{ marginLeft: 6 }}>{view.label}</span> : null}
               {view?.newFigure && view.cog === 'filled' ? <span className="pu-muted"> · <s>{view.oldFigure}</s> → <b>{view.newFigure}</b></span> : null}
               {!booking ? <span className="pu-muted"> · {OVERTIME_BOOKING_UNREADABLE_MESSAGE}</span> : null}

@@ -57,6 +57,7 @@ import {
   variationRemoveConfirmText,
   personSignatureName,
   variationParentName,
+  fileReportAllowed,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -660,7 +661,7 @@ function VariationDrawer({
                   ) : null}
                   {file.fileName}
                 </a>
-                {file.uploadedByUid !== viewerId ? (
+                {fileReportAllowed({ surface: 'variation_evidence', viewerUserId: viewerId, uploadedByUserId: file.uploadedByUid }) ? (
                   <div>
                     <ReportFileLink fileRef={file.storagePath || file.downloadURL} surface="variation_evidence" parentId={row.id} fileName={file.fileName} />
                   </div>

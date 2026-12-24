@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { healthSafetyDocumentWriteFields } from '../canonical/index.ts'
-import { hasOpenableStoredFile, storedFileDirectHref, storedFileTarget } from './storedFile.ts'
+import { healthSafetyDocumentWriteFields, storedFileTarget } from '../canonical/index.ts'
+import { hasOpenableStoredFile, storedFileDirectHref } from './storedFile.ts'
 import { mergeHealthSafetyPayload, parseHealthSafetyPayload } from './parseHealthSafety.ts'
 import { serializeHealthSafetyPayload } from './serializeHealthSafety.ts'
 

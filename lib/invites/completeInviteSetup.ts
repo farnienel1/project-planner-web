@@ -7,6 +7,7 @@ import {
 import { PAY_PROFILES_COLLECTION } from '@/lib/canonical/payProfile'
 import { MEMBER_LINE_MANAGERS_COLLECTION } from '@/lib/canonical/orgLineManagers'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
+import { parseUserEmailClaim } from '@/lib/canonical/inviteEmailClaim'
 import { inviteAcceptPlaceholderFields } from '@/lib/canonical/ghostOperatives'
 import {
   createUserWithEmailAndPassword,
@@ -175,8 +176,7 @@ async function authWithPassword(email: string, password: string): Promise<UserCr
 async function claimedUserIdAfterSignIn(organizationId: string, email: string): Promise<string> {
   const db = getFirebaseDb()
   const snap = await getDoc(doc(db, 'organizations', organizationId, 'userEmails', email))
-  if (!snap.exists()) return ''
-  return String((snap.data() as { userId?: string }).userId || '').trim()
+  return parseUserEmailClaim(snap.data()) ?? ''
 }
 
 /** users/{authUid} from an earlier Continue that failed after the profile write. */

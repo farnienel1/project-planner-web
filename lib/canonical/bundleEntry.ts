@@ -292,7 +292,9 @@ export {
   invitationReadErrorIsSkippable,
   invitePlaceholderUserWriteFields,
   inviteWritesOperativeProfile,
+  parseUserEmailClaim,
   resolveInviteEmailClaim,
+  userEmailClaimPath,
 } from './inviteEmailClaim'
 
 export {
@@ -342,6 +344,7 @@ export {
   FILE_REPORT_STATUSES,
   FILE_REPORT_SURFACES,
   canReviewFileReports,
+  fileReportAllowed,
   fileReportCollectionPath,
   fileReportFileName,
   fileReportReasonCopy,
@@ -1145,6 +1148,7 @@ export { bookingHoursBreakdownRows, bookingHoursBreakdownDays } from './bookingH
 export {
   overtimeTotalText,
   overtimeIncludedText,
+  dayOvertimeIncludedText,
   bookedWithOvertimeText,
   bookingHoursCountText,
   onSiteHoursText,
@@ -2385,7 +2389,7 @@ export type { DailyOverviewDay, DailyOverviewDayInput, DailyOverviewSettings } f
 export { englishDayKeyText, homeHeaderDayLabel } from './englishText'
 export { formatOverviewHours } from './bookingTimes'
 // Rulebook 1.119.0 §35 (P17): which main pages a person gets (plain JSON in and out), for web, iOS and Android.
-export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage } from './navigationPages'
+export { NAVIGATION_PAGE_KEYS, navigationPages, canOpenNavigationPage, staffAccountRoleOf } from './navigationPages'
 export type { NavigationPageKey, NavigationPagesOptions } from './navigationPages'
 // Rulebook 1.122.0 §21 (P19 Part A): the job list cards (progress ring, days chip, type chip, manager line) and search.
 export {
@@ -2452,6 +2456,7 @@ export {
 } from './leaveOwnChanges'
 export {
   PROFILE_PHOTO_OBJECT_NAME,
+  PROFILE_PHOTO_PHONE_REDRAW,
   PROFILE_PHOTO_TOO_LARGE_MESSAGE,
   PROFILE_PHOTO_PROCESS_FAILED_MESSAGE,
   profilePhotoStoragePath,
@@ -2928,3 +2933,8 @@ export * from './clients'
 export * from './qualificationLibrary'
 // P695: who may pass Super Admin on, and to whom.
 export * from './superAdminChange'
+// Android P23 item 24, P679, P748, P78.
+export * from './organisationRoleCounts'
+export * from './deadlineReminderRows'
+export * from './healthSafetyDocumentSearch'
+export * from './storedFileTarget'

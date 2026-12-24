@@ -20,7 +20,7 @@ import {
   restFieldsToPlain,
   stringField,
 } from '@/lib/owner/firestoreRest'
-import { orgEmailPointerUserId } from '@/lib/orgSetup/staleOrgEmailPointer'
+import { parseUserEmailClaim } from '@/lib/canonical/inviteEmailClaim'
 import {
   CHANGE_EMAIL_CLAIM_TAKEN_MESSAGE,
   CHANGE_EMAIL_HOME_ONLY_NOTE,
@@ -65,7 +65,7 @@ async function syncRosterEmail(token: string, organizationId: string, oldEmail: 
 
 async function claimUserId(token: string, organizationId: string, email: string): Promise<string> {
   const claim = await firestoreGet(token, `organizations/${organizationId}/userEmails/${encodeURIComponent(email)}`)
-  return claim ? orgEmailPointerUserId(restFieldsToPlain(claim.fields)) : ''
+  return claim ? (parseUserEmailClaim(restFieldsToPlain(claim.fields)) ?? '') : ''
 }
 
 export async function POST(request: NextRequest) {

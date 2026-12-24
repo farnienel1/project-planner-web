@@ -7,6 +7,7 @@
  *   overtimeTotalText        "12h OT × 1.5 = 18h"                       (Daily Overview top tile)
  *   bookedWithOvertimeText   "60.5h booked (incl. 12h OT × 1.5)"        (a job's booked line)
  *   overtimeIncludedText     "incl. 6h OT × 1.5 = 9h"                   (under My Schedule's total)
+ *   dayOvertimeIncludedText  the same for a day of several bookings
  *   bookingHoursCountText / onSiteHoursText   "17.5 hours" · "17.5 hours · 15h on site"  ("hours", never "paid")
  *   saveHoursLabel           "Save · 17.5 hours"
  *   bookingHoursTiles        "9 Standard (−0.5 break)", "6 OT"           (Edit booking tiles, no separate break tile)
@@ -19,9 +20,11 @@ import type { OrgPayrollTimePolicy } from './organizationSettings'
 import {
   payrollBreakOnDay,
   payrollHoursResult,
+  payrollMultipliedHours,
   payrollOutsideClockHours,
   unpaidBreakAppliesOnDay,
   type PayrollHoursBooking,
+  workedHoursSplit,
 } from './payrollHours'
 import { zoneOrLondon } from './dayKeys'
 import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from './payrollPolicySchedule'
@@ -65,6 +68,20 @@ export function overtimeTotalText(input: OvertimeFigures | null | undefined): st
 export function overtimeIncludedText(input: OvertimeFigures | null | undefined): string {
   const text = overtimeTotalText(input)
   return text ? `incl. ${text}` : ''
+}
+
+/**
+ * Android P688 (from the iPhone's My Schedule, `mergedDaySegments`): a day's overtime over all its bookings, from their
+ * `payrollHoursResult` answers. One rate: "incl. 4h OT × 1.5 = 6h", the breaks worked in them taken off. Several rates:
+ * "incl. 4h OT", the clock hours only. '' for three minutes (0.05h) or less, also when only the unpaid break is overtime.
+ */
+export function dayOvertimeIncludedText(results: ReadonlyArray<Parameters<typeof payrollMultipliedHours>[0]> | null | undefined): string {
+  const parts = (results ?? []).map((result) => payrollMultipliedHours(result)).filter((part) => part !== null)
+  const clockHours = parts.reduce((sum, part) => sum + part.clockHours, 0)
+  const worked = (results ?? []).reduce((sum, result) => sum + (result ? workedHoursSplit(result).outsideWorkedHours : 0), 0)
+  if (!(clockHours > 0.05) || !(worked > 0.05)) return ''
+  if (new Set(parts.map((part) => part.multiplier)).size > 1) return `incl. ${h(clockHours)} OT`
+  return overtimeIncludedText({ clockHours, multiplier: parts[0].multiplier, breakHours: parts.reduce((sum, part) => sum + part.breakHours, 0) })
 }
 
 /**

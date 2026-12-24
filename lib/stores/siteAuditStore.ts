@@ -48,7 +48,7 @@ import {
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { mergeStoredRows, parseSiteAuditDocument, siteAuditWriteFields } from '@/lib/canonical'
+import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditWriteFields } from '@/lib/canonical'
 import { organizationLevelFor } from '@/lib/canonical/orgRoster'
 import { effectivePermissions } from '@/lib/canonical/permissionLevels'
 import { savePartialDocument } from '@/lib/firebase/partialWrite'
@@ -317,7 +317,7 @@ async function fetchOrganisationRoster(
     if (!needle) return ''
     try {
       const pointer = await getDoc(doc(db, 'organizations', organizationId, 'userEmails', needle))
-      const userId = pointer.exists() ? text(pointer.data().userId) : ''
+      const userId = parseUserEmailClaim(pointer.data())
       if (userId) return userId
     } catch {
       /* The users query below still runs. */
@@ -447,7 +447,7 @@ async function fetchOrganisationRoster(
     for (const entry of emailsResult.value.docs) {
       const claim = entry.id.trim().toLowerCase()
       if (claim) claimedEmails.push(claim)
-      const userId = text(entry.data().userId)
+      const userId = parseUserEmailClaim(entry.data())
       if (userId && !presentIds.has(userId) && !memberIds.includes(userId) && !emailUserIds.includes(userId)) {
         emailUserIds.push(userId)
       }
@@ -794,8 +794,8 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
         const claims = snap.docs.map((entry) => entry.id.trim().toLowerCase()).filter(Boolean)
         const known = new Set(useOrgUserStore.getState().users.map((user) => user.id))
         const unknownClaim = snap.docs.some((entry) => {
-          const userId = text(entry.data().userId)
-          return userId !== '' && !known.has(userId)
+          const userId = parseUserEmailClaim(entry.data())
+          return userId !== null && !known.has(userId)
         })
         if (!snap.metadata.fromCache) useOrgUserStore.setState({ claimedEmails: claims })
         if (!firstClaims && !snap.metadata.fromCache && (unknownClaim || snap.docChanges().some((c) => c.type === 'removed'))) {
