@@ -30,6 +30,7 @@ import {
   type DeadlineListInput,
   type DeadlineListItem,
 } from './deadlineList'
+import { dueDayKey } from './dueDates'
 import {
   DEADLINE_LIST_CASES,
   DEADLINE_LIST_INPUTS,
@@ -64,8 +65,25 @@ function overJson(input: DeadlineListSampleInput & Omit<DeadlineListInput, keyof
 
 const ids = (items: ReadonlyArray<{ id: string }>) => items.map((row) => row.id)
 
+/**
+ * The same lines, except that deadlines on the same day may have changed places: since 1.164.0 (owner, 24 Dec) they go
+ * A to Z by title, where the record has them as they were stored.
+ */
+function sameButWithinADay(actual: string[], recorded: string[], dayOf: (id: string) => string | number, message?: string) {
+  const day = (line: string) => dayOf(line.split(' | ')[0])
+  assert.deepEqual([...actual].sort(), [...recorded].sort(), message)
+  assert.deepEqual(actual.map(day), recorded.map(day), message)
+}
+
+/** "overdue=Overdue [red,floors] cn" as its heading and its rows; the sample's ids are one letter each. */
+const sectionsOf = (line: string) =>
+  line.startsWith('empty: ') ? [{ heading: line, ids: [] }] : line.split(' / ').map((text) => {
+    const cut = text.lastIndexOf(' ')
+    return { heading: text.slice(0, cut), ids: [...text.slice(cut + 1)] }
+  })
+
 for (const { name, timeZone, now } of DEADLINE_LIST_CASES) {
-  test(`the list is the website's list before the move: ${name}`, () => {
+  test(`the list is the website's list before the move, but for two on one day: ${name}`, () => {
     const nowMs = Date.parse(now)
     const items = deadlineListSample(nowMs)
     const golden = GOLDEN.cases[name]
@@ -74,17 +92,27 @@ for (const { name, timeZone, now } of DEADLINE_LIST_CASES) {
     assert.equal(list.summary, golden.summary)
     // The moved tag (column 9) is the one card text that changed with the move: `deadlineMovedNote`, not "+3d slip".
     const withoutMoved = (rows: string[]) => rows.map((row) => row.split(' | ').filter((_, column) => column !== 8).join(' | '))
-    assert.deepEqual(withoutMoved(deadlineListRowLines(list)), withoutMoved(golden.rows))
-    // The record was made from the deadlines in the order of the sample; `deadlineList` puts them in due order first, as
-    // the website did when it loaded them.
-    assert.deepEqual(deadlineListTimelineLines({ ...list, timeline: deadlineTimeline(items, nowMs, timeZone) }), golden.timeline)
-    const byDue = [...items].sort((a, b) => Number(a.dueMs) - Number(b.dueMs))
-    assert.deepEqual(ids(list.timeline.rows), ids(deadlineTimeline(byDue, nowMs, timeZone).rows))
+    const byId = new Map(items.map((row) => [row.id, row]))
+    const dayKey = (ms: number | null | undefined) => dueDayKey(ms == null ? null : new Date(ms), timeZone)
+    const dueDay = (id: string) => dayKey(byId.get(id)?.dueMs)
+    const firstDay = (id: string) => dayKey(byId.get(id)?.startMs ?? byId.get(id)?.dueMs)
+    sameButWithinADay(withoutMoved(deadlineListRowLines(list)), withoutMoved(golden.rows), dueDay)
+    const timeline = deadlineListTimelineLines(list)
+    assert.equal(timeline[0], golden.timeline[0])
+    sameButWithinADay(timeline.slice(1), golden.timeline.slice(1), firstDay)
+    const titleOf = (id: string) => String(byId.get(id)?.title).toLowerCase()
+    for (const rows of list.groups.map((group) => ids(group.rows))) {
+      rows.slice(1).forEach((id, index) => {
+        if (dueDay(id) === dueDay(rows[index])) assert.ok(titleOf(rows[index]) < titleOf(id), `${titleOf(rows[index])}, ${titleOf(id)}`)
+      })
+    }
     assert.ok(golden.lists.length >= 16)
     golden.lists.forEach((line, index) => {
       const input = DEADLINE_LIST_INPUTS[index]
       const narrowed = overJson({ items, nowMs, timeZone, canManage: true, contextKind: 'Project', ...input })
-      assert.equal(deadlineListGroupsLine(narrowed), line, JSON.stringify(input))
+      const [now, before] = [sectionsOf(deadlineListGroupsLine(narrowed)), sectionsOf(line)]
+      assert.deepEqual(now.map((section) => section.heading), before.map((section) => section.heading), JSON.stringify(input))
+      now.forEach((section, at) => sameButWithinADay(section.ids, before[at].ids, dueDay, JSON.stringify(input)))
       // The tabs, the summary and the choices never follow a filter.
       assert.deepEqual([narrowed.tabs, narrowed.summary], [list.tabs, list.summary])
       assert.deepEqual(
@@ -290,31 +318,43 @@ test('a row that is null or not a deadline is left out of every list, count and 
   }
 })
 
-test('the list puts deadlines in due order itself: stored order and the website\'s sorted order give one answer', () => {
+test('1.164.0: two due the same day go A to Z by title, whatever order the list is given in', () => {
   const same = day('2026-06-20')
   const stored = [
     item('late', day('2026-06-25'), { location: 'ROOF', startMs: NOW }),
-    item('y', same, { location: 'Roof' }),
+    item('y', same, { location: 'Roof', title: 'beams' }),
     item('none', null, { location: 'roof' }),
-    item('x', same, { location: 'Basement' }),
+    // Later that day, in another letter case and with an accent.
+    item('x', same + 5 * 3_600_000, { location: 'Basement', title: 'Álamo' }),
+    item('w', same - 3_600_000, { title: 'Beams' }),
     item('first', day('2026-06-12'), { location: 'basement', startMs: NOW }),
   ]
   const read = (items: DeadlineListItem[]) => overJson({ items, nowMs: NOW, timeZone: LONDON })
   const list = read(stored)
-  // Due at the same moment: as stored, not by id. Started at the same moment: the one due first.
-  assert.deepEqual(list.groups.map((group) => [group.id, ids(group.rows)]), [['thisWeek', ['first']], ['nextWeek', ['y', 'x']], ['later', ['late', 'none']]])
-  assert.deepEqual(ids(list.timeline.rows), ['first', 'late', 'y', 'x'])
+  // By title, then by id when the titles are the same; the hour never counts. Started the same day: the one due first.
+  assert.deepEqual(list.groups.map((group) => [group.id, ids(group.rows)]), [['thisWeek', ['first']], ['nextWeek', ['x', 'w', 'y']], ['later', ['late', 'none']]])
+  assert.deepEqual(ids(list.timeline.rows), ['first', 'late', 'x', 'w', 'y'])
   // A floor reads as the deadline due first spells it.
   assert.deepEqual(list.locationOptions, ['All locations', 'basement', 'Roof'])
-  // The website sorts by due date when it loads them; any other order that keeps `y` before `x` is the same list too.
-  const websiteOrder = [stored[4], stored[1], stored[3], stored[0], stored[2]]
-  const shuffled = [stored[2], stored[0], stored[4], stored[1], stored[3]]
-  assert.deepEqual(read(websiteOrder), list)
-  assert.deepEqual(read(shuffled), list)
-  assert.deepEqual(ids(stored), ['late', 'y', 'none', 'x', 'first'], 'the list given is not reordered')
-  // In order of id (`parseDeadlineDocument`) the two due at the same moment change places.
-  const byId = read([stored[4], stored[3], stored[1], stored[0], stored[2]])
-  assert.deepEqual(ids(byId.timeline.rows), ['first', 'late', 'x', 'y'])
+  assert.deepEqual(read([...stored].reverse()), list)
+  assert.deepEqual(read([...stored].sort((a, b) => (a.id < b.id ? -1 : 1))), list)
+  assert.deepEqual(ids(stored), ['late', 'y', 'none', 'x', 'w', 'first'], 'the list given is not reordered')
+  // The day is the company's: at 23:30 in London it is already the next day in Auckland.
+  const night = Date.parse('2026-06-20T22:30:00Z')
+  const pair = [item('a', night, { title: 'A' }), item('b', night - 12 * 3_600_000, { title: 'B' })]
+  const order = (timeZone: string) => deadlineList({ items: pair, nowMs: NOW, timeZone }).groups.flatMap((group) => ids(group.rows))
+  assert.deepEqual([order(LONDON), order('Pacific/Auckland')], [['a', 'b'], ['b', 'a']])
+})
+
+test('1.164.0: a job with no deadlines says so, even with a filter on; one with some offers Clear filters', () => {
+  const read = (items: DeadlineListItem[], over: Partial<DeadlineListInput> = {}) =>
+    deadlineList({ items, nowMs: NOW, timeZone: LONDON, canManage: true, contextKind: 'Project', search: 'volt', ...over })
+  assert.deepEqual([read([]).empty?.title, read([]).empty?.action, read([]).filtersActive], ['No deadlines yet', 'add', true])
+  assert.deepEqual(read([]).empty, read([], { search: '' }).empty)
+  assert.equal(read([], { tab: 'overdue', criticalOnly: true }).empty?.title, 'Nothing overdue')
+  assert.equal(read([], { canManage: false }).empty?.message, 'Deadlines assigned to you on this project will show here.')
+  const empty = read([item('a', NOW)]).empty
+  assert.deepEqual([empty?.title, empty?.action], ['No deadlines match these filters', 'clearFilters'])
 })
 
 test('a rescheduled deadline with no first due date still says it moved', () => {

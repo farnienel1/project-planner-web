@@ -4,8 +4,7 @@
  * the same rows in the same order. `deadlineList` is the whole list in one call; the smaller functions are its parts.
  *
  * Deadlines are given as `parseDeadlineItem` returns them (epoch milliseconds), already narrowed to the ones the person
- * sees (`scopedDeadlines`), in the order they are stored; a null row (`parseDeadlineItem` of one with no id) is left
- * out. Every day is the organisation's (`timeZone`), never the phone's or the browser's. The status, colour, tabs and
+ * sees (`scopedDeadlines`), in any order; a null row (`parseDeadlineItem` of one with no id) is left out. Every day is the organisation's (`timeZone`), never the phone's or the browser's. The status, colour, tabs and
  * date group of one deadline stay `deadlineDisplay`, the counts `deadlineTabCounts`, the summary `deadlineSummaryLine`
  * and the floor section `deadlineFloorGroup`.
  *
@@ -27,6 +26,7 @@ import {
 import { deadlineCreatedAt, type DeadlineHistoryEntry } from './deadlineScope'
 import { addCalendarDayKeys, calendarDaysBetween, deadlineUrgency, dueDayKey, type DeadlineUrgency } from './dueDates'
 import { ENGLISH_SHORT_MONTH_NAMES, calendarDayOfDayKey } from './englishText'
+import { compareNameThenId } from './nameOrder'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { DEADLINE_MULTIPLE_FLOORS_GROUP, deadlineFloorGroup, deadlineOnLocation } from './workDocumentReaders'
 
@@ -370,17 +370,32 @@ export function filterDeadlines<T extends DeadlineListItem>(
 
 // MARK: - Order and groups
 
-/** By due date; one with no due date goes last. */
-function byDue(a: DeadlineListItem, b: DeadlineListItem): number {
-  const [x, y] = [at(a.dueMs)?.getTime() ?? Infinity, at(b.dueMs)?.getTime() ?? Infinity]
-  return x === y ? 0 : x < y ? -1 : 1
+/**
+ * By due day in the company's zone, then A to Z by title, then by id (`compareNameThenId`), so the order never depends
+ * on how the list is stored (1.164.0). One with no due date goes last.
+ */
+function dueOrder(timeZone?: string | null): (a: DeadlineListItem, b: DeadlineListItem) => number {
+  const days = new Map<DeadlineListItem, string>()
+  const dayOf = (item: DeadlineListItem) => {
+    if (!days.has(item)) days.set(item, dayKeyOf(item.dueMs, timeZone))
+    return days.get(item) as string
+  }
+  return (a, b) => {
+    const [x, y] = [dayOf(a), dayOf(b)]
+    if (x !== y) return !x ? 1 : !y ? -1 : x < y ? -1 : 1
+    return compareNameThenId({ name: a.title, id: a.id }, { name: b.title, id: b.id })
+  }
 }
 
 /**
  * The order of the cards inside a section. "Due date" keeps the order the grouping gives; the others go by their own
- * value, then the due date. A deadline with no trade, or nobody responsible, goes last.
+ * value, then the due day and the title. A deadline with no trade, or nobody responsible, goes last.
  */
-export function sortDeadlines<T extends DeadlineListItem>(items: Rows<T>, sort: DeadlineSort | null | undefined): T[] {
+export function sortDeadlines<T extends DeadlineListItem>(
+  items: Rows<T>,
+  sort: DeadlineSort | null | undefined,
+  timeZone?: string | null
+): T[] {
   const words = (value: string | null | undefined) => (value || '').trim().toLowerCase()
   const lastIfBlank = (a: string, b: string) => (a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b))
   const compare: Partial<Record<DeadlineSort, (a: T, b: T) => number>> = {
@@ -391,6 +406,7 @@ export function sortDeadlines<T extends DeadlineListItem>(items: Rows<T>, sort: 
   }
   const by = sort ? compare[sort] : undefined
   const rows = rowsOf(items)
+  const byDue = dueOrder(timeZone)
   return by ? rows.sort((a, b) => by(a, b) || byDue(a, b)) : rows
 }
 
@@ -408,10 +424,10 @@ const DATE_SECTION_TONES: Record<string, DeadlineSection<unknown>['tone']> = { o
 
 /**
  * The sections of the list, empty ones left out.
- * - `date`: overdue, this week, next week, later, completed (`DEADLINE_GROUPS`), each by due date.
+ * - `date`: overdue, this week, next week, later, completed (`DEADLINE_GROUPS`), each by due day, then title.
  * - `location`: `deadlineFloorGroup`, so a deadline on two or more floors is once under "Multiple floors"; `trade`; and
  *   `assignee`, the first name. The most urgent first (overdue, today, tomorrow, soon, this week, blocked, later,
- *   completed), then by due date; sections go by their first deadline, then by name.
+ *   completed), then by due day and title; sections go by their first deadline, then by name.
  */
 export function groupDeadlines<T extends DeadlineListItem>(
   items: Rows<T>,
@@ -422,10 +438,11 @@ export function groupDeadlines<T extends DeadlineListItem>(
 ): DeadlineSection<T>[] {
   const rows = rowsOf(items)
   const sections = grouping === 'date' ? dateSections(rows, nowMs, timeZone) : keyedSections(rows, grouping, nowMs, timeZone)
-  return sections.map((section) => ({ ...section, items: sortDeadlines(section.items, sort) }))
+  return sections.map((section) => ({ ...section, items: sortDeadlines(section.items, sort, timeZone) }))
 }
 
 function dateSections<T extends DeadlineListItem>(items: ReadonlyArray<T>, nowMs: number, timeZone?: string | null): DeadlineSection<T>[] {
+  const byDue = dueOrder(timeZone)
   const placed = items.map((item) => ({ item, group: deadlineItemDisplay(item, nowMs, timeZone).group }))
   return DEADLINE_GROUPS.map(({ key, label }) => ({
     id: key,
@@ -450,6 +467,7 @@ function keyedSections<T extends DeadlineListItem>(
     return item.assignees?.[0] || DEADLINE_LIST_COPY.nobodyResponsible
   }
   const rank = (item: T) => URGENCY_ORDER.indexOf(deadlineUrgency({ status: item.status, due: at(item.dueMs) }, nowMs, timeZone).kind)
+  const byDue = dueOrder(timeZone)
   const sections = new Map<string, { item: T; rank: number }[]>()
   for (const item of items) {
     const name = nameOf(item)
@@ -472,16 +490,21 @@ export type DeadlineEmptyText = {
   actionLabel: string | null
 }
 
-/** What an empty list says, and its button: Clear filters, or Add deadline on All for someone who may add one. */
+/**
+ * What an empty list says, and its button: Clear filters, or Add deadline on All for someone who may add one. A job with
+ * no deadlines at all says so even with a filter on, because clearing it would show nothing more (1.164.0).
+ */
 export function deadlineEmptyText(input: {
   tab?: DeadlineTabKey | null
   filtersActive?: boolean | null
+  /** The person has no deadlines on this job at all, whatever the tab or filters. */
+  noDeadlines?: boolean | null
   /** Admins and managers; an operative reads that theirs will show here. */
   canManage?: boolean | null
   /** "Project" or "Small Work". */
   contextKind?: string | null
 }): DeadlineEmptyText {
-  if (input.filtersActive) {
+  if (input.filtersActive && !input.noDeadlines) {
     return {
       title: DEADLINE_LIST_COPY.noMatchTitle,
       message: DEADLINE_LIST_COPY.noMatchMessage,
@@ -541,7 +564,7 @@ export type DeadlineTimeline = {
 const DAY_MS = 86_400_000
 
 /**
- * Six weeks from a week before today, earliest first by start (else due) date: every deadline given that has a due date,
+ * Six weeks from a week before today, earliest first by start (else due) day, then due day and title: every deadline given that has a due date,
  * completed ones included. The window is counted from noon UTC, as the website has always drawn it, so in a zone 12 or
  * more hours ahead of UTC (Auckland) it starts six days before today, not seven.
  */
@@ -551,13 +574,15 @@ export function deadlineTimeline(items: Rows<DeadlineListItem>, nowMs: number, t
   const startMs = Date.parse(`${addCalendarDayKeys(today, -7)}T12:00:00.000Z`)
   const startDayKey = dayKeyOf(startMs, timeZone)
   const offset = (ms: number) => calendarDaysBetween(startDayKey, dayKeyOf(ms, timeZone))
+  const byDue = dueOrder(timeZone)
   const rows = rowsOf(items)
     .map((item) => ({ item, dueMs: at(item.dueMs)?.getTime(), fromMs: at(item.startMs)?.getTime() ?? at(item.dueMs)?.getTime() }))
     .filter((row): row is typeof row & { dueMs: number; fromMs: number } => row.dueMs != null)
-    .sort((a, b) => a.fromMs - b.fromMs)
-    .map(({ item, dueMs, fromMs }): DeadlineTimelineRow => {
+    .map((row) => ({ ...row, fromDay: offset(row.fromMs) }))
+    .sort((a, b) => a.fromDay - b.fromDay || byDue(a.item, b.item))
+    .map(({ item, dueMs, fromDay }): DeadlineTimelineRow => {
       const view = deadlineItemDisplay(item, nowMs, timeZone)
-      const from = Math.max(offset(fromMs), 0)
+      const from = Math.max(fromDay, 0)
       const to = Math.min(offset(dueMs) + 1, days)
       const dueAt = offset(dueMs) + 0.5
       const dueDayText = deadlineDayText(dayKeyOf(dueMs, timeZone))
@@ -586,8 +611,8 @@ export function deadlineTimeline(items: Rows<DeadlineListItem>, nowMs: number, t
 
 export type DeadlineListInput = DeadlineFilters & {
   /**
-   * The deadlines the person sees (`scopedDeadlines`), in the order they are stored: each row of the stored list through
-   * `parseDeadlineItem`, not sorted again. (`parseDeadlineDocument` puts two due at the same moment in order of id.)
+   * The deadlines the person sees (`scopedDeadlines`), each row of the stored list through `parseDeadlineItem`, in any
+   * order: the list puts them in its own. One stored with no due date has `dueMs` null, never today.
    */
   items: Rows<DeadlineListItem>
   tab?: DeadlineTabKey | null
@@ -628,13 +653,13 @@ export type DeadlineList = {
 }
 
 /**
- * A job's deadline list as every app draws it. The deadlines are first put in order of due date here, two due at the
- * same moment as they are stored, so every app that gives them in stored order gets the same rows and choices. The
+ * A job's deadline list as every app draws it. The deadlines are first put in order of due day here, two on
+ * the same day A to Z by title, so every app gets the same rows and choices whatever order it gives them in. The
  * smaller functions do not do this; they work from the order they are given.
  */
 export function deadlineList(input: DeadlineListInput): DeadlineList {
   const { nowMs, timeZone } = input
-  const items = rowsOf(input.items).sort(byDue)
+  const items = rowsOf(input.items).sort(dueOrder(timeZone))
   const tab = input.tab || 'all'
   const grouping = input.grouping || 'date'
   const inputs = items.map(displayInput)
@@ -659,6 +684,6 @@ export function deadlineList(input: DeadlineListInput): DeadlineList {
     filtersActive,
     groups,
     timeline: deadlineTimeline(shown, nowMs, timeZone),
-    empty: groups.length > 0 ? null : deadlineEmptyText({ ...input, tab, filtersActive }),
+    empty: groups.length > 0 ? null : deadlineEmptyText({ ...input, tab, filtersActive, noDeadlines: items.length === 0 }),
   }
 }

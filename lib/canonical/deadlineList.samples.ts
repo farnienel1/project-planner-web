@@ -285,7 +285,10 @@ export function deadlineListCases() {
   push('deadlineResponsibleOptions', 'with the roster', [some.items, DEADLINE_ROSTER], deadlineResponsibleOptions as never)
   push('deadlineResponsibleOptions', 'without it an id is a person', [some.items], deadlineResponsibleOptions as never)
   push('filterDeadlines', 'by an older id', [some.items, { responsible: 'id:u-sam-old' }, nowMs, zone, DEADLINE_ROSTER], filterDeadlines as never)
-  push('sortDeadlines', 'critical first', [some.items, 'critical'], sortDeadlines as never)
+  push('sortDeadlines', 'critical first', [some.items, 'critical', zone], sortDeadlines as never)
+  const sameDay = [item('2', 'beams', nowMs + DAY), item('1', 'Beams', nowMs + DAY - HOUR), deadlineWithNoDueDate(), item('3', 'Alarm test', nowMs + DAY + 2 * HOUR)]
+  push('deadlineList', 'two due the same day A to Z by title, one with no due date last', [{ items: sameDay, nowMs, timeZone: zone }], deadlineList as never)
+  push('deadlineList', 'no deadlines at all, with a filter on', [{ items: [], search: 'volt', canManage: true, contextKind: 'Project', nowMs, timeZone: zone }], deadlineList as never)
   push('groupDeadlines', 'by floor', [some.items, 'location', 'due', nowMs, zone], groupDeadlines as never)
   push('deadlineTimeline', 'six weeks', [some.items, nowMs, zone], deadlineTimeline as never)
   for (const tab of ['all', 'overdue', 'thisWeek', 'behindPace', 'completed']) push('deadlineEmptyText', tab, [{ tab, canManage: true, contextKind: 'Project' }], deadlineEmptyText as never)

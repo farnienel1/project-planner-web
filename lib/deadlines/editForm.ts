@@ -14,8 +14,9 @@ export type DeadlineFormValues = {
   detail: string
   locations: string[]
   trade: string
-  /** Day keys; `start` is null when the start date is off. */
+  /** Day key, null when the start date is off. */
   start: string | null
+  /** '' when the deadline has no due date yet; the form then asks for one. */
   due: string
   /** User ids. */
   people: string[]
@@ -50,7 +51,7 @@ export function deadlineFormValues(item: Deadline | null): DeadlineFormValues {
     locations: deadlineFloors(item),
     trade: item.trade || 'General',
     start: item.start ? dayKey(item.start) : null,
-    due: dayKey(item.due),
+    due: item.due ? dayKey(item.due) : '',
     people: item.assigneeUserIds || [],
     critical: item.isCritical || false,
     reminder: item.reminderDaysBefore != null,
