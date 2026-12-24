@@ -593,6 +593,7 @@ export {
 export {
   activePaymentRunSummary,
   formatPaymentRunDay,
+  paymentRunGlanceLines,
   paymentRunLabel,
   paymentRunPayDate,
 } from './paymentRuns'
@@ -2240,6 +2241,7 @@ export {
   taskAssigneeCandidates,
   taskCreatorKey,
   taskFilterOptions,
+  taskSearch,
   taskVisibility,
   visibleTasksForViewer,
 } from './taskViewing'
@@ -2725,6 +2727,9 @@ export {
   HOLIDAY_DECISION_NOTICE_TITLES,
   holidayDecisionDateText,
   holidayDecisionNotice,
+  LINE_MANAGER_PEER_NOTICE_TYPE,
+  LINE_MANAGER_PEER_NOTICE_TITLE,
+  leaveDecisionPeerNotices,
   HOLIDAY_DECISION_SERVER_TIME_FIELDS,
   holidayCancellationRefusalWriteFields,
   ANNUAL_LEAVE_ADJUSTMENT_STEP_DAYS,
@@ -2868,6 +2873,8 @@ export { leaveCoverageRowsForDays, leavePeopleFrom, managerSiteBookingDisplayTit
 export * from './deadlineScope'
 // A job's deadline list: search, filters, sorts, groupings, empty words and timeline.
 export * from './deadlineList'
+export * from './deadlineHistory'
+export * from './deadlineFormOverNewer'
 
 // 1.146.0 (P214, P215, P216): who Book labour lists on a day, the words on each row and the clock page for one person.
 export * from './bookLabour'
@@ -2906,3 +2913,5 @@ export { parseQualificationDocument } from './peopleDocuments'
 export { canManageOrganisationQualifications } from './homeQuickActions'
 // 1.158.0 (P561–P564, P568): the Clients list and a client's jobs, what adding and editing a client writes, the notice.
 export * from './clients'
+// P673, P674: the qualification library's name check and writes, and the row a person's own qualifications are kept on.
+export * from './qualificationLibrary'

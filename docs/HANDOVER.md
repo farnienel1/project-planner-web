@@ -5,10 +5,10 @@
 **The goal:** the Android app done by close of play **24 Dec** (Play Store 27 Dec, launch 1 Jan). The website chat builds the shared rules the Android app needs and keeps website, iPhone and Android the same.
 
 ## 1. Where things stand [Certain]
-- **Website main:** rulebook **1.163.0** once this file is merged. Every batch in the 23 Dec table (D, B, I, G, E, F, J, K, H) and the Android asks since are merged as 1.150.0 to 1.163.0; the "18 answers" release (R18) is 1.160.0. `git log --oneline origin/main` is the list.
-- **Chats filling up:** `CLAUDE.md` used to load the whole rulebook and decisions register (2 MB). #602 stopped that. Search them with the commands in `CLAUDE.md`.
-- **iPhone main:** rulebook copy 1.138.1. Draft [iPhone #375](https://github.com/farnienel1/project-planner-ios/pull/375) (copy 1.139.0) has to be brought up to the website's version, then the notes in `docs/ios-handoff/notes/v1.139.0.md` onwards done one by one. Merging it needs the owner's yes.
-- **Deploy:** 1.138.1 needs the booking-cancelled push (`firebase deploy --only functions:inbox-push:sendDevicePushOnNotificationCreate --project project-planner-f986c`). Not confirmed as done: ask the owner. 1.139.0 to 1.163.0 need none.
+- **Website main:** rulebook **1.169.0** once this file is merged. Since 1.163.0: 1.164.0 and 1.165.0 (Android asks and the 15 points of 24 Dec), 1.166.0 (a picked day is the company's day), 1.167.0 (the three timesheet answers of 24 Dec), 1.168.0 (variation numbers, Replace, the Storage rule for a manager's own export), 1.169.0 (words Android asked for).
+- **Open questions:** 115, sent to the owner on 24 Dec with a recommendation each (rows marked `question` in `docs/OWNER_DECISIONS.md`; the numbered list is `handover-wip/papers/questions-for-owner.md`, in the working folder only). Nothing on it may be built as a decision before his answer.
+- **iPhone main:** rulebook copy 1.138.1 or later; the combined work is on `claude/ios-base-next` (sets #378, #381, #382, #383, #384 in one). `git log origin/main` in the iPhone repository says whether it is merged.
+- **Deploy:** 1.168.0 needs the Storage rules published ("Firebase rules deploy" workflow, target `storage-rules`). 1.138.1 needs the booking-cancelled push (`firebase deploy --only functions:inbox-push:sendDevicePushOnNotificationCreate --project project-planner-f986c`): not confirmed as done, ask the owner.
 
 ## 2. How a release is made
 1. Work in a worktree under `/home/user/wt/`. The helper scripts are on branch `claude/handover-23dec`, folder `handover-wip/scripts/` (**never merge that branch**).

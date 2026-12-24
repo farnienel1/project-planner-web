@@ -11,7 +11,7 @@ import {
   deadlineLocationText,
   deadlineView,
   formatDay,
-  historyLine,
+  historyLines,
   rescheduleDeadline,
   setDeadlineProgress,
 } from './logic.ts'
@@ -85,13 +85,9 @@ test('1.94.0: behind pace is more than 10 points below the straight line, with t
 })
 
 test('1.94.0: a reschedule history line says "1 day", never "1 days"', () => {
-  const line = historyLine({
-    id: 'h',
-    at: NOW,
-    author: 'Sam',
-    kind: { type: 'rescheduled', from: new Date('2026-11-27T12:00:00Z'), to: new Date('2026-11-28T12:00:00Z'), reason: 'Preceding trade' },
-  })
-  assert.equal(line, 'Moved 1 day from 27 Nov → 28 Nov · Preceding trade')
+  const kind = { type: 'rescheduled', from: new Date('2026-11-27T12:00:00Z'), to: new Date('2026-11-28T12:00:00Z'), reason: 'Preceding trade' } as const
+  const moved = item({ id: 'm', title: 'Moved', due: kind.to, history: [{ id: 'h', at: NOW, author: 'Sam', kind }] })
+  assert.deepEqual(historyLines(moved), [{ id: 'h', text: 'Moved 1 day from 27 Nov → 28 Nov · Preceding trade', stamp: 'Sam · 11 Jun, 12:00' }])
 })
 
 test('a deadline sheet reads its floors and short dates through the rulebook', () => {

@@ -8,13 +8,14 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CubeIcon } from '@heroicons/react/24/solid'
 import type { MaterialCatalogItem } from '@/types'
-import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialCatalogueDuplicate, materialCatalogueDuplicateMessage, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
+import { MATERIAL_CATALOGUE_CSV_LIMIT_TEXT, MATERIAL_ORDER_UNIT_DETAILS, materialBrandStored, materialBrandText, materialCatalogueCounts, materialCatalogueDuplicate, materialCatalogueDuplicateMessage, materialContentText, materialSizeText, personSignatureName } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUnitDraft } from '@/components/materials/OrderUnitFields'
 import { canManageMaterialCatalogue } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
   CATALOGUE_CSV_FILENAME,
@@ -90,13 +91,10 @@ export function MaterialCatalogueScreen() {
     setExpanded(grouped.map(([category]) => category))
   }
 
-  const brands = new Set(items.map((item) => materialBrandStored(item.brand)).filter(Boolean)).size
-  const categories = new Set(items.map((item) => item.category || 'Other')).size
-  const addedToday = items.filter((item) => {
-    const d = item.createdAt
-    const now = new Date()
-    return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
-  }).length
+  const { brands, categories, addedToday } = materialCatalogueCounts(
+    items.map((item) => ({ brand: item.brand, category: item.category, createdAtMs: item.createdAt.getTime() })),
+    { nowMs: new Date().getTime(), timeZone: organizationZoneOr() }
+  )
 
   if (!user || !canManage) return null
   if (loading && items.length === 0) {

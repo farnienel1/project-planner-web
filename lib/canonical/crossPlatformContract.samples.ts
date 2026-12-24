@@ -61,6 +61,8 @@ import { deadlineListCases } from './deadlineList.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 import { launchJCases } from './launchJ.samples'
+import { leaveDeadlineTaskWordsCases } from './leaveDeadlineTaskWords.samples'
+import { qualificationLibraryCases } from './qualificationLibrary.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -2661,6 +2663,10 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const [name, user] of [['an admin', { adminAccess: true, qualifications: false }], ['a manager with the toggle', { manager: true, qualifications: true }], ['a manager without it', { manager: true, qualifications: false }], ['an operative', { operativeMode: true, qualifications: true }], ['nobody', null]] as const) call1125('canManageOrganisationQualifications', name, [user], rule1124.canManageOrganisationQualifications)
   // Android P28, P26, P12, P117, P140, P243, P510.
   for (const sample of launchJCases()) out.push(sample as RuleCallCase)
+  // Android P664, P634, P636, P586, P153.
+  for (const sample of leaveDeadlineTaskWordsCases()) out.push(sample as RuleCallCase)
+  // P673, P674, P691, P692.
+  for (const sample of qualificationLibraryCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

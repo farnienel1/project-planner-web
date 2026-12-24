@@ -27,12 +27,11 @@ import {
   loadOrganisationQualifications,
   mergeQualificationTemplates,
   assignedQualificationTemplates,
-  qualificationEditCanSave,
-  qualificationNameTaken,
   restoreOrganisationQualificationsFromAssignments,
   saveOrganisationQualification,
 } from '@/lib/qualifications/orgQualificationStorage'
 import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
+import { qualificationNameCheck } from '@/lib/canonical'
 import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
 
 type Tab = 'organisation' | 'mine'
@@ -132,11 +131,12 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
     if (!organization?.id) return
-    if (qualificationNameTaken(name, templates)) {
-      setError('A qualification with this name already exists.')
+    const check = qualificationNameCheck({ name, library: templates })
+    if (check.message) {
+      setError(check.message)
       return
     }
-    if (!name.trim()) return
+    if (!check.canSave) return
     setSaving(true)
     setError(null)
     try {
@@ -154,8 +154,9 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   const handleEdit = async (event: FormEvent) => {
     event.preventDefault()
     if (!organization?.id || !editing) return
-    if (qualificationNameTaken(name, templates, editing.id)) {
-      setError('A qualification with this name already exists.')
+    const check = qualificationNameCheck({ name, library: templates, renamingId: editing.id })
+    if (check.message) {
+      setError(check.message)
       return
     }
     setSaving(true)
@@ -287,7 +288,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                 </p>
               ) : null}
               <div className="mt-6 flex flex-wrap gap-3">
-                <Button variant="primary" disabled={!qualificationEditCanSave(name, editing.name, saving)} type="submit">
+                <Button variant="primary" disabled={saving || !qualificationNameCheck({ name, library: templates, renamingId: editing.id }).canSave} type="submit">
                   Save
                 </Button>
                 <Button variant="danger" onClick={handleDelete}>
@@ -331,7 +332,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
       {addOpen ? (
         <IosFormModal title="Add Qualification" onCancel={() => setAddOpen(false)} footer={
-          <button type="submit" form="add-qual" disabled={saving || !name.trim()} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
+          <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>
         }>

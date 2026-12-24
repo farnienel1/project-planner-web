@@ -14,7 +14,13 @@ import { englishDayKeyText } from './englishText'
 import { isGhostUser } from './userRosterSegment'
 import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
-import { NOTICE_PERSON_UNKNOWN_NAME, noticePersonName } from './notificationRecipients'
+import {
+  lineManagerPeerNoticeKey,
+  lineManagerPeerRecipients,
+  NOTICE_PERSON_UNKNOWN_NAME,
+  noticePersonName,
+  type NotificationPerson,
+} from './notificationRecipients'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
   canDecideLeave,
@@ -205,6 +211,50 @@ export function holidayDecisionNotice(input: {
     userId,
     relatedId: holidayId,
   }
+}
+
+export const LINE_MANAGER_PEER_NOTICE_TYPE = 'line_manager_peer_update'
+export const LINE_MANAGER_PEER_NOTICE_TITLE = 'Line manager update'
+
+/**
+ * P664: the inbox rows (no push) a leave decision writes for the person's other line managers, one per
+ * `lineManagerPeerRecipients(subject, decider, roster)`, ready to save: never the decider, never the person. The words and
+ * id web and the iPhone have always written: "{decider} {approved|declined} {name}'s annual leave request. {dates}"
+ * ("annual leave cancellation" for a request to cancel), no decline reason. The dates (`holidayDecisionDateText`, the
+ * organisation's days) and the decider's name are part of the id (`lineManagerPeerNoticeKey`), so an app never words them
+ * itself. `kind` is the one `holidayDecisionNotice` gets; a cancellation is one when the record as decided on asks for it
+ * (`holidayCancellationRequested`). None without a holiday id, a day or a person.
+ */
+export function leaveDecisionPeerNotices(input: {
+  kind: HolidayDecisionNoticeKind
+  holidayId: string
+  /** Whose leave it is, and their `personSignatureName` (first name and surname, else the email; blank reads "Someone"). */
+  subject: NotificationPerson
+  subjectName: unknown
+  decider: NotificationPerson
+  /** The decider's `personSignatureName`; blank reads "Manager". Part of the id. */
+  decidedByName?: unknown
+  startDayKey: unknown
+  endDayKey?: unknown
+  timeSlot?: unknown
+  roster: Parameters<typeof lineManagerPeerRecipients>[2]
+}): Array<{ id: string; type: string; title: string; message: string; userId: string; relatedId: string }> {
+  const holidayId = text(input?.holidayId)
+  const kind = input?.kind
+  const dates = holidayDecisionDateText(input)
+  if (!holidayId || !dates || !input.subject || !Object.prototype.hasOwnProperty.call(HOLIDAY_DECISION_NOTICE_TITLES, kind)) return []
+  const actorName = text(input.decidedByName) || 'Manager'
+  const verb = kind === 'approved' || kind === 'cancellationApproved' ? 'approved' : 'declined'
+  const asked = kind === 'approved' || kind === 'declined' ? 'annual leave request' : 'annual leave cancellation'
+  const name = text(input.subjectName) || NOTICE_PERSON_UNKNOWN_NAME
+  return lineManagerPeerRecipients(input.subject, input.decider, input.roster).map((peerId) => ({
+    id: notificationDocumentId(lineManagerPeerNoticeKey({ actorName, actionSummary: dates, peerId, actionVerb: verb }) ?? ''),
+    type: LINE_MANAGER_PEER_NOTICE_TYPE,
+    title: LINE_MANAGER_PEER_NOTICE_TITLE,
+    message: `${actorName} ${verb} ${name}'s ${asked}. ${dates}`,
+    userId: peerId,
+    relatedId: holidayId,
+  }))
 }
 
 // MARK: - P275 refusing a cancellation

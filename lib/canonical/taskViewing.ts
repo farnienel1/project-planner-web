@@ -321,6 +321,30 @@ export function filterTasks<T extends TaskFilterTask>(
   })
 }
 
+export type TaskSearchRow = {
+  title?: string | null
+  details?: string | null
+  /** The task's job: its number and its site name. */
+  jobNumber?: string | null
+  siteName?: string | null
+  /** The names shown on the task, one per person. */
+  assigneeNames?: ReadonlyArray<string> | null
+}
+
+/**
+ * Android P153: the tasks the search box keeps, in the given order. The words typed, without case and without spaces
+ * around them, anywhere in one of: the title, the details, the job's number, its site name, an assignee's name. A blank
+ * search keeps every task. The tabs' counts are taken before the search (`taskTabCounts`).
+ */
+export function taskSearch<T extends TaskSearchRow>(rows: ReadonlyArray<T> | null | undefined, query: string | null | undefined): T[] {
+  const q = lower(query)
+  const kept = (rows || []).filter(Boolean)
+  if (!q) return kept
+  return kept.filter((row) =>
+    [row.title, row.details, row.siteName, row.jobNumber, ...(row.assigneeNames ?? [])].some((value) => String(value ?? '').toLowerCase().includes(q))
+  )
+}
+
 /**
  * Decision B sorts. `overdue_first` is the 1.89.0 tab order (`sortTasksForTab`: overdue first, oldest first, then due
  * date; on Completed newest completion first). `due_earliest` / `due_latest`: by due day on the organisation day, a task

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { UserRole, type HolidayBooking, type Operative, type User } from '../../types/index.ts'
 import {
   DEFAULT_USER_NOTIFICATION_PREFERENCES,
@@ -15,7 +16,6 @@ import {
   HOLIDAY_CANCELLED_BY_MANAGER,
   HOLIDAY_REQUEST_APPROVED,
   HOLIDAY_REQUEST_DECLINED,
-  annualLeaveDecisionDateText,
   buildHolidayRequestDecisionNotification,
   buildLeaveChangedForPersonNotification,
   buildLeaveDecisionPeerNotifications,
@@ -189,20 +189,7 @@ test('annualLeaveDecision toggle uses the canonical allow-list', () => {
   assert.equal(DEFAULT_USER_NOTIFICATION_PREFERENCES.annualLeaveDecision, true)
 })
 
-test('leave notice dates are in the organisation zone, not London', () => {
-  // 14:00 UTC on 19 Oct is 01:00 on 20 Oct in Sydney and 15:00 on 19 Oct in London.
-  const at = new Date('2026-10-19T14:00:00Z')
-  const late = booking({ startDate: at, endDate: at })
-  assert.equal(annualLeaveDecisionDateText(late, 'Australia/Sydney'), '20 Oct 2026 (FULL DAY)')
-  assert.equal(annualLeaveDecisionDateText(late, 'Europe/London'), '19 Oct 2026 (FULL DAY)')
-})
-
 test('decision copy and dedupe key match iOS', () => {
-  assert.equal(annualLeaveDecisionDateText(booking()), '20 Oct 2026 (FULL DAY)')
-  assert.equal(
-    annualLeaveDecisionDateText(booking({ endDate: end, timeSlot: 'PM' })),
-    '20 Oct 2026 – 22 Oct 2026 (PM)'
-  )
   assert.equal(
     holidayRequestDecisionMessage({ approved: true, decidedByName: 'Alex', dateText: '20 Oct 2026 (FULL DAY)' }),
     'Alex approved your annual leave request for 20 Oct 2026 (FULL DAY).'
@@ -252,6 +239,32 @@ test('leave decision: line_manager_peer_update to the other active line managers
   assert.equal(rows[0].type, 'line_manager_peer_update')
   assert.equal(notificationDeliversDevicePush(rows[0].type), false)
   assert.equal(rows[0].message, "Alex Manager approved Pat Operative's annual leave request. 20 Oct 2026 (FULL DAY)")
+})
+
+test('1.169.0: the notices do not depend on how a browser writes a Canadian date (some write "10/20/2026")', () => {
+  const managerPerms = { ...operativeUser().permissions, operativeMode: false, manager: true }
+  const users = [
+    operativeUser({ assignedManagerUserIds: ['mgr-1', 'mgr-2'] }),
+    operativeUser({ id: 'mgr-1', email: 'm1@example.com', role: UserRole.MANAGER, permissions: managerPerms }),
+    operativeUser({ id: 'mgr-2', email: 'm2@example.com', role: UserRole.MANAGER, permissions: managerPerms }),
+  ]
+  const real = Intl.DateTimeFormat
+  const patched = function (this: unknown, locale?: string, options?: Intl.DateTimeFormatOptions) {
+    return new real(locale === 'en-CA' ? 'en-US' : locale, options)
+  } as unknown as typeof Intl.DateTimeFormat
+  Object.assign(patched, real)
+  const input = { organizationId: 'org-1', booking: booking(), approved: true, decidedByName: 'Alex Manager', decidedByUserId: 'mgr-1', users }
+  const own = () => [buildHolidayRequestDecisionNotification(input), ...buildLeaveDecisionPeerNotifications(input)]
+  const expected = own()
+  assert.equal(expected.length, 2)
+  Intl.DateTimeFormat = patched
+  try {
+    assert.deepEqual(own(), expected)
+  } finally {
+    Intl.DateTimeFormat = real
+  }
+  const source = readFileSync(new URL('./notifyHolidayRequestDecision.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /en-CA/)
 })
 
 test('1.9.0 M6: a decision on a cancellation request notifies the requester as its own notice', () => {
@@ -308,14 +321,14 @@ test('1.152.0 P500: leave booked for someone, or taken off, is the rulebook’s 
     id: notificationDocumentId('annualLeaveBooked|BOOK-1|op-user-1'),
     type: HOLIDAY_BOOKED_FOR_YOU,
     title: 'Annual Leave Booking Confirmation',
-    message: `Alex Manager booked your annual leave for ${annualLeaveDecisionDateText(input.booking)}. Tap to view your annual leave.`,
+    message: `Alex Manager booked your annual leave for 20 Oct 2026 – 22 Oct 2026 (AM). Tap to view your annual leave.`,
     userId: 'op-user-1',
     relatedId: 'BOOK-1',
     organizationId: 'org-1',
   })
   const removed = buildLeaveChangedForPersonNotification({ ...input, kind: 'removed' })
   assert.equal(removed?.type, HOLIDAY_CANCELLED_BY_MANAGER)
-  assert.equal(removed?.message, `Alex Manager has cancelled your annual leave request for ${annualLeaveDecisionDateText(input.booking)}.`)
+  assert.equal(removed?.message, `Alex Manager has cancelled your annual leave request for 20 Oct 2026 – 22 Oct 2026 (AM).`)
   // No name stored: the email; nothing at all: each notice's own word (owner decision 21 Dec, P410).
   const nameless = { ...actor, firstName: '', surname: '' }
   assert.match(buildLeaveChangedForPersonNotification({ ...input, actor: nameless, kind: 'booked' })!.message, /^alex@example\.com booked/)

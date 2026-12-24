@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Timestamp } from 'firebase/firestore'
+import { sharedDocumentPayWrite } from '../canonical/payProfile.ts'
+import { serializeOperative } from '../ios-parity/converters.ts'
+import { operativeRecordForUser } from '../operatives/operativeRosterUtils.ts'
+import type { Operative, User } from '../../types/index.ts'
+import { newQualificationRow } from './newQualificationRow.ts'
+import { qualificationTemplateFirestoreFields } from './orgQualificationStorage.ts'
+
+/** The website's own write before the rule moved into the rulebook (P673). */
+function oldTemplateFields(input: Omit<Parameters<typeof qualificationTemplateFirestoreFields>[0], 'id'>): Record<string, unknown> {
+  const now = input.updatedAt || new Date()
+  const createdAt = input.createdAt || now
+  const fields: Record<string, unknown> = {
+    name: input.name.trim(),
+    hasEndDate: input.hasEndDate === true,
+    createdAt: Timestamp.fromDate(createdAt),
+    updatedAt: Timestamp.fromDate(now),
+  }
+  if (input.endDate) fields.endDate = Timestamp.fromDate(input.endDate)
+  if (input.code?.trim()) fields.code = input.code.trim()
+  if (input.section?.trim()) fields.section = input.section.trim()
+  if (input.subsection?.trim()) fields.subsection = input.subsection.trim()
+  if (input.awardingBody?.trim()) fields.awardingBody = input.awardingBody.trim()
+  if (input.level != null && Number.isFinite(input.level)) fields.level = input.level
+  if (input.renewYears != null && Number.isFinite(input.renewYears)) fields.renewYears = input.renewYears
+  if (input.renewalType?.trim()) fields.renewalType = input.renewalType.trim()
+  if (input.status?.trim()) fields.status = input.status.trim()
+  if (input.notes?.trim()) fields.notes = input.notes.trim()
+  return fields
+}
+
+test('P673: adding, renaming and seeding a library entry store what they stored before', () => {
+  const updatedAt = new Date('2026-12-24T09:00:00.123Z')
+  const words = [undefined, '', '  ', ' Electrical ']
+  for (const word of words)
+    for (const number of [undefined, null, 0, 2.5, Number.NaN])
+      for (const createdAt of [undefined, new Date(0), new Date('2026-01-05T10:00:00Z')])
+        for (const endDate of [undefined, null, new Date('2027-01-05T00:00:00Z')])
+          for (const hasEndDate of [undefined, false, true]) {
+            const input = {
+              name: ' ECS Card ', hasEndDate, createdAt, updatedAt, endDate, code: word, section: word, subsection: word, awardingBody: word,
+              level: number, renewYears: number, renewalType: word, status: word, notes: word,
+            }
+            assert.deepEqual(qualificationTemplateFirestoreFields({ id: 'EL-1', ...input }), oldTemplateFields(input))
+          }
+})
+
+test('P674: the first qualifications save makes the same new row as before', () => {
+  const savedAt = Date.now()
+  const plain = (row: Record<string, unknown>) => {
+    const { updatedAt, ...rest } = row
+    assert.ok((updatedAt as Timestamp).toMillis() >= savedAt)
+    return rest
+  }
+  const base = { id: 'u-cal', firstName: ' Cal ', surname: 'Cole', email: ' cal@site.test ', role: 'manager', permissions: {}, organizationId: 'org-1' }
+  const pays = [
+    {}, { payBasis: 'day', dayRate: 180 }, { payBasis: 'hourly', hourlyRate: 21.5 }, { payBasis: 'hourly', hourlyRate: 21.5, dayRate: 180 },
+    { payBasis: 'day' }, { dayRate: 180 }, { hourlyRate: 21.5 }, { dayRate: 0, hourlyRate: 0 },
+  ]
+  const others = [
+    {}, { mobileNumber: ' 07700 900001 ', isActive: false, tradeTypePreset: 'Other', tradeTypeCustom: ' Rigger ' },
+    { surname: '', isActive: true, createdAt: new Date('2026-02-03T10:00:00Z') },
+  ]
+  for (const pay of pays)
+    for (const other of others)
+      for (const privatePay of [false, true])
+        for (const currencyCode of ['GBP', 'EUR', '']) {
+          const draft = operativeRecordForUser({ ...base, ...pay, ...other } as unknown as User, [])!
+          const row: Operative = {
+            ...draft,
+            organizationId: 'org-1',
+            qualifications: [{ id: 'q1', name: 'CSCS', hasEndDate: true, createdAt: new Date(5), updatedAt: new Date(6) }],
+            qualificationExpiryDates: { q1: new Date('2027-01-01T00:00:00Z') },
+            qualificationCertificateURLs: { q1: 'https://files.test/q1.pdf' },
+            updatedAt: new Date(),
+          }
+          const payload = serializeOperative({ ...row, organizationId: 'org-1' }, { currencyCode })
+          const before = sharedDocumentPayWrite(payload, { privatePay })
+          assert.deepEqual(plain(newQualificationRow(row, payload, { organizationId: 'org-1', currencyCode, privatePay })), plain(before))
+        }
+})
+
+test('P674: a listed row deleted elsewhere while its editor was open still goes back as it was', () => {
+  for (const email of ['ann@site.test', ''])
+    for (const privatePay of [false, true]) {
+      const row = {
+        id: 'OP-1', organizationId: 'org-1', firstName: 'Ann', lastName: 'Lee', email, phone: '07700', notes: ' Keys to unit 4 ', isActive: false,
+        skills: [{ id: 's1', name: 'Rigging' }], qualifications: [], qualificationExpiryDates: {}, qualificationCertificateURLs: {},
+        payBasis: 'day', dayRate: 200, startDate: new Date('2020-05-01T00:00:00Z'), createdAt: new Date('2020-04-01T00:00:00Z'), updatedAt: new Date(),
+      } as unknown as Operative
+      const payload = serializeOperative({ ...row, organizationId: 'org-1' }, { currencyCode: 'GBP' })
+      const written = newQualificationRow(row, payload, { organizationId: 'org-1', currencyCode: 'GBP', privatePay })
+      assert.deepEqual({ ...written, updatedAt: null }, { ...sharedDocumentPayWrite(payload, { privatePay }), updatedAt: null })
+    }
+})
+
+test('P674: whose row the qualifications are kept on, as before', () => {
+  const row = (id: string, email: string) => ({ id, email, firstName: 'A', lastName: 'B', qualifications: [], isActive: true }) as unknown as Operative
+  const user = (id: string, email: string) => ({ id, email, firstName: 'Cal', surname: 'Cole', permissions: {} }) as unknown as User
+  const rows = [row('OP-1', 'ann@site.test'), row('u-ben', 'old@site.test')]
+  assert.equal(operativeRecordForUser(user('u-ann', 'ANN@site.test'), rows), rows[0])
+  assert.equal(operativeRecordForUser(user('u-ben', 'ben@site.test'), rows), rows[1])
+  assert.equal(operativeRecordForUser(user('U-BEN', ''), rows), rows[1])
+  assert.equal(operativeRecordForUser(user('u-cal', 'cal@site.test'), rows)?.id, 'u-cal')
+  assert.equal(operativeRecordForUser(user('u-cal', ''), rows), undefined, 'nobody without an email gets one')
+})

@@ -24,6 +24,7 @@ import { Chip } from '@/components/ui/page'
 import { ProfileIcon } from '@/components/users/profile-ui'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
 import { qualificationExpiryDate, withQualificationExpiry } from '@/lib/canonical/operativeQualifications'
+import { QUALIFICATION_ROW_NOT_LINKED_MESSAGE } from '@/lib/canonical/qualificationLibrary'
 
 type LinkedOperative = Operative
 
@@ -192,8 +193,7 @@ export function OperativeQualificationsEditor({
       <div className={pv ? 'up-qempty' : 'rounded-[18px] bg-(--card) p-6 shadow-(--sh)'}>
         <p className={pv ? undefined : 'text-[18px] font-semibold'}>{pv ? <b>Profile not linked</b> : 'Profile not linked'}</p>
         <p className={pv ? undefined : 'mt-2 text-[15px] text-(--ink3)'}>
-          No operative record matches this email. Ask an admin to check the account email matches the
-          operative profile.
+          {QUALIFICATION_ROW_NOT_LINKED_MESSAGE}
         </p>
       </div>
     )

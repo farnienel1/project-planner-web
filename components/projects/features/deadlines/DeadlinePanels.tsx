@@ -9,16 +9,15 @@ import { uploadPickError } from '@/lib/security/uploadLimits'
 import {
   daysRemaining,
   deadlineLocationText,
-  dependents,
+  dependants,
   formatDay,
   formatStamp,
   formatWeekCommencing,
-  historyLine,
+  historyLines,
   deadlineDayLabel,
   deadlineView,
   predecessors,
   progressPercent,
-  statusLabel,
 } from '@/lib/deadlines/logic'
 import type { DeadlineDisplay } from '@/lib/canonical'
 import {
@@ -28,6 +27,7 @@ import {
   deadlineRescheduleReasonError,
   deadlineRescheduleReasonText,
   deadlineSiteAuditTitle,
+  deadlineStatusLabel,
 } from '@/lib/canonical'
 import {
   DEADLINE_LOCATION_PRESETS,
@@ -35,9 +35,7 @@ import {
 } from '@/lib/deadlines/types'
 import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import {
-  DEADLINE_FORM_DELETED_MESSAGE,
   deadlineFormChange,
-  deadlineFormChangedMessage,
   deadlineFormOverNewer,
   deadlineFormValues,
 } from '@/lib/deadlines/editForm'
@@ -195,7 +193,8 @@ export function DetailSheet({
   const view = deadlineView(item, now)
   const completed = view.group === 'completed'
   const before = predecessors(items, item)
-  const after = dependents(items, item)
+  const waiting = new Set(dependants(items, item).rows.map((row) => row.id))
+  const after = items.filter((row) => waiting.has(row.id))
   const audit = audits.find((row) => row.id === item.siteAuditId)
   const chipTone = view.tone === 'primary' ? 'blue' : view.tone
   return (
@@ -247,7 +246,7 @@ export function DetailSheet({
         <div className="card pad">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-[11px] font-bold tracking-[0.08em] text-(--ink3)">PROGRESS</h3>
-            <span className="pill">{statusLabel(item.status)}</span>
+            <span className="pill">{deadlineStatusLabel(item.status)}</span>
           </div>
           <ProgressBar view={view} big />
           {canManage && !completed ? (
@@ -358,12 +357,10 @@ export function DetailSheet({
           <section>
             <h3 className="mb-2 text-[11px] font-bold tracking-[0.08em] text-(--ink3)">HISTORY</h3>
             <div className="card divide-y divide-(--line)">
-              {item.history.map((change) => (
-                <div key={change.id} className="px-4 py-3">
-                  <p className="text-sm font-semibold">{historyLine(change)}</p>
-                  <p className="text-xs text-(--ink3)">
-                    {change.author} · {formatStamp(change.at)}
-                  </p>
+              {historyLines(item).map((line) => (
+                <div key={line.id} className="px-4 py-3">
+                  <p className="text-sm font-semibold">{line.text}</p>
+                  <p className="text-xs text-(--ink3)">{line.stamp}</p>
                 </div>
               ))}
             </div>
@@ -537,13 +534,11 @@ export function EditorSheet({
     try {
       await onSave({ id: existing?.id ?? newId, opened: existing, change }, file)
     } catch (err: unknown) {
-      if (err instanceof DeadlineChangedError && err.current) {
+      if (err instanceof DeadlineChangedError) {
         // What was typed stays; everything else now shows the newer deadline, which the next save is made on.
-        const { values, both } = deadlineFormOverNewer(existing, typed, err.current)
-        show(values)
-        setFormError(deadlineFormChangedMessage(both))
-      } else if (err instanceof DeadlineChangedError) {
-        setFormError(DEADLINE_FORM_DELETED_MESSAGE)
+        const { form, message } = deadlineFormOverNewer(existing, typed, err.current)
+        if (err.current) show(form)
+        setFormError(message)
       } else {
         setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
       }
@@ -742,7 +737,7 @@ export function RescheduleSheet({
   const reasonError = deadlineRescheduleReasonError(picked, detail)
   const reason = deadlineRescheduleReasonText(picked, detail)
   const canSave = isPlausibleDayKey(date) && !needsDate && reasonError === null
-  const knockOn = dependents(items, item)
+  const knockOn = dependants(items, item)
   return (
     <Sheet
       title="Reschedule"
@@ -781,17 +776,15 @@ export function RescheduleSheet({
           </p>
         ) : null}
         <input className="pp-in w-full" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        {knockOn.length > 0 && movedDays > 0 ? (
+        {knockOn.rows.length > 0 && movedDays > 0 ? (
           <div className="rounded-[14px] bg-(--leave-t) p-3 text-sm">
-            <p className="font-bold">
-              {knockOn.length} deadline{knockOn.length === 1 ? '' : 's'} depend{knockOn.length === 1 ? 's' : ''} on this
-            </p>
-            {knockOn.map((dep) => (
-              <p key={dep.id} className="text-(--ink2)">
-                · {dep.title} — {dep.due ? `currently due ${formatDay(dep.due)}` : 'no due date'}
+            <p className="font-bold">{knockOn.heading}</p>
+            {knockOn.rows.map((row) => (
+              <p key={row.id} className="text-(--ink2)">
+                {row.text}
               </p>
             ))}
-            <p className="mt-1 text-[11.5px] text-(--ink3)">They are not moved automatically. Review them after saving.</p>
+            <p className="mt-1 text-[11.5px] text-(--ink3)">{knockOn.note}</p>
           </div>
         ) : null}
         <section>

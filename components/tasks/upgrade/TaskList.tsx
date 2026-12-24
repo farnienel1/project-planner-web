@@ -38,6 +38,7 @@ import {
   taskPriorityLabel,
   taskPriorityTone,
   taskScopeFor,
+  taskSearch,
   taskStatusKey,
   taskStatusLabel,
   taskTabCounts,
@@ -292,18 +293,23 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
   })()
 
   const searched = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return filtered
-    return filtered.filter((task) => {
+    if (!search.trim()) return filtered
+    const rows = filtered.map((task) => {
       const loc = ws.locationOf(task)
       const names = taskAssigneeNames(
         { managerIds: allAssignedManagerIds(task), operativeIds: allAssignedOperativeIds(task) },
         ws.nameRows
       )
-      return [task.title, task.details ?? '', loc?.name ?? '', loc?.code ?? '', ...names.map((entry) => entry.name)].some((text) =>
-        text.toLowerCase().includes(q)
-      )
+      return {
+        task,
+        title: task.title,
+        details: task.details,
+        siteName: loc?.name,
+        jobNumber: loc?.code,
+        assigneeNames: names.map((entry) => entry.name),
+      }
     })
+    return taskSearch(rows, search).map((row) => row.task)
   }, [filtered, search, ws])
 
   const counts = useMemo(() => taskTabCounts(filtered, now, ws.timeZone), [filtered, now, ws.timeZone])

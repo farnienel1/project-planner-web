@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deadlineFormChangedMessage, deadlineFormOverNewer, deadlineFormValues } from './editForm.ts'
+import { deadlineFormOverNewer, deadlineFormValues } from './editForm.ts'
 import type { DeadlineFormValues } from './editForm.ts'
 import type { Deadline } from './types.ts'
 
@@ -28,19 +28,15 @@ test('a field not touched takes the newer value, a field typed in stays, and onl
     ...base, title: 'Theirs', detail: 'Risers only', locations: ['Roof', 'Ground'], due: new Date('2026-07-08T23:00:00Z'),
     assigneeUserIds: ['u-ann', 'u-sam'], isCritical: false,
   }
-  const { values, both } = deadlineFormOverNewer(base, typed, newer)
-  assert.deepEqual(values, { ...typed, title: 'Mine', detail: 'Risers only', locations: ['Roof', 'Ground'], due: '2026-07-09', people: ['u-sam', 'u-ann'], critical: true })
+  const { form, both } = deadlineFormOverNewer(base, typed, newer)
+  assert.deepEqual(form, { ...typed, title: 'Mine', detail: 'Risers only', locations: ['Roof', 'Ground'], due: '2026-07-09', people: ['u-sam', 'u-ann'], critical: true })
   // Both picked the same people, in another order: no clash.
   assert.deepEqual(both, ['title'])
 })
 
 test('a new deadline already on the list keeps everything typed', () => {
   const typed: DeadlineFormValues = { ...deadlineFormValues(base), title: 'Mine' }
-  assert.deepEqual(deadlineFormOverNewer(null, typed, base), { values: typed, both: ['title'] })
-})
-
-test('the message says what happened and names what both changed', () => {
-  assert.match(deadlineFormChangedMessage([]), /^Not saved yet: somebody else changed this deadline.*then save again\.$/)
-  assert.doesNotMatch(deadlineFormChangedMessage([]), /both/)
-  assert.match(deadlineFormChangedMessage(['title', 'due date']), /You both changed: title, due date\. Yours is shown, and saving again replaces theirs\./)
+  const { form, both, message } = deadlineFormOverNewer(null, typed, base)
+  assert.deepEqual([form, both], [typed, ['title']])
+  assert.match(message, /You both changed: title\. Yours is shown/)
 })

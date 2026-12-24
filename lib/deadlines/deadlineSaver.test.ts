@@ -268,7 +268,7 @@ test('the edit form can be saved again after a refusal, with what was typed and 
   const newer = refused.refused?.current
   assert.ok(newer)
   // The form now shows the newer copy with what was typed kept, and is saved from it.
-  const { values, both } = deadlineFormOverNewer(opened, typed, newer)
+  const { form: values, both } = deadlineFormOverNewer(opened, typed, newer)
   assert.deepEqual(both, [])
   const again = await save('job', JOB, { id: 'D1', opened: newer, change: form('D1', newer, values) }, job.transaction)
   assert.equal(again.refused, null)

@@ -12,8 +12,8 @@
  * end day; that is the canonical answer (iOS used to show "Not configured" there).
  */
 import { invoicingPeriod, normalizePaymentRunRange, type DayWindow } from './engine'
-import { parseInvoicing, type OrgInvoicingSettings } from './organizationSettings'
-import { paymentDateAfterPeriodEnd, paymentWeekdayAfterPeriodEnd } from './timesheetSubmission'
+import { capitalizeWeekday, parseInvoicing, type OrgInvoicingSettings } from './organizationSettings'
+import { monthDayOrdinal, paymentDateAfterPeriodEnd, paymentWeekdayAfterPeriodEnd } from './timesheetSubmission'
 
 const DEFAULT_ZONE = 'Europe/London'
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -140,4 +140,28 @@ export function activePaymentRunSummary(
     payDate,
     label: paymentRunLabel(period, payDate),
   }
+}
+
+/**
+ * Android P586: the "At a glance" lines at the top of the payment run settings, from the settings as they are being
+ * edited. One line per date range ("Run 1: work from the 1st–15th, paid on the 20th"), or two for a weekly run (what is
+ * covered, when it is paid). The run in progress is the app's own line under them (`activePaymentRunSummary`).
+ */
+export function paymentRunGlanceLines(settings: PaymentRunInvoicing | null | undefined): string[] {
+  if (!settings) return []
+  const dates = settings.paymentDates ?? []
+  if (settings.paymentRunMode === 'date_ranges') {
+    return (settings.paymentRunDateRanges ?? []).map((range, index) => {
+      const [start, end] = [monthDayOrdinal(range.startDay), monthDayOrdinal(range.endDay)]
+      const paid = settings.paymentDateMode === 'specific_dates' ? monthDayOrdinal(Number(dates[index])) : ''
+      return `Run ${index + 1}: work from the ${start && end ? `${start}–${end}` : 'not set'}, ${paid ? `paid on the ${paid}` : 'pay date not set'}`
+    })
+  }
+  const paidDays = dates.map((day) => monthDayOrdinal(Number(day))).filter(Boolean)
+  return [
+    `Weekly in arrears: work ${capitalizeWeekday(settings.recurringRunStartDay)} to ${capitalizeWeekday(settings.recurringRunEndDay)}`,
+    settings.paymentDateMode === 'recurring_date'
+      ? `Paid on the ${capitalizeWeekday(settings.recurringPaymentDay)} after the week ends`
+      : `Paid on ${paidDays.map((day) => `the ${day}`).join(' and ') || 'dates not set'}`,
+  ]
 }
