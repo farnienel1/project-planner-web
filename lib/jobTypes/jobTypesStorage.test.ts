@@ -6,18 +6,17 @@ import {
   collectionJobTypeForName,
   mergeJobTypeCatalogues,
   scheduleWorkKindLabel,
-  validateJobTypeName,
 } from './jobTypesStorage.ts'
-import { jobTypesRecoveredFromJobs } from '../canonical/operationsDocuments.ts'
+import { jobTypeNameRefusal, jobTypesRecoveredFromJobs } from '../canonical/operationsDocuments.ts'
 import { jobTypeDisplay } from '../canonical/worksCards.ts'
 
 const stored = (...jobs: Array<Record<string, unknown>>) => jobs.map((data, index) => ({ id: `J${index}`, data }))
 
-test('validateJobTypeName matches iOS empty and exact-duplicate rules', () => {
-  assert.equal(validateJobTypeName('  ', []), 'Job type name cannot be empty')
-  assert.equal(validateJobTypeName('CAT A', ['CAT A']), 'This job type already exists')
-  assert.equal(validateJobTypeName('cat a', ['CAT A']), null)
-  assert.equal(validateJobTypeName('CAT B', ['CAT A']), null)
+test('jobTypeNameRefusal matches iOS empty and exact-duplicate rules', () => {
+  assert.equal(jobTypeNameRefusal('  ', []), 'Job type name cannot be empty')
+  assert.equal(jobTypeNameRefusal('CAT A', ['CAT A']), 'This job type already exists')
+  assert.equal(jobTypeNameRefusal('cat a', ['CAT A']), null)
+  assert.equal(jobTypeNameRefusal('CAT B', ['CAT A']), null)
 })
 
 test('schedule and card labels follow iOS custom type, not the stored CAT A enum', () => {

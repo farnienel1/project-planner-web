@@ -1006,7 +1006,7 @@ export { PAY_HISTORY_NOT_LOADED_MESSAGE, payRateChangeWrites } from './payRate'
 export { jobDeleteBookingRemovals } from './bookings'
 export { CROSS_PLATFORM_CONTRACT_READERS, crossPlatformContractReaderNames, readCrossPlatformSample } from './crossPlatformContract'
 export { notificationRelatedIdFor } from './recordsDocuments'
-export { jobTypesChangeWriteFields } from './operationsDocuments'
+export { jobTypeNameRefusal, jobTypesChangeWriteFields } from './operationsDocuments'
 export { IDEMPOTENT_MIGRATION_WRITES } from './liveSources'
 
 // Rulebook 1.10.0 (hunt C): invoice rows, payroll line reviews, invite accept plan, timesheet participants, pay maths.
@@ -1110,6 +1110,7 @@ export {
   OPERATIVE_OWN_LEAVE_ORGANIZATION_IDS_FIELD,
   operativeOwnLeaveEnabled,
 } from './platformConfig'
+export { LEAVE_DAYS_PER_YEAR_MAX, LEAVE_DAYS_PER_YEAR_MESSAGE, annualLeaveDaysPerYearCheck } from './annualLeaveBalance'
 export { LEAVE_YEAR_MONTHS_MESSAGE, leaveYearEndMonth, validateAnnualLeaveDefaults, validateLeaveYearMonths } from './annualLeaveBalance'
 export { PAY_STANDARD_DAY_MIN_HOURS } from './payRate'
 
@@ -2187,9 +2188,11 @@ export { OFFLINE_PENDING_BOOKING_OPERATIONS, offlinePendingBookingOverlay } from
 // Rulebook 1.86.0 §2 / §5: Replace queued offline on iOS and Android, and its replay.
 export {
   OFFLINE_REPLACE_CHANGED_MESSAGE,
+  OFFLINE_REPLACE_OF_UNSENT_REPLACE_MESSAGE,
   OFFLINE_REPLACE_REFUSED_MESSAGE,
   OFFLINE_REPLACE_REPLAY_DECISIONS,
   OFFLINE_REPLACE_TARGET_OUTCOMES,
+  OFFLINE_REPLACE_WHILE_SENDING_MESSAGE,
   offlineReplaceRefusalDecision,
   offlineReplaceReplayDecision,
 } from './offlineReplace'

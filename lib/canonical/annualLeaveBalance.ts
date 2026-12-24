@@ -100,7 +100,26 @@ export function validateLeaveYearMonths(startMonth: unknown, endMonth: unknown):
   return end === leaveYearEndMonth(start) ? null : LEAVE_YEAR_MONTHS_MESSAGE
 }
 
-/** `validateLeaveYearMonths` for an organisation `annualLeaveDefaults` save (days per year are checked by the app). */
+/** The most days of leave a year a company's own setting may hold (Settings -> Annual leave defaults, set-up). */
+export const LEAVE_DAYS_PER_YEAR_MAX = 365
+export const LEAVE_DAYS_PER_YEAR_MESSAGE = 'Enter a valid annual leave allowance (a positive number of days, up to 365).'
+
+/**
+ * 1.175.0 (P678): the days a year typed in Settings -> Annual leave defaults, as the website checks them. A comma reads
+ * as a point ("27,5"). Blank, words, 0, less than 0 and more than `LEAVE_DAYS_PER_YEAR_MAX` are refused with one message;
+ * nothing typed is never read as 25. A person's own days are `addUserLeaveDays`, not this.
+ */
+export function annualLeaveDaysPerYearCheck(typed: unknown): { days: number; message: null } | { days: null; message: string } {
+  const raw = typeof typed === 'number' || typeof typed === 'string' ? String(typed).replace(/,/g, '.').trim() : ''
+  const days = raw === '' ? NaN : Number(raw)
+  if (!Number.isFinite(days) || days <= 0 || days > LEAVE_DAYS_PER_YEAR_MAX) return { days: null, message: LEAVE_DAYS_PER_YEAR_MESSAGE }
+  return { days, message: null }
+}
+
+/**
+ * `validateLeaveYearMonths` for an organisation `annualLeaveDefaults` save. The days per year typed are
+ * `annualLeaveDaysPerYearCheck`, asked first.
+ */
 export function validateAnnualLeaveDefaults(defaults: { startMonth?: unknown; endMonth?: unknown } | null | undefined): string | null {
   return validateLeaveYearMonths(defaults?.startMonth, defaults?.endMonth)
 }
