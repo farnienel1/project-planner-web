@@ -858,8 +858,10 @@ export async function saveTimesheetDraft({
   weekEnd = null,
   access,
   base = null,
+  ownerUserIds = [],
   bookingsShown = null,
   onSignatureRemoved,
+  onChangedElsewhere,
 }: {
   organizationId: string
   userId: string
@@ -867,6 +869,8 @@ export async function saveTimesheetDraft({
   draft: TimesheetDraft
   /** The write took a signature off the stored sheet (`signatureRemoved` of the plan). */
   onSignatureRemoved?: () => void
+  /** The stored sheet holds something this page has not shown (`changedElsewhere` of the plan): read it again. */
+  onChangedElsewhere?: () => void
   timeZone?: string
   documentId?: string | null
   weekEnd?: Date | null
@@ -881,6 +885,8 @@ export async function saveTimesheetDraft({
    * written, so changes saved on another device since the load (an owner's signature, expenses, price work) stay.
    */
   base?: TimesheetDraft | null
+  /** Every id the person goes by (`personIdSet`), as `base` was read with: their evidence may be filed under an older one. */
+  ownerUserIds?: ReadonlyArray<string>
   /** 1.167.0: the bookings the person saw when they opened the sheet to sign it (`timesheetSavePlan`, `bookingsShown`). */
   bookingsShown?: TimesheetSavePlanInput['bookingsShown']
 }): Promise<Record<string, TimesheetEntryReview> | null> {
@@ -901,7 +907,7 @@ export async function saveTimesheetDraft({
     organizationId,
     userId: subjectUserId,
     documentId: timesheetDocId(subjectUserId, weekStart, timeZone),
-    ownerUserIds: [userId],
+    ownerUserIds: [userId, ...ownerUserIds],
   }
   // Rulebook 1.30.1 / 1.45.0 / 1.54.0 (`timesheetSaveRefusal`): the owner's new or edited entries are checked before
   // anything is written, against the sheet as this editor loaded it, else as stored. A reviewer's save never asks.
@@ -927,7 +933,9 @@ export async function saveTimesheetDraft({
       try {
         stored = await readDoc(organizationId, id)
       } catch {
-        // Unreadable: a merge write, which never deletes a stored field.
+        // This page read the sheet, so it is there and this save must be compared with it: try again, never write it all.
+        if (base) throw new Error('Could not save the timesheet. Check your connection and try again.')
+        // A sheet that is not there may be refused: a merge write, which never deletes a stored field.
       }
       // Rulebook 1.139.0 (`timesheetSavePlan`): which fields this save writes — an existing sheet gets only what this
       // editor changed (`updateDoc`), and a reviewer's decisions go in the same write as the sheet.
@@ -963,6 +971,7 @@ export async function saveTimesheetDraft({
       if (plan.action === 'create') await setDoc(ref, fields, { merge: true })
       else await updateDoc(ref, fields)
       if (plan.signatureRemoved) onSignatureRemoved?.()
+      if (plan.changedElsewhere) onChangedElsewhere?.()
     })
   )
   return entryReviews

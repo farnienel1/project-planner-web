@@ -110,7 +110,10 @@ test('L14 / H2: annual leave writes check the organisation; timesheet saves diff
   const plan = read('lib/canonical/timesheetSavePlan.ts')
   assert.match(plan, /timesheetChangedFields\(/)
   assert.match(plan, /const managerSigned = Boolean\(parseTimesheetStatusFields\(stored\)/)
-  assert.match(read('components/timesheets/TimesheetPeriodPage.tsx'), /base: baseDraft\.current/)
+  // 1.171.0: the sheet the change was made on, with the page's own saves since.
+  const page = read('components/timesheets/TimesheetPeriodPage.tsx')
+  assert.match(page, /const \[opened, storedId\] = \[sheetRead\.current, /)
+  assert.match(page, /base: opened\.base,/)
 })
 
 test('M6: accepting or refusing a leave cancellation notifies the requester', () => {

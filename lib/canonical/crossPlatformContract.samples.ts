@@ -65,6 +65,7 @@ import { leaveDeadlineTaskWordsCases } from './leaveDeadlineTaskWords.samples'
 import { qualificationLibraryCases } from './qualificationLibrary.samples'
 import { readsAndSettingsCases } from './readsAndSettings.samples'
 import { pendingBookingCases } from './offlinePendingBookings.samples'
+import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -2691,6 +2692,8 @@ export function ruleCallCases(): RuleCallCase[] {
   // Android P718, P727, P676.
   for (const sample of readsAndSettingsCases()) out.push(sample as RuleCallCase)
   for (const sample of pendingBookingCases()) out.push(sample as RuleCallCase)
+  // 1.171.0: P763, P764.
+  for (const sample of timesheetEntryRowsCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

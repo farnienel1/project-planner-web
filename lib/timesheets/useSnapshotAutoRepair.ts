@@ -131,6 +131,7 @@ export function useSnapshotAutoRepair(input: {
               timeZone: organizationZoneOr(collector.timeZone),
               documentId: sheet.documentId,
               base: full,
+              ownerUserIds: timesheetMemberIds(sheet.member, users),
               access: { reviewer: true, subjectHasLineManager: !userTimesheetSelfSigned(sheet.member, [...users]) },
             })
             repaired += 1

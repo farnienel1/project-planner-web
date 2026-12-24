@@ -4,6 +4,8 @@
  * block of `TimesheetPeriodPage`); when the note shows is the iPhone's rule (owner decision 23 Dec).
  */
 import { normalizeDocumentId } from './scheduleSources'
+import { parseTimesheetStatusFields } from './timesheetPeriod'
+import { timesheetSheetIsRevision } from './timesheetSnapshot'
 import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput, type TimesheetTotalsLine } from './timesheetTotals'
 
 /** The totals row for price work and expenses, before and after the line manager signed. */
@@ -19,6 +21,27 @@ export const TIMESHEET_EXPENSES_REVIEWED_LIST_TITLE = 'Expenses (after review)'
 /** Two totals this close are the same money. */
 const HALF_A_PENNY = 0.005
 
+export type TimesheetDecisionsApply = {
+  /** On the lines: their amounts, their status words, and the invoice's rows for them (`timesheetLineAmountShown`). */
+  onLines: boolean
+  /** In the total and the invoice (`timesheetTotals` `extrasMode: 'decided'`): on a revision always. */
+  inTotals: boolean
+}
+
+/**
+ * 1.171.0 (Android launch P764; moved from web and iPhone, unchanged): whether the line manager's decisions count on the
+ * person's own timesheet. They do as soon as they are made, before anybody signs too, as in the copy a signature makes
+ * (1.167.0). An exported sheet keeps the figures it was exported with: the decided ones when a line manager had signed it or
+ * it holds a signed copy, the submitted ones when neither. A revision's entries carry the decisions they were copied with,
+ * so its total is always the decided one.
+ */
+export function timesheetDecisionsApply(sheet: Record<string, unknown> | null | undefined): TimesheetDecisionsApply {
+  const { managerSignedAtMs, exportedAtMs } = parseTimesheetStatusFields(sheet)
+  const copy = sheet?.weeklyReportOverride
+  const onLines = managerSignedAtMs != null || exportedAtMs == null || (Boolean(copy) && typeof copy === 'object')
+  return { onLines, inTotals: onLines || timesheetSheetIsRevision(sheet) }
+}
+
 /** The headings over the person's price work and expenses. */
 export function timesheetEntryListTitles(managerHasSigned: boolean): { priceWork: string; expenses: string } {
   return managerHasSigned
@@ -30,7 +53,7 @@ export function timesheetEntryListTitles(managerHasSigned: boolean): { priceWork
  * One line's amount: a declined line shows 0 and an edited one its new amount, each with the old amount (`was`) struck
  * through beside it; a declined one the person changed since shows 0 the same way (1.167.0,
  * `timesheetEntryDeclinedWaiting`). Everything else, and an edit back to the same amount, shows the line's own amount alone.
- * `decisionsApply`: the line manager has signed, or this is the line manager's own review.
+ * `decisionsApply`: `timesheetDecisionsApply(sheet).onLines`, or this is the line manager's own review.
  */
 export function timesheetLineAmountShown(input: {
   amount: number

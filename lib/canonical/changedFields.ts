@@ -8,10 +8,12 @@
 
 const SAFE_SEGMENT = /^[A-Za-z_][A-Za-z0-9_-]*$/
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** A plain map, not a Timestamp, a Date or another class's object. */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
-  const proto = Object.getPrototypeOf(value)
-  return proto === Object.prototype || proto === null
+  // By its shape, not by this script's own Object: a phone hands the packed script objects made outside it.
+  const proto = Object.getPrototypeOf(value) as object | null
+  return proto === null || Object.getPrototypeOf(proto) === null
 }
 
 type TimestampLike = { toMillis: () => number; isEqual?: (other: unknown) => boolean }

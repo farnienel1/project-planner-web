@@ -15,6 +15,7 @@ import { draftSignedBookingRecord } from './timesheetBookingChanges.ts'
 import { draftTimesheetTotals } from './timesheetAdjustments.ts'
 import { draftFromFirestoreMap } from './timesheetStorage.ts'
 import { timesheetTotals } from '../canonical/timesheetTotals.ts'
+import { timesheetDecisionsApply } from '../canonical/timesheetManagerChanges.ts'
 import { timesheetSavePlan, TIMESHEET_SIGN_CHANGED_MESSAGE } from '../canonical/timesheetSavePlan.ts'
 import type { TimesheetDraft } from './timesheetDraft.ts'
 import { effectiveExpenseAmount, effectivePayrollAmount, isPayrollLineRemoved } from './timesheetAdjustments.ts'
@@ -211,6 +212,9 @@ test('1.167.0: declined booking lines on a sheet with no signed copy: one figure
   const figures = (extra: Row, decided: boolean) => {
     const draft = draftFromFirestoreMap({ ...stored, ...extra }, { sheetDocId: extra.revision ? `${SHEET}_rev1` : SHEET, timeZone: ZONE, ownerUserIds: ['u1'] })
     const invoice = (extrasMode: 'raw' | 'export') => invoiceLinesTotal(invoiceLinesForTimesheet({ payroll: { lineItems: sheetLines } as never, draft, timeZone: ZONE, extrasMode, standardDayHours: 8 }))
+    // The answer the page and its invoice read (1.171.0, P764).
+    assert.equal(timesheetDecisionsApply({ ...draft, weeklyReportOverride: null }).inTotals, decided)
+    assert.equal(timesheetDecisionsApply({ ...stored, ...extra }).inTotals, decided)
     const report = timesheetTotals({ sheet: { ...stored, ...extra }, payrollLines: sheetLines, extrasMode: 'decided', timeZone: ZONE }).total
     const totals = (asked: boolean) => draftTimesheetTotals({ lines: sheetLines, draft, decided: asked, timeZone: ZONE, timesheetDays: null }).total
     return { page: totals(decided), invoice: invoice(decided ? 'export' : 'raw'), list: totals(true), pdf: invoice('export'), report }
@@ -226,10 +230,10 @@ test('1.167.0: declined booking lines on a sheet with no signed copy: one figure
   assert.deepEqual(rounded(figures({ ...revision, exportedAt }, true)), all(labour + 57, labour + 57))
   assert.deepEqual(rounded(figures({ ...managerSigned, exportedAt }, true)), all(agreed, agreed))
   const page = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
-  assert.match(page, /const decisionsApply = managerHasSigned \|\| !draft\.exportedAt \|\| figuresDraft\.weeklyReportOverride != null\n/)
-  assert.match(page, /decided: decisionsApply \|\| isRevision \|\| \(mode === 'review' && viewerIsReviewer\),\n/)
-  assert.match(page, /extrasMode: decisionsApply \|\| isRevision \? 'export' : 'raw',\n/)
-  assert.match(page, /draft: figuresDraft,\n\s*decided: decisionsApply \|\| isRevision,\n/)
+  assert.match(page, /const decisions = timesheetDecisionsApply\(\{ \.\.\.draft, weeklyReportOverride: figuresDraft\.weeklyReportOverride \}\)\n/)
+  assert.match(page, /decided: decisions\.inTotals \|\| \(mode === 'review' && viewerIsReviewer\),\n/)
+  assert.match(page, /extrasMode: decisions\.inTotals \? 'export' : 'raw',\n/)
+  assert.match(page, /draft: figuresDraft,\n\s*decided: decisions\.inTotals,\n/)
 })
 
 test('1.167.0 P601: two quick edits, then Sign: the signature waits for both answers', async () => {
@@ -261,6 +265,39 @@ test('1.167.0 P601: two quick edits, then Sign: the signature waits for both ans
   await saves.answered()
 })
 
+test('1.171.0: each save starts once the one before it has its answer, also when that one failed', async () => {
+  const saves = savesInFlight()
+  const done: string[] = []
+  const answers: Array<() => void> = []
+  const save = (name: string, fails = false) =>
+    saves.inTurn(() => {
+      done.push(`${name} starts`)
+      return new Promise<string>((resolve, reject) => answers.push(() => (fails ? reject(new Error(name)) : resolve(name))))
+    })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  const one = save('approve', true).catch((error: Error) => done.push(`${error.message} failed`))
+  const two = save('decline').then((name) => done.push(`${name} saved`))
+  await settle()
+  assert.deepEqual([done, saves.waiting()], [['approve starts'], true])
+  answers[0]()
+  await one
+  await settle()
+  assert.deepEqual(done, ['approve starts', 'approve failed', 'decline starts'])
+  answers[1]()
+  await two
+  assert.deepEqual([done.at(-1), saves.waiting()], ['decline saved', false])
+
+  // The page compares each save with the sheet as the one before it left it, and never with a copy read after the press.
+  const page = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /const \[opened, storedId\] = \[sheetRead\.current, [^]*?saves\.inTurn\(async \(\) => \{[^]*?base: opened\.base,[^]*?opened\.base = saved\n/)
+  assert.equal(page.match(/sheetRead\.current = \{ base: /g)?.length, 2)
+  // One that failed while a later one waits is in that one: the page is not left waiting for another press, nor with the message.
+  assert.match(page, /if \(!saves\.waiting\(\)\) localEdits\.current = true/)
+  assert.match(page, /opened\.base = saved\n[^]*?const failed = saveError\.current\n\s*saveError\.current = null\n\s*if \(failed\) setError\(\(shown\) => \(shown === failed \? null : shown\)\)/)
+  // Both that one and the signature after it failed: the change is still only here, and another device's never replaces it.
+  assert.equal(page.match(/setDraft\(draft\)\n(?:\s*\/\/.*\n)?\s*if \(saveError\.current\) localEdits\.current = true\n/g)?.length, 2)
+})
+
 test('1.167.0 T10: a revision read by the page keeps what the exported sheet paid', () => {
   const review = { decision: 'declined', reviewedAmount: 90, reviewedByUserId: 'mgr1', reviewedAtMs: 1 }
   const stored: Row = { ...base, expenseEntries: [expense('e1', 160)], extraEntryReviews: { e1: review }, revisionOf: SHEET, revision: 1, previousVersionId: SHEET }
@@ -273,6 +310,10 @@ test('1.167.0 T10: a revision read by the page keeps what the exported sheet pai
 test('1.167.0 P601: the page passes the bookings it showed, and loads the sheet again when its signature is refused', () => {
   const page = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /await saves\.answered\(\)\n\s*await persist\(next, \{ action: 'ownerSign', bookingsReopened \}, signBookingsShown\.current\)/)
-  assert.match(page, /err\.message === TIMESHEET_SIGN_CHANGED_MESSAGE\) \{[^}]*setSignOpen\(false\)[^}]*setLoadAttempt/)
+  assert.match(page, /err\.message === TIMESHEET_SIGN_CHANGED_MESSAGE\) \{[^}]*setSignOpen\(false\)[^}]*readSheetAgain\(\)/)
+  // 1.171.0: a line manager's sign-off or decision that is refused the same way.
+  assert.match(page, /err\.message === TIMESHEET_SIGN_CHANGED_MESSAGE\) \{[^}]*setManagerSignOpen\(false\)[^}]*readSheetAgain\(\)/)
+  assert.match(page, /err\.message === TIMESHEET_REVIEW_CHANGED_MESSAGE\) readSheetAgain\(\)/)
+  assert.match(page, /readSheetAgain = useCallback\(\(\) => \{[^}]*setLoadAttempt/)
   assert.match(readFileSync(new URL('./timesheetStorage.ts', import.meta.url), 'utf8'), /timesheetSavePlan\(\{[^}]*\bbookingsShown,/)
 })

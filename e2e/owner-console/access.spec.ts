@@ -73,8 +73,10 @@ test('an org Super Admin with a valid MFA cookie is sent away from /developer', 
 /** Owner decision 17 Nov: the page gate needs the MFA cookie AND the Firebase session cookie, for the same uid. */
 test('a valid MFA cookie alone (no session cookie) never opens /dashboard', async ({ page, baseURL }) => {
   await addMfaCookie(page.context(), baseURL as string, seedUser('superAdmin').uid)
-  await page.goto('/dashboard')
-  await expect(page).toHaveURL(/\/auth\/mfa/)
+  const answered = await page.goto('/dashboard')
+  // Where the server sent them. Nobody is signed in, so that page goes on to /login, often before the address can be read.
+  expect(new URL(answered!.url()).pathname).toBe('/auth/mfa')
+  await expect(page).toHaveURL(/\/login/)
 })
 
 test('the session cookie is minted for the signed-in uid and an MFA cookie for another uid is refused', async ({ page, baseURL }) => {
