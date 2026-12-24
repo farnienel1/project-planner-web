@@ -1228,6 +1228,12 @@ function cutOffClockNumber(value: unknown, fallback: number, min: number, max: n
 }
 
 /**
+ * The times the settings pages offer for the material cut-off and the timesheet reminders (deadline and notice): every
+ * half hour from 00:00 to 23:30, as minutes of the day.
+ */
+export const SETTINGS_CLOCK_OPTIONS: readonly number[] = Array.from({ length: 48 }, (_, index) => index * 30)
+
+/**
  * Parse `organizations/{orgId}.settings.materialCutOff`.
  * A missing hour defaults to 16. A saved 15 and 30 stay 15:30.
  * This is the only cut-off clock — do not read the user-pref hour.

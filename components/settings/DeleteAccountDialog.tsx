@@ -1,6 +1,6 @@
 'use client'
 
-import { personSignatureName } from '@/lib/canonical'
+import { SUPER_ADMIN_SUCCESSOR_EMPTY, personSignatureName, superAdminSuccessors } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -14,7 +14,6 @@ import { ACCOUNT_HANDOVER_REQUIRED_MESSAGE, organizationDeleteConfirmationError 
 import { rosterSegment } from '@/lib/canonical/userRosterSegment'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, superAdminSuccessors } from '@/lib/staff/superAdminTransfer'
 import type { User } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { clearWebActiveOrg } from '@/lib/orgMembership/webActiveOrg'

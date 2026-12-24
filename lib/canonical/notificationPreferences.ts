@@ -611,6 +611,36 @@ function createdAtInstantMs(value: unknown): number | null {
   return null
 }
 
+/**
+ * The notification inbox's download (rulebook §1 "Bounded downloads"): the newest `NOTIFICATION_INBOX_LIMIT` rows stored
+ * for the signed-in uid. The security rules allow `userId ==` that uid only, never the person's other ids; which of the
+ * rows are listed and counted stays `inboxNotificationVisibleToUser` / `unreadNotificationBadgeCount`. While the
+ * (userId, createdAt) index is missing an app may listen to the same rows unordered and without the limit. No uid: no
+ * query.
+ */
+export type NotificationInboxQuery = {
+  collection: 'notifications'
+  kind: 'own'
+  field: 'userId'
+  op: '=='
+  values: [string]
+  orderBy: 'createdAt'
+  direction: 'desc'
+  limit: number
+}
+
+export const NOTIFICATION_INBOX_LIMIT = 150
+
+export function notificationInboxQueryPlan(uid: string | null | undefined): { queries: NotificationInboxQuery[] } {
+  const value = trimmed(uid)
+  if (!value) return { queries: [] }
+  return {
+    queries: [
+      { collection: 'notifications', kind: 'own', field: 'userId', op: '==', values: [value], orderBy: 'createdAt', direction: 'desc', limit: NOTIFICATION_INBOX_LIMIT },
+    ],
+  }
+}
+
 /** Newest createdAt first. Both apps sort the centre this way. */
 export function compareInboxNotificationsByCreatedAt(
   left: Pick<UnreadNotificationBadgeRow, 'createdAt'> | null | undefined,

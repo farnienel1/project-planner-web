@@ -1,5 +1,6 @@
 'use client'
 
+import { SETTINGS_CLOCK_OPTIONS } from '@/lib/canonical'
 import {
   DAY_OF_MONTH_OPTIONS,
 } from '@/lib/settings/invoicingValidation'
@@ -14,7 +15,7 @@ import {
   syncedTimesheetSubmission,
   withTimesheetSubmissionAt,
 } from '@/lib/settings/timesheetSubmissionDraft'
-import { MATERIAL_CUTOFF_TIME_OPTIONS, materialCutoffTimeLabel } from '@/lib/settings/orgHubUtils'
+import { materialCutoffTimeLabel } from '@/lib/settings/orgHubUtils'
 import { ordinalDay } from '@/lib/settings/settingsHeader'
 import { FormField, SectionLabel, SettingsCard, Select } from '@/components/settings/primitives'
 
@@ -161,7 +162,7 @@ export function TimesheetSubmissionSection({
 function TimeSelect({ value, disabled, onChange, label }: { value: number; disabled?: boolean; onChange: (total: number) => void; label: string }) {
   return (
     <Select value={String(value)} disabled={disabled} aria-label={label} onChange={(e) => onChange(Number(e.target.value))}>
-      {MATERIAL_CUTOFF_TIME_OPTIONS.map((total) => (
+      {SETTINGS_CLOCK_OPTIONS.map((total) => (
         <option key={total} value={total}>
           {materialCutoffTimeLabel(total)}
         </option>

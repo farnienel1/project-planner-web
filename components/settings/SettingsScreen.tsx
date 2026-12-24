@@ -38,6 +38,7 @@ import {
 } from '@/lib/canonical'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { loadTaxIds, saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
+import { TAX_IDS_NOT_LOADED_MESSAGE } from '@/lib/sensitiveProfile/taxIdsForm'
 import { useOrganizationCurrency, useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { loginPathForResetEmail } from '@/lib/auth/emailAction'
 import {
@@ -401,7 +402,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
         {taxIdsState === 'loading' ? (
           <p className="text-xs text-(--ink3)">Loading…</p>
         ) : taxIdsState === 'failed' ? (
-          <p className="text-xs text-(--ink3)">Billing details could not be loaded. Try again later.</p>
+          <p className="text-xs text-(--ink3)">{TAX_IDS_NOT_LOADED_MESSAGE}</p>
         ) : (
           <>
             <FormField label="VAT number">

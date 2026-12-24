@@ -449,6 +449,9 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'signInFormMessages',
     'dataParitySummary',
     'materialCutOffReminderPlan',
+    'materialCutOffReminderInstants',
+    'superAdminSuccessors',
+    'canChangeSuperAdmin',
     'qualificationExpiryReminders',
     'deadlineReminderNotices',
     'clashCardEntry',
@@ -476,6 +479,9 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'qualificationRowCreateDocument',
     'materialCatalogueCounts',
     'materialDraftSend',
+    'notificationInboxQueryPlan',
+    'ownReadIdsForAccount',
+    'annualLeaveBalance',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

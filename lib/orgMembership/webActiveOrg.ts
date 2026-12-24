@@ -315,6 +315,20 @@ export function applyDeviceOrgMembership(
   }
 }
 
+/** The session user while the open company is still being read; their home company stays the one on the user document. */
+export function provisionalSessionUser(
+  user: User,
+  documentOrganizationId: string,
+  provisionalOrganizationId: string | null | undefined
+): User {
+  if (!provisionalOrganizationId || organizationIdsMatch(provisionalOrganizationId, documentOrganizationId)) return user
+  return {
+    ...user,
+    organizationId: provisionalOrganizationId,
+    homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
+  }
+}
+
 /**
  * Apply a finished membership read. A slow or failed read keeps the admin menu
  * and the company already chosen; only a real membership may narrow it.
@@ -342,6 +356,7 @@ export function sessionUserForOrganizationProbe(
     return {
       ...user,
       organizationId,
+      homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
       permissions: { ...user.permissions, annualLeaveSelfBook: here.annualLeaveSelfBook, timesheetSelfSign: here.timesheetSelfSign },
     }
   }

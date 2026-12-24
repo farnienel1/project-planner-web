@@ -6,10 +6,10 @@
  */
 import { or, where, type QueryConstraint } from 'firebase/firestore'
 import {
-  bookingIdsForAccount,
   bookingQueryPlan,
   jobQueryPlan,
   leaveQueryPlan,
+  ownReadIdsForAccount,
   type BookingPermissionCollection,
   type BookingQuery,
   type JobAccessViewer,
@@ -25,15 +25,24 @@ export function webJobAccessViewer(user: User | null | undefined): JobAccessView
   return user ? jobAccessViewer(user) : null
 }
 
-/** `bookingIdsForAccount` for the signed-in user over the operatives list. */
-export function ownBookingIdsFor(
+/** `ownReadIdsForAccount` for the signed-in user over the operatives list, in `organizationId` (the open company). */
+export function ownReadIdsFor(
   user: User | null | undefined,
-  operatives: ReadonlyArray<{ id: string; email?: string | null }>
+  operatives: ReadonlyArray<{ id: string; email?: string | null }>,
+  organizationId: string,
+  ownReadsOnly: boolean
 ): string[] {
   if (!user) return []
-  return bookingIdsForAccount(
-    { id: user.id, email: user.email ?? null, formerIds: user.formerUserIds ?? [] },
-    operatives.map((row) => ({ id: row.id, email: row.email ?? '' }))
+  return ownReadIdsForAccount(
+    {
+      id: user.id,
+      email: user.email ?? null,
+      formerIds: user.formerUserIds ?? [],
+      // `organizationId` on the session user is the open company; the stored one is `homeOrganizationId` when it differs.
+      homeOrganizationId: user.homeOrganizationId || user.organizationId,
+    },
+    operatives.map((row) => ({ id: row.id, email: row.email ?? '' })),
+    { organizationId, ownReadsOnly }
   )
 }
 
@@ -84,20 +93,27 @@ export function bookingPlanParts(
 
 /** The booking plan's inputs, kept here so the stores need not import each other (set by `readPlanSync`). */
 let planVisibleJobIds: string[] = []
-let planOwnBookingIds: string[] = []
+/** The signed-in user's own ids with the `enforcedReads` switch off and on (`ownReadIdsForAccount`). */
+let planOwnBookingIds: { off: string[]; on: string[] } = { off: [], on: [] }
 
 /** True when the inputs changed (the booking listeners must re-plan). */
-export function setBookingPlanInputs(visibleJobIds: ReadonlyArray<string>, ownBookingIds: ReadonlyArray<string>): boolean {
+export function setBookingPlanInputs(
+  visibleJobIds: ReadonlyArray<string>,
+  user: User | null | undefined,
+  operatives: ReadonlyArray<{ id: string; email?: string | null }>
+): boolean {
   const visible = [...new Set(visibleJobIds.filter(Boolean))].sort()
-  const own = [...new Set(ownBookingIds.filter(Boolean))].sort()
-  if (visible.join('|') === planVisibleJobIds.join('|') && own.join('|') === planOwnBookingIds.join('|')) return false
+  const own = (enforced: boolean) => [...new Set(ownReadIdsFor(user, operatives, user?.organizationId ?? '', enforced).filter(Boolean))].sort()
+  const next = { off: own(false), on: own(true) }
+  if (JSON.stringify([visible, next]) === JSON.stringify([planVisibleJobIds, planOwnBookingIds])) return false
   planVisibleJobIds = visible
-  planOwnBookingIds = own
+  planOwnBookingIds = next
   return true
 }
 
+/** The inputs for the switch as the rules read it now, as `bookingPlanParts` plans for it. */
 export function bookingPlanInputs(): { visibleJobIds: string[]; ownBookingIds: string[] } {
-  return { visibleJobIds: planVisibleJobIds, ownBookingIds: planOwnBookingIds }
+  return { visibleJobIds: planVisibleJobIds, ownBookingIds: enforcedReadsFor() ? planOwnBookingIds.on : planOwnBookingIds.off }
 }
 
 /**

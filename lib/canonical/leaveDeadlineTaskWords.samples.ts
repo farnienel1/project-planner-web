@@ -11,6 +11,7 @@ import {
   deadlineStatusLabel,
   leaveDecisionPeerNotices,
   paymentRunGlanceLines,
+  paymentRunScheduleRows,
   taskSearch,
 } from '.'
 import { deadlineSample } from './deadlinesAndTasks.samples'
@@ -87,7 +88,11 @@ export function leaveDeadlineTaskWordsCases(): Case[] {
     ['weekly, paid on a weekday', { paymentRunMode: 'recurring_timeframe', paymentDateMode: 'recurring_date' }],
     ['weekly, paid on dates', { paymentRunMode: 'recurring_timeframe' }],
     ['weekly, no dates', { paymentRunMode: 'recurring_timeframe', paymentDates: [] }],
-  ] as const) call('paymentRunGlanceLines', name, [{ ...runs, ...over }], paymentRunGlanceLines)
+    ['a run into the next month', { paymentRunDateRanges: [{ startDay: 1, endDay: 25 }, { startDay: 26, endDay: 2 }] }],
+  ] as const) {
+    call('paymentRunGlanceLines', name, [{ ...runs, ...over }], paymentRunGlanceLines)
+    call('paymentRunScheduleRows', name, [{ ...runs, ...over }], paymentRunScheduleRows)
+  }
 
   // P153 §34: the task list's search box.
   const tasks = [

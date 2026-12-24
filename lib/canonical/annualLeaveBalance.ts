@@ -245,6 +245,8 @@ export type AnnualLeaveBalance = {
    * 0 with no allowance.
    */
   allowanceBeforeAdjustments: number
+  /** This year's whole allowance: `allowanceBeforeAdjustments` + `adjustmentDays`. 0 with no allowance. */
+  allowance: number
   /** May be below 0 (owner decision 11 Nov: an adjustment or an overrun can take it below zero). */
   remaining: number | null
   /**
@@ -531,8 +533,8 @@ export function annualLeaveBalance(input: AnnualLeaveBalanceInput): AnnualLeaveB
     ? snapLeaveDays(yearAllowance != null ? yearAllowance : entitlement.allowance + carriedForward)
     : 0
   const adjustmentDays = hasAllowance ? annualLeaveAdjustmentDaysForYear(input.adjustments, year.yearKey) : 0
-  const pot = allowanceBeforeAdjustments + adjustmentDays
-  const remaining = hasAllowance ? snapLeaveDays(pot - allowanceTaken - allowancePending) : null
+  const allowance = allowanceBeforeAdjustments + adjustmentDays
+  const remaining = hasAllowance ? snapLeaveDays(allowance - allowanceTaken - allowancePending) : null
 
   return {
     hasAllowance,
@@ -551,6 +553,7 @@ export function annualLeaveBalance(input: AnnualLeaveBalanceInput): AnnualLeaveB
     allowancePending,
     adjustmentDays,
     allowanceBeforeAdjustments,
+    allowance,
     remaining,
     shownTaken: hasAllowance ? allowanceTaken : taken,
     shownPending: hasAllowance ? allowancePending : pending,

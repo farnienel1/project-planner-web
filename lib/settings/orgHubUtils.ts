@@ -57,6 +57,4 @@ export function materialCutoffTimeLabel(totalMinutes: number): string {
   return `${hours12}:${String(minutes).padStart(2, '0')} ${suffix}`
 }
 
-export const MATERIAL_CUTOFF_TIME_OPTIONS: number[] = Array.from({ length: 48 }, (_, index) => index * 30)
-
 export { MONTHS as ORG_HUB_MONTHS }

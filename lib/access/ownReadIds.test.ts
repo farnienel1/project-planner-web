@@ -1,0 +1,50 @@
+/** P727: the ids the website's own booking and leave listeners ask for, per company and switch. */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { adoptCurrentOrganization } from '@/lib/canonical'
+import type { User } from '@/types'
+import { provisionalSessionUser, sessionUserForOrganizationProbe } from '../orgMembership/webActiveOrg.ts'
+import { bookingPlanInputs, ownReadIdsFor, setBookingPlanInputs } from './readPlan.ts'
+import { setSecuritySwitchConfigForTests } from './securitySwitches.ts'
+
+const rows = [{ id: 'ROW', email: 'jo@x.test' }]
+const jo = (open: string, home?: string) =>
+  ({ id: 'JO', email: 'jo@x.test', formerUserIds: ['OLD'], organizationId: open, homeOrganizationId: home }) as unknown as User
+
+test('at home, or with the switch off, every id is asked for; in another company with it on, not the login from before', () => {
+  for (const [user, open] of [[jo('A'), 'A'], [jo('A', 'A'), 'A']] as const)
+    for (const on of [true, false]) assert.deepEqual(ownReadIdsFor(user, rows, open, on), ['JO', 'OLD', 'ROW'])
+  assert.deepEqual(ownReadIdsFor(jo('B', 'A'), rows, 'B', false), ['JO', 'OLD', 'ROW'])
+  assert.deepEqual(ownReadIdsFor(jo('B', 'A'), rows, 'B', true), ['JO', 'ROW'])
+  assert.deepEqual(ownReadIdsFor(null, rows, 'B', true), [])
+})
+
+test('the booking listeners follow the switch as it is when they plan, and re-plan after a company switch', () => {
+  try {
+    adoptCurrentOrganization('A', 'JO')
+    setSecuritySwitchConfigForTests({ enforcedReadsOrganizationIds: ['A', 'B'] })
+    setBookingPlanInputs([], jo('A'), rows)
+    assert.deepEqual(bookingPlanInputs().ownBookingIds, ['JO', 'OLD', 'ROW'])
+    adoptCurrentOrganization('B', 'JO')
+    assert.equal(setBookingPlanInputs([], jo('B', 'A'), rows), true)
+    assert.equal(setBookingPlanInputs([], jo('B', 'A'), rows), false)
+    assert.deepEqual(bookingPlanInputs().ownBookingIds, ['JO', 'ROW'])
+    setSecuritySwitchConfigForTests({})
+    assert.deepEqual(bookingPlanInputs().ownBookingIds, ['JO', 'OLD', 'ROW'])
+  } finally {
+    setSecuritySwitchConfigForTests(null)
+    setBookingPlanInputs([], null, [])
+    adoptCurrentOrganization('', '')
+  }
+})
+
+test('the home company is known while another company is still being read, and when its membership could not be read', () => {
+  const stored = { id: 'JO', email: 'jo@x.test', formerUserIds: ['OLD'], organizationId: 'A', permissions: {} } as unknown as User
+  const waiting = provisionalSessionUser(stored, 'A', 'B')
+  const unread = sessionUserForOrganizationProbe(stored, 'A', { organizationId: 'B', membership: null, probe: 'unknown' })
+  for (const user of [waiting, unread]) {
+    assert.deepEqual([user.organizationId, user.homeOrganizationId], ['B', 'A'])
+    assert.deepEqual(ownReadIdsFor(user, rows, 'B', true), ['JO', 'ROW'])
+  }
+  for (const open of ['A', '', null]) assert.equal(provisionalSessionUser(stored, 'A', open), stored)
+})
