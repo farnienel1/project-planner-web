@@ -1649,6 +1649,56 @@ export function ruleCallCases(): RuleCallCase[] {
     }, rule1124.timesheetOwnerEntriesNext)
   }
   call1123('timesheetOwnerEntriesNext', 'nothing changed: the signature stays', { before: signed490, sheet: { ...signed490, managerNote: 'Three sites' }, selfSigned: false }, rule1124.timesheetOwnerEntriesNext)
+  // 1.167.0 (T10): a declined entry the person changes stays at 0 and waits for a review, signed or not.
+  const parking1166 = { id: 'EX-1', title: 'Parking', details: '', jobNumber: 'J-1', date: day490(3), amount: 160, evidence: [], managerDecision: 'declined', managerRevisedAmount: null }
+  const declined1166 = { ...sheet490, expenseEntries: [parking1166] }
+  const retitled1166 = { ...parking1166, title: 'Parking at the site', managerDecision: 'approved' }
+  for (const [name, before] of [['not signed', declined1166], ['signed', { ...declined1166, operativeSignedAt: day490(16), operativeSignedByName: 'Sam Lee' }]] as const) {
+    call1123('timesheetOwnerEntriesNext', `a declined entry's title changed: ${name}`, { before, sheet: { ...before, expenseEntries: [retitled1166] }, selfSigned: false }, rule1124.timesheetOwnerEntriesNext)
+  }
+  call1125('timesheetKeepDeclinedEntries', 'another entry added: the declined one stays declined', [declined1166, { ...declined1166, expenseEntries: [{ ...parking1166, managerDecision: 'approved' }, { ...parking1166, id: 'EX-2', managerDecision: 'pending' }] }], rule1124.timesheetKeepDeclinedEntries)
+  for (const [name, entry] of [
+    ['declined, changed since', { managerDecision: 'pending', managerRevisedAmount: 0 }], ['a changed entry nobody declined', { managerDecision: 'pending', managerRevisedAmount: null }], ['declined', { managerDecision: 'declined', managerRevisedAmount: null }],
+  ] as const) {
+    call1125('timesheetEntryDeclinedWaiting', name, [entry], rule1124.timesheetEntryDeclinedWaiting)
+    call1125('timesheetEntryEffectiveAmount', name, [entry.managerDecision, entry.managerRevisedAmount, 160], rule1124.timesheetEntryEffectiveAmount)
+  }
+  // 1.167.0 (P601): signing figures the person has not seen is refused; `stored` is the document, `loaded` the copy on the page.
+  const plan1166 = { writerUserId: 'U-1', writerIsReviewer: false, subjectHasLineManager: true, organizationId: 'ORG', userId: 'U-1', documentId: sheet490.id, timeZone: 'Europe/London', period: { startDayKey: '2026-12-01', endDayKey: '2026-12-15' }, nowMs: day490(16) }
+  const open1166 = { ...sheet490, expenseEntries: [{ ...parking1166, managerDecision: 'approved', evidence: [{ path: 'organizations/ORG/payeClaims/U-1/U-1_1.pdf', name: 'r.pdf', kind: 'file' }] }] }
+  const booked1166 = { bookingId: 'B-1', collection: 'bookings', fingerprint: '2026-12-01|FULL DAY|||||Confirmed', personId: 'U-1', place: 'job:J', amountPence: 25000 }
+  const signs1166 = { ...open1166, operativeSignedAt: day490(16), operativeSignedByName: 'Sam Lee', operativeSignatureImageBase64: 'c2ln', operativeSignedBookings: [booked1166], operativeSignedBookingsSignedAt: day490(16) }
+  const declinedNow1166 = { ...open1166, expenseEntries: [{ ...open1166.expenseEntries[0], managerDecision: 'declined' }] }
+  for (const [name, stored, bookingsShown] of [
+    ['signing the figures on the page', { ...open1166, updatedAt: day490(16) }, [booked1166]],
+    ['signing after a line manager declined an expense: refused', declinedNow1166, [booked1166]],
+    ['signing after a booking changed: refused', open1166, [{ ...booked1166, fingerprint: '2026-12-01|AM|||||Confirmed', amountPence: 12500 }]],
+    ['the same signature sent again', { ...declinedNow1166, ...signs1166, expenseEntries: declinedNow1166.expenseEntries }, null],
+  ] as const) call1123('timesheetSavePlan', name, { ...plan1166, stored, loaded: open1166, next: signs1166, bookingsShown }, rule1124.timesheetSavePlan)
+  call1125('signedTimesheetBookingRecordsDiffer', 'the pay changed', [[booked1166], [{ ...booked1166, amountPence: 20000 }]], rule1124.signedTimesheetBookingRecordsDiffer)
+  call1125('signedTimesheetBookingRecordsDiffer', 'the same bookings', [[booked1166], [booked1166]], rule1124.signedTimesheetBookingRecordsDiffer)
+  // 1.167.0: a changed overtime start or finish goes in quarter hours; an end left as it was may stay off one.
+  for (const [name, change, kept] of [
+    ['07:40 typed', { start: '07:40', end: '17:00', multiplier: null }, [{ start: '07:30', end: '17:00' }]],
+    ['07:45', { start: '07:45', end: '17:00', multiplier: null }, [{ start: '07:30', end: '17:00' }]],
+    ['only the rate, on an old booking at 07:40', { start: '07:40', end: '17:10', multiplier: 2 }, [{ start: '07:40', end: '17:10' }]],
+    ['the finish only, the old start left at 07:40', { start: '07:40', end: '17:15', multiplier: null }, [{ start: '07:40', end: '17:10' }]],
+    ['no kept times given', { start: '07:40', end: '17:00', multiplier: null }, []],
+  ] as const) call1125('overtimeEditValidationError', name, [change, kept], rule1124.overtimeEditValidationError as never)
+  for (const [name, start] of [['the cog at 07:40: nothing changes', '07:40'], ['the cog at 07:45', '07:45']] as const) {
+    call1125('overtimeChoiceAfter', name, [{ mark: 'tick', edit: null }, { kind: 'cog', start, end: '17:00', multiplier: null, booking: { workStartTime: '07:30', workEndTime: '17:00' } }], rule1124.overtimeChoiceAfter)
+  }
+  // 1.167.0: whoever decides a request opens the cog at what the person asked for, and may keep it off a quarter.
+  const booking1166 = { id: 'B-1', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-01', timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '17:00', otMultiplierOverride: null, status: 'Confirmed' }
+  const asked1166 = { action: 'edit', proposedStart: '07:10', proposedEnd: '18:50', proposedMultiplier: 1.5 }
+  const org1166 = { countryCode: 'GB', payrollTimePolicy: { standardDayStart: '07:30', standardDayEnd: '16:00', unpaidBreakMinutes: 30, breakWindowStart: '12:00' } }
+  call1123('overtimeCogStart', "the person's own: the booking", { booking: booking1166 }, rule1124.overtimeCogStart)
+  call1123('overtimeCogStart', 'deciding a request: what they asked for', { booking: booking1166, requestLine: asked1166 }, rule1124.overtimeCogStart)
+  call1123('overtimeCogStart', 'deciding a line kept as booked', { booking: booking1166, requestLine: { ...asked1166, action: 'keep', proposedStart: null, proposedEnd: null, proposedMultiplier: null } }, rule1124.overtimeCogStart)
+  for (const [name, requestLine] of [['07:10 as the request asked, only the rate changed', asked1166], ['07:10 typed on a booking at 07:30', null]] as const) {
+    call1123('overtimeCogPreview', name, { booking: booking1166, organization: org1166, timeZone: 'Europe/London', start: '07:10', end: '18:50', multiplier: 2, requestLine }, rule1124.overtimeCogPreview as never)
+    call1125('overtimeChoiceAfter', name, [null, { kind: 'cog', start: '07:10', end: '18:50', multiplier: 2, booking: { workStartTime: '07:30', workEndTime: '17:00' }, requestLine }], rule1124.overtimeChoiceAfter)
+  }
   call1125('timesheetOwnerEntriesChanged', 'an amount changed', [signed490, { ...signed490, priceWorkEntries: [{ ...sheet490.priceWorkEntries[0], amount: 101 }] }], rule1124.timesheetOwnerEntriesChanged)
   call1125('timesheetOwnerEntriesChanged', 'only the note', [signed490, { ...signed490, managerNote: 'Three sites' }], rule1124.timesheetOwnerEntriesChanged)
   for (const [name, sheet] of [['the person only', signed490], ['signed off', signedOff490], ['nobody', null]] as const) {
@@ -1787,6 +1837,14 @@ export function ruleCallCases(): RuleCallCase[] {
   ]
   call1123('timesheetDocumentLines', 'the signed copy: declined and PAYE rows are not on it', { sheet: signedSheet142, lines: [], timeZone: 'Europe/London', extrasMode: 'decided', currency: 'GBP', policyState: state142 }, rule1124.timesheetDocumentLines)
   call1123('timesheetDocumentLines', 'live lines, a Full day with its times', { sheet: { userId: 'u1' }, lines: lines142, timeZone: 'Europe/London', extrasMode: 'raw', currency: 'GBP', policyState: state142 }, rule1124.timesheetDocumentLines)
+  for (const exportedAt of [null, Date.UTC(2026, 9, 5)]) {
+    const [sheet, name] = [
+      { userId: 'u1', exportedAt, payrollLineReviews: { [lines142[0].id]: { decision: 'declined', revisedAmount: null } }, expenseEntries: [{ id: 'e1', title: 'Parking', date: Date.UTC(2026, 8, 16), amount: 40, managerDecision: 'declined' }] },
+      `declined with no line manager's signature${exportedAt ? ', exported: as it was exported' : ': left out'}`,
+    ]
+    call1123('timesheetDocumentLines', name, { sheet, lines: lines142, timeZone: 'Europe/London', extrasMode: 'decided', currency: 'GBP', policyState: state142 }, rule1124.timesheetDocumentLines)
+    for (const extrasMode of ['raw', 'decided']) call1123('timesheetTotals', `${name} (${extrasMode})`, { sheet, payrollLines: lines142, extrasMode }, rule1124.timesheetTotals as never)
+  }
   const rows142 = rule1124.timesheetDocumentLines({ sheet: signedSheet142, lines: [], timeZone: 'Europe/London', extrasMode: 'decided', currency: 'GBP', policyState: state142 } as never)
   call1125('timesheetDocumentTotal', 'the signed copy', [rows142], rule1124.timesheetDocumentTotal)
   call1125('timesheetSignatureNotes', 'both signatures, in summer time', [signedSheet142, 'Europe/London'], rule1124.timesheetSignatureNotes)

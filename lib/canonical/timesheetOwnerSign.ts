@@ -10,6 +10,7 @@
 import { timesheetOwnerTouchedEntries } from './priceWorkJobNumber'
 import {
   parseTimesheetEntryReviews,
+  timesheetEntryDeclinedWaiting,
   timesheetEntryDecision,
   timesheetEntryEffectiveAmount,
   type TimesheetEntryDecision,
@@ -17,6 +18,7 @@ import {
 } from './timesheetEntryReviews'
 import { signedTimesheetBookingRecord, type SignedTimesheetBookingDocument, type SignedTimesheetLine } from './timesheetBookingChanges'
 import { statusFieldsOf } from './timesheetPayrollLines'
+import { normalizeDocumentId } from './scheduleSources'
 import {
   isTimesheetFullySigned,
   resolveTimesheetExportedAtMs,
@@ -198,13 +200,56 @@ export function timesheetOwnerEntriesChanged(before: Record<string, unknown> | n
   })
 }
 
+const ENTRY_LISTS = [['priceWorkEntries', 'priceWork'], ['expenseEntries', 'expense']] as const
+
+const pendingAtNothing = { managerDecision: 'pending', managerRevisedAmount: 0 } as const
+
+/** An entry with its dates under the stored names, whichever the app holds (`dateMs` / `startMs` / `endMs`). */
+const withDates = (row: Sheet): Sheet => ({ ...row, date: row.date ?? row.dateMs, startDate: row.startDate ?? row.startMs, endDate: row.endDate ?? row.endMs })
+
+/**
+ * T10 (1.167.0, owner 24 Dec): a declined price work or expense entry stays at 0 when the person changes it, its title
+ * alone included, and waits for a review (`timesheetEntryDeclinedWaiting`). `before` is the sheet the entries were
+ * changed from, its decisions as read; `sheet` the same sheet after the change. A changed entry that `before` had
+ * declined (or already waiting) is given that state, one that is as it was keeps the decision it had, and no other entry is
+ * touched: a new one is new. The same sheet comes back when nothing about it changes.
+ */
+export function timesheetKeepDeclinedEntries<T extends Record<string, unknown>>(before: Record<string, unknown> | null | undefined, sheet: T): T {
+  const out: Sheet = {}
+  for (const [key, kind] of ENTRY_LISTS) {
+    if (!Array.isArray(sheet[key]) || !Array.isArray(before?.[key])) continue
+    const old = new Map<string, Sheet>()
+    for (const row of before![key] as Sheet[]) {
+      const id = normalizeDocumentId(row?.id)
+      if (id && !old.has(id) && (row.managerDecision === 'declined' || timesheetEntryDeclinedWaiting(row))) old.set(id, row)
+    }
+    if (old.size === 0) continue
+    let moved = false
+    const rows = (sheet[key] as Sheet[]).map((row) => {
+      const was = old.get(normalizeDocumentId(row?.id))
+      if (!was) return row
+      const { managerDecision, managerRevisedAmount } =
+        timesheetOwnerTouchedEntries([withDates(was)], [withDates(row)], kind).length > 0
+          ? pendingAtNothing
+          : { managerDecision: was.managerDecision, managerRevisedAmount: was.managerRevisedAmount ?? null }
+      if (row.managerDecision === managerDecision && (row.managerRevisedAmount ?? null) === managerRevisedAmount) return row
+      moved = true
+      return { ...row, managerDecision, managerRevisedAmount }
+    })
+    if (moved) out[key] = rows
+  }
+  return Object.keys(out).length > 0 ? { ...sheet, ...out } : sheet
+}
+
 /**
  * Owner decision 23 Dec: the sheet after the person changed its price work or expenses (`sheet`; `before` as it was).
  * On a signed sheet their signature goes and they sign again:
  * - with a line manager to counter-sign, only their own signature goes. Decisions the line manager already made on other
  *   entries stay as they are;
  * - a self-signed person: every signature goes (`timesheetClearedSignatures`), an older line manager's included.
- * Unchanged when nothing changed, nobody had signed, the sheet is exported or a revision (its entries are closed), or a
+ * An entry a line manager declined stays at 0 and waits for a review when the person changes it, signed or not
+ * (`timesheetKeepDeclinedEntries`, 1.167.0).
+ * The signatures are unchanged when nothing changed, nobody had signed, the sheet is exported or a revision (its entries are closed), or a
  * line manager who counter-signs has signed it (closed too; late extras are separate). `timesheetSavePlan` applies the same rule to what
  * it writes; an app calls this for the copy it goes on showing.
  */
@@ -215,9 +260,12 @@ export function timesheetOwnerEntriesNext<T extends Record<string, unknown>>(inp
   /** The caller already compared the entries (`timesheetOwnerEntriesChanged`). */
   entriesChanged?: boolean
 }): { sheet: T; signatureRemoved: boolean } {
-  const { before, sheet, selfSigned } = input
+  const { before, selfSigned } = input
+  if (timesheetSignaturesFrozen(input.sheet) || timesheetSignaturesFrozen(before) || timesheetSheetIsRevision(input.sheet)) {
+    return { sheet: input.sheet, signatureRemoved: false }
+  }
+  const sheet = timesheetKeepDeclinedEntries(before, input.sheet)
   const kept = { sheet, signatureRemoved: false }
-  if (timesheetSignaturesFrozen(sheet) || timesheetSignaturesFrozen(before) || timesheetSheetIsRevision(sheet)) return kept
   const managerSigned = timesheetLineManagerSigned(sheet) || timesheetLineManagerSigned(before)
   if (managerSigned && !selfSigned) return kept
   if (!timesheetPersonSigned(sheet) && !timesheetPersonSigned(before) && !managerSigned) return kept

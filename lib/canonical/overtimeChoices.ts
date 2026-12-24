@@ -28,6 +28,7 @@ import {
   OVERTIME_SUBMIT_NOTHING_CHANGED_MESSAGE,
   OVERTIME_SUBMIT_UNDECIDED_MESSAGE,
   overtimeCogPreview,
+  OVERTIME_QUARTER_HOUR_MESSAGE,
   overtimeEditValidationError,
   overtimeRequestLineFields,
   overtimeReportOutOfDate,
@@ -47,7 +48,16 @@ export type OvertimeChoice = { mark: OvertimeChoiceMark; edit: OvertimeChoiceEdi
 export type OvertimeChoiceEvent =
   | { kind: 'tick' }
   | { kind: 'cross' }
-  | { kind: 'cog'; start: string; end: string; multiplier: number | null }
+  | {
+      kind: 'cog'
+      start: string
+      end: string
+      multiplier: number | null
+      /** 1.167.0: the booking changed, whose own times may stay as they are (`overtimeEditValidationError`). */
+      booking?: Pick<OvertimeBookingInput, 'workStartTime' | 'workEndTime'> | null
+      /** 1.167.0: the request line being decided, whose times may stay too. */
+      requestLine?: Pick<OvertimeRequestLine, 'proposedStart' | 'proposedEnd'> | null
+    }
   | { kind: 'reset' }
 export type OvertimeChoiceRole = 'person' | 'decider'
 
@@ -91,7 +101,11 @@ function normalChoice(choice: OvertimeChoice | null | undefined): OvertimeChoice
   return { mark, edit: mark === 'cross' ? null : edit }
 }
 
-/** The one ✓ ✕ ⚙ state machine (person and decider). An invalid cog leaves the choice as it was. */
+/**
+ * The one ✓ ✕ ⚙ state machine (person and decider). An invalid cog leaves the choice as it was. The quarter-hour rule
+ * (1.167.0) needs the event's `booking`; without it only the clock and the rate are checked here, and the request line,
+ * the Return and the direct change, which hold the booking, refuse the rest.
+ */
 export function overtimeChoiceAfter(choice: OvertimeChoice | null | undefined, event: OvertimeChoiceEvent): OvertimeChoice {
   const now = normalChoice(choice)
   switch (event?.kind) {
@@ -100,7 +114,12 @@ export function overtimeChoiceAfter(choice: OvertimeChoice | null | undefined, e
     case 'cross':
       return now.mark === 'cross' ? { mark: 'none', edit: null } : { mark: 'cross', edit: null }
     case 'cog': {
-      if (overtimeEditValidationError(event)) return now
+      const error = overtimeEditValidationError(event, [
+        { start: event.booking?.workStartTime, end: event.booking?.workEndTime },
+        { start: event.requestLine?.proposedStart, end: event.requestLine?.proposedEnd },
+        now.edit,
+      ])
+      if (error && (event.booking || error !== OVERTIME_QUARTER_HOUR_MESSAGE)) return now
       return { mark: 'none', edit: { start: clock(event.start), end: clock(event.end), multiplier: multiplierOf(event.multiplier) } }
     }
     case 'reset':

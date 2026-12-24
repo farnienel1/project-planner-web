@@ -36,6 +36,7 @@ import { normalizeDocumentId } from './scheduleSources'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
 import { documentInstantMs, documentWriteFields, type DocumentWriteFields } from './peopleDocuments'
+import { timesheetSheetIsRevision } from './timesheetSnapshot'
 import { roundPennies } from './payRate'
 import { overtimeFingerprintKey, overtimeFingerprintsMatch } from './bookingFingerprint'
 // 1.54.0 (fourth review of #337): the derived id of an entry stored without one (call-time use only; the two modules
@@ -121,13 +122,33 @@ export function parseTimesheetEntryDecision(raw: unknown): TimesheetEntryDecisio
   return (TIMESHEET_ENTRY_DECISIONS as readonly unknown[]).includes(raw) ? (raw as TimesheetEntryDecision) : 'approved'
 }
 
+/**
+ * 1.167.0 (T10, owner 24 Dec): a price work or expense entry a line manager declined and the person changed since. It
+ * waits for a review like any changed entry (`pending`) and pays nothing until a reviewer approves it: `pending` with a
+ * revised amount of 0, the one stored and read shape on every platform. Any other `pending` entry pays its own amount.
+ */
+export function timesheetEntryDeclinedWaiting(
+  entry: { managerDecision?: unknown; managerRevisedAmount?: unknown } | null | undefined
+): boolean {
+  return entry?.managerDecision === 'pending' && finite(entry.managerRevisedAmount) === 0
+}
+
+/** Shown on such an entry, to the person and to whoever reviews it. */
+export const TIMESHEET_ENTRY_DECLINED_WAITING_LABEL = 'Declined, changed since, waiting for review'
+
+/** The revised amount a decision carries: an edit's own, 0 for a declined entry waiting for a review, else none. */
+function decidedAmount(decision: TimesheetEntryDecision, revisedAmount: unknown): number | null {
+  if (decision === 'edited') return finite(revisedAmount)
+  return timesheetEntryDeclinedWaiting({ managerDecision: decision, managerRevisedAmount: revisedAmount }) ? 0 : null
+}
+
 function parseReview(raw: unknown): TimesheetEntryReview | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const row = raw as Record<string, unknown>
   const decision = parseTimesheetEntryDecision(row.decision)
   return {
     decision,
-    revisedAmount: decision === 'edited' ? finite(row.revisedAmount) : null,
+    revisedAmount: decidedAmount(decision, row.revisedAmount),
     reviewedAmount: finite(row.reviewedAmount),
     reviewedByUserId: text(row.reviewedByUserId),
     reviewedAtMs: finite(row.reviewedAtMs),
@@ -326,7 +347,7 @@ export function timesheetEntryEffectiveAmount(
   revisedAmount: number | null | undefined,
   amount: number
 ): number {
-  if (decision === 'declined') return 0
+  if (decision === 'declined' || timesheetEntryDeclinedWaiting({ managerDecision: decision, managerRevisedAmount: revisedAmount })) return 0
   // 1.46.0: a revised amount is money and counts in pennies (`roundPennies`), whatever was stored (older saves kept
   // the unrounded hours-ratio result, e.g. 176.47058823529).
   if (decision === 'edited') {
@@ -336,11 +357,30 @@ export function timesheetEntryEffectiveAmount(
   return amount
 }
 
+/** Whether the signed copy of the sheet (`weeklyReportOverride`) holds the entry as a row that is not declined. */
+function signedCopyPaysEntry(sheet: Record<string, unknown> | null | undefined, id: string): boolean {
+  const copy = sheet?.weeklyReportOverride
+  if (!copy || typeof copy !== 'object') return false
+  const key = normalizeDocumentId(id)
+  return ['priceWork', 'expenses'].some((list) => {
+    const rows = (copy as Record<string, unknown>)[list]
+    return (Array.isArray(rows) ? rows : []).some((row) => row && row.lateExtra !== true && row.decision !== 'declined' && normalizeDocumentId(row.id) === key)
+  })
+}
+
 /**
  * The decision in effect for one price work or expense entry. `sheet` is the
- * stored timesheet document (its `extraEntryReviews` and `managerSignedAt`),
+ * stored timesheet document (its `extraEntryReviews`, `managerSignedAt`, `exportedAt` and signed copy),
  * `entry` the stored entry row (`id`, `amount`, inline `managerDecision`,
  * `managerRevisedAmount`).
+ *
+ * 1.167.0 (T10): a declined entry the person changed since stays at 0 and waits for a review
+ * (`timesheetEntryDeclinedWaiting`): on a sheet with a review map because its declined review is stale, on an older one
+ * because the person's save keeps that state in the entry (`timesheetOwnerEntriesNext`, `timesheetSavePlan`). A review
+ * made since decides it. A sheet the line manager signed, an exported one, and one whose signed copy already pays the
+ * entry keep what they were signed with. So does a revision: the person cannot change its entries, so a decline that no
+ * longer matches there was already so on the exported version, which paid the entry. One that version signed at 0 says so in
+ * the entry itself (`timesheetSavePlan`), which a revision copies.
  */
 export function timesheetEntryDecision(
   sheet: Record<string, unknown> | null | undefined,
@@ -359,17 +399,24 @@ export function timesheetEntryDecision(
   const inlineDecision = parseTimesheetEntryDecision(row.managerDecision)
   const inline: TimesheetEntryDecisionResult = {
     decision: inlineDecision,
-    revisedAmount: inlineDecision === 'edited' ? finite(row.managerRevisedAmount) : null,
+    revisedAmount: decidedAmount(inlineDecision, row.managerRevisedAmount),
     source: 'legacy-inline',
   }
+  const inlineWaits = timesheetEntryDeclinedWaiting(row)
   const reviews = parseTimesheetEntryReviews(sheet)
+  const status = parseTimesheetStatusFields(sheet || {})
+  // Any change since the review reopens it; a declined one stays at 0 until then.
+  const staleReview = (review: TimesheetEntryReview): TimesheetEntryDecisionResult => {
+    const declined = review.decision === 'declined' || (review.decision === 'pending' && review.revisedAmount === 0)
+    const settled = status.managerSignedAtMs != null || status.exportedAtMs != null || timesheetSheetIsRevision(sheet) || signedCopyPaysEntry(sheet, id)
+    return { decision: 'pending', revisedAmount: declined && !settled ? 0 : null, source: 'stale-review' }
+  }
 
   let base: TimesheetEntryDecisionResult
   if (reviews == null) {
     // Legacy sheet. Inline values are trusted once the line manager has signed: the rules then
     // stop the owner changing the entries, and the manager signed with these decisions on screen.
-    const managerSigned = parseTimesheetStatusFields(sheet || {}).managerSignedAtMs != null
-    if (managerSigned) return inline
+    if (status.managerSignedAtMs != null) return inline
     base = { decision: 'approved', revisedAmount: null, source: 'unreviewed' }
   } else {
     const review = id ? reviewFor(reviews, id) : undefined
@@ -384,18 +431,23 @@ export function timesheetEntryDecision(
       review.reviewedFingerprint !== rowFingerprint(row, kind ?? entryKindInSheet(sheet, id, row.startDate != null ? 'priceWork' : 'expense'), trustedFingerprint)
     ) {
       // 1.45.0: any change to the entry's own fields or evidence since the review reopens it.
-      base = { decision: 'pending', revisedAmount: null, source: 'stale-review' }
+      base = staleReview(review)
     } else if (review.reviewedAmount != null && Math.abs(review.reviewedAmount - amount) >= AMOUNT_EPSILON) {
-      base = { decision: 'pending', revisedAmount: null, source: 'stale-review' }
+      base = staleReview(review)
     } else {
       base = { decision: review.decision, revisedAmount: review.revisedAmount, source: 'review' }
+      // An approval or an edit made since the person's change decides, whatever is still inside the entry. A declined
+      // review older than fingerprints cannot tell that the words changed; the entry's own state can.
+      if (inlineWaits && review.decision !== 'pending') {
+        return review.decision === 'declined' && review.reviewedFingerprint == null ? { ...inline, source: 'stale-review' } : base
+      }
     }
   }
 
   // The owner can write the inline value, so it only ever lowers what is paid.
   const inlinePaid = timesheetEntryEffectiveAmount(inline.decision, inline.revisedAmount, amount)
   const basePaid = timesheetEntryEffectiveAmount(base.decision, base.revisedAmount, amount)
-  if (inlinePaid < basePaid - AMOUNT_EPSILON) return { ...inline, source: 'inline-lower' }
+  if (inlinePaid < basePaid - AMOUNT_EPSILON || (inlineWaits && base.source === 'unreviewed')) return { ...inline, source: 'inline-lower' }
   return base
 }
 
@@ -495,7 +547,7 @@ export function timesheetEntryReviewWriteFields(input: {
       if (timesheetLateExtraRowProblem(storedLate.get(key) ?? entry)) continue
     }
     const decision = parseTimesheetEntryDecision(entry.managerDecision)
-    const revisedAmount = decision === 'edited' ? finite(entry.managerRevisedAmount) : null
+    const revisedAmount = decidedAmount(decision, entry.managerRevisedAmount)
     const amount = finite(entry.amount) ?? 0
     const fingerprint = text(entry.reviewFingerprint) || null
     const late = entry.lateExtra === true
@@ -523,7 +575,8 @@ export function timesheetEntryReviewWriteFields(input: {
     // older review is not stamped with a fingerprint); an entry still pending with no current review has nothing to
     // record.
     if (input.stored && prior && priorCurrent && (prior.lateExtra === true) === late && prior.decision === decision && sameNumber(prior.revisedAmount, revisedAmount)) continue
-    if (input.stored && decision === 'pending' && !priorCurrent) continue
+    // A declined entry waiting since the person's change is no decision either: its declined review stays (1.167.0).
+    if (input.stored && decision === 'pending' && (!priorCurrent || revisedAmount === 0)) continue
     // A review stored under the id in another letter case is updated under that key, never a second one.
     output[`${TIMESHEET_ENTRY_REVIEWS_FIELD}.${storedKey ?? id}`] = {
       decision,

@@ -927,7 +927,10 @@ function checkLine(
     else if (waiting === 'lineManager') awaitingApproval = true
     const days = eachDayKey(row.startDayKey, row.endDayKey, zone).filter((day) => counted.has(day))
     const approved = ctx.approvedRun(row)
-    const invoiceRows = timesheetInvoiceRows({ sheet: row.sheet ?? null, payrollLines: row.payrollLines ?? [], extrasMode: 'decided', timesheetDays: days, timeZone: zone, entryFingerprints: row.entryFingerprints ?? null })
+    // 1.167.0: a declined booking lowers the sheet's figure here once the sheet is signed off, as before; until then the
+    // report's own pay, which reads the bookings, has nothing to differ from.
+    const applyLabourReviews = fields.managerSignedAtMs != null || bucket === 'signed' || bucket === 'exported' ? null : false
+    const invoiceRows = timesheetInvoiceRows({ sheet: row.sheet ?? null, payrollLines: row.payrollLines ?? [], extrasMode: 'decided', applyLabourReviews, timesheetDays: days, timeZone: zone, entryFingerprints: row.entryFingerprints ?? null })
     for (const invoiceRow of invoiceRows) {
       if (invoiceRow.source === 'override') {
         const storedRow = invoiceRow.stored ?? {}

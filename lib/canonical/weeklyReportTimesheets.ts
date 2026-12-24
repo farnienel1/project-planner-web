@@ -198,6 +198,9 @@ function sheetFields(sheet: TimesheetLoadedSheet): Record<string, unknown> {
     expenseEntries: sheet.expenseEntries,
     ...(sheet.lateExtras ? { lateExtras: sheet.lateExtras } : {}),
     managerSignedAt: sheet.managerSignedAt,
+    // What an exported sheet and its revision pay is settled (`timesheetEntryDecision`).
+    ...(sheet.exportedAt ? { exportedAt: sheet.exportedAt } : {}),
+    ...(sheet.revision ? { revision: sheet.revision } : {}),
   }
 }
 

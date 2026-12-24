@@ -979,6 +979,30 @@ export function signedTimesheetBookingRecord(
 }
 
 /**
+ * 1.167.0 (P601, owner 24 Dec): whether the bookings on the page when the person opened it to sign (`shown`) are not the
+ * ones their signature records (`signed`), both from `signedTimesheetBookingRecord`: one was added or removed, or its
+ * hours, times or slot (fingerprint), its place or its pay differ. A value one of them does not hold is not compared, and
+ * without either list nothing differs.
+ */
+export function signedTimesheetBookingRecordsDiffer(
+  shown: ReadonlyArray<unknown> | null | undefined,
+  signed: ReadonlyArray<unknown> | null | undefined
+): boolean {
+  const before = recordSide(shown)
+  const now = recordSide(signed)
+  if (!before || !now) return false
+  if (before.size !== now.size) return true
+  for (const [key, was] of before) {
+    const row = now.get(key)
+    if (!row) return true
+    if (was.fingerprint && row.fingerprint && !sameBooking(was.fingerprint, row.fingerprint)) return true
+    if (was.place && row.place && was.place !== row.place) return true
+    if (was.amountPence != null && row.amountPence != null && was.amountPence !== row.amountPence) return true
+  }
+  return false
+}
+
+/**
  * Rulebook 1.47.0 §8: whether a signed timesheet's bookings changed since it was signed, and who must act.
  *
  * - `liveLines`: the period's live payroll lines for the person (the timesheet collector's lines, each with
