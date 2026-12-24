@@ -161,6 +161,23 @@ export function invitationReadErrorIsSkippable(code: unknown): boolean {
   return typeof code === 'string' && code.replace(/^firestore\//, '') === 'permission-denied'
 }
 
+/**
+ * Android P61: the claim document of an email in a company, `organizations/{orgId}/userEmails/{email}` (the email
+ * trimmed, lower case, as every claim is written). Null without a company or an email, or when either holds a "/".
+ */
+export function userEmailClaimPath(organizationId: unknown, email: unknown): string | null {
+  const org = typeof organizationId === 'string' ? organizationId.trim() : ''
+  const key = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  if (!org || !key || org.includes('/') || key.includes('/')) return null
+  return `organizations/${org}/userEmails/${key}`
+}
+
+/** Android P61: whose email a claim document says it is (`userId`, trimmed, stored case). Null for no document or no id. */
+export function parseUserEmailClaim(data: unknown): string | null {
+  const userId = data && typeof data === 'object' ? (data as Record<string, unknown>).userId : null
+  return typeof userId === 'string' && userId.trim() ? userId.trim() : null
+}
+
 /** Pending invite placeholder flags. Do not copy self-create age fields onto this map. */
 export function invitePlaceholderUserWriteFields(): {
   passwordSet: false

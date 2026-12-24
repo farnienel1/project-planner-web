@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { orgEmailPointerUserId, shouldReclaimOrgEmailPointer } from './staleOrgEmailPointer.ts'
+import { shouldReclaimOrgEmailPointer } from './staleOrgEmailPointer.ts'
 
 test('live user with this email still owns the pointer', () => {
   assert.equal(
@@ -49,9 +49,4 @@ test('missing, anonymised, or other-email pointers are reclaimable', () => {
     }),
     true
   )
-})
-
-test('pointer userId is trimmed', () => {
-  assert.equal(orgEmailPointerUserId({ userId: '  abc  ' }), 'abc')
-  assert.equal(orgEmailPointerUserId({}), '')
 })

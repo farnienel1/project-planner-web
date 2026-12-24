@@ -12,9 +12,9 @@ import {
   inviteWritesOperativeProfile,
   resolveInviteEmailClaim,
   type InviteEmailClaimUser,
+  parseUserEmailClaim,
 } from '@/lib/canonical/inviteEmailClaim'
 import { userCreateRequiresAgeConfirmation } from '@/lib/canonical/userProfile'
-import { orgEmailPointerUserId } from '@/lib/orgSetup/staleOrgEmailPointer'
 import type { UserPermissions } from '@/types'
 import { saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
 
@@ -113,7 +113,7 @@ export async function loadInviteClaimState(
       'invite-org-email-pointer'
     )
     const pointedId = orgEmailSnap.exists()
-      ? orgEmailPointerUserId(orgEmailSnap.data() as Record<string, unknown>)
+      ? (parseUserEmailClaim(orgEmailSnap.data()) ?? '')
       : ''
     const pointedUserSnap = pointedId
       ? await withTimeout(

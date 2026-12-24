@@ -570,6 +570,40 @@ export type OvertimeLine = {
   sentLine: OvertimeRequestLine | null
 }
 
+/**
+ * §25 (Android P769): the line under a job on the Overtime page, "Tue 4 Nov · 07:30–18:00 (asked 07:30–17:00) · day
+ * 07:30–16:00": the day, the booking's times, the times asked for in a waiting change and the working day. `slotText` is
+ * shown for a booking with no times: the website words the slot (`bookingShiftLabel`), the iPhone gives it as stored.
+ */
+export function overtimeLineDetailText(
+  line: Pick<OvertimeLine, 'dayLabel' | 'start' | 'end'> & {
+    requestLine?: Pick<OvertimeRequestLine, 'action' | 'proposedStart' | 'proposedEnd'> | null
+    figures?: Pick<OvertimeFigures, 'dayWindow'> | null
+  },
+  slotText: string
+): string {
+  const asked = line.requestLine
+  const askedText = asked?.action === 'edit' && asked.proposedStart ? ` (asked ${asked.proposedStart}–${asked.proposedEnd})` : ''
+  const dayText = line.figures?.dayWindow ? ` · day ${line.figures.dayWindow}` : ''
+  return `${line.dayLabel} · ${line.start && line.end ? `${line.start}–${line.end}` : slotText}${askedText}${dayText}`
+}
+
+/**
+ * §25 (Android P769): what a request line asks for, as its line manager reads it: "Changed to 07:30–17:00 at ×2: 2h → 1h",
+ * "Not worked — trim to 07:30–16:00: 2h → 0h", "Not worked — asks to remove the booking", "Confirmed as booked: 2h".
+ * `line` as `parseOvertimeRequestDocument` returns it. The day is not in it: both apps put it in front.
+ */
+export function overtimeRequestLineText(
+  line: Pick<OvertimeRequestLine, 'action' | 'cancel' | 'proposedStart' | 'proposedEnd' | 'proposedMultiplier' | 'overtimeHoursBefore' | 'overtimeHoursAfter'>
+): string {
+  if (line.cancel) return 'Not worked — asks to remove the booking'
+  const times = `${line.proposedStart}–${line.proposedEnd}`
+  const change = `${hoursText(line.overtimeHoursBefore)} → ${hoursText(line.overtimeHoursAfter)}`
+  if (line.action === 'edit') return `Changed to ${times}${line.proposedMultiplier ? ` at ×${line.proposedMultiplier}` : ''}: ${change}`
+  if (line.action === 'strike') return `Not worked — trim to ${times}: ${change}`
+  return `Confirmed as booked: ${hoursText(line.overtimeHoursBefore)}`
+}
+
 function newestPending(requests: ReadonlyArray<OvertimeRequestRecord>, bookingId: string): { request: OvertimeRequestRecord; line: OvertimeRequestLine } | null {
   let best: { request: OvertimeRequestRecord; line: OvertimeRequestLine } | null = null
   for (const request of requests) {

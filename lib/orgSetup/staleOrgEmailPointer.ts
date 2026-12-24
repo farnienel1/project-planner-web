@@ -23,7 +23,3 @@ export function shouldReclaimOrgEmailPointer(input: {
     }).action === 'allow'
   )
 }
-
-export function orgEmailPointerUserId(data: Record<string, unknown> | undefined): string {
-  return String(data?.userId || '').trim()
-}

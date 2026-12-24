@@ -61,6 +61,7 @@ import {
   isGhostUser,
   leaveRecordsForAccount,
   personSignatureName,
+  fileReportAllowed,
 } from '@/lib/canonical'
 import { loadTaxIds, saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 import { readTaxIds, TAX_IDS_LOADING, TAX_IDS_NOT_LOADED_MESSAGE, taxIdsToSave, type TaxIdsRead } from '@/lib/sensitiveProfile/taxIdsForm'
@@ -1891,7 +1892,11 @@ export function EditUserProfile({
                 saving={qualSaving}
                 organizationId={organization?.id || ''}
                 canManageOrg={canManageOrgQuals}
-                showReportLink={Boolean(target && currentUser && target.id !== currentUser.id)}
+                showReportLink={fileReportAllowed({
+                  surface: 'qualification_certificate',
+                  viewerUserId: currentUser?.id,
+                  ownerUserId: target?.id,
+                })}
                 onSave={async (next, baseline) => {
                   if (!organization?.id) return
                   setQualSaving(true)

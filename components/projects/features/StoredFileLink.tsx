@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { storedFileDirectHref, storedFileTarget } from '@/lib/healthSafety/storedFile'
+import { storedFileTarget } from '@/lib/canonical'
+import { storedFileDirectHref } from '@/lib/healthSafety/storedFile'
 import { openStoredFile } from '@/lib/healthSafety/openStoredFile'
 
 /**

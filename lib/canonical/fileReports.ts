@@ -188,3 +188,27 @@ export function canReviewFileReports(role: StaffAccountRole): boolean {
   if (role.isOperativeMode) return false
   return role.isSuperAdmin || role.isAdmin
 }
+
+/**
+ * Android P80: whether "Report a problem with this file" (`FILE_REPORT_LINK_LABEL`) is offered, as on the website. The
+ * iPhone also offers it on the viewer's own certificate when they open it from Manage Users (question for the owner).
+ * Not on variation evidence the viewer uploaded, nor on the viewer's own certificate (nor one whose holder or viewer is
+ * not known); on every other surface, always. Ids are compared as stored. A file with no `fileReportStoragePath` has
+ * nothing to report.
+ */
+export function fileReportAllowed(input: {
+  surface: FileReportSurface
+  viewerUserId?: string | null
+  /** Variation evidence: the row's `uploadedByUid`. */
+  uploadedByUserId?: string | null
+  /** A certificate: the person whose qualification it is. */
+  ownerUserId?: string | null
+}): boolean {
+  if (input?.surface === 'variation_evidence') return trimmed(input.uploadedByUserId) !== trimmed(input.viewerUserId)
+  if (input?.surface === 'qualification_certificate') {
+    const viewer = trimmed(input.viewerUserId)
+    const owner = trimmed(input.ownerUserId)
+    return Boolean(viewer && owner) && viewer !== owner
+  }
+  return isFileReportSurface(input?.surface)
+}
