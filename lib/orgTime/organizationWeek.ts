@@ -30,6 +30,16 @@ export function calendarDateOfKey(dayKey: string): Date {
   return new Date(y, (m || 1) - 1, d || 1)
 }
 
+/**
+ * The stored day of a calendar date: organisation-zone midnight of its Y-M-D, as every stored day is (rulebook §1).
+ * The one way from a picked day or a grid cell to a date that is saved, or passed to a rule that reads an instant's
+ * day in the organisation zone. The calendar date itself is midnight on the computer, which is the previous
+ * organisation day for a computer east of the organisation (Madrid or Sydney for a London company).
+ */
+export function organizationMidnightOfCalendarDate(date: Date, timeZone?: string | null): Date {
+  return dateFromDayKeyInZone(calendarDayKey(date), organizationZoneOr(timeZone))
+}
+
 /** The organisation's today as a calendar date (its Y-M-D is today in the organisation zone). */
 export function organizationTodayCalendarDate(timeZone?: string | null, now: Date = new Date()): Date {
   return calendarDateOfKey(dayKeyInZone(now, organizationZoneOr(timeZone)))

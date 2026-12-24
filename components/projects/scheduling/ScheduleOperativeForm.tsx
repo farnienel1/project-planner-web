@@ -13,7 +13,7 @@ import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePol
 import { bookingBookedByText, organizationOvertimeMultiplier, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
 import { CreateOvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
-import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { MultiPersonBookingBlocks } from '@/components/scheduling/MultiPersonBookingBlocks'
 import { multiPersonBlockDaysText, webMultiPersonBookingBlocks } from '@/lib/scheduling/multiPersonBookingCheck'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -54,7 +54,7 @@ import { SchedulePersonPickerStep } from '@/components/projects/scheduling/Sched
 import type { Project } from '@/types'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { scheduleReturnHref } from '@/lib/scheduling/scheduleReturnWeek'
-import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
+import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
 
 const STEP_LABELS: Record<WizardStep, string> = {
   dates: 'Dates',
@@ -93,6 +93,8 @@ export function ScheduleOperativeForm({
   // Rulebook 1.23.0: the whole working-hours state, so clashes and leave on each booked day use that day's hours.
   const [payrollPolicy, setPayrollPolicy] = useState<OrgPayrollTimePolicy | PayrollTimePolicyState>(DEFAULT_PAYROLL_POLICY)
   const timeZone = organizationZoneOr()
+  // A picked day is a calendar date (midnight on this computer); it is saved as the organisation's midnight of that day.
+  const companyDay = (date: Date) => organizationMidnightOfCalendarDate(date, timeZone)
 
   useEffect(() => {
     if (!organization?.id) return
@@ -156,7 +158,7 @@ export function ScheduleOperativeForm({
           id: person.personId,
           email: person.email,
         })),
-        dayKeys: slotsList.map((slot) => dayKeyInZone(slot.date, timeZone)),
+        dayKeys: slotsList.map((slot) => calendarDayKey(slot.date)),
         bookings,
         managerSiteBookings,
         users,
@@ -285,7 +287,7 @@ export function ScheduleOperativeForm({
   const firstCustomSlot = slotsList.find((slot) => slot.slot === 'CUSTOM') ?? null
   const rateFieldsFor = (slot: (typeof slotsList)[number]) => {
     if (slot.slot !== 'CUSTOM') return {}
-    const key = dayKeyInZone(slot.date, timeZone)
+    const key = calendarDayKey(slot.date)
     const organizationMultiplier = organizationOvertimeMultiplier(orgDocument ?? {}, key, timeZone)
     return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
   }
@@ -307,7 +309,7 @@ export function ScheduleOperativeForm({
       .map((slot) => {
         const firestoreSlot = slotToFirestore(slot)
         return {
-          date: slot.date,
+          date: companyDay(slot.date),
           booking: {
             timeSlot: 'CUSTOM_HOURS',
             workStartTime: firestoreSlot.workStartTime,
@@ -343,7 +345,7 @@ export function ScheduleOperativeForm({
             await createBooking({
               operativeId: person.personId,
               projectId: project.id,
-              date: slot.date,
+              date: companyDay(slot.date),
               timeSlot: firestoreSlot.timeSlot,
               workStartTime: firestoreSlot.workStartTime,
               workEndTime: firestoreSlot.workEndTime,
@@ -354,7 +356,7 @@ export function ScheduleOperativeForm({
               organizationId: organization.id,
             }, { replaces })
             markReplaced(replaces, alreadyReplaced)
-            savedDays.push(`${person.name} — ${dayLabel(slot.date)}`)
+            savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           } else {
             if (
               isExactDuplicateManagerBooking(
@@ -369,7 +371,7 @@ export function ScheduleOperativeForm({
             }
             await saveManagerSiteBooking(organization.id, {
               userId: person.personId,
-              date: slot.date,
+              date: companyDay(slot.date),
               timeSlot: firestoreSlot.timeSlot,
               locationType: managerLocationType,
               locationId: project.id,
@@ -379,7 +381,7 @@ export function ScheduleOperativeForm({
               ...breakFieldsFor(slot),
             }, { replaces })
             markReplaced(replaces, alreadyReplaced)
-            savedDays.push(`${person.name} — ${dayLabel(slot.date)}`)
+            savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           }
         }
       }
@@ -525,7 +527,7 @@ export function ScheduleOperativeForm({
       )}
       {step === 'dates' && firstCustomSlot ? (
         <div className="card p-4">
-          <CreateOvertimeRateField dayKey={dayKeyInZone(firstCustomSlot.date, timeZone)} value={customRate} onChange={setCustomRate} />
+          <CreateOvertimeRateField dayKey={calendarDayKey(firstCustomSlot.date)} value={customRate} onChange={setCustomRate} />
         </div>
       ) : null}
 

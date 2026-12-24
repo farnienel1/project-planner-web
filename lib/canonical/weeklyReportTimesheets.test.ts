@@ -117,6 +117,13 @@ test('Owner 23 Dec: a report is built only from complete reads; nothing to read 
     failedNames: ['Jo Smith', 'Al Day'],
     message: 'Could not load timesheets for Jo Smith, Al Day, so this report cannot be built yet. Try again.',
   })
+  // 1.166.0: bookings or jobs only from the phone's own copy, named first.
+  assert.equal(reportReadsCheck({ bookingsFailed: true }).message, 'Could not load bookings and jobs, so this report cannot be built yet. Try again.')
+  assert.equal(
+    reportReadsCheck({ bookingsFailed: true, timesheetsFailedNames: ['Jo Smith'] }).message,
+    'Could not load bookings and jobs and timesheets for Jo Smith, so this report cannot be built yet. Try again.'
+  )
+  assert.equal(reportReadsCheck({ bookingsFailed: false }).ready, true)
   assert.equal(reportReadsCheck({ payRateHistoryFailed: true }).message, 'Could not load pay-rate history, so this report cannot be built yet. Try again.')
   assert.equal(
     reportReadsCheck({ payRateHistoryFailed: true, clashApprovalsFailed: true, timesheetsFailedNames: ['Jo Smith'] }).message,

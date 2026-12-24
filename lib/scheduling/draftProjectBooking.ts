@@ -1,4 +1,4 @@
-import { format, startOfDay } from 'date-fns'
+import { format } from 'date-fns'
 import type { Booking, Operative, Project, User } from '@/types'
 import { detectOperativeClashes, type OperativeBookingClash } from '@/lib/scheduling/bookingClashUtils'
 import { clockText } from '@/lib/warnings/clashIntervals'
@@ -8,6 +8,7 @@ import type { SchedulablePerson, SchedulablePersonKind } from '@/lib/scheduling/
 import { ORPHAN_BOOKING_LABEL, bookingRequestClashIds, isSameBookingRequest, normalizeDocumentId, type BookingLeaveConflict, type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { managerBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
 import { leaveCheckPersonForBookingId, leaveConflictsForBooking } from '@/lib/scheduling/leaveConflicts'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
@@ -85,7 +86,7 @@ function detectManagerDayClashes({
   const byId = new Map(own.map((existing) => [existing.id, existing]))
   const clashIds = bookingRequestClashIds({
     request: {
-      dayKey: orgDayKey(slot.date, timeZone),
+      dayKey: calendarDayKey(slot.date),
       timeSlot: firestoreSlot.timeSlot,
       workStartTime: firestoreSlot.workStartTime ?? null,
       workEndTime: firestoreSlot.workEndTime ?? null,
@@ -107,7 +108,7 @@ function detectManagerDayClashes({
       {
         operativeId: userId,
         operativeName: '',
-        date: startOfDay(slot.date),
+        date: organizationMidnightOfCalendarDate(slot.date, timeZone),
         newTimeSlot: firestoreSlot.timeSlot,
         existingBookingId: existing.id,
         existingProjectId: existing.locationId || '',
@@ -197,7 +198,7 @@ export function buildDraftPersonDayStates({
     const leaveOperativeIds = Array.from(new Set([...(operativeId ? [operativeId] : []), ...(linkedLeavePerson.operativeIds ?? [])]))
     const [leave] = leaveConflictsForBooking({
       people: [{ id: person.id, userId: managerUserId ?? linkedLeavePerson.userId ?? null, operativeIds: leaveOperativeIds, email: person.email }],
-      dayKeys: [orgDayKey(slot.date, timeZone ?? undefined)],
+      dayKeys: [calendarDayKey(slot.date)],
       holidays,
       users,
       payrollPolicy,
@@ -262,7 +263,7 @@ export function isExactDuplicateManagerBooking(
   return managerSiteBookings.some((booking) =>
     isSameBookingRequest(managerBookingIdentityInput(booking, zone), {
       personId: userId,
-      dayKey: orgDayKey(slot.date, zone),
+      dayKey: calendarDayKey(slot.date),
       timeSlot: firestoreSlot.timeSlot,
       locationType: booking.locationType,
       locationId,

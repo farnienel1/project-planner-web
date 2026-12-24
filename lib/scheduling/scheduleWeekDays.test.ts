@@ -3,7 +3,8 @@ process.env.TZ = 'Pacific/Auckland'
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bookingOnScheduleDay, scheduleColumnDate, scheduleWeekDayKeys } from './scheduleWeekDays.ts'
+import { bookingOnScheduleDay, scheduleWeekDayKeys } from './scheduleWeekDays.ts'
+import { organizationMidnightOfCalendarDate } from '../orgTime/organizationWeek.ts'
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime.ts'
 import { jobScheduleLeaveMarks } from '../canonical/index.ts'
 
@@ -33,7 +34,7 @@ test('1.37.0 week grid: Quick add saves the column\'s organisation day in a brow
   const monday = new Date(2026, 10, 23) // the Monday cell, Auckland midnight
   // The cell itself is Sunday in London — what Quick add saved before the fix.
   assert.equal(dayKeyInZone(monday, zone), '2026-11-22')
-  const saved = scheduleColumnDate(monday, zone)
+  const saved = organizationMidnightOfCalendarDate(monday, zone)
   assert.equal(dayKeyInZone(saved, zone), '2026-11-23')
   assert.equal(saved.getTime(), dateFromDayKeyInZone('2026-11-23', zone).getTime())
   assert.equal(bookingOnScheduleDay(saved, '2026-11-23', zone), true)

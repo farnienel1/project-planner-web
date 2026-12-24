@@ -202,6 +202,14 @@ export function effectivePermissions(
 }
 
 /**
+ * 1.166.0 (Android P630, §23): who may add and change a job's deadlines, and sees all of them. Everybody but a person at
+ * operative level (`permissionLevelOf`), as each app asked before; an operative sees the deadlines they are on.
+ */
+export function canManageDeadlines(user: unknown): boolean {
+  return permissionLevelOf(user) !== 'operative'
+}
+
+/**
  * 1.32.0 (owner decision 5 Nov): who may open the Weekly report — admins and super admins only (outside operative mode;
  * an admin has none, 1.11.0). Read from the level, so a promotion gives it and a demotion takes it away; a manager's
  * stored `weeklyReports` is ignored. Every way in (menu, Home tile, quick action, deep link, help link, the page itself)

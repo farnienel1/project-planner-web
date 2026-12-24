@@ -123,8 +123,11 @@ interface HolidayState {
   saveBooking: (organizationId: string, booking: HolidayBooking) => Promise<void>
   deleteBooking: (organizationId: string, id: string) => Promise<void>
   requestCancellation: (organizationId: string, booking: HolidayBooking, userId: string) => Promise<void>
-  /** One document per request range (`holidayRequestWriteFields`). Returns the saved bookings. */
-  createRequests: (organizationId: string, requests: HolidayRequestCreate[], timeZone?: string) => Promise<HolidayBooking[]>
+  /**
+   * One document per request range (`holidayRequestWriteFields`). Returns the saved bookings. The organisation's zone is
+   * required: without it the rulebook stores London midnight, which is the previous day for a company west of London.
+   */
+  createRequests: (organizationId: string, requests: HolidayRequestCreate[], timeZone: string) => Promise<HolidayBooking[]>
   /** Approve or decline in one partial update (`holidayDecisionWriteFields`). */
   decideBooking: (
     organizationId: string,

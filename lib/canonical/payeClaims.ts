@@ -27,13 +27,12 @@
  * organisation-zone day keys. Online only.
  */
 
-import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { isAdminOutsideOperativeMode, lineManagerIds, type LeaveSelfBookUser } from './leaveRequests'
 import { lineManagerCandidates, type LineManagerCandidate, type LineManagerRosterPerson, type LineManagerSubject } from './lineManagers'
 import { formatMoney, normalizeCurrencyCode } from './money'
 import { formatPaymentRunDay } from './paymentRuns'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey, documentInstantMs } from './peopleDocuments'
 import { idKey, idText, personIdSet, rosterMemberActive } from './personIds'
 import {
   claimEvidenceListError,
@@ -159,12 +158,6 @@ function isDayKey(value: unknown): value is string {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
 }
 
-/** A stored date: a `YYYY-MM-DD` day key as it is, else an instant (Timestamp, ms, ISO) as its organisation-zone day. */
-function storedDayKey(value: unknown, timeZone: string): string {
-  if (isDayKey(text(value))) return text(value)
-  const ms = documentInstantMs(value)
-  return ms == null ? '' : dayKeyInZone(new Date(ms), timeZone)
-}
 
 function jobNumberText(value: unknown): string {
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value)
@@ -571,8 +564,8 @@ export function parsePriceWorkDocument(
 ): PriceWorkItem {
   const row = record(data)
   const zone = zoneOrLondon(options?.timeZone)
-  const startDate = storedDayKey(row.startDate, zone)
-  const endRaw = storedDayKey(row.endDate, zone) || startDate
+  const startDate = documentDayKey(row.startDate, zone) ?? ''
+  const endRaw = documentDayKey(row.endDate, zone) || startDate
   const [a, b] = startDate && endRaw && endRaw < startDate ? [endRaw, startDate] : [startDate, endRaw]
   return {
     ...baseOf(docId, row, options?.organizationId),
@@ -597,7 +590,7 @@ export function parseExpenseDocument(
     ...baseOf(docId, row, options?.organizationId),
     kind: 'expense',
     jobNumber: text(row.jobNumber),
-    date: storedDayKey(row.date, zone),
+    date: documentDayKey(row.date, zone) ?? '',
   }
 }
 

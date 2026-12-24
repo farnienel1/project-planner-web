@@ -48,7 +48,7 @@ import {
   type PayrollTimePolicyScheduledChange,
   type PayrollTimePolicyState,
 } from './payrollPolicySchedule'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey } from './peopleDocuments'
 import { priceWorkJobNumberText } from './priceWorkJobNumber'
 import {
   clashResolutionKey,
@@ -701,14 +701,13 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
   managerScheduleRows.sort((a, b) => a.person.localeCompare(b.person) || a.location.localeCompare(b.location))
   managerScheduleTotal = Math.round(managerScheduleTotal * 100) / 100
 
-  // The feed reads instants: each day's first instant in the organisation zone, never a bare key (read at noon UTC).
   const feedRange = { start: dateFromDayKeyInZone(startDayKey, timeZone), end: dateFromDayKeyInZone(endDayKey, timeZone) }
   const moneyRows = (kind: 'priceWork' | 'expenses'): WeeklyReportMoneyRow[] =>
     timesheetFeedMoneyLines(timesheetWeeks as never, kind, feedRange, timeZone)
       // Rulebook 1.53.0 (B9): sorted by the real organisation day, the date written in the organisation zone.
       .map(({ weekIndex, line }) => {
         const week = timesheetWeeks[weekIndex]
-        const key = dayOf(documentInstantMs(line.date) as number)
+        const key = documentDayKey(line.date, timeZone) ?? ''
         return {
           sortKey: key,
           person: week.personName,

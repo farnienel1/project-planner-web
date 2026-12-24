@@ -28,6 +28,7 @@ import {
   dayKeyInZone,
   unixStartOfDayInZone,
 } from '../orgTime/zoneTime'
+import { isPlainCalendarDay } from './dayKeys'
 
 export const TIMESHEET_DOCUMENT_PREFIX = 'timesheet_'
 export const TIMESHEET_SETTINGS_COLLECTION = 'organizations/{orgId}/settings'
@@ -109,7 +110,11 @@ function isDayKey(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value)
 }
 
-/** Firestore Timestamp, Date, ISO string, or epoch seconds/ms → epoch ms. */
+/**
+ * Firestore Timestamp, Date, ISO string, or epoch seconds/ms → epoch ms. Rulebook 1.166.0 §8: a Timestamp given as JSON
+ * (`{ seconds, nanoseconds }` / `{ _seconds, _nanoseconds }`, what the phones pass) keeps its milliseconds, as
+ * `documentInstantMs` does; until then it was read as whole seconds, so two signatures in one second read as one.
+ */
 export function timesheetTimestampMs(value: unknown): number | null {
   if (value == null || value === '') return null
   if (value instanceof Date) {
@@ -124,7 +129,7 @@ export function timesheetTimestampMs(value: unknown): number | null {
     return Number.isNaN(ms) ? null : ms
   }
   if (typeof value === 'object') {
-    const row = value as { toDate?: () => Date; seconds?: unknown; _seconds?: unknown }
+    const row = value as { toDate?: () => Date; seconds?: unknown; _seconds?: unknown; nanoseconds?: unknown; _nanoseconds?: unknown }
     if (typeof row.toDate === 'function') {
       try {
         const date = row.toDate()
@@ -134,7 +139,10 @@ export function timesheetTimestampMs(value: unknown): number | null {
       }
     }
     const seconds = Number(row.seconds ?? row._seconds)
-    if (Number.isFinite(seconds)) return Math.round(seconds * 1000)
+    if (Number.isFinite(seconds)) {
+      const nanoseconds = Number(row.nanoseconds ?? row._nanoseconds)
+      return Math.round(seconds * 1000) + (Number.isFinite(nanoseconds) ? Math.floor(nanoseconds / 1e6) : 0)
+    }
   }
   return null
 }
@@ -404,6 +412,15 @@ export function timesheetPeriodWriteFields(input: {
 }
 
 /**
+ * Rulebook 1.166.0 §16: a person's name as it goes into a file name. `/ \ : ? % * | < > "` each become "-" (the email
+ * function refuses a file name with `/`, `\` or `"`, and a `/` in a Storage path is another folder). Everything else,
+ * spaces too, stays as it is.
+ */
+export function fileNameSafeText(value: unknown): string {
+  return String(value ?? '').replace(/[/\\:?%*|<>"]/g, '-')
+}
+
+/**
  * The Storage object of one exported timesheet PDF: `organizations/{orgId}/timesheetExports/{uid}_{stamp}_{file}`.
  *
  * Rulebook 1.54.1 (§8, §24): the export is an invoice (rates and pay), so the Storage rules let only admins of the
@@ -418,7 +435,7 @@ export function timesheetExportStoragePath(
   uploaderUid?: string | null
 ): string {
   const org = trimmed(organizationId)
-  const safe = trimmed(fileName).replace(/\s+/g, '_')
+  const safe = fileNameSafeText(trimmed(fileName)).replace(/\s+/g, '_')
   const stamp = Math.max(0, Math.floor(Number(stampSeconds) || 0))
   const uid = trimmed(uploaderUid ?? '')
   const prefix = uid && !/[/_\s]/.test(uid) ? `${uid}_` : ''
@@ -694,8 +711,9 @@ export function paymentRunHistoryToFirestore(history: readonly PaymentRunHistory
   }))
 }
 
-/** Calendar day of a stored `weekStart` in the organisation zone. */
+/** Calendar day of a stored `weekStart` in the organisation zone; a plain "2026-10-12" is that day (1.166.0). */
 export function timesheetStoredStartDayKey(weekStart: unknown, timeZone?: string | null): string {
+  if (typeof weekStart === 'string' && isPlainCalendarDay(weekStart.trim())) return weekStart.trim()
   const ms = timesheetTimestampMs(weekStart)
   if (ms == null) return ''
   return dayKeyInZone(new Date(ms), zoneOf(timeZone))

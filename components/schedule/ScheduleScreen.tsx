@@ -16,8 +16,16 @@ import {
   differenceInCalendarDays,
   getISOWeek,
 } from 'date-fns'
-import { organizationCalendarWeekEnd, organizationCalendarWeekStart, organizationCurrentWeekStart, organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
-import { isRoleOnlyPersonName } from '@/lib/staff/userRosterUtils'
+import {
+  calendarDateOfKey,
+  calendarDayKey,
+  organizationCalendarWeekEnd,
+  organizationCalendarWeekStart,
+  organizationCurrentWeekStart,
+  organizationMidnightOfCalendarDate,
+  organizationTodayCalendarDate,
+} from '@/lib/orgTime/organizationWeek'
+import { isRoleOnlyPersonName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import type { Booking } from '@/types'
 import { BookingEditSheet } from '@/components/schedule/BookingEditSheet'
 import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
@@ -30,6 +38,7 @@ import {
 } from '@/components/schedule/MyScheduleLooks'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { myScheduleLeaveRecords } from '@/lib/schedule/myScheduleLeave'
 import { myScheduleWeekHeading } from '@/lib/schedule/weekHeading'
 import { policyForBookingDate } from '@/lib/scheduling/bookingSlotRules'
@@ -52,7 +61,7 @@ function personLabel(primary?: string, fallback?: string): string {
   return ''
 }
 
-/** Bookings are stored at London midnight. Group them by that calendar day, not the browser's local midnight. */
+/** The organisation day of a stored booking. A week cell or picked day is a calendar date: `calendarDayKey`. */
 function scheduleDayKey(value: Date): string {
   return dayKey(value)
 }
@@ -255,7 +264,7 @@ function BookingCard({
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Date</p>
-              <p className="mt-0.5 font-medium text-slate-800">{format(booking.date, 'EEEE d MMMM yyyy')}</p>
+              <p className="mt-0.5 font-medium text-slate-800">{format(calendarDateOfKey(scheduleDayKey(new Date(booking.date))), 'EEEE d MMMM yyyy')}</p>
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Time slot</p>
@@ -536,6 +545,7 @@ export function ScheduleScreen({
   const holidayOrgId = organizationId || openOrganizationId
   const { bookings: holidayBookings, loadBookings: loadHolidayBookings, loadedOrgId: holidaysLoadedOrgId } = useHolidayStore()
   const rosterOperatives = useOperativeStore((state) => state.operatives)
+  const { users, userIdAliases } = useOrgUserStore()
   // Rulebook §10 / 1.9.0: leave is live here. `loadBookings` attaches (or re-attaches to) the holidayBookings
   // listener, so a request or decision on any platform appears without reopening the screen.
   useEffect(() => {
@@ -544,9 +554,11 @@ export function ScheduleScreen({
   const myHolidays = useMemo(
     () =>
       isPersonal && authUser && holidaysLoadedOrgId === holidayOrgId
-        ? myScheduleLeaveRecords(authUser, holidayBookings, rosterOperatives)
+        ? myScheduleLeaveRecords(authUser, holidayBookings, rosterOperatives, [
+            ...samePersonIds(authUser.id, users, userIdAliases),
+          ])
         : [],
-    [isPersonal, authUser, holidaysLoadedOrgId, holidayOrgId, holidayBookings, rosterOperatives]
+    [isPersonal, authUser, holidaysLoadedOrgId, holidayOrgId, holidayBookings, rosterOperatives, users, userIdAliases]
   )
 
   const scopedBookings = useMemo(() => {
@@ -595,7 +607,7 @@ export function ScheduleScreen({
 
   const overviewDates = useMemo(() => {
     const dates = Array.from(bookingsByDate.keys())
-      .map((k) => new Date(k))
+      .map((k) => calendarDateOfKey(k))
       .sort((a, b) => a.getTime() - b.getTime())
 
     return dates.filter((d) => showPast || !isPast(startOfDay(d)) || isToday(d))
@@ -732,7 +744,7 @@ export function ScheduleScreen({
 
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {weekDays.map((day) => {
-            const key = scheduleDayKey(day)
+            const key = calendarDayKey(day)
             const count = (bookingsByDate.get(key) || []).length
             return (
               <DayPill
@@ -763,10 +775,15 @@ export function ScheduleScreen({
           )}
           {selectedDate && weekDays.some((day) => isSameDay(day, selectedDate)) ? (
             <MyScheduleTotalHoursCard
-              bookings={bookingsByDate.get(scheduleDayKey(selectedDate)) || []}
+              bookings={bookingsByDate.get(calendarDayKey(selectedDate)) || []}
               policy={payrollPolicy || DEFAULT_PAYROLL_POLICY}
-              date={selectedDate}
-              annualLeaveLabel={myScheduleAnnualLeaveLabel(myHolidays, selectedDate, undefined, policyForBookingDate(selectedDate, payrollPolicy ?? null) ?? payrollPolicy)}
+              date={organizationMidnightOfCalendarDate(selectedDate)}
+              annualLeaveLabel={myScheduleAnnualLeaveLabel(
+                myHolidays,
+                organizationMidnightOfCalendarDate(selectedDate),
+                undefined,
+                policyForBookingDate(organizationMidnightOfCalendarDate(selectedDate), payrollPolicy ?? null) ?? payrollPolicy
+              )}
             />
           ) : null}
         </>
@@ -828,7 +845,7 @@ export function ScheduleScreen({
       ) : (
         <div className="space-y-8">
           {datesToRender.map((date) => {
-            const key = scheduleDayKey(date)
+            const key = calendarDayKey(date)
             const dayBookings = bookingsByDate.get(key) || []
             return (
               <DaySection

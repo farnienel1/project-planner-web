@@ -6,7 +6,7 @@
  * compared a booking with the cell's browser-local midnight, one day out for a browser east of the organisation.
  */
 import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
-import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 
 export function scheduleWeekDayKeys(weekDays: ReadonlyArray<Date>): string[] {
   return weekDays.map((day) => calendarDayKey(day))
@@ -17,13 +17,4 @@ export function bookingOnScheduleDay(date: Date | string | number, dayKey: strin
   const instant = date instanceof Date ? date : new Date(date)
   if (Number.isNaN(instant.getTime())) return false
   return dayKeyInZone(instant, timeZone) === dayKey
-}
-
-/**
- * The stored date for a booking made on a grid column (Quick add): organisation-zone midnight of the column's
- * calendar day, as every stored day is (rulebook §1). Never the cell's browser-local midnight, which is the previous
- * organisation day for a browser east of the organisation (review #299).
- */
-export function scheduleColumnDate(day: Date, timeZone: string): Date {
-  return dateFromDayKeyInZone(calendarDayKey(day), timeZone)
 }

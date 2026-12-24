@@ -23,13 +23,13 @@ test('clashRowsFor reads labour and manager schedule bookings under personIdSet'
 
 test('My Schedule self-booking passes the viewer\'s labour bookings to bookingRequestClashIds', () => {
   const source = read('components/schedule/MyScheduleSelfBookingScreen.tsx')
-  assert.match(source, /\(labourClashBookings \?\? assignedBookings\)\.filter/)
+  assert.match(source, /assignedBookings\.filter\(\(b\) => coversCalendarDay\(b\.date, d\)\)/)
   assert.match(source, /id: `o:\$\{row\.id\}`/)
   const page = read('app/dashboard/my-schedule/page.tsx')
   assert.match(page, /workStartTime: booking\.workStartTime \?\? null/)
-  // Review L4: Completed labour bookings occupy their day and are in the clash input.
+  // Review L4: Completed labour bookings occupy their day and are in the clash input (since 1.166.0 the listed rows).
   assert.match(page, /filter\(\(booking\) => bookingOccupiesDay\(booking\.status\)\)/)
-  assert.match(page, /labourClashBookings=\{labourClashBookings\}/)
+  assert.match(page, /assignedBookings=\{assignedBookings\}/)
 })
 
 test('Daily Overview resolves the booked account through the rulebook and refuses Other without one', () => {

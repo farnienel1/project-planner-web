@@ -14,7 +14,6 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { useDeadlineStore } from '@/lib/stores/deadlineStore'
-import { isOperativeMode } from '@/lib/permissions'
 import { liveUserIdsOnJob } from '@/lib/access/workAccess'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import {
@@ -24,7 +23,9 @@ import {
   DEADLINE_GROUPINGS,
   DEADLINE_LIST_COPY,
   DEADLINE_SORTS,
+  canManageDeadlines,
   deadlineList,
+  normalizeDocumentId,
   personIdSet,
   personSignatureName,
   scopedDeadlines,
@@ -73,7 +74,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   const [banner, setBanner] = useState<string | null>(null)
   const uploaded = useRef<{ file: File; url: string } | null>(null)
 
-  const canManage = !isOperativeMode(user)
+  const canManage = canManageDeadlines(user)
   const contextKind = isSmallWorks ? 'Small Work' : 'Project'
   const authorName = user ? personSignatureName(user) : 'Unknown'
 
@@ -150,7 +151,10 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       }))
   }, [project.id, bookings, managerSiteBookings, tasks, operatives, users])
   const jobAudits = useMemo(
-    () => audits.filter((audit) => audit.projectId === project.id && (canManage || audit.visibleToOperatives)),
+    () =>
+      audits.filter(
+        (audit) => normalizeDocumentId(audit.projectId) === normalizeDocumentId(project.id) && (canManage || audit.visibleToOperatives)
+      ),
     [audits, project.id, canManage]
   )
   const openItem = items.find((item) => item.id === openId) || null

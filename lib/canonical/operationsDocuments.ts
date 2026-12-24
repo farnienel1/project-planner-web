@@ -22,7 +22,7 @@
  * stored copy lacks is never deleted, and `create-only` fields are never rewritten.
  */
 
-import { dayKeyInZone, dateFromDayKeyInZone } from '../orgTime/zoneTime'
+import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { isLegacyPlaceholderDocumentId } from './bookings'
 import { zoneOrLondon } from './dayKeys'
 import { derivedRowId, documentIdSpellings } from './derivedIds'
@@ -41,6 +41,7 @@ import {
 } from './materialQuantity'
 import {
   documentBool,
+  typedDayKey,
   documentInstantMs,
   documentNumber,
   documentOrganizationId,
@@ -90,18 +91,8 @@ function textList(value: unknown): string[] {
   return value.map((item) => (typeof item === 'string' ? item.trim() : '')).filter(Boolean)
 }
 
-function dayKeyOf(ms: number | null, zone: string): string | null {
-  return ms == null ? null : dayKeyInZone(new Date(ms), zone)
-}
-
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
 
-/** A stored day: a `YYYY-MM-DD` string is that day; an instant is its organisation-zone day. */
-function storedDayKey(raw: unknown, zone: string): string | null {
-  const value = text(raw)
-  if (DAY_KEY.test(value)) return value
-  return dayKeyOf(documentInstantMs(raw), zone)
-}
 
 /** Blank text → null (so a save removes the stored field), otherwise trimmed text. `undefined` stays undefined. */
 function blankToNull(value: unknown): string | null | undefined {
@@ -270,7 +261,7 @@ export function parseMaterialLineDocument(
     editedBy: optionalText(row.editedBy),
     editedByUserId: optionalText(row.editedByUserId),
     editedAtMs: documentInstantMs(row.editedAt),
-    dayKey: DAY_KEY.test(text(row.dayKey)) ? text(row.dayKey) : storedDayKey(row.date, zone),
+    dayKey: DAY_KEY.test(text(row.dayKey)) ? text(row.dayKey) : typedDayKey(row.date, zone),
     dateMs,
     status: normalizeMaterialWorkflowStatus(row.status),
     catalogueItemId: optionalText(row.catalogueItemId),
@@ -696,7 +687,7 @@ export function parseMaterialSendRecordDocument(
     projectId,
     requestType,
     sentAtMs,
-    materialsDayKey: storedDayKey(row.materialsDate, zone),
+    materialsDayKey: typedDayKey(row.materialsDate, zone),
     materialsDateMs,
     deliveryRequiredAtMs: materialOrderIncludesDeliveryRequired(requestType)
       ? documentInstantMs(row.deliveryRequiredAt)
@@ -1032,7 +1023,7 @@ export function parseSiteAuditDocument(
     customTitle: text(row.customTitle),
     authorName: text(row.authorName),
     dateMs,
-    dayKey: storedDayKey(row.date, zone),
+    dayKey: typedDayKey(row.date, zone),
     createdAtMs: documentInstantMs(row.createdAt) ?? dateMs,
     createdByUserId: text(row.createdByUserId),
     visibleToOperatives: documentBool(row.visibleToOperatives) ?? true,
@@ -1205,7 +1196,7 @@ export function parseTaskDocument(
     assignedOperativeIds: idList(row.assignedOperativeIds),
     assignedManagerIds: idList(row.assignedManagerIds),
     dueDateMs,
-    dueDayKey: storedDayKey(row.dueDate, zone),
+    dueDayKey: typedDayKey(row.dueDate, zone),
     completedBy: optionalText(row.completedBy),
     completedAtMs: documentInstantMs(row.completedAt),
     completionNotes: optionalText(row.completionNotes),

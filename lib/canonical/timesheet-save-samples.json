@@ -4200,32 +4200,6 @@
       "managerRevisedAmount": null
      }
     ],
-    "lateExtras": [
-     {
-      "id": "late-1",
-      "title": "Fuel",
-      "details": "",
-      "jobNumber": "",
-      "amount": 40,
-      "evidence": [
-       {
-        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
-        "name": "u1_2.jpg",
-        "kind": "photo",
-        "contentType": "image/jpeg",
-        "auditId": null
-       }
-      ],
-      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "lateState": "pending",
-      "lateReason": "no-review",
-      "kind": "expense",
-      "date": "2026-11-21T00:00:00.000Z",
-      "receiptName": null
-     }
-    ],
     "lateExtrasUnread": [
      {
       "kind": "expense",
@@ -4376,7 +4350,33 @@
       "lateExtra": false
      }
     },
-    "revision": 0
+    "revision": 0,
+    "lateExtras": [
+     {
+      "id": "late-1",
+      "title": "Fuel",
+      "details": "",
+      "jobNumber": "",
+      "date": "2026-11-21T00:00:00.000Z",
+      "amount": 40,
+      "receiptName": null,
+      "evidence": [
+       {
+        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
+        "name": "u1_2.jpg",
+        "kind": "photo",
+        "contentType": "image/jpeg",
+        "auditId": null
+       }
+      ],
+      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "lateState": "pending",
+      "lateReason": "no-review",
+      "kind": "expense"
+     }
+    ]
    },
    "next": {
     "managerNote": "Hello",
@@ -4446,65 +4446,6 @@
       "managerRevisedAmount": null
      }
     ],
-    "lateExtras": [
-     {
-      "id": "late-1",
-      "title": "Fuel",
-      "details": "",
-      "jobNumber": "",
-      "amount": 40,
-      "evidence": [
-       {
-        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
-        "name": "u1_2.jpg",
-        "kind": "photo",
-        "contentType": "image/jpeg",
-        "auditId": null
-       }
-      ],
-      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "lateState": "pending",
-      "lateReason": "no-review",
-      "kind": "expense",
-      "date": "2026-11-21T00:00:00.000Z",
-      "receiptName": null
-     },
-     {
-      "id": "late-9",
-      "title": "Tube",
-      "details": "",
-      "jobNumber": "C1",
-      "date": "2026-11-20T00:00:00.000Z",
-      "amount": 6.8,
-      "receiptName": "",
-      "evidence": [
-       {
-        "path": "organizations/org1/payeClaims/u1/u1_3.jpg",
-        "name": "u1_3.jpg",
-        "kind": "photo",
-        "contentType": "image/jpeg"
-       }
-      ],
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "kind": "expense"
-     },
-     {
-      "id": "late-10",
-      "title": "Second fix",
-      "details": "Kitchen",
-      "jobNumber": "C1",
-      "agreedManagerName": "Pat Lee",
-      "startDate": "2026-11-20T00:00:00.000Z",
-      "endDate": null,
-      "amount": 150,
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "kind": "priceWork"
-     }
-    ],
     "lateExtrasUnread": [
      {
       "kind": "expense",
@@ -4655,7 +4596,66 @@
       "lateExtra": false
      }
     },
-    "revision": 0
+    "revision": 0,
+    "lateExtras": [
+     {
+      "id": "late-1",
+      "title": "Fuel",
+      "details": "",
+      "jobNumber": "",
+      "date": "2026-11-21T00:00:00.000Z",
+      "amount": 40,
+      "receiptName": null,
+      "evidence": [
+       {
+        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
+        "name": "u1_2.jpg",
+        "kind": "photo",
+        "contentType": "image/jpeg",
+        "auditId": null
+       }
+      ],
+      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "lateState": "pending",
+      "lateReason": "no-review",
+      "kind": "expense"
+     },
+     {
+      "id": "late-9",
+      "title": "Tube",
+      "details": "",
+      "jobNumber": "C1",
+      "date": "2026-11-20T00:00:00.000Z",
+      "amount": 6.8,
+      "receiptName": "",
+      "evidence": [
+       {
+        "path": "organizations/org1/payeClaims/u1/u1_3.jpg",
+        "name": "u1_3.jpg",
+        "kind": "photo",
+        "contentType": "image/jpeg"
+       }
+      ],
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "kind": "expense"
+     },
+     {
+      "id": "late-10",
+      "title": "Second fix",
+      "details": "Kitchen",
+      "jobNumber": "C1",
+      "agreedManagerName": "Pat Lee",
+      "startDate": "2026-11-20T00:00:00.000Z",
+      "endDate": null,
+      "amount": 150,
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "kind": "priceWork"
+     }
+    ]
    },
    "writerUserId": "u1",
    "writerIsReviewer": false,
@@ -5984,32 +5984,6 @@
       "managerRevisedAmount": null
      }
     ],
-    "lateExtras": [
-     {
-      "id": "late-1",
-      "title": "Fuel",
-      "details": "",
-      "jobNumber": "",
-      "amount": 40,
-      "evidence": [
-       {
-        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
-        "name": "u1_2.jpg",
-        "kind": "photo",
-        "contentType": "image/jpeg",
-        "auditId": null
-       }
-      ],
-      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "lateState": "pending",
-      "lateReason": "not-late-review",
-      "kind": "expense",
-      "date": "2026-11-21T00:00:00.000Z",
-      "receiptName": null
-     }
-    ],
     "payrollLineReviews": {
      "op-b1": {
       "decision": "approved",
@@ -6119,7 +6093,33 @@
       "lateExtra": true
      }
     },
-    "revision": 0
+    "revision": 0,
+    "lateExtras": [
+     {
+      "id": "late-1",
+      "title": "Fuel",
+      "details": "",
+      "jobNumber": "",
+      "date": "2026-11-21T00:00:00.000Z",
+      "amount": 40,
+      "receiptName": null,
+      "evidence": [
+       {
+        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
+        "name": "u1_2.jpg",
+        "kind": "photo",
+        "contentType": "image/jpeg",
+        "auditId": null
+       }
+      ],
+      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "lateState": "pending",
+      "lateReason": "not-late-review",
+      "kind": "expense"
+     }
+    ]
    },
    "next": {
     "managerNote": "Hello",
@@ -6189,32 +6189,6 @@
       "managerRevisedAmount": null
      }
     ],
-    "lateExtras": [
-     {
-      "id": "late-1",
-      "title": "Fuel",
-      "details": "",
-      "jobNumber": "",
-      "amount": 40,
-      "evidence": [
-       {
-        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
-        "name": "u1_2.jpg",
-        "kind": "photo",
-        "contentType": "image/jpeg",
-        "auditId": null
-       }
-      ],
-      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
-      "managerDecision": "pending",
-      "managerRevisedAmount": null,
-      "lateState": "pending",
-      "lateReason": "not-late-review",
-      "kind": "expense",
-      "date": "2026-11-21T00:00:00.000Z",
-      "receiptName": null
-     }
-    ],
     "payrollLineReviews": {
      "op-b1": {
       "decision": "approved",
@@ -6324,7 +6298,33 @@
       "lateExtra": true
      }
     },
-    "revision": 0
+    "revision": 0,
+    "lateExtras": [
+     {
+      "id": "late-1",
+      "title": "Fuel",
+      "details": "",
+      "jobNumber": "",
+      "date": "2026-11-21T00:00:00.000Z",
+      "amount": 40,
+      "receiptName": null,
+      "evidence": [
+       {
+        "path": "organizations/org1/payeClaims/u1/u1_2.jpg",
+        "name": "u1_2.jpg",
+        "kind": "photo",
+        "contentType": "image/jpeg",
+        "auditId": null
+       }
+      ],
+      "reviewFingerprint": "[\"expense\",\"Fuel\",\"\",\"\",\"\",\"1795219200000\",\"\",\"\",\"40.00\",[\"organizations/org1/payeClaims/u1/u1_2.jpg\"]]",
+      "managerDecision": "pending",
+      "managerRevisedAmount": null,
+      "lateState": "pending",
+      "lateReason": "not-late-review",
+      "kind": "expense"
+     }
+    ]
    },
    "writerUserId": "m1",
    "writerIsReviewer": true,
@@ -6527,7 +6527,7 @@
    "loaded": null,
    "next": {
     "managerNote": "Please check Tuesday",
-    "operativeSignedAt": "2026-11-30T17:00:00.000Z",
+    "operativeSignedAt": "2026-11-30T17:00:00.250Z",
     "operativeSignedByName": "Sam Jones",
     "operativeSignatureImageBase64": null,
     "operativeSignedBookings": null,

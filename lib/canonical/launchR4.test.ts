@@ -89,6 +89,10 @@ test('P583: start and finish wheels step by 15 minutes, 00:00 to 23:45, with no 
   assert.equal(R.BOOKING_WHEEL_LATEST, '23:45')
   assert.equal(R.bookingWheelTimes('00:07', '24:00').end, R.BOOKING_WHEEL_LATEST)
   assert.equal(R.customHoursTimesError('07:30', '07:45'), null)
+  // 1.166.0 (owner 24 Dec): midnight is offered only when it is already the finish.
+  assert.deepEqual(R.bookingWheelTimes('16:00', '24:00'), { start: '16:00', end: '23:45', startMoved: false, endMoved: true, midnightFinish: true })
+  for (const [start, end] of [['16:00', '23:45'], ['16:00', '23:59'], ['00:00', '00:00'], ['24:00', '16:30'], ['16:00', null]])
+    assert.equal(R.bookingWheelTimes(start, end).midnightFinish, false, `${start} ${end}`)
   assert.equal(R.customHoursTimesError('07:30', '07:30'), R.CUSTOM_HOURS_ORDER_MESSAGE)
 })
 

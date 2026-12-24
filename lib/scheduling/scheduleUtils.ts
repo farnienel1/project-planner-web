@@ -18,6 +18,7 @@ import { customHoursTimesError, scheduleQuickSelectDays } from '@/lib/canonical'
 export type ScheduleSlotChoice = 'AM' | 'PM' | 'FULL DAY' | 'CUSTOM'
 
 export interface ScheduleDateSlot {
+  /** A calendar date (the picked cell): its local Y-M-D is the day. Saved as `organizationMidnightOfCalendarDate`. */
   date: Date
   slot: ScheduleSlotChoice
   workStartTime?: string

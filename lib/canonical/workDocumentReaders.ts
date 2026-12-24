@@ -36,6 +36,7 @@ import {
 import { zoneOrLondon } from './dayKeys'
 import {
   documentBool,
+  documentDayKey,
   documentInstantMs,
   documentNumber,
   documentWriteFields,
@@ -73,10 +74,6 @@ function textOrNumber(value: unknown): string {
 
 function optionalText(value: unknown): string | null {
   return text(value) || null
-}
-
-function dayKeyOf(ms: number | null, zone: string): string | null {
-  return ms == null ? null : dayKeyInZone(new Date(ms), zone)
 }
 
 /** Non-empty trimmed strings in stored case, de-duplicated without case. Objects with `id` / `contactId` count. */
@@ -226,6 +223,7 @@ export function parseJobDocument(
   const managerIdStored = text(row.managerId)
   const managerIds = managerIdsStored.length > 0 ? managerIdsStored : managerIdStored ? [managerIdStored] : []
   const startMs = documentInstantMs(row.startDate) ?? documentInstantMs(row.createdAt)
+  const startDayKey = documentDayKey(row.startDate, zone) ?? documentDayKey(row.createdAt, zone)
   const endMs = documentInstantMs(row.endDate) ?? startMs
   const addressLine1 = text(row.addressLine1)
   const addressLine2 = optionalText(row.addressLine2)
@@ -253,9 +251,9 @@ export function parseJobDocument(
       phone: optionalText(clientRow.phone),
     },
     startMs,
-    startDayKey: dayKeyOf(startMs, zone),
+    startDayKey,
     endMs,
-    endDayKey: dayKeyOf(endMs, zone),
+    endDayKey: documentDayKey(row.endDate, zone) ?? startDayKey,
     jobType: text(row.jobType),
     customJobType: optionalText(row.customJobType),
     managerName: managerName && managerName.toLowerCase() !== 'custom' ? managerName : null,
@@ -431,7 +429,7 @@ export function parseSubcontractorBookingDocument(
     subcontractorId,
     projectId,
     dateMs,
-    dayKey: dayKeyInZone(new Date(dateMs), zone),
+    dayKey: documentDayKey(row.date, zone) ?? dayKeyInZone(new Date(dateMs), zone),
     timeSlot,
     workStartTime: bookingClock(row.workStartTime, zone) ?? null,
     workEndTime: bookingClock(row.workEndTime, zone) ?? null,
@@ -699,7 +697,7 @@ export function parseTimesheetEntries(
     expenseEntries.push({
       ...base,
       dateMs,
-      dayKey: dayKeyOf(dateMs, zone),
+      dayKey: documentDayKey(row.date, zone),
       receiptName: optionalText(row.receiptName),
     })
   })
@@ -714,9 +712,9 @@ export function parseTimesheetEntries(
       ...base,
       agreedManagerName: text(row.agreedManagerName) || 'Manager',
       startMs,
-      startDayKey: dayKeyOf(startMs, zone),
+      startDayKey: documentDayKey(row.startDate, zone) ?? documentDayKey(row.date, zone),
       endMs,
-      endDayKey: dayKeyOf(endMs, zone),
+      endDayKey: documentDayKey(row.endDate, zone),
     })
   })
   return { expenseEntries, priceWorkEntries }
@@ -934,9 +932,9 @@ export function parseDeadlineItem(
     trade: optionalText(row.trade),
     detail: optionalText(row.detail),
     startMs,
-    startDayKey: dayKeyOf(startMs, zone),
+    startDayKey: documentDayKey(row.start, zone),
     dueMs,
-    dueDayKey: dayKeyOf(dueMs, zone),
+    dueDayKey: documentDayKey(row.due, zone),
     completedAtMs: documentInstantMs(row.completedAt),
     assignees: stringList(row.assignees),
     assigneeUserIds: idList(row.assigneeUserIds),

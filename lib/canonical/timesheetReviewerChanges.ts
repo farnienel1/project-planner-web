@@ -40,8 +40,7 @@ import {
 import { timesheetReviewBookingDocument } from './timesheetReviewBookingWrites'
 import { timesheetReviewerSession } from './timesheetReviewerUndo'
 import { timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
-import { documentInstantMs } from './peopleDocuments'
-import { dayKeyInZone } from '../orgTime/zoneTime'
+import { typedDayKey } from './peopleDocuments'
 
 /** The card heading on the person's timesheet. */
 export const TIMESHEET_REVIEWER_CHANGES_HEADING = 'Changed by your line manager'
@@ -106,9 +105,8 @@ function snapshotDay(sheet: Record<string, unknown>, bookingId: string, timeZone
   for (const raw of Array.isArray(record(sheet.weeklyReportOverride).lines) ? (record(sheet.weeklyReportOverride).lines as unknown[]) : []) {
     const line = record(raw)
     if (normalizeDocumentId(text(line.bookingId)) !== id) continue
-    if (typeof line.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(line.date.trim())) return line.date.trim()
-    const ms = documentInstantMs(line.date as never)
-    if (ms != null) return dayKeyInZone(new Date(ms), timeZone)
+    const day = typedDayKey(line.date, timeZone)
+    if (day) return day
   }
   return ''
 }

@@ -18,7 +18,13 @@ import {
   isSameDay,
   startOfDay,
 } from 'date-fns'
-import { organizationCalendarWeekStart, organizationCurrentWeekStart, organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
+import {
+  calendarDateOfKey,
+  organizationCalendarWeekStart,
+  organizationCurrentWeekStart,
+  organizationMidnightOfCalendarDate,
+  organizationTodayCalendarDate,
+} from '@/lib/orgTime/organizationWeek'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -207,7 +213,6 @@ export function MyScheduleSelfBookingScreen({
   organizationName,
   payrollPolicy = DEFAULT_PAYROLL_POLICY,
   assignedBookings = [],
-  labourClashBookings,
   labourBookings = [],
   canEditBookings = false,
   clashMarkers,
@@ -216,9 +221,8 @@ export function MyScheduleSelfBookingScreen({
   organizationId: string
   organizationName: string
   payrollPolicy?: OrgPayrollTimePolicy
+  /** The viewer's labour bookings that occupy their day (`bookingOccupiesDay`), for the list and the clash check. */
   assignedBookings?: AssignedScheduleBooking[]
-  /** The viewer's labour bookings that occupy their day (`bookingOccupiesDay`), for the clash check. */
-  labourClashBookings?: AssignedScheduleBooking[]
   /** The viewer's labour bookings as stored, for "Add this week to Calendar" (rulebook §10, `scheduleCalendarEvents`). */
   labourBookings?: Booking[]
   /** Same gate as Daily Overview editing (`canBookWork`). Opens the shared BookingEditSheet. */
@@ -341,9 +345,10 @@ export function MyScheduleSelfBookingScreen({
     [labourBookings, myBookings, projects, smallWorks]
   )
 
+  /** The picked days as they are saved and checked: the organisation's midnight of each picked cell. */
   function targetDays(): Date[] {
-    if (multiDay && selectedDates.length > 0) return selectedDates
-    return [selectedDate]
+    const picked = multiDay && selectedDates.length > 0 ? selectedDates : [selectedDate]
+    return picked.map((day) => organizationMidnightOfCalendarDate(day))
   }
 
   // Rulebook 1.18.0 (`customHoursPrefillForDays`): one time pair for the whole request. When the selection changes
@@ -485,7 +490,7 @@ export function MyScheduleSelfBookingScreen({
       // Rulebook §5: "labour or manager schedule" — the viewer's own labour bookings (under every id they go by,
       // `bookingIdsForAccount` on the page) are checked too, not only their manager schedule bookings.
       const labourCandidates = nearby.flatMap((d) =>
-        (labourClashBookings ?? assignedBookings).filter((b) => coversCalendarDay(b.date, d))
+        assignedBookings.filter((b) => coversCalendarDay(b.date, d))
       )
       const clashing = new Set(
         bookingRequestClashIds({
@@ -527,7 +532,7 @@ export function MyScheduleSelfBookingScreen({
           dayKey: key,
           kind: 'double_booking' as const,
           personName: 'You',
-          dayLabel: format(day, 'EEE d MMM yyyy'),
+          dayLabel: format(calendarDateOfKey(key), 'EEE d MMM yyyy'),
           detail: `Already booked · ${[
             ...existing.map((b) => `${slotLabel(b, payrollPolicy)} — ${locationName(b)}`),
             ...existingLabour.map((b) => `${b.detail} — ${b.title}`),
@@ -823,9 +828,10 @@ export function MyScheduleSelfBookingScreen({
         {weekDates.map((day, index) => {
           const isSel = multiDay ? selectedDates.some((d) => isSameDay(d, day)) : isSameDay(day, selectedDate)
           const today = isSameDay(day, todayDate)
-          const dayRows = myBookingsOn(day)
-          const assignedRows = assignedOn(day)
-          const leaveLabel = myScheduleAnnualLeaveLabel(myHolidays, day, undefined, policyForBookingDate(day, payrollPolicy) ?? payrollPolicy)
+          const companyDay = organizationMidnightOfCalendarDate(day)
+          const dayRows = myBookingsOn(companyDay)
+          const assignedRows = assignedOn(companyDay)
+          const leaveLabel = myScheduleAnnualLeaveLabel(myHolidays, companyDay, undefined, policyForBookingDate(companyDay, payrollPolicy) ?? payrollPolicy)
           const weekend = index > 4
           return (
             <div

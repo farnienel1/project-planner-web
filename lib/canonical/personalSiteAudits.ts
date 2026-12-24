@@ -15,7 +15,7 @@
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { formatPaymentRunDay } from './paymentRuns'
-import { documentInstantMs } from './peopleDocuments'
+import { documentDayKey, documentInstantMs } from './peopleDocuments'
 import { storedFileKind, storedFileObjectName } from './storedFiles'
 import type { PayeClaimEvidence } from './claimEvidence'
 import { siteAuditFieldLimitError } from './siteAuditReport'
@@ -215,8 +215,6 @@ export function parsePersonalSiteAuditDocument(
 ): PersonalSiteAudit {
   const row = record(data)
   const zone = zoneOrLondon(options?.timeZone)
-  const rawDate = text(row.date)
-  const dateMs = isDayKey(rawDate) ? null : documentInstantMs(row.date)
   const items = (Array.isArray(row.items) ? row.items : []).map((raw, index) => {
     const r = record(raw)
     return {
@@ -237,7 +235,7 @@ export function parsePersonalSiteAuditDocument(
     jobName: text(row.jobName),
     type: text(row.type) || 'General',
     customTitle: text(row.customTitle),
-    date: isDayKey(rawDate) ? rawDate : dateMs != null ? dayKeyInZone(new Date(dateMs), zone) : '',
+    date: documentDayKey(row.date, zone) ?? '',
     authorName: text(row.authorName),
     items,
     createdAtMs: documentInstantMs(row.createdAt),

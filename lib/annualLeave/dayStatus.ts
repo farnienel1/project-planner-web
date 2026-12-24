@@ -1,5 +1,6 @@
-import { dueDayKey, leaveDayKind, normalizeHolidayStatus } from '@/lib/canonical'
+import { leaveDayKind, normalizeHolidayStatus } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
 // One document can cover several days (one per request). Its slot applies to every day in it.
 import type { HolidayBooking } from '@/types'
@@ -23,7 +24,8 @@ function calendarRecords(bookings: HolidayBooking[], zone: string) {
 
 /**
  * Rulebook 1.23.0 §9 `leaveDayKind`: the record's leave days (`leaveRecordDayKeys`) on the organisation day; full day
- * beats half day and, at the same length, pending beats approved — never the list order.
+ * beats half day and, at the same length, pending beats approved — never the list order. `day` is a calendar cell
+ * (midnight on the computer), so it is its own calendar date, never that instant read in the company's zone.
  */
 export function getDayKindForBookings(
   day: Date,
@@ -31,8 +33,7 @@ export function getDayKindForBookings(
   /** Rulebook 1.53.0 (B7): the region's bank holidays — a bank holiday inside a multi-day record is not leave. */
   nonWorkingDayKeys: ReadonlyArray<string> = []
 ): AnnualLeaveDayKind {
-  const zone = organizationZoneOr()
-  return leaveDayKind(calendarRecords(bookings, zone), dueDayKey(day, zone), zone, nonWorkingDayKeys).kind
+  return getDayKindForBookingsOnDayKey(calendarDayKey(day), bookings, nonWorkingDayKeys)
 }
 
 /**
@@ -58,6 +59,7 @@ export function getDayKindForPerson(
   return getDayKindForBookings(day, personBookings, nonWorkingDayKeys)
 }
 
+/** The record behind a calendar cell; `day` is read as in `getDayKindForBookings`. */
 export function getBookingForDay(
   day: Date,
   bookings: HolidayBooking[],
@@ -66,7 +68,7 @@ export function getBookingForDay(
 ): HolidayBooking | null {
   const zone = organizationZoneOr()
   const ofKind = bookings.filter((booking) => normalizeHolidayStatus(booking.status) === kind)
-  const { recordId } = leaveDayKind(calendarRecords(ofKind, zone), dueDayKey(day, zone), zone, nonWorkingDayKeys)
+  const { recordId } = leaveDayKind(calendarRecords(ofKind, zone), calendarDayKey(day), zone, nonWorkingDayKeys)
   return recordId ? ofKind.find((booking) => booking.id === recordId) ?? null : null
 }
 

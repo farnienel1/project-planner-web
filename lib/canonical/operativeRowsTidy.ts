@@ -24,11 +24,10 @@
  * - **Said, not copied** (`notCopied`): an older certificate, an expiry or certificate with no qualification, and an
  *   account link the kept row lacks.
  */
-import { dayKeyInZone } from '../orgTime/zoneTime'
 import { operativeRowAccount, type BookingPersonContext, type BookingPersonDocument } from './bookingPersonId'
 import { englishDayKeyText } from './englishText'
 import { formatMoney } from './money'
-import { ROSTER_DOCUMENT_KEYS, documentInstantMs, parseOperativeDocument, type OperativeDocument } from './peopleDocuments'
+import { ROSTER_DOCUMENT_KEYS, documentDayKey, documentInstantMs, parseOperativeDocument, type OperativeDocument } from './peopleDocuments'
 import { livePayRate, type StoredPay } from './payRate'
 import { normalizePersonNamePart } from './duplicateUserNames'
 import { compareOperativeRows, operativeRowIsActive } from './operativeRowPreference'
@@ -208,7 +207,7 @@ export function duplicateOperativeRowsTidyPlan(
   const notCopied: string[] = []
   const other = retired.length === 1 ? 'the other' : 'another row'
   const offRow = retired.length === 1 ? 'the row that is switched off' : 'its own row, switched off'
-  const dayOf = (value: unknown): string => dayKeyInZone(new Date(documentInstantMs(value) ?? 0), input.timeZone)
+  const dayOf = (value: unknown): string => documentDayKey(value, input.timeZone) ?? ''
   const dayText = (value: unknown): string => englishDayKeyText(dayOf(value), 'dayShortMonthYear')
 
   const qualifications = [...(Array.isArray(kept.qualifications) ? (kept.qualifications as unknown[]) : [])]

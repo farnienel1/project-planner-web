@@ -171,7 +171,7 @@ export function PersonalLeave({
   orgLeaveDefaults?: OrgAnnualLeaveDefaults | null
   saveBooking: (orgId: string, booking: HolidayBooking) => Promise<void>
   /** One document per request range (`holidayRequestRanges` → `holidayRequestWriteFields`). */
-  createRequests: (orgId: string, requests: HolidayRequestCreate[], timeZone?: string) => Promise<HolidayBooking[]>
+  createRequests: (orgId: string, requests: HolidayRequestCreate[], timeZone: string) => Promise<HolidayBooking[]>
   deleteBooking?: (orgId: string, id: string) => Promise<void>
   requestCancellation?: (orgId: string, booking: HolidayBooking, userId: string) => Promise<void>
 }) {

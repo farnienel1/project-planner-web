@@ -27,7 +27,7 @@ import { useScheduleDateRules } from '@/lib/scheduling/useOrganizationPayrollPol
 import type { Project } from '@/types'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { scheduleReturnHref } from '@/lib/scheduling/scheduleReturnWeek'
-import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
+import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 export function ScheduleSubcontractorForm({
@@ -198,7 +198,8 @@ export function ScheduleSubcontractorForm({
             {
               subcontractorId: selectedSubcontractorId,
               projectId: project.id,
-              dateMs: slot.date.getTime(),
+              // Rulebook §1: the organisation's midnight of the picked day, never midnight on this computer.
+              dateMs: organizationMidnightOfCalendarDate(slot.date, organizationZoneOr()).getTime(),
               timeSlot: firestoreSlot.timeSlot,
               workStartTime: firestoreSlot.workStartTime ?? null,
               workEndTime: firestoreSlot.workEndTime ?? null,

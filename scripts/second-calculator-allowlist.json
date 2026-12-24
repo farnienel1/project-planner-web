@@ -174,12 +174,6 @@
     "reason": "The pre-load fallback zone (rulebook §1: missing or unknown country → Europe/London) before the organisation listener sets the real zone."
   },
   {
-    "path": "lib/scheduling/bookingClashUtils.ts",
-    "pattern": "londonMidnight",
-    "count": 1,
-    "reason": "FU-2: londonTime.ts helpers default to the open organisation's zone (organizationZoneOr, rulebook §1 since 1.9.0) despite the London name; rename to org-zone names is a follow-up, not a behaviour change."
-  },
-  {
     "path": "lib/stores/bookingStore.ts",
     "pattern": "londonMidnight",
     "count": 2,

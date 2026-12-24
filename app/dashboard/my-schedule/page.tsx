@@ -22,7 +22,6 @@ import { OWN_PAY_FAILED_MESSAGE, OWN_PAY_LOADING_MESSAGE, PayStatusNotice } from
 import { canBookWork, canViewWarnings, hasAdminAccess } from '@/lib/permissions'
 import { useMyScheduleClashMarkers } from '@/lib/schedule/myScheduleClashMarkers'
 import { managerSiteBookingDisplayTitle, managerSiteBookingToScheduleBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { normalizeBookingStatus } from '@/lib/ios-parity/enums'
 import type { AssignedScheduleBooking } from '@/components/schedule/MyScheduleSelfBookingScreen'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import {
@@ -150,7 +149,7 @@ function MySchedulePageContent() {
     const ids = new Set(linkedOperativeIds.map((id) => id.toLowerCase()))
 
     if (ids.size > 0) {
-      merged.push(...bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase())))
+      merged.push(...bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase()) && bookingOccupiesDay(b.status)))
     }
 
     if (userId) {
@@ -292,15 +291,9 @@ function MySchedulePageContent() {
   }
   const linkedIdKeys = new Set(linkedOperativeIds.map((id) => id.toLowerCase()))
   const myLabourBookings = bookings.filter((booking) => linkedIdKeys.has(String(booking.operativeId || '').toLowerCase()))
+  // Every labour booking that occupies its day (`bookingOccupiesDay`, Completed included): the list and the self-booking
+  // clash check read the same rows.
   const assignedBookings: AssignedScheduleBooking[] = myLabourBookings
-    .filter((booking) => {
-      const status = normalizeBookingStatus(booking.status)
-      return status !== 'Cancelled' && status !== 'Completed'
-    })
-    .map(assignedRow)
-  // Review L4: the self-booking clash check counts every labour booking that occupies its day (`bookingOccupiesDay`,
-  // Completed included), not only the ones listed above.
-  const labourClashBookings: AssignedScheduleBooking[] = myLabourBookings
     .filter((booking) => bookingOccupiesDay(booking.status))
     .map(assignedRow)
 
@@ -327,7 +320,6 @@ function MySchedulePageContent() {
         organizationName={organization.name || 'your organisation'}
         payrollPolicy={payrollPolicy}
         assignedBookings={assignedBookings}
-        labourClashBookings={labourClashBookings}
         labourBookings={ownLabourBookings}
         canEditBookings={canBookWork(user)}
         clashMarkers={clashMarkers}

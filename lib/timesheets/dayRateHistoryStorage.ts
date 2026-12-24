@@ -80,7 +80,7 @@ export function mergedDayRateEntries(
 
 /** One history row through the rulebook reader `parsePayRateHistoryDocument` (rulebook 1.6.0, §8). */
 function parseEntry(id: string, data: Record<string, unknown>): OperativeDayRateHistoryEntry | null {
-  const parsed = parsePayRateHistoryDocument(id, data)
+  const parsed = parsePayRateHistoryDocument(id, data, openOrganizationTimeZone())
   if (!parsed) return null
   return {
     id: parsed.id,

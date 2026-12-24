@@ -24,7 +24,7 @@ import { signedTimesheetChangeForReports, type TimesheetReportChange } from './t
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL } from './timesheetClarity'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
-import { documentInstantMs } from './peopleDocuments'
+import { typedDayKey } from './peopleDocuments'
 import { formatMoney } from './money'
 import { payRateOnDay, roundPennies, type PayRateHistoryRow, type PayRateProfile, type PayRateUser } from './payRate'
 import { payrollHoursResult, multipliedHoursText, parseMultipliedHoursText, weekendRuleForIsoWeekday, type PayrollHoursResult } from './payrollHours'
@@ -354,9 +354,7 @@ function clockText(value: unknown): string | undefined {
 }
 
 function lineDayKey(raw: unknown, zone: string): string {
-  if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) return raw.trim()
-  const ms = documentInstantMs(raw)
-  return ms == null ? '' : dayKeyInZone(new Date(ms), zone)
+  return typedDayKey(raw, zone) ?? ''
 }
 
 /**

@@ -12,6 +12,7 @@ import type { Subcontractor } from '@/types'
 import { customHoursTimesError, editHoursOnlySave } from '@/lib/canonical'
 import { hoursBreakdownForDates, storedBookingTimesForDate } from '@/lib/scheduling/bookingSlotRules'
 import { feedback } from '@/lib/feedbackSounds/feedback'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 export type DiarySubBooking = {
   id: string
@@ -148,7 +149,7 @@ export function SubcontractorBookingEditSheet({
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Edit booking</p>
               <p className="mt-1 text-base font-semibold text-slate-900">{firmName}</p>
-              <p className="text-sm text-slate-500">{booking.date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+              <p className="text-sm text-slate-500">{booking.date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: organizationZoneOr() })}</p>
             </div>
             <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100" aria-label="Close">
               ✕

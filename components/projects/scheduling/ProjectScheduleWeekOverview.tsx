@@ -1,9 +1,14 @@
 'use client'
-import { bookingBookedByText } from '@/lib/canonical'
+import { bookingBookedByText, bookingOccupiesDay } from '@/lib/canonical'
 
 import Link from 'next/link'
 import { addDays, format, isSameDay } from 'date-fns'
-import { organizationCalendarWeekEnd, organizationCurrentWeekStart, organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
+import {
+  organizationCalendarWeekEnd,
+  organizationCurrentWeekStart,
+  organizationMidnightOfCalendarDate,
+  organizationTodayCalendarDate,
+} from '@/lib/orgTime/organizationWeek'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { SCHEDULE_WEEK_PARAM, scheduleWeekFromParam } from '@/lib/scheduling/scheduleReturnWeek'
@@ -48,7 +53,7 @@ import {
   type ScheduleDayBooking,
   type ScheduleDayCell,
 } from '@/lib/canonical'
-import { bookingOnScheduleDay, scheduleColumnDate, scheduleWeekDayKeys } from '@/lib/scheduling/scheduleWeekDays'
+import { bookingOnScheduleDay, scheduleWeekDayKeys } from '@/lib/scheduling/scheduleWeekDays'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import { BookingEditSheet } from '@/components/schedule/BookingEditSheet'
@@ -340,7 +345,7 @@ export function ProjectScheduleWeekOverview({
     const stop = watchSubcontractorBookings(organizationId, (rows) => {
       setSubBookings(
         rows
-          .filter((parsed) => idsMatch(parsed.projectId, project.id))
+          .filter((parsed) => idsMatch(parsed.projectId, project.id) && bookingOccupiesDay(parsed.status))
           .map((parsed): SubBooking => {
             const row: SubBooking = {
               id: parsed.id,
@@ -377,8 +382,9 @@ export function ProjectScheduleWeekOverview({
   const weekEnd = organizationCalendarWeekEnd(weekStart)
   // A multi-day leave record skips the region's bank holidays (`leaveRecordDayKeys`), as the allowance does.
   const bank = useOrgBankHolidays(weekStart, weekEnd)
+  // `bookingOccupiesDay`, as both phones: a cancelled booking is not on the grid, a completed one is.
   const projectBookings = useMemo(
-    () => bookings.filter((b) => idsMatch(b.projectId, project.id)),
+    () => bookings.filter((b) => idsMatch(b.projectId, project.id) && bookingOccupiesDay(b.status)),
     [bookings, project.id]
   )
 
@@ -904,7 +910,7 @@ export function ProjectScheduleWeekOverview({
                     canQuickAdd && jobBookable
                       ? // Rulebook 1.37.0 (review #299): the column's organisation day, so the sheet, its leave check
                         // and the saved date are that day whatever the browser zone.
-                        (target, date) => setQuickAdd({ person: target, date: scheduleColumnDate(date, organizationZoneOr()) })
+                        (target, date) => setQuickAdd({ person: target, date: organizationMidnightOfCalendarDate(date, organizationZoneOr()) })
                       : undefined
                   }
                 />
