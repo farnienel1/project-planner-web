@@ -1,6 +1,7 @@
 'use client'
 
-import { addMonths, format, isToday } from 'date-fns'
+import { addMonths, format, isSameDay } from 'date-fns'
+import { organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { calendarGridDays, isDateSelected, isInMonth, slotKey } from '@/lib/scheduling/scheduleUtils'
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -17,6 +18,7 @@ export function ScheduleCalendar({
   onToggleDate: (date: Date) => void
 }) {
   const days = calendarGridDays(month)
+  const companyToday = organizationTodayCalendarDate()
 
   return (
     <div className="card pad">
@@ -50,7 +52,7 @@ export function ScheduleCalendar({
         {days.map((day) => {
           const selected = isDateSelected(day, selectedDates)
           const inMonth = isInMonth(day, month)
-          const today = isToday(day)
+          const today = isSameDay(day, companyToday)
           return (
             <button
               key={slotKey(day)}

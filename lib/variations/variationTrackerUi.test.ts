@@ -275,7 +275,7 @@ test('materials cell markup: a labelled list, "+N more" as plain text, "No mater
 test('Edit items opens the shared editor over the tracker; nothing moves while it is open (source lock)', () => {
   const source = fs.readFileSync(path.join(process.cwd(), 'components/variations/VariationTrackerScreen.tsx'), 'utf8')
   for (const needle of [
-    "import { UploadBanner, VariationEditor, useVariationEditorSave } from './VariationEditor'",
+    "import { UploadBanner, VariationEditor, readableVariationError, useVariationEditorSave } from './VariationEditor'",
     // UI state only: drag, ↑ ↓ and the pinned row's Reopen all read canDrag.
     // 1.107.0: nor while the Change number dialog is open.
     "const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing && !numberChange",

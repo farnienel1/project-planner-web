@@ -285,12 +285,11 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
           booking: { collection: 'managerSiteBookings', bookingId: bookingId },
           replaced: replaces,
           existing: true,
-          write: async (tx, ref) => {
-            await addPartialDocumentToBatch(tx, ref, payload, managerSiteBookingUpdateWriteFields, {
+          write: (tx, ref) =>
+            addPartialDocumentToBatch(tx, ref, payload, managerSiteBookingUpdateWriteFields, {
               userId: auth?.currentUser?.uid ?? null,
               base: serializeManagerSiteBooking({ ...existing, organizationId }),
-            })
-          },
+            }),
         })
         await forgetReplacedBookings(organizationId, removed)
       } else {

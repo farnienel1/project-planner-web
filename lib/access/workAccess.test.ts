@@ -342,3 +342,19 @@ test('liveUserIdsOnJob counts a booking stored under the users id (no Operatives
     []
   )
 })
+
+test('liveUserIdsOnJob: a job id stored in capitals is the same job; another job never counts', () => {
+  const people = ['uidBooked1', 'uidManager1', 'uidTask1'].map((id) => ({ id, email: `${id}@site.test`, isActive: true, permissions: emptyPerms }) as unknown as User)
+  const at = (jobId: string) => ({
+    projectId: 'a1b2-job',
+    users: people,
+    operatives: [],
+    bookings: [{ id: 'b', operativeId: 'uidBooked1', projectId: jobId, date: new Date(), timeSlot: 'FULL DAY', status: 'Confirmed' } as unknown as Booking],
+    managerBookings: [{ id: 'm', userId: 'uidManager1', locationType: 'project', locationId: jobId }] as never,
+    tasks: [{ id: 't', projectId: jobId, assignedManagerId: 'uidTask1' }] as never,
+  })
+  for (const stored of ['a1b2-job', 'A1B2-JOB']) {
+    assert.deepEqual([...liveUserIdsOnJob(at(stored))].sort(), ['uidBooked1', 'uidManager1', 'uidTask1'], stored)
+  }
+  assert.deepEqual([...liveUserIdsOnJob(at('other-job'))], [])
+})

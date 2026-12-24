@@ -5,6 +5,7 @@
 'use client'
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+import { organizationDayText } from '@/lib/orgTime/organizationWeek'
 import {
   materialBrandStored,
   materialSendLineText,
@@ -31,6 +32,7 @@ import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
 export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { user, organization } = useAuthStore()
+  const timeZone = useOrganizationTimeZone()
   const { wholesalers, loading, error, loadWholesalers, saveWholesaler, deleteWholesaler } = useWholesalerStore()
   const { sendRecords, loadSendRecords } = useMaterialProjectStore()
   const [search, setSearch] = useState('')
@@ -158,7 +160,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
       <div className="grid grid-cols-3 gap-2.5">
         <Stat label="Total orders" value={activity?.totalOrders ?? 0} />
         <Stat label="Contacts" value={selected.contacts.length} />
-        <Stat label="Last order" value={activity?.lastSendMs != null ? new Date(activity.lastSendMs).toLocaleDateString('en-GB') : '—'} />
+        <Stat label="Last order" value={activity?.lastSendMs != null ? organizationDayText(new Date(activity.lastSendMs), timeZone) : '—'} />
       </div>
       {canHistory ? (
         <button
@@ -490,7 +492,7 @@ function HistorySheet({
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-[15px] font-semibold">
                     {record.requestType === 'order' ? 'Order' : 'Quote'} · materials day{' '}
-                    {(record.materialsDate || record.sentAt).toLocaleDateString('en-GB')}
+                    {organizationDayText(record.materialsDate || record.sentAt, timeZone)}
                   </p>
                   <p className="text-[13px] text-(--ink3)">by {record.sentBy}</p>
                 </div>

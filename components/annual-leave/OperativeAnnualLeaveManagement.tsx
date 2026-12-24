@@ -23,7 +23,7 @@ import {
 import { format } from 'date-fns'
 import { bookingDayCount, daysLabel, formatLeaveRange, leaveBookingYears } from '@/lib/annualLeave/formatLeaveDays'
 import { teamAwayCaption, teamLeaveOnDay } from '@/lib/annualLeave/teamAway'
-import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
+import { calendarDayKey, organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
 import type { HolidayBooking } from '@/types'
 import { OperativeAnnualLeaveCalendar } from './OperativeAnnualLeaveCalendar'
 import { AnnualLeaveLegend, LeaveDayCalendar } from './LeaveDayCalendar'
@@ -155,7 +155,7 @@ export function OperativeAnnualLeaveManagement({
     onQueueCount?.(pendingRequests.length)
   }, [onQueueCount, pendingRequests.length])
 
-  const [awayMonth, setAwayMonth] = useState(new Date())
+  const [awayMonth, setAwayMonth] = useState(() => organizationTodayCalendarDate())
   const [declineTarget, setDeclineTarget] = useState<HolidayBooking | null>(null)
   const [declineNote, setDeclineNote] = useState('')
   const [holidayNote, setHolidayNote] = useState<string | null>(null)

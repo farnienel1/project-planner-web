@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { format, isSameDay, startOfDay } from 'date-fns'
+import { format, isSameDay } from 'date-fns'
+import { organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
 import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -179,7 +180,7 @@ export function PersonalLeave({
   const rosterUsers = useOrgUserStore((state) => state.users)
   // `leaveSubmitLabel(user, roster)`: "Submit" when the leave saves approved, else "Submit request".
   const submitLabel = userLeaveSubmitLabel(user, rosterUsers)
-  const [month, setMonth] = useState(() => new Date())
+  const [month, setMonth] = useState(() => organizationTodayCalendarDate())
   const [picks, setPicks] = useState<DayPick[]>([])
   const [editDay, setEditDay] = useState<Date | null>(null)
   const [changeSlot, setChangeSlot] = useState<HolidayTimeSlot>('FULL DAY')

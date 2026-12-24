@@ -18,6 +18,27 @@ test('a plain day is that day in every zone; an instant is the day it falls on t
   assert.deepEqual([null, '', 'soon', '2026-13-01'].map((raw) => rules.documentDayKey(raw, 'Pacific/Auckland')), [null, null, null, null])
 })
 
+test('1.168.0: a plain day is read the same on every engine: as Chrome read it, days no calendar has included', () => {
+  const two = (value: number) => String(value).padStart(2, '0')
+  for (const year of ['0000', '0099', '1999', '2000', '2026', '2028', '2100', '9999']) {
+    for (let month = 0; month <= 13; month += 1) {
+      for (let day = 0; day <= 33; day += 1) {
+        const plain = `${year}-${two(month)}-${two(day)}`
+        const chrome = Date.parse(`${plain}T12:00:00Z`) // Node is Chrome's engine
+        assert.equal(rules.documentInstantMs(plain), Number.isNaN(chrome) ? null : chrome, plain)
+      }
+    }
+  }
+  // Never by asking the engine about the day itself: Safari and the iPhone answer "no date".
+  const parse = Date.parse
+  Date.parse = (text: string) => (/-(30|31)T/.test(text) ? NaN : parse(text))
+  try {
+    assert.equal(rules.documentDayKey('2026-02-30', 'Europe/London'), '2026-03-02')
+  } finally {
+    Date.parse = parse
+  }
+})
+
 test('the day read before 1.166.0 and now: the same from Honolulu to Sydney, and only plain days move further east', () => {
   const before = (raw: unknown, zone: string) => {
     const ms = rules.documentInstantMs(raw)

@@ -764,6 +764,34 @@ test('1.54.1 timesheet export PDFs: admins read every export; the exporter reads
   await assertSucceeds(read(ADMIN_A, legacy))
 })
 
+test('1.168.0 a manager opens their own export whatever their users document holds; the 1,000-expression limit is not reached', async () => {
+  await seed154()
+  const stamp = Math.floor(Date.now() / 1000)
+  const permissions = { manager: true, admin: false, adminAccess: false, operativeMode: false, projects: true, smallWorks: true, clients: true, materials: true, people: true, subcontractors: true }
+  const shapes: Record<string, Record<string, unknown>> = {
+    'mgr-full': { role: 'manager', manager: true, adminAccess: false, operativeMode: false, permissions },
+    'mgr-map-only': { role: 'manager', permissions },
+    'mgr-map-mode': { role: 'manager', operativeMode: false, permissions: { ...permissions, operativeMode: false } },
+    'mgr-flag-in-map': { operativeMode: false, permissions },
+  }
+  for (const [uid, fields] of Object.entries(shapes)) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'users', uid), { email: `${uid}@test.com`, organizationId: ORG_A, status: 'active', isActive: true, accountActive: true, firstName: 'Mo', ...fields })
+      await setDoc(doc(db, 'organizations', ORG_A), { members: { [uid]: 'member' } }, { merge: true })
+    })
+    const own = `organizations/${ORG_A}/timesheetExports/${uid}_${stamp}_Ada_timesheet.pdf`
+    await assertSucceeds(put(uid, `${uid}@test.com`, own, 64, 'application/pdf'))
+    await assertSucceeds(read(uid, own))
+    // Nobody else's, however the rule is ordered.
+    const other = `organizations/${ORG_A}/timesheetExports/${ADMIN_A}_${stamp}_${uid}.pdf`
+    await assertSucceeds(put(ADMIN_A, EMAIL[ADMIN_A], other, 64, 'application/pdf'))
+    await assertFails(read(uid, other))
+    await assertFails(read(OP_A, own))
+    await assertSucceeds(read(ADMIN_A, own))
+  }
+})
+
 test('1.54.1 review: an export\'s name must start with the uploader\'s own uid, unless an admin uploads it', async () => {
   await seed154()
   const stamp = Math.floor(Date.now() / 1000)

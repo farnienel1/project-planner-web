@@ -218,7 +218,9 @@ service firebase.storage {
     // named {seconds}_{file} (before 1.54.1) are admins only.
     match /organizations/{orgId}/timesheetExports/{fileName} {
       allow read: if orgMember(orgId)
-        && (orgFileAdmin(orgId) || (fileName.split('_')[0] == request.auth.uid && staffLike(orgId)));
+        // The exporter's own file is tested first: a manager with a full `permissions` map ran out of the 1,000
+        // expressions one request may use inside orgFileAdmin, and could not open the PDF they had just made.
+        && ((fileName.split('_')[0] == request.auth.uid && staffLike(orgId)) || orgFileAdmin(orgId));
       // Staff create; only an admin of this organisation deletes or overwrites an export.
       allow delete: if orgMember(orgId) && orgFileAdmin(orgId);
       allow create: if (isNewObject() || orgFileAdmin(orgId))

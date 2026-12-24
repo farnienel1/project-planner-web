@@ -2,9 +2,9 @@
  * Web side of Replace (rulebook 1.41.0 §5, `bookingReplaceWrites`): a booking create or edit and, in the SAME
  * Firestore transaction, the delete of every booking it replaces with its tombstone. The rulebook gives the paths and
  * tombstones; this file only writes them. Review 1.41:
- *   - #3 the transaction re-reads each replaced booking and its tombstone first: one gone or tombstoned refuses with
- *     `BOOKING_REPLACE_ALREADY_GONE_MESSAGE`, one whose `bookingDeleteFingerprint` differs from the fingerprint stamped
- *     when the person was shown the row refuses with `BOOKING_REPLACE_CHANGED_MESSAGE`, a ref with none refuses with
+ *   - #3 the transaction reads the booking being saved and each replaced booking, with their tombstones, and the rulebook
+ *     says whether the Replace goes on (`onlineReplaceDecision`: gone, changed since it was shown, or already saved by an
+ *     earlier run whose answer was lost); a ref with no shown fingerprint refuses with
  *     `BOOKING_REPLACE_NOT_SHOWN_MESSAGE`; a server refusal reads `BOOKING_REPLACE_REFUSED_MESSAGE`.
  *   - #2 a replaced booking on a signed or exported timesheet asks first (`bookingDeleteSignedTimesheetWarning`).
  *   - rulebook 1.138.0: each replaced booking was cancelled, so its booker and job managers are told.
@@ -20,16 +20,20 @@ import {
   type Transaction,
 } from 'firebase/firestore'
 import { auth } from '@/lib/firebase/config'
-import { MissingDocumentError } from '@/lib/firebase/partialWrite'
-import { storedReplaceFingerprint, type SeenBookingReplaceRef } from '@/lib/bookings/bookingReplaceSeen'
+import { createWritePayload, MissingDocumentError } from '@/lib/firebase/partialWrite'
+import type { SeenBookingReplaceRef } from '@/lib/bookings/bookingReplaceSeen'
 import {
   BOOKING_REPLACE_ALREADY_GONE_MESSAGE,
-  BOOKING_REPLACE_CHANGED_MESSAGE,
   BOOKING_REPLACE_NOT_SAVED_MESSAGE,
   BOOKING_REPLACE_NOT_SHOWN_MESSAGE,
   BOOKING_REPLACE_REFUSED_MESSAGE,
   bookingReplaceWrites,
+  bookingTombstonePath,
+  offlineReplaceRefusalDecision,
+  onlineReplaceDecision,
   type BookingReplaceRef,
+  type BookingReplaceWritePlan,
+  type OnlineReplaceTarget,
 } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -118,6 +122,95 @@ function errorCode(error: unknown): string {
   return String((error as { code?: unknown } | null)?.code ?? '').replace(/^firestore\//, '')
 }
 
+/** A server time read back from a document, as text (`onlineReplaceDecision` compares two for one commit). */
+function serverTimeText(value: unknown): string {
+  const time = value as { seconds?: unknown; nanoseconds?: unknown } | null | undefined
+  return typeof time?.seconds === 'number' ? `${time.seconds}.${Number(time.nanoseconds ?? 0)}` : ''
+}
+
+/** The booking's own write on the transaction. `false`: an edit that changed no field, so nothing was written on it. */
+type BookingWrite = (tx: Transaction, ref: DocumentReference) => void | boolean | Promise<void | boolean>
+
+/** Leaves the transaction with nothing written: an earlier run of this save went through and its answer was lost. */
+class ReplaceAlreadySaved extends Error {}
+
+/**
+ * The checked transaction of a Replace. It reads everything `onlineReplaceDecision` needs, and writes only on its `apply`
+ * (the booking, each replaced booking's delete and its tombstone). Returns when the Replace is saved, by this run or by an
+ * earlier one whose answer was lost; throws `BookingReplaceError` with the rulebook's words, or `MissingDocumentError` for
+ * an edit of a booking deleted on another device (rulebook §1: refused, never re-created). A write the server refuses is
+ * read and decided once more (`offlineReplaceRefusalDecision`): the rules also refuse when somebody else has just removed a
+ * replaced booking, and that is "already removed", not a permission the person lost.
+ */
+export async function runBookingReplaceTransaction(
+  db: Firestore,
+  input: {
+    organizationId: string
+    booking: { collection: 'bookings' | 'managerSiteBookings'; bookingId: string }
+    plan: BookingReplaceWritePlan
+    /** The fingerprint each of `plan.deletes` had when the person was shown it, same order. */
+    shown: ReadonlyArray<string>
+    write: BookingWrite
+    existing?: boolean
+    userId: string
+    timeZone: string
+  }
+): Promise<void> {
+  const { plan } = input
+  const ref = doc(db, plan.bookingPath)
+  const tombstonePath = bookingTombstonePath(input.organizationId, input.booking.bookingId)
+  if (!tombstonePath) throw new BookingReplaceError(BOOKING_REPLACE_NOT_SAVED_MESSAGE)
+  let sentBefore = false
+  let changesNothing = false
+  const run = () =>
+    runTransaction(db, async (tx) => {
+      const stored = await tx.get(ref)
+      const tombstoned = input.existing ? false : (await tx.get(doc(db, tombstonePath))).exists()
+      const replaced: OnlineReplaceTarget[] = []
+      for (const [index, row] of plan.deletes.entries()) {
+        const live = await tx.get(doc(db, row.path))
+        const tombstone = await tx.get(doc(db, row.tombstonePath))
+        replaced.push({
+          collection: row.collection,
+          bookingId: row.bookingId,
+          fingerprint: input.shown[index],
+          live: live.exists() ? createWritePayload(live.data()) : null,
+          tombstoned: tombstone.exists(),
+          deletedBy: String(tombstone.data()?.deletedBy ?? ''),
+          deletedAt: serverTimeText(tombstone.data()?.deletedAt),
+        })
+      }
+      const answer = onlineReplaceDecision({
+        booking: {
+          ...input.booking,
+          exists: stored.exists(),
+          tombstoned,
+          edit: input.existing ? { sentBefore, savedBy: input.userId, savedAt: serverTimeText(stored.data()?.updatedAt), changesNothing } : null,
+        },
+        replaced,
+        timeZone: input.timeZone,
+      })
+      if (answer.decision === 'alreadySaved') throw new ReplaceAlreadySaved()
+      if (answer.decision === 'refuseBookingGone') throw new MissingDocumentError(ref.path)
+      if (answer.decision !== 'apply') throw new BookingReplaceError(answer.message ?? BOOKING_REPLACE_NOT_SAVED_MESSAGE)
+      changesNothing = (await input.write(tx, ref)) === false
+      for (const row of plan.deletes) {
+        tx.delete(doc(db, row.path))
+        tx.set(doc(db, row.tombstonePath), { ...row.tombstone, deletedAt: serverTimestamp() })
+      }
+      sentBefore = true
+    })
+  try {
+    await run().catch((error: unknown) => {
+      // The rulebook's own refusals are final; only the server's is read again.
+      if (error instanceof MissingDocumentError || offlineReplaceRefusalDecision(errorCode(error)) === 'retry') throw error
+      return run()
+    })
+  } catch (error) {
+    if (!(error instanceof ReplaceAlreadySaved)) throw error
+  }
+}
+
 /**
  * The booking write (`write`: a create or a partial edit on the transaction) and, for each replaced booking, its
  * delete and tombstone — every replaced booking re-read first, all in one transaction. `existing` (an edit): the
@@ -131,15 +224,16 @@ export async function commitBookingReplace(
     booking: { collection: 'bookings' | 'managerSiteBookings'; bookingId: string }
     /** Re-review 1.41 #3: each with the fingerprint of the booking as the person was shown it (`stampShownReplaceRefs`). */
     replaced: ReadonlyArray<SeenBookingReplaceRef>
-    write: (tx: Transaction, ref: DocumentReference) => void | Promise<void>
+    write: BookingWrite
     existing?: boolean
   }
 ): Promise<BookingReplaceRef[]> {
+  const userId = signedInUserId()
   const plan = bookingReplaceWrites({
     organizationId: input.organizationId,
     booking: input.booking,
     replaced: input.replaced,
-    deletedBy: signedInUserId(),
+    deletedBy: userId,
     deletedFrom: 'web',
   })
   if (!plan) throw new BookingReplaceError(BOOKING_REPLACE_NOT_SAVED_MESSAGE)
@@ -155,23 +249,16 @@ export async function commitBookingReplace(
   if (warning && typeof window !== 'undefined' && !window.confirm(`${warning}\n\nReplace the booking anyway?`)) {
     throw new BookingReplaceError(BOOKING_REPLACE_CANCELLED_MESSAGE)
   }
-  const ref = doc(db, plan.bookingPath)
   try {
-    await runTransaction(db, async (tx) => {
-      // An edit of a booking deleted on another device is refused, never re-created (rulebook §1).
-      if (input.existing && !(await tx.get(ref)).exists()) throw new MissingDocumentError(ref.path)
-      for (const [index, row] of plan.deletes.entries()) {
-        const live = await tx.get(doc(db, row.path))
-        const tomb = await tx.get(doc(db, row.tombstonePath))
-        if (!live.exists() || tomb.exists()) throw new BookingReplaceError(BOOKING_REPLACE_ALREADY_GONE_MESSAGE)
-        const now = storedReplaceFingerprint(row.collection, live.data() as Record<string, unknown>)
-        if (!now || now !== expected[index]) throw new BookingReplaceError(BOOKING_REPLACE_CHANGED_MESSAGE)
-      }
-      await input.write(tx, ref)
-      for (const row of plan.deletes) {
-        tx.delete(doc(db, row.path))
-        tx.set(doc(db, row.tombstonePath), { ...row.tombstone, deletedAt: serverTimestamp() })
-      }
+    await runBookingReplaceTransaction(db, {
+      organizationId: input.organizationId,
+      booking: input.booking,
+      plan,
+      shown: expected,
+      write: input.write,
+      existing: input.existing,
+      userId,
+      timeZone: organizationZoneOr(),
     })
   } catch (error) {
     if (error instanceof BookingReplaceError || error instanceof MissingDocumentError) throw error

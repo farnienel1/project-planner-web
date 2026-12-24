@@ -1,0 +1,275 @@
+/**
+ * Rulebook 1.168.0 §22 "Saving a variation" (P658, P659), through web's own storage code: two saves of one job at the
+ * same moment, a save whose answer was lost, and variations an older iPhone filed under the job's id in capitals. The
+ * same on the Firestore emulator with the real rules: `tests/variationSaves.rules.test.ts`.
+ */
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { atSizeLimit, loadWithFakeFirestore, refused, resetFirestore, signInAs, store, trouble, writes } from '../testing/firestoreFake.ts'
+import { storedVariation } from '../testing/r1146Golden.fixtures.ts'
+import { stableManagerId } from '../canonical/staffAccess.ts'
+import { jobIdByVariationParent } from './variationFallback.ts'
+
+type Storage = typeof import('./variationStorage.ts')
+type Data = Record<string, unknown>
+const storage = loadWithFakeFirestore<Storage>('../variations/variationStorage.ts')
+
+const VO = 'organizations/org/variations/'
+const SETTINGS = 'organizations/org/settings/'
+const LOG = `${SETTINGS}variations_JOB-1`
+const TRACKER = 'organizations/org/variationTrackers/JOB-1'
+const actor = { uid: 'U-MGR', name: 'Max Manager' }
+
+/** VO-001 to VO-003 saved in all three places, as every app saves them. */
+function job(parentId = 'JOB-1', filedUnder = parentId): Record<string, Data> {
+  const rows = [1, 2, 3].map((n) => storedVariation(`v${n}`, `VO-00${n}`, n, { parentId: filedUnder }))
+  const docs: Record<string, Data> = {
+    [`organizations/org/variationTrackers/${parentId}`]: { parentId, parentType: 'project', enabled: true, prefix: 'VO-', padding: 3, version: 4 },
+    [`${SETTINGS}variations_${filedUnder}`]: { parentId: filedUnder, parentType: 'project', organizationId: 'org', recordType: 'variationLog', items: rows, updatedAt: rows[0].updatedAt },
+  }
+  for (const row of rows) {
+    docs[VO + row.id] = row
+    docs[`${SETTINGS}variationItem_${row.id}`] = { ...row, recordType: 'variationItem', organizationId: 'org' }
+  }
+  return docs
+}
+
+function start(docs: Record<string, Data>) {
+  resetFirestore(docs)
+  signInAs(actor.uid)
+}
+const saved = () => [...store.entries()].filter(([path]) => path.startsWith(VO)).map(([path, data]) => storage.variationFromFirestore(path.slice(VO.length), data))
+const logItems = () => (store.get(LOG)?.items ?? []) as Data[]
+const numbers = () => saved().map((row) => row.voNumber).sort()
+const add = (extra: Partial<Parameters<Storage['createVariation']>[0]> = {}) =>
+  storage.createVariation({
+    organizationId: 'org', parentType: 'project', parentId: 'JOB-1', parentName: 'Riverside', origin: 'app', voNumber: 'VO-004',
+    heading: 'New wall', description: 'Text', labour: [], materials: [], evidence: [], actor, ...extra,
+  })
+
+test('P658: two people add from the same list; the second is refused and nothing of theirs is written', async () => {
+  start(job())
+  const existingRows = saved()
+  await add({ existingRows, heading: 'Mine' })
+  const before = writes.length
+  await assert.rejects(add({ existingRows, heading: 'Theirs' }), { message: 'VO-004 is already used on this job. Pick another number.' })
+  assert.equal(writes.length, before)
+  assert.deepEqual(numbers(), ['VO-001', 'VO-002', 'VO-003', 'VO-004'])
+})
+
+test('P658: the other save lands between this one reading and writing; it runs again on what they saved', async () => {
+  start(job())
+  const existingRows = saved()
+  trouble.meanwhile.push(() => {
+    const theirs = storedVariation('theirs', 'VO-004', 4)
+    store.set(`${VO}theirs`, theirs)
+    store.set(LOG, { ...store.get(LOG), items: [...logItems(), theirs] })
+  })
+  await assert.rejects(add({ existingRows }), /VO-004 is already used on this job/)
+  assert.deepEqual(numbers(), ['VO-001', 'VO-002', 'VO-003', 'VO-004'])
+  // With no number typed (the tracker's quick add) the next number and place are worked out again.
+  const next = await add({ existingRows, origin: 'tracker', voNumber: undefined })
+  assert.deepEqual([next.voNumber, next.sequence], ['VO-005', 5])
+})
+
+test('P658: the variation, its copy and its log entry are saved together or not at all', async () => {
+  start(job())
+  const row = await add({ id: 'NEW-1', existingRows: saved() })
+  assert.deepEqual(writes.map((write) => write.path), [`${VO}NEW-1`, `${SETTINGS}variationItem_NEW-1`, LOG])
+  assert.equal(row.saveOutcome.copiesFailed.length, 0)
+  assert.deepEqual(logItems().map((item) => item.id), ['v1', 'v2', 'v3', 'NEW-1'])
+
+  start(job())
+  refused.add(LOG)
+  await assert.rejects(add({ existingRows: saved() }), /refused/)
+  assert.equal(writes.length, 0)
+})
+
+test('P658: an answer that is lost keeps the save, and the same form saved again never adds a second one', async () => {
+  start(job())
+  const existingRows = saved()
+  trouble.lostAnswers = 1
+  const row = await add({ id: 'NEW-1', existingRows })
+  assert.deepEqual([row.id, row.voNumber, row.sequence, row.heading], ['NEW-1', 'VO-004', 4, 'New wall'])
+  assert.deepEqual(numbers(), ['VO-001', 'VO-002', 'VO-003', 'VO-004'])
+  assert.equal(writes.length, 3, 'written once')
+
+  // Pressed again (the first press ended in an error on the screen). The list on screen already holds it.
+  writes.length = 0
+  const again = await add({ id: 'NEW-1', existingRows: saved() })
+  assert.deepEqual([again.id, again.voNumber, again.saveOutcome.copiesFailed], ['NEW-1', 'VO-004', []])
+  assert.deepEqual(writes.filter((write) => write.path.startsWith(VO)), [], 'nothing changed, so the variation is not written')
+  assert.equal(numbers().length, 4)
+
+  // With more typed since: that goes in as an edit. The number stays the one it was saved with.
+  const edited = await add({ id: 'NEW-1', existingRows: saved(), heading: 'New wall, east', voNumber: 'VO-009' })
+  assert.deepEqual([edited.voNumber, edited.heading], ['VO-004', 'New wall, east'])
+  const [, stored] = [...store.entries()].find(([path]) => path === `${VO}NEW-1`)!
+  assert.deepEqual([stored.voNumber, stored.heading, stored.createdByUid], ['VO-004', 'New wall, east', actor.uid])
+  assert.equal(logItems().find((item) => item.id === 'NEW-1')?.heading, 'New wall, east')
+  assert.equal(numbers().length, 4)
+})
+
+test('P658: a job with no log yet starts one', async () => {
+  start({})
+  const row = await add({ voNumber: undefined })
+  assert.equal(row.voNumber, 'VO-001')
+  assert.deepEqual([store.get(LOG)?.recordType, store.get(LOG)?.parentId, logItems().length], ['variationLog', 'JOB-1', 1])
+})
+
+const order = (ids: string[], baseRows = saved()) =>
+  storage.applyVariationOrder({
+    organizationId: 'org', parentId: 'JOB-1', order: ids, baseRows, tracker: storage.trackerFromFirestore('JOB-1', store.get(TRACKER)), actor,
+  })
+const change = (typed: string, screenRows = saved()) =>
+  storage.changeVariationNumber({
+    organizationId: 'org', parentId: 'JOB-1', parentType: 'project', variationId: 'v3', typed, confirmedReuse: false, screenRows,
+    role: { isAdmin: true, isSuperAdmin: false, isManager: false, isOperativeMode: false } as never, managesJob: false, actor,
+  })
+/** Someone else's Add while a renumber is between its reads and its commit. */
+const addMeanwhile = (id: string, voNumber: string, sequence: number) =>
+  trouble.meanwhile.push(() => {
+    const theirs = storedVariation(id, voNumber, sequence)
+    store.set(VO + id, theirs)
+    store.set(LOG, { ...store.get(LOG), items: [...logItems(), theirs] })
+  })
+
+test('P658, renumber: a variation added at the same moment stops a drag and counts against a typed number', async () => {
+  start(job())
+  addMeanwhile('theirs', 'VO-004', 4)
+  await assert.rejects(order(['v3', 'v1', 'v2']), { name: 'VariationsChangedError' })
+  assert.equal(writes.length, 0)
+
+  start(job())
+  addMeanwhile('theirs', 'VO-010', 4)
+  await assert.rejects(change('10'), /VO-010/)
+  assert.equal(writes.length, 0)
+})
+
+test('P658, renumber: every moved variation keeps its log entry, and a lost answer is not a conflict with itself', async () => {
+  start(job())
+  trouble.lostAnswers = 1
+  const moved = await order(['v3', 'v1', 'v2'])
+  assert.deepEqual(moved.changed.map((row) => row.id).sort(), ['v1', 'v2', 'v3'])
+  assert.deepEqual(moved.copiesFailed, [])
+  assert.equal(writes.filter((write) => write.path === LOG).length, 1)
+  const byId = new Map(saved().map((row) => [row.id, [row.voNumber, row.sequence]]))
+  for (const item of logItems()) assert.deepEqual([item.voNumber, item.sequence], byId.get(String(item.id)), String(item.id))
+
+  start(job())
+  trouble.lostAnswers = 1
+  const changed = await change('10')
+  assert.deepEqual([changed.from, changed.to, changed.copiesFailed], ['VO-003', 'VO-010', false])
+  assert.equal(writes.filter((write) => write.path === `${VO}v3`).length, 1)
+  assert.equal(logItems().find((item) => item.id === 'v3')?.voNumber, 'VO-010')
+})
+
+test('P658: a log at the size limit never stops the variation: saved with the copy warning, and its number still counts', async () => {
+  start(job())
+  atSizeLimit.add(LOG)
+  const existingRows = saved()
+  const row = await add({ id: 'NEW-1', existingRows })
+  assert.deepEqual([row.voNumber, row.sequence, row.saveOutcome.copiesFailed], ['VO-004', 4, ['log']])
+  assert.ok(storage.variationCopyWarning(row.saveOutcome))
+  assert.deepEqual(writes.map((write) => write.path), [`${VO}NEW-1`, `${SETTINGS}variationItem_NEW-1`, LOG])
+  assert.deepEqual(Object.keys(writes[2].data as Data), ['updatedAt'], 'the log is only touched, so a save at the same moment runs again')
+  assert.equal(logItems().length, 3)
+
+  // The next person still has the old list; the log does not name VO-004, the variations do.
+  await assert.rejects(add({ existingRows }), /VO-004 is already used on this job/)
+  // At the same moment: the other save lands between this one's reads and its commit.
+  trouble.meanwhile.push(() => {}, () => store.set(`${VO}theirs`, storedVariation('theirs', 'VO-005', 5)))
+  await assert.rejects(add({ existingRows, voNumber: 'VO-005' }), /VO-005 is already used on this job/)
+
+  // A log that never had an `updatedAt` has no room for one either: the variation still saves.
+  const undated = job()
+  delete undated[LOG].updatedAt
+  start(undated)
+  atSizeLimit.add(LOG)
+  assert.deepEqual((await add({ existingRows: saved() })).saveOutcome.copiesFailed, ['log'])
+
+  start(job())
+  atSizeLimit.add(LOG)
+  const moved = await order(['v3', 'v1', 'v2'])
+  assert.deepEqual([moved.changed.length, [...moved.copiesFailed].sort()], [3, ['v1', 'v2', 'v3']])
+  assert.deepEqual(saved().sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0)).map((item) => item.id), ['v3', 'v1', 'v2'])
+  assert.equal(store.get(`${SETTINGS}variationItem_v3`)?.voNumber, store.get(`${VO}v3`)?.voNumber, 'the item copy still follows')
+
+  start(job())
+  atSizeLimit.add(LOG)
+  const changed = await change('10')
+  assert.deepEqual([changed.from, changed.copiesFailed], ['VO-003', true])
+  assert.equal(store.get(`${VO}v3`)?.voNumber, changed.to)
+})
+
+test('P658: a variation that is neither on screen nor in the log still counts, and stops a drag', async () => {
+  const docs = job()
+  docs[`${VO}theirs`] = storedVariation('theirs', 'VO-004', 4)
+  start(docs)
+  const existingRows = saved().filter((row) => row.id !== 'theirs')
+  await assert.rejects(add({ existingRows }), /VO-004 is already used on this job/)
+  const next = await add({ existingRows, origin: 'tracker', voNumber: undefined })
+  assert.deepEqual([next.voNumber, next.sequence], ['VO-005', 5])
+  await assert.rejects(order(['v3', 'v1', 'v2'], existingRows), { name: 'VariationsChangedError' })
+})
+
+test('a log entry stored without an id is never a new variation: the order can be dragged', async () => {
+  const docs = job()
+  const { id: _id, ...old } = storedVariation('x', 'VO-900', 9)
+  for (const id of [undefined, '', '  ']) {
+    start({ ...docs, [LOG]: { ...docs[LOG], items: [...(docs[LOG].items as Data[]), id === undefined ? old : { ...old, id }] } })
+    const moved = await order(['v3', 'v1', 'v2'])
+    assert.equal(moved.changed.length, 3)
+    // Its number was issued, so it is not given out again.
+    await assert.rejects(add({ existingRows: saved(), voNumber: 'VO-900' }), /VO-900 is already used on this job/)
+  }
+})
+
+test('P658: an earlier press that landed while this one was saving keeps its number; what is typed now goes in', async () => {
+  start(job())
+  const existingRows = saved()
+  trouble.meanwhile.push(() => {
+    const earlier = storedVariation('NEW-1', 'VO-004', 4, { heading: 'First press', createdByUid: actor.uid })
+    store.set(`${VO}NEW-1`, earlier)
+    store.set(`${SETTINGS}variationItem_NEW-1`, { ...earlier, recordType: 'variationItem', organizationId: 'org' })
+    store.set(LOG, { ...store.get(LOG), items: [...logItems(), earlier] })
+  })
+  const row = await add({ id: 'NEW-1', existingRows, heading: 'Second press' })
+  assert.deepEqual([row.voNumber, row.heading], ['VO-004', 'Second press'])
+  assert.equal(store.get(`${VO}NEW-1`)?.heading, 'Second press')
+  assert.equal(numbers().length, 4)
+})
+
+test('P659: variations an older iPhone filed under the job id in capitals are listed, and keep their numbers', async () => {
+  for (const jobId of ['3f2b6c1e-1111-4222-8333-444455556666', 'job_not_a_uuid']) {
+    const legacy = stableManagerId(jobId)
+    assert.notEqual(legacy, jobId)
+    start(job(jobId, legacy))
+    // No rows given: the storage reads the job's list itself.
+    await assert.rejects(add({ parentId: jobId, voNumber: 'VO-003' }), /VO-003 is already used on this job/)
+    const next = await add({ parentId: jobId, voNumber: undefined })
+    assert.deepEqual([next.voNumber, next.sequence], ['VO-004', 4])
+    assert.equal(store.get(VO + next.id)?.parentId, jobId, 'a new variation stores the job id itself')
+    assert.equal(store.get(`${VO}v1`)?.parentId, legacy, 'an old one keeps the id it has')
+
+    // Only the settings copy left (the variation document is unreadable to this person): still counted.
+    start(job(jobId, legacy))
+    for (const id of ['v1', 'v2', 'v3']) store.delete(VO + id)
+    await assert.rejects(add({ parentId: jobId, voNumber: 'VO-002' }), /VO-002 is already used on this job/)
+
+    // Another job's variation never counts.
+    start(job('other-job'))
+    assert.equal((await add({ parentId: jobId, voNumber: 'VO-003' })).voNumber, 'VO-003')
+  }
+})
+
+test('P659: the company list files an old variation under its own job, and under no other', () => {
+  const jobs = ['3f2b6c1e-1111-4222-8333-444455556666', 'job_not_a_uuid']
+  const map = jobIdByVariationParent(jobs)
+  for (const jobId of jobs) {
+    assert.equal(map.get(jobId.toLowerCase()), jobId)
+    assert.equal(map.get(stableManagerId(jobId).toLowerCase()), jobId)
+  }
+  assert.equal(map.get('someone-elses-job'), undefined)
+  assert.equal(map.get(''), undefined)
+})

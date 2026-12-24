@@ -154,22 +154,23 @@ test('changeVariationNumber: stale lock cleared first, then ONE transaction that
   const source = fs.readFileSync(path.join(process.cwd(), 'lib/variations/variationStorage.ts'), 'utf8')
   const fn = source.slice(source.indexOf('export async function changeVariationNumber('), source.indexOf('export async function removeEvidenceObject('))
   const order = [
-    "getDocs(query(variationsCollection(input.organizationId), where('parentId', '==', input.parentId)))",
+    'getDocs(jobVariationsServerQuery(input.organizationId, input.parentId))',
     'const number = variationNumberChangeAnswer(',
     'if (targetId && preview?.clearStaleLockFirst) await clearStaleNumberLock(input.organizationId, targetId, stamp)',
-    'const outcome = await runTransaction(db!, async (transaction) => {',
+    'const copyWrites = (save: NumberSave, item: Record<string, unknown> | null) =>',
+    'numberChange: { variations: save.rows, tracker: save.tracker },',
+    'const { result: outcome, logSaved } = await savingWithLog((full) => runTransaction(db!, async (transaction): Promise<NumberSave> => {',
     'const trackerSnap = await transaction.get(trackerDoc)',
+    // 1.168.0: the job's log is read and written in the same transaction, so a variation added meanwhile counts.
+    'const log = logRead(await transaction.get(logRef))',
     'storedIds.map((id) => transaction.get(variationRef(input.organizationId, id)))',
     'const writes = variationNumberChangeWrites({',
     'transaction.update(variationRef(input.organizationId, id), writes.variationSet)',
     'if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)',
     'else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))',
-    'variationRenumberCopyWrites({',
-    'numberChange: { variations: outcome.rows, tracker: outcome.tracker },',
-    'copies(item.data() as Record<string, unknown>).item',
+    'if (entry) writeLogIn(transaction, input.organizationId, input, log, [entry], full)',
+    'copyWrites(outcome, item.data() as Record<string, unknown>).item',
     'if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })',
-    'const { log } = copies(null)',
-    'await saveVariationSettingsLog(',
     'variationRenumberedNotices({',
   ]
   let at = -1
@@ -269,5 +270,5 @@ test('a settings-only variation (no variations/{id} document) counts when the pl
   const source = fs.readFileSync(path.join(process.cwd(), 'lib/variations/variationStorage.ts'), 'utf8')
   assert.ok(source.includes('const readRows = [...[...current.entries()].map(([id, data]) => variationFromFirestore(id, data)), ...screenOnly]'))
   assert.ok(source.includes('variations: readRows.map(variationNumberChangeRow),'))
-  assert.ok(source.includes('rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...screenOnly].map(variationNumberChangeRow),'))
+  assert.ok(source.includes('rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...alsoSaved].map(variationNumberChangeRow),'))
 })

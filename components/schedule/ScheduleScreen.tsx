@@ -8,11 +8,6 @@ import {
   subWeeks,
   addDays,
   isSameDay,
-  isToday,
-  isTomorrow,
-  isYesterday,
-  isPast,
-  startOfDay,
   differenceInCalendarDays,
   getISOWeek,
 } from 'date-fns'
@@ -66,13 +61,23 @@ function scheduleDayKey(value: Date): string {
   return dayKey(value)
 }
 
+/** A stored booking's organisation day as a calendar date, like the week's cells. */
+function bookingCalendarDate(booking: Pick<Booking, 'date'>): Date {
+  return calendarDateOfKey(scheduleDayKey(new Date(booking.date)))
+}
+
+/** Days from the company's today to a calendar date: 0 today, below 0 past. Never the computer's today. */
+function daysFromToday(date: Date): number {
+  return differenceInCalendarDays(date, organizationTodayCalendarDate())
+}
+
 type FilterStatus = 'all' | 'confirmed' | 'tentative'
 
 function humanDate(d: Date): string {
-  if (isToday(d)) return 'Today'
-  if (isTomorrow(d)) return 'Tomorrow'
-  if (isYesterday(d)) return 'Yesterday'
-  const diff = differenceInCalendarDays(d, new Date())
+  const diff = daysFromToday(d)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Tomorrow'
+  if (diff === -1) return 'Yesterday'
   if (diff > 0 && diff < 7) return format(d, 'EEEE')
   return format(d, 'EEEE, d MMMM yyyy')
 }
@@ -101,7 +106,7 @@ function DayPill({
   selected: boolean
   onClick: () => void
 }) {
-  const today = isToday(date)
+  const today = daysFromToday(date) === 0
   return (
     <button
       type="button"
@@ -172,7 +177,7 @@ function BookingCard({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  const past = isPast(booking.date) && !isToday(booking.date)
+  const past = daysFromToday(bookingCalendarDate(booking)) < 0
 
   // Becoming highlighted opens the card (render-time, not an effect).
   const [prevHighlighted, setPrevHighlighted] = useState(isHighlighted)
@@ -264,7 +269,7 @@ function BookingCard({
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Date</p>
-              <p className="mt-0.5 font-medium text-slate-800">{format(calendarDateOfKey(scheduleDayKey(new Date(booking.date))), 'EEEE d MMMM yyyy')}</p>
+              <p className="mt-0.5 font-medium text-slate-800">{format(bookingCalendarDate(booking), 'EEEE d MMMM yyyy')}</p>
             </div>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Time slot</p>
@@ -360,8 +365,8 @@ function DaySection({
   canDeleteBookingFor?: (booking: Booking) => boolean
   clashMarkers?: ReadonlyMap<string, MyScheduleClashMarker>
 }) {
-  const today = isToday(date)
-  const past = isPast(startOfDay(date)) && !today
+  const today = daysFromToday(date) === 0
+  const past = daysFromToday(date) < 0
   const isSelected = selectedDate ? isSameDay(date, selectedDate) : false
   const sectionRef = useRef<HTMLDivElement>(null)
 
@@ -521,7 +526,7 @@ export function ScheduleScreen({
   )
   const [selectedDate, setSelectedDate] = useState<Date | null>(focusDate ?? organizationTodayCalendarDate())
   const [showPast, setShowPast] = useState(() =>
-    focusDate ? isPast(startOfDay(focusDate)) && !isToday(focusDate) : false
+    focusDate ? daysFromToday(focusDate) < 0 : false
   )
 
   // A new focus day moves the selection and week to it (render-time, not an effect; the initial state above already
@@ -532,7 +537,7 @@ export function ScheduleScreen({
     if (focusDate) {
       setSelectedDate(focusDate)
       setWeekStart(organizationCalendarWeekStart(focusDate))
-      if (isPast(startOfDay(focusDate)) && !isToday(focusDate)) setShowPast(true)
+      if (daysFromToday(focusDate) < 0) setShowPast(true)
     }
   }
 
@@ -606,26 +611,23 @@ export function ScheduleScreen({
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])
 
   const overviewDates = useMemo(() => {
-    const dates = Array.from(bookingsByDate.keys())
+    const today = organizationTodayCalendarDate()
+    return Array.from(bookingsByDate.keys())
       .map((k) => calendarDateOfKey(k))
+      .filter((d) => showPast || d >= today)
       .sort((a, b) => a.getTime() - b.getTime())
-
-    return dates.filter((d) => showPast || !isPast(startOfDay(d)) || isToday(d))
   }, [bookingsByDate, showPast])
 
   const datesToRender = isPersonal ? weekDays : overviewDates
 
   const confirmedCount = scopedBookings.filter((b) => bookingStatus(String(b.status)) === 'confirmed').length
   const tentativeCount = scopedBookings.filter((b) => bookingStatus(String(b.status)) === 'tentative').length
-  const todayCount = filteredBookings.filter((b) => isToday(b.date instanceof Date ? b.date : new Date(b.date))).length
-  const thisWeekCount = filteredBookings.filter((b) => {
-    const d = b.date instanceof Date ? b.date : new Date(b.date)
-    return d >= weekStart && d <= organizationCalendarWeekEnd(weekStart)
-  }).length
-  const pastCount = filteredBookings.filter((b) => {
-    const d = b.date instanceof Date ? b.date : new Date(b.date)
-    return isPast(startOfDay(d)) && !isToday(d)
-  }).length
+  // Counted from the days above, which are the company's (`scheduleDayKey`), against the company's today.
+  const todayKey = calendarDayKey(organizationTodayCalendarDate())
+  const countOn = (key: string) => bookingsByDate.get(key)?.length ?? 0
+  const todayCount = countOn(todayKey)
+  const thisWeekCount = weekDays.reduce((sum, day) => sum + countOn(calendarDayKey(day)), 0)
+  const pastCount = [...bookingsByDate.keys()].reduce((sum, key) => (key < todayKey ? sum + countOn(key) : sum), 0)
 
   if (loading && scopedBookings.length === 0) {
     return (
@@ -754,7 +756,7 @@ export function ScheduleScreen({
                 selected={selectedDate ? isSameDay(day, selectedDate) : false}
                 onClick={() => {
                   setSelectedDate(day)
-                  if (isPast(startOfDay(day)) && !isToday(day)) setShowPast(true)
+                  if (daysFromToday(day) < 0) setShowPast(true)
                 }}
               />
             )

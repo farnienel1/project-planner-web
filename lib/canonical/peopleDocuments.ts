@@ -102,8 +102,11 @@ export function documentInstantMs(raw: unknown): number | null {
     const value = raw.trim()
     if (!value) return null
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const ms = Date.parse(`${value}T12:00:00Z`)
-      return Number.isNaN(ms) ? null : ms
+      // Counted from the 1st, never `Date.parse` on the day itself: Chrome reads "2026-02-30" as 2 March, Safari and the
+      // iPhone's engine as no date (1.168.0).
+      const first = Date.parse(`${value.slice(0, 8)}01T12:00:00Z`)
+      const day = Number(value.slice(8))
+      return Number.isNaN(first) || day < 1 || day > 31 ? null : first + (day - 1) * 86_400_000
     }
     const ms = Date.parse(value)
     return Number.isNaN(ms) ? null : ms

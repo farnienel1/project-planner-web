@@ -2,6 +2,10 @@
  * Rulebook 1.146.0: what web did at 1.144.0, run through web's own functions (P214, P216, P72, P132, P133, P247, P248,
  * P303, P116). `r1146Golden.json` was recorded before any call site moved; `r1146Golden.test.ts` runs the same cases
  * again and compares.
+ *
+ * Recorded again at 1.168.0 (P658), these variation cases only: the job's log is written inside each save's transaction,
+ * so a refused log refuses the whole add ("create, item copy refused"), and a renumber writes the log once, before the
+ * item copies. Recorded before that, "order moved" had lost VO-005's log entry: three writers of one log at once.
  */
 import { mock } from 'node:test'
 import { UserRole, type Booking, type HolidayBooking, type Operative, type User } from '../../types/index'
