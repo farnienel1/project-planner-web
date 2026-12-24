@@ -28,7 +28,8 @@ export function timesheetEntryListTitles(managerHasSigned: boolean): { priceWork
 
 /**
  * One line's amount: a declined line shows 0 and an edited one its new amount, each with the old amount (`was`) struck
- * through beside it. Everything else, and an edit back to the same amount, shows the line's own amount alone.
+ * through beside it; a declined one the person changed since shows 0 the same way (1.167.0,
+ * `timesheetEntryDeclinedWaiting`). Everything else, and an edit back to the same amount, shows the line's own amount alone.
  * `decisionsApply`: the line manager has signed, or this is the line manager's own review.
  */
 export function timesheetLineAmountShown(input: {
@@ -39,7 +40,7 @@ export function timesheetLineAmountShown(input: {
   decisionsApply: boolean
 }): { amount: number; was: number | null } {
   const { amount, paidAmount, decision } = input
-  const changed = decision === 'declined' || (decision === 'edited' && amount !== paidAmount)
+  const changed = decision === 'declined' || (amount !== paidAmount && (decision === 'edited' || (decision === 'pending' && paidAmount === 0)))
   return input.decisionsApply && changed ? { amount: paidAmount, was: amount } : { amount, was: null }
 }
 
@@ -78,7 +79,7 @@ function movedBy<L extends TimesheetTotalsLine>(input: TimesheetTotalsInput<L>):
     }
     return moved
   }
-  const own = timesheetTotals({ ...input, extrasMode: 'raw' })
+  const own = timesheetTotals({ ...input, extrasMode: 'raw', asSubmitted: true })
   const decided = timesheetTotals({ ...input, extrasMode: 'decided', applyLabourReviews: true })
   return own.total - decided.total
 }

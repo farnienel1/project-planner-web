@@ -60,6 +60,7 @@ import {
   formatPayePayrunDay,
   organizationOvertimeMultiplier,
   overtimeCogPreview,
+  overtimeCogStart,
   overtimeHubAccess,
   overtimeLinesTotal,
   overtimeStrikeOutcome,
@@ -697,7 +698,7 @@ function OvertimeLines(props: {
   const [deciderChoices, setDeciderChoices] = useState<Record<string, OvertimeChoice>>({})
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const [cog, setCog] = useState<{ booking: OvertimeBookingInput; target: 'choice' | 'direct' | 'decision' } | null>(null)
+  const [cog, setCog] = useState<{ booking: OvertimeBookingInput; target: 'choice' | 'direct' | 'decision'; requestLine?: OvertimeRequestLine } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ summary: string; run: () => void } | null>(null)
 
   const onError = (e: Error) => setLoadError(e.message)
@@ -912,7 +913,7 @@ function OvertimeLines(props: {
               setChoices={setDeciderChoices}
               busy={busy}
               requesterIds={operativeIds}
-              onCog={(booking) => setCog({ booking, target: 'decision' })}
+              onCog={(booking, requestLine) => setCog({ booking, target: 'decision', requestLine })}
               onReturn={(decisions) =>
                 run(async () => {
                   const result = await returnOvertimeRequest({
@@ -1002,19 +1003,20 @@ function OvertimeLines(props: {
       {cog ? (
         <CogDialog
           booking={cog.booking}
+          requestLine={cog.requestLine}
           organization={organization}
           timeZone={timeZone}
           onClose={() => setCog(null)}
           onSave={(edit) => {
             const target = cog.target
-            const booking = cog.booking
+            const { booking, requestLine } = cog
             setCog(null)
             if (target === 'direct') void direct(booking, { action: 'edit', ...edit })
             else if (target === 'choice') {
               const line = lines.find((row) => row.bookingId.toLowerCase() === booking.id.toLowerCase())
-              if (line) choose(line, { kind: 'cog', ...edit })
+              if (line) choose(line, { kind: 'cog', booking, ...edit })
             } else {
-              setDeciderChoices((d) => ({ ...d, [booking.id]: overtimeChoiceAfter(d[booking.id], { kind: 'cog', ...edit }) }))
+              setDeciderChoices((d) => ({ ...d, [booking.id]: overtimeChoiceAfter(d[booking.id], { kind: 'cog', booking, requestLine, ...edit }) }))
             }
           }}
         />
@@ -1061,7 +1063,7 @@ function RequestReview(props: {
   choices: Record<string, OvertimeChoice>
   setChoices: (update: (d: Record<string, OvertimeChoice>) => Record<string, OvertimeChoice>) => void
   busy: boolean
-  onCog: (booking: OvertimeBookingInput) => void
+  onCog: (booking: OvertimeBookingInput, requestLine: OvertimeRequestLine) => void
   onReturn: (decisions: Record<string, OvertimeDecision>) => void
   requesterIds: ReadonlyArray<string>
 }) {
@@ -1119,7 +1121,7 @@ function RequestReview(props: {
                 role="decider"
                 onCross={() => choose(line.bookingId, { kind: 'cross' })}
                 onTick={() => choose(line.bookingId, { kind: 'tick' })}
-                onCog={() => props.onCog(booking)}
+                onCog={() => props.onCog(booking, line)}
               />
             ) : null}
           </div>
@@ -1147,17 +1149,18 @@ function RequestReview(props: {
 
 function CogDialog(props: {
   booking: OvertimeBookingInput
+  /** The request line being decided: the dialog opens at the times and the rate the person asked for. */
+  requestLine?: OvertimeRequestLine
   organization: unknown
   timeZone: string
   onClose: () => void
   onSave: (edit: { start: string; end: string; multiplier: number | null }) => void
 }) {
-  const [start, setStart] = useState(props.booking.workStartTime || '07:30')
-  const [end, setEnd] = useState(props.booking.workEndTime || '16:00')
-  const [multiplier, setMultiplier] = useState<number | null>(
-    typeof props.booking.otMultiplierOverride === 'number' ? props.booking.otMultiplierOverride : null
-  )
-  const preview = overtimeCogPreview({ booking: props.booking, organization: props.organization, timeZone: props.timeZone, start, end, multiplier })
+  const from = overtimeCogStart({ booking: props.booking, requestLine: props.requestLine })
+  const [start, setStart] = useState(from.start)
+  const [end, setEnd] = useState(from.end)
+  const [multiplier, setMultiplier] = useState<number | null>(from.multiplier)
+  const preview = overtimeCogPreview({ booking: props.booking, requestLine: props.requestLine, organization: props.organization, timeZone: props.timeZone, start, end, multiplier })
   const orgRate = organizationOvertimeMultiplier(props.organization, props.booking.dayKey, props.timeZone)
   return (
     <Modal

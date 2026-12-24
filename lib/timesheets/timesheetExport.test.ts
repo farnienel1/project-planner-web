@@ -113,7 +113,7 @@ test('invoiceRateChangeNotes includes in-period user history like iOS', () => {
   assert.match(notes[0], /Rate updated to £220.00/)
 })
 
-test('Email and export PDF uses raw payroll, skips declined extras, and uses revised extra amounts', () => {
+test('Email and export PDF leaves out declined days and extras, and uses revised extra amounts', () => {
   const payroll: TimesheetPayrollSummary = {
     totalHours: 16,
     overtimeHours: 0,
@@ -192,7 +192,11 @@ test('Email and export PDF uses raw payroll, skips declined extras, and uses rev
     exported.some((line) => line.description.includes('Parking')),
     false
   )
-  assert.equal(invoiceLinesTotal(exported), 460)
+  // 1.167.0: the declined day is left out before a line manager signs too, as in the copy the signature makes. A sheet
+  // exported without either keeps its 460.
+  assert.equal(invoiceLinesTotal(exported), 260)
+  const exportedBefore = { ...draft, exportedAt: new Date('2026-10-05T09:00:00Z') }
+  assert.equal(invoiceLinesTotal(invoiceLinesForTimesheet({ payroll, draft: exportedBefore, timeZone: 'Europe/London', extrasMode: 'export' })), 460)
 
   const generated = invoiceLinesForTimesheet({
     payroll,
@@ -200,12 +204,20 @@ test('Email and export PDF uses raw payroll, skips declined extras, and uses rev
     timeZone: 'Europe/London',
     extrasMode: 'raw',
   })
+  // 1.167.0: a declined entry is left out of the person's own document too (it was listed, £12 of the 492, before).
   assert.equal(
     generated.some((line) => line.description.includes('Parking')),
-    true
+    false
   )
-  assert.equal(invoiceLinesTotal(generated), 492)
-  const parking = generated.find((line) => line.projectName === 'Expense')
+  assert.equal(invoiceLinesTotal(generated), 480)
+  const undecided = invoiceLinesForTimesheet({
+    payroll,
+    draft: { ...draft, expenseEntries: draft.expenseEntries.map((entry) => ({ ...entry, managerDecision: 'pending' as const })) },
+    timeZone: 'Europe/London',
+    extrasMode: 'raw',
+  })
+  assert.equal(invoiceLinesTotal(undecided), 492)
+  const parking = undecided.find((line) => line.projectName === 'Expense')
   assert.equal(parking?.jobNumber, '—')
   // 17 Nov: a price work / expense row shows its title (and description), never "0h · rate not set".
   assert.equal(parking?.details, 'Parking')

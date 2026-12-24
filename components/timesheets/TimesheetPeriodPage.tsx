@@ -37,7 +37,7 @@ import {
   userTimesheetSelfSigned,
 } from '@/lib/timesheets/timesheetApprovalPolicy'
 import { applyWeeklyReportOverride } from '@/lib/timesheets/weeklyReportOverride'
-import { draftAfterEntryChange, entryChangeWarning, entryFromForm, ownerSignedDraft } from '@/lib/timesheets/timesheetOwnerSave'
+import { draftAfterEntryChange, entryChangeWarning, entryFromForm, ownerSignedDraft, savesInFlight } from '@/lib/timesheets/timesheetOwnerSave'
 import {
   clearSignedBookingsPending,
   draftBookingChanges,
@@ -46,6 +46,7 @@ import {
   signedTimesheetSheetFromDraft,
   draftForFigures,
   draftForFiguresWithRebuild,
+  draftSignedBookingRecord,
   SNAPSHOT_BEING_REBUILT_NOTE,
   SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE,
   timesheetPersonIds,
@@ -131,7 +132,10 @@ import {
   timesheetReviewDeleteBookingWarning,
   TIMESHEET_REVIEW_BOOKING_REFUSED_MESSAGE,
   TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE,
+  TIMESHEET_ENTRY_DECLINED_WAITING_LABEL,
   TIMESHEET_SIGNATURE_REMOVED_MESSAGE,
+  TIMESHEET_SIGN_CHANGED_MESSAGE,
+  timesheetEntryDeclinedWaiting,
   TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE,
   TIMESHEET_REVIEW_EDIT_BOOKING_NOTE,
   TIMESHEET_EARLIER_VERSIONS_LABEL,
@@ -655,6 +659,9 @@ export function TimesheetPeriodPage({
   const entryAccess = canEditTimesheetEntry(draft, { viewerIsOwner: mode === 'mine', selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   // Rulebook 1.22.0 (§8): every figure below is `timesheetTotals` — the invoice rows summed — never an app sum.
   const sheetDays = subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : null
+  // 1.167.0 (P601): the line manager's decisions count before anyone signs too, as in the list and in the copy a signature
+  // makes. An exported sheet keeps the figures it was exported with: the decided ones when it holds a signed copy.
+  const decisionsApply = managerHasSigned || !draft.exportedAt || figuresDraft.weeklyReportOverride != null
   const shownTotals = draftTotalsShown({
     managerHasSigned,
     lines: payroll.lineItems,
@@ -662,7 +669,7 @@ export function TimesheetPeriodPage({
     // Review of #344: a revision is priced in `decided` mode for everyone (its copied entries carry their decisions).
     // Review of #413: a reviewer viewing an exported sheet keeps the decided totals they saw before 1.71.0 hid the
     // line actions (an older self-signed export with review decisions and no snapshot).
-    decided: managerHasSigned || canManagerReview || isRevision || (mode === 'review' && viewerIsReviewer && Boolean(draft.exportedAt)),
+    decided: decisionsApply || isRevision || (mode === 'review' && viewerIsReviewer),
     reviewing: canManagerReview,
     timesheetDays: sheetDays,
     timeZone,
@@ -799,8 +806,14 @@ export function TimesheetPeriodPage({
   const addExtrasRef = useRef<HTMLDivElement | null>(null)
 
   const persistOrganizationId = organization?.id
+  const [saves] = useState(savesInFlight)
   const persist = useCallback(
-    async (next: TimesheetDraft, signing: Parameters<typeof applyWeeklyReportOverride>[0]['signing'] = null) => {
+    async (
+      next: TimesheetDraft,
+      signing: Parameters<typeof applyWeeklyReportOverride>[0]['signing'] = null,
+      /** 1.167.0: the bookings on the sheet when the person opened it to sign (`timesheetSavePlan`, `bookingsShown`). */
+      bookingsShown: Parameters<typeof saveTimesheetDraft>[0]['bookingsShown'] = null
+    ) => {
       if (!persistOrganizationId) return
       // 1.43.0: never save over a sheet that could not be loaded (a second copy under another id).
       if (loadFailed) throw new Error(TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE)
@@ -844,7 +857,7 @@ export function TimesheetPeriodPage({
         roster: rulebookRoster(users),
       })
       const signedHere = Boolean(baseDraft.current?.operativeSignedAt || baseDraft.current?.managerSignedAt)
-      const reviews = await saveTimesheetDraft({
+      const reviews = await saves.track(saveTimesheetDraft({
         organizationId: persistOrganizationId,
         userId: subjectUser.id,
         weekStart: periodStart,
@@ -853,11 +866,12 @@ export function TimesheetPeriodPage({
         timeZone,
         documentId: sourceDocumentId.current,
         base: baseDraft.current,
+        bookingsShown,
         // Rulebook 1.90.0 (review of #457 finding 2): decisions are recorded for Cancel changes only while making changes.
         access: { reviewer, subjectHasLineManager: !userTimesheetSelfSigned(subjectUser, users), makingChanges },
         // They were told before the change unless they signed on another device since this screen loaded.
         onSignatureRemoved: () => setReviewNotice(signedHere ? null : TIMESHEET_SIGNATURE_REMOVED_MESSAGE),
-      })
+      }))
       // 1.47.0: the record's server time was written once with this save; later saves never re-stamp it.
       // Third review #325: cleared on the draft as it is now, also when it changed during this save.
       const signedInstant = withOverride.operativeSignedBookingsAtPending ? withOverride.operativeSignedBookingsSignedAt ?? null : null
@@ -892,6 +906,7 @@ export function TimesheetPeriodPage({
       timeZone,
       users,
       makingChanges,
+      saves,
     ]
   )
 
@@ -1446,6 +1461,15 @@ export function TimesheetPeriodPage({
   // Rulebook 1.74.0 §13 (owner report 23 Nov: two "needs sign-off" pushes): one signature per press — a second click
   // before the first save finished would write a second signature (its own notice id, 1.60.1) and a second push.
   const signingRef = useRef(false)
+  // 1.167.0 (P601): the bookings on the sheet as they were when they opened it to sign, once everything they are read
+  // from has loaded. The rulebook compares them with the ones the signature records.
+  const signBookingsShown = useRef<Parameters<typeof saveTimesheetDraft>[0]['bookingsShown']>(null)
+  useEffect(() => {
+    if (!signOpen) signBookingsShown.current = null
+    else if (signInputsLoaded && !signBookingsShown.current) {
+      signBookingsShown.current = draftSignedBookingRecord({ lines: payroll.lineItems, bookings, managerSiteBookings, timeZone })
+    }
+  }, [signOpen, signInputsLoaded, payroll.lineItems, bookings, managerSiteBookings, timeZone])
   const handleOperativeSign = async () => {
     if (!viewer || !signature) return
     if (signingRef.current) return
@@ -1483,7 +1507,9 @@ export function TimesheetPeriodPage({
         subject: subjectUser,
         users,
       })
-      await persist(next, { action: 'ownerSign', bookingsReopened })
+      // An edit made a moment ago is saved first, so the signature is judged against it and not refused for it.
+      await saves.answered()
+      await persist(next, { action: 'ownerSign', bookingsReopened }, signBookingsShown.current)
       // Owner decision 17 Nov (review of #363): this pay run no longer waits for the person — the sidebar triangle drops it
       // (the hub's own answer, `useMineChangedStore`; the hub replaces it the next time it works it out).
       useMineChangedStore.getState().resolvePeriod(mineChangedKey(organization?.id, subjectUser.id), periodStartKey(periodStart, timeZone))
@@ -1506,6 +1532,15 @@ export function TimesheetPeriodPage({
       // Not saved, so the signature does not stay on the screen.
       setDraft(draft)
       setError(err instanceof Error ? err.message : 'Failed to sign timesheet')
+      // 1.167.0 (P601): they would have signed figures this page had not shown. Back to the sheet, loaded again, so the
+      // next Sign is for the new ones.
+      if (err instanceof Error && err.message === TIMESHEET_SIGN_CHANGED_MESSAGE) {
+        setSignOpen(false)
+        setSignature(null)
+        pendingRemote.current = null
+        setUpdatedElsewhere(false)
+        setLoadAttempt((attempt) => attempt + 1)
+      }
     } finally {
       signingRef.current = false
       setBusy(false)
@@ -1696,9 +1731,9 @@ export function TimesheetPeriodPage({
       // 17 Nov: the invoice is built from exactly the figures the screen shows (`draftForFigures`), never a stale copy.
       draft: figuresDraft,
       timeZone,
-      // Rulebook 1.53.0 (B12): once the line manager has signed, the invoice applies their decisions (`decided`),
-      // even before a signed snapshot is written — the same invoice the summary shows.
-      extrasMode: draft.managerSignedAt || isRevision ? 'export' : 'raw',
+      // Rulebook 1.53.0 (B12): the invoice applies the decisions (`decided`) even before a signed snapshot is written:
+      // the same invoice the summary shows. 1.167.0: on a self-signed sheet too, unless it is exported already.
+      extrasMode: decisionsApply || isRevision ? 'export' : 'raw',
       standardDayHours: weekdayPaidHours(payrollPolicy),
       standardDayHoursOn: (date: Date) => weekdayPaidHours(policyOnDay(date)),
       dayPolicyOn: policyOnDay,
@@ -1709,7 +1744,7 @@ export function TimesheetPeriodPage({
     const invoiceHours = draftTimesheetTotals({
       lines: payroll.lineItems,
       draft: figuresDraft,
-      decided: Boolean(draft.managerSignedAt) || isRevision,
+      decided: decisionsApply || isRevision,
       timesheetDays: subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : [],
       timeZone,
     }).hours
@@ -1728,7 +1763,7 @@ export function TimesheetPeriodPage({
       weekStart: periodStart,
       weekEnd: periodEnd,
       // Rulebook 1.53.0 (B15, review of #331): the invoice's hours are the same `timesheetTotals.hours` as the screen,
-      // for the same rows (`decided` once the line manager has signed).
+      // for the same rows.
       totalHours: invoiceHours,
       totalDays: invoiceHours / Math.max(weekdayPaidHours(payrollPolicy), 0.01),
       amount: invoiceLinesTotal(lines),
@@ -1867,8 +1902,9 @@ export function TimesheetPeriodPage({
   if (signOpen || managerSignOpen) {
     const signTotals = draftTimesheetTotals({
       lines: payroll.lineItems,
-      draft,
-      decided: managerHasSigned || managerSignOpen || isRevision,
+      // 1.167.0 (P601): the same figures as the sheet behind it, the line manager's decisions included.
+      draft: figuresDraft,
+      decided: true,
       reviewing: managerSignOpen,
       timesheetDays: sheetDays,
       timeZone,
@@ -1907,7 +1943,7 @@ export function TimesheetPeriodPage({
               line={row.line}
               allLines={payroll.lineItems}
               draft={draft}
-              managerHasSigned={managerHasSigned}
+              managerHasSigned={decisionsApply}
               canReview={false}
               reviewing={mode === 'review'}
               dayPolicy={policyOnDay(row.line.date)}
@@ -2159,7 +2195,7 @@ export function TimesheetPeriodPage({
                       line={row.line}
                       allLines={payroll.lineItems}
                       draft={draft}
-                      managerHasSigned={managerHasSigned}
+                      managerHasSigned={decisionsApply}
                       canReview={canManagerReview}
                       bookingEditsOnly={!canManagerReview && reviewerBookingEditsOpen}
                       reviewing={mode === 'review'}
@@ -2231,14 +2267,16 @@ export function TimesheetPeriodPage({
                 title: item.title,
                 jobNumber: priceWorkJobNumberText(item.jobNumber),
                 details: item.details,
-                amount: effectivePriceWorkAmount(item, managerHasSigned),
+                amount: effectivePriceWorkAmount(item, decisionsApply || timesheetEntryDeclinedWaiting(item)),
                 original: item.amount,
                 decision: item.managerDecision,
-                removed: managerHasSigned && item.managerDecision === 'declined',
+                removed: decisionsApply && item.managerDecision === 'declined',
+                statusLabel: timesheetEntryDeclinedWaiting(item) ? TIMESHEET_ENTRY_DECLINED_WAITING_LABEL : null,
                 evidence: item.evidence ?? [],
                 legacyReceipt: null,
               }))}
               managerHasSigned={managerHasSigned}
+              decisionsApply={decisionsApply}
               canEdit={entryAccess.allowed}
               onEdit={(id) => beginEditEntry('priceWork', id)}
               onDelete={(id) => deleteEntry('priceWork', id)}
@@ -2252,14 +2290,16 @@ export function TimesheetPeriodPage({
                 title: item.title,
                 jobNumber: item.jobNumber.trim(),
                 details: item.details,
-                amount: effectiveExpenseAmount(item, managerHasSigned),
+                amount: effectiveExpenseAmount(item, decisionsApply || timesheetEntryDeclinedWaiting(item)),
                 original: item.amount,
                 decision: item.managerDecision,
-                removed: managerHasSigned && item.managerDecision === 'declined',
+                removed: decisionsApply && item.managerDecision === 'declined',
+                statusLabel: timesheetEntryDeclinedWaiting(item) ? TIMESHEET_ENTRY_DECLINED_WAITING_LABEL : null,
                 evidence: item.evidence ?? [],
                 legacyReceipt: item.receiptName || null,
               }))}
               managerHasSigned={managerHasSigned}
+              decisionsApply={decisionsApply}
               canEdit={entryAccess.allowed}
               onEdit={(id) => beginEditEntry('expense', id)}
               onDelete={(id) => deleteEntry('expense', id)}
@@ -2294,6 +2334,7 @@ export function TimesheetPeriodPage({
                 }),
               }))}
               managerHasSigned
+              decisionsApply
               canEdit={lateAllowed.allowed}
               onEdit={(id) => {
                 const found = lateExtras.find((entry) => entry.id === id)
@@ -2307,6 +2348,8 @@ export function TimesheetPeriodPage({
               draft={draft}
               canReview={canManagerReview}
               canReviewLate={canReviewLateExtras}
+              // 1.167.0: nobody counter-signs a self-signed sheet, so a declined entry the person changed is decided here.
+              canReviewDeclined={mode === 'review' && viewerIsReviewer && sheetSelfSigned && !draftStoredExported(draft)}
               // Rulebook 1.76.0 (owner answer 23 Nov, b): in Make changes mode the line manager may also remove (✕) or
               // change (⚙) the signed price work and expenses; there is nothing to approve (✓).
               canChangeSigned={makingChanges && !canManagerReview}
@@ -2858,7 +2901,7 @@ function LiveReviewExtraAmount({
       </span>
     )
   }
-  if (decision === 'declined') {
+  if (decision === 'declined' || timesheetEntryDeclinedWaiting({ managerDecision: decision, managerRevisedAmount: revisedAmount })) {
     return <b style={{ color: 'var(--pu-muted)', textDecoration: 'line-through' }}>{money(amount, currency)}</b>
   }
   return <b>{money(amount, currency)}</b>
@@ -3082,6 +3125,7 @@ function ExtraList({
   title,
   items,
   managerHasSigned,
+  decisionsApply,
   canEdit,
   onEdit,
   onDelete,
@@ -3104,6 +3148,8 @@ function ExtraList({
     statusLabel?: string | null
   }>
   managerHasSigned: boolean
+  /** 1.167.0: the amounts are the decided ones (always, but on an exported sheet no line manager signed). */
+  decisionsApply: boolean
   /** Rulebook 1.45.0 (`canEditTimesheetEntry`): the owner may edit or delete until the line manager signs. */
   canEdit: boolean
   onEdit: (id: string) => void
@@ -3138,7 +3184,7 @@ function ExtraList({
                 <span style={{ display: 'inline-block', marginTop: 4 }}>
                   <Chip tone={item.decision === 'pending' ? 'amber' : decisionTone(item.decision)}>{item.statusLabel}</Chip>
                 </span>
-              ) : managerHasSigned && item.decision !== 'pending' ? (
+              ) : decisionsApply && item.decision !== 'pending' && (managerHasSigned || item.decision !== 'approved') ? (
                 <span style={{ display: 'inline-block', marginTop: 4 }}>
                   <Chip tone={decisionTone(item.decision)}>{decisionLabel(item.decision)}</Chip>
                 </span>
@@ -3148,7 +3194,7 @@ function ExtraList({
               original={item.original}
               effective={item.amount}
               decision={item.decision}
-              managerHasSigned={managerHasSigned}
+              managerHasSigned={decisionsApply || Boolean(item.statusLabel)}
             />
           </div>
         ))}
@@ -3161,6 +3207,7 @@ function ReviewExtras({
   draft,
   canReview,
   canReviewLate,
+  canReviewDeclined = false,
   canChangeSigned = false,
   timeZone,
   onSave,
@@ -3170,6 +3217,8 @@ function ReviewExtras({
   canReview: boolean
   /** Late extras' own ✓ ✕ ⚙ — also while only late extras wait (the signed lines are not reviewed then). */
   canReviewLate?: boolean
+  /** 1.167.0: ✓ ✕ ⚙ on a declined entry the person changed since, on a self-signed person's sheet (an admin decides it). */
+  canReviewDeclined?: boolean
   /** 1.76.0: Make changes on a signed-off sheet — ✕ / ⚙ on the signed entries, no ✓ (late extras unchanged). */
   canChangeSigned?: boolean
   timeZone: string
@@ -3260,6 +3309,8 @@ function ReviewExtras({
             {draft.expenseEntries.map((entry, index) => {
               const effective = effectiveExpenseAmount(entry, !canReview, canReview)
               const removed = entry.managerDecision === 'declined'
+              const waiting = timesheetEntryDeclinedWaiting(entry)
+              const canDecide = canReview || (canReviewDeclined && waiting)
               return (
                 <div key={entry.id} className="pu-item" style={{ alignItems: 'flex-start', opacity: removed ? 0.55 : undefined }}>
                   <span className="grow">
@@ -3272,6 +3323,11 @@ function ReviewExtras({
                     {!entry.evidence?.length && entry.receiptName ? (
                       <span className="pu-sub">
                         {entry.receiptName} · {CLAIM_EVIDENCE_LEGACY_RECEIPT_NOTE}
+                      </span>
+                    ) : null}
+                    {waiting ? (
+                      <span style={{ display: 'inline-block', marginTop: 4 }}>
+                        <Chip tone="amber">{TIMESHEET_ENTRY_DECLINED_WAITING_LABEL}</Chip>
                       </span>
                     ) : null}
                     {canReview ? (
@@ -3289,10 +3345,11 @@ function ReviewExtras({
                       />
                     )}
                   </span>
-                  {canReview || canChangeSigned ? (
+                  {canDecide || canChangeSigned ? (
                     <TickCross
                       decision={entry.managerDecision}
-                      onApprove={!canReview ? undefined : () => {
+                      undecided={waiting}
+                      onApprove={!canDecide ? undefined : () => {
                         const next = [...draft.expenseEntries]
                         next[index] = { ...entry, managerDecision: 'approved', managerRevisedAmount: null }
                         onSave({ ...draft, expenseEntries: next })
@@ -3308,7 +3365,7 @@ function ReviewExtras({
                           entry.id,
                           entry.title,
                           entry.amount,
-                          entry.managerRevisedAmount ?? entry.amount
+                          waiting ? entry.amount : entry.managerRevisedAmount ?? entry.amount
                         )
                       }
                     />
@@ -3325,6 +3382,8 @@ function ReviewExtras({
             {draft.priceWorkEntries.map((entry, index) => {
               const effective = effectivePriceWorkAmount(entry, !canReview, canReview)
               const removed = entry.managerDecision === 'declined'
+              const waiting = timesheetEntryDeclinedWaiting(entry)
+              const canDecide = canReview || (canReviewDeclined && waiting)
               return (
                 <div key={entry.id} className="pu-item" style={{ alignItems: 'flex-start', opacity: removed ? 0.55 : undefined }}>
                   <span className="grow">
@@ -3334,6 +3393,11 @@ function ReviewExtras({
                       {entry.evidence?.length ? ` · ${claimEvidenceCountText(entry.evidence.length)}` : ''}
                     </span>
                     <EvidenceLinks evidence={entry.evidence} />
+                    {waiting ? (
+                      <span style={{ display: 'inline-block', marginTop: 4 }}>
+                        <Chip tone="amber">{TIMESHEET_ENTRY_DECLINED_WAITING_LABEL}</Chip>
+                      </span>
+                    ) : null}
                     {canReview ? (
                       <LiveReviewExtraAmount
                         amount={entry.amount}
@@ -3349,10 +3413,11 @@ function ReviewExtras({
                       />
                     )}
                   </span>
-                  {canReview || canChangeSigned ? (
+                  {canDecide || canChangeSigned ? (
                     <TickCross
                       decision={entry.managerDecision}
-                      onApprove={!canReview ? undefined : () => {
+                      undecided={waiting}
+                      onApprove={!canDecide ? undefined : () => {
                         const next = [...draft.priceWorkEntries]
                         next[index] = { ...entry, managerDecision: 'approved', managerRevisedAmount: null }
                         onSave({ ...draft, priceWorkEntries: next })
@@ -3368,7 +3433,7 @@ function ReviewExtras({
                           entry.id,
                           entry.title,
                           entry.amount,
-                          entry.managerRevisedAmount ?? entry.amount
+                          waiting ? entry.amount : entry.managerRevisedAmount ?? entry.amount
                         )
                       }
                     />

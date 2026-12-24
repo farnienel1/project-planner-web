@@ -35,6 +35,7 @@ import { signedTimesheetBookingChanges, signedTimesheetChangesWithPayMarker, typ
 import {
   payrollLineReview,
   payrollLineReviewKey,
+  timesheetEntryDeclinedWaiting,
   timesheetEntryEffectiveAmount,
   timesheetEntryFingerprintMap,
   timesheetEntryReviewWriteFields,
@@ -774,7 +775,7 @@ export function timesheetSignedLiveLines(lines: ReadonlyArray<TimesheetPayrollLi
   }))
 }
 
-const LATE_VIEW_FIELDS = ['weeklyReportOverride', 'payrollLineReviews', 'extraEntryReviews', 'priceWorkEntries', 'expenseEntries', 'managerSignedAt'] as const
+const LATE_VIEW_FIELDS = ['weeklyReportOverride', 'payrollLineReviews', 'extraEntryReviews', 'priceWorkEntries', 'expenseEntries', 'managerSignedAt', 'exportedAt', 'revision'] as const
 
 /** The sheet as the late-extras rules read it (`timesheetSheetFields`). */
 function lateView(sheet: Record<string, unknown>): Record<string, unknown> {
@@ -963,6 +964,11 @@ export type TimesheetSignedSnapshot = {
   unchanged: boolean
 }
 
+/** A money row's decision in the signed copy: a declined entry the person changed since is signed as declined (1.167.0). */
+function agreedEntryDecision(entry: EntryRow): TimesheetSnapshotDecision {
+  return timesheetEntryDeclinedWaiting(entry) ? 'declined' : agreedDecision(entry.managerDecision)
+}
+
 function agreedDecision(decision: unknown): TimesheetSnapshotDecision {
   if (!decision || decision === 'pending') return 'approved'
   return decision as TimesheetSnapshotDecision
@@ -1054,7 +1060,7 @@ function moneyRows(sheet: Record<string, unknown>, exported: boolean, fallbackMs
     jobNumber: entry.jobNumber as string,
     dateMs: toMs(entry.startDate) as number,
     amount: amountOf(entry),
-    decision: agreedDecision(entry.managerDecision),
+    decision: agreedEntryDecision(entry),
   }))
   const expenses = rowsOf(sheet.expenseEntries).map((entry) => ({
     id: entry.id as string,
@@ -1063,7 +1069,7 @@ function moneyRows(sheet: Record<string, unknown>, exported: boolean, fallbackMs
     jobNumber: entry.jobNumber as string,
     dateMs: toMs(entry.date) as number,
     amount: amountOf(entry),
-    decision: agreedDecision(entry.managerDecision),
+    decision: agreedEntryDecision(entry),
   }))
   // Rulebook 1.54.0 §8: the late extras a reviewer approved join the money rows, marked `lateExtra`.
   const late = timesheetLateExtrasSnapshotRows(reviewerPreviewFields(sheet, exported), { entryFingerprints: entryFingerprintsOf(sheet) })
@@ -1081,9 +1087,15 @@ function moneyRows(sheet: Record<string, unknown>, exported: boolean, fallbackMs
   return { priceWork: [...priceWork, ...late.priceWork.map(lateRow)], expenses: [...expenses, ...late.expenses.map(lateRow)] }
 }
 
-function signedMoneyRows(stored: TimesheetSnapshotMoneyLine[] | undefined, fresh: TimesheetSnapshotMoneyLine[], refresh: boolean): TimesheetSnapshotMoneyLine[] {
+function signedMoneyRows(stored: TimesheetSnapshotMoneyLine[] | undefined, fresh: TimesheetSnapshotMoneyLine[], refresh: boolean, takesApprovals: boolean): TimesheetSnapshotMoneyLine[] {
   if (refresh || !Array.isArray(stored)) return fresh
-  return [...stored.filter((row) => row.lateExtra !== true), ...fresh.filter((row) => row.lateExtra === true)]
+  // 1.167.0: a row signed as declined that a reviewer has approved since takes the decision. Only on a self-signed
+  // sheet, where no line manager signs again to take it.
+  const paidNow = (row: TimesheetSnapshotMoneyLine) =>
+    takesApprovals && row.decision === 'declined'
+      ? fresh.find((now) => now.lateExtra !== true && now.decision !== 'declined' && normalizeDocumentId(now.id) === normalizeDocumentId(row.id))
+      : undefined
+  return [...stored.filter((row) => row.lateExtra !== true).map((row) => paidNow(row) ?? row), ...fresh.filter((row) => row.lateExtra === true)]
 }
 
 function copyFrom(value: unknown): TimesheetSignedCopy | null {
@@ -1269,8 +1281,8 @@ function reapplyCopy(existing: TimesheetSignedCopy, input: TimesheetSignedSnapsh
     approvedByName: text(sheet.managerSignedByName) || text(sheet.operativeSignedByName) || input.approver?.name || existing.approvedByName,
     selfSigned: input.selfSigned,
     lines: lines.map(flagged),
-    priceWork: signedMoneyRows(existing.priceWork, money.priceWork, input.refreshSignedMoney === true),
-    expenses: signedMoneyRows(existing.expenses, money.expenses, input.refreshSignedMoney === true),
+    priceWork: signedMoneyRows(existing.priceWork, money.priceWork, input.refreshSignedMoney === true, input.selfSigned && !exported),
+    expenses: signedMoneyRows(existing.expenses, money.expenses, input.refreshSignedMoney === true, input.selfSigned && !exported),
   }
 }
 
@@ -1373,8 +1385,8 @@ export function timesheetSignedSnapshot(input: TimesheetSignedSnapshotInput): Ti
           approvedByName: existing.approvedByName,
           selfSigned: existing.selfSigned,
           // 1.76.0: the repair rebuilds the labour only — the signed price work and expense rows stay as signed.
-          priceWork: signedMoneyRows(existing.priceWork, fresh.priceWork, input.refreshSignedMoney === true),
-          expenses: signedMoneyRows(existing.expenses, fresh.expenses, input.refreshSignedMoney === true),
+          priceWork: signedMoneyRows(existing.priceWork, fresh.priceWork, input.refreshSignedMoney === true, input.selfSigned && !exported),
+          expenses: signedMoneyRows(existing.expenses, fresh.expenses, input.refreshSignedMoney === true, input.selfSigned && !exported),
         })
       }
     }

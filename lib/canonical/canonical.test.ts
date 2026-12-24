@@ -8186,11 +8186,13 @@ test('1.10.0 hunt C H1: timesheetInvoiceRows — signed snapshot first, then rev
     ['labour', 'L1', 100],
     ['labour', 'L4', 60],
     ['priceWork', 'P1', 30],
-    ['expense', 'E1', 12.5],
+    // 1.167.0: the declined E1 is left out here too, so the person's own total never counts it (it read 12.50 before).
   ])
-  // Reviews count only once the line manager signed.
-  const unsigned = hcInvoiceRows({ sheet: { ...sheet, managerSignedAt: null }, payrollLines: lines, extrasMode: 'decided' })
-  assert.deepEqual(unsigned.filter((row) => row.kind === 'labour').map((row) => [row.id, row.amount]), [['L1', 100], ['L4', 60]])
+  // 1.167.0: reviews count before the line manager signs too; an exported sheet they never signed keeps its own lines.
+  const labour = (extra: Record<string, unknown>) =>
+    hcInvoiceRows({ sheet: { ...sheet, managerSignedAt: null, ...extra }, payrollLines: lines, extrasMode: 'decided' }).filter((row) => row.kind === 'labour').map((row) => [row.id, row.amount])
+  assert.deepEqual(labour({}), [['L1', 95]])
+  assert.deepEqual(labour({ exportedAt: '2026-11-02T10:00:00Z' }), [['L1', 100], ['L4', 60]])
 })
 
 test('1.10.0 hunt C H3: inviteAcceptWrites — role from the invitation; an existing account keeps its profile and the placeholder', () => {
@@ -10947,11 +10949,12 @@ test('1.22.0 timesheetTotals: declined expense, revised price work, stale review
   assert.equal(signed.total, 487.5)
 })
 
-test('1.22.0 timesheetTotals: a reviewer before signing sees their labour review; the invoice waits for the signature', () => {
+test('1.22.0 timesheetTotals: a reviewer before signing sees their labour review; since 1.167.0 so does every reader until it is exported', () => {
   const sheet = { payrollLineReviews: { 'OP-B1-NORMAL': { decision: 'edited', revisedAmount: 180 } } }
   const payrollLines = [{ id: 'op-B1-normal', amount: 200, paidHours: 8 }]
   assert.equal(R112.timesheetTotals({ sheet, payrollLines, extrasMode: 'decided', applyLabourReviews: true }).labour, 180)
-  assert.equal(R112.timesheetTotals({ sheet, payrollLines, extrasMode: 'decided' }).labour, 200)
+  assert.equal(R112.timesheetTotals({ sheet, payrollLines, extrasMode: 'decided' }).labour, 180)
+  assert.equal(R112.timesheetTotals({ sheet: { ...sheet, exportedAt: '2026-11-02T10:00:00Z' }, payrollLines, extrasMode: 'decided' }).labour, 200)
 })
 
 test('1.22.0 leaveReportRows: organisation leave year, weekends and bank holidays out, half days 0.5, ids without case', () => {
@@ -12222,6 +12225,70 @@ test('1.29.0 / 1.33.0 line state: confirmed review, pending request, booking cha
   assert.equal(r129.canGenerateOvertimeReport(r129.payeOvertimeLines({ ...base, bookings: [booking], reviews: [review] })), true)
   assert.equal(r129.canGenerateOvertimeReport(r129.payeOvertimeLines({ ...base, bookings: [booking], requests: [request] })), false)
   assert.equal(r129.canGenerateOvertimeReport([]), false)
+})
+
+test('1.167.0 quarter hours: a changed start or finish is on one; an end left as it was, and an old waiting request, may stay off it', () => {
+  const QUARTER = r129.OVERTIME_QUARTER_HOUR_MESSAGE
+  assert.equal(QUARTER, 'Start and finish times go in quarter hours (for example 07:30 or 07:45).')
+  const check = (start: string, end: string, multiplier: number | null = null, ...kept: Array<{ start?: unknown; end?: unknown } | null>) => r129.overtimeEditValidationError({ start, end, multiplier }, kept)
+  for (const minute of ['00', '15', '30', '45']) assert.equal(check(`07:${minute}`, '17:00'), null)
+  assert.deepEqual([check('07:40', '17:00'), check('07:30', '17:05')], [QUARTER, QUARTER])
+  // The other faults keep their own words.
+  assert.deepEqual([check('07:40', '07:40'), check('25:00', '17:00'), check('07:40', '17:00', 1.1)], [r129.OVERTIME_TIMES_MESSAGE, r129.OVERTIME_TIMES_MESSAGE, r129.OVERTIME_MULTIPLIER_MESSAGE])
+  // Kept: the same end only, never the other one's time.
+  assert.deepEqual([check('7:40', '17:00', 2, { start: '07:40', end: '17:10' }), check('07:30', '17:10', null, null, { start: '07:40', end: '17:10' })], [null, null])
+  assert.deepEqual([check('07:40', '17:00', null, { start: '07:30', end: '07:40' }), check('07:50', '17:10', null, { start: '07:40', end: '17:10' })], [QUARTER, QUARTER])
+
+  const context = { organization: R129_ORG, timeZone: R129_TZ }
+  const on = r129Booking('B1', '2026-11-04', '06:30', '17:00')
+  const old = r129Booking('B1', '2026-11-04', '06:40', '17:10')
+  const cog = (start: string, end: string, multiplier: number | null = null) => ({ action: 'edit' as const, start, end, multiplier })
+  // Preview, the request line, and a change made directly, each on a booking on and off the quarter.
+  for (const [booking, change, error] of [
+    [on, cog('06:40', '17:00'), QUARTER], [on, cog('06:45', '17:00'), null],
+    [old, cog('06:40', '17:10', 2), null], [old, cog('06:45', '17:10'), null], [old, cog('06:40', '17:15'), null], [old, cog('06:35', '17:10'), QUARTER],
+  ] as const) {
+    const label = `${booking.workStartTime} ${JSON.stringify(change)}`
+    assert.equal(r129.overtimeCogPreview({ booking, ...context, ...change }).error, error, label)
+    assert.equal(r129.overtimeRequestLineFields({ booking, ...context, proposal: change }) === null, error !== null, label)
+    assert.equal(r129.overtimeDirectWrites({ booking, action: change, userId: 'sam', reviewerId: 'sam', ...context }) === null, error !== null, label)
+    const choice = r129.overtimeChoiceAfter(r129.OVERTIME_EMPTY_CHOICE, { kind: 'cog', start: change.start, end: change.end, multiplier: change.multiplier, booking })
+    assert.equal(choice.edit === null, error !== null, label)
+  }
+  // The figures are still worked out: the same preview draws an old request.
+  const refused = r129.overtimeCogPreview({ booking: on, ...context, ...cog('06:40', '17:00') })
+  assert.deepEqual([refused.changed, refused.afterText !== refused.beforeText], [false, true])
+  // Without the booking the state machine leaves the quarter hour to the write; the cog again keeps the time it already had.
+  assert.deepEqual(r129.overtimeChoiceAfter(r129.OVERTIME_EMPTY_CHOICE, { kind: 'cog', start: '06:40', end: '17:00', multiplier: null }).edit, { start: '06:40', end: '17:00', multiplier: null })
+
+  // An old request at 06:40 already waiting on a booking stored on the quarter: ✓, ✕ and a rate change of it all go through.
+  const line = { ...r129.overtimeRequestLineFields({ booking: on, ...context, proposal: cog('06:45', '17:00') })!, proposedStart: '06:40' }
+  const request = r129.parseOvertimeRequestDocument('R1', { userId: 'sam', rangeStart: '2026-11-01', rangeEnd: '2026-11-30', status: 'pending', lines: [line] })
+  const decide = (decision: Parameters<typeof r129.overtimeReturnWrites>[0]['decisions'][string]) =>
+    r129.overtimeReturnWrites({ request, decisions: { B1: decision }, bookings: { B1: on }, ...context, deciderId: 'lm', requesterIds: ['sam'] })
+  const start = (decision: Parameters<typeof decide>[0]) => {
+    const result = decide(decision)
+    assert.equal(result.ok, true)
+    return result.ok ? result.bookingWrites[0]?.set.workStartTime : undefined
+  }
+  assert.equal(start({ action: 'approve' }), '06:40')
+  assert.equal(start({ action: 'edit', start: '06:40', end: '17:00', multiplier: 2 }), '06:40')
+  assert.equal(start({ action: 'edit', start: '06:15', end: '17:00', multiplier: null }), '06:15')
+  assert.equal(decide({ action: 'strike' }).ok, true)
+  assert.equal(decide({ action: 'edit', start: '06:50', end: '17:00', multiplier: null }).ok, false)
+
+  // The decider's ⚙ opens at what the person asked for, so 06:40 stays while they change only the rate or the finish.
+  const [asked] = request.lines
+  const opened = r129.overtimeCogStart({ booking: on, requestLine: asked })
+  assert.deepEqual(opened, { start: '06:40', end: '17:00', multiplier: null })
+  assert.deepEqual(r129.overtimeCogStart({ booking: { ...on, otMultiplierOverride: 2 } }), { start: '06:30', end: '17:00', multiplier: 2 })
+  assert.deepEqual(r129.overtimeCogStart({ booking: { workStartTime: '', workEndTime: null, otMultiplierOverride: null }, requestLine: { ...asked, action: 'keep' } }), { start: '07:30', end: '16:00', multiplier: null })
+  for (const [change, error] of [[{ ...opened, multiplier: 2 }, null], [{ ...opened, end: '17:15' }, null], [{ ...opened, start: '06:50' }, QUARTER]] as const) {
+    const preview = r129.overtimeCogPreview({ booking: on, requestLine: asked, ...context, ...change })
+    assert.deepEqual([preview.error, preview.changed], [error, error === null])
+    assert.equal(r129.overtimeChoiceAfter(null, { kind: 'cog', booking: on, requestLine: asked, ...change }).edit === null, error !== null)
+    assert.equal(decide({ action: 'edit', ...change }).ok, error === null)
+  }
 })
 
 test('1.29.0 / 1.33.0 red X: trim inside the day or window, delete when nothing is inside or the weekend pays a multiplier only', () => {
@@ -16626,6 +16693,25 @@ test('1.51.0 check line compares like with like: an unsigned sheet\'s expense is
   assert.equal(check?.awaitingClaims, 40)
 })
 
+test('1.167.0 check line: a declined booking counts once the sheet is signed off, as before; until then both sides read the bookings', () => {
+  const day = (id: string, dayKey: string) => ({ id: `op-${id}-normal`, amount: 250, dayKey })
+  const payrollLines = [day('b02', '2026-11-02'), day('b03', '2026-11-03')]
+  const check = (extra: Record<string, unknown>, hasLineManager: boolean) =>
+    wr151Run({
+      people: [{ ...wr151Admin, hasLineManager }],
+      bookings: wr151Bookings.slice(0, 2),
+      sheets: [{ personId: 'u-admin', startDayKey: '2026-11-01', endDayKey: '2026-11-15', payrollLines, sheet: { payrollLineReviews: { 'op-b03-normal': { decision: 'declined' } }, ...extra } }],
+    }).people[0].check
+  const signed = { operativeSignedAt: '2026-11-16T09:00:00Z', operativeSignedByName: 'Admin', operativeSignatureImageBase64: 'aGk=' }
+  assert.equal(check({}, true)?.label, 'Timesheet: Not started · Timesheet £500.00 ✓')
+  assert.equal(check(signed, true)?.label, 'Timesheet: Submitted · Timesheet £500.00 ✓')
+  const counterSigned = { ...signed, managerSignedAt: '2026-11-16T10:00:00Z', managerSignedByName: 'Boss', managerSignatureImageBase64: 'aGk=' }
+  assert.equal(check(counterSigned, true)?.label, 'Timesheet: Signed · Timesheet £250.00 · report £500.00')
+  // Nobody signs after a self-signed person: their signature settles it. An export keeps the figures it went out with.
+  assert.equal(check(signed, false)?.label, 'Timesheet: Signed · Timesheet £250.00 · report £500.00')
+  assert.equal(check({ ...signed, exportedAt: '2026-11-17T09:00:00Z' }, false)?.label, 'Timesheet: Exported · Timesheet £500.00 ✓')
+})
+
 test('1.51.0 check line: two users records of one person on one run are one invoice, not two', () => {
   const person = { ...wr151Admin, ids: ['u-admin', 'op-admin', 'u-dup'] }
   const payrollLines = [{ id: 'op-b02-normal', amount: 250, dayKey: '2026-11-02' }]
@@ -16761,9 +16847,12 @@ test('1.53.0 A2 timesheetTotals.hours leaves out a declined labour line, edited 
   assert.equal(totals.labour, 200)
   assert.equal(totals.hours, 8)
   assert.equal(totals.overtimeHours, 0)
-  // Before the line manager signs (owner draft) the review does not apply to money, nor to hours.
-  const draft = R112.timesheetTotals({ sheet: { payrollLineReviews: signed.payrollLineReviews }, payrollLines, extrasMode: 'decided' })
-  assert.deepEqual([draft.labour, draft.hours], [437.5, 17.5])
+  // 1.167.0: the same before the line manager signs. On an exported sheet they never signed the review counts for neither.
+  const unsigned = (extra: Record<string, unknown>) => {
+    const { labour, hours } = R112.timesheetTotals({ sheet: { payrollLineReviews: signed.payrollLineReviews, ...extra }, payrollLines, extrasMode: 'decided' })
+    return [labour, hours]
+  }
+  assert.deepEqual([unsigned({}), unsigned({ exportedAt: '2026-10-28T10:00:00Z' })], [[200, 8], [437.5, 17.5]])
 })
 
 test('1.53.0 A3 leave cover finds leave stored under a same-email or former users id', () => {

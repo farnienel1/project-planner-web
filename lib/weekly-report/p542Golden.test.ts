@@ -46,6 +46,21 @@ function plain(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined).map(([key, entry]) => [key, plain(entry)]))
 }
 
+/**
+ * 1.167.0: a sheet also names its export and its revision, which the old loader left out: what they pay is settled
+ * (`timesheetEntryDecision`). Each is checked against the row's own status and revision, then taken off for the record.
+ */
+function asRecorded(value: unknown): unknown {
+  const result = value as { sheets: Array<{ sheet: Record<string, unknown> | null; status: { exportedAtMs: number | null } | null; revision: number }> }
+  const sheets = result.sheets.map((row) => {
+    if (!row.sheet) return row
+    const { exportedAt, revision, ...sheet } = row.sheet
+    assert.deepEqual([exportedAt ?? null, revision ?? 0], [row.status?.exportedAtMs ?? null, row.revision])
+    return { ...row, sheet }
+  })
+  return { ...result, sheets }
+}
+
 const { cases } = JSON.parse(readFileSync(new URL('./p542Golden.json', import.meta.url), 'utf8')) as { cases: StoredCase[] }
 
 after(() => {
@@ -69,7 +84,7 @@ for (const { input, expected } of cases) {
     const storedSheets = docs.filter((row) => ids.has(String(row.data.userId)))
     for (const order of [storedSheets, [...storedSheets].reverse()]) {
       const result = weeklyReportTimesheetLoad({ ...load, storedSheets: order, timeZone: zone, bookingsCoverFromDayKey: coverFrom })
-      assert.deepEqual(plain(result), expected)
+      assert.deepEqual(asRecorded(plain(result)), expected)
     }
   })
 }

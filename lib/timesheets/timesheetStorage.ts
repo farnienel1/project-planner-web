@@ -47,6 +47,7 @@ import {
   timesheetSaveRefusal,
   timesheetSignedCopyStoredFields,
   unreadLateExtraRows,
+  type TimesheetSavePlanInput,
   type TimesheetSignedCopy,
   normalizeDocumentId,
   timesheetLoadedSheet,
@@ -857,6 +858,7 @@ export async function saveTimesheetDraft({
   weekEnd = null,
   access,
   base = null,
+  bookingsShown = null,
   onSignatureRemoved,
 }: {
   organizationId: string
@@ -879,6 +881,8 @@ export async function saveTimesheetDraft({
    * written, so changes saved on another device since the load (an owner's signature, expenses, price work) stay.
    */
   base?: TimesheetDraft | null
+  /** 1.167.0: the bookings the person saw when they opened the sheet to sign it (`timesheetSavePlan`, `bookingsShown`). */
+  bookingsShown?: TimesheetSavePlanInput['bookingsShown']
 }): Promise<Record<string, TimesheetEntryReview> | null> {
   const writerId = auth?.currentUser?.uid || ''
   const reviewer = access?.reviewer ?? Boolean(writerId && writerId !== userId)
@@ -929,7 +933,10 @@ export async function saveTimesheetDraft({
       // editor changed (`updateDoc`), and a reviewer's decisions go in the same write as the sheet.
       const plan = timesheetSavePlan({
         ...question,
+        // The document this save writes: an entry stored without an id is known by it (`timesheetEntryId`).
+        documentId: id,
         stored,
+        bookingsShown,
         subjectHasLineManager: access?.subjectHasLineManager,
         timeZone,
         period: {
@@ -943,7 +950,7 @@ export async function saveTimesheetDraft({
         refusalChecked: true,
         storedInstants: 'sdk',
       })
-      // The sheet changed on another device meanwhile (signed off, or exported): say so, never a silent "saved".
+      // The sheet changed on another device meanwhile (signed off, exported, or changed under their signature): say so, never a silent "saved".
       if (plan.action === 'refused') throw new Error(plan.refusal ?? 'Could not save the timesheet')
       entryReviews = plan.entryReviews
       if (plan.action !== 'create' && plan.action !== 'update') return

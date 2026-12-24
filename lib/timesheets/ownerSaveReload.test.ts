@@ -4,15 +4,21 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
 import { allBookings, allManagerBookings, baseOperatives, lineManager, policyState, projects, rateHistory, roster, smallWorks, subjectWithManager, user } from './p232Golden.fixtures.ts'
 import { collectTimesheetPayroll } from './timesheetPayrollCollector.ts'
 import { applyWeeklyReportOverride } from './weeklyReportOverride.ts'
 import { applySelfApprovalIfNoLineManager } from './timesheetApprovalPolicy.ts'
-import { draftAfterEntryChange, ownerSignedDraft } from './timesheetOwnerSave.ts'
+import { draftAfterEntryChange, entryFromForm, ownerSignedDraft, savesInFlight } from './timesheetOwnerSave.ts'
+import { draftSignedBookingRecord } from './timesheetBookingChanges.ts'
+import { draftTimesheetTotals } from './timesheetAdjustments.ts'
 import { draftFromFirestoreMap } from './timesheetStorage.ts'
-import { timesheetSavePlan } from '../canonical/timesheetSavePlan.ts'
+import { timesheetTotals } from '../canonical/timesheetTotals.ts'
+import { timesheetSavePlan, TIMESHEET_SIGN_CHANGED_MESSAGE } from '../canonical/timesheetSavePlan.ts'
 import type { TimesheetDraft } from './timesheetDraft.ts'
+import { effectiveExpenseAmount, effectivePayrollAmount, isPayrollLineRemoved } from './timesheetAdjustments.ts'
+import { invoiceLinesForTimesheet, invoiceLinesTotal } from './timesheetExport.ts'
 
 type Row = Record<string, unknown>
 const ZONE = 'Europe/London'
@@ -116,4 +122,157 @@ test('random sheets: the copy signed on this screen is the copy signed after a r
     assert.deepEqual(signedCopy(next, person), signedCopy(again, person), `sheet ${index}`)
   }
   assert.ok(changed > 250 && declines > 100, `${changed} changed, ${declines} line reviews`)
+})
+
+const planOf = (stored: Row, loaded: TimesheetDraft, next: TimesheetDraft, extra: Row = {}) =>
+  timesheetSavePlan({
+    stored, loaded: loaded as unknown as Row, next: next as unknown as Row, writerUserId: 'u1', writerIsReviewer: false, subjectHasLineManager: true,
+    organizationId: 'org', userId: 'u1', documentId: SHEET, timeZone: ZONE, period: { startDayKey: '2026-09-16', endDayKey: '2026-10-01' }, nowMs: at('2026-10-04T09:00:00Z'), refusalChecked: true, storedInstants: 'sdk', ...extra,
+  })
+
+test('1.167.0 P601: the page signs what it showed, and is refused when a decline or a booking came since', () => {
+  const [person] = people.slice(1)
+  const sign = (draft: TimesheetDraft, bookings = allBookings) =>
+    ownerSignedDraft({ draft, name: 'Ada', signature: 'x', signedAt: new Date('2026-10-04T09:00:00Z'), lines, bookings, managerSiteBookings: allManagerBookings, timeZone: ZONE, subject: person.subject, users: person.users })
+  const shown = (list = lines) => draftSignedBookingRecord({ lines: list, bookings: allBookings, managerSiteBookings: allManagerBookings, timeZone: ZONE })
+  const stored: Row = { ...base, expenseEntries: [expense('e1', 160)], priceWorkEntries: [] }
+  const loaded = read(stored)
+  const signed = planOf(stored, loaded, sign(loaded), { bookingsShown: shown() })
+  assert.deepEqual([signed.action, signed.refusal], ['update', null])
+  const declined = { ...stored, expenseEntries: [expense('e1', 160, { managerDecision: 'declined' })], updatedAt: stamp(at('2026-10-03T09:00:00Z')) }
+  assert.equal(planOf(declined, loaded, sign(loaded), { bookingsShown: shown() }).refusal, TIMESHEET_SIGN_CHANGED_MESSAGE)
+  assert.equal(planOf(declined, read(declined), sign(read(declined)), { bookingsShown: shown() }).action, 'update')
+  // A line paid less when they opened it.
+  const line = lines.find((row) => row.amount > 0 && row.bookingId)!
+  assert.equal(planOf(stored, loaded, sign(loaded), { bookingsShown: shown(lines.map((row) => (row === line ? { ...row, amount: row.amount - 10 } : row))) }).refusal, TIMESHEET_SIGN_CHANGED_MESSAGE)
+  // An expense added on this page and saved, then Sign.
+  const withNew = adds(loaded)
+  const afterAdd = applied(stored, planOf(stored, loaded, withNew))
+  assert.equal(planOf(afterAdd, read(afterAdd), sign(withNew), { bookingsShown: shown() }).action, 'update')
+  assert.equal(planOf(afterAdd, loaded, sign(withNew), { bookingsShown: shown() }).action, 'update')
+})
+
+test('1.167.0 T10: the entry form on a declined expense: £0 on the page, in the totals, in the signed copy, and after a reload', () => {
+  for (const person of people) {
+    for (const [name, decision] of Object.entries({
+      older: { expenseEntries: [expense('e1', 160, { managerDecision: 'declined' }), expense('e2', 7)] },
+      newer: { expenseEntries: [expense('e1', 160), expense('e2', 7)], extraEntryReviews: { e1: { decision: 'declined', reviewedAmount: 160, reviewedByUserId: 'mgr1', reviewedAtMs: 1 } } },
+    })) {
+      const stored: Row = { ...base, ...decision }
+      const form = entryFromForm({ kind: 'expense', id: 'e1', title: 'Parking, two days', details: '', jobNumber: 'J-1', amount: '150', dateKey: '2026-09-21', evidence: [file], timeZone: ZONE } as never).expense!
+      const { next, after } = saved(stored, (draft) => ({ ...draft, expenseEntries: draft.expenseEntries.map((row) => (row.id === 'e1' ? form : row)) }), person)
+      for (const draft of [next, read(after)]) {
+        const [entry] = draft.expenseEntries
+        assert.deepEqual([entry.title, entry.amount, entry.managerDecision, entry.managerRevisedAmount, effectiveExpenseAmount(entry, true)], ['Parking, two days', 150, 'pending', 0, 0], name)
+        for (const decided of [true, false]) assert.equal(draftTimesheetTotals({ lines: [], draft, decided, timeZone: ZONE, timesheetDays: null }).expenses, 7, `${name}, ${decided}`)
+        assert.deepEqual(signedCopy(draft, person).expenses.map((row) => [row[0], row[2]]), [['e1', 'declined'], ['e2', 'approved']], name)
+      }
+    }
+  }
+})
+
+test('1.167.0 P601: a booking line declined or edited before signing: the page, the invoice and the signed copy say the same', () => {
+  for (const person of people) {
+    // The lines this person's signed copy is built from (the fixtures' administrator has fewer accounts).
+    const onCopy = new Set(signedCopy(read(base), person).lines.map((row) => row[0]))
+    const sheetLines = lines.filter((row) => onCopy.has(row.id))
+    const [declined, edited] = sheetLines.filter((row) => row.amount > 0 && row.bookingId)
+    const plain = draftTimesheetTotals({ lines: sheetLines, draft: read(base), decided: true, timeZone: ZONE, timesheetDays: null }).total
+    const stored: Row = {
+      ...base, payrollLineReviews: { [declined.id]: { decision: 'declined', revisedAmount: null }, [edited.id]: { decision: 'edited', revisedAmount: 50 } },
+      expenseEntries: [expense('e1', 160)], extraEntryReviews: { e1: { decision: 'edited', revisedAmount: 50, reviewedAmount: 160, reviewedByUserId: 'mgr1', reviewedAtMs: 1 } },
+    }
+    // Before they sign, and once a self-signed person has with no signed copy stored.
+    for (const extra of [{}, personSigned]) {
+      const draft = read({ ...stored, ...extra })
+      const page = draftTimesheetTotals({ lines: sheetLines, draft, decided: true, timeZone: ZONE, timesheetDays: null })
+      const invoice = invoiceLinesTotal(invoiceLinesForTimesheet({ payroll: { lineItems: sheetLines } as never, draft, timeZone: ZONE, extrasMode: 'export', standardDayHours: 8 }))
+      const copy = signedCopy(draft, person)
+      const signed = [...copy.lines, ...copy.expenses].filter((row) => row[2] !== 'declined').reduce((sum, row) => sum + Number(row[1]), 0)
+      assert.deepEqual([page.total, invoice].map((value) => value.toFixed(2)), [signed.toFixed(2), signed.toFixed(2)])
+      assert.equal(page.total.toFixed(2), (plain - declined.amount - edited.amount + 50 + 50).toFixed(2))
+      assert.deepEqual([isPayrollLineRemoved(declined, draft, true), effectivePayrollAmount(edited, draft, true)], [true, 50])
+    }
+  }
+})
+
+test('1.167.0: declined booking lines on a sheet with no signed copy: one figure everywhere, and an exported one keeps its own', () => {
+  const person = people[0]
+  const onCopy = new Set(signedCopy(read(base), person).lines.map((row) => row[0]))
+  const sheetLines = lines.filter((row) => onCopy.has(row.id))
+  const [declined, edited] = sheetLines.filter((row) => row.amount > 0 && row.bookingId)
+  const stored: Row = {
+    ...base, ...personSigned, payrollLineReviews: { [declined.id]: { decision: 'declined', revisedAmount: null }, [edited.id]: { decision: 'edited', revisedAmount: 50 } },
+    expenseEntries: [expense('e1', 160), expense('e2', 40), expense('e3', 7)],
+    extraEntryReviews: { e1: { decision: 'edited', revisedAmount: 50, reviewedAmount: 160, reviewedByUserId: 'mgr1', reviewedAtMs: 1 }, e2: { decision: 'declined', reviewedAmount: 40, reviewedByUserId: 'mgr1', reviewedAtMs: 1 } },
+  }
+  const labour = sheetLines.reduce((sum, row) => sum + row.amount, 0)
+  // As the page, the list, the invoice, the exported PDF and the Weekly report ask (the page's and invoice's `decided`: below).
+  const figures = (extra: Row, decided: boolean) => {
+    const draft = draftFromFirestoreMap({ ...stored, ...extra }, { sheetDocId: extra.revision ? `${SHEET}_rev1` : SHEET, timeZone: ZONE, ownerUserIds: ['u1'] })
+    const invoice = (extrasMode: 'raw' | 'export') => invoiceLinesTotal(invoiceLinesForTimesheet({ payroll: { lineItems: sheetLines } as never, draft, timeZone: ZONE, extrasMode, standardDayHours: 8 }))
+    const report = timesheetTotals({ sheet: { ...stored, ...extra }, payrollLines: sheetLines, extrasMode: 'decided', timeZone: ZONE }).total
+    const totals = (asked: boolean) => draftTimesheetTotals({ lines: sheetLines, draft, decided: asked, timeZone: ZONE, timesheetDays: null }).total
+    return { page: totals(decided), invoice: invoice(decided ? 'export' : 'raw'), list: totals(true), pdf: invoice('export'), report }
+  }
+  const rounded = (values: Record<string, number>) => Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.toFixed(2)]))
+  const all = (page: number, decided: number) => rounded({ page, invoice: page, list: decided, pdf: decided, report: decided })
+  const revision = { revisionOf: SHEET, revision: 1, previousVersionId: SHEET }
+  const agreed = labour - declined.amount - edited.amount + 50 + 50 + 7
+  for (const extra of [{}, revision]) assert.deepEqual(rounded(figures(extra, true)), all(agreed, agreed))
+  // Exported: what rulebook 1.166.0 gave for the same sheet. The page and its invoice showed every entry as entered.
+  const exportedAt = stamp(at('2026-10-05T09:00:00Z'))
+  assert.deepEqual(rounded(figures({ exportedAt }, false)), all(labour + 207, labour + 57))
+  assert.deepEqual(rounded(figures({ ...revision, exportedAt }, true)), all(labour + 57, labour + 57))
+  assert.deepEqual(rounded(figures({ ...managerSigned, exportedAt }, true)), all(agreed, agreed))
+  const page = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /const decisionsApply = managerHasSigned \|\| !draft\.exportedAt \|\| figuresDraft\.weeklyReportOverride != null\n/)
+  assert.match(page, /decided: decisionsApply \|\| isRevision \|\| \(mode === 'review' && viewerIsReviewer\),\n/)
+  assert.match(page, /extrasMode: decisionsApply \|\| isRevision \? 'export' : 'raw',\n/)
+  assert.match(page, /draft: figuresDraft,\n\s*decided: decisionsApply \|\| isRevision,\n/)
+})
+
+test('1.167.0 P601: two quick edits, then Sign: the signature waits for both answers', async () => {
+  const person = people[0]
+  const amountOf = (amount: number) => (draft: TimesheetDraft): TimesheetDraft => ({ ...draft, expenseEntries: draft.expenseEntries.map((row) => ({ ...row, amount })) })
+  const stored: Row = { ...base, expenseEntries: [expense('e1', 10)] }
+  const loaded = read(stored)
+  const [first, second] = [amountOf(20)(loaded), amountOf(30)(loaded)]
+  const signed = ownerSignedDraft({ draft: second, name: 'Ada', signature: 'x', signedAt: new Date('2026-10-04T09:00:00Z'), lines, bookings: allBookings, managerSiteBookings: allManagerBookings, timeZone: ZONE, subject: person.subject, users: person.users })
+  // Judged between the two answers it would be refused for the person's own edit.
+  const afterFirst = applied(stored, planOf(stored, loaded, first))
+  assert.equal(planOf(afterFirst, loaded, signed).refusal, TIMESHEET_SIGN_CHANGED_MESSAGE)
+  const afterSecond = applied(afterFirst, planOf(afterFirst, loaded, second))
+  assert.equal(planOf(afterSecond, second, signed).action, 'update')
+
+  const saves = savesInFlight()
+  const done: string[] = []
+  let answer = (_: string) => {}
+  let fail = (_: Error) => {}
+  const one = saves.track(new Promise<string>((resolve) => (answer = resolve))).then((name) => done.push(name))
+  const two = saves.track(new Promise<string>((_, reject) => (fail = reject))).catch((error: Error) => done.push(error.message))
+  const sign = saves.answered().then(() => done.push('sign'))
+  answer('first')
+  await one
+  assert.deepEqual(done, ['first'])
+  fail(new Error('second'))
+  await Promise.all([two, sign])
+  assert.deepEqual(done, ['first', 'second', 'sign'])
+  await saves.answered()
+})
+
+test('1.167.0 T10: a revision read by the page keeps what the exported sheet paid', () => {
+  const review = { decision: 'declined', reviewedAmount: 90, reviewedByUserId: 'mgr1', reviewedAtMs: 1 }
+  const stored: Row = { ...base, expenseEntries: [expense('e1', 160)], extraEntryReviews: { e1: review }, revisionOf: SHEET, revision: 1, previousVersionId: SHEET }
+  const revision = draftFromFirestoreMap(stored, { sheetDocId: `${SHEET}_rev1`, timeZone: ZONE, ownerUserIds: ['u1'] })
+  const total = (draft: TimesheetDraft, reviewing = false) => draftTimesheetTotals({ lines: [], draft, decided: true, reviewing, timeZone: ZONE, timesheetDays: null }).expenses
+  assert.deepEqual([revision.revision, total(revision), total(revision, true)], [1, 160, 160])
+  assert.equal(total(read({ ...stored, revisionOf: undefined, revision: undefined })), 0)
+})
+
+test('1.167.0 P601: the page passes the bookings it showed, and loads the sheet again when its signature is refused', () => {
+  const page = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
+  assert.match(page, /await saves\.answered\(\)\n\s*await persist\(next, \{ action: 'ownerSign', bookingsReopened \}, signBookingsShown\.current\)/)
+  assert.match(page, /err\.message === TIMESHEET_SIGN_CHANGED_MESSAGE\) \{[^}]*setSignOpen\(false\)[^}]*setLoadAttempt/)
+  assert.match(readFileSync(new URL('./timesheetStorage.ts', import.meta.url), 'utf8'), /timesheetSavePlan\(\{[^}]*\bbookingsShown,/)
 })

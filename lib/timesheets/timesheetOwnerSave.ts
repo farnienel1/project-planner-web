@@ -58,6 +58,26 @@ export function entryChangeWarning(draft: TimesheetDraft, subject: User, users: 
   return timesheetEntryChangeWarning(draft as unknown as RuleSheet, { selfSigned: userTimesheetSelfSigned(subject, users) })
 }
 
+/**
+ * The page's saves that have no answer yet. A signature waits for them (1.167.0): the rulebook compares the stored sheet
+ * with what this page loaded and what it signs, and an earlier edit of their own still on its way is neither.
+ */
+export function savesInFlight() {
+  const open = new Set<Promise<unknown>>()
+  return {
+    /** The save itself, given back; a failed one counts as answered. */
+    track<T>(save: Promise<T>): Promise<T> {
+      open.add(save)
+      const answered = () => void open.delete(save)
+      save.then(answered, answered)
+      return save
+    },
+    async answered(): Promise<void> {
+      while (open.size > 0) await Promise.allSettled([...open])
+    },
+  }
+}
+
 type DraftPriceWork = TimesheetDraft['priceWorkEntries'][number]
 type DraftExpense = TimesheetDraft['expenseEntries'][number]
 

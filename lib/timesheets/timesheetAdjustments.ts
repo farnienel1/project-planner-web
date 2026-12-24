@@ -141,6 +141,8 @@ export function timesheetSheetFields(draft: TimesheetDraft, options: { reviewerP
     // Rulebook 1.54.0: late extras as the rulebook reads them (kind on each row; decisions only from the review map).
     ...(draft.lateExtras ? { lateExtras: draft.lateExtras } : {}),
     managerSignedAt: draft.managerSignedAt ?? null,
+    exportedAt: draft.exportedAt ?? null,
+    revision: draft.revision ?? 0,
   }
 }
 

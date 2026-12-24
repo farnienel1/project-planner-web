@@ -58,6 +58,10 @@ export const OVERTIME_MULTIPLIER_STEP = 0.25
 export const OVERTIME_MULTIPLIER_STEPS: ReadonlyArray<number> = Array.from({ length: 9 }, (_, i) => 1 + i * 0.25)
 export const OVERTIME_MULTIPLIER_MESSAGE = 'Choose an overtime rate from 1 to 3 in steps of 0.25.'
 export const OVERTIME_TIMES_MESSAGE = 'Enter a start and finish time (e.g. 07:30).'
+/** 1.167.0 (owner 24 Dec): shown when a changed start or finish is not on a quarter hour. */
+export const OVERTIME_QUARTER_HOUR_MESSAGE = 'Start and finish times go in quarter hours (for example 07:30 or 07:45).'
+/** The step a changed start or finish goes in (`BOOKING_TIME_STEP_MINUTES`, the booking screens' own step). */
+export const OVERTIME_TIME_STEP_MINUTES = 15
 export const OVERTIME_HUB_LABEL = 'Overtime, Expenses & Price Work'
 export const OVERTIME_MINE_LABEL = 'My Overtime, Expenses & Price Work'
 export const OVERTIME_USERS_LABEL = "Users' Overtime, Expenses & Price Work"
@@ -841,15 +845,64 @@ export function overtimeBookingWriteFields(booking: OvertimeBookingInput, change
   return { set, remove }
 }
 
-/** Null when a cog change is valid: start and finish on the clock, a valid rate (or null). */
-export function overtimeEditValidationError(change: { start: unknown; end: unknown; multiplier?: unknown }): string | null {
-  if (!clockOf(change.start) || !clockOf(change.end) || clockOf(change.start) === clockOf(change.end)) return OVERTIME_TIMES_MESSAGE
-  return overtimeMultiplierValidationError(change.multiplier)
+/** Times already on the booking or the request: an end the person left as it was, whatever minute it is on. */
+export type OvertimeKeptTimes = { start?: unknown; end?: unknown }
+
+const bookingTimes = (booking: Pick<OvertimeBookingInput, 'workStartTime' | 'workEndTime'> | null | undefined): OvertimeKeptTimes => ({
+  start: booking?.workStartTime,
+  end: booking?.workEndTime,
+})
+
+/** What of a request line the ⚙ reads: the times and the rate the person asked for. */
+export type OvertimeRequestTimes = Pick<OvertimeRequestLine, 'action' | 'proposedStart' | 'proposedEnd' | 'proposedMultiplier'>
+
+const requestTimes = (line: Pick<OvertimeRequestLine, 'proposedStart' | 'proposedEnd'> | null | undefined): OvertimeKeptTimes => ({
+  start: line?.proposedStart,
+  end: line?.proposedEnd,
+})
+
+/**
+ * What the ⚙ opens at: the booking's start, finish and rate, or for whoever decides a request the ones the person asked
+ * for (1.167.0), so they can change the rate alone, or one end, and keep the rest of the request.
+ */
+export function overtimeCogStart(input: {
+  booking: Pick<OvertimeBookingInput, 'workStartTime' | 'workEndTime' | 'otMultiplierOverride'>
+  requestLine?: OvertimeRequestTimes | null
+}): { start: string; end: string; multiplier: number | null } {
+  const { booking, requestLine } = input
+  const asked = requestLine?.action === 'edit' && clockOf(requestLine.proposedStart) && clockOf(requestLine.proposedEnd) ? requestLine : null
+  return {
+    start: clockOf(asked ? asked.proposedStart : booking.workStartTime) || '07:30',
+    end: clockOf(asked ? asked.proposedEnd : booking.workEndTime) || '16:00',
+    multiplier: multiplierOf(asked ? asked.proposedMultiplier : booking.otMultiplierOverride),
+  }
+}
+
+/**
+ * Null when a cog change is valid: start and finish on the clock and different, each on a quarter hour (1.167.0, owner
+ * 24 Dec), a valid rate (or null). `kept` holds the times the change starts from (the booking's stored ones, and a waiting
+ * request's): an end that is still one of them passes whatever minute it is on, so an old booking off the quarter can
+ * have its rate or its other end changed, and an old request can be approved. Without `kept` both ends must be on one.
+ */
+export function overtimeEditValidationError(
+  change: { start: unknown; end: unknown; multiplier?: unknown },
+  kept: ReadonlyArray<OvertimeKeptTimes | null | undefined> = []
+): string | null {
+  const start = clockOf(change.start)
+  const end = clockOf(change.end)
+  if (!start || !end || start === end) return OVERTIME_TIMES_MESSAGE
+  const allowed = (clock: string, side: 'start' | 'end') =>
+    (parseClockMinutes(clock) ?? 0) % OVERTIME_TIME_STEP_MINUTES === 0 || kept.some((times) => times != null && clockOf(times[side]) === clock)
+  const rateError = overtimeMultiplierValidationError(change.multiplier)
+  if (rateError) return rateError
+  return allowed(start, 'start') && allowed(end, 'end') ? null : OVERTIME_QUARTER_HOUR_MESSAGE
 }
 
 /**
  * The cog's live preview: the overtime before and after a change of start, finish and rate, and the struck-through
  * old figure beside the new one (`beforeText` / `afterText`, "2h × 1.5 = 3h" → "3h × 2 = 6h"; "No overtime" when none).
+ * `error` also says when a changed end is off the quarter hour (`overtimeEditValidationError`, the booking's own times
+ * and those of the request being decided kept); the figures are still worked out then, because the same preview draws an old request and a trimmed booking.
  */
 export function overtimeCogPreview(input: {
   booking: OvertimeBookingInput
@@ -858,10 +911,12 @@ export function overtimeCogPreview(input: {
   start: string
   end: string
   multiplier: number | null
+  /** The request line being decided (1.167.0): its times may stay as they are too. */
+  requestLine?: OvertimeRequestTimes | null
 }): { before: OvertimeFigures | null; after: OvertimeFigures | null; beforeText: string; afterText: string; changed: boolean; error: string | null } {
   const before = overtimeForBooking({ booking: input.booking, organization: input.organization, timeZone: input.timeZone, minMinutes: 0 })
-  const error = overtimeEditValidationError(input)
-  const nextBooking = error
+  const error = overtimeEditValidationError(input, [bookingTimes(input.booking), requestTimes(input.requestLine)])
+  const nextBooking = error && error !== OVERTIME_QUARTER_HOUR_MESSAGE
     ? input.booking
     : overtimeBookingAfter(input.booking, { kind: 'edit', start: input.start, end: input.end, multiplier: input.multiplier })
   const after = overtimeForBooking({ booking: nextBooking, organization: input.organization, timeZone: input.timeZone, minMinutes: 0 })
@@ -1082,7 +1137,7 @@ export function overtimeRequestLineFields(input: {
   if (proposal.action === 'keep') return base
   let change: OvertimeBookingChange | null = null
   if (proposal.action === 'edit') {
-    if (overtimeEditValidationError(proposal)) return null
+    if (overtimeEditValidationError(proposal, [bookingTimes(booking)])) return null
     change = { kind: 'edit', start: proposal.start, end: proposal.end, multiplier: proposal.multiplier }
     base.action = 'edit'
     base.proposedStart = clockOf(proposal.start)
@@ -1448,7 +1503,8 @@ export function overtimeReturnWrites(input: {
     let change: OvertimeBookingChange | null = null
     let reviewDecision: OvertimeReviewDecision = 'approved'
     if (decision.action === 'edit') {
-      if (overtimeEditValidationError(decision)) {
+      // An old request's own times stay approvable, on or off the quarter hour.
+      if (overtimeEditValidationError(decision, [bookingTimes(booking), requestTimes(line)])) {
         undecided.push(line.bookingId)
         continue
       }
@@ -1573,7 +1629,7 @@ export function overtimeDirectWrites(input: {
     },
   })
   if (input.action.action === 'edit') {
-    if (overtimeEditValidationError(input.action)) return null
+    if (overtimeEditValidationError(input.action, [bookingTimes(booking)])) return null
     change = { kind: 'edit', start: input.action.start, end: input.action.end, multiplier: input.action.multiplier }
     decision = 'edited'
   } else if (input.action.action === 'strike') {

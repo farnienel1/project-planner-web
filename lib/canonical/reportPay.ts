@@ -18,7 +18,7 @@ import { documentDayKey } from './peopleDocuments'
 import { roundPennies } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
-import { payrollLineReview, timesheetEntryDecision, timesheetEntryEffectiveAmount, timesheetTrustedFingerprint, type PayrollLineReview } from './timesheetEntryReviews'
+import { payrollLineReview, timesheetEntryDecision, timesheetEntryDeclinedWaiting, timesheetEntryEffectiveAmount, timesheetTrustedFingerprint, type PayrollLineReview } from './timesheetEntryReviews'
 
 /** Text in a PAYE person's pay cell, on screen and in every export. */
 export const PAYE_PAY_CELL_LABEL = 'PAYE'
@@ -166,11 +166,14 @@ export type TimesheetInvoiceRowsInput<L extends InvoiceLineInput & { id: string;
   /** The live payroll lines the app built for the period (`id`, `amount`, PAYE / leave flags). */
   payrollLines: ReadonlyArray<L> | null | undefined
   /**
-   * `decided` (an export, or after the line manager signed): price work and expenses carry their decision
-   * (`timesheetEntryDecision`, declined left out) and labour lines their review (`payrollLineReview`) once the line
-   * manager has signed. `raw` (the owner's draft invoice before review): every entry at its own amount.
+   * `decided`: price work and expenses carry their decision (`timesheetEntryDecision`, declined left out) and labour lines
+   * their review (`payrollLineReview`, `applyLabourReviews`). `raw`: every entry at its own amount, except one a line
+   * manager declined, which pays nothing here too, changed since or not (1.167.0, `timesheetEntryDeclinedWaiting`); on an
+   * exported sheet every entry, as it was exported, but one stored as waiting (0).
    */
   extrasMode: 'raw' | 'decided'
+  /** Every entry at its own amount, declined ones too: what was submitted (`timesheetTotalsShown`). With `raw` only. */
+  asSubmitted?: boolean | null
   /**
    * The days that count on this person's sheet (`timesheetDaysForPerson`, 1.11.0). When given, a labour line whose
    * `dayKey` is not one of them, and a price work or expense entry dated (`date` / `startDate`, organisation zone)
@@ -181,8 +184,8 @@ export type TimesheetInvoiceRowsInput<L extends InvoiceLineInput & { id: string;
   timeZone?: string | null
   /**
    * 1.22.0: whether the line manager's labour reviews (`payrollLineReview`) apply to live lines in `decided` mode.
-   * Missing or null = once the line manager has signed (the invoice). `true` while the line manager is reviewing
-   * before they sign, so their on-screen total is the invoice their signature will produce (`timesheetTotals`).
+   * Missing or null = yes (1.167.0: every reader of a sheet that is not exported gives the figure its signed copy will
+   * hold), except on an exported sheet no line manager signed, which stays as it was exported.
    */
   applyLabourReviews?: boolean | null
   /**
@@ -223,9 +226,10 @@ function amountOf(value: unknown): number {
  *      signed amounts, declined rows and rows of 0 left out, and a labour row whose live line is a PAYE day or a
  *      leave line (`isInvoiceLine`) left out.
  *   2. Otherwise the live lines: labour `invoiceLines(payrollLines)` (PAYE days and leave never), with the line
- *      manager's review once they have signed (`payrollLineReview`: declined left out, edited at the revised amount)
- *      in `decided` mode; then price work and expenses — in `decided` mode by `timesheetEntryDecision` (declined left
- *      out, edited at the revised amount), in `raw` mode at their own amounts.
+ *      manager's review (`payrollLineReview`: declined left out, edited at the revised amount) in `decided` mode;
+ *      then price work and expenses — in `decided` mode by `timesheetEntryDecision` (declined left out, edited at the
+ *      revised amount), in `raw` mode at their own amounts, declined ones left out (1.167.0). An exported sheet no line
+ *      manager signed keeps its reviewed labour lines and, in `raw` mode, its declined entries, as before 1.167.0.
  * 1.11.0: with `timesheetDays`, rows on a day the person was PAYE are left out (the PAYE-extras path is removed;
  * owner decisions round 3). Ids compare without case.
  */
@@ -270,8 +274,10 @@ export function timesheetInvoiceRows<L extends InvoiceLineInput & { id: string; 
   if (days && days.size === 0) return rows
 
   const decided = input.extrasMode === 'decided'
-  const managerSigned = parseTimesheetStatusFields(sheet).managerSignedAtMs != null
-  const labourReviews = input.applyLabourReviews == null ? managerSigned : input.applyLabourReviews === true
+  // 1.167.0: an exported sheet with no signed copy keeps the figures it was exported with, in every reader.
+  const { managerSignedAtMs, exportedAtMs } = parseTimesheetStatusFields(sheet)
+  const exported = exportedAtMs != null
+  const labourReviews = input.applyLabourReviews ?? (managerSignedAtMs != null || !exported)
   // 1.46.0 (review): which bookings have their own overtime line now (by `bookingId`, else the id without its
   // `-normal` / `-ot` suffix), unless the line says so itself.
   const groupOf = (line: L) => payrollLineBookingKey(line)
@@ -308,10 +314,10 @@ export function timesheetInvoiceRows<L extends InvoiceLineInput & { id: string; 
       if (!onCountedDay(entryDay(entry))) continue
       const own = amountOf(entry.amount)
       let amount = own
-      if (decided) {
+      if (decided || (input.asSubmitted !== true && (!exported || timesheetEntryDeclinedWaiting(entry)))) {
         const decision = timesheetEntryDecision(sheet, entry, kind, timesheetTrustedFingerprint(input.entryFingerprints, entry.id))
-        if (decision.decision === 'declined') continue
-        amount = timesheetEntryEffectiveAmount(decision.decision, decision.revisedAmount, own)
+        if (decision.decision === 'declined' || timesheetEntryDeclinedWaiting({ managerDecision: decision.decision, managerRevisedAmount: decision.revisedAmount })) continue
+        if (decided) amount = timesheetEntryEffectiveAmount(decision.decision, decision.revisedAmount, own)
       }
       rows.push({ kind, id: String(entry.id ?? '').trim(), amount, source: 'live', line: null, stored: entry, jobNumber: jobNumberOf(entry.jobNumber) })
     }

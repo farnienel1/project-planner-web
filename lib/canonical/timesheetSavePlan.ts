@@ -14,14 +14,18 @@ import { changedFirestoreFields } from './changedFields'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { normalizeDocumentId } from './scheduleSources'
 import { isJsonTimestamp, isSdkInstant } from './storedInstants'
-import { TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD } from './timesheetBookingChanges'
+import { TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD, signedTimesheetBookingRecordsDiffer, type SignedTimesheetBooking } from './timesheetBookingChanges'
+import { timesheetOwnerTouchedEntries } from './priceWorkJobNumber'
 import { timesheetEntryEvidenceWriteFields, timesheetOwnerEntriesError } from './timesheetEntryEvidence'
 import {
   TIMESHEET_ENTRY_REVIEWS_FIELD,
   timesheetChangedFields,
+  timesheetEntryDeclinedWaiting,
+  timesheetEntryEffectiveAmount,
   timesheetEntryReviewWriteFields,
   timesheetEntryReviewsAfterWrite,
   timesheetOwnerWriteFields,
+  type TimesheetEntryDecision,
   type TimesheetEntryReview,
   type TimesheetEntryReviewInput,
 } from './timesheetEntryReviews'
@@ -29,6 +33,7 @@ import { TIMESHEET_LATE_EXTRAS_FIELD, parseTimesheetLateExtras } from './timeshe
 import {
   TIMESHEET_LINE_MANAGER_SIGNATURE_FIELDS,
   TIMESHEET_PERSON_SIGNATURE_FIELDS,
+  timesheetKeepDeclinedEntries,
   timesheetLineManagerSigned,
   timesheetOwnerEntriesChanged,
   timesheetOwnerEntriesNext,
@@ -647,6 +652,152 @@ function counterSignRefusal(stored: Row, loaded: TimesheetSheetInput | null, nex
   return sameSignature(personSignedAtMs(stored), personSignedAtMs(loaded ?? next)) ? null : TIMESHEET_COUNTER_SIGN_CHANGED_MESSAGE
 }
 
+/** Whether `next` carries a signature of the person's that neither other copy has. */
+function isNewPersonSignature(next: TimesheetSheetInput, loaded: TimesheetSheetInput | null, stored: Row | null): boolean {
+  const signing = personSignedAtMs(next)
+  return signing != null && !sameSignature(signing, personSignedAtMs(loaded)) && !sameSignature(signing, personSignedAtMs(stored))
+}
+
+/** Shown to a person whose signature is not saved: what it would sign for is not what was on their screen. */
+export const TIMESHEET_SIGN_CHANGED_MESSAGE = 'This timesheet changed after you opened it. Check the new figures, then sign.'
+
+/** Rows by id without case, the first one of an id. */
+const rowsById = (rows: ReadonlyArray<Row>): Map<string, Row> => {
+  const out = new Map<string, Row>()
+  for (const row of rows) {
+    const id = normalizeDocumentId(row?.id)
+    if (id && !out.has(id)) out.set(id, row)
+  }
+  return out
+}
+
+/** What a labour line's review changes: nothing (approved, or none), a decline, or an edit's own figures. */
+function lineReviewEffect(review: unknown): string {
+  const row = isRow(review) ? review : {}
+  if (row.decision === 'declined') return 'declined'
+  if (row.decision !== 'edited') return ''
+  const { reviewedBookingFingerprint: _made, ...figures } = payrollLineEditFieldsOf(row)
+  return JSON.stringify([row.revisedAmount ?? null, figures])
+}
+
+/**
+ * P601 (1.167.0, owner 24 Dec): a person signs the figures they saw. Their NEW signature, self-signed or not, is refused
+ * when the stored sheet holds something they sign for that this page has not shown: a price work entry, an expense or a
+ * late extra that was added, removed or changed, what a decision makes one of them pay, or a labour line's review.
+ * Each item counts only when the stored one is neither the one this page loaded (`loaded`; null: nothing was stored, so
+ * everything on it is new) nor the one being signed (`next`). So their own save just before Sign, one that waited
+ * offline, and a signature sent again after its answer was lost (the stored sheet already carries it) all go through.
+ * `updatedAt`, notices, a note and other signatures are not figures and are not compared.
+ *
+ * The plan cannot see bookings: the app gives `bookingsShown`, the record of the lines on the page when the person opened
+ * it to sign, and `next.operativeSignedBookings` is the one of the lines as they are when they press Sign.
+ */
+function ownerSignRefusal(input: {
+  stored: Row | null
+  loaded: TimesheetSheetInput | null
+  next: TimesheetSheetInput
+  bookingsShown: ReadonlyArray<SignedTimesheetBooking> | null | undefined
+  /** The entries of a sheet as the reader gives them. */
+  read: (sheet: Row) => Row
+  readLateExtras: (sheet: Row) => ReadonlyArray<Row>
+}): string | null {
+  const { stored, loaded, next, read, readLateExtras } = input
+  if (!isNewPersonSignature(next, loaded, stored)) return null
+  if (signedTimesheetBookingRecordsDiffer(input.bookingsShown, next.operativeSignedBookings as unknown[] | null | undefined)) return TIMESHEET_SIGN_CHANGED_MESSAGE
+  if (!stored) return null
+
+  type Item = { fields: Row; pays: string }
+  type KindOf = (row: Row) => 'priceWork' | 'expense'
+  const sameFields = (now: Item, other: Item, kindOf: KindOf): boolean => {
+    const kind = kindOf(now.fields)
+    // An app shows a row stored without a date with one filled in: that is not a change.
+    const undated = Object.fromEntries((kind === 'priceWork' ? ['startDate', 'endDate'] : ['date']).filter((key) => !instant(now.fields[key])).map((key) => [key, null]))
+    return kindOf(other.fields) === kind && timesheetOwnerTouchedEntries([now.fields], [{ ...other.fields, id: now.fields.id, ...undated }], kind).length === 0
+  }
+  /** Whether an item stored now is neither as loaded nor as signed. `rows`: the stored rows it comes from. */
+  const unseen = (read: Map<string, Item>, was: Map<string, Item>, signed: Map<string, Item>, rows: unknown, kindOf: KindOf): boolean => {
+    const storedIds = rowsById(rowsOf(rows))
+    const now = new Map<string, Item>()
+    for (const [id, item] of read) {
+      // A row stored without an id has one made up for it, so it is found by what it says.
+      const shownAs = storedIds.has(id) || was.has(id) || signed.has(id) ? id : [...was, ...signed].find(([other, held]) => !storedIds.has(other) && !now.has(other) && sameFields(item, held, kindOf))?.[0]
+      now.set(shownAs ?? id, item)
+    }
+    const same = (a: Item | undefined, b: Item | undefined): boolean => (a && b ? a.pays === b.pays && sameFields(a, b, kindOf) : a === b)
+    return [...new Set([...now.keys(), ...was.keys()])].some((id) => !same(now.get(id), was.get(id)) && !same(now.get(id), signed.get(id)))
+  }
+
+  const entries = (sheet: Row | null, key: string, fields: Row): Map<string, Item> => {
+    const held = rowsById(rowsOf(sheet?.[key]))
+    return new Map(
+      [...rowsById(rowsOf(fields[key]))].map(([id, row]) => {
+        const { managerDecision, managerRevisedAmount, amount } = { ...row, ...held.get(id) } as { managerDecision: TimesheetEntryDecision; managerRevisedAmount?: number; amount: number }
+        return [id, { fields: row, pays: timesheetEntryEffectiveAmount(managerDecision, managerRevisedAmount, Number(amount) || 0).toFixed(2) }]
+      })
+    )
+  }
+  const nowRead = read(stored)
+  const wasRead: Row = loaded ? read(sheetFields(loaded)) : {}
+  const signedRead = read(sheetFields(next))
+  for (const [key, kind] of [['priceWorkEntries', 'priceWork'], ['expenseEntries', 'expense']] as const) {
+    if (unseen(entries(nowRead, key, nowRead), entries(loaded, key, wasRead), entries(next, key, signedRead), stored[key], () => kind)) return TIMESHEET_SIGN_CHANGED_MESSAGE
+  }
+
+  const late = (rows: ReadonlyArray<Row>): Map<string, Item> =>
+    new Map(
+      [...rowsById(rows)].map(([id, row]) => {
+        const decision = row.managerDecision as TimesheetEntryDecision
+        const paid = decision === 'approved' || decision === 'edited' ? timesheetEntryEffectiveAmount(decision, row.managerRevisedAmount as number, Number(row.amount) || 0) : 0
+        return [id, { fields: lateExtraFields(row), pays: decision === 'declined' ? 'declined' : paid.toFixed(2) }]
+      })
+    )
+  if (unseen(late(readLateExtras(stored)), late(rowsOf(loaded?.lateExtras)), late(rowsOf(next.lateExtras)), stored[TIMESHEET_LATE_EXTRAS_FIELD], (row) => (row.kind === 'priceWork' ? 'priceWork' : 'expense'))) {
+    return TIMESHEET_SIGN_CHANGED_MESSAGE
+  }
+
+  const reviews = (sheet: Row | null): Map<string, string> =>
+    new Map(Object.entries(isRow(sheet?.payrollLineReviews) ? sheet!.payrollLineReviews : {}).map(([id, review]) => [normalizeDocumentId(id), lineReviewEffect(review)]))
+  // An app that does not hold them cannot have shown them or not.
+  if (isRow(next.payrollLineReviews) || isRow(loaded?.payrollLineReviews)) {
+    const [now, was, signed] = [reviews(stored), reviews(loaded), reviews(next)]
+    for (const id of new Set([...now.keys(), ...was.keys()])) {
+      const effect = now.get(id) ?? ''
+      if (effect !== (was.get(id) ?? '') && effect !== (signed.get(id) ?? '')) return TIMESHEET_SIGN_CHANGED_MESSAGE
+    }
+  }
+  return null
+}
+
+/**
+ * T10 (1.167.0, owner 24 Dec): the decisions inside the entries of an owner's save. `now`: the stored sheet's entries as
+ * read. With no price work or expense of theirs changed they go back as they were loaded (`was`), so the lists are not written.
+ * With one changed, both lists are written whole: an entry the stored sheet has declined stays at 0 and, when it changed,
+ * waits for a review (`timesheetKeepDeclinedEntries`), whatever the app sent; and one this editor still holds as declined
+ * takes the decision made since.
+ */
+function withStoredDecisions(next: TimesheetSheetInput, now: Row, was: TimesheetSheetInput | null): TimesheetSheetInput {
+  const out: TimesheetSheetInput = { ...next }
+  const unchanged = was != null && !timesheetOwnerEntriesChanged(sheetFields(was), sheetFields(next))
+  for (const [key, kind] of [['priceWorkEntries', 'priceWork'], ['expenseEntries', 'expense']] as const) {
+    if (!Array.isArray(next[key])) continue
+    const from = rowsById(rowsOf((unchanged ? was : now)[key]))
+    const fieldsOf = rowsById(rowsOf(sheetFields(next)[key]))
+    out[key] = rowsOf(next[key]).map((row) => {
+      const id = normalizeDocumentId(row?.id)
+      const source = from.get(id)
+      if (!source) return row
+      const decided = (as: Row) => ({ ...row, managerDecision: as.managerDecision, managerRevisedAmount: as.managerRevisedAmount ?? null })
+      if (unchanged) return decided(source)
+      const kept = timesheetKeepDeclinedEntries({ [key]: [source] }, { [key]: [{ ...fieldsOf.get(id), managerDecision: null }] } as Row)
+      const decision = rowsOf(kept[key])[0]
+      if (decision.managerDecision != null) return decided(decision)
+      if (row.managerDecision !== 'declined' && !timesheetEntryDeclinedWaiting(row)) return row
+      return timesheetOwnerTouchedEntries([source], [fieldsOf.get(id)], kind).length > 0 ? decided({ managerDecision: 'approved' }) : decided(source)
+    })
+  }
+  return out
+}
+
 export type TimesheetSavePlanInput = TimesheetSaveRefusalInput & {
   /** Read fresh, just before the write. Null: no stored sheet. */
   stored: Record<string, unknown> | null
@@ -660,6 +811,12 @@ export type TimesheetSavePlanInput = TimesheetSaveRefusalInput & {
   nowMs: number
   /** Rulebook 1.90.0: the reviewer has Make changes open on screen for this sheet. */
   makingChanges?: boolean
+  /**
+   * 1.167.0 (P601): `signedTimesheetBookingRecord` of the live lines as they were when the person opened the sheet to sign
+   * it, for a save that carries their new signature. A booking that is another one by the time they press Sign refuses it
+   * (`TIMESHEET_SIGN_CHANGED_MESSAGE`). Missing: bookings are not compared.
+   */
+  bookingsShown?: ReadonlyArray<SignedTimesheetBooking> | null
   /** The app already asked `timesheetSaveRefusal` with what it held before this read. */
   refusalChecked?: boolean
   /**
@@ -704,7 +861,9 @@ export type TimesheetSavePlan = {
  *   stamp, the signed copy only when self-signed, and once the STORED sheet is signed by the line manager no price work or
  *   expenses either (late extras only; the security rules stop those at export). A price work or expense change on a
  *   signed sheet takes the signature off in the same write (`ownerSignatureChange`), whatever the app did to `next`; for
- *   a self-signed person an earlier line manager's sign-off and the signed copy too.
+ *   a self-signed person an earlier line manager's sign-off and the signed copy too. Their new signature is refused when
+ *   what it signs for changed after they opened the sheet (`ownerSignRefusal`, 1.167.0): load it again and show the new
+ *   figures. A declined entry they change stays at 0 until it is reviewed again (`withStoredDecisions`, 1.167.0).
  * - **Reviewer:** the whole sheet, and the decisions that changed (`timesheetEntryReviewWriteFields`) in the same write;
  *   while making changes, also the review each one replaced (`timesheetReviewerReviewRecord`).
  * - **A stored sheet** gets only what this editor changed since it loaded it (`timesheetChangedFields`), so another
@@ -729,10 +888,23 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
       }) as unknown as Row
     )
   const signatures = !reviewer && stored ? ownerSignatureChange({ stored, loaded, next: edited, selfSigned, read }) : null
+  const readLateExtras = (sheet: Row) =>
+    parseTimesheetLateExtras(
+      given.documentId ?? '',
+      { userId: given.userId || given.writerUserId, ...sheet },
+      { timeZone: given.timeZone, organizationId: given.organizationId, ownerUserIds: [given.writerUserId, ...(given.ownerUserIds ?? [])] }
+    ) as unknown as Row[]
   const closed =
-    signatures && 'refusal' in signatures ? signatures.refusal : reviewer && stored && !selfSigned ? counterSignRefusal(stored, loaded, edited) : null
+    signatures && 'refusal' in signatures
+      ? signatures.refusal
+      : reviewer
+        ? stored && !selfSigned
+          ? counterSignRefusal(stored, loaded, edited)
+          : null
+        : ownerSignRefusal({ stored, loaded, next: edited, bookingsShown: given.bookingsShown, read, readLateExtras })
   const taken = signatures && 'next' in signatures ? signatures : null
-  const next = taken?.next ?? edited
+  const signedNext = taken?.next ?? edited
+  const next = reviewer || !stored ? signedNext : withStoredDecisions(signedNext, read(stored), loaded)
   const input = { ...given, stored, loaded, next }
   const userId = input.userId || input.writerUserId
   const priorReviews = (next.extraEntryReviews ?? null) as Record<string, TimesheetEntryReview> | null
@@ -831,6 +1003,16 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
     for (const key of Object.keys(periodFields)) if (payload[key] !== undefined && stored[key] === undefined) set[key] = payload[key]
   } else {
     set = changedFirestoreFields(payload, json ? (alignInstants(payload, stored) as Row) : stored)
+  }
+  if (!reviewer && !timesheetSheetIsRevision(stored) && isNewPersonSignature(next, loaded, stored)) {
+    // T10: an entry their signature puts at 0 says so itself. A revision copies the entries and not the signed copy, so
+    // nothing else would tell it from one the exported sheet had paid. Also with a line manager: they may have none by the
+    // time it is exported, and then nobody signs after them.
+    for (const key of ['priceWorkEntries', 'expenseEntries'] as const) {
+      const held = rowsById(rowsOf(stored[key]))
+      const unsaid = rowsOf(next[key]).some((row) => timesheetEntryDeclinedWaiting(row) && !timesheetEntryDeclinedWaiting(held.get(normalizeDocumentId(row.id))))
+      if (unsaid && payload[key] !== undefined) set[key] = payload[key]
+    }
   }
   if (Object.keys(set).length === 0 && remove.length === 0 && !hasReviews) return { ...nothing, action: 'none', refusal: null, entryReviews }
   return planned('update', { ...set, ...reviewFields, ...undoRecords }, remove)

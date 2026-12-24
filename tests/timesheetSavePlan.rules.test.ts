@@ -17,6 +17,7 @@ import { claimsContext } from './authClaimsContext.ts'
 import { deleteDoc, deleteField, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore'
 import {
   timesheetExportWriteFields,
+  timesheetLoadedSheet,
   timesheetRevisionCreateFields,
   timesheetSavePlan,
   timesheetSignOffWriteFields,
@@ -130,6 +131,22 @@ for (const name of [
     for (const row of (saved.expenseEntries ?? []) as Row[]) assert.notEqual(typeof row.date, 'number')
   })
 }
+
+for (const subjectHasLineManager of [false, true]) test(`1.167.0: the rules accept a signature that also puts a changed declined entry at 0 (${subjectHasLineManager ? 'with a line manager' : 'self-signed'})`, async () => {
+  const entry = structuredClone(sample('self-signed'))
+  entry.input.subjectHasLineManager = subjectHasLineManager
+  const stored = { ...entry.input.stored } as Row
+  for (const key of ['operativeSignedAt', 'operativeSignedByName', 'operativeSignatureImageBase64', 'managerSignedAt', 'approvedAt', 'weeklyReportOverride']) delete stored[key]
+  const [first] = stored.expenseEntries as Row[]
+  stored.extraEntryReviews = { [first.id as string]: { decision: 'declined', revisedAmount: null, reviewedAmount: Number(first.amount) + 1, reviewedByUserId: 'owner1', reviewedAtMs: entry.input.nowMs } }
+  const loaded = JSON.parse(JSON.stringify(timesheetLoadedSheet(stored, { documentId: entry.documentId, timeZone: entry.input.timeZone, nowMs: entry.input.nowMs })))
+  const next = { ...loaded, operativeSignedAt: entry.input.nowMs, operativeSignedByName: 'Sam Lee', operativeSignatureImageBase64: 'c2ln' }
+  await reset(!subjectHasLineManager, { [entry.documentId]: revive(stored) as Row })
+  await assertSucceeds(send({ ...entry, input: { ...entry.input, stored, loaded, next } }))
+  const saved = (await getDoc(await sheetRef(PERSON, entry.documentId))).data()!
+  assert.deepEqual([saved.expenseEntries[0].managerDecision, saved.expenseEntries[0].managerRevisedAmount], ['pending', 0])
+  assert.ok(saved.operativeSignedAt instanceof Timestamp)
+})
 
 test('the rules refuse the plan of someone who does not sign this person off, and any plan on an exported sheet', async () => {
   const decisions = sample("reviewer's save with decisions")
