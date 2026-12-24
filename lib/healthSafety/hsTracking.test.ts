@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findTalkForIssue, pendingSignatureForUser, signedPercent, talkDownloadName } from './hsTracking.ts'
+import { pendingSignatureForUser, signedPercent, talkDownloadName } from './hsTracking.ts'
 import { healthSafetyHubStats } from '@/lib/canonical'
 import type { HSToolboxSignature } from '../../types/index.ts'
 
@@ -35,52 +35,6 @@ test('pending signature is only returned for the current user', () => {
 test('talk download name prefers the library reference code', () => {
   assert.equal(talkDownloadName({ id: 'x', referenceCode: 'TBT-ELE-004', title: 'Electrical isolation' }), 'ToolboxTalk-TBT-ELE-004')
   assert.equal(talkDownloadName({ id: 'x', title: 'Site housekeeping' }), 'ToolboxTalk-Site-housekeeping')
-})
-
-test('findTalkForIssue matches library reference codes used as talkId', () => {
-  const talk = {
-    id: 'uuid-1',
-    referenceCode: 'TBT-ELE-004',
-    title: 'Electrical isolation',
-    category: 'electrical',
-    isGeneral: false,
-    trades: ['Electrician'],
-    purpose: '',
-    keyPoints: [],
-    source: 'library',
-    status: 'approved',
-    version: 1,
-    updatedAt: new Date(),
-  }
-  const found = findTalkForIssue({ talkId: 'TBT-ELE-004' }, [talk], [])
-  assert.equal(found?.title, 'Electrical isolation')
-})
-
-test('findTalkForIssue skips a stored TBT placeholder and uses the real library talk', () => {
-  const library = {
-    id: 'TBT-GEN-001',
-    referenceCode: 'TBT-GEN-001',
-    title: 'Working at Height',
-    category: 'General',
-    isGeneral: true,
-    trades: [],
-    purpose: 'Falls',
-    keyPoints: ['Guardrails'],
-    source: 'library',
-    status: 'approved',
-    version: 1,
-    updatedAt: new Date(),
-  }
-  const placeholder = {
-    ...library,
-    id: 'stored-placeholder',
-    title: 'TBT',
-    purpose: '',
-    keyPoints: [],
-  }
-  const found = findTalkForIssue({ talkId: 'stored-placeholder' }, [library], [placeholder])
-  assert.equal(found?.title, 'Working at Height')
-  assert.equal(found?.id, 'TBT-GEN-001')
 })
 
 test('tracking awaiting count is pending signatures on issued talks only', () => {

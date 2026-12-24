@@ -245,7 +245,8 @@ export function healthSafetySignatureKey(issueId: unknown, userId: unknown): str
   return issue && user ? `${issue}__${user}` : ''
 }
 
-function parseTalk(row: Record<string, unknown>): HSTalkDocument | null {
+/** One stored toolbox talk (a job's own, or one in a platform library document). */
+export function parseHealthSafetyTalk(row: Record<string, unknown>): HSTalkDocument | null {
   const id = text(row.id) || text(row.referenceCode) || text(row.ref)
   if (!id) return null
   const trades = textList(row.trades)
@@ -365,7 +366,7 @@ export function parseHealthSafetyDocument(
   const byUploaded = <T extends { uploadedAtMs: number | null }>(list: T[]) =>
     list.sort((a, b) => (b.uploadedAtMs ?? 0) - (a.uploadedAtMs ?? 0))
   return {
-    talks: rows(row.talks).map(parseTalk).filter((talk): talk is HSTalkDocument => talk !== null),
+    talks: rows(row.talks).map(parseHealthSafetyTalk).filter((talk): talk is HSTalkDocument => talk !== null),
     issues: rows(row.issues)
       .map((entry) => parseIssue(entry, projectId, zone))
       .filter((issue): issue is HSIssueDocument => issue !== null)

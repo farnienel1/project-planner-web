@@ -56,6 +56,7 @@ import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath }
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
 import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
 import { clientCases } from './clients.samples'
+import { toolboxTalkCases } from './toolboxTalks.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 import { launchJCases } from './launchJ.samples'
@@ -2177,6 +2178,8 @@ export function ruleCallCases(): RuleCallCase[] {
   out.push(...leaveRowsAndDeadlineCases())
   // P561 to P568, P596 (c): Clients, Job types and a variation's job name.
   out.push(...clientCases())
+  // P470: the toolbox talk library and issuing a talk.
+  out.push(...toolboxTalkCases())
 
   // Android P73, P157, P63, P64.
   const people52 = [

@@ -1,31 +1,29 @@
-import { normalizeHSIssueStatus, normalizeHSSignatureStatus, parseHealthSafetyDocument } from '@/lib/canonical'
+import {
+  normalizeHSIssueStatus,
+  normalizeHSSignatureStatus,
+  parseHealthSafetyDocument,
+  type HSTalkDocument,
+} from '@/lib/canonical'
 import { parseFirestoreDate, parseOptionalString, parseString } from '@/lib/firebase/firestoreUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { HSProjectSafetyData, HSToolboxSignature, HSToolboxTalk } from '@/types'
 
-export function parseTalk(row: Record<string, unknown>): HSToolboxTalk | null {
-  const id = parseString(row.id) || parseOptionalString(row.referenceCode) || parseOptionalString(row.ref)
-  const title = parseString(row.title)
-  if (!id || !title) return null
-  const trades = Array.isArray(row.trades)
-    ? (row.trades as unknown[]).map((t) => parseString(t)).filter(Boolean)
-    : []
+/** A talk as the rulebook reads it (`parseHealthSafetyTalk`), in the shape these screens use. */
+export function toolboxTalkFromDocument(talk: HSTalkDocument, updatedAt: Date = new Date()): HSToolboxTalk {
   return {
-    id,
-    referenceCode: parseOptionalString(row.referenceCode) || parseOptionalString(row.ref) || undefined,
-    title,
-    category: parseString(row.category, 'general'),
-    isGeneral: row.isGeneral === true || trades.length === 0,
-    trades,
-    purpose: parseString(row.purpose, ''),
-    keyPoints: Array.isArray(row.keyPoints)
-      ? (row.keyPoints as unknown[]).map((p) => parseString(p)).filter(Boolean)
-      : [],
-    source: parseString(row.source, 'library'),
-    status: parseString(row.status, 'approved'),
-    version: typeof row.version === 'number' ? row.version : 1,
-    updatedAt: parseFirestoreDate(row.updatedAt) || new Date(),
-    fileURL: parseOptionalString(row.fileURL),
+    id: talk.id,
+    referenceCode: talk.referenceCode ?? undefined,
+    title: talk.title,
+    category: talk.category,
+    isGeneral: talk.isGeneral,
+    trades: talk.trades,
+    purpose: talk.purpose,
+    keyPoints: talk.keyPoints,
+    source: talk.source,
+    status: talk.status,
+    version: talk.version,
+    updatedAt: when(talk.updatedAtMs) ?? updatedAt,
+    fileURL: talk.fileURL ?? undefined,
   }
 }
 
@@ -49,21 +47,7 @@ const when = (ms: number | null | undefined): Date | undefined => (ms != null ? 
 export function parseHealthSafetyPayload(data: Record<string, unknown>, projectId: string): HSProjectSafetyData {
   const parsed = parseHealthSafetyDocument(data, { projectId, timeZone: organizationZoneOr() })
   return {
-    talks: parsed.talks.map((talk) => ({
-      id: talk.id,
-      referenceCode: talk.referenceCode ?? undefined,
-      title: talk.title,
-      category: talk.category,
-      isGeneral: talk.isGeneral,
-      trades: talk.trades,
-      purpose: talk.purpose,
-      keyPoints: talk.keyPoints,
-      source: talk.source,
-      status: talk.status,
-      version: talk.version,
-      updatedAt: when(talk.updatedAtMs) ?? new Date(),
-      fileURL: talk.fileURL ?? undefined,
-    })),
+    talks: parsed.talks.map((talk) => toolboxTalkFromDocument(talk)),
     issues: parsed.issues.map((issue) => ({
       id: issue.id,
       projectId: issue.projectId,

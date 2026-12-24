@@ -132,12 +132,6 @@
     "reason": "Platform-owner Overview (all organisations): times are shown in the platform's reporting zone (PLAN §2), not an organisation business day."
   },
   {
-    "path": "lib/healthSafety/hsTalks.ts",
-    "pattern": "getHours",
-    "count": 1,
-    "reason": "FU-7: <input type=time> value from a Date in the browser zone; follow-up with FU-4 (organisation-zone form values)."
-  },
-  {
     "path": "lib/ios-parity/londonTime.ts",
     "pattern": "london-zone-constant",
     "count": 2,

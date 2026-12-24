@@ -2730,3 +2730,22 @@ Two questions of 23 Dec (1.144.0) are still open and hold up the rest of P570 an
 | 23 Dec | A profile save on a person with two active rows now updates the row above, not the first in the list. | done, to confirm |
 | 23 Dec | A qualification stored without a name on one row takes the name from another row; a blank first or last name on the kept row is filled from another row. | done, to confirm |
 | 23 Dec | **Question:** someone with two active rows that hold the same amount, and no rate anywhere except on those rows: whose rate counts? Today it is the newest row's, else the first in the list. Nothing was changed, because it is pay. Recommended: leave it; Keep one row refuses such a person until their pay matches. | question |
+
+## 24 Dec: 1.162.0, issuing toolbox talks
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 24 Dec | **P470: the talk library, the picker, who can be sent a talk, scheduling and issuing are rulebook rules**, moved from the website so Android can issue talks (`toolboxTalksForJob`, `toolboxTalkPicker`, `toolboxTalkRecipientChoices`, `toolboxTalkIssueWrite`, `toolboxTalkAddRecipientsWrite`). | done web + rulebook (1.162.0); iOS open (hand-off v1.162.0) |
+| 24 Dec | **Question: can a talk be sent to someone who has not finished signing up?** The website leaves them out; the iPhone lists them. They cannot sign until they have joined. Recommended: leave them out. (The iPhone also lists people with no app login; your 7 November choice already leaves those out.) | question |
+| 24 Dec | **Question: the order of the talk library.** The website lists talks by trade in a fixed order (General, Electrical, Mechanical, Plumbing & Gas, Groundworks and so on), A to Z inside each. The iPhone has its own trade order, puts "My uploads" last, and lists newest first when issuing. Recommended: the website's. | question |
+| 24 Dec | **Question: when are people told about a scheduled talk?** The website tells them as soon as it is saved, before they can open or sign it. The iPhone cannot schedule. Recommended: keep telling them straight away for launch, because telling them at the start time needs a new server job. | question |
+
+## 1.162.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 24 Dec | A scheduled talk's date and time are the company's clock. The website used the computer's, so a talk set from abroad could go live at the wrong hour. | done web + rulebook, to confirm |
+| 24 Dec | If saving fails, the website's Issue sheet stays open and says why. It used to stay open and say nothing. | done web, to confirm |
+| 24 Dec | A person with two records is listed once, and a deleted person never. | done web + rulebook, to confirm |
+| 24 Dec | A time that has already passed is not refused: the button says "Issue now (time is in the past)", as before, and the "Goes live…" line is hidden. | done web + rulebook, to confirm |
+| 24 Dec | The iPhone saves all the built-in talks into a job the first time its Health & safety is opened. That breaks a settled rule (never save what nobody changed), so it stops. Nothing stored is removed. | iOS open (hand-off v1.162.0) |

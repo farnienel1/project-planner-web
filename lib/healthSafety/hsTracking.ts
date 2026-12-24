@@ -16,29 +16,6 @@ export function signedPercent(signatures: HSToolboxSignature[], recipientCount =
   return { signed, total, percent }
 }
 
-function talkMatchesId(talk: HSToolboxTalk, talkId: string): boolean {
-  const id = talkId.trim().toLowerCase()
-  if (!id) return false
-  return talk.id.toLowerCase() === id || (talk.referenceCode || '').trim().toLowerCase() === id
-}
-
-export function findTalkForIssue(
-  issue: Pick<HSToolboxIssue, 'talkId'>,
-  libraryTalks: HSToolboxTalk[],
-  projectTalks: HSToolboxTalk[]
-): HSToolboxTalk | undefined {
-  const fromLibrary = libraryTalks.find((talk) => talkMatchesId(talk, issue.talkId))
-  if (fromLibrary) return fromLibrary
-  const fromProject = projectTalks.find((talk) => talkMatchesId(talk, issue.talkId))
-  if (fromProject && !isPlaceholderTalkTitle(fromProject.title)) return fromProject
-  const ref = (fromProject?.referenceCode || issue.talkId).trim()
-  if (!ref) return undefined
-  return (
-    libraryTalks.find((talk) => talkMatchesId(talk, ref)) ||
-    projectTalks.find((talk) => talkMatchesId(talk, ref) && !isPlaceholderTalkTitle(talk.title))
-  )
-}
-
 /** True while the issue's publish time is ahead (rulebook `toolboxIssueIsScheduled`). */
 export function issueIsScheduled(issue: Pick<HSToolboxIssue, 'publishAt'>, now = Date.now()): boolean {
   return toolboxIssueIsScheduled({ publishAtMs: issue.publishAt?.getTime() ?? null }, now)

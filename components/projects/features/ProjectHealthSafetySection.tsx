@@ -4,9 +4,10 @@
  */
 'use client'
 
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { format } from 'date-fns'
-import { organizationWeekStartInstant, weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHealthSafetyStore } from '@/lib/stores/healthSafetyStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -25,25 +26,14 @@ import {
   isCustomUploadedTalk,
   toolboxTalkPdfFilename,
 } from '@/lib/healthSafety/toolboxTalkFiles'
-import { findTalkForIssue, issueIsScheduled, issueSignatures } from '@/lib/healthSafety/hsTracking'
+import { issueIsScheduled, issueSignatures } from '@/lib/healthSafety/hsTracking'
 import {
   HsIssueDetail,
   HsSignedTalkBody,
   HsTalkBody,
   HsTrackingIssueCard,
 } from '@/components/projects/features/hsTalkScreens'
-import {
-  combineLocalDateAndTime,
-  defaultScheduleDate,
-  defaultScheduleTime,
-  canonicalTalkCategory,
-  filterToolboxTalks,
-  groupTalksByCategory,
-  nextRamsVersion,
-  recipientsWithIssuer,
-  talkTradeFilters,
-} from '@/lib/healthSafety/hsTalks'
-import { isHsRecipient } from '@/lib/healthSafety/hsPeople'
+import { nextRamsVersion } from '@/lib/healthSafety/hsTalks'
 import { STAFF_TRADE_PRESETS } from '@/lib/staff/staffTradeTypes'
 import { SignaturePad } from '@/components/signature/SignaturePad'
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
@@ -70,7 +60,19 @@ import {
 } from '@/components/projects/features/hsUi'
 
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
-import { healthSafetyHubStats, personIdSet } from '@/lib/canonical'
+import {
+  TOOLBOX_ISSUE_COPY,
+  canonicalTalkCategory,
+  filterToolboxTalks,
+  findTalkForIssue,
+  groupTalksByCategory,
+  healthSafetyHubStats,
+  personIdSet,
+  talkTradeFilters,
+  toolboxPublishTimeText,
+  toolboxScheduleDefaults,
+  toolboxScheduleTime,
+} from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 
 // The PDF builder (pdf-lib) loads only when a talk PDF is downloaded.
@@ -173,12 +175,19 @@ export function ProjectHealthSafetySection({
   const [extraRecipients, setExtraRecipients] = useState<string[]>([])
   const [showAddRecipients, setShowAddRecipients] = useState(false)
   const [reminding, setReminding] = useState(false)
-  const [addingRecipients, setAddingRecipients] = useState(false)
 
   const [scheduleTalkId, setScheduleTalkId] = useState('')
   const [scheduleRecipients, setScheduleRecipients] = useState<string[]>([])
-  const [scheduleDate, setScheduleDate] = useState(defaultScheduleDate)
-  const [scheduleTime, setScheduleTime] = useState(defaultScheduleTime)
+  // The date and time are the company's, wherever this browser is (rulebook `toolboxScheduleTime`).
+  const [schedule, setSchedule] = useState(() => toolboxScheduleDefaults(Date.now(), organizationZoneOr()))
+  const [issuing, setIssuing] = useState(false)
+  /** Why the open Issue, Schedule or Send sheet did not save. */
+  const [issueError, setIssueError] = useState<string | null>(null)
+  /** The Issue, Schedule or Send sheet that is open, so a save that ends after its sheet closed never speaks on the next. */
+  const talkSheet = useRef<object | null>(null)
+  // One issue id per opened sheet, made at the first press and kept for a retry, so a talk is never issued twice.
+  const issueId = useRef('')
+  const scheduleId = useRef('')
   const [platformTalks, setPlatformTalks] = useState<HSToolboxTalk[]>([])
   // The library loads once on mount, so it starts out loading.
   const [libraryLoading, setLibraryLoading] = useState(true)
@@ -261,12 +270,8 @@ export function ProjectHealthSafetySection({
 
   const tradeFilters = useMemo(() => talkTradeFilters(libraryTalks), [libraryTalks])
 
-  const operativeUsers = useMemo(() => users.filter(isHsRecipient), [users])
-
-  const schedulePublishAt = useMemo(
-    () => combineLocalDateAndTime(scheduleDate, scheduleTime),
-    [scheduleDate, scheduleTime]
-  )
+  // eslint-disable-next-line react-hooks/purity -- the button compares the chosen time with the time of this render, as before
+  const scheduleAt = toolboxScheduleTime({ ...schedule, nowMs: Date.now(), timeZone: organizationZoneOr() })
 
   const hubStats = useMemo(
     () =>
@@ -292,49 +297,112 @@ export function ProjectHealthSafetySection({
     signIssue &&
     (libraryTalks.find((talk) => talk.id === signIssue.talkId) || data?.talks.find((talk) => talk.id === signIssue.talkId))
 
-  const ensureTalkOnProject = async (talkId: string) => {
-    if (!organization?.id) return
-    const selectedTalk = libraryTalks.find((talk) => talk.id === talkId)
-    if (selectedTalk && !data?.talks.some((talk) => talk.id === selectedTalk.id)) {
-      await addToolboxTalk(organization.id, project.id, isSmallWorks, selectedTalk)
-    }
-  }
-
-  // The job's talks, then the library: a library talk is copied onto the job in this same submit
-  // (`ensureTalkOnProject`), so `data.talks` does not have it yet and the first notice would say "a toolbox talk".
   const talkTitleFor = (talkId: string) =>
     ((data?.talks ?? []).find((talk) => talk.id === talkId) ?? libraryTalks.find((talk) => talk.id === talkId))?.title ?? ''
 
+  const openTalkSheet = (show: (open: boolean) => void) => {
+    talkSheet.current = {}
+    issueId.current = ''
+    scheduleId.current = ''
+    setIssueError(null)
+    show(true)
+  }
+
+  const closeTalkSheet = (show: (open: boolean) => void) => {
+    talkSheet.current = null
+    setIssueError(null)
+    show(false)
+  }
+
+  /** Runs one save for the open sheet: it stays open with the reason when the save is refused or fails. */
+  const sendTalk = async (save: () => Promise<string | null>, saved: () => void) => {
+    if (issuing) return
+    const sheet = talkSheet.current
+    const notSaved = (reason: string) => {
+      // The sheet was closed while it saved: say so on the page, or nobody would know the talk was not sent.
+      if (talkSheet.current === sheet) setIssueError(reason)
+      else setUploadError(reason)
+    }
+    setIssuing(true)
+    setIssueError(null)
+    setUploadError(null)
+    try {
+      const refusal = await save()
+      if (refusal) notSaved(refusal)
+      else if (!talkSheet.current || talkSheet.current === sheet) saved()
+    } catch (err) {
+      notSaved(err instanceof Error ? err.message : 'Could not send this talk. Please try again.')
+    } finally {
+      setIssuing(false)
+    }
+  }
+
   const submitIssue = async () => {
-    if (!organization?.id || !user || !issueTalkId) return
-    const recipients = recipientsWithIssuer(issueRecipients, user.id, signAsIssuer)
-    if (recipients.length === 0) return
-    await ensureTalkOnProject(issueTalkId)
-    await issueToolboxTalk(organization.id, project.id, isSmallWorks, issueTalkId, recipients, user.id, {
-      weekCommencing: organizationWeekStartInstant(new Date()),
-      audience: { users, actor: user, talkTitle: talkTitleFor(issueTalkId), siteName: project.siteName },
-    })
-    setShowIssue(false)
-    setIssueTalkId('')
-    setIssueRecipients([])
-    setSignAsIssuer(true)
+    const organizationId = organization?.id
+    if (!organizationId || !user) return
+    issueId.current ||= newUuid()
+    await sendTalk(
+      () =>
+        issueToolboxTalk(
+          organizationId,
+          project.id,
+          isSmallWorks,
+          selectedIssueTalk,
+          issueRecipients,
+          { users, actor: user, siteName: project.siteName },
+          { issueId: issueId.current, includeIssuer: signAsIssuer }
+        ),
+      () => {
+        closeTalkSheet(setShowIssue)
+        issueId.current = ''
+        setIssueTalkId('')
+        setIssueRecipients([])
+        setSignAsIssuer(true)
+      }
+    )
   }
 
   const submitSchedule = async () => {
-    if (!organization?.id || !user || !scheduleTalkId || !schedulePublishAt) return
-    const recipients = recipientsWithIssuer(scheduleRecipients, user.id, scheduleSignAsIssuer)
-    if (recipients.length === 0) return
-    await ensureTalkOnProject(scheduleTalkId)
-    await issueToolboxTalk(organization.id, project.id, isSmallWorks, scheduleTalkId, recipients, user.id, {
-      weekCommencing: organizationWeekStartInstant(schedulePublishAt),
-      publishAt: schedulePublishAt,
-      audience: { users, actor: user, talkTitle: talkTitleFor(scheduleTalkId), siteName: project.siteName },
-    })
-    setScheduleTalkId('')
-    setScheduleRecipients([])
-    setScheduleSignAsIssuer(true)
-    setScheduleDate(defaultScheduleDate())
-    setScheduleTime(defaultScheduleTime())
+    const organizationId = organization?.id
+    if (!organizationId || !user) return
+    scheduleId.current ||= newUuid()
+    await sendTalk(
+      () =>
+        issueToolboxTalk(
+          organizationId,
+          project.id,
+          isSmallWorks,
+          selectedScheduleTalk,
+          scheduleRecipients,
+          { users, actor: user, siteName: project.siteName },
+          { issueId: scheduleId.current, includeIssuer: scheduleSignAsIssuer, scheduled: true, publishAtMs: scheduleAt.publishAtMs }
+        ),
+      () => {
+        scheduleId.current = ''
+        setScheduleTalkId('')
+        setScheduleRecipients([])
+        setScheduleSignAsIssuer(true)
+        setSchedule(toolboxScheduleDefaults(Date.now(), organizationZoneOr()))
+      }
+    )
+  }
+
+  const submitAddRecipients = async (issue: HSToolboxIssue) => {
+    const organizationId = organization?.id
+    if (!organizationId || !user) return
+    await sendTalk(
+      () =>
+        addRecipients(organizationId, project.id, isSmallWorks, issue.id, extraRecipients, {
+          users,
+          actor: user,
+          talkTitle: resolveTalk(issue)?.title || talkTitleFor(issue.talkId),
+          siteName: project.siteName,
+        }),
+      () => {
+        closeTalkSheet(setShowAddRecipients)
+        setExtraRecipients([])
+      }
+    )
   }
 
   const submitUploadTalk = async (e: FormEvent) => {
@@ -718,7 +786,7 @@ export function ProjectHealthSafetySection({
                 <HubActionRow
                   title="Schedule toolbox talk"
                   subtitle="Pick a talk, date, time and recipients"
-                  onClick={() => setShowScheduled(true)}
+                  onClick={() => openTalkSheet(setShowScheduled)}
                 />
               </div>
 
@@ -831,7 +899,7 @@ export function ProjectHealthSafetySection({
                                 onClick={() => {
                                   setIssueTalkId(talk.id)
                                   setSignAsIssuer(true)
-                                  setShowIssue(true)
+                                  openTalkSheet(setShowIssue)
                                 }}
                                 className="rounded-lg bg-[#2f73f0] px-3 py-1.5 text-xs font-bold text-white"
                               >
@@ -905,7 +973,7 @@ export function ProjectHealthSafetySection({
               }}
               onAddRecipients={() => {
                 setExtraRecipients([])
-                setShowAddRecipients(true)
+                openTalkSheet(setShowAddRecipients)
               }}
             />
           ) : (
@@ -919,7 +987,7 @@ export function ProjectHealthSafetySection({
                   <FeatureCard key={issue.id} className="mb-2 p-4">
                     <p className="text-sm font-semibold text-slate-900">{talk?.title || 'Toolbox talk'}</p>
                     <p className="text-xs text-slate-500">
-                      {issue.publishAt ? format(issue.publishAt, "EEE d MMM yyyy 'at' HH:mm") : 'Scheduled'} ·{' '}
+                      {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || 'Scheduled'} ·{' '}
                       {issue.recipientUserIds.length} recipients
                     </p>
                   </FeatureCard>
@@ -1019,17 +1087,18 @@ export function ProjectHealthSafetySection({
 
       {showIssue && (
         <HsSheet
-          title="Issue toolbox talk"
-          onClose={() => setShowIssue(false)}
+          title={TOOLBOX_ISSUE_COPY.issueTitle}
+          onClose={() => closeTalkSheet(setShowIssue)}
           footer={
             <HsPrimaryButton
               onClick={() => void submitIssue()}
-              disabled={!issueTalkId || recipientsWithIssuer(issueRecipients, user?.id || '', signAsIssuer).length === 0}
+              disabled={issuing || !issueTalkId || (issueRecipients.length === 0 && !signAsIssuer)}
             >
-              Issue now
+              {TOOLBOX_ISSUE_COPY.issueNow}
             </HsPrimaryButton>
           }
         >
+          {issueError && <ErrorBanner message={issueError} />}
           {selectedIssueTalk ? (
             <HsFieldCard>
               <p className="text-sm font-semibold text-slate-900">{selectedIssueTalk.title}</p>
@@ -1050,13 +1119,13 @@ export function ProjectHealthSafetySection({
               onChange={(event) => setSignAsIssuer(event.target.checked)}
             />
             <span>
-              <span className="block text-sm font-semibold text-slate-900">Sign as issuer</span>
+              <span className="block text-sm font-semibold text-slate-900">{TOOLBOX_ISSUE_COPY.signAsIssuer}</span>
               <span className="block text-[11px] text-slate-500">
                 Add me as a recipient so I can preview, download the signed talk, and sign it myself.
               </span>
             </span>
           </label>
-          <HsRecipientPicker users={operativeUsers} selectedIds={issueRecipients} onChange={setIssueRecipients} />
+          <HsRecipientPicker users={users} selectedIds={issueRecipients} onChange={setIssueRecipients} />
         </HsSheet>
       )}
 
@@ -1237,25 +1306,24 @@ export function ProjectHealthSafetySection({
       {showScheduled && (
         <HsSheet
           wide
-          title="Schedule toolbox talk"
-          onClose={() => setShowScheduled(false)}
+          title={TOOLBOX_ISSUE_COPY.scheduleTitle}
+          onClose={() => closeTalkSheet(setShowScheduled)}
           footer={
             <HsPrimaryButton
               tone="blue"
               onClick={() => void submitSchedule()}
               disabled={
+                issuing ||
                 !scheduleTalkId ||
-                recipientsWithIssuer(scheduleRecipients, user?.id || '', scheduleSignAsIssuer).length === 0 ||
-                !schedulePublishAt
+                (scheduleRecipients.length === 0 && !scheduleSignAsIssuer) ||
+                scheduleAt.publishAtMs == null
               }
             >
-              {/* eslint-disable-next-line react-hooks/purity -- the label compares the chosen time with the time of this render, as before */}
-              {schedulePublishAt && schedulePublishAt.getTime() <= Date.now()
-                ? 'Issue now (time is in the past)'
-                : 'Schedule talk'}
+              {scheduleAt.buttonText}
             </HsPrimaryButton>
           }
         >
+          {issueError && <ErrorBanner message={issueError} />}
           <HsHero title="Schedule a toolbox talk" subtitle="Set the date, time and who should receive it" tone="blue" />
           <HsSectionLabel>Talk</HsSectionLabel>
           <HsTalkPicker talks={libraryTalks} selectedId={scheduleTalkId} onSelect={setScheduleTalkId} />
@@ -1273,8 +1341,8 @@ export function ProjectHealthSafetySection({
               <p className="text-[11px] font-semibold uppercase text-slate-400">Date</p>
               <input
                 type="date"
-                value={scheduleDate}
-                onChange={(e) => setScheduleDate(e.target.value)}
+                value={schedule.dayKey}
+                onChange={(e) => setSchedule({ ...schedule, dayKey: e.target.value })}
                 className="w-full bg-transparent text-sm font-medium text-slate-900 outline-hidden"
               />
             </HsFieldCard>
@@ -1282,17 +1350,13 @@ export function ProjectHealthSafetySection({
               <p className="text-[11px] font-semibold uppercase text-slate-400">Time</p>
               <input
                 type="time"
-                value={scheduleTime}
-                onChange={(e) => setScheduleTime(e.target.value)}
+                value={schedule.time}
+                onChange={(e) => setSchedule({ ...schedule, time: e.target.value })}
                 className="w-full bg-transparent text-sm font-medium text-slate-900 outline-hidden"
               />
             </HsFieldCard>
           </div>
-          {schedulePublishAt && (
-            <p className="px-1 text-[11px] text-slate-500">
-              Goes live {format(schedulePublishAt, "EEEE d MMM yyyy 'at' HH:mm")}
-            </p>
-          )}
+          {scheduleAt.goesLiveText && <p className="px-1 text-[11px] text-slate-500">{scheduleAt.goesLiveText}</p>}
           <HsSectionLabel>Recipients</HsSectionLabel>
           <label className="flex items-start gap-3 rounded-2xl border border-[#EEF0F3] bg-white px-4 py-3">
             <input
@@ -1302,13 +1366,13 @@ export function ProjectHealthSafetySection({
               onChange={(event) => setScheduleSignAsIssuer(event.target.checked)}
             />
             <span>
-              <span className="block text-sm font-semibold text-slate-900">Sign as issuer</span>
+              <span className="block text-sm font-semibold text-slate-900">{TOOLBOX_ISSUE_COPY.signAsIssuer}</span>
               <span className="block text-[11px] text-slate-500">
                 Include me on the sign-off sheet when this talk goes live.
               </span>
             </span>
           </label>
-          <HsRecipientPicker users={operativeUsers} selectedIds={scheduleRecipients} onChange={setScheduleRecipients} />
+          <HsRecipientPicker users={users} selectedIds={scheduleRecipients} onChange={setScheduleRecipients} />
           {scheduledIssues.length > 0 && (
             <div>
               <HsSectionLabel>Already scheduled · {scheduledIssues.length}</HsSectionLabel>
@@ -1319,7 +1383,7 @@ export function ProjectHealthSafetySection({
                       {resolveTalk(issue)?.title || 'Toolbox talk'}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {issue.publishAt ? format(issue.publishAt, "EEE d MMM yyyy 'at' HH:mm") : '—'} ·{' '}
+                      {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || '—'} ·{' '}
                       {issue.recipientUserIds.length} recipients
                     </p>
                   </div>
@@ -1408,36 +1472,23 @@ export function ProjectHealthSafetySection({
 
       {showAddRecipients && trackIssue && (
         <HsSheet
-          title="Send to further operatives"
-          onClose={() => setShowAddRecipients(false)}
+          title={TOOLBOX_ISSUE_COPY.addTitle}
+          onClose={() => closeTalkSheet(setShowAddRecipients)}
           footer={
             <HsPrimaryButton
-              disabled={extraRecipients.length === 0 || addingRecipients}
-              onClick={() => {
-                if (!organization?.id || addingRecipients) return
-                // Disabled until the save resolves, so a double click never sends the added people two notices.
-                setAddingRecipients(true)
-                // Rulebook 1.111.0: the added people get `toolbox_talk_issued` (`toolboxTalkAddedRecipients`).
-                void addRecipients(organization.id, project.id, isSmallWorks, trackIssue.id, extraRecipients, {
-                  users,
-                  actor: user,
-                  talkTitle: resolveTalk(trackIssue)?.title || talkTitleFor(trackIssue.talkId),
-                  siteName: project.siteName,
-                })
-                  .then(() => {
-                    setShowAddRecipients(false)
-                    setExtraRecipients([])
-                  })
-                  .finally(() => setAddingRecipients(false))
-              }}
+              // Disabled until the save resolves, so a double click never sends the added people two notices.
+              disabled={extraRecipients.length === 0 || issuing}
+              onClick={() => void submitAddRecipients(trackIssue)}
             >
-              {addingRecipients ? 'Adding…' : 'Add recipients'}
+              {issuing ? 'Adding…' : TOOLBOX_ISSUE_COPY.addRecipients}
             </HsPrimaryButton>
           }
         >
-          <HsSectionLabel>People who have not received this talk yet</HsSectionLabel>
+          {issueError && <ErrorBanner message={issueError} />}
+          <HsSectionLabel>{TOOLBOX_ISSUE_COPY.addHeading}</HsSectionLabel>
           <HsRecipientPicker
-            users={operativeUsers.filter((row) => !trackIssue.recipientUserIds.includes(row.id))}
+            users={users}
+            alreadySentUserIds={trackIssue.recipientUserIds}
             selectedIds={extraRecipients}
             onChange={setExtraRecipients}
           />
