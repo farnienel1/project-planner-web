@@ -211,7 +211,7 @@ export function DetailSheet({
           </span>
           <span className="tk-chip" data-tone={chipTone}>
             {view.dueText}
-            {view.group !== 'completed' ? ` · ${deadlineDayLabel(item.due)}` : ''}
+            {view.group !== 'completed' && item.due ? ` · ${deadlineDayLabel(item.due)}` : ''}
           </span>
           {item.isCritical ? (
             <span className="tk-chip" data-tone="red">
@@ -270,7 +270,7 @@ export function DetailSheet({
           <Field label="Trade" value={item.trade || 'Not set'} />
           <Field label="Critical path" value={item.isCritical ? 'Yes — slipping this pushes the whole programme' : 'No'} />
           <Field label="Work starts" value={item.start ? deadlineDayLabel(item.start, true) : 'Not set'} />
-          <Field label="Due" value={deadlineDayLabel(item.due, true)} />
+          <Field label="Due" value={deadlineDayLabel(item.due, true) || 'Not set'} />
           <Field
             label="Responsible"
             value={item.assignees.length === 0 ? 'Unassigned' : `${item.assignees.join(', ')}${item.company ? ` · ${item.company}` : ''}`}
@@ -342,7 +342,7 @@ export function DetailSheet({
               {after.map((dep) => (
                 <button key={dep.id} type="button" className="block w-full px-4 py-3 text-left" onClick={() => onOpen(dep.id)}>
                   <span className="block text-sm font-semibold">{dep.title}</span>
-                  <span className="text-xs text-(--ink3)">Waits on this · due {deadlineDayLabel(dep.due)}</span>
+                  <span className="text-xs text-(--ink3)">Waits on this · {dep.due ? `due ${deadlineDayLabel(dep.due)}` : deadlineView(dep, now).dueText}</span>
                 </button>
               ))}
             </div>
@@ -733,14 +733,15 @@ export function RescheduleSheet({
   onClose: () => void
   onSave: (date: Date, reason: string) => void
 }) {
-  const [date, setDate] = useState(dayKey(item.due))
+  const [date, setDate] = useState(item.due ? dayKey(item.due) : '')
   const [picked, setPicked] = useState<string | null>(null)
   const [detail, setDetail] = useState('')
   const next = isPlausibleDayKey(date) ? dateFromDayKey(date) : new Date(NaN)
-  const movedDays = Number.isNaN(next.getTime()) ? 0 : daysRemaining({ due: next }, item.due)
+  const movedDays = Number.isNaN(next.getTime()) || !item.due ? 0 : daysRemaining({ due: next }, item.due)
+  const needsDate = item.due ? movedDays === 0 : !isPlausibleDayKey(date)
   const reasonError = deadlineRescheduleReasonError(picked, detail)
   const reason = deadlineRescheduleReasonText(picked, detail)
-  const canSave = isPlausibleDayKey(date) && movedDays !== 0 && reasonError === null
+  const canSave = isPlausibleDayKey(date) && !needsDate && reasonError === null
   const knockOn = dependents(items, item)
   return (
     <Sheet
@@ -750,7 +751,7 @@ export function RescheduleSheet({
       footer={
         <div>
           {!canSave ? (
-            <p className="mb-2 text-xs text-(--ink3)">{movedDays === 0 ? 'Pick a different date to continue' : reasonError}</p>
+            <p className="mb-2 text-xs text-(--ink3)">{needsDate ? (item.due ? 'Pick a different date to continue' : 'Pick a date to continue') : reasonError}</p>
           ) : null}
           <button type="button" className="btn primary" disabled={!canSave} onClick={() => onSave(next, reason)}>
             Confirm new date
@@ -762,14 +763,14 @@ export function RescheduleSheet({
         <div className="card grid grid-cols-[1fr_auto_1fr] items-center gap-3 p-4">
           <div>
             <p className="text-[10px] font-bold tracking-wide text-(--ink3)">CURRENTLY</p>
-            <p className="text-lg font-extrabold">{formatDay(item.due)}</p>
-            <p className="text-[11px] text-(--ink3)">{formatWeekCommencing(item.due)}</p>
+            <p className="text-lg font-extrabold">{item.due ? formatDay(item.due) : 'No due date'}</p>
+            <p className="text-[11px] text-(--ink3)">{item.due ? formatWeekCommencing(item.due) : ''}</p>
           </div>
           <span className="text-(--ink3)">→</span>
           <div>
             <p className="text-[10px] font-bold tracking-wide text-(--ink3)">MOVING TO</p>
-            <p className={`text-lg font-extrabold ${movedDays > 0 ? 'text-(--red)' : movedDays < 0 ? 'text-(--green)' : ''}`}>{formatDay(next)}</p>
-            <p className="text-[11px] text-(--ink3)">{formatWeekCommencing(next)}</p>
+            <p className={`text-lg font-extrabold ${movedDays > 0 ? 'text-(--red)' : movedDays < 0 ? 'text-(--green)' : ''}`}>{formatDay(next) || 'Not picked'}</p>
+            <p className="text-[11px] text-(--ink3)">{formatDay(next) ? formatWeekCommencing(next) : ''}</p>
           </div>
         </div>
         {movedDays !== 0 ? (
@@ -787,7 +788,7 @@ export function RescheduleSheet({
             </p>
             {knockOn.map((dep) => (
               <p key={dep.id} className="text-(--ink2)">
-                · {dep.title} — currently due {formatDay(dep.due)}
+                · {dep.title} — {dep.due ? `currently due ${formatDay(dep.due)}` : 'no due date'}
               </p>
             ))}
             <p className="mt-1 text-[11.5px] text-(--ink3)">They are not moved automatically. Review them after saving.</p>

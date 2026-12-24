@@ -42,8 +42,8 @@ export const DEADLINE_LOCATION_PRESETS = [
 ] as const
 
 export type DeadlineChangeKind =
-  | { type: 'created'; due: Date }
-  | { type: 'rescheduled'; from: Date; to: Date; reason: string }
+  | { type: 'created'; due: Date | null }
+  | { type: 'rescheduled'; from: Date | null; to: Date; reason: string }
   | { type: 'progress'; progress: number }
   | { type: 'status'; status: DeadlineStatus }
   | { type: 'note'; note: string }
@@ -69,7 +69,8 @@ export type Deadline = {
   trade: string | null
   detail: string | null
   start: Date | null
-  due: Date
+  /** Null for one stored with no due date (rulebook 1.164.0): it reads "No due date", never today. */
+  due: Date | null
   completedAt: Date | null
   assignees: string[]
   assigneeUserIds: string[]

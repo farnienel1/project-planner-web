@@ -32,9 +32,9 @@ export function deadlineChangeDocument(change: DeadlineChange): DeadlineChangeDo
   const kind = change.kind
   switch (kind.type) {
     case 'created':
-      return { ...base, dueMs: kind.due.getTime() }
+      return { ...base, dueMs: ms(kind.due) }
     case 'rescheduled':
-      return { ...base, fromMs: kind.from.getTime(), toMs: kind.to.getTime(), reason: kind.reason }
+      return { ...base, fromMs: ms(kind.from), toMs: kind.to.getTime(), reason: kind.reason }
     case 'progress':
       return { ...base, progress: kind.progress }
     case 'status':
@@ -51,17 +51,17 @@ export function deadlineChangeDocument(change: DeadlineChange): DeadlineChangeDo
   }
 }
 
-/** A line with no date of its own reads as now, as the screens have always shown it. */
+/** A line with no date of its own reads as now, as the screens have always shown it; a missing due date stays missing. */
 export function deadlineChangeFromDocument(change: DeadlineChangeDocument): DeadlineChange {
   const at = date(change.atMs) ?? new Date()
   const when = (value: number | null) => date(value) ?? at
   let kind: DeadlineChangeKind
   switch (change.type) {
     case 'created':
-      kind = { type: 'created', due: when(change.dueMs) }
+      kind = { type: 'created', due: date(change.dueMs) }
       break
     case 'rescheduled':
-      kind = { type: 'rescheduled', from: when(change.fromMs), to: when(change.toMs), reason: change.reason ?? '' }
+      kind = { type: 'rescheduled', from: date(change.fromMs), to: when(change.toMs), reason: change.reason ?? '' }
       break
     case 'progress':
       kind = { type: 'progress', progress: change.progress ?? 0 }
@@ -109,7 +109,7 @@ export function deadlineFromDocument(doc: DeadlineItemDocument): Deadline {
   return {
     ...fields,
     start: date(startMs),
-    due: date(dueMs) ?? new Date(),
+    due: date(dueMs),
     completedAt: date(completedAtMs),
     originalDue: date(originalDueMs),
     history: history.map(deadlineChangeFromDocument),

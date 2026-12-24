@@ -52,12 +52,12 @@ export type DeadlineSaveResult = {
   refused: { message: string; current: Deadline | null } | null
 }
 
-/** The stored `items` as the screen lists them: by due day, soonest first. */
+/** The stored `items`, soonest due first and no due date last. The list's own order is the rulebook's `deadlineList`. */
 export function deadlinesFromRows(rows: unknown[], projectId: string): Deadline[] {
   return rows
     .map((row) => (row && typeof row === 'object' ? parseDeadline(row as Record<string, unknown>, projectId) : null))
     .filter((row): row is Deadline => row !== null)
-    .sort((a, b) => a.due.getTime() - b.due.getTime())
+    .sort((a, b) => (a.due?.getTime() ?? Infinity) - (b.due?.getTime() ?? Infinity) || 0)
 }
 
 const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()

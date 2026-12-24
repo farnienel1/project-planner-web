@@ -37,8 +37,9 @@ function dayIndex(date: Date): number {
   return Math.floor(Date.UTC(y, m - 1, d) / DAY_MS)
 }
 
+/** Whole days from `now` to the due day; 0 with no due date. */
 export function daysRemaining(item: Pick<Deadline, 'due'>, now: Date): number {
-  const due = dayKey(item.due)
+  const due = item.due ? dayKey(item.due) : ''
   const today = dayKey(now)
   return due && today ? calendarDaysBetween(today, due) : 0
 }
@@ -100,7 +101,7 @@ export function historyLine(change: DeadlineChange): string {
   const kind = change.kind
   switch (kind.type) {
     case 'created':
-      return `Created, due ${formatDay(kind.due)}`
+      return kind.due ? `Created, due ${formatDay(kind.due)}` : 'Created'
     case 'rescheduled': {
       // Rulebook 1.94.0 §23 `deadlineMovedNote`: "Moved 1 day from 27 Nov" (never "1 days").
       const note = deadlineMovedNote(kind.from, kind.to, organizationZoneOr())

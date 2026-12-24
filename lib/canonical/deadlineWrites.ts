@@ -49,9 +49,14 @@ function changeFields(change: DeadlineChangeDocument): { row: Record<string, unk
     row[field] = msOrNull(value) ?? msOrNull(change.atMs)
     dates.push(field)
   }
-  if (change.type === 'created') date('due', change.dueMs)
+  /** A due date the deadline did not have stays null: today is never written for it (1.164.0). */
+  const dueDate = (field: string, value: number | null) => {
+    row[field] = msOrNull(value)
+    dates.push(field)
+  }
+  if (change.type === 'created') dueDate('due', change.dueMs)
   else if (change.type === 'rescheduled') {
-    date('from', change.fromMs)
+    dueDate('from', change.fromMs)
     date('to', change.toMs)
     row.reason = change.reason ?? ''
   } else if (change.type === 'progress') row.progress = change.progress ?? 0
