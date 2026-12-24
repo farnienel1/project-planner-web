@@ -18,51 +18,27 @@ import { isOperativeMode } from '@/lib/permissions'
 import { liveUserIdsOnJob } from '@/lib/access/workAccess'
 import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import {
-  DEADLINE_MULTIPLE_FLOORS_GROUP,
-  DEADLINE_TABS,
-  deadlineCreatedAt,
-  deadlineSummaryLine,
-  deadlineTabCounts,
+  DEADLINE_ALL_LOCATIONS,
+  DEADLINE_ALL_TRADES,
+  DEADLINE_EVERYONE,
+  DEADLINE_GROUPINGS,
+  DEADLINE_LIST_COPY,
+  DEADLINE_SORTS,
+  deadlineList,
   personIdSet,
   personSignatureName,
   scopedDeadlines,
 } from '@/lib/canonical'
-import type { DeadlineTabKey } from '@/lib/canonical'
+import type { DeadlineCard, DeadlineGrouping, DeadlineSort, DeadlineTabKey, DeadlineTimeline } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { healthSafetyFilePath, uploadFile } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
+import { deadlineToDocument } from '@/lib/deadlines/document'
 import { notifyNewDeadlineAssignees } from '@/lib/deadlines/notify'
-import {
-  ALL_LOCATIONS,
-  DEADLINE_SORTS,
-  EVERYONE,
-  applyDeadlineToolbarFilters,
-  assigneeInitials,
-  deadlineDayLabel,
-  deadlineLocationList,
-  deadlineLocationOptions,
-  deadlineResponsibleOptions,
-  deadlineTrades,
-  deadlineView,
-  emptyDeadlineCopy,
-  filterDeadlines,
-  formatDay,
-  groupDeadlines,
-  offsetDays,
-  pressedDeadline,
-  projectNotificationName,
-  rescheduleDeadline,
-  slippageDays,
-  sortDeadlineGroups,
-  timelineItems,
-  timelineWindowStart,
-  timesRescheduled,
-  withFileAttached,
-} from '@/lib/deadlines/logic'
-import type { DeadlineSort } from '@/lib/deadlines/logic'
-import type { Deadline, DeadlineGroup, DeadlineGrouping } from '@/lib/deadlines/types'
+import { pressedDeadline, projectNotificationName, rescheduleDeadline, withFileAttached } from '@/lib/deadlines/logic'
+import type { Deadline } from '@/lib/deadlines/types'
 import type { Project, User } from '@/types'
 import { DetailSheet, EditorSheet, ProgressBar, ProgressRing, RescheduleSheet } from '@/components/projects/features/deadlines/DeadlinePanels'
 import '@/app/pages-ui.css'
@@ -70,13 +46,6 @@ import '@/app/tasks-ui.css'
 import '@/app/deadlines-ui.css'
 
 type Mode = 'list' | 'timeline'
-
-const GROUP_LABELS: { id: DeadlineGrouping; label: string }[] = [
-  { id: 'date', label: 'Due date' },
-  { id: 'location', label: 'Floor / area' },
-  { id: 'trade', label: 'Trade' },
-  { id: 'assignee', label: 'Who' },
-]
 
 export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Project; isSmallWorks: boolean }) {
   const { organization, user } = useAuthStore()
@@ -92,9 +61,9 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   const [filter, setFilter] = useState<DeadlineTabKey>('all')
   const [grouping, setGrouping] = useState<DeadlineGrouping>('date')
   const [search, setSearch] = useState('')
-  const [tradeFilter, setTradeFilter] = useState('All trades')
-  const [locationFilter, setLocationFilter] = useState(ALL_LOCATIONS)
-  const [responsibleFilter, setResponsibleFilter] = useState(EVERYONE)
+  const [tradeFilter, setTradeFilter] = useState(DEADLINE_ALL_TRADES)
+  const [locationFilter, setLocationFilter] = useState(DEADLINE_ALL_LOCATIONS)
+  const [responsibleFilter, setResponsibleFilter] = useState(DEADLINE_EVERYONE)
   const [criticalOnly, setCriticalOnly] = useState(false)
   const [sort, setSort] = useState<DeadlineSort>('due')
   const [showCompleted, setShowCompleted] = useState(true)
@@ -134,40 +103,32 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
 
   // Rulebook §8 `personIdSet`: a person's deadlines under every id they go by (a ghost given app access keeps the
   // deadlines filed under the ghost id, which accepting puts on `formerUserIds`).
-  const myIds = useMemo(() => (user ? personIdSet(rulebookPerson(user, users), rulebookRoster(users)) : []), [user, users])
+  const roster = useMemo(() => rulebookRoster(users), [users])
+  const myIds = useMemo(() => (user ? personIdSet(rulebookPerson(user, users), roster) : []), [user, users, roster])
   const scoped = useMemo(() => scopedDeadlines({ deadlines: items, viewer: user, viewerIds: myIds }), [items, user, myIds])
-  const trades = useMemo(() => deadlineTrades(scoped), [scoped])
-  const locations = useMemo(() => deadlineLocationOptions(scoped), [scoped])
-  const responsibleOptions = useMemo(() => deadlineResponsibleOptions(scoped), [scoped])
-  // Rulebook 1.94.0 §23: tabs, counts, groups and the summary all read `deadlineDisplay` (via `deadlineView`).
-  const searched = useMemo(
+  const documents = useMemo(() => scoped.map(deadlineToDocument), [scoped])
+  const timeZone = organizationZoneOr()
+  // Rulebook §23 `deadlineList`: the tabs and summary read every deadline the viewer sees, never the filters.
+  const list = useMemo(
     () =>
-      applyDeadlineToolbarFilters(filterDeadlines({ items: scoped, tab: 'all', tradeFilter, search, now }), {
+      deadlineList({
+        items: documents,
+        tab: filter,
+        search,
+        trade: tradeFilter,
         location: locationFilter,
         responsible: responsibleFilter,
         criticalOnly,
+        sort,
+        grouping,
+        canManage,
+        contextKind,
+        roster,
+        nowMs: now.getTime(),
+        timeZone,
       }),
-    [scoped, tradeFilter, search, now, locationFilter, responsibleFilter, criticalOnly]
+    [documents, filter, search, tradeFilter, locationFilter, responsibleFilter, criticalOnly, sort, grouping, canManage, contextKind, roster, now, timeZone]
   )
-  // Counts and the summary read every deadline the viewer sees (not the search / trade filter), as on iOS.
-  const displayInputs = useMemo(
-    () =>
-      scoped.map((item) => ({
-        title: item.title,
-        status: item.status,
-        progress: item.progress,
-        due: item.due,
-        start: item.start,
-        createdAt: deadlineCreatedAt(item.history),
-        completedAt: item.completedAt,
-      })),
-    [scoped]
-  )
-  const tabCounts = useMemo(() => deadlineTabCounts(displayInputs, now.getTime(), organizationZoneOr()), [displayInputs, now])
-  const summary = useMemo(() => deadlineSummaryLine(displayInputs, now.getTime(), organizationZoneOr()), [displayInputs, now])
-  const filtered = useMemo(() => searched.filter((item) => deadlineView(item, now).tabs.includes(filter)), [searched, filter, now])
-  const groups = useMemo(() => sortDeadlineGroups(groupDeadlines(filtered, grouping, now), sort), [filtered, grouping, now, sort])
-  const timeline = useMemo(() => timelineItems(filtered), [filtered])
   const people = useMemo(() => {
     const live = liveUserIdsOnJob({
       projectId: project.id,
@@ -194,14 +155,11 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   )
   const openItem = items.find((item) => item.id === openId) || null
   const rescheduleItem = items.find((item) => item.id === rescheduleId) || null
-  const empty = emptyDeadlineCopy(filter, canManage, contextKind)
-  const filtersActive =
-    search.trim() !== '' || tradeFilter !== 'All trades' || locationFilter !== ALL_LOCATIONS || responsibleFilter !== EVERYONE || criticalOnly
   const clearFilters = () => {
     setSearch('')
-    setTradeFilter('All trades')
-    setLocationFilter(ALL_LOCATIONS)
-    setResponsibleFilter(EVERYONE)
+    setTradeFilter(DEADLINE_ALL_TRADES)
+    setLocationFilter(DEADLINE_ALL_LOCATIONS)
+    setResponsibleFilter(DEADLINE_EVERYONE)
     setCriticalOnly(false)
   }
 
@@ -283,7 +241,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     }
   }
 
-  const summaryParts = summary.split(' · ')
+  const summaryParts = list.summary.split(' · ')
 
   return (
     <div className="tk-page dl-page">
@@ -319,7 +277,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           </div>
           {canManage ? (
             <button type="button" className="tk-btn primary" onClick={() => setEditing('new')}>
-              Add deadline
+              {DEADLINE_LIST_COPY.addDeadline}
             </button>
           ) : null}
         </div>
@@ -334,15 +292,15 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       ) : null}
 
       <div className="tk-tabs" role="tablist" aria-label="Deadline lists">
-        {DEADLINE_TABS.map((tab) => (
+        {list.tabs.map((tab) => (
           <button key={tab.key} type="button" role="tab" className="tk-tab" aria-selected={filter === tab.key} onClick={() => setFilter(tab.key)}>
             {tab.label}
             <span
-              className={`n${tab.key === 'overdue' && tabCounts.overdue > 0 ? ' red' : ''}${
-                tab.key === 'behindPace' && tabCounts.behindPace > 0 ? ' amber' : ''
+              className={`n${tab.key === 'overdue' && tab.count > 0 ? ' red' : ''}${
+                tab.key === 'behindPace' && tab.count > 0 ? ' amber' : ''
               }`}
             >
-              {tabCounts[tab.key]}
+              {tab.count}
             </span>
           </button>
         ))}
@@ -352,7 +310,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         <label className="tk-search">
           <MagnifyingGlassIcon aria-hidden />
           <input
-            placeholder="Search deadlines, floors, trades"
+            placeholder={DEADLINE_LIST_COPY.searchPlaceholder}
             aria-label="Search deadlines"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -361,7 +319,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         <label className="tk-sort">
           <span>Trade</span>
           <select className="tk-select" aria-label="Trade" value={tradeFilter} onChange={(event) => setTradeFilter(event.target.value)}>
-            {trades.map((trade) => (
+            {list.tradeOptions.map((trade) => (
               <option key={trade} value={trade}>
                 {trade}
               </option>
@@ -371,7 +329,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         <label className="tk-sort">
           <span>Location</span>
           <select className="tk-select" aria-label="Location" value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}>
-            {locations.map((floor) => (
+            {list.locationOptions.map((floor) => (
               <option key={floor} value={floor}>
                 {floor}
               </option>
@@ -383,10 +341,10 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           <select
             className="tk-select"
             aria-label="Responsible"
-            value={responsibleFilter}
+            value={list.responsibleValue}
             onChange={(event) => setResponsibleFilter(event.target.value)}
           >
-            {responsibleOptions.map((option) => (
+            {list.responsibleOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -395,11 +353,11 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         </label>
         <label className="tk-sort dl-check">
           <input type="checkbox" checked={criticalOnly} onChange={(event) => setCriticalOnly(event.target.checked)} />
-          <span>Critical path only</span>
+          <span>{DEADLINE_LIST_COPY.criticalOnly}</span>
         </label>
         <select className="tk-select" aria-label="Group deadlines" value={grouping} onChange={(event) => setGrouping(event.target.value as DeadlineGrouping)}>
-          {GROUP_LABELS.map((option) => (
-            <option key={option.id} value={option.id}>
+          {DEADLINE_GROUPINGS.map((option) => (
+            <option key={option.key} value={option.key}>
               Group: {option.label}
             </option>
           ))}
@@ -408,7 +366,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           <span>Sort</span>
           <select className="tk-select" aria-label="Sort" value={sort} onChange={(event) => setSort(event.target.value as DeadlineSort)}>
             {DEADLINE_SORTS.map((option) => (
-              <option key={option.id} value={option.id}>
+              <option key={option.key} value={option.key}>
                 {option.label}
               </option>
             ))}
@@ -417,50 +375,45 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       </div>
 
       {mode === 'timeline' ? (
-        <Timeline rows={timeline} now={now} onOpen={setOpenId} />
-      ) : groups.length === 0 && filtersActive ? (
+        <Timeline timeline={list.timeline} onOpen={setOpenId} />
+      ) : list.empty ? (
         <div className="tk-empty">
-          <h3>No deadlines match these filters</h3>
-          <p>Change or clear the filters to see more.</p>
-          <button type="button" className="tk-btn mt-4" onClick={clearFilters}>
-            Clear filters
-          </button>
-        </div>
-      ) : groups.length === 0 ? (
-        <div className="tk-empty">
-          <h3>{empty.title}</h3>
-          <p>{empty.message}</p>
-          {canManage && filter === 'all' ? (
+          <h3>{list.empty.title}</h3>
+          <p>{list.empty.message}</p>
+          {list.empty.action === 'clearFilters' ? (
+            <button type="button" className="tk-btn mt-4" onClick={clearFilters}>
+              {list.empty.actionLabel}
+            </button>
+          ) : list.empty.action === 'add' ? (
             <button type="button" className="tk-btn primary mt-4" onClick={() => setEditing('new')}>
-              Add deadline
+              {list.empty.actionLabel}
             </button>
           ) : null}
         </div>
       ) : (
-        groups.map((group) => {
-          const collapsed = grouping === 'date' && group.id === 'completed' && filter === 'all' && !showCompleted
+        list.groups.map((group) => {
+          const collapsed = group.canCollapse && !showCompleted
           return (
             <section key={group.id} className="tk-group">
-              <h3 className="dl-group-h" data-dl-tone={groupTone(group)}>
+              <h3 className="dl-group-h" data-dl-tone={group.tone ?? undefined}>
                 {group.title}
-                <span className="count">{group.items.length}</span>
+                <span className="count">{group.rows.length}</span>
                 <span className="grow" />
-                {grouping === 'date' && group.id === 'completed' && filter === 'all' ? (
+                {group.canCollapse ? (
                   <button type="button" aria-expanded={!collapsed} onClick={() => setShowCompleted(!showCompleted)}>
-                    {collapsed ? 'Show' : 'Hide'}
+                    {collapsed ? DEADLINE_LIST_COPY.showCompleted : DEADLINE_LIST_COPY.hideCompleted}
                   </button>
                 ) : null}
               </h3>
               {collapsed
                 ? null
-                : group.items.map((item) => (
+                : group.rows.map((row) => (
                     <DeadlineRow
-                      key={item.id}
-                      item={item}
-                      now={now}
-                      showLocation={grouping !== 'location' || group.id === DEADLINE_MULTIPLE_FLOORS_GROUP}
+                      key={row.id}
+                      row={row}
+                      showLocation={group.showFloors}
                       canManage={canManage}
-                      onOpen={() => setOpenId(item.id)}
+                      onOpen={() => setOpenId(row.id)}
                     />
                   ))}
             </section>
@@ -522,41 +475,26 @@ function deadlineErrorText(err: unknown, fallback: string): string {
   return code && !message.includes(code) ? `${message} (${code})` : message
 }
 
-/** The group heading colour: overdue red, this week amber, completed green, the rest plain. */
-function groupTone(group: DeadlineGroup): string | undefined {
-  if (group.tone === 'red') return 'red'
-  if (group.tone === 'amber') return 'amber'
-  if (group.tone === 'green') return 'green'
-  return undefined
-}
-
 function DeadlineRow({
-  item,
-  now,
+  row,
   showLocation,
   canManage,
   onOpen,
 }: {
-  item: Deadline
-  now: Date
+  row: DeadlineCard
   showLocation: boolean
   canManage: boolean
   onOpen: () => void
 }) {
-  const view = deadlineView(item, now)
-  const slip = slippageDays(item)
-  const initials = assigneeInitials(item.assignees)
-  const edge = view.status === 'overdue' ? 'red' : view.tone === 'amber' ? 'amber' : undefined
-  const done = view.group === 'completed'
-  const dueDay = done && item.completedAt ? deadlineDayLabel(item.completedAt) : deadlineDayLabel(item.due, true)
+  const { view, done } = row
   return (
     <div
       className={`dl-row${done ? ' done' : ''}`}
-      data-edge={edge}
+      data-edge={row.edge ?? undefined}
       data-dl-tone={view.tone}
       role="button"
       tabIndex={0}
-      aria-label={`${item.title}, ${view.statusLabel}, ${view.dueText}`}
+      aria-label={`${row.title}, ${view.statusLabel}, ${view.dueText}`}
       onClick={onOpen}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -567,31 +505,31 @@ function DeadlineRow({
     >
       <ProgressRing view={view} />
       <div className="min-w-0">
-        <div className="title">{item.title}</div>
+        <div className="title">{row.title}</div>
         <div className="tags">
-          {item.isCritical ? <span className="dl-tag critical">Critical path</span> : null}
+          {row.critical ? <span className="dl-tag critical">{DEADLINE_LIST_COPY.criticalPath}</span> : null}
           {view.status === 'blocked' ? <span className="dl-status">Blocked</span> : null}
           {showLocation
-            ? deadlineLocationList(item).map((floor) => (
+            ? row.floors.map((floor) => (
                 <span key={floor} className="dl-tag">
                   {floor}
                 </span>
               ))
             : null}
-          {item.trade ? <span className="dl-tag">{item.trade}</span> : null}
-          {timesRescheduled(item) > 0 ? <span className="dl-tag">{slip > 0 ? `+${slip}d slip` : 'moved'}</span> : null}
+          {row.trade ? <span className="dl-tag">{row.trade}</span> : null}
+          {row.movedText ? <span className="dl-tag">{row.movedText}</span> : null}
         </div>
-        {item.status === 'blocked' && item.blockedReason ? <p className="mt-1 text-[13px] text-(--ink2)">{item.blockedReason}</p> : null}
+        {row.blockedReason ? <p className="mt-1 text-[13px] text-(--ink2)">{row.blockedReason}</p> : null}
       </div>
       <div className="bar-cell">
         <ProgressBar view={view} />
       </div>
       <div className="due">
         <b>{view.dueText}</b>
-        <span>{dueDay}</span>
+        <span>{row.dayText}</span>
       </div>
       <div className="people tk-avatars">
-        {initials.slice(0, 3).map((letters, index) => (
+        {row.initials.map((letters, index) => (
           <span key={`${letters}-${index}`} className="tk-avatar">
             {letters}
           </span>
@@ -615,67 +553,55 @@ function DeadlineRow({
   )
 }
 
-function Timeline({ rows, now, onOpen }: { rows: Deadline[]; now: Date; onOpen: (id: string) => void }) {
-  const start = timelineWindowStart(now)
-  const windowDays = 42
-  if (rows.length === 0) {
+function Timeline({ timeline, onOpen }: { timeline: DeadlineTimeline; onOpen: (id: string) => void }) {
+  const percent = (days: number) => `${(days / timeline.days) * 100}%`
+  if (timeline.empty) {
     return (
       <div className="tk-empty">
-        <h3>Nothing to plot</h3>
-        <p>Deadlines with a due date appear here as bars.</p>
+        <h3>{timeline.empty.title}</h3>
+        <p>{timeline.empty.message}</p>
       </div>
     )
   }
-  const todayAt = (offsetDays(start, now) + 0.5) / windowDays
   return (
     <section>
       <div className="dl-tl">
-        <div className="dl-tl-today" style={{ left: `calc(12px + (100% - 24px) * ${todayAt})` }} aria-hidden>
-          <span>Today</span>
+        <div className="dl-tl-today" style={{ left: `calc(12px + (100% - 24px) * ${timeline.todayAt / timeline.days})` }} aria-hidden>
+          <span>{DEADLINE_LIST_COPY.timelineToday}</span>
         </div>
         <div className="dl-tl-head" aria-hidden>
-          {Array.from({ length: 6 }, (_, week) => (
-            <span key={week} style={{ width: `${(7 / windowDays) * 100}%` }}>
-              w/c {formatDay(new Date(start.getTime() + week * 7 * 86_400_000))}
+          {timeline.weeks.map((week) => (
+            <span key={week} style={{ width: percent(7) }}>
+              {week}
             </span>
           ))}
         </div>
-        {rows.map((item) => {
-          const view = deadlineView(item, now)
-          const s = Math.max(offsetDays(start, item.start || item.due), 0)
-          const e = Math.min(offsetDays(start, item.due) + 1, windowDays)
-          const span = Math.max(e - s, 0.6)
-          const dueAt = offsetDays(start, item.due) + 0.5
-          const when = view.status === 'overdue' || view.group === 'completed' ? view.dueText : deadlineDayLabel(item.due)
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className="dl-tl-row"
-              data-dl-tone={view.tone}
-              aria-label={`${item.title}, ${view.progressPercent}% complete, due ${deadlineDayLabel(item.due)}, ${view.statusLabel}`}
-              onClick={() => onOpen(item.id)}
-            >
-              <span className="dl-tl-label">
-                {item.isCritical ? <FlagIcon className="h-3 w-3 text-(--red)" aria-label="Critical path" /> : null}
-                <span className="min-w-0 truncate">{item.title}</span>
-                <span className="when">{when}</span>
-              </span>
-              <span className="dl-tl-track">
-                {e > 0 && s < windowDays ? (
-                  <span className="dl-tl-bar" style={{ left: `${(s / windowDays) * 100}%`, width: `${(span / windowDays) * 100}%` }}>
-                    <span className="done" style={{ width: `${view.progressPercent}%` }} />
-                  </span>
-                ) : null}
-                {dueAt >= 0 && dueAt <= windowDays ? <span className="dl-tl-due" style={{ left: `${(dueAt / windowDays) * 100}%` }} /> : null}
-              </span>
-            </button>
-          )
-        })}
+        {timeline.rows.map((row) => (
+          <button
+            key={row.id}
+            type="button"
+            className="dl-tl-row"
+            data-dl-tone={row.view.tone}
+            aria-label={`${row.title}, ${row.view.progressPercent}% complete, due ${row.dueDayText}, ${row.view.statusLabel}`}
+            onClick={() => onOpen(row.id)}
+          >
+            <span className="dl-tl-label">
+              {row.critical ? <FlagIcon className="h-3 w-3 text-(--red)" aria-label={DEADLINE_LIST_COPY.criticalPath} /> : null}
+              <span className="min-w-0 truncate">{row.title}</span>
+              <span className="when">{row.whenText}</span>
+            </span>
+            <span className="dl-tl-track">
+              {row.bar ? (
+                <span className="dl-tl-bar" style={{ left: percent(row.bar.from), width: percent(row.bar.days) }}>
+                  <span className="done" style={{ width: `${row.view.progressPercent}%` }} />
+                </span>
+              ) : null}
+              {row.dueAt != null ? <span className="dl-tl-due" style={{ left: percent(row.dueAt) }} /> : null}
+            </span>
+          </button>
+        ))}
       </div>
-      <p className="dl-tl-note">
-        Bars run start to due: the solid part is progress, the pale part is still to do, and ◆ is the due date. The teal line is today.
-      </p>
+      <p className="dl-tl-note">{DEADLINE_LIST_COPY.timelineNote}</p>
     </section>
   )
 }

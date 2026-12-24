@@ -75,6 +75,16 @@ test('P64: dismissing an expired qualification is keyed by its expiry day', () =
   assert.equal(R.qualificationDismissWriteFields({ ...input, qualificationId: 'a/b' }), null)
 })
 
+test('P600: an expired qualification says who a Dismiss hides it for; one still to expire has nothing to dismiss', () => {
+  const read = (daysUntilExpiry: number) => {
+    const row = { id: 'q', title: 'Qualification', message: 'CSCS', daysUntilExpiry }
+    const card = R.warningCard({ kind: 'qualification', row: row as never })
+    return [card.note, card.dismissible]
+  }
+  assert.deepEqual(read(-1), ['Dismissing hides this for everyone until a new expiry date is saved.', true])
+  assert.deepEqual(read(0), [null, false])
+})
+
 test('P64: one unbooked card per day; its Dismiss clears that day only', () => {
   const row = (id: string, dayKey: string, operativeName: string) => ({ id, dayKey, operativeName, missingHours: 8 })
   const days = R.unbookedWarningDays([row('k3', '2026-11-18', 'Bo'), row('k2', '2026-11-17', 'Cy'), row('k1', '2026-11-17', 'Ann')])

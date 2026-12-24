@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.162.0
+# iOS follow-on — rulebook 1.163.0
 
 Generated 2026-12-24 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.161.0 → 1.162.0
-Packed hash: 62ed86bda7857c910bc9a2ef516dcce12f36bbbdc82c9daee509e85763f69ac7
-Rulebook sha256: a9a1c446c5a188a84757f2816a7a6102ed7b80a237713c0c3811dbe5957e7763
+Rulebook version: 1.162.0 → 1.163.0
+Packed hash: bf02602d82a334d8bfeb665350fc85c33896d7541a722c2982015abaebc4ad86
+Rulebook sha256: 0b4ab4455d232568b06592eccdb2166a368ea3f80940ec8ea9d0ecc10f1b3b99
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,66 +19,73 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 69ac7e219db776a71e98f7fb9b8f1731a471fd864bf95fe8ac4dbeb1dd8d12e6
+Contract sha256: d4a7e76e41b6388d014db24f6e18972bdf6f6161c6c7dbe9edd378833229331e
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: TOOLBOX_ISSUE_COPY, TOOLBOX_ISSUE_REFUSALS, TOOLBOX_LIVE_CHIP, TOOLBOX_PLATFORM_LIBRARY_DOC_IDS, TOOLBOX_TALK_PICKER_COPY, findTalkForIssue, toolboxPlatformLibraryTalks, toolboxPublishTimeText, toolboxRecipientTrade, toolboxRecipientsSelectedText, toolboxScheduleDefaults, toolboxScheduleTime, toolboxTalkAddRecipientsRows, toolboxTalkAddRecipientsWrite, toolboxTalkById, toolboxTalkCountText, toolboxTalkDetailText, toolboxTalkIssueRows, toolboxTalkIssueWrite, toolboxTalkLibrary, toolboxTalkPicker, toolboxTalkRecipientChoices, toolboxTalkRecipientEligible, toolboxTalkReference, toolboxTalksForJob
+Exports added: DEADLINE_ALL_LOCATIONS, DEADLINE_ALL_TRADES, DEADLINE_EVERYONE, DEADLINE_GROUPINGS, DEADLINE_LIST_COPY, DEADLINE_NO_FILTERS, DEADLINE_SORTS, DEADLINE_TIMELINE_DAYS, deadlineCard, deadlineEmptyText, deadlineFiltersActive, deadlineFloors, deadlineItemDisplay, deadlineList, deadlineLocationOptions, deadlineResponsibleOptions, deadlineShortDayText, deadlineTimeline, deadlineTradeOptions, filterDeadlines, groupDeadlines, sortDeadlines
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/recordsDocuments.ts, lib/canonical/toolboxTalkIssuing.test.ts, lib/canonical/toolboxTalkIssuing.ts, lib/canonical/toolboxTalkLibrary.json, lib/canonical/toolboxTalkLibrary.test.ts, lib/canonical/toolboxTalkLibrary.ts, lib/canonical/toolboxTalkLibraryPacked.ts, lib/canonical/toolboxTalks.samples.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/deadline-list-samples.json, lib/canonical/deadlineList.samples.ts, lib/canonical/deadlineList.test.ts, lib/canonical/deadlineList.ts, lib/canonical/index.ts, lib/canonical/warningCards.test.ts, lib/canonical/warningCards.ts
 Done when:
-- [ ] Packed hash in iOS equals 62ed86bda7857c910bc9a2ef516dcce12f36bbbdc82c9daee509e85763f69ac7
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 a9a1c446c5a188a84757f2816a7a6102ed7b80a237713c0c3811dbe5957e7763)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.162.0)
+- [ ] Packed hash in iOS equals bf02602d82a334d8bfeb665350fc85c33896d7541a722c2982015abaebc4ad86
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 0b4ab4455d232568b06592eccdb2166a368ea3f80940ec8ea9d0ecc10f1b3b99)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.163.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.162.0
+## What changed in 1.163.0
 
-- **The toolbox talk library and issuing a talk are rulebook rules** (§39; Android launch P470), moved from web. New `lib/canonical/toolboxTalkLibrary.ts`: `toolboxTalksForJob`, `toolboxTalkPicker`, `toolboxTalkById`, `toolboxPlatformLibraryTalks`, `TOOLBOX_PLATFORM_LIBRARY_DOC_IDS`, `findTalkForIssue`, `toolboxTalkReference`, `toolboxTalkDetailText`, `toolboxTalkCountText`, `TOOLBOX_TALK_PICKER_COPY`; in the packed script only, `toolboxTalkLibrary` (a copy of the 568 built-in talks); and, for the website only (not in the packed script), `mergeToolboxTalks`, `overlayToolboxLibraries`, `filterToolboxTalks`, `talkTradeFilters`, `groupTalksByCategory`, `canonicalTalkCategory`, `TALK_CATEGORY_ORDER`. New `toolboxTalkIssuing.ts`: `toolboxTalkRecipientEligible`, `toolboxTalkRecipientChoices`, `toolboxRecipientTrade`, `toolboxRecipientsSelectedText`, `TOOLBOX_LIVE_CHIP`, `toolboxScheduleDefaults`, `toolboxScheduleTime`, `toolboxPublishTimeText`, `toolboxTalkIssueRows`, `toolboxTalkIssueWrite`, `toolboxTalkAddRecipientsRows`, `toolboxTalkAddRecipientsWrite`, `TOOLBOX_ISSUE_COPY`, `TOOLBOX_ISSUE_REFUSALS`. `parseHealthSafetyTalk` is exported, for the website only.
-- Web calls them; `lib/healthSafety/hsPeople.ts`, `toolboxTalkNotices.ts`, `mergeToolboxTalks.ts`'s merge and the picker helpers of `hsTalks.ts` are gone. Visible changes on web: a scheduled talk's date and time are the company's clock, not the browser's; its month reads "Sept"; "Goes live…" is not shown once the time has passed; when a save fails, the issue sheet says why (it used to stay open and say nothing), or the page does when the sheet was closed meanwhile, and pressing Issue again issues the talk once, not twice; the sender is named as the shared notice rule names them; a person with two records is listed once; the issued talk is saved with the issue in one write; a talk that is not in the library or on the job is refused ("Choose a toolbox talk."), where web used to issue it by its id; the notice gives the talk's title as the library shows it. "Live" and the job's bookings in `toolboxTalkRecipientChoices` are new, based on the iPhone; web does not use them.
-- **The platform's extra talks are read by the health & safety reader** (`toolboxPlatformLibraryTalks`), so a badly formed one behaves differently from before: a first document whose only row has no title ends the search; an empty row beside a real talk no longer loses the talk; `isGeneral: false` with no trades is not under "General"; a status such as "archived" reads "approved"; a version stored as the text "2" reads 2; text is trimmed. Not checked: whether any such document exists on the live system.
+- **A job's deadline list is a rulebook rule** (§23), moved from web: `deadlineList` (the whole screen) and its parts `deadlineCard`, `deadlineItemDisplay`, `deadlineFloors`, `deadlineShortDayText`, `deadlineTradeOptions`, `deadlineLocationOptions`, `deadlineResponsibleOptions`, `deadlineFiltersActive`, `filterDeadlines`, `sortDeadlines`, `groupDeadlines`, `deadlineTimeline`, `deadlineEmptyText`; the words and choices `DEADLINE_LIST_COPY`, `DEADLINE_GROUPINGS`, `DEADLINE_SORTS`, `DEADLINE_NO_FILTERS`, `DEADLINE_ALL_TRADES`, `DEADLINE_ALL_LOCATIONS`, `DEADLINE_EVERYONE`, `DEADLINE_TIMELINE_DAYS`.
+- Two visible changes on web, both to follow rules already settled: a moved deadline reads "Moved 3 days from 27 Nov", or "Brought forward 3 days from 27 Nov" when it moved earlier (1.94.0 wording; it read "+3d slip" or "moved"), only "Moved" when no first due date is stored, and nothing once it is back on its first due date (it read "moved"); and a person filed under two ids is one choice in the Responsible filter and finds all their deadlines (every id a person goes by; before, two choices with half each). Everything else is as it was, locked by a record taken before the move (`deadline-list-samples.json`).
+- An expired qualification's card on Warnings says "Dismissing hides this for everyone until a new expiry date is saved." (`warningCard`; P600); it said "on web and iOS". Wording only.
 - Contract: `ruleCalls` for each.
 
-## iOS work for 1.162.0
+## iOS work for 1.163.0
 
-## iOS work (the toolbox talk library and issuing)
+## iOS work (a job's deadline list)
 
-Line numbers are iOS `main` at cd9b924f, in `Project Planner/Views/ProjectHealthSafetyView.swift` unless named.
+Line numbers are iOS `main` at cd9b924f, in `Project Planner/Views/`.
 
-**1. Stop saving the built-in talks into a job (do this first).** `load()` 61–72 sets `loaded.talks = ToolboxTalkLibrary.bundledTalks()` when a job has none and calls `saveHealthSafetyData`; when it has some, the missing built-in talks are added to `data.talks`, so the next whole-list save writes them too. That breaks rulebook §1 (never save what nobody changed). Keep `data.talks` exactly as stored, and list `CanonicalBusinessEngine.toolboxTalksForJob({ platformTalks, storedTalks })` instead. `data.talks` may be passed exactly as stored: a row with parts missing is listed with what it has, and an empty row is skipped. Remove nothing already stored: a stored copy of a built-in talk is read as that talk.
+**1. The list.** Call `deadlineList({ items, tab, search, trade, location, responsible, criticalOnly, grouping, sort, canManage, contextKind, roster, nowMs, timeZone })` once and draw its answer: `tabs` (with counts), `summary`, the three choice lists, `groups` (each with `rows` ready to draw), `timeline` and `empty`. `roster` is the company's users documents. The filters are fields of their own beside `items`; there is no `filters` key. `nowMs` is epoch milliseconds, `timeZone` the company's zone.
 
-**2. The library and the picker.** Read `toolboxTalkPicker({ platformTalks, storedTalks, search, trade })` for the chips, groups, count and words, and `toolboxTalkById` for the talk behind a row. `platformTalks` is `toolboxPlatformLibraryTalks(data)` of the first `platformConfig` document in `TOOLBOX_PLATFORM_LIBRARY_DOC_IDS` that has talks. The 568 built-in talks are inside the packed script; do not pass them. The platform's extra talks are now read by the health & safety reader, so a badly formed one reads differently from how the website read it before: `isGeneral: false` with no trades is not under "General", a status such as "archived" reads "approved", a version stored as text reads as a number, and text is trimmed. It was not checked whether any such document exists on the live system.
+**The order of `items` matters.** Give each row of the stored `items` array through `parseDeadlineItem`, narrowed with `scopedDeadlines`, in the order they are stored. Do not sort them: the rule does. Null rows are left out by the rule. The iPhone reads the document with `parseDeadlineDocument` today (`FirebaseBackend.swift` 12993), which sorts by due date and then by id. With that list, two deadlines due at the same moment can come out the other way round from the website, in the sections, on the timeline and as the summary's "Next"; and a floor or a name stored in two spellings can read differently in the choices. The deadlines, counts and sections are the same. So an app that only has the `parseDeadlineDocument` list may pass it as it is until it can keep the stored order, but must not say it matches the website for those ties.
 
-**3. Who can be sent a talk.** `toolboxTalkRecipientChoices({ users, jobId, bookings, managerSiteBookings, operatives, managers, alreadySentUserIds, search, trade })`. It leaves out ghost operatives, people who have not finished sign-up, and inactive or deleted people (the iPhone lists the first two today), lists each person once, and searches name, email and trade. "Live" is `TOOLBOX_LIVE_CHIP`; a manager site booking counts although it is stored with no status, as on the iPhone today.
+**The names to pass and read.**
+- `sort` is a key of `DEADLINE_SORTS`: `due`, `critical`, `leastProgress`, `trade`, `responsible`. The iPhone's `DLSort` calls the first two `dueDate` and `criticalFirst`; passed as they are, they silently give due-date order. `grouping` (`DEADLINE_GROUPINGS`) and `tab` (`DEADLINE_TABS`) have the iPhone's own keys.
+- `responsibleOptions` are `{ value, label }`: draw the `label`, pass the `value`. A filter left out or blank is off; `DEADLINE_NO_FILTERS` holds the words for "all".
+- Each of `groups` is `{ id, title, tone, showFloors, canCollapse, rows }`: `showFloors` false leaves the floors off its cards, `canCollapse` true gives it a Hide / Show button (it opens shown).
+- `empty` is `{ title, message, action, actionLabel }`, `action` being `add`, `clearFilters` or null; it is null when there is a section to show.
+- `timeline` is `{ days, startDayKey, todayAt, weeks, rows, empty }`: `todayAt` is where today's line goes, `weeks` the "w/c 18 Nov" headings, and each row has `whenText` for the words beside its title.
+- A row's `id` is the deadline's stored id, not the id the iPhone makes in the app (`DLModels.swift`); open the deadline by the stored one.
 
-**4. Issuing.** `issueTalk` 114–158 → `toolboxTalkIssueWrite`, inside a transaction that reads `settings/healthSafety_…` first. Make the `issueId` once per press and reuse it on a retry: the retry writes nothing and gives the same notices again, for the people on the stored issue. Pass the issuer with `firstName` and `surname` (or a `roster` with names), or the notice names them by email. A talk that is not in the library or on the job is refused ("Choose a toolbox talk."), and the notice gives the title as the library shows it. Write `update` with the fields in `timestampFields` as Timestamps and the ones in `serverTimestampFields` as server time, add the write metadata, then write each notice under its own `id`. When `refusal` is not null write nothing and show `message`. The talk is copied onto the job by the same write.
+**2. A person filed under two ids** is one choice and finds all their deadlines. `DLFilterSort.responsible(of:)` makes two choices today. Show `responsibleValue` as the chosen one, not the value that was picked: it can change once the users documents have loaded.
 
-**5. Send to further operatives.** `addRecipients` 425–465 → `toolboxTalkAddRecipientsWrite`, the same way. It matches a person under every id they go by. **Write its notices straight after the save**: a retry finds the people already on the talk and gives no notices.
+**3. The timeline.** `timeline.rows[].bar` is `{ from, days }` counted in days from the left edge, or null when none of it is in the six weeks; `dueAt` is where the ◆ goes. The iPhone pulls such a bar to the edge today.
 
-**6. Scheduling** is new on the iPhone: `toolboxScheduleDefaults`, `toolboxScheduleTime` (the company's clock), `TOOLBOX_ISSUE_COPY`. Build it only if the owner asks.
+**4. The moved tag** already uses `deadlineMovedNote`; it comes ready as `movedText`. One new case: a rescheduled deadline with no first due date stored says "Moved" (`DLModels.swift` `movedNote` 322 shows nothing).
 
-| Swift copy | Rulebook function |
+**5. No due date.** The rule shows a deadline with no due date as "No due date", under Later and off the timeline. The iPhone fills in the moment it loads (`FirebaseBackend.swift` 13009, `?? Date()`), so it reads "Due today" and would still do so through the rule; the website does the same. Leave that line until the owner has answered (below), then pass the null.
+
+**6. Warnings.** An expired qualification's note now reads "Dismissing hides this for everyone until a new expiry date is saved." The iPhone does not show this sentence today; it comes ready as `warningCard`'s `note` once Warnings calls it (v1.149.0 note).
+
+| Swift copy | Rulebook |
 |---|---|
-| `load()` 61–72 (built-in talks saved and added) | `toolboxTalksForJob` (display only) |
-| `tradeFilters` 783–791, `filteredLibraryTalks` 793–815, `groupedLibraryTalks` ~840 | `toolboxTalkPicker` |
-| `HSIssueTalkSheet` 1980: `talkTradeFilters`, `filteredTalks` | `toolboxTalkPicker` |
-| `availableTrades` 2028, `filteredRecipients` 2035, `isEligibleRecipient` 2054, and the copies ~2535–2555 and 2662–2695 | `toolboxTalkRecipientChoices` |
-| `liveRecipientUserIds` 894 | `live` on each choice |
-| `issueTalk` 114–158, `addRecipients` 425–465 | `toolboxTalkIssueWrite`, `toolboxTalkAddRecipientsWrite` |
-| `Core/ToolboxTalkLibrary.swift` (`bundledTalks`, `catalogById`, `merge`, `parseBundledMarkdown`) and its markdown | deleted once 1 and 2 read the rulebook |
+| `DLModels.swift` `DLGrouping` 410, `DLFilter` 433, `DLSort` 452 | `DEADLINE_GROUPINGS`, `DEADLINE_TABS`, `DEADLINE_SORTS` |
+| `DLFilterSort` 475–579 (`responsible(of:)` 478, `responsibleOptions` 497, `locationOptions` 511, `matches` 526, `sorted` 542) | `deadlineList` (parts: `deadlineResponsibleOptions`, `deadlineLocationOptions`, `filterDeadlines`, `sortDeadlines`) |
+| `localFloorGroup` 346, `groups()` 728–805 (`dateGroups` 743, `floorGroups` 769, `keyed` 790) | `groupDeadlines` |
+| trades 668, `clearFilters` 687 | `deadlineTradeOptions`, `DEADLINE_NO_FILTERS` |
+| `DLDeadline.display` 312, `movedNote` 322, `DLTone` 582 | `deadlineCard` (`view`, `movedText`, `edge`) |
+| `timelineItems()` 813; `DLComponents.swift` `offsetDays` 388 | `deadlineTimeline` |
+| `DLScreens.swift` empty words 185–231; `DLComponents.swift` "Anyone" 766, `caption` 860 | `deadlineEmptyText`, `DEADLINE_LIST_COPY`, `dayText` |
 
-**Differences waiting for the owner** (24 Dec): people who have not finished sign-up (iPhone lists them), the library's order, and when a scheduled talk tells people. The rule follows the website until answered.
+**Differences waiting for the owner** (24 Dec): deadlines due the same day (iPhone A to Z), a job with no deadlines while a filter is on, bars outside the six weeks, the timeline's words, the small words, hiding completed deadlines, the date on a completed one, and a deadline with no due date. The rule follows the website until answered.
 
-**In the packed script:** `toolboxTalkLibrary`, `toolboxTalksForJob`, `toolboxTalkPicker`, `toolboxTalkById` and everything named above. Not in it, website only: `mergeToolboxTalks`, `overlayToolboxLibraries`, `filterToolboxTalks`, `talkTradeFilters`, `groupTalksByCategory`, `canonicalTalkCategory`, `TALK_CATEGORY_ORDER`, `parseHealthSafetyTalk`.
-
-`minimumIosBuild` not needed.
+`minimumIosBuild` not needed: display only.
 
 ## New rulebook sections
 
-- 39. Toolbox talks: the library, issuing, what a person is asked to sign, and reminding (1.152.0, 1.162.0)
-- 1.162.0 — 2026-12-24
+- 1.163.0 — 2026-12-24
 
 ## Workflow for the iOS agent
 

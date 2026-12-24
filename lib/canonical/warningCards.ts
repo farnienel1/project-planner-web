@@ -287,7 +287,7 @@ export function warningCard(input: WarningCardInput): WarningCard {
     case 'qualification': {
       const expired = input.row.daysUntilExpiry < 0
       return card('qualification', input.row.title, 'low', [plainText(input.row.message)], {
-        note: expired ? 'Dismissing hides this on web and iOS until a new expiry date is saved.' : null,
+        note: expired ? 'Dismissing hides this for everyone until a new expiry date is saved.' : null,
         dismissible: expired,
       })
     }
