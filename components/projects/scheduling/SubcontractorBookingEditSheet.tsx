@@ -4,13 +4,13 @@ import { useMemo, useState } from 'react'
 import { deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
 import { auth, db } from '@/lib/firebase/config'
 import { updateSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
-import { pickedPeopleFields } from '@/lib/subcontractors/bookingPeople'
+import { idsMatch, subcontractorBookingPeopleWriteFields } from '@/lib/subcontractors/bookingPeople'
 import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import type { Subcontractor } from '@/types'
-import { customHoursTimesError } from '@/lib/canonical'
-import { customHoursPrefillForDate, hoursBreakdownForDates } from '@/lib/scheduling/bookingSlotRules'
+import { customHoursTimesError, editHoursOnlySave } from '@/lib/canonical'
+import { hoursBreakdownForDates, storedBookingTimesForDate } from '@/lib/scheduling/bookingSlotRules'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 
 export type DiarySubBooking = {
@@ -42,33 +42,47 @@ export function SubcontractorBookingEditSheet({
   onSaved: (next: DiarySubBooking | 'deleted') => void
   onClose: () => void
 }) {
-  // Rulebook 1.19.0 (`customHoursPrefillForDays`): missing times open with that day's own prefill, never today's day.
-  const prefill = customHoursPrefillForDate(booking.date, payroll)
-  const [workStartTime, setWorkStartTime] = useState(booking.workStartTime || prefill.start)
-  const [workEndTime, setWorkEndTime] = useState(booking.workEndTime || prefill.end)
+  // Rulebook 1.160.0 (`editSlotChoices`): a stored AM or PM opens on its own half, so choosing the whole day is a change.
+  const [openedTimes] = useState(() => storedBookingTimesForDate(booking, payroll))
+  const [workStartTime, setWorkStartTime] = useState(openedTimes.start)
+  const [workEndTime, setWorkEndTime] = useState(openedTimes.end)
   const [selectedIds, setSelectedIds] = useState<string[]>(booking.bookedContactIds || [])
   const [saving, setSaving] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const firmName = subcontractor?.name?.trim() || 'Sub contractor'
 
-  // Rulebook 1.69.0 (`bookingHoursBreakdownDays`): the Hours breakdown box (no unpaid break on a subcontractor booking).
+  // Rulebook 1.160.0 `editHoursOnlySave`: times left as they opened keep the booking's own hours (a Full day stays one);
+  // other times are custom hours with no unpaid break.
+  const { hoursChanged, hours } = useMemo(() => {
+    const saved = editHoursOnlySave({ times: { start: workStartTime, end: workEndTime }, openedTimes, stored: booking })
+    return {
+      hoursChanged: saved.hoursChanged,
+      hours: {
+        timeSlot: saved.timeSlot,
+        workStartTime: saved.workStartTime ?? undefined,
+        workEndTime: saved.workEndTime ?? undefined,
+        isBreakRemoved: saved.isBreakRemoved,
+      },
+    }
+  }, [workStartTime, workEndTime, openedTimes, booking])
+
+  // Rulebook 1.69.0 (`bookingHoursBreakdownDays`): the Hours breakdown box, as it will be saved.
   const breakdown = useMemo(
     () =>
       hoursBreakdownForDates(
         [booking.date],
-        { timeSlot: 'CUSTOM_HOURS', workStartTime, workEndTime, isBreakRemoved: true },
+        hours,
         payroll
       ),
-    [workStartTime, workEndTime, payroll, booking.date]
+    [hours, payroll, booking.date]
   )
 
   // Rulebook 1.126.0 `customHoursTimesError` (the picker shows the message). Unchanged overnight times still save.
-  const timesChanged = workStartTime !== booking.workStartTime || workEndTime !== booking.workEndTime
-  const hoursValid = !timesChanged || customHoursTimesError(workStartTime, workEndTime) === null
+  const hoursValid = !hoursChanged || customHoursTimesError(workStartTime, workEndTime) === null
 
   const toggleContact = (id: string) => {
-    setSelectedIds((current) => (current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]))
+    setSelectedIds((current) => (current.some((entry) => idsMatch(entry, id)) ? current.filter((entry) => !idsMatch(entry, id)) : [...current, id]))
   }
 
   const save = async () => {
@@ -76,13 +90,12 @@ export function SubcontractorBookingEditSheet({
     setSaving(true)
     setError(null)
     try {
-      const people = pickedPeopleFields(selectedIds, subcontractor)
+      // Rulebook 1.160.0: the same people are not written, so no name on the booking is lost.
+      const people = subcontractorBookingPeopleWriteFields(selectedIds, subcontractor, booking)
+      const changedHours = hoursChanged ? hours : {}
       const next: DiarySubBooking = {
         ...booking,
-        timeSlot: 'CUSTOM_HOURS',
-        workStartTime,
-        workEndTime,
-        isBreakRemoved: true,
+        ...changedHours,
         ...people,
       }
       await updateSubcontractorBooking(
@@ -90,10 +103,7 @@ export function SubcontractorBookingEditSheet({
         organizationId,
         booking.id,
         {
-          timeSlot: 'CUSTOM_HOURS',
-          workStartTime,
-          workEndTime,
-          isBreakRemoved: true,
+          ...changedHours,
           ...people,
         },
         { userId: auth?.currentUser?.uid ?? null },
@@ -152,7 +162,7 @@ export function SubcontractorBookingEditSheet({
               <p className="text-xs font-semibold text-slate-600">Operatives on site</p>
               <p className="text-xs text-slate-500">Select who from {firmName} is booked. Leave none selected for the whole firm.</p>
               {subcontractor.contacts.map((contact) => {
-                const on = selectedIds.includes(contact.id)
+                const on = selectedIds.some((id) => idsMatch(id, contact.id))
                 return (
                   <button
                     key={contact.id}

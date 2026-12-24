@@ -7,7 +7,7 @@
 import type { User } from '@/types'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import { activeUserDayRows, buildProjectActiveUsers, canViewProjectActiveUsers } from '@/lib/projects/activeUsers'
-import { sheetSlotChoiceFromRaw, sheetSlotOptions, sheetSlotWriteFields } from '@/lib/daily-overview/bookingSheetSlot'
+import { sheetSlotChoiceFromRaw, sheetSlotOptions } from '@/lib/daily-overview/bookingSheetSlot'
 
 const at = (dayKey: string, clock = '00:00') => new Date(`${dayKey}T${clock}:00Z`)
 
@@ -113,13 +113,6 @@ export function editSlotRecord() {
         word: word ?? null, times, selected,
         weekday: sheetSlotOptions(at('2026-11-17'), selected),
         saturday: sheetSlotOptions(at('2026-11-21'), selected),
-        saves: (['AM', 'PM', 'FULL DAY', 'CUSTOM'] as const).flatMap((chip) =>
-          (['bookings', 'managerSiteBookings'] as const).flatMap((collection) =>
-            [false, true].map((hoursTouched) =>
-              sheetSlotWriteFields(chip, collection, { workStartTime: '07:00', workEndTime: '19:00', isBreakRemoved: true }, { collection: 'bookings', timeSlot: word, ...times, isBreakRemoved: true, hoursTouched })
-            )
-          )
-        ),
       })
     }
   }

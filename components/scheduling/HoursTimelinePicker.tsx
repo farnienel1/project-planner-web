@@ -13,13 +13,12 @@ import {
   hoursBreakdownForDates,
 } from '@/lib/scheduling/bookingSlotRules'
 import { HoursBreakdownBox, HoursBreakdownSummary } from '@/components/scheduling/HoursBreakdownBox'
-import { bookingBreakText, customHoursTimesError } from '@/lib/canonical'
+import { BOOKING_TIME_STEP_MINUTES as SNAP, bookingBreakText, customHoursTimesError } from '@/lib/canonical'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
-const MINUTES = [0, 15, 30, 45]
+const MINUTES = Array.from({ length: 60 / SNAP }, (_, i) => i * SNAP)
 const AXIS = [0, 6, 12, 18, 24]
 const DAY_MINUTES = 24 * 60
-const SNAP = 15
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')

@@ -108,8 +108,10 @@ import {
   SELF_EMAIL_INVALID_MESSAGE,
   selfEmailChangeAction,
   selfEmailChangeSentMessage,
+  profileSaveStepFailedText,
   type LineManagerReport,
   type PersonAccessChange,
+  type ProfileSaveStep,
 } from '@/lib/canonical'
 import { PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
 import { userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
@@ -131,7 +133,6 @@ import { heldLineManagerRecord, useMemberLineManagerRecord } from '@/lib/staff/m
 import { confirmWriteWithin, whenQueued } from '@/lib/works/watchWrite'
 import {
   profileSaveNoticeFor,
-  profileSaveStepFailedMessage,
   useProfileSaveNotice,
   type ProfileSaveTarget,
 } from '@/lib/users/profileSaveNotice'
@@ -882,9 +883,10 @@ export function EditUserProfile({
   }
   /** Still on this person's page (a late answer never navigates or rewrites another person's page). */
   const stillOnPerson = (personId: string) => mountedRef.current && personIdRef.current === personId
-  const reportStepFailure = (noticeTarget: ProfileSaveTarget, step: string) => (error: unknown) => {
-    const reason = error instanceof Error && error.message ? error.message : 'the server refused it.'
-    useProfileSaveNotice.getState().failed(noticeTarget, profileSaveStepFailedMessage(noticeTarget.name, step, reason))
+  const reportStepFailure = (noticeTarget: ProfileSaveTarget, step: ProfileSaveStep) => (error: unknown) => {
+    const reason = error instanceof Error ? error.message : ''
+    const message = profileSaveStepFailedText({ step, actor: 'staff', name: noticeTarget.name, reason })
+    useProfileSaveNotice.getState().failed(noticeTarget, message)
   }
 
   /**
@@ -1221,8 +1223,8 @@ export function EditUserProfile({
       if (emailChangeNote) setTarget({ ...toSave })
       // The follow-up writes run off the profile batch's own confirmation — never when it was refused or has not
       // reached the server. A failure is reported on the note.
-      const reportStep = (step: string) => reportStepFailure(noticeTarget, step)
-      const afterProfile = (label: string, step: string, work: () => Promise<unknown>) =>
+      const reportStep = (step: ProfileSaveStep) => reportStepFailure(noticeTarget, step)
+      const afterProfile = (label: string, step: ProfileSaveStep, work: () => Promise<unknown>) =>
         afterPrimaryWrite(
           label,
           sequence.profile.then(
@@ -1238,11 +1240,11 @@ export function EditUserProfile({
       // company's profile refuses — never run it on a save that leaves the active flag alone.
       const wasActive = (storedBefore ?? previous).isActive !== false
       if (wasActive !== (toSave.isActive !== false)) {
-        afterProfile('setUserActive', 'changing whether they are active', () =>
+        afterProfile('setUserActive', 'active', () =>
           setUserActive(toSave.id, toSave.isActive, organization.id, rosterDocs)
         )
       }
-      afterProfile('syncLinkedOperative', 'updating their Operatives record', () =>
+      afterProfile('syncLinkedOperative', 'operativesRecord', () =>
         syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
@@ -1256,7 +1258,7 @@ export function EditUserProfile({
         const jobs = sequence.profile.then(
           () =>
             removeFromManagedJobs(previous, jobsChange, organization.id, rosterDocs).catch((error: unknown) => {
-              reportStep('removing them from their jobs')(error)
+              reportStep('jobs')(error)
               throw error
             }),
           () => undefined
@@ -1371,7 +1373,7 @@ export function EditUserProfile({
                     }
                   },
                   (error: unknown) => {
-                    reportStepFailure(noticeTarget, 'removing them from their jobs')(error)
+                    reportStepFailure(noticeTarget, 'jobs')(error)
                     throw error
                   }
                 ),
@@ -1557,7 +1559,7 @@ export function EditUserProfile({
           write.then(
             () =>
               removeFromManagedJobs(previous, { kind: 'level', to: 'operative' }, orgId, rosterDocs).catch((error: unknown) => {
-                reportStepFailure(noticeTarget, 'removing them from their jobs')(error)
+                reportStepFailure(noticeTarget, 'jobs')(error)
                 throw error
               }),
             () => undefined

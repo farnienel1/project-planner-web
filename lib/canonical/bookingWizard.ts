@@ -13,11 +13,13 @@ import { formatClockMinutes, parseClockMinutes } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import { ghostBadgeLabel } from './ghostOperatives'
 import { isPlaceholderOperativeRow } from './operativeQualifications'
+import { compareOperativeRows } from './operativeRowPreference'
 import { overtimeMultiplierCreateFields, overtimeMultiplierValid, OVERTIME_MULTIPLIER_MESSAGE } from './payeOvertime'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { unpaidBreakAppliesOnDay } from './payrollHours'
 import { documentInstantMs } from './peopleDocuments'
 import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
+import { compareNameThenId } from './nameOrder'
 import { idKey } from './personIds'
 import { rosterPeople } from './scheduleSources'
 import { staffTradeLabel } from './staffTrade'
@@ -80,12 +82,6 @@ function badgeOf(user: Row | undefined): SchedulablePerson['badge'] {
   if (!user) return 'Operative'
   if (permissionLevelOf(user) === 'admin') return 'Admin'
   return schedulablePersonKind(user) === 'manager' ? 'Manager' : 'Operative'
-}
-
-/** How much an Operatives row holds: the row with the qualifications is the one used, never an empty duplicate. */
-function rowWeight(row: Row): number {
-  const size = (value: unknown) => (Array.isArray(value) ? value.length : value && typeof value === 'object' ? Object.keys(value).length : 0)
-  return size(row.qualifications) + size(row.qualificationCertificateURLs) + size(row.qualificationExpiryDates)
 }
 
 function compareIds(a: Row, b: Row): number {
@@ -180,12 +176,7 @@ export function schedulablePeople(input: {
     const emails = new Set(accounts.filter((user) => !personSignUpPending(user)).map((user) => idKey(user.email)).filter(Boolean))
     const activeRows = rows
       .filter((row) => row.isActive !== false)
-      .sort(
-        (a, b) =>
-          rowWeight(b) - rowWeight(a) ||
-          (documentInstantMs(b.updatedAt) ?? 0) - (documentInstantMs(a.updatedAt) ?? 0) ||
-          compareIds(a, b)
-      )
+      .sort(compareOperativeRows)
     const listed = activeRows.filter((row) => accounts.length === 0 || emails.has(idKey(row.email)))
     const kind = account ? schedulablePersonKind(account) : null
     const rowName = (row: Row) => rosterDisplayName({ firstName: text(row.firstName), surname: text(row.lastName), email: text(row.email) })
@@ -224,7 +215,7 @@ export function schedulablePeople(input: {
       hasBookingOnJob: ids.some((known) => bookedOnJob.has(idKey(known))),
     })
   }
-  return people.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.id.localeCompare(b.id))
+  return people.sort(compareNameThenId)
 }
 
 // MARK: - Full day (P195)
@@ -463,6 +454,13 @@ export function bookingOnSiteHours(
   return { hours, text: `${formatOverviewHours(hours)}h on site` }
 }
 
+/**
+ * Android P583: a booking's start and finish are picked in steps of 15 minutes (§4.3 "Booking custom times keep their own
+ * 15-minute step"), 00:00 to `BOOKING_WHEEL_LATEST`, on every screen. The only other limit is `customHoursTimesError`.
+ */
+export const BOOKING_TIME_STEP_MINUTES = 15
+export const BOOKING_WHEEL_LATEST = '23:45'
+
 /** What a start and a finish wheel show when there is no time to open on. */
 export const BOOKING_WHEEL_FALLBACK = { start: '08:00', end: '16:30' } as const
 
@@ -478,7 +476,7 @@ export function bookingWheelTimes(
   const open = (value: unknown, fallback: string) => {
     const minutes = parseClockMinutes(bookingClock(value))
     if (minutes === null) return { time: fallback, moved: false }
-    const nearest = Math.min(Math.round(minutes / 15) * 15, 23 * 60 + 45)
+    const nearest = Math.min(Math.round(minutes / BOOKING_TIME_STEP_MINUTES) * BOOKING_TIME_STEP_MINUTES, 24 * 60 - BOOKING_TIME_STEP_MINUTES)
     return { time: formatClockMinutes(nearest), moved: nearest !== minutes }
   }
   const from = open(start, BOOKING_WHEEL_FALLBACK.start)

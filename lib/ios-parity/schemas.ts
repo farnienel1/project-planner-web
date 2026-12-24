@@ -110,18 +110,6 @@ export const projectWriteSchema = z.object({
   updatedAt: z.date(),
 })
 
-export const clientWriteSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  contactPerson: z.string(),
-  email: z.string(),
-  phone: z.string(),
-  address: z.string(),
-  organizationId: z.string().min(1),
-  createdAt: z.date(),
-  updatedAt: z.date(),
-})
-
 export const operativeWriteSchema = z.object({
   id: z.string().min(1),
   firstName: z.string(),

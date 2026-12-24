@@ -8,7 +8,7 @@ const leave = (id: string, startDayKey: string, endDayKey: string | null, status
 const lists = (records: ReturnType<typeof leave>[], extra: object = {}) =>
   R.leavePhoneLists({ records, todayDayKey: '2026-12-08', timeZone: zone, selfBooks: false, ...extra })
 
-test('P482 upcoming: records that follow straight on are one row; a gap, status, slot or cancellation splits them', () => {
+test('P482 upcoming: one row per record, earliest first, never joined, each with its own button (1.160.0)', () => {
   const { upcoming } = lists([
     leave('late', '2026-12-21', '2026-12-22'),
     leave('b', '2026-12-10', '2026-12-10'),
@@ -26,20 +26,22 @@ test('P482 upcoming: records that follow straight on are one row; a gap, status,
     upcoming.rows.map((row) => [row.recordIds.join('+'), row.title, row.days, row.statusText, row.actionText, row.waitingText]),
     [
       ['running', 'Sat 5 Dec – Tue 8 Dec · 2 days', 2, 'Approved', 'Request cancellation', ''],
-      ['a+b', 'Tue 8 Dec – Thu 10 Dec · 3 days', 3, 'Approved', 'Request cancellation', ''],
+      ['a', 'Tue 8 Dec – Wed 9 Dec · 2 days', 2, 'Approved', 'Request cancellation', ''],
+      ['b', 'Thu 10 Dec', 1, 'Approved', 'Request cancellation', ''],
       ['gap', 'Mon 14 Dec', 1, 'Approved', 'Request cancellation', ''],
       ['pending', 'Tue 15 Dec', 1, 'Pending approval', '', ''],
-      ['am1+am2', 'Wed 16 Dec – Thu 17 Dec · 1 day · AM', 1, 'Pending approval', '', ''],
+      ['am1', 'Wed 16 Dec · AM', 0.5, 'Pending approval', '', ''],
+      ['am2', 'Thu 17 Dec · AM', 0.5, 'Pending approval', '', ''],
       ['late', 'Mon 21 Dec – Tue 22 Dec · 2 days', 2, 'Approved', 'Request cancellation', ''],
       ['asked', 'Wed 23 Dec', 1, 'Cancellation requested', '', 'Cancellation pending manager approval'],
     ]
   )
 })
 
-test('P482 upcoming: a joined row across the end of March and October keeps its days; one half day names its half', () => {
+test('P482 upcoming: two days running stay two rows, the clock changes and the year end included; one half day names its half', () => {
   for (const [from, next] of [['2026-03-28', '2026-03-29'], ['2026-10-24', '2026-10-25'], ['2026-12-31', '2027-01-01']]) {
     const { upcoming } = lists([leave('a', from, from), leave('b', next, next)], { todayDayKey: '2026-01-01' })
-    assert.deepEqual(upcoming.rows.map((row) => row.recordIds), [['a', 'b']])
+    assert.deepEqual(upcoming.rows.map((row) => row.recordIds), [['a'], ['b']])
   }
   const half = lists([leave('a', '2026-12-09', null, 'approved', { timeSlot: 'PM' })]).upcoming.rows[0]
   assert.deepEqual([half.title, half.days, half.slotText], ['Wed 9 Dec · PM', 0.5, 'PM'])

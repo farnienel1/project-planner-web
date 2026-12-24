@@ -2,8 +2,8 @@
  * Rulebook 1.144.0 §21 (P32): a job's Active users — everyone booked on a project or small works with their days and
  * hours — and who may open that screen.
  *
- * Moved from web `lib/projects/activeUsers.ts`, where the iPhone kept its own copy. The number on the job's tile stays
- * `jobTileBadges(...).activeUsers`.
+ * Moved from web `lib/projects/activeUsers.ts`, where the iPhone kept its own copy. The number on the job's tile is
+ * `jobTileBadges(...).activeUsers`, which folds people with the same `jobBookedPersonFolder` (1.160.0).
  */
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { bookingPersonKeyOf, bookingPersonResolver, type BookingPersonInput } from './bookingPerson'
@@ -11,13 +11,17 @@ import { isOpenBookingStatus, normalizeBookingStatus } from './bookings'
 import { bookingPayrollHours } from './bookingTimes'
 import { idsMatch } from './dailyOverviewPeople'
 import { zoneOrLondon } from './dayKeys'
+import { FORMER_PERSON_CHIP } from './formerPeople'
 import { isSiteLocationType } from './homeOverview'
+import { jobBookedPersonFolder } from './jobBadges'
 import { nameInitials } from './orgSession'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
+import { personIdSet } from './personIds'
+import { isJobManager, type JobManagerFields } from './staffAccess'
 import { timesheetScheduleLabel } from './timesheetPayrollLines'
-import { UNKNOWN_BOOKING_PERSON_LABEL, scheduleRowPerson } from './unresolvedBookingPeople'
+import { UNKNOWN_BOOKING_PERSON_LABEL, UNRESOLVED_BOOKING_PERSON_CHIP, scheduleRowPerson } from './unresolvedBookingPeople'
 
 export type JobActiveUserKind = 'operative' | 'staff' | 'subcontractor'
 
@@ -31,8 +35,6 @@ type ActiveBookingFields = {
   workEndTime?: string | null
   isBreakRemoved?: boolean | null
   otMultiplierOverride?: number | null
-  /** Hours already worked out for this booking; used as they are. Missing: priced by the pay rule on its own day. */
-  paidHours?: number | null
 }
 
 export type JobActiveUsersInput = {
@@ -69,7 +71,12 @@ export type JobActiveUser = {
   id: string
   /** One key per person (`bookingPersonKey`), or `firm:…`. */
   key: string
+  /** Labour bookings: `operative`; manager schedule bookings: `staff`; both: `staff` for a manager, else `operative`. */
   kind: JobActiveUserKind
+  /** Every id their bookings on this job are stored under, their account and their Operatives row (see `findJobActiveUser`). */
+  personIds: string[]
+  /** True when nobody in the company was found for the bookings: `name` is the week grid's unknown / former label. */
+  unresolved: boolean
   /** The person's account, else their Operatives row, else the id stored on the booking; a firm's id. */
   personId: string
   name: string
@@ -112,13 +119,14 @@ function byName(a: { name: string }, b: { name: string }): number {
  *
  * - Labour bookings on the job except cancelled ones; manager schedule bookings on it (a project or small works
  *   place); sub contractor firms with an open booking (Confirmed or Tentative). Job ids compare without case.
- * - One person's bookings under any id they go by are one row (guardrail 1). Someone with both labour and manager
- *   schedule bookings has a row of each kind.
- * - `hours` are the pay rule's paid hours (`payrollHoursResult`, multiplier included) for each booking on its own day.
- * - `unlinked`: labour bookings whose person id names nobody in the company, under the week grid's words
- *   (`scheduleRowPerson`: "Unknown person · 6A9632BA", "Former: Jane Smith"). They are apart so a screen can decide.
+ * - 1.160.0 (owner, 23 Dec): one person is one row, whichever ids and whichever of the two schedules their bookings
+ *   are on, folded exactly as the tile counts them (`jobBookedPersonFolder`), so the list and the tile agree.
+ * - `hours` are the pay rule's paid hours (`payrollHoursResult`, the booking's own overtime rate and the weekend rule
+ *   included) for each booking on its own day, under the working hours in effect that day.
+ * - 1.160.0: a person who names nobody in the company is listed under the week grid's words (`scheduleRowPerson`:
+ *   "Unknown person · 6A9632BA", "Former: Jane Smith"), with `unresolved` true.
  */
-export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveUser[]; unlinked: JobActiveUser[] } {
+export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveUser[] } {
   const timeZone = zoneOrLondon(input.timeZone)
   const jobId = input.job?.id
   const { users, operatives } = input.roster
@@ -142,19 +150,16 @@ export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveU
     const dayKey = dayKeyInZone(new Date(dateMs), timeZone)
     const start = booking.workStartTime || undefined
     const end = booking.workEndTime || undefined
-    const hours =
-      typeof booking.paidHours === 'number' && Number.isFinite(booking.paidHours)
-        ? booking.paidHours
-        : bookingPayrollHours({
-            timeSlot: booking.timeSlot ?? undefined,
-            workStartTime: start,
-            workEndTime: end,
-            isBreakRemoved: booking.isBreakRemoved === true,
-            otMultiplierOverride: booking.otMultiplierOverride ?? null,
-            policy: standardDayOn(input.policyState ?? null, dayKey) ?? undefined,
-            dayKey,
-            timeZone,
-          }).totalPaidHours
+    const hours = bookingPayrollHours({
+      timeSlot: booking.timeSlot ?? undefined,
+      workStartTime: start,
+      workEndTime: end,
+      isBreakRemoved: booking.isBreakRemoved === true,
+      otMultiplierOverride: booking.otMultiplierOverride ?? null,
+      policy: standardDayOn(input.policyState ?? null, dayKey) ?? undefined,
+      dayKey,
+      timeZone,
+    }).totalPaidHours
     return {
       bookingId: booking.id,
       dayKey,
@@ -165,17 +170,19 @@ export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveU
     }
   }
 
-  type Group = { storedId: string; rows: JobActiveUserDayRow[] }
-  const add = (groups: Map<string, Group>, key: string, storedId: string, booking: ActiveBookingFields) => {
+  type Group = { storedIds: string[]; /** How many of the rows are labour bookings. */ labour: number; rows: JobActiveUserDayRow[] }
+  const add = (groups: Map<string, Group>, key: string, storedId: string, booking: ActiveBookingFields, isLabour = false) => {
     const row = dayRow(booking)
     if (!row) return
-    const group = groups.get(key)
-    if (group) group.rows.push(row)
-    else groups.set(key, { storedId, rows: [row] })
+    const group = groups.get(key) ?? { storedIds: [], labour: 0, rows: [] }
+    group.rows.push(row)
+    if (!group.storedIds.some((id) => idsMatch(id, storedId))) group.storedIds.push(storedId)
+    if (isLabour) group.labour += 1
+    groups.set(key, group)
   }
 
   const summary = (
-    who: Pick<JobActiveUser, 'id' | 'key' | 'kind' | 'personId' | 'name' | 'subtitle'>,
+    who: Pick<JobActiveUser, 'id' | 'key' | 'kind' | 'personIds' | 'unresolved' | 'personId' | 'name' | 'subtitle'>,
     rows: JobActiveUserDayRow[]
   ): JobActiveUser => {
     const newest = [...rows].sort((a, b) => b.dateMs - a.dateMs)
@@ -204,57 +211,54 @@ export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveU
   }
 
   const people: JobActiveUser[] = []
-  const unlinked: JobActiveUser[] = []
-
-  const labour = new Map<string, Group>()
+  const fold = jobBookedPersonFolder([...users, ...operatives, ...managers], input.roster.formerPeople)
+  const booked = new Map<string, Group>()
   for (const booking of input.bookings) {
     const storedId = trimmed(booking.operativeId)
     if (!storedId || !idsMatch(booking.projectId, jobId) || normalizeBookingStatus(booking.status) === 'Cancelled') continue
-    add(labour, bookingPersonKeyOf(storedId, resolve(storedId)), storedId, booking)
+    add(booked, fold(storedId), storedId, booking, true)
   }
-  for (const [key, { storedId, rows }] of labour) {
-    const person = resolve(storedId)
-    const operative = person.operativeId ? operatives.find((row) => idsMatch(row.id, person.operativeId)) : undefined
-    const user = userById(person.accountId)
-    if (!operative && !user) {
-      const manager = person.managerId ? managers.find((row) => idsMatch(row.id, person.managerId)) : undefined
-      const name = trimmed(manager?.name) || scheduleRowPerson(storedId, roster).label || UNKNOWN_BOOKING_PERSON_LABEL
-      unlinked.push(summary({ id: `op-${storedId}`, key, kind: 'operative', personId: storedId, name, subtitle: 'Operative' }, rows))
-      continue
-    }
-    const name = operative ? `${operative.firstName ?? ''} ${operative.lastName ?? ''}`.trim() : accountName(user) || 'Staff member'
-    people.push(
-      summary(
-        {
-          id: `op-${operative ? operative.id : user!.id}`,
-          key,
-          kind: 'operative',
-          personId: user?.id ?? operative!.id,
-          name: name || 'Operative',
-          subtitle: 'Operative',
-        },
-        rows
-      )
-    )
-  }
-
-  const staff = new Map<string, Group>()
   for (const booking of input.managerSiteBookings) {
     const storedId = trimmed(booking.userId)
     if (!storedId || !idsMatch(booking.locationId, jobId) || !isSiteLocationType(booking.locationType)) continue
-    add(staff, bookingPersonKeyOf(storedId, resolve(storedId)), storedId, booking)
+    add(booked, fold(storedId), storedId, booking)
   }
-  for (const [key, { storedId, rows }] of staff) {
-    const user = userById(resolve(storedId).accountId)
+  for (const { storedIds, labour, rows } of booked.values()) {
+    const found = storedIds.map((id) => ({ id, person: resolve(id) }))
+    const accountOf = found.find((row) => row.person.accountId)
+    const operativeOf = found.find((row) => row.person.operativeId)
+    const managerOf = found.find((row) => row.person.managerId)
+    const best = accountOf ?? operativeOf ?? managerOf ?? found[0]
+    const user = userById(accountOf?.person.accountId ?? null)
+    const operative = operativeOf ? operatives.find((row) => idsMatch(row.id, operativeOf.person.operativeId)) : undefined
+    const manager = managerOf ? managers.find((row) => idsMatch(row.id, managerOf.person.managerId)) : undefined
+    const unresolved = !user && !operative && !manager
+    // Booked as labour only: an operative row; on the manager schedule only: a staff row. On both, a manager's one row
+    // is a staff row and anyone else's an operative row.
+    const isLabour = labour > 0
+    const isManager = userPermissionFlag(user, 'manager') === true || (!user && !operative && Boolean(manager))
+    const kind: JobActiveUserKind = !isLabour || (labour < rows.length && isManager) ? 'staff' : 'operative'
+    const operativeName = `${operative?.firstName ?? ''} ${operative?.lastName ?? ''}`.trim()
+    const name = isLabour ? operativeName || accountName(user) : accountName(user) || operativeName
+    const row = scheduleRowPerson(best.id, roster)
+    const personIds: string[] = []
+    for (const id of [...storedIds, user?.id, operative?.id, manager?.id]) {
+      if (id && !personIds.some((known) => idsMatch(known, id))) personIds.push(id)
+    }
+    const personId = user?.id ?? operative?.id ?? manager?.id ?? best.id
     people.push(
       summary(
         {
-          id: `staff-${storedId}`,
-          key,
-          kind: 'staff',
-          personId: user?.id ?? storedId,
-          name: accountName(user) || 'Staff member',
-          subtitle: userPermissionFlag(user, 'manager') ? 'Manager / staff' : 'Staff',
+          id: `${kind === 'staff' ? 'staff' : 'op'}-${personId}`,
+          key: bookingPersonKeyOf(best.id, best.person),
+          kind,
+          personIds,
+          unresolved,
+          personId,
+          name: name || trimmed(manager?.name) || (unresolved ? row.label ?? UNKNOWN_BOOKING_PERSON_LABEL : isLabour ? 'Operative' : 'Staff member'),
+          subtitle: unresolved
+            ? row.former ? FORMER_PERSON_CHIP : UNRESOLVED_BOOKING_PERSON_CHIP
+            : kind === 'operative' ? 'Operative' : isManager ? 'Manager / staff' : 'Staff',
         },
         rows
       )
@@ -264,44 +268,76 @@ export function jobActiveUsers(input: JobActiveUsersInput): { people: JobActiveU
   const firms = new Map<string, Group>()
   for (const booking of input.subcontractorBookings ?? []) {
     if (!idsMatch(booking.projectId, jobId) || !isOpenBookingStatus(booking.status)) continue
-    const firm = (input.roster.subcontractors ?? []).find((row) => idsMatch(row.id, booking.subcontractorId))
-    if (firm) add(firms, firm.id, firm.id, booking)
+    const firmId = trimmed(booking.subcontractorId)
+    if (firmId) add(firms, firmId.toLowerCase(), firmId, booking)
   }
-  for (const [firmId, { rows }] of firms) {
-    const firm = (input.roster.subcontractors ?? []).find((row) => row.id === firmId)!
+  for (const [firmKey, { storedIds, rows }] of firms) {
+    // A firm that is no longer on the Sub contractors list is still counted by the tile, so it is listed too.
+    const firm = (input.roster.subcontractors ?? []).find((row) => idsMatch(row.id, storedIds[0]))
+    const personId = firm?.id ?? storedIds[0]
     people.push(
       summary(
         {
-          id: `sub-${firm.id}`,
-          key: `firm:${firm.id.toLowerCase()}`,
+          id: `sub-${personId}`,
+          key: `firm:${firmKey}`,
           kind: 'subcontractor',
-          personId: firm.id,
-          name: trimmed(firm.name) || 'Subcontractor',
-          subtitle: trimmed(firm.subcontractorType) || 'Subcontractor',
+          personIds: [personId],
+          unresolved: !firm,
+          personId,
+          name: trimmed(firm?.name) || 'Subcontractor',
+          subtitle: trimmed(firm?.subcontractorType) || 'Subcontractor',
         },
         rows
       )
     )
   }
 
-  return { people: people.sort(byName), unlinked: unlinked.sort(byName) }
+  return { people: people.sort(byName) }
 }
 
 /**
- * Who may open a job's Active users: admins and the Super Admin; a manager (the manager flag stored on) whose
- * `managers` row — matched by email — is one of the job's managers (`managerId`, `managerIds`). An operative never,
- * and nobody before the signed-in person has loaded. Both apps' rule before 1.144.0.
+ * The row a link names: its own `id`, else (an older link, `op-…` / `staff-…`) the person who goes by that id. A
+ * link to a sub contractor firm never opens a person, nor the reverse.
+ */
+export function findJobActiveUser(people: readonly JobActiveUser[], rowId: string | null | undefined): JobActiveUser | null {
+  const id = trimmed(rowId)
+  const exact = people.find((person) => person.id === id)
+  if (exact) return exact
+  const [, prefix, personId] = /^(op|staff|sub)-(.+)$/.exec(id) ?? []
+  if (!prefix) return null
+  return (
+    people.find((person) => (person.kind === 'subcontractor') === (prefix === 'sub') && person.personIds.some((known) => idsMatch(known, personId))) ?? null
+  )
+}
+
+/** The signed-in person as `canViewJobActiveUsers` reads them: their users document (or web's user) as it is. */
+export type JobActiveUsersViewer = {
+  id?: string | null
+  email?: string | null
+  formerUserIds?: readonly string[] | null
+  sameEmailUserIds?: readonly string[] | null
+}
+
+/**
+ * Who may open a job's Active users: admins and the Super Admin; and (1.160.0, owner 23 Dec) any manager who manages
+ * the job, linked by any id they go by — their account, a former or same-email id, or a `managers` row on their email
+ * (`isJobManager`, the rule everything else about a job's managers uses). Before 1.160.0 only a `managers` row on the
+ * email counted, so a manager linked by account alone was locked out. An operative never, and nobody before the
+ * signed-in person has loaded. `roster` (users documents) adds the ids another document of theirs carries.
  */
 export function canViewJobActiveUsers(
-  viewer: { email?: string | null } | null | undefined,
-  job: { managerId?: string | null; managerIds?: ReadonlyArray<string | null> | null },
-  managers: ReadonlyArray<{ id: string; email?: string | null }>
+  viewer: JobActiveUsersViewer | null | undefined,
+  job: JobManagerFields | Record<string, unknown> | null | undefined,
+  managers: ReadonlyArray<{ id: string; email?: string | null }> | null | undefined,
+  roster?: ReadonlyArray<{ id: string; email?: string | null; formerUserIds?: readonly string[] | null; sameEmailUserIds?: readonly string[] | null }> | null
 ): boolean {
   if (!viewer) return false
   const level = permissionLevelOf(viewer)
   if (level !== 'manager') return level === 'admin'
-  const email = trimmed(viewer.email).toLowerCase()
-  if (!email || !userPermissionFlag(viewer, 'manager')) return false
-  const assigned = [job.managerId, ...(job.managerIds ?? [])]
-  return managers.some((row) => trimmed(row.email).toLowerCase() === email && assigned.some((id) => idsMatch(id, row.id)))
+  const ids = personIdSet(
+    { id: trimmed(viewer.id), email: viewer.email, formerUserIds: viewer.formerUserIds, sameEmailUserIds: viewer.sameEmailUserIds },
+    roster ?? []
+  )
+  // The email alone finds a `managers` row; `isJobManager` wants at least one id.
+  return isJobManager({ ids: ids.length ? ids : [`email:${trimmed(viewer.email).toLowerCase()}`], email: viewer.email ?? null }, job, managers)
 }

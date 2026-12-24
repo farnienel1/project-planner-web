@@ -5,7 +5,8 @@ import { allReplacedBookings, useBookingConflictGate, type BookingSlotConflictCh
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
 import type { Booking } from '@/types'
 import { customHoursTimesError } from '@/lib/canonical'
-import { slotToFirestore, type ScheduleSlotChoice } from '@/lib/scheduling/scheduleUtils'
+import type { ScheduleSlotChoice } from '@/lib/scheduling/scheduleUtils'
+import { sheetSlotChoiceFromRaw, sheetSlotOptions, sheetSlotSave } from '@/lib/daily-overview/bookingSheetSlot'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { HoursBreakdownCard } from '@/components/schedule/HoursBreakdownCard'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
@@ -13,29 +14,12 @@ import {
   bookingDayKey,
   confirmCustomHoursBreak,
   customHoursPrefillForDate,
-  slotOfferedOnDate,
   hoursBreakdownForDates,
   weekendNotesForDates,
 } from '@/lib/scheduling/bookingSlotRules'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { OvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { feedback } from '@/lib/feedbackSounds/feedback'
-
-const SLOT_OPTIONS: { value: ScheduleSlotChoice; label: string }[] = [
-  { value: 'AM', label: 'Morning (AM)' },
-  { value: 'PM', label: 'Afternoon (PM)' },
-  { value: 'FULL DAY', label: 'Full day' },
-  { value: 'CUSTOM', label: 'Custom hours' },
-]
-
-function firestoreSlotToChoice(slot: string): ScheduleSlotChoice {
-  const s = (slot || '').toUpperCase().replace(/_/g, ' ')
-  if (s === 'AM' || s.includes('MORNING')) return 'AM'
-  if (s === 'PM' || s.includes('AFTERNOON')) return 'PM'
-  if (s.includes('FULL')) return 'FULL DAY'
-  if (s.includes('CUSTOM')) return 'CUSTOM'
-  return 'FULL DAY'
-}
 
 export function BookingEditSheet({
   booking,
@@ -73,12 +57,18 @@ export function BookingEditSheet({
   // Rulebook 1.17.0 §4.3: the live organisation document, so the weekend note, prefill and break check read the
   // working hours in effect on the booking day (`effectivePayrollTimePolicy` in bookingSlotRules).
   useOrganizationDocument()
-  const [slot, setSlot] = useState<ScheduleSlotChoice>(firestoreSlotToChoice(String(booking.timeSlot)))
+  // Rulebook 1.144.0 / 1.160.0 §4.3 (`editSlotSelected`, `editSlotSave`), as the Daily Overview booking sheet: Evening
+  // and Overtime are never read as Full day over their times, and hours nobody changed are kept exactly as stored.
+  const storedChoice = sheetSlotChoiceFromRaw(booking.timeSlot, booking)
+  const [slot, setSlot] = useState<ScheduleSlotChoice>(storedChoice)
   // Rulebook 1.13.0 (Q2): a weekend day opens custom hours with that day's window (`weekendCustomHoursDefault`).
   const prefill = customHoursPrefillForDate(booking.date, payroll)
-  const [workStartTime, setWorkStartTime] = useState(booking.workStartTime || prefill.start)
-  const [workEndTime, setWorkEndTime] = useState(booking.workEndTime || prefill.end)
+  const [openedTimes] = useState({ start: booking.workStartTime || prefill.start, end: booking.workEndTime || prefill.end })
+  const [workStartTime, setWorkStartTime] = useState(openedTimes.start)
+  const [workEndTime, setWorkEndTime] = useState(openedTimes.end)
   const [breakRemoved, setBreakRemoved] = useState(booking.isBreakRemoved === true)
+  // The break as the sheet opened: a change made elsewhere while it is open is not this person's change.
+  const [openedBreakRemoved] = useState(booking.isBreakRemoved === true)
   const [notes, setNotes] = useState(booking.notes || '')
   // Rulebook 1.29.0 §25: the booking's own overtime rate (`otMultiplierOverride`; null = the organisation's).
   const storedRate = typeof booking.otMultiplierOverride === 'number' ? booking.otMultiplierOverride : null
@@ -88,24 +78,31 @@ export function BookingEditSheet({
 
   // Rulebook 1.69.0 (`bookingHoursBreakdownDays`): the Hours breakdown box for the slot and times on screen, under the
   // working hours in effect on the booking day, with the booking's own overtime rate (null = the organisation's).
-  const breakdown = useMemo(() => {
-    const firestoreSlot = slotToFirestore({ date: new Date(booking.date), slot, workStartTime, workEndTime })
-    return hoursBreakdownForDates(
-      [booking.date],
-      {
-        timeSlot: firestoreSlot.timeSlot,
-        workStartTime: slot === 'CUSTOM' ? firestoreSlot.workStartTime || workStartTime : null,
-        workEndTime: slot === 'CUSTOM' ? firestoreSlot.workEndTime || workEndTime : null,
-        isBreakRemoved: slot === 'CUSTOM' ? breakRemoved : false,
-        otMultiplierOverride: overtimeRate,
-      },
-      payroll
-    )
-  }, [booking.date, slot, workStartTime, workEndTime, breakRemoved, overtimeRate, payroll])
+  const hours = useMemo(() => {
+    const collection = booking.source === 'manager' ? ('managerSiteBookings' as const) : ('bookings' as const)
+    return sheetSlotSave({
+      choice: slot,
+      collection,
+      times: { workStartTime, workEndTime, isBreakRemoved: breakRemoved },
+      openedTimes,
+      stored: booking.id
+        ? {
+            collection,
+            timeSlot: booking.timeSlot,
+            workStartTime: booking.workStartTime,
+            workEndTime: booking.workEndTime,
+            isBreakRemoved: openedBreakRemoved,
+          }
+        : null,
+    })
+  }, [booking, slot, workStartTime, workEndTime, breakRemoved, openedBreakRemoved, openedTimes])
+  const breakdown = useMemo(
+    () => hoursBreakdownForDates([booking.date], { ...hours.shown, otMultiplierOverride: overtimeRate }, payroll),
+    [booking.date, hours, overtimeRate, payroll]
+  )
 
   // Rulebook 1.13.0 (Q2): Saturday and Sunday are custom hours only; a stored weekend FULL DAY / AM / PM is kept and shown.
-  const storedChoice = firestoreSlotToChoice(String(booking.timeSlot))
-  const slotOptions = SLOT_OPTIONS.filter((opt) => slotOfferedOnDate(opt.value, booking.date, payroll, storedChoice))
+  const slotOptions = sheetSlotOptions(booking.date, storedChoice)
   const weekendNotes = weekendNotesForDates([booking.date], payroll)
 
   const handleSave = async () => {
@@ -117,22 +114,18 @@ export function BookingEditSheet({
       setError(timesError)
       return
     }
-    // 1.13.0 lunch warning (`customHoursBreakWarning`).
-    if (
-      slot === 'CUSTOM' &&
-      !confirmCustomHoursBreak(payroll, booking.date, { timeSlot: 'CUSTOM_HOURS', workStartTime, workEndTime, isBreakRemoved: breakRemoved })
-    ) {
-      return
-    }
-    const checkedSlot = slotToFirestore({ date: new Date(booking.date), slot, workStartTime, workEndTime })
+    // 1.13.0 lunch warning (`customHoursBreakWarning`), as the Daily Overview sheet: never for an Evening or Overtime
+    // booking nobody changed, which is not saved as custom hours.
+    if (!confirmCustomHoursBreak(payroll, booking.date, hours.shown)) return
     // 1.16.0 (§5): tick to book anyway, or ✕ to drop the day — dropping the only day saves nothing.
     // An edit asks only when it moves the booking's time (a notes-only save of a booking already on leave does not).
     const slotChanged =
-      checkedSlot.timeSlot !== String(booking.timeSlot) ||
-      (checkedSlot.workStartTime || '') !== (booking.workStartTime || '') ||
-      (checkedSlot.workEndTime || '') !== (booking.workEndTime || '')
+      hours.hoursChanged &&
+      (slot !== storedChoice ||
+        (hours.shown.workStartTime || '') !== (booking.workStartTime || '') ||
+        (hours.shown.workEndTime || '') !== (booking.workEndTime || ''))
     const isNew = !booking.id
-    const rows = conflictsFor && (slotChanged || isNew) ? conflictsFor(checkedSlot) : []
+    const rows = conflictsFor && (slotChanged || isNew) ? conflictsFor(hours.shown) : []
     const choices = allowReplace ? await conflictGate.choose(rows) : await conflictGate.check(rows).then((dropped) => (dropped ? { dropped, replaced: new Map() } : null))
     if (choices === null) return
     const dropped = choices.dropped
@@ -141,12 +134,9 @@ export function BookingEditSheet({
       return
     }
     try {
-      const firestoreSlot = slotToFirestore({ date: new Date(booking.date), slot, workStartTime, workEndTime })
       await onSave({
-        timeSlot: firestoreSlot.timeSlot,
-        workStartTime: firestoreSlot.workStartTime,
-        workEndTime: firestoreSlot.workEndTime,
-        isBreakRemoved: slot === 'CUSTOM' ? breakRemoved : false,
+        // The four hours fields, or none of them when the hours were not changed (a parent spreads what it is given).
+        ...hours.write,
         notes,
         // Only when changed: a number sets it, null removes it (the converter deletes the field); untouched keeps it.
         ...(overtimeRate !== storedRate ? { otMultiplierOverride: overtimeRate } : {}),

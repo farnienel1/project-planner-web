@@ -1017,7 +1017,16 @@ export const useUserStore = create<UserStoreState>(() => ({
       user: { id: user.id, data: user as unknown as Record<string, unknown> },
       rows: operatives.map((row) => ({
         id: row.id,
-        data: { email: row.email, linkedUserId: row.linkedUserId, isActive: row.isActive },
+        data: {
+          email: row.email,
+          linkedUserId: row.linkedUserId,
+          isActive: row.isActive,
+          // Which of several rows is the person's (`preferredOperativeRow`).
+          qualifications: row.qualifications,
+          qualificationCertificateURLs: row.qualificationCertificateURLs,
+          qualificationExpiryDates: row.qualificationExpiryDates,
+          updatedAt: row.updatedAt,
+        },
       })),
       users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
       // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.

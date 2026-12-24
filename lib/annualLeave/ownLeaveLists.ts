@@ -8,12 +8,19 @@ import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import type { HolidayBooking } from '@/types'
 import { holidayBookingDayKeys } from './holidayDayKeys'
 
-export function ownLeaveLists(bookings: HolidayBooking[], timeZone?: string | null, now: Date = new Date()) {
+export function ownLeaveLists(
+  bookings: HolidayBooking[],
+  timeZone?: string | null,
+  now: Date = new Date(),
+  /** The region's bank holidays: not leave days, as in the balance (rulebook 1.160.0). */
+  bankHolidayDayKeys: ReadonlyArray<string> = []
+) {
   const zone = organizationZoneOr(timeZone)
   const rows = leaveRowsForPerson({
     records: bookings.map((booking) => ({ ...booking, ...holidayBookingDayKeys(booking, zone), startMs: booking.startDate.getTime() })),
     todayDayKey: dayKeyInZone(now, zone),
     timeZone: zone,
+    nonWorkingDayKeys: bankHolidayDayKeys,
   })
   const byId = new Map(bookings.map((booking) => [booking.id, booking]))
   const pick = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? [])

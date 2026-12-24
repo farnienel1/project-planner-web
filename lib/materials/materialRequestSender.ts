@@ -1,4 +1,4 @@
-import { materialRecipientEmailKey, parseMemberNameDocument, parseOrganizationName, safeExternalUrl } from '@/lib/canonical'
+import { materialRecipientEmailKey, parseMemberNameDocument, parseOrganizationName, personSignatureName, safeExternalUrl } from '@/lib/canonical'
 import { clampString } from '@/lib/security/validation'
 
 /**
@@ -27,7 +27,7 @@ export function materialRequestSender(input: {
   const first = clampString(caller.firstName, 100) ?? ''
   const surname = clampString(caller.surname, 100) ?? ''
   const here = input.memberNameDoc ? parseMemberNameDocument(input.userId || 'me', input.memberNameDoc) : null
-  const name = clampString(here?.displayName ?? '', 120) || clampString(`${first} ${surname}`.trim(), 120) || email
+  const name = clampString(here?.displayName ?? '', 120) || clampString(personSignatureName({ firstName: first, surname }), 120) || email
   const phone = clampString(caller.mobileNumber, 40) || clampString(caller.phone, 40) || ''
   const company = (parseOrganizationName(input.orgDoc ?? undefined) || '').slice(0, 200)
   // https only (review of #391): a stored `javascript:`, `data:` or plain `http:` logo is never put in the email.

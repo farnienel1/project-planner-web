@@ -71,7 +71,7 @@ test('admins and assigned managers can open Active users; operatives and other m
   )
 })
 
-test('Active users lists booked people, skips cancelled and missing roster rows, and sorts by name', () => {
+test('Active users lists booked people, skips cancelled, names the unknown, and sorts by name', () => {
   const rows = buildProjectActiveUsers({
     projectId: 'job-1',
     payrollPolicy: policy,
@@ -188,9 +188,9 @@ test('Active users lists booked people, skips cancelled and missing roster rows,
 
   assert.deepEqual(
     rows.map((row) => row.displayName),
-    ['Ada Manager', 'Brick Co', 'Zara Jones']
+    ['Ada Manager', 'Brick Co', 'Subcontractor', 'Unknown person · OP-MISSI', 'Zara Jones']
   )
-  const zara = rows[2]
+  const zara = rows[4]
   assert.equal(zara.subtitle, 'Operative')
   assert.equal(zara.bookingCount, 2)
   assert.equal(zara.initials, 'ZJ')
@@ -201,6 +201,8 @@ test('Active users lists booked people, skips cancelled and missing roster rows,
   assert.equal(
     countProjectActiveUsers({
       projectId: 'job-1',
+      users: [user({ id: 'user-1', email: 'ada@site.test' })],
+      operatives: [{ id: 'op-1', firstName: 'Zara', lastName: 'Jones' }],
       operativeBookings: [
         { operativeId: 'op-1', projectId: 'job-1', status: 'Confirmed' },
         { operativeId: 'op-missing', projectId: 'job-1', status: 'Confirmed' },
@@ -258,7 +260,7 @@ test('day history is newest first and keeps the clock label', () => {
   assert.equal(days[0].hours, 4)
 })
 
-test('a staff booking with no user account still appears as Staff member', () => {
+test('a staff booking with no user account appears as an unknown person', () => {
   const rows = buildProjectActiveUsers({
     projectId: 'job-1',
     managerBookings: [
@@ -280,8 +282,8 @@ test('a staff booking with no user account still appears as Staff member', () =>
     subcontractors: [],
   })
   assert.equal(rows.length, 1)
-  assert.equal(rows[0].displayName, 'Staff member')
-  assert.equal(rows[0].subtitle, 'Staff')
+  assert.equal(rows[0].displayName, 'Unknown person · GHOST')
+  assert.equal(rows[0].subtitle, 'Not linked to a person')
   assert.equal(rows[0].id, 'staff-ghost')
 })
 
@@ -333,7 +335,25 @@ test('Active users lists an operative booked under their users id (no Operatives
   })
   assert.equal(both.length, 1)
   assert.equal(both[0].bookingCount, 2)
+  assert.equal(both[0].days, 2)
   assert.equal(both[0].totalHours, 4)
+})
+
+test('1.160.0: two bookings on one day are one day on the Active users list', () => {
+  const rows = buildProjectActiveUsers({
+    projectId: 'job-1',
+    payrollPolicy: policy,
+    operativeBookings: [
+      { id: 'b1', operativeId: 'uid-1', projectId: 'job-1', date: new Date('2026-03-02T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '10:00', status: 'Confirmed' },
+      { id: 'b2', operativeId: 'uid-1', projectId: 'job-1', date: new Date('2026-03-02T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '14:00', workEndTime: '16:00', status: 'Confirmed' },
+    ],
+    operatives: [],
+    managerBookings: [],
+    users: [user({ id: 'uid-1', email: 'solo@site.test', firstName: 'Solo', surname: 'Op', role: 'operative' })],
+    subcontractorBookings: [],
+    subcontractors: [],
+  } as unknown as Parameters<typeof buildProjectActiveUsers>[0])
+  assert.deepEqual([rows.length, rows[0]?.bookingCount, rows[0]?.days], [1, 2, 1])
 })
 
 // Rulebook 1.101.0: new bookings are filed under the login account; older ones under the Operatives row. The person's
@@ -367,16 +387,16 @@ test('1.101.0: day history of a person keyed by their row includes bookings file
   const summaries = buildProjectActiveUsers(input)
   const rae = summaries.find((row) => row.displayName === 'Rae Row')
   assert.ok(rae, 'one summary for the person')
-  assert.equal(rae.id, 'op-ROW-R')
+  assert.equal(rae.id, 'op-acct-a')
   assert.equal(summaries.filter((row) => row.kind === 'operative').length, 2)
   const days = activeUserDayRows(rae.id, input)
   assert.deepEqual(
     days.map((row) => row.id).sort(),
     ['under-account', 'under-row']
   )
-  // Keyed by the account (a person with no row) works the same way.
+  // An older link, keyed by the Operatives row, still opens the same person.
   assert.deepEqual(
-    activeUserDayRows('op-acct-a', input).map((row) => row.id).sort(),
+    activeUserDayRows('op-ROW-R', input).map((row) => row.id).sort(),
     ['under-account', 'under-row']
   )
 })

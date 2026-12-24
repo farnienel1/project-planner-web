@@ -10,12 +10,3 @@ export function refuseEmptyOverwrite<T>(existing: T[], next: T[], label: string)
   }
   return next
 }
-
-export function unionUniqueStrings(existing: string[], recovered: string[]): string[] {
-  const names = new Set<string>()
-  for (const value of [...existing, ...recovered]) {
-    const trimmed = value.trim()
-    if (trimmed) names.add(trimmed)
-  }
-  return Array.from(names).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-}

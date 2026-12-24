@@ -3,7 +3,8 @@
  *
  * Moved from web's Daily Overview booking sheet (`lib/daily-overview/bookingSheetSlot.ts`, owner bug 23 Nov) unchanged.
  * The chips are the day's own (`allowedTimeSlotsOnDay`: Full day and Custom Monday–Friday, Custom on Saturday and
- * Sunday) plus the slot the booking already stores, which is never rewritten by opening the screen.
+ * Sunday) plus the slot the booking already stores, which is never rewritten by opening the screen. 1.160.0 (owner
+ * 23 Dec): nor by saving it — a save whose hours were not changed keeps the stored slot, times and break exactly.
  */
 import { allowedTimeSlotsOnDay, customHoursPrefillForDays, type BookingSlotChoice } from './bookingSlots'
 import { formatClockMinutes, slotInterval } from './engine'
@@ -104,55 +105,123 @@ export function editSlotWord(chip: EditSlotChoice, collection: EditSlotCollectio
   return chip
 }
 
-/**
- * The slot fields a save writes; a null time is a field to remove.
- *
- * - Custom: the clock times and the "No unpaid break" choice on screen (`times`).
- * - AM / PM: no clock times and `isBreakRemoved` false (a named half never takes the break, §4.3).
- * - Full day: no clock times, and `isBreakRemoved` false unless the screen itself shows the break choice for a Full day
- *   and passes it (`fullDayBreakRemoved`).
- * - A stored word that is none of the chips (Evening, Overtime) is written back exactly as stored — word, times and
- *   break — while neither the slot nor the times changed and the booking stays in its collection. `timesChanged` is the
- *   screen's own answer; when missing, `times` are compared with `openedTimes` (from `editSlotChoices`).
- *
- * Custom times are checked with `customHoursTimesError` before this is called.
- */
-export function editSlotSave(input: {
+/** The booking as stored, for `editSlotSave`: only its hours. */
+export type EditSlotStored = {
+  collection: EditSlotCollection
+  timeSlot?: string | null
+  workStartTime?: string | null
+  workEndTime?: string | null
+  isBreakRemoved?: boolean | null
+}
+
+export type EditSlotSaveInput = {
   chip: EditSlotChoice
   collection: EditSlotCollection
   times: { workStartTime: string; workEndTime: string; isBreakRemoved: boolean }
   fullDayBreakRemoved?: boolean | null
   timesChanged?: boolean | null
   openedTimes?: { start: string; end: string } | null
-  stored?: {
-    collection: EditSlotCollection
-    timeSlot?: string | null
-    workStartTime?: string | null
-    workEndTime?: string | null
-    isBreakRemoved?: boolean | null
-  } | null
-}): { timeSlot: string; workStartTime: string | null; workEndTime: string | null; isBreakRemoved: boolean } {
+  stored?: EditSlotStored | null
+}
+
+/** The stored slot word; a booking stored with none reads as Full day, as the booking readers read it. */
+const storedSlotWord = (stored: EditSlotStored): string => (stored.timeSlot?.trim() ? stored.timeSlot : editSlotWord('FULL DAY', stored.collection))
+
+/** What differs on screen from what it opened with: another chip, the times, the "No unpaid break" choice. */
+function editSlotChange(input: EditSlotSaveInput): { chip: boolean; times: boolean; break: boolean } {
+  const { chip, times, stored } = input
+  if (!stored || chip !== editSlotSelected(stored.timeSlot, stored)) return { chip: true, times: true, break: true }
+  const opened =
+    input.openedTimes ?? (stored.workStartTime && stored.workEndTime ? { start: stored.workStartTime, end: stored.workEndTime } : null)
+  const timesDiffer = opened ? opened.start !== times.workStartTime || opened.end !== times.workEndTime : chip === 'CUSTOM'
+  // A Full day screen that shows its own break choice is judged on that one; every other on the custom hours' choice.
+  const breakRemoved = chip === 'FULL DAY' && input.fullDayBreakRemoved != null ? input.fullDayBreakRemoved : times.isBreakRemoved
+  return { chip: false, times: input.timesChanged ?? timesDiffer, break: breakRemoved !== (stored.isBreakRemoved === true) }
+}
+
+/**
+ * Whether the person changed the booking's hours on the Edit booking screen (rulebook 1.160.0 §4.3, owner 23 Dec).
+ *
+ * Another chip is a change; tapping the chip already selected, or picking another and coming back, is not. The times
+ * and "No unpaid break" on screen count whatever chip is selected: times typed or a break switched under Custom are
+ * still a change after going back to a named slot. They are compared with what the screen opened on (`openedTimes`,
+ * else the stored times; `timesChanged` is the screen's own answer when it has one) and with the stored break, so
+ * picking a chip must not itself alter the times or the break kept behind it. A Full day's own break choice
+ * (`fullDayBreakRemoved`) is the one compared on a screen that shows it. A job, status, note, person or overtime rate
+ * is never a change of hours. A booking stored with no slot word reads as Full day.
+ */
+export function editSlotHoursChanged(input: EditSlotSaveInput): boolean {
+  const change = editSlotChange(input)
+  return change.chip || change.times || change.break
+}
+
+/**
+ * The slot fields a save writes; a null time is a field to remove.
+ *
+ * - **Hours not changed** (`editSlotHoursChanged`, 1.160.0): the stored slot, start, finish and "No unpaid break",
+ *   exactly as stored, so the pay cannot change. Moving to the other collection keeps them too, with that collection's
+ *   own word for the slot; Evening and Overtime have none on the manager schedule and go there as the chip on screen.
+ * - A named slot whose break alone was changed: the stored slot and times, and the new break. Only a Full day screen
+ *   that shows its own break choice can remove it (`fullDayBreakRemoved`); switched on under Custom, it stays off.
+ * - Custom: the clock times and the "No unpaid break" choice on screen (`times`).
+ * - The same named slot after the times on screen were changed: no clock times; the break as stored unless it was
+ *   changed too.
+ * - Another named slot: no clock times, and `isBreakRemoved` false (a named half never takes the break, §4.3) unless it
+ *   is a Full day and the screen passes its break choice (`fullDayBreakRemoved`).
+ *
+ * `hoursChanged` false means the save leaves these four fields out: nothing about the hours is written.
+ *
+ * Custom times are checked with `customHoursTimesError` before this is called.
+ */
+export function editSlotSave(input: EditSlotSaveInput): {
+  timeSlot: string
+  workStartTime: string | null
+  workEndTime: string | null
+  isBreakRemoved: boolean
+  hoursChanged: boolean
+} {
   const { chip, collection, times, stored } = input
-  const timesChanged =
-    input.timesChanged ??
-    Boolean(input.openedTimes && (input.openedTimes.start !== times.workStartTime || input.openedTimes.end !== times.workEndTime))
-  if (
-    stored?.timeSlot &&
-    !editSlotWordKnown(stored.timeSlot) &&
-    stored.collection === collection &&
-    !timesChanged &&
-    chip === editSlotSelected(stored.timeSlot, stored)
-  ) {
+  const change = editSlotChange(input)
+  const changed = change.chip || change.times || change.break
+  const moved = Boolean(stored && stored.collection !== collection)
+  const word = editSlotWord(chip, collection)
+  // Evening, Overtime or an unknown word is no chip: leaving it is another slot.
+  const known = stored != null && editSlotWordKnown(storedSlotWord(stored))
+  const breakRemoved =
+    !change.chip && !change.break && known ? stored.isBreakRemoved === true : chip === 'FULL DAY' && input.fullDayBreakRemoved === true
+  if (stored && (!changed || (chip !== 'CUSTOM' && !change.chip && !change.times)) && (!moved || known)) {
     return {
-      timeSlot: stored.timeSlot,
+      timeSlot: moved ? word : storedSlotWord(stored),
       workStartTime: stored.workStartTime || null,
       workEndTime: stored.workEndTime || null,
-      isBreakRemoved: stored.isBreakRemoved === true,
+      isBreakRemoved: changed ? breakRemoved : stored.isBreakRemoved === true,
+      hoursChanged: changed,
     }
   }
-  const timeSlot = editSlotWord(chip, collection)
   if (chip === 'CUSTOM') {
-    return { timeSlot, workStartTime: times.workStartTime, workEndTime: times.workEndTime, isBreakRemoved: times.isBreakRemoved }
+    return { timeSlot: word, workStartTime: times.workStartTime, workEndTime: times.workEndTime, isBreakRemoved: times.isBreakRemoved, hoursChanged: changed }
   }
-  return { timeSlot, workStartTime: null, workEndTime: null, isBreakRemoved: chip === 'FULL DAY' && input.fullDayBreakRemoved === true }
+  return { timeSlot: word, workStartTime: null, workEndTime: null, isBreakRemoved: breakRemoved, hoursChanged: changed }
+}
+
+/**
+ * The hours of an edit on a screen with a start and a finish only — a sub contractor booking, which has no slot choice
+ * and no unpaid break (rulebook 1.160.0 §4.3). The times it opened on → the booking's hours exactly as stored
+ * (`editSlotSave`), a Full day still a Full day. Other times → custom hours with no unpaid break, as a new one is saved.
+ */
+export function editHoursOnlySave(input: {
+  times: { start: string; end: string }
+  openedTimes: { start: string; end: string }
+  stored: Omit<EditSlotStored, 'collection'>
+}): ReturnType<typeof editSlotSave> {
+  const { times, openedTimes } = input
+  const stored: EditSlotStored = { ...input.stored, collection: 'bookings' }
+  const touched = times.start !== openedTimes.start || times.end !== openedTimes.end
+  return editSlotSave({
+    chip: touched ? 'CUSTOM' : editSlotSelected(stored.timeSlot, stored),
+    collection: 'bookings',
+    times: { workStartTime: times.start, workEndTime: times.end, isBreakRemoved: touched || stored.isBreakRemoved === true },
+    openedTimes,
+    stored,
+  })
 }

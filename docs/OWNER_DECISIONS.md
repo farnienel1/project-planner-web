@@ -2375,14 +2375,14 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 |---|---|---|
 | 23 Dec | **Leave display, a job's Active users, Edit booking's slots and a sub contractor booking's people through the rulebook** (`leaveRowsForPerson`, `teamLeaveSoon`, `leaveAlsoOff`, `jobActiveUsers`, `canViewJobActiveUsers`, `editSlotChoices`, `editSlotSave`, `subcontractorBookingPeopleWriteFields`), so Android and the iPhone call them. Moved from web, except `teamLeaveSoon` and `leaveAlsoOff`: new rules based on the iPhone, which the website does not call. Who sees Active users and what a save writes are unchanged on the website. | done web + rulebook (1.144.0); iOS open (hand-off v1.144.0) |
 | 23 Dec | Judgement call: on the website's Active users, a manager's bookings filed under two of their ids now make one row with their name (they were two rows, one reading "Staff member"). Standing rule: match a person by every id. | done, owner to confirm |
-| 23 Dec | **Question: the hours on Active users.** The website works them out with standard working hours, not the hours in force on each day, and leaves out a booking's own overtime rate and the weekend rule; the iPhone uses each day's hours. Recommended: each day's own working hours and rate on both, as the timesheets do. | question |
-| 23 Dec | **Question: somebody unknown on Active users.** The tile counts a booking whose person was deleted or not linked, the iPhone lists it, the website hides it. Recommended: show it, as "Unknown person". | question |
-| 23 Dec | **Question: one person booked both as labour and on the manager schedule** has two rows on Active users but counts once on the tile. Recommended: one row, so list and tile agree. | question |
-| 23 Dec | **Question: who opens Active users.** A manager put on the job only by their account (not through the Managers list) is refused on both apps. Recommended: let every manager of the job in. | question |
-| 23 Dec | **Question: saving a Full day booking without changing its hours, on Daily Overview or in Scheduling's Edit booking.** The website switches "No unpaid break" off and drops any stored times; the iPhone keeps them. It can change pay. Examples for a 07:30–16:00 day, 30 minutes unpaid break, £20 an hour: Full day with "No unpaid break" £170 becomes £160; Full day stored as 07:30–18:00 £220 becomes £160. The same for an unchanged AM or PM: the iPhone keeps "No unpaid break", the website switches it off; that pays the same but could send a signed timesheet back to be signed again. Recommended: keep what is stored on both. Nothing was changed. | question |
-| 23 Dec | **Question: Evening and Overtime bookings in Scheduling's Edit booking (website)** become Full day when saved, which can change pay. Same day and rate: Evening 18:00–22:00 £120 becomes £160; Overtime 16:00–18:00 £60 becomes £160. Daily Overview keeps them. Recommended: keep them there too. | question |
-| 23 Dec | **Question: editing a sub contractor booking before the firm has loaded (website)** clears the names of the people booked. The iPhone keeps them. Recommended: keep them. | question |
-| 23 Dec | **Question: leave rows.** (a) The iPhone joins leave booked back to back into one row; the website keeps one row per booking. Recommended: the website's, so each can be cancelled on its own. (b) "Your requests": newest first on the iPhone, stored order on the website. Recommended: newest first on both. (c) The day count on the website's Team request card includes bank holidays. Recommended: leave them out, as the balance does. | question |
+| 23 Dec | **Question: the hours on Active users.** The website works them out with standard working hours, not the hours in force on each day, and leaves out a booking's own overtime rate and the weekend rule; the iPhone uses each day's hours. Recommended: each day's own working hours and rate on both, as the timesheets do. **Answered 23 Dec: yes, each booking on its own day's working hours, its own overtime rate and the weekend rule.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: somebody unknown on Active users.** The tile counts a booking whose person was deleted or not linked, the iPhone lists it, the website hides it. Recommended: show it, as "Unknown person". **Answered 23 Dec: yes, show them ("Unknown person", or "Former: name" for a deleted person).** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: one person booked both as labour and on the manager schedule** has two rows on Active users but counts once on the tile. Recommended: one row, so list and tile agree. **Answered 23 Dec: yes, one row; list and tile agree.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: who opens Active users.** A manager put on the job only by their account (not through the Managers list) is refused on both apps. Recommended: let every manager of the job in. **Answered 23 Dec: yes, any manager of the job, linked by any id they go by.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: saving a Full day booking without changing its hours, on Daily Overview or in Scheduling's Edit booking.** The website switches "No unpaid break" off and drops any stored times; the iPhone keeps them. It can change pay. Examples for a 07:30–16:00 day, 30 minutes unpaid break, £20 an hour: Full day with "No unpaid break" £170 becomes £160; Full day stored as 07:30–18:00 £220 becomes £160. The same for an unchanged AM or PM: the iPhone keeps "No unpaid break", the website switches it off; that pays the same but could send a signed timesheet back to be signed again. Recommended: keep what is stored on both. Nothing was changed. **Answered 23 Dec: yes, keep the stored slot, times, "No unpaid break" and overtime rate on both. £170 stays £170 and £220 stays £220. Changing only the job, person, status or notes is not changing the hours.** | answered 23 Dec; done web + rulebook (1.160.0); iPhone already keeps them in Daily Overview and Scheduling, not in My Schedule (row below); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: Evening and Overtime bookings in Scheduling's Edit booking (website)** become Full day when saved, which can change pay. Same day and rate: Evening 18:00–22:00 £120 becomes £160; Overtime 16:00–18:00 £60 becomes £160. Daily Overview keeps them. Recommended: keep them there too. **Answered 23 Dec: yes, keep them. £120 stays £120 and £60 stays £60.** | answered 23 Dec; done web + rulebook (1.160.0); Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: editing a sub contractor booking before the firm has loaded (website)** clears the names of the people booked. The iPhone keeps them. Recommended: keep them. **Answered 23 Dec: yes, keep the names.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: leave rows.** (a) The iPhone joins leave booked back to back into one row; the website keeps one row per booking. Recommended: the website's, so each can be cancelled on its own. (b) "Your requests": newest first on the iPhone, stored order on the website. Recommended: newest first on both. (c) The day count on the website's Team request card includes bank holidays. Recommended: leave them out, as the balance does. **Answered 23 Dec: yes to all three: one row per booking, "Your requests" newest first, and no bank holidays in the day count.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
 | 23 Dec | The iPhone leaves someone out of "Also off" when they have asked to cancel their leave; the rulebook (§9) counts them until it is agreed. The iPhone changes when it calls `leaveAlsoOff`. | iOS open (hand-off v1.144.0) |
 
 ## 23 Dec: P214–P216, P72, P132, P133, P247, P248, P303, P116 (1.146.0), Android launch items 18 to 22
@@ -2404,11 +2404,11 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | Date | Decision / choice | Status |
 |---|---|---|
 | 23 Dec | **The material send sheet, offline retries, Edit user and Add user through the rulebook**, so Android and the iPhone call the same rules. Nothing written, shown or sent changes on the website. P165 was already done in 1.132.0. | done web + rulebook (1.147.0, branch `local/r5`); iOS open (hand-off v1.147.0) |
-| 23 Dec | **Question: typing a one-off email that is already on the list.** The website replaces it with the new name and phone; the iPhone greys out Add. Recommended: the website's, so a wrong name can be corrected. | question |
-| 23 Dec | **Question: what a send says when the email is not confirmed.** The website says check your sent items first. The iPhone says pressing Send again is safe, because it remembers that send and the email is never sent twice. Recommended: let the website remember it too, after launch, and then use the iPhone's words. | question |
-| 23 Dec | **Question: who a send record says sent it.** The website stores the person's name; the iPhone stores their name, phone, email and company. Recommended: the name only, on every app. | question |
-| 23 Dec | **Question: the trade when adding an admin.** The website shows a trade and saves "Electrician" unless it is changed; the iPhone saves none. Recommended: the iPhone's, no trade for an admin. | question |
-| 23 Dec | **Question: tidying a person's name.** The Overtime screens and a saved overtime report keep stray spaces in a name; the Settings header removes them inside each part. Everywhere else uses one shared rule. The app trims names when it loads them, so nobody should see a change; stored data was not checked. Recommended: use the shared rule there too. | question |
+| 23 Dec | **Question: typing a one-off email that is already on the list.** The website replaces it with the new name and phone; the iPhone greys out Add. Recommended: the website's, so a wrong name can be corrected. **Answered 23 Dec: yes, the new name and phone replace the old ones.** | answered 23 Dec; done web + rulebook (1.160.0); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Question: what a send says when the email is not confirmed.** The website says check your sent items first. The iPhone says pressing Send again is safe, because it remembers that send and the email is never sent twice. Recommended: let the website remember it too, after launch, and then use the iPhone's words. **Answered 23 Dec: yes, after launch. Until then the website keeps "check your sent items".** | answered 23 Dec; after launch, nothing built |
+| 23 Dec | **Question: who a send record says sent it.** The website stores the person's name; the iPhone stores their name, phone, email and company. Recommended: the name only, on every app. **Answered 23 Dec: yes, the name only.** | answered 23 Dec; web already, stated in the rulebook (1.160.0); iOS open (hand-off v1.160.0) |
+| 23 Dec | **Question: the trade when adding an admin.** The website shows a trade and saves "Electrician" unless it is changed; the iPhone saves none. Recommended: the iPhone's, no trade for an admin. **Answered 23 Dec: yes, no trade for an admin, on every app.** | answered 23 Dec; done web + rulebook (1.160.0); iPhone already saves none; it moves to the shared rule (hand-off v1.160.0) |
+| 23 Dec | **Question: tidying a person's name.** The Overtime screens and a saved overtime report keep stray spaces in a name; the Settings header removes them inside each part. Everywhere else uses one shared rule. The app trims names when it loads them, so nobody should see a change; stored data was not checked. Recommended: use the shared rule there too. **Answered 23 Dec: yes, the shared rule there too.** | answered 23 Dec; done web (1.160.0) |
 | 23 Dec | **Suggestions under a trade of "Other" (P283) are not a shared rule.** The iPhone suggests trades typed before on that same phone; the website has no suggestions. Nothing built. | no change |
 
 ## 23 Dec decisions (Release A: annual leave rows, operatives' deadlines)
@@ -2496,7 +2496,6 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 23 Dec | An end date before the start date is still accepted, as on both apps today. | unchanged |
 | 23 Dec | **Question: when the "extras" row shows.** After a line manager declines everything, the iPhone still shows the row (£0, the old amount struck through); the website hides it. Recommended: show it, so the person sees what was declined. | question; each app unchanged |
 
-<!-- decisions.md: replace 1.152.0 with the release number --> 
 ## 23 Dec: annual leave lists, toolbox talk signing (1.152.0)
 
 The owner was out; every question below is logged and each app is left as it is today.
@@ -2506,7 +2505,7 @@ The owner was out; every question below is logged and each app is left as it is 
 | 21 Dec | **P410: a manager with no name saved** reads "Your manager" (leave booked) / "Manager" (cancelled). Web still said "Manager" for both. | done web + rulebook (1.152.0); iOS changes (hand-off) |
 | 20 Dec | **Row 14: a notice about a person with no name shows their email.** Web's "toolbox talk issued" still said "Your manager". | done web (1.152.0); iOS already |
 | 23 Dec | **Q1. Leave status words:** web "Cancellation pending / Awaiting approval / Declined", iPhone "Cancellation requested / Pending approval / Rejected". One set for all apps? | question |
-| 23 Dec | **QA–QC. My leave layout:** (A) join back-to-back records into one row on every app (iPhone) or one row per record (web)? (B) still show declined requests under "Your requests" (iPhone) or in their own list (web)? (C) the day count on a request card: leave out bank holidays (web and the rulebook) or count them (iPhone)? | question |
+| 23 Dec | **QA–QC. My leave layout:** (A) join back-to-back records into one row on every app (iPhone) or one row per record (web)? (B) still show declined requests under "Your requests" (iPhone) or in their own list (web)? (C) the day count on a request card: leave out bank holidays (web and the rulebook) or count them (iPhone)? **(A) and (C) were already answered on 23 Dec (the 1.144.0 leave rows question above): one row per record on every app, and no bank holidays in the day count.** | (A), (C) answered 23 Dec; done rulebook (1.160.0, `leavePhoneLists` no longer joins); iOS and Android open; (B) question |
 | 23 Dec | **Q2. Who can be sent a toolbox talk:** the two apps offer different people. Which list? (blocks P470) | question |
 | 23 Dec | **Q3. Reminder words:** phone "Toolbox Talk Reminder: {talk} is still awaiting your signature." or web "Toolbox talk reminder: Please sign “{talk}”."? | question |
 | 23 Dec | **Q4. Talk library:** its order, and whether opening it on the iPhone should save the built-in talks to the company (web does not). (blocks P470) | question |
@@ -2525,7 +2524,7 @@ The owner was out; every question below is logged and each app is left as it is 
 | 23 Dec | Someone who signed a talk under another of their ids (an old invite, a second account on the same email) is not reminded and not counted as awaiting. This is the existing one-person rule (§1), so it is listed for information, not as a question. | done web + rulebook (1.152.0); iOS changes (hand-off) |
 | 23 Dec | A reminder never touches a person's signature: it writes only the reminder time in their entry. Someone who signs in the same moment stays signed and may get one reminder too many. Listed for information. | done web + rulebook (1.152.0); iOS changes (hand-off) |
 | 23 Dec | The time on a scheduled talk is written "Scheduled for 17 Dec 2026, 08:00" in the company's time on every phone. The iPhone uses the phone's own format. | done rulebook, owner to confirm |
-| 23 Dec | A joined leave row's button acts on its first booking only, as the iPhone does today. | done rulebook, follows Q A |
+| 23 Dec | A joined leave row's button acts on its first booking only, as the iPhone does today. | superseded 23 Dec: rows are never joined (1.160.0) |
 | 23 Dec | P470 (issue, library, Send to further operatives), P471 (signed PDF) and P473 (uploads, quick actions) are left whole for the next release; P361 and P465 too. | open |
 
 ## 23 Dec decisions (Release E: P430, add this week to Calendar)
@@ -2639,3 +2638,94 @@ The owner was out; every question is logged and each app is left as it is today.
 | 23 Dec | **Reminders a phone sets on itself** follow the company's time zone and spell September "Sept"; the iPhone's cut-off reminder uses the phone's clock today. Applies on the iPhone only once it calls the rule. | rulebook done, owner to confirm; iPhone unchanged |
 | 23 Dec | **Who gets the cut-off reminder** follows the user level: a person with no level set counts as a manager and gets it (the iPhone skips them today); an admin with a stray operative-mode flag gets it (skipped today); a person whose role is operative but who carries a manager flag no longer gets it (they do today). The qualification reminders follow the user level too: an operative by role with no operative-mode flag now gets their own (nothing today), and an admin with a stray flag gets the ones for the people they manage, not their own. | rulebook done, owner to confirm; iPhone unchanged |
 | 23 Dec | **Submitting a new site audit works offline** has its own line in the offline table; both phones already did it. Changing a saved audit still needs a connection. | done, owner to confirm |
+
+## 23 Dec decisions (for 1.158.0, clients and job types)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **The clients list is in name order, ignoring capitals**, on every app. | done web + rulebook (1.158.0, `clientsListOrder`); iOS open (hand-off) |
+| 23 Dec | **A client's page lists their projects and their small works.** Nobody sees a job there that their job lists hide. | done web + rulebook (1.158.0, `clientJobs`); iOS already lists both, order changes (hand-off) |
+| 23 Dec | **"Last changed" is saved when a client is added and when one is edited; an emptied box stays stored as empty.** | done web + rulebook (1.158.0, `clientCreateDocument`, `clientEditFields`); iOS open (hand-off) |
+| 23 Dec | **Only admins see Delete client.** | done rulebook (1.158.0, `canDeleteClient`); web already did; iOS open: today everyone sees it there and the server refuses (hand-off) |
+
+### 1.158.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | **An email, phone or address cleared on Edit client is now really cleared on the website.** Before, the website kept the old one without a word; the iPhone already cleared it. | done web, to confirm |
+| 23 Dec | **Editing a client never undoes a colleague's change.** If somebody adds or changes the phone number while you have the client open, saving your new name keeps their number. Before, the website put an old number back. | done web + rulebook, to confirm |
+| 23 Dec | The heading on a client's page reads "Projects and small works (3)" (it was "Projects (3)"), because it now counts both. | done web, to confirm |
+| 23 Dec | Job type names kept on older jobs show again in the Job types list on the website. They are shown, never saved by themselves. **Removing one does not last while an old job still has it: it comes back the next time the list loads.** This was already so for names on newer jobs; it now also covers names older jobs keep. | done web, to confirm |
+
+### Questions waiting for the owner (each app stays as today)
+
+| Date | Question | Status |
+|---|---|---|
+| 23 Dec | A variation on a job with no job number and no site name: should its job read "Job" (the website) or stay blank (the iPhone)? Recommended: "Job". | question |
+| 23 Dec | Should "Quick add client" inside the website's project and small works forms also tell the other admins, as the Clients page does? Today it tells nobody. The iPhone tells them wherever a client is added. Recommended: yes. | question |
+| 23 Dec | An admin of your company whose own account belongs to another company sees Delete client, but the server refuses them. Should they be able to delete? It needs a security rules change. Recommended: leave it; another admin can delete. | question |
+
+## 23 Dec decisions (Release L, 1.159.0: small shared rules for the phones)
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **P598: no double-booking warnings about erased people, on every app** (owner, in the Android chat, 18:17 UTC: "yes, ask web to drop the erased people warnings"). An erased person is a deleted account whose name was replaced by "Deleted user" (the test reads the name on the row). Their past bookings stay as they are. The website already hid these warnings; the iPhone and Android still show them. | done web + rulebook (1.159.0, `operativeClashRows`, `managerClashRows`); iPhone and Android when they read these rows |
+
+Every other rule here is what the website does today, and nothing on the website changes.
+
+### Questions waiting for the owner (each app stays as today)
+
+| Date | Question | Status |
+|---|---|---|
+| 23 Dec | L-Q1: when should a booking on a clash card read "All day"? A manager booked "Full day" on the schedule, with 08:00 to 12:00 stored on it: the iPhone reads "All day", the website "08:00–12:00". (Behind it, the two apps round hours differently: 07:30 to 14:45 is "6.75h" on the iPhone and "7h" on the website. That text is not printed on the card.) Recommended: the website's. | question |
+| 23 Dec | L-Q2: what is a manager booking's place called on a clash card? A custom place with no name: "Custom location" on the website, "Custom" on the iPhone. A job that was deleted: "Project" or "Small work" on the website, "Site" on the iPhone. A job: "C123 Station Rd" on the website, "C123" on the iPhone. Recommended: the website's. | question |
+| 23 Dec | L-Q3: how is a morning or afternoon booking's time shown on a clash card? The website prints "AM"; the iPhone prints the clock times, "07:30–12:00", and adds "no break" when the break was removed. Recommended: the iPhone's, because it shows why the two overlap. | question |
+| 23 Dec | L-Q4: a Full day booking on a Saturday or Sunday, with no times stored. The website draws the Monday to Friday hours, the iPhone that weekend day's own hours. Example: a Saturday set to 08:00–12:30 in a 06:30–14:15 week shows a 4h overlap on the website and 3.5h on the iPhone. Which bookings clash is the same on both. Recommended: the weekend day's own hours. | question |
+| 23 Dec | L-Q5: should Book labour's clock page on the phones show the day as a timeline, as the website does? No phone shows one today. Recommended: not for launch. | question |
+| 23 Dec | L-Q6: on Daily Overview, somebody changes only the break on an Evening or Overtime booking. The website turns it into custom hours; the phones keep the word. The pay is the same. Recommended: keep the word. | question |
+| 23 Dec | L-Q7: a sub contractor booking names a person the firm no longer lists, and somebody ticks another person. Today the booking keeps the old person's record but loses their name. Keep the name, or take the person off? Recommended: keep the name. | question |
+| 23 Dec | L-Q8: overtime is returned by somebody with no name saved. The website and the iPhone say "Your line manager has returned your overtime request" (or "An admin"); Android shows their email address, as other notices do. Recommended: the website's words. | question |
+| 23 Dec | L-Q9: should "General" be in the list of trades to filter by on Annual leave, Team? The website lists it, the iPhone leaves it out. Recommended: list it, so those people can be found. | question |
+
+Two questions of 23 Dec (1.144.0) are still open and hold up the rest of P570 and P572: saving a Full day booking without changing its hours, and editing a sub contractor booking before the firm has loaded. The first changes pay.
+
+### Judgement calls
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | Book labour's start and finish go in 15-minute steps on every phone, as every other booking screen (§4.3). The iPhone's half-hour steps on that page, and the half hour it keeps between start and finish, go. | done rulebook (1.159.0), iOS open, owner to confirm |
+| 23 Dec | The overtime reopen notice's id uses the booking id as stored, exactly as Android already writes it, so an app update never tells somebody twice. | done rulebook (1.159.0) |
+| 23 Dec | On the timesheet PDF a long job number now prints whole, on more lines, instead of ending "…" (P597 allowed it to stay shortened). | done web (1.159.0), owner to confirm |
+
+## 23 Dec: 1.160.0, the owner's answers built
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 23 Dec | **All the questions of 1.144.0 and 1.147.0 answered** (the rows above say each answer). No decision may live outside the shared rulebook: the website calls the rule and its own copy is deleted. | done web + rulebook (1.160.0, branch `claude/release-r-1160`); iOS and Android open (hand-off v1.160.0) |
+| 23 Dec | **Found on the iPhone: My Schedule's Edit booking saves every booking as custom hours, even when nothing was changed.** On a 07:30–16:00 day at £20 an hour an untouched AM goes from £80 to £160. Same answer as above (keep what is stored). `minimumIosBuild` to be raised to the build that fixes it. | iOS open (hand-off v1.160.0) |
+| 23 Dec | Choosing another slot and coming back, or tapping the slot already chosen, changes nothing. Times typed or a break switched on the way do count as a change. Evening or Overtime with no times is still shown as Full day; to turn one into a Full day, change its times or use Custom. | done, owner confirmed 23 Dec |
+| 23 Dec | Display fix, not a choice: bank holidays never count as leave days (settled rule, §9), so the day counts on My annual leave and on a person's leave calendar on the website now leave them out too, as on the Team request card. The count shows once the bank holidays have loaded. | done (display fix of the settled rule) |
+| 23 Dec | A one-off address typed but not added yet also replaces the listed one when Send is pressed, and Add works for a correction when three are already listed. A fourth typed address is refused with the message and nothing is sent. | done, owner confirmed 23 Dec |
+| 23 Dec | An admin invitation sent before this version may still store a trade; the person made from it gets none. People already saved are not changed. | done, owner confirmed 23 Dec |
+| 23 Dec | Found and fixed under the same answer (saving unchanged hours keeps them): the website's sub contractor Edit booking turned an untouched Full day into custom hours, 1.06 days on the Weekly report instead of 1.00 (an AM 1.06 instead of 0.5). The iPhone does the same. | done web + rulebook (1.160.0); iOS open (hand-off v1.160.0) |
+| 23 Dec | Found, not changed: who decided an overtime line falls back to nothing, not the email, when they have no name (`lib/overtime/overtimeData.ts`); leave dates on the website's cards use the computer's time zone. | follow-up |
+
+## 23 Dec: 1.161.0, missing hours on Home and one Operatives row per person
+
+| Date | Decision | Status |
+|---|---|---|
+| 23 Dec | **Home "Who's on today": the missing hours go in the Hours column, in red with a minus** (owner, verbatim: "Love this table of info. but rather than saying their name then (missing hours 8) in the same field. put their missing hours in red text with a minus in the hours column. this is a home page detail for users who have daily overview access ( i think just admins)"). It is admins only (owner decision 5 Nov). | done web + rulebook (1.161.0, `dailyOverviewDay` `unbookedRows`); iPhone n/a (no such table) |
+| 23 Dec | **People with more than one Operatives row** (Data health; owner: "Check this and fix this please"). Built as a button per person, **Keep one row**: one row stays active, the others are switched off, nothing is deleted, pay is never written. The owner asked for the fix, not for this button, so the button itself is to confirm. | done web + rulebook (1.161.0, `duplicateOperativeRowsTidyPlan`), the button to confirm; iPhone hand-off v1.161.0 (it can switch the other row back on until fixed) |
+
+## 1.161.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 23 Dec | The row kept: the active one with the most qualifications, certificates and expiry dates, then the newest. The app already prefers that row for the person. | done, to confirm |
+| 23 Dec | The same qualification on both rows: the later expiry date is used, with its own certificate. Before saving, the question lists it, and every other difference (pay, phone, trade, notes, certificate). | done, to confirm |
+| 23 Dec | Refused with a plain message, because they may be two people: rows with different names, different email addresses, or no app login. Also refused when the person has no rate of their own and the rows have different pay, because their pay could change. | done, to confirm |
+| 23 Dec | A qualification held on both rows gave two expiry warnings; it gives one after tidying. One held only on the switched-off row keeps its warning under the kept row; if someone had dismissed it, it can show once more. | done, to confirm |
+| 23 Dec | "Who's on today" says "Not fully booked" for someone with part of the day booked (it said "Nothing booked"), and shows the exact hours, the same as Daily Overview ("−3.75h"). | done, to confirm |
+| 23 Dec | A profile save on a person with two active rows now updates the row above, not the first in the list. | done, to confirm |
+| 23 Dec | A qualification stored without a name on one row takes the name from another row; a blank first or last name on the kept row is filled from another row. | done, to confirm |
+| 23 Dec | **Question:** someone with two active rows that hold the same amount, and no rate anywhere except on those rows: whose rate counts? Today it is the newest row's, else the first in the list. Nothing was changed, because it is pay. Recommended: leave it; Keep one row refuses such a person until their pay matches. | question |

@@ -21,7 +21,7 @@ import {
   notifyHolidayRequestDecisionToUser,
 } from '@/lib/annualLeave/notifyHolidayRequestDecision'
 import { format } from 'date-fns'
-import { bookingDayCount, daysLabel, formatLeaveRange } from '@/lib/annualLeave/formatLeaveDays'
+import { bookingDayCount, daysLabel, formatLeaveRange, leaveBookingYears } from '@/lib/annualLeave/formatLeaveDays'
 import { teamAwayCaption, teamLeaveOnDay } from '@/lib/annualLeave/teamAway'
 import { calendarDayKey } from '@/lib/orgTime/organizationWeek'
 import type { HolidayBooking } from '@/types'
@@ -36,11 +36,14 @@ type HubTab = 'manage' | 'approved' | 'requests'
 function BookingListRow({
   booking,
   name,
+  bankDayKeys,
   showApprove,
   onApprove,
   onDecline,
 }: {
   booking: HolidayBooking
+  /** The region's bank holidays, which are not leave days (rulebook 1.160.0 §9); null while they load. */
+  bankDayKeys: ReadonlyArray<string> | null
   name: string
   showApprove?: boolean
   onApprove?: () => void
@@ -49,9 +52,10 @@ function BookingListRow({
   return (
     <div className="card pad">
       <p className="text-sm font-bold text-slate-900">{name}</p>
-      <p className="mt-0.5 text-sm text-slate-700">{formatLeaveRange(booking)}</p>
+      <p className="mt-0.5 text-sm text-slate-700">{formatLeaveRange(booking, bankDayKeys)}</p>
       <p className="text-xs text-slate-500">
-        {booking.timeSlot} · {daysLabel(bookingDayCount(booking))}
+        {booking.timeSlot}
+        {bankDayKeys ? ` · ${daysLabel(bookingDayCount(booking, undefined, bankDayKeys))}` : ''}
         {isCancellationRequest(booking) ? ' · Cancellation request' : booking.status === 'pending' ? ' · Leave request' : ''}
       </p>
       {showApprove && (
@@ -157,7 +161,7 @@ export function OperativeAnnualLeaveManagement({
   const [holidayNote, setHolidayNote] = useState<string | null>(null)
   // The bank holidays of the year the calendar shows (the month being viewed), not the browser's current year.
   const bankYear = awayMonth.getFullYear()
-  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31))
+  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), { years: leaveBookingYears(teamBookings) })
   // Rulebook 1.53.0 (B7): the region's bank holidays — a bank holiday inside a multi-day record is not a leave day.
   const bankDayKeys = bank.holidays.map((holiday) => holiday.date)
 
@@ -452,6 +456,7 @@ export function OperativeAnnualLeaveManagement({
                 key={b.id}
                 booking={b}
                 name={resolvePersonName(b, users, operatives)}
+                bankDayKeys={bank.loaded ? bankDayKeys : null}
               />
             ))
           )}
@@ -473,6 +478,7 @@ export function OperativeAnnualLeaveManagement({
                 key={b.id}
                 booking={b}
                 name={resolvePersonName(b, users, operatives)}
+                bankDayKeys={bank.loaded ? bankDayKeys : null}
                 showApprove
                 onApprove={() => updateStatus(b, 'approved')}
                 onDecline={() => setDeclineTarget(b)}
@@ -489,7 +495,7 @@ export function OperativeAnnualLeaveManagement({
               {isCancellationRequest(declineTarget) ? 'Decline this cancellation?' : 'Decline this request?'}
             </p>
             <p className="mt-1 text-sm text-slate-600">
-              {resolvePersonName(declineTarget, users, operatives)} · {formatLeaveRange(declineTarget)}
+              {resolvePersonName(declineTarget, users, operatives)} · {formatLeaveRange(declineTarget, bank.loaded ? bankDayKeys : null)}
             </p>
             {isCancellationRequest(declineTarget) ? null : (
               <textarea

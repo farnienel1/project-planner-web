@@ -22,6 +22,7 @@ import { withOwnPay } from '@/lib/pay/ownPayRecord'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
+  BOOKING_TIME_STEP_MINUTES,
   overtimeEditableUntil,
   overtimeLineOutcomeLabel,
   overtimePersonIds,
@@ -1178,11 +1179,11 @@ function CogDialog(props: {
       <div className="stack" style={{ gap: 10 }}>
         <label className="small">
           Start
-          <input className="pu-inp" type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} />
+          <input className="pu-inp" type="time" step={BOOKING_TIME_STEP_MINUTES * 60} value={start} onChange={(e) => setStart(e.target.value)} />
         </label>
         <label className="small">
           Finish
-          <input className="pu-inp" type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} />
+          <input className="pu-inp" type="time" step={BOOKING_TIME_STEP_MINUTES * 60} value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label className="small">
           Overtime rate

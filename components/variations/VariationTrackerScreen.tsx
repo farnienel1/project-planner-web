@@ -13,7 +13,6 @@ import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { useOrganizationCurrency, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
   VARIATION_LIST_FILTERS,
-  parentDisplayName,
   TRACKER_ADDED_DESCRIPTION,
   variationMatchesListFilter,
   type Variation,
@@ -68,6 +67,7 @@ import {
   variationTrackerOrder,
   variationTotals,
   personSignatureName,
+  variationParentName,
 } from '@/lib/canonical'
 import type { Project } from '@/types'
 import {
@@ -576,7 +576,7 @@ export function VariationTrackerScreen({
                 </label>
               </div>
               <h1 className="vt-title">VO tracker</h1>
-              <p className="pu-band-sub vt-band-sub">{parentDisplayName(project.jobNumber, project.siteName)}</p>
+              <p className="pu-band-sub vt-band-sub">{variationParentName(project)}</p>
               <div className="vt-stats" aria-label="Totals">
                 <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
                 <div className="vt-stat"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
@@ -930,7 +930,7 @@ export function VariationTrackerScreen({
                     organizationId: organization.id,
                     parentType,
                     parentId: project.id,
-                    parentName: parentDisplayName(project.jobNumber, project.siteName),
+                    parentName: variationParentName(project),
                     origin: 'tracker',
                     heading: heading.trim(),
                     description: TRACKER_ADDED_DESCRIPTION,

@@ -89,7 +89,19 @@ export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
                   <td>
                     <span className={`dash-tag t-${row.tone}`}>{row.typeLabel}</span>
                   </td>
-                  <td>{row.hours}</td>
+                  {/* `relative` keeps the screen-reader text inside the scroll box, so a phone page never scrolls sideways. */}
+                  <td className="relative">
+                    {row.missingHours ? (
+                      <>
+                        <span className="missing" aria-hidden>
+                          −{row.missingHours}
+                        </span>
+                        <span className="sr-only">{row.missingHoursSpoken}</span>
+                      </>
+                    ) : (
+                      row.hours
+                    )}
+                  </td>
                   <td className="time">{row.time}</td>
                 </tr>
               ))}

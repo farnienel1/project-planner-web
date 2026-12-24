@@ -271,6 +271,14 @@ export function newVariationNumberChoice(typed: string | null | undefined, exist
   return { voNumber, error: variationNumberTaken(rows, voNumber, null) ? variationNumberTakenMessage(voNumber) : null }
 }
 
+/**
+ * 1.158.0 (P591, P596 c): the job's name kept on a variation (`parentName`), "J-1 · Station Road": the job number and the
+ * site name, or the one that is there. A job with neither is "Job".
+ */
+export function variationParentName(job: { jobNumber?: string | null; siteName?: string | null } | null | undefined): string {
+  return [text(job?.jobNumber), text(job?.siteName)].filter(Boolean).join(' · ') || 'Job'
+}
+
 export type NewVariationInput = {
   /** A new document id (`NEW_DOCUMENT_ID_FORM`). */
   id: string

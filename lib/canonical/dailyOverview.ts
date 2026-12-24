@@ -345,6 +345,18 @@ export type DailyOverviewJobCard = {
 /** 1.121.3: one row of Daily Overview's "Annual leave" card. `id` is the leave record's id. */
 export type DailyOverviewLeaveRow = { id: string; personName: string; slotLabel: string }
 
+/** One person with hours missing on the day. `missingHoursText` is "8h", "3.5h" (`formatOverviewHours`). */
+export type DailyOverviewUnbookedRow = {
+  /** The person's users document id, else their `operatives` row id, as stored. */
+  personId: string
+  personKey: string
+  name: string
+  missingHours: number
+  missingHoursText: string
+  /** The words for their booking that day: "Not fully booked" when they have any booking on it, else "Nothing booked". */
+  bookingText: 'Nothing booked' | 'Not fully booked'
+}
+
 export type DailyOverviewDay = {
   dayKey: string
   dayLabel: string
@@ -373,6 +385,8 @@ export type DailyOverviewDay = {
   bookedPeopleCount: number
   unbookedCount: number
   unbookedNames: string[]
+  /** The same people in the same order, the name and the missing hours apart. */
+  unbookedRows: DailyOverviewUnbookedRow[]
   /** The day's "Half-day unbooked" rows (`leaveCoverageRows` kind `leave_cover`), in the viewer's scope. */
   leaveCoverRows: LeaveCoverageRow[]
   officeCount: number
@@ -960,7 +974,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
   const bookedKeys = new Set(onSiteKeys)
   for (const b of dayManager) bookedKeys.add(managerIdentity(b.userId))
 
-  const unbookedRows = unbookedLabourRowsOnDayFor({
+  const unbookedLabour = unbookedLabourRowsOnDayFor({
     scope,
     zone,
     dayKey,
@@ -975,7 +989,20 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     holidays,
     bankHolidayDayKeys,
   })
-  const unbookedNames = unbookedRows.map((row) => `${row.operativeName} (missing ${formatOverviewHours(row.missingHours)}h)`)
+  // The same people twice, in the same order: `unbookedRows` for a table that shows the hours in their own column,
+  // `unbookedNames` the one-line text older callers show.
+  const unbookedRows: DailyOverviewUnbookedRow[] = unbookedLabour.map((row) => ({
+    personId: row.userId || row.operativeId,
+    personKey: row.personKey,
+    name: row.operativeName,
+    missingHours: row.missingHours,
+    missingHoursText: `${formatOverviewHours(row.missingHours)}h`,
+    bookingText:
+      bookedKeys.has(operativeIdentity(row.operativeId)) || bookedKeys.has(managerIdentity(row.userId || row.operativeId))
+        ? 'Not fully booked'
+        : 'Nothing booked',
+  }))
+  const unbookedNames = unbookedRows.map((row) => `${row.name} (missing ${row.missingHoursText})`)
   // Owner report (17 Nov 2026): Daily Overview also lists the day's "Half-day unbooked" rows — the Warnings rule
   // (`leaveCoverageRows`) for this one day, under the working hours in effect on it, in this viewer's scope.
   const leaveCoverRows = leaveCoverageRowsForDays({
@@ -1097,6 +1124,7 @@ export function dailyOverviewDay(input: DailyOverviewDayInput): DailyOverviewDay
     bookedPeopleCount: bookedKeys.size,
     unbookedCount: unbookedNames.length,
     unbookedNames,
+    unbookedRows,
     leaveCoverRows,
     officeCount: new Set(officeBookings.map((b) => managerIdentity(b.userId))).size,
     wfhCount: new Set(wfhBookings.map((b) => managerIdentity(b.userId))).size,

@@ -54,10 +54,30 @@ export function managerSiteBookingToScheduleBooking(
     status: 'Confirmed',
     workStartTime: booking.workStartTime,
     workEndTime: booking.workEndTime,
+    // Rulebook 1.160.0 §4.3: Edit booking keeps, and shows the hours with, the booking's own break and rate.
+    isBreakRemoved: booking.isBreakRemoved === true,
+    ...(typeof booking.otMultiplierOverride === 'number' ? { otMultiplierOverride: booking.otMultiplierOverride } : {}),
     createdAt: booking.createdAt,
     updatedAt: booking.updatedAt,
     organizationId,
     displayTitle,
     source: 'manager',
+  }
+}
+
+/**
+ * The hours of a `BookingEditSheet` save, for the manager schedule: the sheet's four fields together, or nothing when
+ * it left them out because the hours were not changed (rulebook 1.160.0 `editSlotSave`) — a missing time is then never
+ * read as a time to remove.
+ */
+export function bookingHoursOfUpdates(
+  updates: Partial<Booking>
+): Partial<Pick<ManagerSiteBooking, 'timeSlot' | 'workStartTime' | 'workEndTime' | 'isBreakRemoved'>> {
+  if (!updates.timeSlot) return {}
+  return {
+    timeSlot: updates.timeSlot,
+    workStartTime: updates.workStartTime,
+    workEndTime: updates.workEndTime,
+    isBreakRemoved: updates.isBreakRemoved,
   }
 }

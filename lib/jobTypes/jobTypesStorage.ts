@@ -16,30 +16,20 @@ import {
   canonicalJobTypeName as rulebookCanonicalJobTypeName,
   coerceJobTypeList as rulebookCoerceJobTypeList,
   jobTypesChangeWriteFields,
+  jobTypesRecoveredFromJobs,
   mergeJobTypeCatalogues as rulebookMergeJobTypeCatalogues,
   parseJobTypesDocument,
-  stringFromJobTypeField as rulebookStringFromJobTypeField,
 } from '@/lib/canonical'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { readOrganizationDocument } from '@/lib/firebase/orgDocumentCache'
 import { ORG_SETTINGS_JOB_TYPES_DOC } from '@/lib/firebase/orgCollections'
-import { unionUniqueStrings } from '@/lib/catalogues/catalogueWriteGuard'
 import { DEFAULT_JOB_TYPES } from '@/types'
-import { isLegacyPlaceholderDocumentId } from '@/lib/projects/legacyPlaceholderWork'
 
 /** iOS enum names plus custom types this organisation already used that the empty overwrite dropped. */
 export const RESTORED_JOB_TYPES = [...DEFAULT_JOB_TYPES, 'Decarbonisation'] as const
 
-export function jobTypesFromWorkRecords(
-  records: Array<{ jobType?: string; customJobType?: string }>
-): string[] {
-  const names: string[] = []
-  for (const record of records) {
-    if (record.customJobType?.trim()) names.push(canonicalJobTypeName(record.customJobType.trim()))
-    if (record.jobType?.trim()) names.push(canonicalJobTypeName(record.jobType.trim()))
-  }
-  return unionUniqueStrings([], names)
-}
+/** A stored `projects` or `smallWorks` document, as rulebook `jobTypesRecoveredFromJobs` reads it. */
+export type StoredJobDocument = { id: string; data: Record<string, unknown> }
 
 /** Rulebook 1.8.0 `canonicalJobTypeName` (`lib/canonical/operationsDocuments.ts`). */
 export function canonicalJobTypeName(name: string): string {
@@ -85,26 +75,6 @@ export function collectionJobTypeForName(
   return 'CAT A'
 }
 
-/** Rulebook 1.8.0 `stringFromJobTypeField`. */
-export function stringFromJobTypeField(value: unknown): string {
-  return rulebookStringFromJobTypeField(value)
-}
-
-/** iOS catalogue names can live on jobType, customJobType, or older worksType fields. */
-export function jobTypeFieldsFromRecord(data: Record<string, unknown>): {
-  jobType?: string
-  customJobType?: string
-} {
-  return {
-    jobType:
-      stringFromJobTypeField(data.jobType) ||
-      stringFromJobTypeField(data.type) ||
-      stringFromJobTypeField(data.worksType) ||
-      stringFromJobTypeField(data.projectWorksType),
-    customJobType: stringFromJobTypeField(data.customJobType) || stringFromJobTypeField(data.worksType),
-  }
-}
-
 export async function loadJobTypes(organizationId: string): Promise<string[]> {
   if (!db) return [...RESTORED_JOB_TYPES]
   try {
@@ -122,9 +92,7 @@ export async function loadJobTypes(organizationId: string): Promise<string[]> {
   }
 }
 
-async function loadWorkJobTypeRecords(
-  organizationId: string
-): Promise<Array<{ jobType?: string; customJobType?: string }>> {
+async function loadStoredJobDocuments(organizationId: string): Promise<StoredJobDocument[]> {
   if (!db) return []
   try {
     // Rulebook 1.26.0 §17: with `enforcedReads` on, a manager without a job toggle may not list a job collection; a
@@ -135,8 +103,7 @@ async function loadWorkJobTypeRecords(
     ])
     return snaps
       .flatMap((result) => (result.status === 'fulfilled' ? result.value.docs : []))
-      .filter((entry) => !isLegacyPlaceholderDocumentId(entry.id))
-      .map((entry) => jobTypeFieldsFromRecord(entry.data() as Record<string, unknown>))
+      .map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
   } catch {
     return []
   }
@@ -156,25 +123,21 @@ function rememberJobTypes(organizationId: string, names: string[]): void {
 const recoveredJobTypesOrgs = new Set<string>()
 
 /**
- * `loadedWork`: projects and small works the stores already hold for this organisation. When
- * given (and not empty) they are used instead of re-downloading both collections.
+ * `loadedWork`: the stored projects and small works documents the listeners already hold for this organisation
+ * (`loadedJobDocuments`), never parsed rows. When given (and not empty) they are used instead of re-downloading both
+ * collections.
  */
 export async function recoverJobTypesFromWork(
   organizationId: string,
-  loadedWork?: ReadonlyArray<{ id: string; jobType?: string; customJobType?: string }>
+  loadedWork?: ReadonlyArray<StoredJobDocument>
 ): Promise<string[]> {
   if (recoveredJobTypesOrgs.has(organizationId)) {
     return peekCachedJobTypes(organizationId) || loadJobTypes(organizationId)
   }
   recoveredJobTypesOrgs.add(organizationId)
   const stored = await loadJobTypes(organizationId)
-  const records =
-    loadedWork && loadedWork.length > 0
-      ? loadedWork
-          .filter((work) => !isLegacyPlaceholderDocumentId(work.id))
-          .map((work) => ({ jobType: work.jobType, customJobType: work.customJobType }))
-      : await loadWorkJobTypeRecords(organizationId)
-  const recovered = jobTypesFromWorkRecords(records)
+  const documents = loadedWork && loadedWork.length > 0 ? loadedWork : await loadStoredJobDocuments(organizationId)
+  const recovered = jobTypesRecoveredFromJobs(documents)
   const merged = mergeJobTypeCatalogues(stored, recovered)
   // Rulebook 1.9.0 §1 "Never re-save what you didn't change": the recovered names are shown, never written on load.
   // They are saved when a manager saves the job type list (a user action).

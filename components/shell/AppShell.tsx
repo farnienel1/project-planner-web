@@ -70,7 +70,7 @@ import {
   timesheetLinkShouldHardReset,
 } from '@/lib/timesheets/timesheetRoutes'
 import type { PaletteItem } from '@/lib/ui/commandPalette'
-import { useProjectStore } from '@/lib/stores/projectStore'
+import { loadedJobDocuments, useProjectStore } from '@/lib/stores/projectStore'
 import { deliverTimesheetRemindersForViewer } from '@/lib/timesheets/deliverTimesheetSubmissionReminders'
 import { refreshAllOrgData } from '@/lib/stores/refreshOrgData'
 import { db } from '@/lib/firebase/config'
@@ -337,8 +337,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
     if (!organization?.id || !workLoadedForOrg) return
     const orgId = organization.id
     const timer = window.setTimeout(() => {
-      const { projects: loadedProjects, smallWorks: loadedSmallWorks } = useProjectStore.getState()
-      void recoverJobTypesFromWork(orgId, [...loadedProjects, ...loadedSmallWorks]).catch(() => {})
+      void recoverJobTypesFromWork(orgId, loadedJobDocuments(orgId)).catch(() => {})
     }, 400)
     return () => window.clearTimeout(timer)
   }, [organization?.id, workLoadedForOrg])

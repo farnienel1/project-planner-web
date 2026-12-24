@@ -8,7 +8,7 @@
 import { materialSendRecordCreateFields, materialSendStatusWriteFields } from './operationsDocuments'
 import { documentInstantMs } from './peopleDocuments'
 import { materialQuantityWriteFields } from './materialQuantity'
-import { materialRecipientEmailKey } from './materialOrderAccess'
+import { MATERIAL_ORDER_TYPED_RECIPIENTS_MAX, MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE, materialRecipientEmailKey } from './materialOrderAccess'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
@@ -35,6 +35,28 @@ export function materialOneOffNeedsName(name: unknown, email: unknown): boolean 
 export function materialRecipientAdded(rows: ReadonlyArray<{ email?: unknown } | null>, email: unknown): boolean {
   const key = materialRecipientEmailKey(email)
   return key !== '' && (rows || []).some((row) => materialRecipientEmailKey(row?.email) === key)
+}
+
+/**
+ * 1.160.0 (owner answer, 23 Dec): the one-off rows once `recipient` (from `materialOneOffRecipient`, with whatever else
+ * an app's row holds) is added. An email already on the list is replaced by the new row, name, phone and all, so a
+ * wrong name can be corrected; the new row goes last. A fourth address is refused with `message`, the rows unchanged:
+ * the app shows it and neither adds nor sends — a typed address is never left out of a send without saying so.
+ * A filled-in row not added yet (`recipient`) counts the same way for the send; null leaves the rows as they are.
+ * Only typed addresses take one of the three places, as `materialOrderRecipientCheck` counts them: with `known`, a
+ * saved wholesaler contact's address and the sender's own never do.
+ */
+export function materialOneOffRecipientsWith<T extends { email?: unknown }>(
+  rows: ReadonlyArray<T>,
+  recipient: T | null | undefined,
+  known?: { savedContactEmails?: ReadonlyArray<unknown> | null; senderEmail?: unknown } | null
+): { rows: T[]; message: string | null } {
+  if (!recipient) return { rows: [...rows], message: null }
+  const free = new Set([...(known?.savedContactEmails ?? []), known?.senderEmail].map(materialRecipientEmailKey).filter(Boolean))
+  const takesPlace = (row: T) => !free.has(materialRecipientEmailKey(row.email))
+  const others = rows.filter((row) => !materialRecipientAdded([row], recipient.email))
+  if (takesPlace(recipient) && others.filter(takesPlace).length >= MATERIAL_ORDER_TYPED_RECIPIENTS_MAX) return { rows: [...rows], message: MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE }
+  return { rows: [...others, recipient], message: null }
 }
 
 // MARK: - The quantity of a sent line (P79 c)

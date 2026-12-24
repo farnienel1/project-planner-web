@@ -1,4 +1,3 @@
-import { jobKind } from '@/lib/canonical/staffAccess'
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ScheduleDateSlot } from '@/lib/scheduling/scheduleUtils'
 import { slotToFirestore } from '@/lib/scheduling/scheduleUtils'
@@ -15,21 +14,13 @@ function formatLondonDay(date: Date, timeZone?: string): string {
 import { isActiveBookingStatus } from '@/lib/ios-parity/enums'
 import type { OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import {
-  clockText,
-  formatWarningHours,
-  operativeClashInterval,
-  paidHoursForOperativeBooking,
-} from '@/lib/warnings/clashIntervals'
+import { clockText } from '@/lib/warnings/clashIntervals'
 import type { ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
 import {
   ORPHAN_BOOKING_LABEL,
   bookingRequestClashIds,
-  clashJobPlaceLabel,
   clashManagerIdsFromUsers,
-  clashTimeText,
-  operativeClashRows,
-  standardDayOn,
+  operativeClashCards,
   type PayrollTimePolicyState,
 } from '@/lib/canonical'
 import { isSameBookingRequest, normalizeDocumentId } from '@/lib/canonical'
@@ -90,26 +81,6 @@ function projectLabel(projectId: string, projectsById: Map<string, Project>): st
   const project = projectsById.get(projectId)
   if (!project) return ORPHAN_BOOKING_LABEL
   return `${project.jobNumber} ${project.siteName}`.trim()
-}
-
-export function clashEntryFromOperativeBooking(
-  booking: Booking,
-  project: Project | undefined,
-  payrollPolicy: OrgPayrollTimePolicy
-): ClashTimelineEntry {
-  const iv = operativeClashInterval(booking, payrollPolicy) ?? { start: 8 * 60, end: 17 * 60 }
-  const hours = paidHoursForOperativeBooking(booking, payrollPolicy)
-  return {
-    bookingId: booking.id,
-    jobNumber: project?.jobNumber,
-    siteName: project?.siteName,
-    isSmallWorks: project ? jobKind(project, project.collection) === 'smallWorks' : false,
-    locationLabel: clashJobPlaceLabel(project),
-    timeLabel: clashTimeText(booking, 'operative'),
-    startMinutes: iv.start,
-    endMinutes: iv.end,
-    hoursLabel: `${formatWarningHours(hours)}h`,
-  }
 }
 
 /**
@@ -254,10 +225,10 @@ export function formatClashSummary(clashes: OperativeBookingClash[]): string {
 }
 
 /**
- * Operative double bookings: the rulebook's `operativeClashRows` (1.143.0) over `operativeClashGroups` (person-day by `bookingPersonKey`,
+ * Operative double bookings: the rulebook's `operativeClashCards` over `operativeClashGroups` (person-day by `bookingPersonKey`,
  * overlapping `slotInterval`s, manager and admin accounts left out). One row per cluster; `pairs` lists every
- * overlapping pair, which is what approve / un-approve write and what `isClashGroupApproved` checks.
- * Only the card's message and timeline are built here.
+ * overlapping pair, which is what approve / un-approve write and what `isClashGroupApproved` checks; `entries` are the
+ * card's booking rows. Only the message is built here.
  */
 export function computeOperativeBookingClashWarnings(
   bookings: Booking[],
@@ -279,7 +250,7 @@ export function computeOperativeBookingClashWarnings(
   const payrollPolicy = options?.payrollPolicy ?? DEFAULT_PAYROLL_POLICY
   // 1.23.0: each booking's named slot under the working hours in effect on its own day.
   const day = options?.payrollPolicyState ?? payrollPolicy
-  return operativeClashRows({
+  return operativeClashCards({
     bookings,
     operatives,
     users: options?.users || [],
@@ -287,7 +258,7 @@ export function computeOperativeBookingClashWarnings(
     day,
     userIdAliases: options?.userIdAliases,
     timeZone: zone,
-  }).map(({ group, name, dayKey: clashKey, places }) => {
+  }).map(({ group, name, dayKey: clashKey, places, entries }) => {
     const sorted = places.map((place) => bookings[place.index])
     const a = sorted[0]
     const b = sorted[1]
@@ -307,13 +278,7 @@ export function computeOperativeBookingClashWarnings(
       projectALabel: projectLabel(a.projectId, projectsById),
       projectBLabel: projectLabel(b.projectId, projectsById),
       message: `${name} is booked in ${place} places on ${formatLondonDay(clashDay, zone)}. Approve if it's intentional and it'll be noted on the weekly report.`,
-      entries: sorted.map((booking) =>
-        clashEntryFromOperativeBooking(
-          booking,
-          projectsById.get(booking.projectId),
-          (standardDayOn(day, dayKey(booking.date, zone)) as OrgPayrollTimePolicy | null) ?? payrollPolicy
-        )
-      ),
+      entries,
     }
   })
 }

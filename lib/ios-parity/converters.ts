@@ -63,7 +63,6 @@ import {
   omitUndefinedDeep,
 } from './firestoreCodec'
 import {
-  clientWriteSchema,
   holidayWriteSchema,
   managerSiteBookingWriteSchema,
   managerWriteSchema,
@@ -810,36 +809,6 @@ export function parseClient(
     createdAt: msDate(doc.createdAtMs) || new Date(),
     updatedAt: msDate(doc.updatedAtMs) || new Date(),
   })
-}
-
-/** Mirrors FirebaseBackend.saveClient ~L1724. Empty strings, not omitted keys. */
-export function serializeClient(client: Client): Record<string, unknown> {
-  const parsed = clientWriteSchema.safeParse({
-    id: client.id || newUppercaseUuid(),
-    name: client.name.trim(),
-    contactPerson: client.contactPerson ?? '',
-    email: client.email ?? '',
-    phone: client.phone ?? '',
-    address: client.address ?? '',
-    organizationId: client.organizationId || '',
-    createdAt: client.createdAt,
-    updatedAt: client.updatedAt,
-  })
-  if (!parsed.success) {
-    throw new IosWriteValidationError('Invalid client write', issuesFromZod(parsed.error))
-  }
-  const v = parsed.data
-  return {
-    id: v.id,
-    name: v.name,
-    contactPerson: v.contactPerson,
-    email: v.email,
-    phone: v.phone,
-    address: v.address,
-    organizationId: v.organizationId,
-    createdAt: asTimestamp(v.createdAt),
-    updatedAt: asTimestamp(v.updatedAt),
-  }
 }
 
 /** Mirrors FirebaseBackend.saveNotification ~L4580. */

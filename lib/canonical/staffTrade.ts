@@ -50,3 +50,25 @@ export function staffTradeComplete(preset: unknown, custom?: unknown): boolean {
   if (!chosen) return false
   return chosen !== STAFF_TRADE_OTHER || (typeof custom === 'string' && custom.trim() !== '')
 }
+
+/**
+ * 1.147.0 (P285): whether Add user needs a trade: an operative or a manager, never an admin (no level yet: yes).
+ * 1.160.0 (owner answer, 23 Dec): false also means none is shown and none is saved (`inviteTradeFields`).
+ */
+export function inviteNeedsTrade(level: 'admin' | 'manager' | 'operative' | string | null | undefined): boolean {
+  return level !== 'admin'
+}
+
+/**
+ * 1.160.0: the trade Add user saves for the level picked, both fields left out for an admin. The typed trade goes only
+ * with "Other". The form keeps what was picked, so a level changed to admin and back loses nothing.
+ */
+export function inviteTradeFields(
+  level: 'admin' | 'manager' | 'operative' | string | null | undefined,
+  trade: { tradeTypePreset?: unknown; tradeTypeCustom?: unknown } | null | undefined
+): { tradeTypePreset?: string; tradeTypeCustom?: string } {
+  if (!inviteNeedsTrade(level)) return {}
+  const preset = typeof trade?.tradeTypePreset === 'string' ? trade.tradeTypePreset.trim() : ''
+  const custom = typeof trade?.tradeTypeCustom === 'string' ? trade.tradeTypeCustom.trim() : ''
+  return { ...(preset ? { tradeTypePreset: preset } : {}), ...(preset === STAFF_TRADE_OTHER && custom ? { tradeTypeCustom: custom } : {}) }
+}

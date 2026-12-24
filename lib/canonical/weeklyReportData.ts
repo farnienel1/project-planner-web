@@ -845,7 +845,6 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
       timeZone,
     })) {
       if (!inRange(row.dayKey)) continue
-      if (isAnonymisedDeletedProfile({ name: row.name })) continue
       const clash: ClashFacts = {
         bookingAId: row.group.bookingAId,
         bookingBId: row.group.bookingBId,
@@ -879,7 +878,6 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
       timeZone,
     })) {
       if (!inRange(row.dayKey)) continue
-      if (isAnonymisedDeletedProfile({ name: row.name })) continue
       const clash: ClashFacts = {
         bookingAId: row.group.bookingAId,
         bookingBId: row.group.bookingBId,

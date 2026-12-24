@@ -74,6 +74,24 @@ test('P215 bookLabourOperativeDraft: the hours are the pay rule’s, a Saturday 
   assert.deepEqual(draft().quickSlots.map((slot) => slot.key), ['full_day'])
 })
 
+test('P580 bookLabourOperativeDraft: the quick buttons are the slots a new booking offers, so never AM or PM', () => {
+  for (const [dayKey, keys] of [
+    [MON, ['full_day']], ['2026-12-18', ['full_day']], ['2026-12-19', []], ['2026-12-20', []],
+  ] as const) {
+    assert.deepEqual(draft({ dayKey }).quickSlots.map((slot) => slot.key), keys)
+    const offered = R.allowedTimeSlotsOnDay(dayKey, null, ZONE)
+    assert.equal(offered.includes('AM') || offered.includes('PM'), false)
+  }
+})
+
+test('P583: start and finish wheels step by 15 minutes, 00:00 to 23:45, with no gap kept between them', () => {
+  assert.equal(R.BOOKING_TIME_STEP_MINUTES, 15)
+  assert.equal(R.BOOKING_WHEEL_LATEST, '23:45')
+  assert.equal(R.bookingWheelTimes('00:07', '24:00').end, R.BOOKING_WHEEL_LATEST)
+  assert.equal(R.customHoursTimesError('07:30', '07:45'), null)
+  assert.equal(R.customHoursTimesError('07:30', '07:30'), R.CUSTOM_HOURS_ORDER_MESSAGE)
+})
+
 test('P216 personRoleChips', () => {
   assert.deepEqual(R.personRoleChips({ role: 'operative', permissions: { operativeMode: true } } as never), ['Operative'])
   assert.deepEqual(R.personRoleChips({ role: 'manager', permissions: { manager: true } } as never), ['Manager'])
@@ -104,6 +122,35 @@ test('P72 overtimeReopenedNotifications: who is told, and never the person who c
   assert.deepEqual(rows({ after: before }), [])
   assert.deepEqual(rows({ before: { ...before, personId: 'nobody' }, after: null, reviews: null, requests: null }), [])
   assert.deepEqual(rows({ roster: roster.map((row) => (row.id === 'Sam' ? { ...row, employmentType: 'self_employed' } : row)) }), [])
+})
+
+test('P573 overtimeReopenedNotifications: one id per change and person, so a second replay writes nothing new', () => {
+  const role = (kind: string) => ({ isSuperAdmin: false, isAdmin: false, isManager: kind === 'manager', isOperativeMode: kind === 'operative' })
+  const roster = [
+    { id: 'Lee', email: 'lee@site.test', isActive: true, passwordSet: true, role: role('manager') },
+    { id: 'Sam', firstName: 'Sam', surname: 'Paye', email: 'sam@site.test', isActive: true, passwordSet: true, role: role('operative'), employmentType: 'paye', assignedManagerUserIds: ['Lee'] },
+  ]
+  const before = { id: 'b1', collection: 'bookings', personId: 'Sam', dayKey: '2026-12-09', timeSlot: 'CUSTOM_HOURS', workStartTime: '06:30', workEndTime: '14:00', status: 'Confirmed', jobNumber: 'J-1' }
+  const input = {
+    organizationId: 'org', before, after: null, organization: { countryCode: 'GB' }, timeZone: ZONE, roster, actorUserId: 'Ada',
+    reviews: [{ userId: 'Sam', bookingId: 'b1', collection: 'bookings', decision: 'approved', fingerprint: R.overtimeBookingFingerprint(before as never), requestId: 'R1' }],
+    requests: [],
+  }
+  const rows = (changeId?: string | null) => R.overtimeReopenedNotifications({ ...input, changeId } as never)
+  const first = rows('QUEUE-1')
+  assert.deepEqual(first.map((row) => [row.userId, row.id]), [
+    ['Sam', R.notificationDocumentId('overtimeReopened|QUEUE-1|b1|Sam')],
+    ['Lee', R.notificationDocumentId('overtimeReopened|QUEUE-1|b1|Lee')],
+  ])
+  assert.deepEqual(rows('QUEUE-1'), first)
+  assert.ok(rows('QUEUE-2').every((row, i) => row.id !== first[i]!.id), 'another change tells them again')
+  // Without a change id the answer is what it was: no id key at all, everything else the same.
+  for (const none of [undefined, null, '', ' ']) assert.deepEqual(rows(none), first.map(({ id: _id, ...row }) => row))
+  assert.ok(rows().every((row) => !('id' in row)))
+  // The rows go straight into the create document (§13), and a stored one is refused.
+  const written = R.notificationCreateDocument(first[0] as never, 'missing')
+  assert.equal(written.ok && written.documentId, first[0]!.id)
+  assert.deepEqual(R.notificationCreateDocument(first[0] as never, 'exists'), { ok: false, errors: ['already_stored'] })
 })
 
 const NOW = Date.UTC(2026, 11, 22, 12)

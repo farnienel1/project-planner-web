@@ -16,7 +16,6 @@ import {
   EVIDENCE_MAX_FILES,
   mergedVariationTradeOptions,
   evidenceFileAllowed,
-  parentDisplayName,
   type Variation,
   type VariationCustomLine,
   type VariationEvidence,
@@ -46,7 +45,7 @@ import {
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import type { Project, User } from '@/types'
-import { currencySymbol, formatMoney, variationMaterialLineFields, variationMaterialQuantity, personSignatureName } from '@/lib/canonical'
+import { currencySymbol, formatMoney, variationMaterialLineFields, variationMaterialQuantity, variationParentName, personSignatureName } from '@/lib/canonical'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
@@ -86,7 +85,7 @@ export function useVariationEditorSave({
 }) {
   const [trades, setTrades] = useState<string[]>([])
   const [uploads, setUploads] = useState<UploadJob[]>([])
-  const parentName = parentDisplayName(project.jobNumber, project.siteName)
+  const parentName = variationParentName(project)
 
   // Leaving the page while evidence is still uploading would lose it: ask first.
   const uploading = uploads.some((job) => job.status === 'uploading' || job.status === 'linking')

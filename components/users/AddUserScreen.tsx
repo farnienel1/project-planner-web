@@ -47,6 +47,8 @@ import {
   type GhostDraft,
   type SameNamePerson,
   inviteDetailsError,
+  inviteNeedsTrade,
+  inviteTradeFields,
 } from '@/lib/canonical'
 import { Modal } from '@/components/ui/overlays'
 import { addUserNameCheck } from '@/lib/users/addUserNameCheck'
@@ -471,7 +473,7 @@ export function AddUserScreen() {
 
     // Rulebook 1.128.0 `inviteDetailsError`: names, the email's shape, the trade ("Other" needs its own words).
     const detailsError = inviteDetailsError({
-      firstName, surname, email, level: accountType,
+      firstName, surname, email, level: permissionLevel,
       tradeTypePreset: form.tradeTypePreset, tradeTypeCustom: form.tradeTypeCustom,
     })
     if (detailsError) {
@@ -549,8 +551,7 @@ export function AddUserScreen() {
         assignedManagerUserIds:
           form.hasNoLineManager || form.assignedManagerUserIds.length === 0 ? undefined : form.assignedManagerUserIds,
         ...payChoiceToRates(form.payBasis, form.rateAmount),
-        tradeTypePreset: form.tradeTypePreset || undefined,
-        tradeTypeCustom: form.tradeTypePreset === 'Other' ? form.tradeTypeCustom.trim() || undefined : undefined,
+        ...inviteTradeFields(permissionLevel, form),
         employmentType: form.employmentType,
         timesheetsEnabled: timesheetsEnabledForAccount(accountType, form.employmentType),
         vatNumber: canEnterTaxIds ? form.vatNumber.trim() || undefined : undefined,
@@ -977,6 +978,8 @@ export function AddUserScreen() {
                 />
               </div>
 
+              {/* Rulebook 1.160.0 `inviteNeedsTrade`: an admin has no trade; what was picked stays if the level changes back. */}
+              {inviteNeedsTrade(permissionLevel) && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Trade type">
                   <Select
@@ -1000,6 +1003,7 @@ export function AddUserScreen() {
                   </FormField>
                 )}
               </div>
+              )}
               </div>
             </SettingsCard>
           </FormSection>

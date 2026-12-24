@@ -1,12 +1,13 @@
 /**
- * The Daily Overview booking sheet's slot choice (owner bug 23 Nov: a weekday Full day could not be chosen, and
- * saving a Full day booking turned it into Custom).
+ * The slot choice of web's Edit booking screens: the Daily Overview booking sheet, and `BookingEditSheet` in Scheduling
+ * and My Schedule (owner bug 23 Nov: a weekday Full day could not be chosen, and saving a Full day booking turned it
+ * into Custom).
  *
  * Rulebook 1.144.0 §4.3 (P74): the rule moved to `lib/canonical/editBookingSlot.ts` (`editSlotSelected`,
  * `editSlotChips`, `editSlotSave`). This file only turns the sheet's Date into the organisation's day, and a field to
  * remove (null) into undefined.
  */
-import { editSlotWord, editSlotChips, editSlotSave, editSlotSelected, type EditSlotChoice, type EditSlotCollection } from '@/lib/canonical'
+import { editSlotWord, editSlotChips, editSlotSave, editSlotSelected, type EditSlotChoice, type EditSlotCollection, type EditSlotStored } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 
@@ -29,27 +30,34 @@ export type SheetBookingCollection = EditSlotCollection
 /** The stored slot word for a choice in a collection. */
 export const sheetTimeSlotWord = editSlotWord
 
-/** The slot fields an edit writes (`editSlotSave`); `stored` is the booking as loaded, `hoursTouched` the person's own change. */
-export function sheetSlotWriteFields(
-  choice: EditSlotChoice,
-  collection: EditSlotCollection,
-  hours: { workStartTime: string; workEndTime: string; isBreakRemoved: boolean },
-  stored?: {
-    collection: EditSlotCollection
-    timeSlot?: string | null
-    workStartTime?: string | null
-    workEndTime?: string | null
-    isBreakRemoved?: boolean
-    hoursTouched?: boolean
-  }
-): { timeSlot: string; workStartTime: string | undefined; workEndTime: string | undefined; isBreakRemoved: boolean } {
-  const { hoursTouched, ...booking } = stored ?? {}
-  const saved = editSlotSave({
-    chip: choice,
-    collection,
-    times: hours,
-    timesChanged: hoursTouched === true,
-    stored: stored ? { ...booking, collection: stored.collection } : null,
+/** What an Edit booking screen shows and writes for the hours. A time to remove is undefined. */
+export type SheetSlotSave = {
+  shown: { timeSlot: string; workStartTime: string | undefined; workEndTime: string | undefined; isBreakRemoved: boolean }
+  /** Spread into the save: the four fields, or nothing at all when the hours were not changed (1.160.0). */
+  write: { timeSlot?: string; workStartTime?: string; workEndTime?: string; isBreakRemoved?: boolean }
+  hoursChanged: boolean
+}
+
+/**
+ * Rulebook 1.160.0 §4.3 (`editSlotSave`): the hours of an edit. `stored` is the booking as loaded (null for a new one),
+ * `openedTimes` the times the screen opened on. An unchanged booking is not written; one moving to the other
+ * collection carries its stored hours.
+ */
+export function sheetSlotSave(input: {
+  choice: EditSlotChoice
+  collection: EditSlotCollection
+  times: { workStartTime: string; workEndTime: string; isBreakRemoved: boolean }
+  openedTimes?: { start: string; end: string } | null
+  stored?: EditSlotStored | null
+}): SheetSlotSave {
+  const { hoursChanged, ...saved } = editSlotSave({
+    chip: input.choice,
+    collection: input.collection,
+    times: input.times,
+    openedTimes: input.openedTimes,
+    stored: input.stored,
   })
-  return { ...saved, workStartTime: saved.workStartTime ?? undefined, workEndTime: saved.workEndTime ?? undefined }
+  const shown = { ...saved, workStartTime: saved.workStartTime ?? undefined, workEndTime: saved.workEndTime ?? undefined }
+  const keep = !hoursChanged && input.stored?.collection === input.collection
+  return { shown, write: keep ? {} : shown, hoursChanged }
 }

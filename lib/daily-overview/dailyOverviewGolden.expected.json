@@ -21,6 +21,24 @@
       "Sam Operative (missing 3.5h)",
       "Tia Operative (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 3.5,
+        "missingHoursText": "3.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-11-17-OP-LEE-H4",
@@ -991,6 +1009,16 @@
     "unbookedNames": [
       "Tia Operative (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 1,
@@ -1480,6 +1508,7 @@
     "bookedPeopleCount": 0,
     "unbookedCount": 0,
     "unbookedNames": [],
+    "unbookedRows": [],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -1516,6 +1545,24 @@
     "unbookedNames": [
       "Sam Operative (missing 3.5h)",
       "Tia Operative (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 3.5,
+        "missingHoursText": "3.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [
       {
@@ -2492,6 +2539,56 @@
       "Sam Operative (missing 8h)",
       "Wes Worker (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -2774,6 +2871,64 @@
       "Sam Operative (missing 8h)",
       "Wes Worker (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-11-19-u-op5-HT1",
@@ -3015,6 +3170,24 @@
       "Max Manager (missing 8h)",
       "Wes Worker (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-11-19-u-op5-HT1",
@@ -3246,6 +3419,80 @@
       "Tia Operative (missing 4.5h)",
       "Wes Worker (missing 4.5h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 2.5,
+        "missingHoursText": "2.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -3402,6 +3649,7 @@
     "bookedPeopleCount": 2,
     "unbookedCount": 0,
     "unbookedNames": [],
+    "unbookedRows": [],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -3558,6 +3806,7 @@
     "bookedPeopleCount": 0,
     "unbookedCount": 0,
     "unbookedNames": [],
+    "unbookedRows": [],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -3600,6 +3849,72 @@
       "Sam Operative (missing 8h)",
       "Tia Operative (missing 8h)",
       "Wes Worker (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [],
     "officeCount": 0,
@@ -3732,6 +4047,80 @@
       "Sam Operative (missing 8h)",
       "Tia Operative (missing 8h)",
       "Wes Worker (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [],
     "officeCount": 0,
@@ -4001,6 +4390,40 @@
       "Tia Operative (missing 8h)",
       "Wes Worker (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [],
     "officeCount": 0,
     "wfhCount": 0,
@@ -4110,6 +4533,56 @@
       "Rae Operative (missing 8h)",
       "Sam Operative (missing 8h)",
       "Tia Operative (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op1",
+        "personKey": "u-op1",
+        "name": "Olly Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [],
     "officeCount": 2,
@@ -4570,6 +5043,24 @@
     "unbookedNames": [
       "Sam Operative (missing 3.5h)",
       "Tia Operative (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 3.5,
+        "missingHoursText": "3.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [
       {
@@ -5546,6 +6037,56 @@
       "Sam Operative (missing 0.5h)",
       "Wes Worker (missing 4.5h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 0.5,
+        "missingHoursText": "0.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-03-29-u-op3-LDH1",
@@ -5907,6 +6448,64 @@
       "Tia Operative (missing 0.5h)",
       "Wes Worker (missing 4.5h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 0.5,
+        "missingHoursText": "0.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 4.5,
+        "missingHoursText": "4.5h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-03-08-u-op3-NYH1",
@@ -6190,6 +6789,56 @@
       "Sam Operative (missing 7h)",
       "Wes Worker (missing 7h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 7,
+        "missingHoursText": "7h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-11-25-u-op5-PCH1",
@@ -6447,6 +7096,72 @@
       "Sam Operative (missing 8h)",
       "Wes Worker (missing 8h)"
     ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr",
+        "personKey": "u-mgr",
+        "name": "Max Manager",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
+    ],
     "leaveCoverRows": [
       {
         "id": "leave-cover-2026-11-23-u-op5-PCH2",
@@ -6620,6 +7335,72 @@
       "Sam Operative (missing 8h)",
       "Tia Operative (missing 8h)",
       "Wes Worker (missing 8h)"
+    ],
+    "unbookedRows": [
+      {
+        "personId": "u-admin",
+        "personKey": "u-admin",
+        "name": "Ada Admin",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "OP-LEE",
+        "personKey": "OP-LEE",
+        "name": "Lee Legacy",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr2",
+        "personKey": "u-mgr2",
+        "name": "Mo Other",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op2",
+        "personKey": "u-op2",
+        "name": "Pat Operative",
+        "missingHours": 3.5,
+        "missingHoursText": "3.5h",
+        "bookingText": "Not fully booked"
+      },
+      {
+        "personId": "u-op3",
+        "personKey": "u-op3",
+        "name": "Rae Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op4",
+        "personKey": "u-op4",
+        "name": "Sam Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-op5",
+        "personKey": "u-op5",
+        "name": "Tia Operative",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      },
+      {
+        "personId": "u-mgr3",
+        "personKey": "u-mgr3",
+        "name": "Wes Worker",
+        "missingHours": 8,
+        "missingHoursText": "8h",
+        "bookingText": "Nothing booked"
+      }
     ],
     "leaveCoverRows": [],
     "officeCount": 0,

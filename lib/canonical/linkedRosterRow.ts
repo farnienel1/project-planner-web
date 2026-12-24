@@ -31,6 +31,7 @@ import {
   USER_DOCUMENT_KEYS,
   type DocumentWriteFields,
 } from './peopleDocuments'
+import { compareOperativeRows } from './operativeRowPreference'
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
@@ -110,7 +111,10 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
     matchUsersByEmail: true,
   }
   const linkOf = (data: Record<string, unknown>) => text(data.linkedUserId) || text(data.userId) || text(data.uid)
-  const pick = (rows: T[]) => rows.find((row) => record(row.data).isActive !== false) ?? rows[0] ?? null
+  // The preferred row (`compareOperativeRows`: active, then most qualifications, then newest, then the lowest id), so
+  // reactivating a person whose rows are all off turns their kept row on again, never one switched off by Keep one row.
+  const read = (row: T) => ({ ...record(row.data), id: row.id })
+  const pick = (rows: T[]) => [...rows].sort((a, b) => compareOperativeRows(read(a), read(b)))[0] ?? null
   const matches = input.rows.filter((row) => {
     const data = record(row.data)
     if (input.actor === 'self' && (!ownEmail || text(data.email).toLowerCase() !== ownEmail)) return false
@@ -228,4 +232,27 @@ export function linkedRosterRowProfileFields(input: {
     write.remove = write.remove.filter((key) => allowed.has(key))
   }
   return write
+}
+
+const PROFILE_SAVE_STEP_TEXT = {
+  operativesRecord: 'updating their Operatives record',
+  active: 'changing whether they are active',
+  jobs: 'removing them from their jobs',
+} as const
+export type ProfileSaveStep = keyof typeof PROFILE_SAVE_STEP_TEXT
+
+/**
+ * What the screen says when a profile was saved but a step after it failed (Android P585): the copy onto the person's
+ * own Operatives row, their active flag, or taking them off their jobs. The profile stays saved. `staff` (Edit user)
+ * names the person; `self` (My Profile) has only the Operatives copy. `reason` is the error's own message.
+ */
+export function profileSaveStepFailedText(input: {
+  step: ProfileSaveStep
+  actor: LinkedRosterRowActor
+  name?: string | null
+  reason?: string | null
+}): string {
+  const { step, actor, name, reason } = input
+  if (actor === 'self') return `Saved. Updating your Operatives record failed: ${reason || 'unknown error'}`
+  return `${name ?? ''}'s profile was saved, but ${PROFILE_SAVE_STEP_TEXT[step]} failed: ${reason || 'the server refused it.'} Open their profile and check it.`
 }

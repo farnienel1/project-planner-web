@@ -96,11 +96,17 @@ test('one rulebook: the website keeps no copy of these rules', () => {
 
 test('one rulebook: "first name and surname, else the email" is written once, as personSignatureName', () => {
   const inline = /\$\{[\w.?]+\.firstName(?:\s*(?:\|\||\?\?)\s*'')?\} \$\{[\w.?]+\.(?:surname|lastName)(?:\s*(?:\|\||\?\?)\s*'')?\}`\.trim\(\)\s*\|\|\s*[\w.?]*[eE]mail/
+  // `[first, surname].filter(Boolean).join(' ') || email`, however the two names are written or trimmed.
+  const joined = /\[[^\][]{0,160}first[Nn]ame[^\][]{0,160}(?:sur|last)[nN]ame[^\][]{0,80}\][^;{}]{0,160}?\.join\(\s*' '\s*\)(?:\s*\.trim\(\))?\s*(?:\|\||\?\?)\s*[\w.?(]*[eE]mail/
+  assert.match("const name = [person.firstName, person.surname].filter(Boolean).join(' ') || person.email", joined)
+  assert.match("[user.firstName?.trim(), user.lastName?.trim()]\n    .filter(Boolean)\n    .join(' ')\n    .trim() || user?.email", joined)
+  assert.doesNotMatch("[user.firstName, user.surname].filter(Boolean).join(' ') || null", joined)
   const found: string[] = []
   for (const root of ['lib', 'components', 'app']) {
     for (const entry of readdirSync(join(process.cwd(), root), { recursive: true, encoding: 'utf8' })) {
       if (!/\.tsx?$/.test(entry) || /\.test\.|canonical|Golden/.test(entry)) continue
-      if (inline.test(readFileSync(join(process.cwd(), root, entry), 'utf8'))) found.push(`${root}/${entry}`)
+      const source = readFileSync(join(process.cwd(), root, entry), 'utf8')
+      if (inline.test(source) || joined.test(source)) found.push(`${root}/${entry}`)
     }
   }
   assert.deepEqual(found, [])

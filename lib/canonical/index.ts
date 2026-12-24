@@ -1189,6 +1189,7 @@ export {
   materialLineWriteFields,
   materialSendRecordCreateFields,
   materialSendStatusWriteFields,
+  jobTypesRecoveredFromJobs,
   mergeJobTypeCatalogues,
   mergeStoredRows,
   normalizeMaterialLengthUnit,
@@ -2931,6 +2932,16 @@ export {
   operativeRowAccount,
   operativeRowDuplicateOf,
 } from './bookingPersonId'
+export {
+  duplicateOperativeRowsTidyPlan,
+  OPERATIVE_ROWS_TIDY_CHANGED_MESSAGE,
+  OPERATIVE_ROWS_TIDY_LABEL,
+  OPERATIVE_ROWS_TIDY_REFUSAL_MESSAGES,
+  operativeRowsTidyConfirmText,
+} from './operativeRowsTidy'
+export { preferredOperativeRow } from './operativeRowPreference'
+export type { OperativeRowPreferenceInput } from './operativeRowPreference'
+export type { OperativeRowsTidyConflict, OperativeRowsTidyInput, OperativeRowsTidyPlan, OperativeRowsTidyRefusal } from './operativeRowsTidy'
 export type { OperativeRowRelinkDecision, OperativeRowRelinkInput } from './operativeRowRelink'
 export type { BookingPersonContext, BookingPersonDocument, DuplicateOperativeRowsGroup, OperativeRowAccountResult, OperativeRowDuplicate } from './bookingPersonId'
 
@@ -2949,8 +2960,9 @@ export {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   personPhone,
+  profileSaveStepFailedText,
 } from './linkedRosterRow'
-export type { LinkedRosterRowActor, LinkedRosterRowKind } from './linkedRosterRow'
+export type { LinkedRosterRowActor, LinkedRosterRowKind, ProfileSaveStep } from './linkedRosterRow'
 // Rulebook 1.118.0 §6 (P16): the one Daily Overview builder (`dailyOverviewDay`) and the helpers it moved from the web
 // app (people and leave lookups, subcontractor booking people, booking times and hours).
 export {
@@ -2971,6 +2983,7 @@ export type {
   DailyOverviewJobCard,
   DailyOverviewLabourBooking,
   DailyOverviewLeaveRow,
+  DailyOverviewUnbookedRow,
   DailyOverviewPersonRow,
   DailyOverviewPlaceBooking,
   DailyOverviewSettings,
@@ -3355,7 +3368,9 @@ export type { HomePendingTasks, HomeTaskLimitBanner } from './homeTasks'
 // time on site, the time wheels, who booked an "Up next" row, an uploaded material catalogue.
 export {
   BOOKING_PERSON_HOURS_VARY_TEXT,
+  BOOKING_TIME_STEP_MINUTES,
   BOOKING_WHEEL_FALLBACK,
+  BOOKING_WHEEL_LATEST,
   bookingOnSiteHours,
   bookingPersonHoursText,
   bookingWheelTimes,
@@ -3401,12 +3416,11 @@ export {
   addUserLeaveDays,
   editUserAccess,
   inviteDetailsError,
-  inviteNeedsTrade,
   inviteEmailValid,
   invitePlaceholderUserCreateFields,
   operativeCreatedNotices,
 } from './userForms'
-export { STAFF_TRADE_TYPES, staffTradeComplete } from './staffTrade'
+export { STAFF_TRADE_TYPES, inviteNeedsTrade, inviteTradeFields, staffTradeComplete } from './staffTrade'
 export { WHOLESALER_CONTACT_REQUIRED_MESSAGE, WHOLESALER_NAME_REQUIRED_MESSAGE, wholesalerFields } from './operationsDocuments'
 export { canManageWholesalers } from './staffAccess'
 export type { CompanyActivityNoticeRow, JobFormCollection, JobFormField, JobFormInput, JobSaveFields } from './jobForm'
@@ -3498,6 +3512,7 @@ export type {
 export * from './warningSeverity'
 export * from './clashTimeline'
 export * from './warningCards'
+export * from './clashCardEntries'
 export * from './bookingPersonPaye'
 export * from './jobScheduleDayList'
 export * from './mainMenuRows'
@@ -3532,7 +3547,7 @@ export { changedFirestoreFields } from './changedFields'
 export * from './timesheetAmountEdit'
 // 1.141.0 (Android P111b, P36, P301): the company logo's path and field, who opens Clients and Job types, Home's device keys
 export { companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
-export { canOpenClients, canOpenJobTypes } from './navigationPages'
+export { canDeleteClient, canOpenClients, canOpenJobTypes } from './navigationPages'
 export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from './homeQuickActions'
 // 1.142.0 (P235): exporting signed timesheets by email, and the timesheet PDF as rows and words
 export * from './timesheetExport'
@@ -3583,3 +3598,5 @@ export * from './materialLines'
 export { parseQualificationDocument } from './peopleDocuments'
 export { canManageOrganisationQualifications } from './homeQuickActions'
 export type { QualificationDocument } from './peopleDocuments'
+// 1.158.0 (P561–P564, P568): the Clients list and a client's jobs, what adding and editing a client writes, the notice.
+export * from './clients'

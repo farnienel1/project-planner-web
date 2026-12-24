@@ -37,6 +37,7 @@ import { bookingTombstoneWriteFields, type BookingTombstoneWriteFields } from '.
 import { payePayrunPeriod } from './payePayrun'
 import { excludeActor, noticePersonName, notificationRecipientAccountId, type NotificationPerson, type NotificationRosterMember } from './notificationRecipients'
 import type { NotificationCreateInput } from './recordsDocuments'
+import { notificationDocumentId } from './bookingLeaveNotices'
 import { formatPaymentRunDay } from './paymentRuns'
 import { payrollDayWindows, payrollHoursResult, payrollMultipliedHours, payrollOutsideMultiplier } from './payrollHours'
 import { effectivePayrollTimePolicy } from './payrollPolicySchedule'
@@ -1748,15 +1749,22 @@ export function overtimeReopenedMessage(input: { dayKey: string; jobNumber?: str
 export type OvertimeReopenedNotification = Pick<
   NotificationCreateInput,
   'organizationId' | 'type' | 'title' | 'message' | 'userId' | 'actorUserId' | 'relatedId' | 'deepLinkUserId' | 'dayKey'
-> & { userId: string; type: string; title: string; message: string }
+> & { userId: string; type: string; title: string; message: string } & {
+  /** 1.159.0 (P573): the document id, only when the caller passed `changeId`. */
+  id?: string
+}
 
 /**
  * 1.146.0 (P72): the inbox rows a booking change writes when it reopens an overtime line — one
  * `notificationCreateFields` input per recipient (`overtimeReopenedRecipients`), none when nothing reopened
  * (`overtimeLineReopened`) or the booked id is nobody's account. The person gets `overtime_request_reviewed` (their own
  * Overtime); their line managers `overtime_request_submitted`, opening that person (`deepLinkUserId`). `dayKey` is the
- * booking's day before the change. `reviews` / `requests` are null when the editor may not read them. The app adds the
- * document id and `createdAt`, and a failed notice never blocks the booking save.
+ * booking's day before the change. `reviews` / `requests` are null when the editor may not read them. The app adds
+ * `createdAt`, and a failed notice never blocks the booking save.
+ *
+ * 1.159.0 (P573): with `changeId` — one id for this change, a queued change's entry id — each row carries its document
+ * `id`, `notificationDocumentId` of `overtimeReopened|{changeId}|{booking id}|{recipient}`, so a retry or a second replay
+ * of the same change finds the row already there. Without it the rows have no `id` and the app adds one, as before.
  */
 export function overtimeReopenedNotifications(input: {
   organizationId: string
@@ -1777,6 +1785,8 @@ export function overtimeReopenedNotifications(input: {
   personName?: string | null
   reviews?: ReadonlyArray<OvertimeReviewRecord> | null
   requests?: ReadonlyArray<OvertimeRequestRecord> | null
+  /** One id for this change; missing or blank → the rows carry no `id`. */
+  changeId?: string | null
 }): OvertimeReopenedNotification[] {
   const { before, after } = input
   if (!before) return []
@@ -1802,11 +1812,13 @@ export function overtimeReopenedNotifications(input: {
     operatives: catalogue,
     returned: outcome.returned,
   })
+  const changeId = idText(input.changeId)
   const personName = text(input.personName) || noticePersonName((byId(input.users ?? [], accountId) ?? byId(roster, accountId)) as never)
   return recipients.map((userId) => {
     const forPerson = userId === accountId
     const jobNumber = input.jobNumber ?? before.jobNumber
     return {
+      ...(changeId ? { id: notificationDocumentId(`overtimeReopened|${changeId}|${before.id}|${userId}`) } : {}),
       organizationId: input.organizationId,
       type: forPerson ? OVERTIME_REQUEST_REVIEWED_TYPE : OVERTIME_REQUEST_SUBMITTED_TYPE,
       ...overtimeReopenedMessage({ dayKey: before.dayKey, jobNumber, forLineManager: !forPerson, personName }),

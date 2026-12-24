@@ -55,6 +55,7 @@ import { sensitiveProfileWriteFields } from './sensitiveProfile'
 import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath } from './subcontractorDocuments'
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
 import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
+import { clientCases } from './clients.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
 import { worksCardContractCases, type WorksCardContractCase } from './worksCards.samples'
 import { launchJCases } from './launchJ.samples'
@@ -1956,6 +1957,19 @@ export function ruleCallCases(): RuleCallCase[] {
   }
   call1123('jobActiveUsers', 'every id of a person, two working days, a firm, somebody unknown', users144, rule1124.jobActiveUsers)
   call1123('jobActiveUsers', 'nobody booked', { ...users144, bookings: [], managerSiteBookings: [], subcontractorBookings: null }, rule1124.jobActiveUsers)
+  // 1.160.0: a former person, somebody unknown, a firm that is gone, one person on both schedules under two ids.
+  call1123('jobActiveUsers', 'former and unknown people, a missing firm, one row for both schedules', {
+    ...users144,
+    bookings: [
+      { id: 'a', operativeId: 'OLD-1', projectId: 'job-1', status: 'Confirmed', date: '2026-11-17T00:00:00.000Z', timeSlot: 'FULL DAY' },
+      { id: 'c', operativeId: 'left-1', projectId: 'job-1', status: 'Confirmed', date: '2026-11-17T00:00:00.000Z', timeSlot: 'FULL DAY' },
+      { id: 'd', operativeId: '6a9632ba-1111', projectId: 'job-1', status: 'Confirmed', date: '2026-11-18T00:00:00.000Z', timeSlot: 'FULL DAY' },
+    ],
+    subcontractorBookings: [{ id: 's', subcontractorId: 'F-gone', projectId: 'job-1', status: 'Confirmed', date: '2026-11-17T00:00:00.000Z', timeSlot: 'AM' }],
+    roster: { ...users144.roster, formerPeople: [{ id: 'left-0', personIds: ['left-0', 'LEFT-1'], displayName: 'Jane Smith', email: 'jane@site.test', deletedAtMs: 1 }] },
+  } as never, rule1124.jobActiveUsers)
+  const people149 = [{ id: 'staff-U-1', kind: 'staff', personIds: ['U-1', 'old-1'] }, { id: 'subcontractor-F-1', kind: 'subcontractor', personIds: ['F-1'] }]
+  for (const rowId of ['staff-u-1', 'operative-OLD-1', 'subcontractor-f-1', 'operative-f-1', 'nobody']) call1125('findJobActiveUser', rowId, [people149, rowId], rule1124.findJobActiveUser as never)
   const managers144 = [{ id: 'M-1', email: 'jo@site.test' }]
   const manager144 = { email: 'JO@site.test', role: 'manager', permissions: { manager: true } }
   for (const [name, viewer, job] of [
@@ -1965,6 +1979,9 @@ export function ruleCallCases(): RuleCallCase[] {
     ['an admin', { role: 'admin' }, {}],
     ['nobody signed in yet', null, {}],
   ] as Array<[string, unknown, Record<string, unknown>]>) call1125('canViewJobActiveUsers', name, [viewer, job, managers144], rule1124.canViewJobActiveUsers)
+  call1125('canViewJobActiveUsers', '1.160.0: linked by a former id only, found on the roster', [
+    { ...manager144, id: 'U-1' }, { managerIds: ['old-1'] }, [], [{ id: 'U-1', email: 'jo@site.test', formerUserIds: ['old-1'], role: 'manager' }],
+  ], rule1124.canViewJobActiveUsers as never)
 
   for (const [name, partial] of [
     ['a stored AM on a weekday', { storedTimeSlot: 'AM', dayKey: '2026-11-17' }],
@@ -1985,12 +2002,34 @@ export function ruleCallCases(): RuleCallCase[] {
     ['AM never takes the break', { chip: 'AM', fullDayBreakRemoved: true }],
     ['an unchanged Evening is kept as stored', { chip: 'CUSTOM', stored: stored144, openedTimes: opened144 }],
     ['an Evening with new times becomes custom hours', { chip: 'CUSTOM', stored: stored144, openedTimes: opened144, times: { ...times144, workEndTime: '23:00' } }],
+    ['1.160.0: an unchanged Full day keeps its times and removed break', { chip: 'FULL DAY', times: { workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: true }, stored: { collection: 'bookings', timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: true } }],
+    ['1.160.0: a Full day booking set to AM', { chip: 'AM', stored: { collection: 'bookings', timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: true } }],
+    ['1.160.0: finish changed under Custom, then Full day again', { chip: 'FULL DAY', times: { workStartTime: '07:30', workEndTime: '16:00', isBreakRemoved: false }, openedTimes: { start: '07:30', end: '18:00' }, stored: { collection: 'bookings', timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '18:00' } }],
+    ['1.160.0: No unpaid break switched off under Custom, then Full day again', { chip: 'FULL DAY', times: { workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: false }, stored: { collection: 'bookings', timeSlot: 'FULL DAY', workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: true } }],
+    ['1.160.0: stored with no slot word, unchanged', { chip: 'FULL DAY', stored: { collection: 'bookings', timeSlot: '', isBreakRemoved: true } }],
+    ['1.160.0: an unchanged Full day moved to the manager schedule', { chip: 'FULL DAY', collection: 'managerSiteBookings', stored: { collection: 'bookings', timeSlot: 'FULL DAY', isBreakRemoved: true } }],
   ] as Array<[string, Record<string, unknown>]>) call1123('editSlotSave', name, { collection: 'bookings', times: times144, ...partial }, rule1124.editSlotSave)
+  for (const [name, partial] of [
+    ['the chip it opened on', { chip: 'FULL DAY', times: { ...times144, isBreakRemoved: false } }], ['other times behind the same chip', { chip: 'FULL DAY', times: { ...times144, isBreakRemoved: false }, openedTimes: { start: '07:30', end: '16:00' } }], ['another slot', { chip: 'PM' }], ['the break alone', { chip: 'FULL DAY', fullDayBreakRemoved: true }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('editSlotHoursChanged', name, { collection: 'bookings', times: times144, stored: { collection: 'bookings', timeSlot: 'FULL DAY' }, ...partial }, rule1124.editSlotHoursChanged)
+
+  for (const [name, partial] of [
+    ['1.160.0: a Full day left as it opened', { times: { start: '07:30', end: '16:00' } }],
+    ['1.160.0: a later finish', { times: { start: '07:30', end: '18:00' } }],
+  ] as Array<[string, Record<string, unknown>]>) call1123('editHoursOnlySave', name, { openedTimes: { start: '07:30', end: '16:00' }, stored: { timeSlot: 'FULL DAY', isBreakRemoved: false }, ...partial }, rule1124.editHoursOnlySave)
 
   const firm144 = { contacts: [{ id: 'C1', name: 'Sam Steele' }, { id: 'c2', name: 'Ann Steele' }, { id: 'c3', name: ' ' }] }
   call1125('subcontractorBookingPeopleWriteFields', 'two people and a contact with no name', [['c2', 'c1', 'c3'], firm144], rule1124.subcontractorBookingPeopleWriteFields)
   call1125('subcontractorBookingPeopleWriteFields', 'nobody picked', [[], firm144], rule1124.subcontractorBookingPeopleWriteFields)
-  call1125('subcontractorBookingPeopleWriteFields', 'the firm is not loaded: ids only', [['c1'], null], rule1124.subcontractorBookingPeopleWriteFields)
+  call1125('subcontractorBookingPeopleWriteFields', 'the firm is not loaded: no names', [['c1'], null], rule1124.subcontractorBookingPeopleWriteFields)
+  const booked149 = { bookedContactIds: ['C1', 'c2'], bookedOperativeNames: ['Sam Steele', 'Ann Steele'] }
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: not loaded, nobody changed: nothing to write', [['c2', 'c1'], null, booked149], rule1124.subcontractorBookingPeopleWriteFields as never)
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: not loaded, one unticked: no names beside other ids', [['c2'], null, booked149], rule1124.subcontractorBookingPeopleWriteFields as never)
+  const smaller149 = { contacts: [{ id: 'c1', name: 'Sam Steele' }, { id: 'c4', name: 'Di Steele' }] }
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: a contact taken off the firm, nobody changed', [['C1', 'c2'], smaller149, booked149], rule1124.subcontractorBookingPeopleWriteFields as never)
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: a contact taken off the firm keeps their name when another is added', [['C1', 'c2', 'c4'], smaller149, booked149], rule1124.subcontractorBookingPeopleWriteFields as never)
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: names stored with no ids', [[], smaller149, { bookedContactIds: [], bookedOperativeNames: ['Bob'] }], rule1124.subcontractorBookingPeopleWriteFields as never)
+  call1125('subcontractorBookingPeopleWriteFields', '1.160.0: not loaded, everyone unticked', [[], null, booked149], rule1124.subcontractorBookingPeopleWriteFields as never)
   call1125('resolveSubcontractorBookingPeople', 'stored names win, each once', [{ bookedContactIds: ['c2'], bookedOperativeNames: [' Sam Steele ', 'Sam Steele', ' '] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names: the contacts, ids without case', [{ bookedContactIds: ['C2', 'c1', 'gone'], bookedOperativeNames: [] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names and no firm', [{ bookedContactIds: ['c1'] }, null], rule1124.resolveSubcontractorBookingPeople)
@@ -2091,6 +2130,11 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('materialRecipientEmailKey', 'none', [null], rule1124.materialRecipientEmailKey as never)
   call1125('materialRecipientAdded', 'the same address in another case', [[{ email: 'pat@site.test' }], 'PAT@site.test '], rule1124.materialRecipientAdded as never)
   call1125('materialRecipientAdded', 'blank is never added', [[{ email: '' }], ' '], rule1124.materialRecipientAdded as never)
+  const listed149 = [{ id: '1', name: 'Pat Hal', email: 'pat@site.test' }, { id: '2', name: 'Bo', email: 'bo@site.test' }, { id: '3', name: 'Cy', email: 'cy@site.test' }]
+  call1125('materialOneOffRecipientsWith', '1.160.0: the same address typed again replaces the row', [listed149, { id: '9', name: 'Pat Hall', email: 'PAT@site.test' }], rule1124.materialOneOffRecipientsWith as never)
+  call1125('materialOneOffRecipientsWith', '1.160.0: a fourth address', [listed149, { id: '4', name: 'Di', email: 'di@site.test' }], rule1124.materialOneOffRecipientsWith as never)
+  call1125('materialOneOffRecipientsWith', '1.160.0: a fourth address that is a saved contact', [listed149, { id: '4', name: 'Di', email: 'DI@site.test' }, { savedContactEmails: ['di@site.test'], senderEmail: 'me@site.test' }], rule1124.materialOneOffRecipientsWith as never)
+  call1125('materialOneOffRecipientsWith', '1.160.0: nothing typed', [listed149, null], rule1124.materialOneOffRecipientsWith as never)
   for (const [name, line] of [
     ['two 50 m drums', { quantity: 2, unit: 'Drum', orderUnit: 'Drum', contentAmount: 50, contentMeasure: 'm', quantityText: '2no 50m drums' }],
     ['12.5 metres', { quantity: 12.5, unit: 'Length', orderUnit: 'Metre', quantityText: '12.5m' }],
@@ -2122,6 +2166,7 @@ export function ruleCallCases(): RuleCallCase[] {
   ] as const) call1123('materialSendRetryStep', name, input, rule1124.materialSendRetryStep as never)
   for (const pass of [0, 1, 2, 3, 9]) call1125('offlineRetryDelaySeconds', `pass ${pass}`, [pass], rule1124.offlineRetryDelaySeconds as never)
   for (const level of ['admin', 'manager', 'operative', null]) call1125('inviteNeedsTrade', String(level), [level], rule1124.inviteNeedsTrade as never)
+  for (const level of ['admin', 'manager', 'operative']) call1125('inviteTradeFields', `1.160.0: ${level}`, [level, { tradeTypePreset: 'Other', tradeTypeCustom: ' Tiler ' }], rule1124.inviteTradeFields as never)
   const boss147 = { id: 'boss', role: 'admin', adminAccess: true }
   for (const [name, args] of [
     ['the creator with nothing stored', [boss147, { id: 'FOUNDER', role: 'manager' }, { creatorUserId: 'founder' }]],
@@ -2130,6 +2175,8 @@ export function ruleCallCases(): RuleCallCase[] {
   ] as const) call1125('editUserAccess', `Super Admin card: ${name}`, [...args], rule1124.editUserAccess as never)
   // P166, P21, P26 item 37: Warnings' leave rows and an operative's deadlines.
   out.push(...leaveRowsAndDeadlineCases())
+  // P561 to P568, P596 (c): Clients, Job types and a variation's job name.
+  out.push(...clientCases())
 
   // Android P73, P157, P63, P64.
   const people52 = [
@@ -2491,6 +2538,73 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const [name, user] of [['an admin', { adminAccess: true, qualifications: false }], ['a manager with the toggle', { manager: true, qualifications: true }], ['a manager without it', { manager: true, qualifications: false }], ['an operative', { operativeMode: true, qualifications: true }], ['nobody', null]] as const) call1125('canManageOrganisationQualifications', name, [user], rule1124.canManageOrganisationQualifications)
   // Android P28, P26, P12, P117, P140, P243, P510.
   for (const sample of launchJCases()) out.push(sample as RuleCallCase)
+
+  // P573 §25: the reopen notice's row id, one per change and person.
+  call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)
+  call1123('overtimeReopenedNotifications', 'a blank change id: no id, as without one', { ...reopen146, changeId: ' ' }, rule1124.overtimeReopenedNotifications as never)
+
+  // P585 §11: the profile was saved, a step after it failed.
+  for (const [name, input] of [
+    ['Edit user, their Operatives record', { step: 'operativesRecord', actor: 'staff', name: 'Sam Lee', reason: 'Missing or insufficient permissions.' }],
+    ['Edit user, the active flag, no reason', { step: 'active', actor: 'staff', name: 'Sam Lee' }],
+    ['My Profile', { step: 'operativesRecord', actor: 'self', reason: 'Missing or insufficient permissions.' }],
+  ] as const) call1123('profileSaveStepFailedText', name, input, rule1124.profileSaveStepFailedText as never)
+
+  // P544 §5: the organisation day a clash row counts on.
+  call1125('clashBookingDayKey', 'a stored instant, late evening in New York', [{ dateMs: Date.parse('2026-11-17T04:30:00Z') }, 'America/New_York'], rule1124.clashBookingDayKey as never)
+  call1125('clashBookingDayKey', 'a day key', [{ dayKey: '2026-11-17' }, 'Europe/London'], rule1124.clashBookingDayKey as never)
+  call1125('clashBookingDayKey', 'a date that cannot be read: no day', [{ date: 'not a date' }, 'Europe/London'], rule1124.clashBookingDayKey as never)
+
+  // P544 §5: a clash from the parsed bookings to its card and its Dismiss question.
+  const clash544 = {
+    bookings: [
+      { id: 'B1', operativeId: 'OP-1', projectId: 'P1', status: 'Confirmed', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'FULL DAY', isBreakRemoved: false },
+      { id: 'B2', operativeId: 'op-1', projectId: 'S1', status: 'Confirmed', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '13:00', workEndTime: '18:00', isBreakRemoved: false, otMultiplierOverride: 2 },
+      { id: 'B3', operativeId: 'U-1', projectId: 'GONE', status: 'Confirmed', dateMs: Date.parse('2026-11-16T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '22:00', workEndTime: '06:00', isBreakRemoved: true },
+    ],
+    managerBookings: [
+      { id: 'M1', userId: 'U-1', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'CUSTOM_HOURS', workStartTime: '05:00', workEndTime: '13:00', locationType: 'office', locationId: null, customLocationName: null },
+      { id: 'M2', userId: 'U-1', dateMs: Date.parse('2026-11-17T00:00:00Z'), timeSlot: 'AM', locationType: 'project', locationId: 'P1', customLocationName: null },
+      { id: 'M3', userId: 'U-1', dateMs: Date.parse('2026-11-21T00:00:00Z'), timeSlot: 'FULL_DAY', locationType: 'custom', locationId: null, customLocationName: 'Yard' },
+      { id: 'M4', userId: 'U-1', dateMs: Date.parse('2026-11-21T00:00:00Z'), timeSlot: 'FULL_DAY', locationType: 'small_work', locationId: 'GONE', customLocationName: null },
+    ],
+    operatives: [],
+    users: [
+      { id: 'OP-1', firstName: 'Pat', surname: 'Lee', role: 'operative', isActive: true, permissions: { operativeMode: true } },
+      { id: 'U-1', firstName: 'Mo', surname: 'Khan', role: 'admin', isActive: true, permissions: { adminAccess: true } },
+    ],
+    jobs: [
+      { id: 'P1', jobNumber: 'C123', siteName: 'Station Rd', collection: 'projects' },
+      { id: 'S1', jobNumber: 'S9', siteName: 'Mill Lane', collection: 'smallWorks' },
+    ],
+    day: { current: DEFAULT_PAYROLL_POLICY, prior: null, effectiveFrom: null, scheduled: null },
+    timeZone: 'Europe/London',
+  }
+  const { managerBookings: _placed, ...labour544 } = clash544
+  call1123('operativeClashCards', 'a project and a small works, one id in two letter cases', labour544, rule1124.operativeClashCards as never)
+  call1123('managerClashCards', 'overnight into an office morning; a custom place and a job that is gone', clash544, rule1124.managerClashCards as never)
+  const entry544 = { job: clash544.jobs[0], day: clash544.day, timeZone: clash544.timeZone }
+  call1125('clashCardEntry', 'a labour booking', [clash544.bookings[0], { ...entry544, kind: 'operative' }], rule1124.clashCardEntry as never)
+  call1125('clashCardEntry', 'a manager booking off a job', [clash544.managerBookings[0], { ...entry544, kind: 'manager' }], rule1124.clashCardEntry as never)
+  // 1.161.0 §11: Keep one row for a person with several Operatives rows.
+  const tidyRow = (id: string, data: Record<string, unknown>) => ({ id, data: { email: 'fin@x.test', isActive: true, firstName: 'Fin', lastName: 'Donovan', ...data } })
+  const tidyInput = {
+    organizationId: 'org1',
+    timeZone: zone,
+    currency: 'GBP',
+    rowIds: ['row-a', 'row-b'],
+    rows: [
+      tidyRow('row-a', { phone: '07700 900111', dayRate: 180, payBasis: 'day', qualifications: [{ id: 'q-first', name: 'First aid' }], qualificationExpiryDates: { 'q-first': Date.UTC(2027, 4, 1) } }),
+      tidyRow('row-b', { dayRate: 200, payBasis: 'day', qualifications: [{ id: 'q-cscs', name: 'CSCS' }, { id: 'q-ipaf', name: 'IPAF' }], qualificationExpiryDates: { 'q-cscs': Date.UTC(2027, 2, 10) } }),
+    ],
+    users: [{ id: 'fin', data: { organizationId: 'org1', email: 'fin@x.test', firstName: 'Fin', surname: 'Donovan', passwordSet: true, payBasis: 'day', dayRate: 210 } }],
+  }
+  call1123('duplicateOperativeRowsTidyPlan', 'a qualification and a phone are carried, pay is only mentioned', tidyInput, rule1124.duplicateOperativeRowsTidyPlan as never)
+  call1123('duplicateOperativeRowsTidyPlan', 'one of the rows is gone', { ...tidyInput, rows: tidyInput.rows.slice(1) }, rule1124.duplicateOperativeRowsTidyPlan as never)
+  call1125('preferredOperativeRow', 'the active row, whatever the other one holds', [{ id: 'a', isActive: false, qualifications: [{ id: 'q', name: 'CSCS' }] }, { id: 'b', isActive: true }], rule1124.preferredOperativeRow as never)
+  call1125('preferredOperativeRow', 'of two active rows, the one with the most qualifications', [{ id: 'a', updatedAt: Date.UTC(2026, 11, 1) }, { id: 'B', qualifications: [{ id: 'q', name: 'CSCS' }], updatedAt: Date.UTC(2026, 0, 1) }], rule1124.preferredOperativeRow as never)
+  call1125('preferredOperativeRow', 'level rows: the lowest id, without case', [{ id: 'b' }, { id: 'A' }], rule1124.preferredOperativeRow as never)
+  call1123('operativeRowsTidyConfirmText', 'the question before the save', { name: 'Fin Donovan', retire: [{ id: 'row-a', set: { isActive: false } }], carried: ['Phone: 07700 900111'], conflicts: [] }, rule1124.operativeRowsTidyConfirmText as never)
   return out
 }
 

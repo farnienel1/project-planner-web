@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRightIcon } from '@heroicons/react/24/solid'
-import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange } from '@/lib/canonical'
+import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange, personSignatureName } from '@/lib/canonical'
 import { ActionCard, Card, IconTile, PageBand, PuButton, type PuTileTone } from '@/components/ui/page'
 import type { User } from '@/types'
 
@@ -20,8 +20,7 @@ export function overtimeHref(params: Record<string, string | null | undefined>):
 }
 
 export function personName(user: User | null | undefined): string {
-  if (!user) return 'Unknown person'
-  return [user.firstName, user.surname].filter(Boolean).join(' ') || user.email || 'Unknown person'
+  return personSignatureName(user) || 'Unknown person'
 }
 
 export function isPaye(user: User | null | undefined): boolean {

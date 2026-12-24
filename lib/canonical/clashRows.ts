@@ -14,6 +14,7 @@ import type { PayrollTimePolicyState } from './payrollPolicySchedule'
 import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { clashManagerIds } from './rosterLists'
 import { managerClashGroups, operativeClashGroups, type ManagerClashGroup, type OperativeClashGroup } from './scheduleSources'
+import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 
 export type ClashRowUser = {
@@ -32,12 +33,17 @@ export type ClashRowOperative = { id: string; email?: string | null; firstName?:
 
 export type ClashRowJob = { id: string; jobNumber?: string | null; siteName?: string | null }
 
-/** A labour booking (`parseBookingDocument`); `date` is the stored instant (Date, epoch ms or ISO-8601). */
-export type ClashRowLabourBooking = {
+/**
+ * When a booking is: the stored instant in `date` (Date, epoch ms or ISO-8601), else in `dateMs` as the booking readers
+ * give it, else its organisation day in `dayKey`.
+ */
+export type ClashRowBookingDay = { date?: Date | number | string | null; dateMs?: number | null; dayKey?: string | null }
+
+/** A labour booking (`parseBookingDocument`). */
+export type ClashRowLabourBooking = ClashRowBookingDay & {
   id: string
   operativeId: string
   projectId?: string | null
-  date: Date | number | string
   timeSlot?: string | null
   workStartTime?: string | null
   workEndTime?: string | null
@@ -45,10 +51,9 @@ export type ClashRowLabourBooking = {
 }
 
 /** A manager site booking (`parseManagerSiteBookingDocument`). */
-export type ClashRowPlaceBooking = {
+export type ClashRowPlaceBooking = ClashRowBookingDay & {
   id: string
   userId: string
-  date: Date | number | string
   timeSlot?: string | null
   workStartTime?: string | null
   workEndTime?: string | null
@@ -118,8 +123,12 @@ export function clashBookingPeople(
   } as BookingPersonInput
 }
 
-function clashDayKey(date: Date | number | string, zone: string): string {
-  return dayKeyInZone(date instanceof Date ? date : new Date(date), zone)
+/** A booking's own organisation day, or '' when it has none that can be read (it is then in no clash). */
+export function clashBookingDayKey(booking: ClashRowBookingDay, timeZone: string): string {
+  const stored = booking.date != null && booking.date !== '' ? booking.date : booking.dateMs
+  if (stored == null) return booking.dayKey ?? ''
+  const instant = stored instanceof Date ? stored : new Date(stored)
+  return Number.isNaN(instant.getTime()) ? '' : dayKeyInZone(instant, zoneOrLondon(timeZone))
 }
 
 /** A labour booking's place on a clash row: the job, or "Project" when it is gone. */
@@ -136,11 +145,16 @@ export function clashTimeText(
   return kind === 'manager' ? String(booking.timeSlot).replace('_', ' ') : String(booking.timeSlot)
 }
 
+/** 1.159.0 (P598): an erased person's double booking is never a warning; their bookings stay as they are. */
+function isErasedPersonRow(row: { name: string }): boolean {
+  return isAnonymisedDeletedProfile({ name: row.name })
+}
+
 function labourInput(booking: ClashRowLabourBooking, zone: string) {
   return {
     id: booking.id,
     operativeId: booking.operativeId,
-    dayKey: clashDayKey(booking.date, zone),
+    dayKey: clashBookingDayKey(booking, zone),
     timeSlot: String(booking.timeSlot ?? ''),
     workStartTime: clashClockText(booking.workStartTime),
     workEndTime: clashClockText(booking.workEndTime),
@@ -148,7 +162,7 @@ function labourInput(booking: ClashRowLabourBooking, zone: string) {
   }
 }
 
-/** Operative double bookings, oldest day first: one row per cluster (`operativeClashGroups`). */
+/** Operative double bookings, oldest day first: one row per cluster (`operativeClashGroups`); an erased person has none. */
 export function operativeClashRows(input: {
   bookings: ReadonlyArray<ClashRowLabourBooking>
   operatives: ReadonlyArray<ClashRowOperative>
@@ -196,10 +210,11 @@ export function operativeClashRows(input: {
         }),
       }
     })
+    .filter((row) => !isErasedPersonRow(row))
     .sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
 }
 
-/** Manager and admin double bookings, oldest day first (`managerClashGroups`). */
+/** Manager and admin double bookings, oldest day first (`managerClashGroups`); an erased person has none. */
 export function managerClashRows(input: {
   managerBookings: ReadonlyArray<ClashRowPlaceBooking>
   bookings: ReadonlyArray<ClashRowLabourBooking>
@@ -221,7 +236,7 @@ export function managerClashRows(input: {
     managerBookings: input.managerBookings.map((booking) => ({
       id: booking.id,
       userId: booking.userId,
-      dayKey: clashDayKey(booking.date, zone),
+      dayKey: clashBookingDayKey(booking, zone),
       timeSlot: String(booking.timeSlot ?? ''),
       workStartTime: clashClockText(booking.workStartTime),
       workEndTime: clashClockText(booking.workEndTime),
@@ -257,5 +272,6 @@ export function managerClashRows(input: {
         }),
       }
     })
+    .filter((row) => !isErasedPersonRow(row))
     .sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
 }

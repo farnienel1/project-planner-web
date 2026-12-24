@@ -7,6 +7,7 @@ import type { Booking, Manager, Operative, Project, ProjectTask, User } from '@/
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import {
   bookableJobs,
+  clientJobs,
   operativeJobIds,
   visibleJobs,
   workDocuments,
@@ -99,6 +100,11 @@ function catalogueJobs(projects: Project[], catalogue: JobCatalogue): Project[] 
 export function visibleWorks(params: WorkAccessParams): Project[] {
   const viewer = jobAccessViewer(params.user)
   return visibleJobs(catalogueJobs(params.projects, params.catalogue ?? 'all'), viewer, worksListContext(params))
+}
+
+/** The jobs on a client's page for the signed-in user (rulebook 1.158.0 `clientJobs`): `projects` holds both kinds. */
+export function clientWorks(client: { id: string } | null, params: Omit<WorkAccessParams, 'catalogue'>): Project[] {
+  return clientJobs(client, params.projects, jobAccessViewer(params.user), worksListContext(params))
 }
 
 /**

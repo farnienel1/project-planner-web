@@ -4,7 +4,7 @@
  * Rulebook 1.16.0 §5: annual leave rows for a booking flow, from the live leave listener (`useHolidayStore`), the
  * roster and the organisation's standard day. The rule is `bookingLeaveConflicts` (via `leaveConflictsForBooking`).
  * `checkFor` also lists the person's other bookings that overlap the slot that day (orange double-booking rows,
- * `slotInterval` via `operativeClashInterval`), so every single-booking sheet shows clashes in the same list.
+ * `bookingRequestClashIds`), so every single-booking sheet shows clashes in the same list.
  */
 import { useCallback, useEffect, useState } from 'react'
 import { format } from 'date-fns'

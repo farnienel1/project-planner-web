@@ -3,13 +3,12 @@
  * leave" and "Your requests", the lists on one person's leave page, the figures at the top of Team, "Remaining after"
  * on a request card, and the name, line and trade on a Team row.
  *
- * The rows are `leaveRowsForPerson`'s (one wording for days, spans and slots). Web's My leave shows one row per record
- * and calls `leaveRowsForPerson` directly; whether back-to-back records are joined on every app is still an owner
- * question (23 Dec), so the two layouts sit side by side. Display only: nothing here decides leave.
+ * The rows are `leaveRowsForPerson`'s (one wording for days, spans and slots). Web's My leave calls that directly.
+ * One row per record in every list (1.160.0, owner 23 Dec), so each can be cancelled on its own; 1.152.0 joined
+ * back-to-back records in "Upcoming leave", as the iPhone did. Display only: nothing here decides leave.
  */
-import { leaveDaysText, leaveLastDayKey, leavePersonRow, type AnnualLeaveTeamRow, type LeaveDisplayRecord, type LeavePersonRow } from './leaveDisplay'
+import { leaveLastDayKey, leavePersonRow, type AnnualLeaveTeamRow, type LeaveDisplayRecord, type LeavePersonRow } from './leaveDisplay'
 import { zoneOrLondon } from './dayKeys'
-import { addCalendarDayKeys } from './dueDates'
 import { ghostBadgeLabel } from './ghostOperatives'
 import { leaveAllowanceDaysText } from './leaveRequestCheck'
 import { leaveDecisionNoteText, ownLeaveRowAction, type OwnLeaveRowAction } from './leaveDecisions'
@@ -51,9 +50,9 @@ export const LEAVE_PHONE_LIST_COPY = {
 export type LeavePhoneRecord = LeaveDisplayRecord & { decisionNote?: unknown }
 
 export type LeavePhoneRow = {
-  /** The first record; the row's button, note and "Pending sync" are this record's. */
+  /** The record the row stands for; its button, note and "Pending sync" are this record's. */
   id: string
-  /** Every record the row stands for, earliest first. */
+  /** Always that one record's id (1.160.0: rows are never joined). */
   recordIds: string[]
   /** "Mon 8 Dec", "Mon 8 Dec · AM", "Mon 8 Dec – Fri 12 Dec · 5 days". */
   title: string
@@ -80,48 +79,29 @@ const byStart = (a: LeaveDisplayRecord, b: LeaveDisplayRecord) =>
   a.startDayKey < b.startDayKey ? -1 : a.startDayKey > b.startDayKey ? 1 : (a.startMs ?? 0) - (b.startMs ?? 0)
 const newestFirst = (a: LeaveDisplayRecord, b: LeaveDisplayRecord) => byStart(b, a)
 
-/** `next` starts the day after `last` ends, with the same status, slot and cancellation answer. */
-function followsOn(last: LeaveDisplayRecord, next: LeaveDisplayRecord): boolean {
-  return (
-    normalizeHolidayStatus(last.status) === normalizeHolidayStatus(next.status) &&
-    normalizeHolidayTimeSlot(last.timeSlot) === normalizeHolidayTimeSlot(next.timeSlot) &&
-    holidayCancellationRequested(last) === holidayCancellationRequested(next) &&
-    addCalendarDayKeys(leaveLastDayKey(last), 1) === next.startDayKey
-  )
-}
-
 function phoneRow(
-  records: readonly LeavePhoneRecord[],
+  record: LeavePhoneRecord,
   timeZone: string,
   nonWorking: readonly string[] | null | undefined,
   own: { selfBooks: boolean; todayDayKey: string } | null
 ): LeavePhoneRow {
-  const first = records[0]
-  const row = leavePersonRow(first, timeZone, nonWorking)
-  const days = records.reduce((sum, record) => sum + leavePersonRow(record, timeZone, nonWorking).days, 0)
-  const slot = normalizeHolidayTimeSlot(first.timeSlot)
-  const oneDay = records.length === 1 && leaveLastDayKey(first) === first.startDayKey
-  let title = row.title
-  if (records.length > 1) {
-    const spanText = leavePersonRow({ ...first, endDayKey: leaveLastDayKey(records[records.length - 1]) }, timeZone, nonWorking).spanText
-    title = `${spanText} · ${leaveDaysText(days)}`
-  }
-  if (slot !== 'FULL DAY' && (oneDay || records.length > 1)) title = `${title} · ${row.slotText}`
-  const stored = normalizeHolidayStatus(first.status)
-  const action: OwnLeaveRowAction = own ? ownLeaveRowAction(first, own) : 'none'
+  const row = leavePersonRow(record, timeZone, nonWorking)
+  const oneHalfDay = normalizeHolidayTimeSlot(record.timeSlot) !== 'FULL DAY' && leaveLastDayKey(record) === record.startDayKey
+  const stored = normalizeHolidayStatus(record.status)
+  const action: OwnLeaveRowAction = own ? ownLeaveRowAction(record, own) : 'none'
   return {
-    id: first.id,
-    recordIds: records.map((record) => record.id),
-    title,
-    days,
+    id: record.id,
+    recordIds: [record.id],
+    title: oneHalfDay ? `${row.title} · ${row.slotText}` : row.title,
+    days: row.days,
     slotText: row.slotText,
     status: row.status,
     statusText: LEAVE_PHONE_STATUS_LABELS[row.status],
     tone: stored === 'approved' ? 'green' : stored === 'rejected' ? 'red' : 'amber',
     action,
     actionText: action === 'none' ? '' : action === 'remove' ? 'Remove' : 'Request cancellation',
-    waitingText: action === 'none' && stored === 'approved' && holidayCancellationRequested(first) ? LEAVE_CANCELLATION_WAITING_TEXT : '',
-    noteText: leaveDecisionNoteText(first.decisionNote),
+    waitingText: action === 'none' && stored === 'approved' && holidayCancellationRequested(record) ? LEAVE_CANCELLATION_WAITING_TEXT : '',
+    noteText: leaveDecisionNoteText(record.decisionNote),
   }
 }
 
@@ -136,11 +116,9 @@ type LeavePhoneListsInput = {
 /**
  * My leave's two lists on a phone.
  *
- * - `upcoming`: not declined and not over before today, earliest first; records that follow straight on (same status,
- *   slot and cancellation answer, the next starting the day after the last ends) are one row, and its button acts on
- *   the first of them.
+ * - `upcoming`: not declined and not over before today, earliest first.
  * - `requests`: pending or with a cancellation asked, whatever the dates, and declined ones not over before today;
- *   latest start first, one row per record.
+ *   latest start first.
  */
 export function leavePhoneLists(input: LeavePhoneListsInput & { selfBooks: boolean }): {
   upcoming: LeavePhoneList
@@ -150,18 +128,13 @@ export function leavePhoneLists(input: LeavePhoneListsInput & { selfBooks: boole
   const own = { selfBooks: input.selfBooks === true, todayDayKey: input.todayDayKey }
   const over = (record: LeaveDisplayRecord) => leaveLastDayKey(record) < input.todayDayKey
   const rejected = (record: LeaveDisplayRecord) => normalizeHolidayStatus(record.status) === 'rejected'
-  const spans: LeavePhoneRecord[][] = []
-  for (const record of input.records.filter((entry) => !rejected(entry) && !over(entry)).sort(byStart)) {
-    const span = spans[spans.length - 1]
-    if (span && followsOn(span[span.length - 1], record)) span.push(record)
-    else spans.push([record])
-  }
+  const upcoming = input.records.filter((record) => !rejected(record) && !over(record)).sort(byStart)
   const requests = input.records
     .filter((record) => normalizeHolidayStatus(record.status) === 'pending' || holidayCancellationRequested(record) || (rejected(record) && !over(record)))
     .sort(newestFirst)
   return {
-    upcoming: { ...LEAVE_PHONE_LIST_COPY.upcoming, rows: spans.map((span) => phoneRow(span, zone, input.nonWorkingDayKeys, own)) },
-    requests: { ...LEAVE_PHONE_LIST_COPY.requests, rows: requests.map((record) => phoneRow([record], zone, input.nonWorkingDayKeys, null)) },
+    upcoming: { ...LEAVE_PHONE_LIST_COPY.upcoming, rows: upcoming.map((record) => phoneRow(record, zone, input.nonWorkingDayKeys, own)) },
+    requests: { ...LEAVE_PHONE_LIST_COPY.requests, rows: requests.map((record) => phoneRow(record, zone, input.nonWorkingDayKeys, null)) },
   }
 }
 
@@ -176,7 +149,7 @@ export function leavePersonPageLists(input: LeavePhoneListsInput): {
   upcomingBooked: LeavePhoneList
 } {
   const zone = zoneOrLondon(input.timeZone)
-  const rows = (records: readonly LeavePhoneRecord[]) => records.map((record) => phoneRow([record], zone, input.nonWorkingDayKeys, null))
+  const rows = (records: readonly LeavePhoneRecord[]) => records.map((record) => phoneRow(record, zone, input.nonWorkingDayKeys, null))
   const withStatus = (status: string) => input.records.filter((record) => normalizeHolidayStatus(record.status) === status)
   return {
     booked: { ...LEAVE_PHONE_LIST_COPY.booked, rows: rows(withStatus('approved').sort(newestFirst)) },

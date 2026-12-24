@@ -220,10 +220,3 @@ export { VARIATION_TRACKER_ADDED_DESCRIPTION as TRACKER_ADDED_DESCRIPTION } from
 export function evidenceFileAllowed(file: { name: string; type: string; size: number }): string | null {
   return uploadLimitError(file, 'variation')
 }
-
-export function parentDisplayName(jobNumber: string, siteName: string): string {
-  const job = jobNumber.trim()
-  const site = siteName.trim()
-  if (job && site) return `${job} · ${site}`
-  return site || job || 'Job'
-}

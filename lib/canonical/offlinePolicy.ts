@@ -75,6 +75,7 @@ export const OFFLINE_ACTIONS = {
   'jobs.visibility': 'onlineOnly',
   'settings.job_types': 'onlineOnly',
   'clients.save': 'onlineOnly',
+  'clients.delete': 'onlineOnly', // 1.158.0 (Android P567)
   'subcontractors.save': 'onlineOnly',
   'subcontractors.documents': 'onlineOnly',
   'qualifications.save': 'onlineOnly',

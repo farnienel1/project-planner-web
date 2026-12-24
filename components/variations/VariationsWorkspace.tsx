@@ -13,7 +13,6 @@ import { useToast } from '@/components/ui/ToastProvider'
 import {
   VARIATION_HEADER_COPY,
   VARIATION_STATUS_COPY,
-  parentDisplayName,
   VARIATION_LIST_FILTERS,
   variationMatchesListFilter,
   type Variation,
@@ -57,6 +56,7 @@ import {
   variationTotals,
   variationRemoveConfirmText,
   personSignatureName,
+  variationParentName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -114,7 +114,7 @@ export function VariationsWorkspace({
     notify: (text) => toast(text),
   })
 
-  const parentName = parentDisplayName(project.jobNumber, project.siteName)
+  const parentName = variationParentName(project)
   const canEdit = canEditVariationContent(user, project, managers)
   const canStatus = canChangeVariationStatus(user, project, managers)
   const canTrack = canUseVariationTracker(user, project, managers)

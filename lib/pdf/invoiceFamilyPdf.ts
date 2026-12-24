@@ -92,7 +92,7 @@ export class InvoiceFamilyPdf {
     this.page.drawText(line, { x: left, y: S.pageHeight - top - size, size, font, color: rgb(color[0], color[1], color[2]) })
   }
 
-  /** Word-wrapped lines of `value` at `size` within `width`. */
+  /** Word-wrapped lines of `value` at `size` within `width`; a word wider than a line is split, never cut or run on. */
   wrap(value: string, width: number, options?: { size?: number; bold?: boolean }): string[] {
     const size = options?.size ?? 10.5
     const font = options?.bold ? this.bold : this.font
@@ -101,15 +101,30 @@ export class InvoiceFamilyPdf {
       let line = ''
       for (const word of paragraph.split(/\s+/).filter(Boolean)) {
         const next = line ? `${line} ${word}` : word
-        if (font.widthOfTextAtSize(next, size) <= width || !line) line = next
-        else {
-          out.push(line)
-          line = word
+        if (font.widthOfTextAtSize(next, size) <= width) {
+          line = next
+          continue
+        }
+        if (line) out.push(line)
+        line = word
+        while (line.length > 1 && font.widthOfTextAtSize(line, size) > width) {
+          let cut = line.length - 1
+          while (cut > 1 && font.widthOfTextAtSize(line.slice(0, cut), size) > width) cut -= 1
+          out.push(line.slice(0, cut))
+          line = line.slice(cut)
         }
       }
       out.push(line)
     }
     return out
+  }
+
+  /** The size (at most `size`) at which the widest word of `value` fits `width`, so a figure is never split or cut (P597). */
+  private sizeForWords(value: string, width: number, size: number, bold: boolean): number {
+    const font = bold ? this.bold : this.font
+    const widest = Math.max(0, ...this.safe(value).split(/\s+/).map((word) => font.widthOfTextAtSize(word, size)))
+    // A hair under the exact size, so rounding never makes the drawn text wider than its room.
+    return widest > width ? (size * width * 0.999) / widest : size
   }
 
   rect(x: number, top: number, width: number, height: number, color: Color) {
@@ -176,12 +191,26 @@ export class InvoiceFamilyPdf {
     const columns = Math.max(1, input.columns ?? 2)
     const gap = 14
     const columnWidth = (this.width - gap * (columns - 1)) / columns
+    let rowLines = 1
     input.meta.forEach(([label, value], index) => {
       const column = index % columns
       const x = left + column * (columnWidth + gap)
       this.text(label.toUpperCase(), x, this.y, { size: S.metaLabelSize, bold: true, color: S.metaLabel, maxWidth: columnWidth })
-      this.text(value || '—', x, this.y + 13, { size: S.metaValueSize, bold: true, color: S.navy, maxWidth: columnWidth })
-      if (column === columns - 1 || index === input.meta.length - 1) this.y += S.metaRowHeight
+      // Never cut off with "…" (P597): a long value takes a second line, then a smaller size (never below 9), then as
+      // many lines as it needs; the row grows with it.
+      const whole = (value || '—').replace(/\n/g, ' ')
+      let size: number = S.metaValueSize
+      let lines = this.wrap(whole, columnWidth, { size, bold: true })
+      while (lines.length > 2 && size > 9) {
+        size -= 0.5
+        lines = this.wrap(whole, columnWidth, { size, bold: true })
+      }
+      lines.forEach((line, lineIndex) => this.text(line, x, this.y + 13 + lineIndex * 14, { size, bold: true, color: S.navy }))
+      rowLines = Math.max(rowLines, lines.length)
+      if (column === columns - 1 || index === input.meta.length - 1) {
+        this.y += S.metaRowHeight + (rowLines > 1 ? (rowLines - 1) * 14 - 4 : 0)
+        rowLines = 1
+      }
     })
     this.y += 6
   }
@@ -206,14 +235,16 @@ export class InvoiceFamilyPdf {
   }
 
   /**
-   * One hairline row; each cell wraps in its column and may carry smaller grey lines under it. Starts a new page (with
-   * the running heading and the table header again) when it does not fit.
+   * One hairline row; each cell wraps in its column and may carry smaller grey lines under it. A figure (a right-aligned
+   * cell) wider than its column is drawn smaller, whole (P597). Starts a new page (with the running heading and the table
+   * header again) when it does not fit.
    */
   row(columns: ReadonlyArray<FamilyColumn>, cells: ReadonlyArray<FamilyCell>, onNewPage: () => void) {
     const pad = 8
     const laid = cells.map((cell, index) => {
       const width = (columns[index]?.width ?? 60) - pad * 2
-      const size = cell.size ?? 10.5
+      const fullSize = cell.size ?? 10.5
+      const size = columns[index]?.align === 'right' ? this.sizeForWords(cell.text, width, fullSize, !!cell.bold) : fullSize
       const main = cell.text ? this.wrap(cell.text, width, { size, bold: cell.bold }) : []
       const extra = (cell.lines ?? []).flatMap((line) => this.wrap(line, width, { size: 9 }))
       return { cell, width, size, main, extra, height: main.length * (size + 3) + extra.length * 12 }
@@ -268,7 +299,9 @@ export class InvoiceFamilyPdf {
     if (this.y + S.totalBoxHeight > this.bottom) this.newPage()
     this.rect(S.margin, this.y, this.width, S.totalBoxHeight, S.totalBox)
     this.text(label, S.margin + 14, this.y + 16, { size: 11, color: [0.62, 0.72, 0.82], maxWidth: this.width * 0.55 })
-    this.text(value, S.margin + this.width * 0.4, this.y + 12, { size: 20, bold: true, color: [1, 1, 1], maxWidth: this.width * 0.6 - 14, align: 'right' })
+    const room = this.width * 0.6 - 14
+    const wide = this.bold.widthOfTextAtSize(this.safe(value).replace(/\n/g, ' '), 20)
+    this.text(value, S.margin + this.width * 0.4, this.y + 12, { size: wide > room ? (20 * room * 0.999) / wide : 20, bold: true, color: [1, 1, 1], maxWidth: room, align: 'right' })
     this.y += S.totalBoxHeight + 12
   }
 
