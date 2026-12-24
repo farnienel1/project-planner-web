@@ -1,4 +1,4 @@
-import { mergeVariationSources as canonicalMergeVariationSources } from '@/lib/canonical'
+import { mergeVariationSources as canonicalMergeVariationSources, normalizeDocumentId, variationParentIdForms } from '@/lib/canonical'
 import type { Variation } from '@/lib/variations/variationModel'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -19,6 +19,22 @@ export function fallbackItemMaps(data: Record<string, unknown> | undefined): Rec
     })
   }
   return []
+}
+
+/**
+ * The job (of `jobIds`) each variation `parentId` stands for: §1 "Job keys" `variationParentIdForms`, without letter
+ * case. A job's own stored id wins over another job's older form. Look a row up with `normalizeDocumentId(row.parentId)`.
+ */
+export function jobIdByVariationParent(jobIds: ReadonlyArray<string>): Map<string, string> {
+  const jobs = new Map<string, string>()
+  for (const jobId of jobIds) if (jobId) jobs.set(normalizeDocumentId(jobId), jobId)
+  for (const jobId of jobIds) {
+    for (const form of variationParentIdForms(jobId)) {
+      const key = normalizeDocumentId(form)
+      if (!jobs.has(key)) jobs.set(key, jobId)
+    }
+  }
+  return jobs
 }
 
 /**

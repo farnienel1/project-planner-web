@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.167.0
+# iOS follow-on — rulebook 1.168.0
 
 Generated 2026-12-24 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.166.0 → 1.167.0
-Packed hash: e12ddc2fe52ee8c85ee3815b7286d1f8e464ad31373c0ba1182287c6a8aee15c
-Rulebook sha256: b1c45134cee6e4b42967574d5df3ead2842d9910e1429ecaeb4cce67f83683c6
+Rulebook version: 1.167.0 → 1.168.0
+Packed hash: 849ebd9d2402db702684125d5df5bcb2feb89e13edd515f172fcea6fd8722fef
+Rulebook sha256: 1962e86a7c39c93e0ed1057f217008c1bba91aeee5143a896d0749ab1dc903bd
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,39 +22,49 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: a787b0d41a3eca7a8a317b766f23415e1abc1d4f6c8b6a218b829c168ed3dc5a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: OVERTIME_QUARTER_HOUR_MESSAGE, OVERTIME_TIME_STEP_MINUTES, TIMESHEET_ENTRY_DECLINED_WAITING_LABEL, TIMESHEET_SIGN_CHANGED_MESSAGE, overtimeCogStart, signedTimesheetBookingRecordsDiffer, timesheetEntryDeclinedWaiting, timesheetKeepDeclinedEntries
+Exports added: ONLINE_REPLACE_DECISIONS, onlineReplaceDecision
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/overtimeChoices.ts, lib/canonical/payeOvertime.ts, lib/canonical/reportPay.ts, lib/canonical/timesheetBookingChanges.ts, lib/canonical/timesheetEntryReviews.ts, lib/canonical/timesheetManagerChanges.ts, lib/canonical/timesheetOwnerSign.ts, lib/canonical/timesheetPayrollLines.ts, lib/canonical/timesheetSavePlan.ts, lib/canonical/timesheetSignChanged.test.ts, lib/canonical/weeklyReportPay.ts, lib/canonical/weeklyReportTimesheets.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/index.ts, lib/canonical/onlineReplace.test.ts, lib/canonical/onlineReplace.ts, lib/canonical/peopleDocuments.ts, lib/canonical/storedTimes.test.ts, storage.rules
 Done when:
-- [ ] Packed hash in iOS equals e12ddc2fe52ee8c85ee3815b7286d1f8e464ad31373c0ba1182287c6a8aee15c
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b1c45134cee6e4b42967574d5df3ead2842d9910e1429ecaeb4cce67f83683c6)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.167.0)
+- [ ] Packed hash in iOS equals 849ebd9d2402db702684125d5df5bcb2feb89e13edd515f172fcea6fd8722fef
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 1962e86a7c39c93e0ed1057f217008c1bba91aeee5143a896d0749ab1dc903bd)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.168.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.167.0
+## What changed in 1.168.0
 
-- **A person signs the figures they saw** (§8, owner decision 24 Dec, P601): `timesheetSavePlan` refuses the person's new signature with `TIMESHEET_SIGN_CHANGED_MESSAGE` when a price work entry, an expense, a late extra, a decision or a booking changed after they opened the sheet; the app loads it again and the next Sign signs the new figures. New input `bookingsShown` (`signedTimesheetBookingRecord` of the lines on the page when they opened it to sign), compared by the new `signedTimesheetBookingRecordsDiffer`. Their own change just before Sign, one that waited offline and a signature sent again still sign. The line manager's decisions on price work, expenses and booking lines count before anybody signs too: the person's page, the invoice, the PDF, the list, the totals and the Weekly report of a sheet that is not exported all give the figure its signed copy will hold (`timesheetInvoiceRows`: `applyLabourReviews` missing). An exported timesheet keeps its figures in every one of them.
-- **Overtime times go in quarter hours** (§25, owner decision 24 Dec): `overtimeEditValidationError(change, kept)` refuses a changed start or finish off 00, 15, 30 or 45 minutes (`OVERTIME_QUARTER_HOUR_MESSAGE`). An end left as the booking or the waiting request had it passes, so the rate of an old booking at 07:40 can be changed and an old request approved. The ⚙ event of `overtimeChoiceAfter` takes the `booking`, and for whoever decides a request its `requestLine`, as `overtimeCogPreview` does; the new `overtimeCogStart` opens the ⚙ at the times and rate asked for.
-- **Pay: a declined item the person changes stays at £0 until it is approved** (§8, owner decision 24 Dec, T10): `timesheetEntryDecision` reads it as `pending` with a revised amount of 0, on sheets with a review map and on older ones, for self-signed people too; `timesheetSavePlan` and `timesheetOwnerEntriesNext` (new `timesheetKeepDeclinedEntries`) write and show it so. New `timesheetEntryDeclinedWaiting`, `TIMESHEET_ENTRY_DECLINED_WAITING_LABEL`. A declined entry is left out of a `raw` invoice too. Timesheets signed off, exported, or whose signed copy already pays the entry do not change, nor does a revision of an exported one: what was paid stays paid.
+- **Two people adding a variation at the same moment never get the same number** (§22, P658). Web checked the number against the rows on screen and wrote the job's log afterwards, so both saves went through. The check, the variation and its two copies are now one transaction. Add to tracker, a drag and Change number see such a save too.
+- A drag that changed several variations could lose some of their log entries (one read and write of the log per variation, all at once). The log is now written once.
+- Adding a new variation with no connection fails with "Connect to the internet to change this"; it used to wait. An edit or a status change with no connection can still wait, as before. Pressing Save again on a new variation never adds a second one.
+- **Web lists variations an older iPhone filed under the job's id in capitals** (§1, P659): job page, company list, counts, renumbering and the company export. Their numbers are not given out again. Only jobs the person already sees. The export lists a variation once when two jobs differ only in the letter case of their id.
+- Known, no change: the rules let an admin, not the job's manager, reorder or renumber such an old variation when the job's id is not a UUID (they look the job up under the old id). The manager reads "Nothing was renumbered: Missing or insufficient permissions." and nothing is written.
+- **Materials, leave and My Schedule on a computer in another time zone than the company** (§1). Materials: a line picked on the 22nd was saved on the 21st and listed under the 23rd; a wholesaler's order history and its "Last order" name the company's day too. Leave: on a Madrid computer for a London company Monday was refused and Saturday accepted, and west of the company a leave row named the day before. The today mark, "past" and the today / this week / past counts of the week screens and the booking calendar used the computer's day. A computer in the company's zone sees no change.
+- Job ids are compared without letter case in two more places: catalogue suggestions "used on this job", and who counts as on the job in the deadline assignee picker. Neither decides who may see or do anything.
+- Checked, no change: the website has no edit of a job site audit. The only save is a new audit from the outbox, which must create the document.
+- New `onlineReplaceDecision` (§5, `ONLINE_REPLACE_DECISIONS`): whether a Replace chosen online goes on, which web and iOS each decided in their own code. Same refusals, same words.
+- Fixed on web: when a Replace was saved but the answer was lost, the page said "The existing booking was already removed on another device — not replaced." It now reads as saved, once, and the overtime and "Booking cancelled" notices are sent.
+- Fixed on web: when two people replaced the same booking at once, the second could read "Not replaced — you can no longer remove the existing booking." The save is now read once more and says it was already removed.
+- **A stored day no calendar has** ("2026-02-30", §1) is read the same everywhere: `documentInstantMs` asked the browser, and Safari and the iPhone answered "no date" where Chrome says 2 March. Found by the iPhone's own test run. No app writes such a day.
+- **A manager can open the timesheet PDF they have just exported** (§8, §24). `storage.rules` tested "admin of this organisation" before "their own file"; a manager whose users document holds a full `permissions` map then ran out of the 1,000 expressions one request may use, and Android's email went without the link to the PDF. The exporter's own file is tested first now. Who may read an export does not change. Publish the Storage rules after the merge.
 
-## iOS work for 1.167.0
+## iOS work for 1.168.0
 
-Three answers of the owner on timesheets (24 Dec, "Yes to all"). They change what a person is paid or signs, so all three go into the same iPhone build.
+Three things for the iPhone. None changes a screen, button or step, except where it says so.
 
-**1. A person signs the figures they saw.** `timesheetSavePlan` refuses a new signature with `TIMESHEET_SIGN_CHANGED_MESSAGE` when something changed after they opened the sheet. Pass `loaded` (the sheet as it was on the page; null only when nothing was stored then) and `bookingsShown`: `signedTimesheetBookingRecord` of the live lines when they opened the sheet to sign. Read the bookings again just before signing. On a refusal show the message, load the sheet again and close the signature box; the next Sign signs the new figures. A signature that waited offline and is refused is dropped with the message, never sent again by itself. Show the line manager's decided amounts (price work, expenses and booking lines), and the total with them, before the person signs too: `timesheetTotals` and the invoice (`timesheetDocumentLines`) in `decided` mode, leaving `applyLabourReviews` out: the rule then counts the labour reviews on every sheet that is not exported. An exported sheet must keep the figures it had: give the rule its `exportedAt`, and use the mode you used before. Wait for your own earlier saves of the sheet before you send the signature.
+**1. Replacing a booking while online** (P712). `FirebaseBackend.runReplaceTransaction` and `createBookingReplacing` decide in their own code. In the transaction, read the new booking (`createRef`) and `deletedBookings/{new id}`, then every replaced booking and its tombstone, and ask `onlineReplaceDecision` through `CanonicalBusinessEngine` (each live document in the shape `offlineReplaceReplayDecision` gets, `NSNull` when missing, `fingerprint` = `row.expected`, the organisation's time zone). `apply`: write as today. `alreadySaved`: write nothing and finish as after a save. Anything else: `bookingReplaceError(message)` with the rulebook's words. No answer from the script: write nothing, `BookingReplaceMessages.notSaved`. On error 7 or 5 from the server run it once more and take that answer. What a person notices: after a lost answer it no longer says the booking "was already removed".
 
-**2. Overtime times go in quarter hours.** The ⚙ event of `overtimeChoiceAfter` takes the `booking`; `overtimeEditValidationError(change, kept)` gives `OVERTIME_QUARTER_HOUR_MESSAGE`. An end left as the booking or the waiting request had it passes. The ⚙ opens at `overtimeCogStart({ booking, requestLine })`; whoever decides a request gives its `requestLine` there, to `overtimeCogPreview` and to the ⚙ event.
+**2. Two people adding a variation at once** (P658). `saveVariation` checks only the rows on screen (`VariationEditorSheet.swift`, about 2040). Make the id once per opened sheet; in one transaction read `settings/variationItem_{id}` (an earlier save of that id is kept) and the log `settings/variations_{jobId}`, run `newVariationNumberChoice` over the screen's rows plus the log's, and write the variation, its copy and the log together. The log is written in a transaction for edits, order and number changes too (`FirebaseBackend+Variations.swift` 230, 330, 485, 586). **Wait for the owner:** a transaction needs a connection, so adding a variation offline would be refused instead of saved for later. The website already does this.
 
-**3. A declined item the person changes stays at £0 until it is approved.** It reads as `pending` with a revised amount of 0 (`timesheetEntryDeclinedWaiting`), so `effectiveAmount` has to be 0 for it. A sheet given to the rulebook from the app's own copy carries `exportedAt` and `revision` (above 0 on a revision): a revision keeps what the exported sheet paid. Write the entries the plan of a person's signature returns, with or without a line manager. Never set a declined entry back to `approved` or to a plain `pending` in the app. The words are `TIMESHEET_ENTRY_DECLINED_WAITING_LABEL`. A reviewer has ✓ ✕ ⚙ on it, on the sheet of a person who signs their own timesheet too.
+**3. Nothing to do.** The Storage rule for a manager's own exported timesheet, and the website's day fixes.
 
-`minimumIosBuild` needed: yes, the build that carries these three. An older build can still pay a declined item again after an edit, and signs without the check. The owner raises it when that build is out.
+`minimumIosBuild` not needed.
 
 ## New rulebook sections
 
-- 1.167.0 — 2026-12-24
+- 1.168.0 — 2026-12-24
 
 ## Workflow for the iOS agent
 

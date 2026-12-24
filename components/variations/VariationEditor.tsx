@@ -45,7 +45,16 @@ import {
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import type { Project, User } from '@/types'
-import { currencySymbol, formatMoney, variationMaterialLineFields, variationMaterialQuantity, variationParentName, personSignatureName } from '@/lib/canonical'
+import {
+  currencySymbol,
+  formatMoney,
+  normalizeDocumentId,
+  OFFLINE_ONLINE_ONLY_MESSAGE,
+  personSignatureName,
+  variationMaterialLineFields,
+  variationMaterialQuantity,
+  variationParentName,
+} from '@/lib/canonical'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
@@ -189,6 +198,7 @@ export function useVariationEditorSave({
     try {
       if (editing === 'new') {
         const created = await createVariation({
+          id: draft.id,
           organizationId,
           parentType,
           parentId: project.id,
@@ -310,6 +320,8 @@ export function readableVariationError(error: unknown): string {
   if (code === 'permission-denied' || /insufficient permissions/i.test(message)) {
     return 'Missing or insufficient permissions. An organisation admin or manager needs to save variations.'
   }
+  // Variations are saved online only (`offlineActionAllowed`): no answer from the server is said in its words.
+  if (code === 'unavailable') return OFFLINE_ONLINE_ONLY_MESSAGE
   return message
 }
 
@@ -318,6 +330,8 @@ function readableUploadError(error: unknown): string {
 }
 
 export type EditorDraft = {
+  /** A new variation's id, one per opened form: Save pressed again is the same variation. Never set on an edit. */
+  id?: string
   voNumber: string
   heading: string
   description: string
@@ -361,7 +375,11 @@ export function VariationEditor({
   useLayoutEffect(() => {
     if (focusOnOpen) dialogRef.current?.focus({ preventScroll: true })
   }, [focusOnOpen])
-  const suggested = nextFreeVoNumber(siblings, prefix, padding)
+  // Rulebook 1.168.0: made once when the form opens. An earlier press whose answer was lost may have saved this very
+  // variation, so its own row never counts against its number.
+  const [newId] = useState(newUuid)
+  const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
+  const suggested = nextFreeVoNumber(others, prefix, padding)
   const tradeOptions = mergedVariationTradeOptions(trades)
   // Rulebook 1.52.0: a labour line keeps its crew (2 × 4h), read back from the stored row.
   const initialLabour: LabourLine[] = (existing?.labour || []).map((line) => ({
@@ -440,7 +458,7 @@ export function VariationEditor({
             // job, deleted included (`variationNumberTaken`); an existing variation keeps its stored number.
             let voNumber = existing?.voNumber || ''
             if (!existing) {
-              const choice = newVariationNumberChoice(draft.voNumber, siblings)
+              const choice = newVariationNumberChoice(draft.voNumber, others)
               if (choice.error) throw new Error(choice.error)
               voNumber = choice.voNumber
             }
@@ -460,6 +478,7 @@ export function VariationEditor({
             )
             await onSave(
               {
+                ...(existing ? {} : { id: newId }),
                 voNumber,
                 heading: draft.heading.trim(),
                 description: draft.description.trim(),

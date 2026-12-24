@@ -14,9 +14,12 @@ import type { ManagerSiteBooking } from './managerSiteBookingUtils.ts'
 import type { useHolidayStore } from '../stores/holidayStore.ts'
 import { holidayRequestWriteFields, organizationOvertimeMultiplier } from '../canonical/index.ts'
 import { getBookingForDay, getDayKindForBookings } from '../annualLeave/dayStatus.ts'
+import { formatLeaveRange, leaveBookingYears } from '../annualLeave/formatLeaveDays.ts'
+import { leaveDayBlockedReason } from '../annualLeave/leaveRequestDecision.ts'
+import { countItemsOnDay, itemsOnDay } from '../../components/projects/features/featureUi.tsx'
 import { subcontractorBookingCreateFields } from '../canonical/workDocumentReaders.ts'
 import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
-import { calendarDayKey, organizationMidnightOfCalendarDate } from '../orgTime/organizationWeek.ts'
+import { organizationDayText, calendarDayKey, organizationMidnightOfCalendarDate } from '../orgTime/organizationWeek.ts'
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime.ts'
 import { dayKey, londonMidnight } from '../ios-parity/londonTime.ts'
 import { detectOperativeClashes, formatClashSummary, isExactDuplicateBooking } from './bookingClashUtils.ts'
@@ -210,6 +213,53 @@ test('the leave calendars mark a stored day on its own square, whatever the comp
   })
 })
 
+test('leave can be booked on the company days Monday to Friday, whichever computer taps them', () => {
+  eachPair(({ key, where }) => {
+    for (let step = 0; step < 7; step += 1) {
+      const day = cell(key)
+      day.setDate(day.getDate() + step)
+      const weekend = day.getDay() === 0 || day.getDay() === 6
+      assert.equal(leaveDayBlockedReason(day, false) != null, weekend, `${where} +${step}`)
+      assert.ok(leaveDayBlockedReason(day, true), 'a bank holiday is refused on any day')
+    }
+  })
+})
+
+test('a leave row names the days that were stored, whatever the computer', () => {
+  const leave = (company: string, startDayKey: string, endDayKey: string) => {
+    const fields = holidayRequestWriteFields({ id: 'H-1', organizationId: 'O', userId: 'U', startDayKey, endDayKey, timeSlot: 'FULL DAY', status: 'approved', approvedByUserId: 'A', timeZone: company })
+    assert.ok(fields)
+    return { id: 'H-1', userId: 'U', startDate: new Date(fields.startDateMs), endDate: new Date(fields.endDateMs), timeSlot: 'FULL DAY', status: 'approved' } as unknown as HolidayBooking
+  }
+  for (const [computer, company] of PAIRS) {
+    onComputer(computer, company, () => {
+      const where = `${computer} computer, ${company} company`
+      assert.equal(formatLeaveRange(leave(company, '2026-12-07', '2026-12-07'), null), 'Mon 7 Dec', where)
+      assert.equal(formatLeaveRange(leave(company, '2026-12-07', '2026-12-11'), []), 'Mon 7 Dec – Fri 11 Dec · 5 days', where)
+      assert.deepEqual(leaveBookingYears([leave(company, '2027-01-01', '2027-01-01')]), [2027], where)
+    })
+  }
+})
+
+test('a material line is saved on the picked day and listed under it, whatever the computer', () => {
+  eachPair(({ company, key, where }) => {
+    const picked = cell(key)
+    assert.equal(dayKeyInZone(organizationMidnightOfCalendarDate(picked), company), key, where)
+    // Stored on the company's midnight of its day (`materialLineFields`), or by an older app at another time of it.
+    const midnight = { id: 'M-1', date: dateFromDayKeyInZone(key, company) }
+    const evening = { id: 'M-2', date: new Date(midnight.date.getTime() + 20 * 3_600_000) }
+    const shown = [-1, 0, 1].map((step) => {
+      const day = cell(key)
+      day.setDate(day.getDate() + step)
+      return itemsOnDay([midnight, evening], day).map((item) => item.id)
+    })
+    assert.deepEqual(shown, [[], ['M-1', 'M-2'], []], where)
+    assert.equal(countItemsOnDay([midnight, evening], picked), 2, where)
+    // The order history names the same day.
+    for (const line of [midnight, evening]) assert.equal(organizationDayText(line.date), key.split('-').reverse().join('/'), where)
+  })
+})
+
 // MARK: - The screens
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -272,5 +322,21 @@ test('every screen that books leave passes the company zone', () => {
   assert.deepEqual(calls.map(({ file, args, source }) => `${path.basename(file)}: ${args[2]?.getText(source)}`).sort(), [
     'OperativeAnnualLeaveCalendar.tsx: timeZone',
     'PersonalLeave.tsx: timeZone',
+  ])
+})
+
+test('no screen asks the computer which day is today or past', () => {
+  const asked = [...screenFiles('components'), ...screenFiles('app')].filter((file) => {
+    const dateFns = readFileSync(path.join(ROOT, file), 'utf8').match(/import \{([^}]*)\} from 'date-fns'/)?.[1] ?? ''
+    return /\b(isToday|isPast|isFuture|isTomorrow|isYesterday|isThisWeek)\b/.test(dateFns)
+  })
+  assert.deepEqual(asked.map((file) => path.basename(file)), [])
+  const materials = readFileSync(path.join(ROOT, 'components/projects/features/ProjectMaterialsSection.tsx'), 'utf8')
+  assert.match(materials, /useState\(\(\) => organizationTodayCalendarDate\(\)\)/)
+  assert.deepEqual([...materials.matchAll(/(?:selectedDate|materialsDay)=\{(\w+)\}/g)].map((match) => match[1]), [
+    'selectedDate', // the strip: which cell is picked
+    'selectedDay', // Add: the company midnight the line is saved on
+    'selectedDay', // Edit
+    'selectedDay', // the send
   ])
 })

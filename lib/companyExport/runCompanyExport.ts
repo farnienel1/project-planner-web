@@ -27,7 +27,7 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore'
-import { captureOrganizationContext, organizationContextStillCurrent } from '@/lib/canonical'
+import { captureOrganizationContext, organizationContextStillCurrent, variationParentIdForms } from '@/lib/canonical'
 import manifest from '@/lib/canonical/dist/canonical-manifest.json'
 import {
   companyExportEntries,
@@ -99,6 +99,7 @@ export async function runCompanyExport(options: {
   if (!canExportCompanyData(options.viewer, { id: organizationId, creatorUserId: options.creatorUserId ?? null })) throw new Error(COMPANY_EXPORT_REFUSED_MESSAGE)
   const captured = captureOrganizationContext()
   const documents: CollectedDocument[] = []
+  const seenPaths = new Set<string>()
   const problems: CollectionProblem[] = []
   const reads = organizationCollectionReads({ includeNotifications: options.includeNotifications })
   const totalSteps = reads.length + 3
@@ -137,6 +138,9 @@ export async function runCompanyExport(options: {
       checkpoint()
       for (const snap of page.docs) {
         out.push(snap)
+        // The per-job reads below ask for every form of a job id, so two jobs that differ in letter case both name it.
+        if (seenPaths.has(snap.ref.path)) continue
+        seenPaths.add(snap.ref.path)
         documents.push({ collectionPath: path.join('/'), collection: collectionName, id: snap.id, data: snap.data() })
       }
       report()
@@ -206,14 +210,15 @@ export async function runCompanyExport(options: {
     step += 1
   }
 
-  // Variations: the rules only allow queries that name the job (`parentId ==`), one job at a time.
+  // Variations: the rules only allow queries that name the job (`parentId`), one job at a time.
   for (const read of deferred) {
     label = labelFor(read.collection)
     const path = ['organizations', organizationId, read.collection]
     const failures: string[] = []
     for (const jobId of [...jobIds.projects, ...jobIds.smallWorks]) {
       try {
-        await readPaged(path, read.collection, [where(read.perJobFallbackField as string, '==', jobId)])
+        // §1 "Job keys": a variation an older iPhone filed under the job's id in capitals is the job's too.
+        await readPaged(path, read.collection, [where(read.perJobFallbackField as string, 'in', variationParentIdForms(jobId))])
       } catch (error) {
         if (error instanceof CompanyExportCancelled) throw error
         failures.push(`${jobId}: ${errorMessage(error)}`)

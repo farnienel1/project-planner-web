@@ -299,12 +299,11 @@ export const useBookingStore = create<BookingState>((set, get) => ({
           booking: { collection: 'bookings', bookingId: id },
           replaced: replaces,
           existing: true,
-          write: async (tx, ref) => {
-            await addPartialDocumentToBatch(tx, ref, payload, bookingUpdateWriteFields, {
+          write: (tx, ref) =>
+            addPartialDocumentToBatch(tx, ref, payload, bookingUpdateWriteFields, {
               userId: auth?.currentUser?.uid ?? null,
               base: serializeBooking(booking),
-            })
-          },
+            }),
         })
         await forgetReplacedBookings(organizationId, removed)
       } else {

@@ -7,7 +7,8 @@ import Module, { createRequire } from 'node:module'
 
 type Data = Record<string, unknown>
 type Ref = { path: string; id: string }
-type Query = { path: string; filters: Array<[string, unknown]> }
+type Filter = [field: string, op: string, value: unknown]
+type Query = { path: string; filters: Filter[] }
 
 export class FakeTimestamp {
   constructor(readonly ms: number) {}
@@ -26,17 +27,29 @@ export const store = new Map<string, Data>()
 export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data: unknown }> = []
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
+/** Paths whose document is at Firestore's size limit: a write that makes it longer is refused. */
+export const atSizeLimit = new Set<string>()
+/**
+ * What happens to the next transactions, as the web SDK runs them. `meanwhile`: someone else's save lands before the
+ * commit, so nothing is written and the body runs again on what they saved. `lostAnswers`: the commit goes through but
+ * its answer is lost, so the body runs again after its own save.
+ */
+export const trouble = { meanwhile: [] as Array<() => void>, lostAnswers: 0 }
 let ids = 0
 
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 const refOf = (path: string): Ref => ({ path, id: path.split('/').pop() as string })
 const snap = (path: string) => {
   const data = store.get(path)
-  return { id: refOf(path).id, exists: () => data !== undefined, data: () => (data ? { ...data } : undefined) }
+  return { id: refOf(path).id, ref: refOf(path), exists: () => data !== undefined, data: () => (data ? { ...data } : undefined) }
 }
 const isDelete = (value: unknown) => (value as { _methodName?: string } | null)?._methodName === 'deleteField'
+const outgrows = (path: string, data: Data) =>
+  atSizeLimit.has(path) && JSON.stringify({ ...store.get(path), ...data }).length > JSON.stringify(store.get(path) ?? {}).length
+const sizeError = () => Object.assign(new Error('maximum entity size is 1048572 bytes'), { code: 'invalid-argument' })
 function write(op: 'set' | 'merge' | 'update', path: string, data: Data) {
   if (refused.has(path)) throw new Error(`refused ${path}`)
+  if (outgrows(path, data)) throw sizeError()
   if (op === 'update' && !store.has(path)) throw new Error(`missing ${path}`)
   writes.push({ op, path, data: plain(data) })
   const next: Data = op === 'set' ? {} : { ...(store.get(path) ?? {}) }
@@ -53,24 +66,52 @@ const firestore = {
   serverTimestamp: () => sentinel('serverTimestamp'),
   doc: (first: unknown, ...parts: string[]) => refOf([...((first as Ref).path ? [(first as Ref).path] : []), ...parts].join('/')),
   collection: (_db: unknown, ...parts: string[]): Query => ({ path: parts.join('/'), filters: [] }),
-  where: (field: string, _op: string, value: unknown) => [field, value],
-  query: (base: Query, ...filters: Array<[string, unknown]>): Query => ({ ...base, filters }),
+  where: (field: string, op: string, value: unknown): Filter => [field, op, value],
+  // As Firestore: a query built on a query keeps the first one's filters.
+  query: (base: Query, ...filters: Filter[]): Query => ({ ...base, filters: [...(base.filters ?? []), ...filters] }),
   getDoc: async (ref: Ref) => snap(ref.path),
   getDocFromServer: async (ref: Ref) => snap(ref.path),
-  getDocs: async (query: Query) => ({
+  documentId: () => '__name__',
+  orderBy: (): Filter => ['', 'orderBy', null],
+  startAfter: (): Filter => ['', 'startAfter', null],
+  limit: (): Filter => ['', 'limit', null],
+  // A refused collection path stands for rules that only allow a query with a filter.
+  getDocs: async (query: Query) => (refused.has(query.path) && !query.filters.some(([field]) => field) ? Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' })) : {
     docs: [...store.keys()]
       .filter((path) => path.startsWith(`${query.path}/`) && !path.slice(query.path.length + 1).includes('/'))
-      .filter((path) => query.filters.every(([field, value]) => store.get(path)?.[field] === value))
+      .filter((path) => query.filters.every(([field, op, value]) => !field || (op === 'in' ? (value as unknown[]).includes(store.get(path)?.[field]) : store.get(path)?.[field] === value)))
       .map(snap),
   }),
   setDoc: async (ref: Ref, data: Data, options?: { merge?: boolean }) => write(options?.merge ? 'merge' : 'set', ref.path, data),
   updateDoc: async (ref: Ref, data: Data) => write('update', ref.path, data),
-  runTransaction: async (_db: unknown, body: (transaction: unknown) => Promise<unknown>) =>
-    body({
-      get: async (ref: Ref) => snap(ref.path),
-      set: (ref: Ref, data: Data, options?: { merge?: boolean }) => write(options?.merge ? 'merge' : 'set', ref.path, data),
-      update: (ref: Ref, data: Data) => write('update', ref.path, data),
-    }),
+  // All or nothing: the writes are kept until the body ends, and none is made when one of them is refused.
+  runTransaction: async (_db: unknown, body: (transaction: unknown) => Promise<unknown>) => {
+    for (;;) {
+      const staged: Array<['set' | 'merge' | 'update', string, Data]> = []
+      const result = await body({
+        get: async (ref: Ref) => {
+          if (staged.length > 0) throw new Error('A transaction reads everything before it writes.')
+          return snap(ref.path)
+        },
+        set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
+        update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
+      })
+      const other = trouble.meanwhile.shift()
+      if (other) {
+        other()
+        continue
+      }
+      const blocked = staged.find(([, path]) => refused.has(path))
+      if (blocked) throw new Error(`refused ${blocked[1]}`)
+      if (staged.some(([, path, data]) => outgrows(path, data))) throw sizeError()
+      for (const [op, path, data] of staged) write(op, path, data)
+      if (trouble.lostAnswers > 0) {
+        trouble.lostAnswers -= 1
+        continue
+      }
+      return result
+    }
+  },
   onSnapshot: () => () => undefined,
 }
 
@@ -97,6 +138,9 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   store.clear()
   writes.length = 0
   refused.clear()
+  atSizeLimit.clear()
+  trouble.meanwhile.length = 0
+  trouble.lostAnswers = 0
   ids = 0
   for (const [path, data] of Object.entries(docs)) store.set(path, data)
   globalThis.crypto.randomUUID = (() => {

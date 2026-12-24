@@ -9,7 +9,7 @@ import { searchMaterialCatalogue, type MaterialSuggestion } from '@/lib/material
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import type { MaterialContentMeasure, Project, ProjectMaterialLine } from '@/types'
-import { materialBrandText, materialLineText, materialQuantityError, materialSizeText, personSignatureName } from '@/lib/canonical'
+import { materialBrandText, materialLineText, materialQuantityError, materialSizeText, normalizeDocumentId, personSignatureName } from '@/lib/canonical'
 import {
   OrderUnitFields,
   orderUnitDraftFrom,
@@ -19,6 +19,7 @@ import {
 
 type Props = {
   project: Project
+  /** The day a new line is saved on: the company's midnight of the picked day. */
   selectedDate: Date
   existing?: ProjectMaterialLine | null
   onClose: () => void
@@ -50,7 +51,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const projectMaterials = useMemo(
-    () => materials.filter((m) => m.projectId === project.id),
+    () => materials.filter((m) => normalizeDocumentId(m.projectId) === normalizeDocumentId(project.id)),
     [materials, project.id]
   )
 

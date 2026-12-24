@@ -12,7 +12,9 @@ import {
   isDayLocked,
   type AnnualLeaveDayKind,
 } from '@/lib/annualLeave/dayStatus'
-import { formatLeaveDate, formatLeaveRange, leaveBookingYears } from '@/lib/annualLeave/formatLeaveDays'
+import { formatLeaveDate, formatLeaveDayKey, formatLeaveRange, leaveBookingYears } from '@/lib/annualLeave/formatLeaveDays'
+import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
+import { calendarDateOfKey, calendarDayKey, organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
 import { leaveDayBlockedReason } from '@/lib/annualLeave/leaveRequestDecision'
 import { canDecideHoliday, leaveSaveStatus } from '@/lib/annualLeave/holidayApprovalUtils'
 import {
@@ -49,13 +51,14 @@ function fmtDate(d: Date) {
 }
 
 function monthOfNextBooking(person: AnnualLeavePerson, bookings: HolidayBooking[]): Date {
-  const today = startOfDay(new Date())
+  // Company days throughout (`holidayBookingDayKeys`), whatever zone the computer is in.
+  const today = organizationTodayCalendarDate()
   const next = bookings
     .filter((booking) => bookingMatchesPerson(booking, person) && booking.status !== 'rejected')
-    .map((booking) => startOfDay(booking.startDate))
-    .filter((day) => day >= today)
-    .sort((a, b) => a.getTime() - b.getTime())[0]
-  return next || new Date()
+    .map((booking) => holidayBookingDayKeys(booking).startDayKey)
+    .filter((key) => key >= calendarDayKey(today))
+    .sort()[0]
+  return next ? calendarDateOfKey(next) : today
 }
 
 function DeleteAnnualLeaveButton({
@@ -219,7 +222,7 @@ export function OperativeAnnualLeaveCalendar({
       personBookings
         .filter(
           (booking) =>
-            booking.status !== 'rejected' && startOfDay(booking.endDate) >= startOfDay(new Date())
+            booking.status !== 'rejected' && holidayBookingDayKeys(booking).endDayKey >= calendarDayKey(organizationTodayCalendarDate())
         )
         .sort((a, b) => a.startDate.getTime() - b.startDate.getTime()),
     [personBookings]
@@ -314,7 +317,7 @@ export function OperativeAnnualLeaveCalendar({
     if (!organization?.id || !approvedBooking) return
     if (
       !window.confirm(
-        `Change annual leave booking for ${person.displayName} on ${fmtDate(approvedBooking.startDate)} to ${changeSlot}?`
+        `Change annual leave booking for ${person.displayName} on ${formatLeaveDayKey(holidayBookingDayKeys(approvedBooking).startDayKey)} to ${changeSlot}?`
       )
     ) {
       return

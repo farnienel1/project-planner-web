@@ -11,6 +11,7 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { hasAdminAccess } from '@/lib/permissions'
 import { canSeeAnyVariations, canSeeJobVariations } from '@/lib/variations/variationAccess'
+import { jobIdByVariationParent } from '@/lib/variations/variationFallback'
 import { subscribeOrganisationVariations, subscribeParentVariations } from '@/lib/variations/variationStorage'
 import {
   VARIATION_LIST_FILTERS,
@@ -43,6 +44,9 @@ export function VariationsRollup() {
   const admin = hasAdminAccess(user)
   // The listeners below follow the visible job ids, not the (new each render) job objects.
   const visibleJobIdsKey = JSON.stringify(visibleJobs.map((job) => job.id))
+  // A variation an older iPhone filed under its job's id in capitals belongs to that job (§1 "Job keys").
+  const jobByParent = jobIdByVariationParent(visibleJobs.map((job) => job.id))
+  const jobIdOf = (row: Variation) => jobByParent.get(normalizeDocumentId(row.parentId))
 
   useEffect(() => {
     if (!organization?.id || !db || !user || !canSeeAnyVariations(user)) return
@@ -57,19 +61,20 @@ export function VariationsRollup() {
       )
     }
     const jobIds = JSON.parse(visibleJobIdsKey) as string[]
-    const unsubs = jobIds.map((jobId) =>
-      subscribeParentVariations(
+    const unsubs = jobIds.map((jobId) => {
+      const ownParents = jobIdByVariationParent([jobId])
+      return subscribeParentVariations(
         organization.id,
         jobId,
         (next) => {
           setRows((current) => {
-            const others = current.filter((row) => row.parentId !== jobId)
+            const others = current.filter((row) => !ownParents.has(normalizeDocumentId(row.parentId)))
             return [...others, ...next]
           })
         },
         () => setError('Variations did not load.')
       )
-    )
+    })
     return () => unsubs.forEach((stop) => stop())
   }, [organization?.id, admin, visibleJobIdsKey, user])
 
@@ -83,9 +88,7 @@ export function VariationsRollup() {
     if (!wanted) return
     const row = rows.find((item) => normalizeDocumentId(item.id) === wanted && !item.isDeleted)
     if (!row) return
-    // Job ids compare without case (§1): an iOS upper-case `parentId` matches a lower-case stored job id.
-    const parent = normalizeDocumentId(row.parentId)
-    const jobId = (JSON.parse(visibleJobIdsKey) as string[]).find((id) => normalizeDocumentId(id) === parent)
+    const jobId = jobIdByVariationParent(JSON.parse(visibleJobIdsKey) as string[]).get(normalizeDocumentId(row.parentId))
     if (!jobId) return
     const smallWorksJob =
       smallWorks.some((item) => normalizeDocumentId(item.id) === normalizeDocumentId(jobId)) || row.parentType === 'smallWork'
@@ -106,18 +109,18 @@ export function VariationsRollup() {
     (row) =>
       !row.isDeleted &&
       variationMatchesListFilter(row.status, filter) &&
-      visibleJobs.some((job) => job.id === row.parentId)
+      jobIdOf(row) != null
   )
   const counts = {
-    all: rows.filter((row) => !row.isDeleted && visibleJobs.some((job) => job.id === row.parentId)).length,
-    open: rows.filter((row) => !row.isDeleted && row.status === 'open' && visibleJobs.some((job) => job.id === row.parentId)).length,
-    submitted: rows.filter((row) => !row.isDeleted && row.status === 'submitted' && visibleJobs.some((job) => job.id === row.parentId)).length,
-    closed: rows.filter((row) => !row.isDeleted && row.status === 'closed' && visibleJobs.some((job) => job.id === row.parentId)).length,
+    all: rows.filter((row) => !row.isDeleted && jobIdOf(row) != null).length,
+    open: rows.filter((row) => !row.isDeleted && row.status === 'open' && jobIdOf(row) != null).length,
+    submitted: rows.filter((row) => !row.isDeleted && row.status === 'submitted' && jobIdOf(row) != null).length,
+    closed: rows.filter((row) => !row.isDeleted && row.status === 'closed' && jobIdOf(row) != null).length,
   }
   const groups = new Map<string, { job: Project; rows: Variation[] }>()
   for (const job of visibleJobs) groups.set(job.id, { job, rows: [] })
   for (const row of live) {
-    const group = groups.get(row.parentId)
+    const group = groups.get(jobIdOf(row) ?? '')
     if (group) group.rows.push(row)
   }
 

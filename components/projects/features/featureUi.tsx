@@ -1,8 +1,12 @@
 'use client'
 
 import { addDays, format, isSameDay } from 'date-fns'
-import { organizationCalendarWeekStart } from '@/lib/orgTime/organizationWeek'
-import { coversCalendarDay, isSameLondonDay } from '@/lib/ios-parity/londonTime'
+import {
+  organizationCalendarWeekStart,
+  organizationMidnightOfCalendarDate,
+  organizationTodayCalendarDate,
+} from '@/lib/orgTime/organizationWeek'
+import { coversCalendarDay } from '@/lib/ios-parity/londonTime'
 import type { ReactNode } from 'react'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
@@ -83,8 +87,17 @@ export function weekRangeLabel(weekStart: Date): string {
   return `${format(weekStart, 'd MMM')} – ${format(end, 'd MMM yyyy')}`
 }
 
+/**
+ * The items of one day of the strip. `day` is a calendar date (midnight on the computer); an item's day is its own in
+ * the organisation zone, so the day is asked for as the company's midnight, never the computer's.
+ */
+export function itemsOnDay<T extends { date: Date }>(items: T[], day: Date): T[] {
+  const midnight = organizationMidnightOfCalendarDate(day)
+  return items.filter((item) => coversCalendarDay(new Date(item.date), midnight))
+}
+
 export function countItemsOnDay<T extends { date: Date }>(items: T[], day: Date): number {
-  return items.filter((item) => coversCalendarDay(new Date(item.date), day)).length
+  return itemsOnDay(items, day).length
 }
 
 export function MaterialsWeekNavigator({
@@ -140,11 +153,12 @@ export function MaterialsDayStrip({
   materials: { date: Date }[]
 }) {
   const days = weekDaysContaining(weekStart)
+  const today = organizationTodayCalendarDate()
   return (
     <div className="mt-3 grid grid-cols-7 gap-1">
       {days.map((day) => {
         const selected = isSameDay(day, selectedDate)
-        const isToday = isSameLondonDay(day, new Date())
+        const isToday = isSameDay(day, today)
         const count = countItemsOnDay(materials, day)
         return (
           <button

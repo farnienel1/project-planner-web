@@ -2755,6 +2755,9 @@ export type { MemberName, MemberNames, NameInOrganization, NamedPerson } from '.
 
 // 1.83.0: organisation insurance & accreditations (§31).
 export * from './orgCompliance'
+// Rulebook §5 (P712): may a Replace chosen online go on, asked inside its transaction (web, iOS, Android).
+export { ONLINE_REPLACE_DECISIONS, onlineReplaceDecision } from './onlineReplace'
+export type { OnlineReplaceBooking, OnlineReplaceDecision, OnlineReplaceResult, OnlineReplaceTarget } from './onlineReplace'
 // Rulebook 1.86.0 §2 / §5: Replace queued offline on iOS and Android, and its replay.
 export {
   OFFLINE_REPLACE_CHANGED_MESSAGE,

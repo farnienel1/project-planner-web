@@ -5,7 +5,8 @@ import Link from 'next/link'
 import '@/app/pages-ui.css'
 import '@/app/vo-tracker-ui.css'
 import { VariationStatusButtons } from './VariationStatusButtons'
-import { UploadBanner, VariationEditor, useVariationEditorSave } from './VariationEditor'
+import { UploadBanner, VariationEditor, readableVariationError, useVariationEditorSave } from './VariationEditor'
+import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -137,6 +138,8 @@ export function VariationTrackerScreen({
   const [dragId, setDragId] = useState<string | null>(null)
   const [filter, setFilter] = useState<VariationListFilter>('all')
   const [heading, setHeading] = useState('')
+  // The variation "Add to tracker" is adding: its id stays the same until it is saved or the heading changes.
+  const adding = useRef<{ id: string; heading: string } | null>(null)
   const [message, setMessage] = useState<{ text: string; tone: 'ok' | 'warn' | 'locked'; reload?: boolean; reopenId?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   // Owner 7 Dec: the variation whose editor is open over the tracker (the copy it opened with), and the Edit items
@@ -925,8 +928,11 @@ export function VariationTrackerScreen({
                 event.preventDefault()
                 if (!organization?.id || !actor || !heading.trim()) return
                 setBusy(true)
+                // Rulebook 1.168.0: Add pressed again after an answer was lost is the same variation, never a second one.
+                if (adding.current?.heading !== heading.trim()) adding.current = { id: newUuid(), heading: heading.trim() }
                 try {
                   const created = await createVariation({
+                    id: adding.current.id,
                     organizationId: organization.id,
                     parentType,
                     parentId: project.id,
@@ -944,11 +950,12 @@ export function VariationTrackerScreen({
                     existingRows: rows,
                     tracker: tracker ?? undefined,
                   })
+                  adding.current = null
                   setHeading('')
                   const warning = variationCopyWarning(created.saveOutcome)
                   setMessage({ text: warning || `${created.voNumber} added.`, tone: warning ? 'warn' : 'ok' })
                 } catch (error) {
-                  setMessage({ text: error instanceof Error ? error.message : 'Could not add it.', tone: 'warn' })
+                  setMessage({ text: error instanceof Error ? readableVariationError(error) : 'Could not add it.', tone: 'warn' })
                 } finally {
                   setBusy(false)
                 }

@@ -102,12 +102,6 @@
     "reason": "Profile summary shows the linked catalogue row's details (display only)."
   },
   {
-    "path": "components/wholesalers/WholesalersScreen.tsx",
-    "pattern": "toLocaleDateString",
-    "count": 2,
-    "reason": "FU-6: order sent / materials date label in the browser zone; display only, should use the organisation zone."
-  },
-  {
     "path": "lib/analytics/aggregations.ts",
     "pattern": "london-zone-constant",
     "count": 8,

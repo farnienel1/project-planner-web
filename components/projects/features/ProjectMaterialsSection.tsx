@@ -7,8 +7,11 @@
 import { canSendMaterialOrders } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import { addDays, format, startOfDay } from 'date-fns'
-import { organizationCurrentWeekStart } from '@/lib/orgTime/organizationWeek'
-import { coversCalendarDay } from '@/lib/ios-parity/londonTime'
+import {
+  organizationCurrentWeekStart,
+  organizationMidnightOfCalendarDate,
+  organizationTodayCalendarDate,
+} from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
@@ -33,6 +36,8 @@ import {
   MaterialsDayStrip,
   MaterialsWeekNavigator,
   StatusPill,
+  countItemsOnDay,
+  itemsOnDay,
   materialStatusTone,
 } from '@/components/projects/features/featureUi'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -120,7 +125,10 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
 
   // Rulebook §1 (1.36.0, FU-4): the organisation's current Monday–Sunday week, not the browser's.
   const [weekStart, setWeekStart] = useState(() => organizationCurrentWeekStart())
-  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  // The picked day of the strip, a calendar date like every day in it: today is the company's today, and a line or a
+  // send is saved on the company's midnight of it (`selectedDay`), whatever zone the computer is in.
+  const [selectedDate, setSelectedDate] = useState(() => organizationTodayCalendarDate())
+  const selectedDay = useMemo(() => organizationMidnightOfCalendarDate(selectedDate), [selectedDate])
   const [showAdd, setShowAdd] = useState(false)
   const [editingLine, setEditingLine] = useState<ProjectMaterialLine | null>(null)
   const [showSend, setShowSend] = useState(false)
@@ -162,8 +170,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
 
   const dayMaterials = useMemo(
     () =>
-      projectMaterials
-        .filter((m) => coversCalendarDay(new Date(m.date), selectedDate))
+      itemsOnDay(projectMaterials, selectedDate)
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
     [projectMaterials, selectedDate]
   )
@@ -171,8 +178,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   const weekItemCount = useMemo(() => {
     let n = 0
     for (let i = 0; i < 7; i++) {
-      const day = addDays(weekStart, i)
-      n += projectMaterials.filter((m) => coversCalendarDay(new Date(m.date), day)).length
+      n += countItemsOnDay(projectMaterials, addDays(weekStart, i))
     }
     return n
   }, [projectMaterials, weekStart])
@@ -251,7 +257,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
       {showAdd && (
         <MaterialsAddSheet
           project={project}
-          selectedDate={selectedDate}
+          selectedDate={selectedDay}
           onClose={() => setShowAdd(false)}
           onSaved={() => setShowAdd(false)}
         />
@@ -259,7 +265,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
       {editingLine && (
         <MaterialsAddSheet
           project={project}
-          selectedDate={selectedDate}
+          selectedDate={selectedDay}
           existing={editingLine}
           onClose={() => setEditingLine(null)}
           onSaved={() => setEditingLine(null)}
@@ -270,7 +276,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
         <MaterialsSendListSheet
           project={project}
           materials={dayMaterials}
-          materialsDay={selectedDate}
+          materialsDay={selectedDay}
           wholesalers={wholesalers}
           onClose={() => setShowSend(false)}
           onSent={() => setShowSend(false)}

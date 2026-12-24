@@ -17,6 +17,7 @@ import {
   sanitizeDocument,
 } from './sources'
 import { exportDocument, exportValue, isoInZone } from './values'
+import { loadWithFakeFirestore, refused, resetFirestore } from '../testing/firestoreFake'
 
 const LONDON = 'Europe/London'
 
@@ -386,4 +387,23 @@ test('1.71.0: former people, report checks and material contacts have their own 
 
 test('1.83.0: insurance & accreditations have their own file', () => {
   assert.equal(fileForDocument('orgCompliance', 'documents'), 'insuranceAccreditations')
+})
+
+test('1.168.0: a variation is listed once when two jobs differ only in the letter case of their id', async () => {
+  const { runCompanyExport } = loadWithFakeFirestore<typeof import('./runCompanyExport')>('../companyExport/runCompanyExport.ts')
+  const lower = '3f2b6c1e-1111-4222-8333-444455556666'
+  const upper = lower.toUpperCase()
+  resetFirestore({
+    'organizations/o1': { name: 'Acme Ltd', countryCode: 'GB', creatorUserId: 'founder' },
+    [`organizations/o1/projects/${lower}`]: { name: 'Web' },
+    [`organizations/o1/projects/${upper}`]: { name: 'Older iPhone' },
+    'organizations/o1/variations/V1': { parentId: lower, voNumber: 'VO-001' },
+    'organizations/o1/variations/V2': { parentId: upper, voNumber: 'VO-002' },
+  })
+  refused.add('organizations/o1/variations')
+  const result = await runCompanyExport({ db: {} as never, organizationId: 'o1', creatorUserId: 'founder', viewer: { id: 'founder', organizationId: 'o1' } as never, includeNotifications: false })
+  assert.deepEqual(result.problems, [])
+  const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()))
+  const rows = parseCsv(new TextDecoder().decode(files['variations.csv'])).slice(1)
+  assert.deepEqual(rows.map((row) => row[0]), ['V1', 'V2'])
 })

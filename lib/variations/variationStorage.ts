@@ -8,6 +8,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -15,6 +16,7 @@ import {
   updateDoc,
   where,
   Timestamp,
+  type Transaction,
   type Unsubscribe,
 } from 'firebase/firestore'
 import { deleteObject, ref } from 'firebase/storage'
@@ -32,6 +34,7 @@ import {
 } from '@/lib/variations/variationCodec'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
+  parseVariationLogDocument,
   parseVariationTrackerDocument,
   parseVariationTrades,
   VARIATION_TRADES_DOCUMENT_ID,
@@ -56,6 +59,7 @@ import {
   newVariationRow,
   variationAddedNotices,
   variationNoticeRecipients,
+  variationParentIdForms,
   variationCopyDocumentIds,
   variationItemCopyFields,
   variationRenumberCopyWrites,
@@ -134,10 +138,50 @@ function variationsFromMaps(rows: Record<string, unknown>[]): Variation[] {
   return rows.map((row) => variationFromFirestore(typeof row.id === 'string' ? row.id : '', row))
 }
 
+/**
+ * §1 "Job keys" (`variationParentIdForms`): every job id a stored variation of this job may name. iPhone builds before
+ * rulebook 1.8.0 filed them under the id in capitals (a derived id for one that is not a UUID). Read only: a new
+ * variation always stores the job's own id.
+ */
+function parentForms(parentId: string): string[] {
+  const forms = variationParentIdForms(parentId)
+  return forms.length > 0 ? forms : [parentId]
+}
+
+/** Every variation of the job in `variations`, whichever form of the job id it was filed under. */
+function jobVariationsQuery(organizationId: string, parentId: string) {
+  return query(variationsCollection(organizationId), where('parentId', 'in', parentForms(parentId)))
+}
+
+/** The job's own rows among the company's `settings/variationItem_{id}` copies. */
+function itemCopiesOfJob(docs: ReadonlyArray<{ id: string; data: () => unknown }>, parentId: string): Variation[] {
+  const forms = parentForms(parentId)
+  return docs.flatMap((entry) => {
+    const data = entry.data() as Record<string, unknown>
+    if (typeof data.parentId !== 'string' || !forms.includes(data.parentId)) return []
+    const rawId = (typeof data.id === 'string' && data.id) || entry.id.replace(/^variationItem_/, '')
+    return [variationFromFirestore(rawId, data)]
+  })
+}
+
+/**
+ * The same rows, asked of the server. A page has a listener open on `jobVariationsQuery`, and Firestore answers a
+ * second read of exactly that query from the listener's copy, which can be behind; the limit (Firestore's largest)
+ * makes it a query of its own. For anything that decides a number.
+ */
+function jobVariationsServerQuery(organizationId: string, parentId: string) {
+  return query(jobVariationsQuery(organizationId, parentId), limit(10_000))
+}
+
+/** The job's `variations`, removed ones included. A failed read throws: no number is decided from a partial list. */
+async function storedJobVariations(organizationId: string, parentId: string): Promise<Variation[]> {
+  const snap = await getDocs(jobVariationsServerQuery(organizationId, parentId))
+  return snap.docs.map((entry) => variationFromFirestore(entry.id, entry.data() as Record<string, unknown>))
+}
+
 async function readCollectionVariations(organizationId: string, parentId: string): Promise<Variation[]> {
   try {
-    const snap = await getDocs(query(variationsCollection(organizationId), where('parentId', '==', parentId)))
-    return snap.docs.map((entry) => variationFromFirestore(entry.id, entry.data() as Record<string, unknown>))
+    return await storedJobVariations(organizationId, parentId)
   } catch {
     return []
   }
@@ -158,46 +202,126 @@ async function readItemDocVariations(organizationId: string, parentId: string): 
     const snap = await getDocs(
       query(collection(db!, 'organizations', organizationId, 'settings'), where('recordType', '==', 'variationItem'))
     )
-    return snap.docs.flatMap((entry) => {
-      const data = entry.data() as Record<string, unknown>
-      if (data.parentId !== parentId) return []
-      const rawId =
-        (typeof data.id === 'string' && data.id) || entry.id.replace(/^variationItem_/, '')
-      return [variationFromFirestore(rawId, data)]
-    })
+    return itemCopiesOfJob(snap.docs, parentId)
   } catch {
     return []
   }
 }
 
-async function saveVariationSettingsLog(
+type LogParent = Pick<Variation, 'parentId' | 'parentType'>
+
+/**
+ * Rulebook 1.146.0 `variationLogSave`, once per entry: each laid over its stored entry (others untouched), entries
+ * stored without an id get their `variationLogItemId`. Null when there is nothing to write.
+ */
+function logWriteFields(
   organizationId: string,
-  parent: Pick<Variation, 'parentId' | 'parentType'>,
-  entry: VariationSaveFields
-): Promise<void> {
-  const ref = settingsLogRef(organizationId, parent.parentId)
-  // Rulebook 1.146.0 `variationLogSave`: this entry laid over its stored entry (others untouched), entries
-  // stored without an id get their `variationLogItemId`. A failed read never rewrites the log from a local copy.
-  const existing = await getDoc(ref)
-  const stored = existing.exists() ? (existing.data() as Record<string, unknown>) : null
-  const write = variationLogSave(stored, entry, { parentId: parent.parentId, parentType: parent.parentType, organizationId })
-  if (!write) return
-  const fields = { ...firestoreSaveFields(write), updatedAt: Timestamp.fromDate(new Date()) }
-  if (stored) await updateDoc(ref, fields)
-  else await setDoc(ref, fields, { merge: true })
+  parent: LogParent,
+  stored: Record<string, unknown> | null,
+  entries: ReadonlyArray<VariationSaveFields>
+): Record<string, unknown> | null {
+  let fields: Record<string, unknown> | null = null
+  for (const entry of entries) {
+    const write = variationLogSave(fields ? { ...(stored ?? {}), ...(fields as Record<string, unknown>) } : stored, entry, {
+      parentId: parent.parentId,
+      parentType: parent.parentType,
+      organizationId,
+    })
+    if (write) fields = { ...(fields ?? {}), ...firestoreSaveFields(write) }
+  }
+  return fields ? { ...fields, updatedAt: Timestamp.fromDate(new Date()) } : null
 }
 
-/** The job whose settings log an entry goes in: the screen's row, else the entry's own, else the open job. */
-function logParent(
-  log: VariationSaveFields,
-  screen: Pick<Variation, 'parentId' | 'parentType'> | undefined,
-  open?: Pick<Variation, 'parentId' | 'parentType'>
-): Pick<Variation, 'parentId' | 'parentType'> {
-  const own = log.fields as Pick<Variation, 'parentId' | 'parentType'>
-  return {
-    parentId: screen?.parentId || own.parentId || open?.parentId || '',
-    parentType: screen?.parentType || own.parentType || open?.parentType || 'project',
+/** The log as the transaction read it. */
+const logRead = (snap: { exists: () => boolean; data: () => unknown }): Record<string, unknown> | null =>
+  snap.exists() ? (snap.data() as Record<string, unknown>) : null
+
+/**
+ * Writes the job's log in the transaction that read it (`stored`). Rulebook 1.168.0 (§22): the log is only ever
+ * written this way, because it is the one document every save of a job's numbers has in common — two saves at once
+ * see each other through it, and a save that rewrote it from an older read would lose the other's entry.
+ *
+ * `full` (`savingWithLog`): the entries do not fit. Only its `updatedAt` is written, so another save of the job at
+ * the same moment still runs again and then reads this one's variation (`rowsSavedSince`).
+ */
+function writeLogIn(
+  transaction: Transaction,
+  organizationId: string,
+  parent: LogParent,
+  stored: Record<string, unknown> | null,
+  entries: ReadonlyArray<VariationSaveFields>,
+  full = false
+): void {
+  // Only a stored `updatedAt` is replaced: a new field would not fit either.
+  const touch = stored?.updatedAt != null ? { updatedAt: Timestamp.fromDate(new Date()) } : null
+  const fields = full ? touch : logWriteFields(organizationId, parent, stored, entries)
+  if (!fields) return
+  const ref = settingsLogRef(organizationId, parent.parentId)
+  if (stored) transaction.update(ref, fields)
+  else transaction.set(ref, fields, { merge: true })
+}
+
+/**
+ * Runs a save that writes the job's log with it. Firestore refuses a document over 1 MiB ("invalid-argument"), and with
+ * it the whole transaction: a log that has no room for the entry never stops the variation itself, so the save then
+ * runs without the entry (`full`) and the caller says the copy did not update, as for any other failed copy.
+ */
+async function savingWithLog<T>(save: (full: boolean) => Promise<T>): Promise<{ result: T; logSaved: boolean }> {
+  try {
+    return { result: await save(false), logSaved: true }
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== 'invalid-argument') throw error
+    console.error('[variations] the save was refused with its settings log entry; saving it without', error)
+    return { result: await save(true), logSaved: false }
   }
+}
+
+/** One entry of a save whose variation is already written (an edit, a status, a removal, evidence). */
+async function saveVariationSettingsLog(organizationId: string, parent: LogParent, entry: VariationSaveFields): Promise<void> {
+  const ref = settingsLogRef(organizationId, parent.parentId)
+  await runTransaction(db!, async (transaction) => {
+    writeLogIn(transaction, organizationId, parent, logRead(await transaction.get(ref)), [entry])
+  })
+}
+
+/**
+ * The job's variations that are not among `known` ids: saved by someone else since those were read. Asked inside a
+ * transaction once it has read the log (`log`), and again each time it runs again. `variations` is read as well as the
+ * log, because an entry can be missing there (a full log, an older app whose copy did not save).
+ */
+async function rowsSavedSince(
+  organizationId: string,
+  parentId: string,
+  log: Record<string, unknown> | null,
+  known: Iterable<string>
+): Promise<Variation[]> {
+  const ids = new Set([...known].map((id) => id.toLowerCase()))
+  const listed = await storedJobVariations(organizationId, parentId)
+  // An entry stored without an id gets a new one at every read, so it can never be told from a new variation: left out.
+  const logged = variationsFromMaps(fallbackItemMaps(log ?? undefined).filter((row) => typeof row.id === 'string' && row.id.trim() !== ''))
+  const rows: Variation[] = []
+  for (const row of [...listed, ...logged]) {
+    const key = row.id.trim().toLowerCase()
+    if (ids.has(key)) continue
+    ids.add(key)
+    rows.push(row)
+  }
+  return rows
+}
+
+/**
+ * Whether a stored variation is what this same call wrote (`set`, stamped with the call's own instant): the web SDK
+ * runs a transaction again when the answer to its commit is lost, and the second run then reads its own save. The
+ * number and place are compared too, because clearing a stale lock first carries the same stamp.
+ */
+function isOwnSave(stored: Record<string, unknown> | undefined, set: Record<string, unknown>, at: Timestamp, actorUid: string): boolean {
+  const updatedAt = stored?.updatedAt as { toMillis?: () => number } | undefined
+  return (
+    stored?.updatedByUid === actorUid &&
+    typeof updatedAt?.toMillis === 'function' &&
+    updatedAt.toMillis() === at.toMillis() &&
+    ['voNumber', 'sequence'].every((field) => !(field in set) || stored[field] === set[field])
+  )
 }
 
 /** A log entry whose dates are Firestore Timestamps already. */
@@ -210,16 +334,16 @@ export type VariationSaveOutcome = {
 }
 
 /**
- * Rulebook 1.52.0: the variation document (`variations/{id}`) is written first — it is the copy the security rules
- * judge (a refused write leaves no copy behind) — then its two copies older iOS builds read
- * (`settings/variationItem_{id}`, the settings log entry) in parallel. An edit is a partial update of the changed
- * fields (`variationWriteFields`); the log entry is laid over its stored entry (`variationLogSave`). A failed
- * copy is logged and returned, never swallowed; a failed variation write throws.
+ * Saves a change to a variation that exists (a new one is `createVariation`). Rulebook 1.52.0: the variation document
+ * (`variations/{id}`) is written first — it is the copy the security rules judge (a refused write leaves no copy
+ * behind) — then its two copies older iOS builds read (`settings/variationItem_{id}`, the settings log entry) in
+ * parallel. An edit is a partial update of the changed fields (`variationWriteFields`); the log entry is laid over its
+ * stored entry (`variationLogSave`). A failed copy is logged and returned, never swallowed; a failed variation write
+ * throws.
  */
 async function persistVariationDocument(
   organizationId: string,
   variation: Variation,
-  mode: 'create' | 'update' = 'update',
   base?: Variation | null,
   /** The changed fields when the rulebook worked them out for this action (`variationStatusChangeFields`). */
   change?: DocumentWriteFields | null
@@ -236,16 +360,13 @@ async function persistVariationDocument(
   const baseMap = base ? variationToFirestore(base) : null
   // With no stored copy yet the whole variation is written.
   const writeFields: typeof variationWriteFields = (before, next) => (change && before ? change : variationWriteFields(before, next))
-  if (mode === 'create') await setDoc(collectionRef, map, { merge: true })
-  else await savePartialDocument(collectionRef, map, writeFields, { userId, base: baseMap })
+  await savePartialDocument(collectionRef, map, writeFields, { userId, base: baseMap })
   const [item, log] = await Promise.allSettled([
-    mode === 'create'
-      ? setDoc(itemRef, itemPayload, { merge: true })
-      : savePartialDocument(itemRef, itemPayload, writeFields, { userId, base: baseMap ? { ...baseMap, ...extras } : null }),
+    savePartialDocument(itemRef, itemPayload, writeFields, { userId, base: baseMap ? { ...baseMap, ...extras } : null }),
     saveVariationSettingsLog(
       organizationId,
       variation,
-      storedEntry(mode === 'create' ? map : change ? { id: variation.id, ...change.set } : variationLogEntry(base, variation))
+      storedEntry(change ? { id: variation.id, ...change.set } : variationLogEntry(base, variation))
     ),
   ])
   const copiesFailed: Array<'item' | 'log'> = []
@@ -329,7 +450,7 @@ export function subscribeParentVariations(
   }
   const unsubs = [
     onSnapshot(
-      query(variationsCollection(organizationId), where('parentId', '==', parentId)),
+      jobVariationsQuery(organizationId, parentId),
       (snap) => {
         // A denied collection write stays in the local cache until the server answers.
         if (snap.metadata.hasPendingWrites) return
@@ -356,12 +477,7 @@ export function subscribeParentVariations(
     onSnapshot(
       query(collection(db!, 'organizations', organizationId, 'settings'), where('recordType', '==', 'variationItem')),
       (snap) => {
-        sources.items = snap.docs.flatMap((entry) => {
-          const data = entry.data() as Record<string, unknown>
-          if (data.parentId !== parentId) return []
-          const rawId = (typeof data.id === 'string' && data.id) || entry.id.replace(/^variationItem_/, '')
-          return [variationFromFirestore(rawId, data)]
-        })
+        sources.items = itemCopiesOfJob(snap.docs, parentId)
         publish()
       },
       () => publish()
@@ -509,7 +625,21 @@ async function saveVariationNotices(organizationId: string, notices: VariationNo
   )
 }
 
+/**
+ * Adds a variation. Rulebook 1.168.0 (§22 "Saving a variation"): ONE transaction reads the job's log
+ * (`settings/variations_{jobId}`) and its `variations`, makes the variation from the screen's rows plus those
+ * (`newVariationRow`: the number and the place are checked there), and writes `variations/{id}`, its
+ * `settings/variationItem_{id}` copy and the log entry together: all three or none (a log with no room left is the one
+ * exception, `savingWithLog`). Someone else's save of this job touches the same log, so the transaction runs again on
+ * what they saved: two people adding at once never get the same number.
+ *
+ * `id` is made once when the form opens and passed on every press of Save. A variation of that id already saved (the
+ * answer to its commit was lost, or an earlier press was) is kept, never refused for its own number and never added
+ * twice; what was typed since goes in as an edit. Online only (`OFFLINE_ACTIONS` has no `variations.save`).
+ */
 export async function createVariation(input: {
+  /** The new variation's id, one per opened form (`newUuid`). Without it each call is a new variation. */
+  id?: string
   organizationId: string
   parentType: VariationParentType
   parentId: string
@@ -530,35 +660,78 @@ export async function createVariation(input: {
   existingRows?: Variation[]
   tracker?: VariationTracker
 }): Promise<Variation & { saveOutcome: VariationSaveOutcome }> {
+  if (!db) throw new Error('Firestore not configured')
+  const id = input.id ?? newUuid()
   const allRows = input.existingRows ?? (await listParentVariations(input.organizationId, input.parentId))
   const tracker = input.tracker ?? (await loadVariationTracker(input.organizationId, input.parentId))
-  // Rulebook 1.146.0 `newVariationRow` (owner 26 Nov): the number the person saw in the field is saved exactly as typed;
-  // only a caller with no field (the tracker's quick add) gets the next number. A number ever held is refused.
-  const created = newVariationRow({
-    id: newUuid(),
-    organizationId: input.organizationId,
-    parentType: input.parentType,
-    parentId: input.parentId,
-    parentName: input.parentName,
-    origin: input.origin,
-    voNumber: input.voNumber,
-    heading: input.heading,
-    description: input.description,
-    status: input.status,
-    labour: input.labour,
-    materials: input.materials,
-    customLines: input.customLines,
-    subcontractorLines: input.subcontractorLines,
-    evidence: input.evidence.map(({ uploadedAt, ...item }) => ({ ...item, uploadedAtMs: uploadedAt.getTime() })),
-    existing: allRows,
-    tracker,
-    actor: input.actor,
-    nowMs: Date.now(),
-  })
-  if (!created.row) throw new Error(created.error)
-  // A new variation has neither date yet and no removed evidence: the screen's copy leaves them off.
-  const { submittedAt: _submittedAt, closedAt: _closedAt, removedEvidence: _removedEvidence, ...draft } = variationFromSaveRow(created.row)
-  const outcome = await persistVariationDocument(input.organizationId, draft, 'create')
+  const nowMs = Date.now()
+  const others = (rows: ReadonlyArray<{ id: string; voNumber: string; sequence?: number | null; numberHistory?: ReadonlyArray<{ from?: unknown; to?: unknown }> | null }>) =>
+    rows.filter((row) => (row.id || '').toLowerCase() !== id.toLowerCase())
+  const itemRef = itemCopyRef(input.organizationId, id)
+  const logRef = settingsLogRef(input.organizationId, input.parentId)
+  let written: Variation | null = null
+  const { result: stored, logSaved } = await savingWithLog((full) => runTransaction(db!, async (transaction) => {
+    // The settings copy first: the rules refuse a read of a `variations` document that is not there, and allow one of
+    // a missing settings document. The copy is written with the variation, so it is there only after a save.
+    if ((await transaction.get(itemRef)).exists()) {
+      const saved = await transaction.get(variationRef(input.organizationId, id))
+      if (saved.exists()) {
+        const row = variationFromFirestore(id, saved.data() as Record<string, unknown>)
+        // This press's own save (its instant), or an earlier press's: that one is not what was typed now.
+        if (row.createdAt.getTime() !== nowMs) written = null
+        return row
+      }
+    }
+    const log = logRead(await transaction.get(logRef))
+    const listed = await storedJobVariations(input.organizationId, input.parentId)
+    // Rulebook 1.146.0 `newVariationRow` (owner 26 Nov): the number the person saw in the field is saved exactly as
+    // typed; only a caller with no field (the tracker's quick add) gets the next number. A number ever held is refused.
+    const created = newVariationRow({
+      id,
+      organizationId: input.organizationId,
+      parentType: input.parentType,
+      parentId: input.parentId,
+      parentName: input.parentName,
+      origin: input.origin,
+      voNumber: input.voNumber,
+      heading: input.heading,
+      description: input.description,
+      status: input.status,
+      labour: input.labour,
+      materials: input.materials,
+      customLines: input.customLines,
+      subcontractorLines: input.subcontractorLines,
+      evidence: input.evidence.map(({ uploadedAt, ...item }) => ({ ...item, uploadedAtMs: uploadedAt.getTime() })),
+      existing: [...others(allRows), ...others(listed), ...others(parseVariationLogDocument(input.parentId, log))],
+      tracker,
+      actor: input.actor,
+      nowMs,
+    })
+    if (!created.row) throw new Error(created.error)
+    // A new variation has neither date yet and no removed evidence: the screen's copy leaves them off.
+    const { submittedAt: _submittedAt, closedAt: _closedAt, removedEvidence: _removedEvidence, ...row } = variationFromSaveRow(created.row)
+    const map = variationToFirestore(row)
+    transaction.set(variationRef(input.organizationId, id), map, { merge: true })
+    transaction.set(itemRef, { ...map, ...variationItemCopyFields(row, input.organizationId) }, { merge: true })
+    writeLogIn(transaction, input.organizationId, input, log, [storedEntry(map)], full)
+    written = row
+    return null
+  }))
+  let draft = (written ?? stored) as Variation
+  let outcome: VariationSaveOutcome = { copiesFailed: logSaved ? [] : ['log'] }
+  if (!written && stored) {
+    // Saved by an earlier press: what was typed since goes in as an edit (its number stays the one it was saved with).
+    draft = {
+      ...stored,
+      heading: input.heading,
+      description: input.description,
+      labour: input.labour,
+      materials: input.materials,
+      customLines: input.customLines ?? stored.customLines,
+      subcontractorLines: input.subcontractorLines ?? stored.subcontractorLines,
+    }
+    outcome = await updateVariation({ organizationId: input.organizationId, variation: draft, actorUid: input.actor.uid, base: stored })
+  }
   if (input.users) {
     void saveVariationNotices(
       input.organizationId,
@@ -585,7 +758,7 @@ export async function updateVariation(input: {
   base: Variation | null
 }): Promise<VariationSaveOutcome> {
   const next = withCounters({ ...input.variation, updatedByUid: input.actorUid, updatedAt: new Date() })
-  return persistVariationDocument(input.organizationId, next, 'update', input.base ? withCounters(input.base) : null)
+  return persistVariationDocument(input.organizationId, next, input.base ? withCounters(input.base) : null)
 }
 
 /**
@@ -738,7 +911,7 @@ export async function setVariationStatus(input: {
   const row = variationRowWithCounters(variationSaveRowOf(input.variation))
   const next = { ...variationFromSaveRow(variationRowWithStatus(row, change)), removedEvidence: input.variation.removedEvidence }
   const write = variationStatusChangeFields(row, change)
-  await persistVariationDocument(input.organizationId, next, 'update', withCounters(input.variation), {
+  await persistVariationDocument(input.organizationId, next, withCounters(input.variation), {
     set: firestoreSaveFields({ fields: write.set, timestampFields: write.timestampFields }),
     remove: write.remove,
   })
@@ -834,7 +1007,6 @@ export async function enableTracker(input: {
         updatedAt: now,
         updatedByUid: input.actorUid,
       },
-      'update',
       row
     )
   }
@@ -917,8 +1089,9 @@ async function clearStaleNumberLock(organizationId: string, id: string, stamp: R
  * `VariationsChangedError` when they changed since the screen loaded them (`baseRows`), works out the numbers from the
  * stored copies (pinned Submitted / Closed keep theirs; a number ever issued is never reused) and writes only each
  * row's `sequence` and, when its number changes, `voNumber` with one appended `numberHistory` entry; the tracker
- * version goes up. Then the `settings/variationItem_{id}` copies and the settings log get the same numbers; a copy
- * that fails is returned, never swallowed. Returns the plan rows that changed.
+ * version goes up, and (1.168.0) the job's log is read and written in it, so a variation added at the same moment is
+ * seen. Then the `settings/variationItem_{id}` copies get the same numbers; a copy that fails is returned, never
+ * swallowed. Returns the plan rows that changed.
  */
 export async function applyVariationOrder(input: {
   organizationId: string
@@ -935,6 +1108,7 @@ export async function applyVariationOrder(input: {
   const baseIds = new Set(input.baseRows.filter((row) => row.id).map((row) => row.id.toLowerCase()))
   if (current.some((row) => !baseIds.has(row.id.toLowerCase()))) throw new VariationsChangedError()
   const trackerDoc = trackerRef(input.organizationId, input.parentId)
+  const logRef = settingsLogRef(input.organizationId, input.parentId)
   const now = Timestamp.now()
   const stamp = { updatedAt: now, updatedByUid: input.actor.uid, ...(writeMetadataFields(input.actor.uid, 'web') ?? {}) }
   // Rulebook 1.63.0 (`variationStaleNumberLocks`): an Open variation that still stores `voNumberLocked: true` (reopened
@@ -948,8 +1122,11 @@ export async function applyVariationOrder(input: {
   // job with a variation stored only in its settings copies (older iPhone). Such a row is then handled by
   // `variationRenumberMissingRefusal` with its own message, and only when the new order changes it.
   const collectionIds = new Set(current.map((row) => row.id.toLowerCase()))
-  const outcome = await runTransaction(db!, async (transaction) => {
+  type OrderSave = { plan: ReturnType<typeof variationRenumberPlan>; writes: Array<{ id: string; set: Record<string, unknown> }>; stored: Map<string, Record<string, unknown>> }
+  let written: OrderSave | null = null
+  const { result: outcome, logSaved } = await savingWithLog((full) => runTransaction(db!, async (transaction): Promise<OrderSave> => {
     const trackerSnap = await transaction.get(trackerDoc)
+    const log = logRead(await transaction.get(logRef))
     const snaps = await Promise.all(
       input.baseRows.map((row) =>
         collectionIds.has(row.id.toLowerCase()) ? transaction.get(variationRef(input.organizationId, row.id)) : Promise.resolve(null)
@@ -963,6 +1140,10 @@ export async function applyVariationOrder(input: {
       stored.set(row.id, data)
       return variationFromFirestore(row.id, data)
     })
+    // Run again after its own save went through (`isOwnSave`): that save stands, it is no conflict with itself.
+    if (written?.writes.some((write) => isOwnSave(stored.get(write.id), write.set, now, input.actor.uid))) return written
+    // Rulebook 1.168.0: a variation added since the screen's list was read.
+    if ((await rowsSavedSince(input.organizationId, input.parentId, log, baseIds)).length > 0) throw new VariationsChangedError()
     if (variationRenumberConflict(input.baseRows.map(renumberRow), live.map(renumberRow))) throw new VariationsChangedError()
     const trackerStored = trackerFromFirestore(input.parentId, trackerSnap.exists() ? (trackerSnap.data() as Record<string, unknown>) : undefined)
     const plan = variationRenumberPlan({
@@ -992,36 +1173,42 @@ export async function applyVariationOrder(input: {
       ? variationTrackerWriteFields(trackerSnap.data() as Record<string, unknown>, { kind: 'renumbered' })
       : null
     if (renumbered) transaction.update(trackerDoc, firestoreUpdateFields(renumbered))
-    return { plan, writes, stored }
-  })
-  const copiesFailed: string[] = []
+    // Every changed variation's log entry in one write, in the order they changed.
+    const entries = writes.flatMap((write) => {
+      const { log: entry } = variationRenumberCopyWrites({
+        variationId: write.id,
+        stored: stored.get(write.id),
+        set: write.set,
+        item: null,
+        actorUserId: input.actor.uid,
+        atMs: now.toMillis(),
+      })
+      return entry ? [entry] : []
+    })
+    writeLogIn(transaction, input.organizationId, { parentId: input.parentId, parentType: input.baseRows[0]?.parentType ?? 'project' }, log, entries, full)
+    written = { plan, writes, stored }
+    return written
+  }))
+  const copiesFailed = new Set<string>(logSaved ? [] : outcome.writes.map((write) => write.id))
   await Promise.all(
     outcome.writes.map(async (write) => {
       const itemRef = itemCopyRef(input.organizationId, write.id)
-      const copies = (item: Record<string, unknown> | null) =>
-        variationRenumberCopyWrites({
-          variationId: write.id,
-          stored: outcome.stored.get(write.id),
-          set: write.set,
-          item,
-          actorUserId: input.actor.uid,
-          atMs: now.toMillis(),
-        })
       try {
         const item = await getDoc(itemRef)
-        const copy = item.exists() ? copies(item.data() as Record<string, unknown>).item : null
+        const copy = item.exists()
+          ? variationRenumberCopyWrites({
+              variationId: write.id,
+              stored: outcome.stored.get(write.id),
+              set: write.set,
+              item: item.data() as Record<string, unknown>,
+              actorUserId: input.actor.uid,
+              atMs: now.toMillis(),
+            }).item
+          : null
         if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })
       } catch (error) {
-        copiesFailed.push(write.id)
+        copiesFailed.add(write.id)
         console.error('[variations] a renumbered settings copy did not save', error)
-      }
-      try {
-        const { log } = copies(null)
-        const parent = input.baseRows.find((row) => row.id === write.id)
-        if (log) await saveVariationSettingsLog(input.organizationId, logParent(log, parent), log)
-      } catch (error) {
-        if (!copiesFailed.includes(write.id)) copiesFailed.push(write.id)
-        console.error('[variations] a renumbered settings log entry did not save', error)
       }
     })
   )
@@ -1040,7 +1227,7 @@ export async function applyVariationOrder(input: {
       })
     ).catch(() => {})
   }
-  return { changed, copiesFailed }
+  return { changed, copiesFailed: [...copiesFailed] }
 }
 
 /**
@@ -1052,9 +1239,10 @@ export async function applyVariationOrder(input: {
  * copies (`variationNumberChangeWrites`; a reuse the user confirmed stays allowed), writes
  * `variationNumberChangeWriteFields(...).set` on the variation and ALWAYS writes the tracker
  * (`variationNumberChangeTrackerWriteFields`: the `renumbered` update, or the `enable` create on a job with none), so
- * two changes — or a change and a drag — on one job serialise. Then the `settings/variationItem_{id}` copy and the
- * settings log entry take the same fields, as `applyVariationOrder` does (a failed copy is returned, never
- * swallowed), and the job's managers are told (`variation_renumbered`, never the actor).
+ * two changes — or a change and a drag — on one job serialise; the job's log is read and written in it too (1.168.0), so
+ * a variation added at the same moment counts. Then the `settings/variationItem_{id}` copy takes the same fields, as
+ * `applyVariationOrder` does (a failed copy is returned, never swallowed), and the job's managers are told
+ * (`variation_renumbered`, never the actor).
  */
 export async function changeVariationNumber(input: {
   organizationId: string
@@ -1080,7 +1268,7 @@ export async function changeVariationNumber(input: {
   }
   // Every variation of the job as stored, removed included (a failed read throws: nothing is decided from a partial
   // list).
-  const currentSnap = await getDocs(query(variationsCollection(input.organizationId), where('parentId', '==', input.parentId)))
+  const currentSnap = await getDocs(jobVariationsServerQuery(input.organizationId, input.parentId))
   const current = new Map<string, Record<string, unknown>>()
   for (const entry of currentSnap.docs) current.set(entry.id, entry.data() as Record<string, unknown>)
   const ids = new Set([...current.keys()].map((id) => id.toLowerCase()))
@@ -1109,19 +1297,44 @@ export async function changeVariationNumber(input: {
   if (targetId && preview?.clearStaleLockFirst) await clearStaleNumberLock(input.organizationId, targetId, stamp)
 
   const storedIds = [...current.keys()]
-  const outcome = await runTransaction(db!, async (transaction) => {
+  const logRef = settingsLogRef(input.organizationId, input.parentId)
+  type NumberSave = {
+    id: string
+    writes: ReturnType<typeof variationNumberChangeWrites>
+    stored: Record<string, unknown>
+    rows: ReturnType<typeof variationNumberChangeRow>[]
+    tracker: { prefix: string; padding: number }
+  }
+  let written: NumberSave | null = null
+  const copyWrites = (save: NumberSave, item: Record<string, unknown> | null) =>
+    variationRenumberCopyWrites({
+      variationId: save.id,
+      stored: save.stored,
+      set: save.writes.variationSet,
+      item,
+      actorUserId: input.actor.uid,
+      atMs: now.toMillis(),
+      numberChange: { variations: save.rows, tracker: save.tracker },
+    })
+  const { result: outcome, logSaved } = await savingWithLog((full) => runTransaction(db!, async (transaction): Promise<NumberSave> => {
     const trackerSnap = await transaction.get(trackerDoc)
+    const log = logRead(await transaction.get(logRef))
     const snaps = await Promise.all(storedIds.map((id) => transaction.get(variationRef(input.organizationId, id))))
     const stored = new Map<string, Record<string, unknown>>()
     snaps.forEach((snap, index) => {
       if (snap.exists()) stored.set(storedIds[index], snap.data() as Record<string, unknown>)
     })
+    // Run again after its own save went through (`isOwnSave`): that save stands.
+    if (written && isOwnSave(stored.get(written.id), written.writes.variationSet, now, input.actor.uid)) return written
+    // Rulebook 1.168.0: a variation added since the list above was read counts too.
+    const known = [...storedIds, ...screenOnly.map((row) => row.id)]
+    const alsoSaved = [...screenOnly, ...(await rowsSavedSince(input.organizationId, input.parentId, log, known))]
     const trackerData = trackerSnap.exists() ? (trackerSnap.data() as Record<string, unknown>) : null
     const writes = variationNumberChangeWrites({
       ask,
       stored,
       parse: variationFromFirestore,
-      screenOnly,
+      screenOnly: alsoSaved,
       trackerData,
       tracker: trackerFromFirestore(input.parentId, trackerData ?? undefined),
       parentId: input.parentId,
@@ -1134,43 +1347,29 @@ export async function changeVariationNumber(input: {
     if (writes.tracker.create) transaction.set(trackerDoc, writes.tracker.set)
     else transaction.update(trackerDoc, firestoreUpdateFields(writes.tracker))
     const tracker = trackerFromFirestore(input.parentId, trackerData ?? undefined)
-    return {
+    const save: NumberSave = {
       id,
       writes,
       stored: stored.get(id) as Record<string, unknown>,
       // The rows and tracker this transaction read, for the settings copy's write (1.108.0 `variations`, `tracker`).
-      rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...screenOnly].map(variationNumberChangeRow),
+      rows: [...[...stored.entries()].map(([key, data]) => variationFromFirestore(key, data)), ...alsoSaved].map(variationNumberChangeRow),
       tracker: { prefix: tracker.prefix, padding: tracker.padding },
     }
-  })
+    const { log: entry } = copyWrites(save, null)
+    if (entry) writeLogIn(transaction, input.organizationId, input, log, [entry], full)
+    written = save
+    return save
+  }))
 
-  let copiesFailed = false
+  let copiesFailed = !logSaved
   const itemRef = itemCopyRef(input.organizationId, outcome.id)
-  const copies = (item: Record<string, unknown> | null) =>
-    variationRenumberCopyWrites({
-      variationId: outcome.id,
-      stored: outcome.stored,
-      set: outcome.writes.variationSet,
-      item,
-      actorUserId: input.actor.uid,
-      atMs: now.toMillis(),
-      numberChange: { variations: outcome.rows, tracker: outcome.tracker },
-    })
   try {
     const item = await getDoc(itemRef)
-    const copy = item.exists() ? copies(item.data() as Record<string, unknown>).item : null
+    const copy = item.exists() ? copyWrites(outcome, item.data() as Record<string, unknown>).item : null
     if (copy) await updateDoc(itemRef, { ...firestoreSaveFields(copy), ...stamp })
   } catch (error) {
     copiesFailed = true
     console.error('[variations] a changed number\'s settings copy did not save', error)
-  }
-  try {
-    const { log } = copies(null)
-    const parent = input.screenRows.find((row) => row.id.toLowerCase() === outcome.id.toLowerCase())
-    if (log) await saveVariationSettingsLog(input.organizationId, logParent(log, parent, input), log)
-  } catch (error) {
-    copiesFailed = true
-    console.error('[variations] a changed number\'s settings log entry did not save', error)
   }
   const parentName = input.screenRows.find((row) => row.parentName)?.parentName
   await saveVariationNotices(

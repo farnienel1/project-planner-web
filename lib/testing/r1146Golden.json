@@ -6597,375 +6597,9 @@
   },
   "create, item copy refused": {
    "result": {
-    "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-    "orgId": "org",
-    "parentType": "project",
-    "parentId": "JOB-1",
-    "parentName": "Riverside Flats",
-    "origin": "app",
-    "voNumber": "VO-010",
-    "sequence": 6,
-    "voNumberLocked": false,
-    "numberHistory": [],
-    "heading": "New wall",
-    "description": "Text",
-    "status": "open",
-    "labour": [
-     {
-      "id": "L1",
-      "trade": "Electrician",
-      "hours": 8,
-      "operatives": 2,
-      "hoursEach": 4
-     },
-     {
-      "id": "L2",
-      "trade": " Plumber ",
-      "hours": 3.5
-     }
-    ],
-    "materials": [
-     {
-      "id": "M1",
-      "name": "Cable",
-      "quantity": "100m",
-      "quantityValue": 100,
-      "unit": "m"
-     },
-     {
-      "id": "M2",
-      "name": "Sundries",
-      "quantity": "1-"
-     }
-    ],
-    "evidence": [
-     {
-      "id": "E1",
-      "fileName": "wall.jpg",
-      "contentType": "image/jpeg",
-      "sizeBytes": 1200,
-      "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-      "downloadURL": "https://x.test/1",
-      "uploadedByUid": "u-actor",
-      "uploadedAt": "2026-12-01T10:00:00.000Z"
-     }
-    ],
-    "totalLabourHours": 11.5,
-    "materialLineCount": 2,
-    "evidenceCount": 1,
-    "createdByUid": "U-MGR",
-    "createdByName": "max Manager",
-    "createdAt": "2026-12-23T09:30:00.000Z",
-    "updatedByUid": "U-MGR",
-    "updatedAt": "2026-12-23T09:30:00.000Z",
-    "statusHistory": [
-     {
-      "status": "open",
-      "byUid": "U-MGR",
-      "byName": "max Manager",
-      "at": "2026-12-23T09:30:00.000Z"
-     }
-    ],
-    "isDeleted": false,
-    "customLines": [
-     {
-      "id": "C1",
-      "name": "Hire",
-      "description": "Tower",
-      "quantity": 2,
-      "cost": 45.5
-     }
-    ],
-    "subcontractorLines": [
-     {
-      "id": "S1",
-      "subcontractorId": "SUB1",
-      "name": "Steele Roofing",
-      "quoteNumber": "Q9",
-      "quantity": 1,
-      "cost": 900
-     }
-    ],
-    "saveOutcome": {
-     "copiesFailed": [
-      "log"
-     ]
-    }
+    "error": "refused organizations/org/settings/variations_JOB-1"
    },
-   "writes": [
-    {
-     "op": "merge",
-     "path": "organizations/org/variations/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-     "data": {
-      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-      "orgId": "org",
-      "parentType": "project",
-      "parentId": "JOB-1",
-      "parentName": "Riverside Flats",
-      "origin": "app",
-      "voNumber": "VO-010",
-      "sequence": 6,
-      "voNumberLocked": false,
-      "numberHistory": [],
-      "heading": "New wall",
-      "description": "Text",
-      "status": "open",
-      "labour": [
-       {
-        "id": "L1",
-        "trade": "Electrician",
-        "hours": 8,
-        "operatives": 2,
-        "hoursEach": 4
-       },
-       {
-        "id": "L2",
-        "trade": " Plumber ",
-        "hours": 3.5
-       }
-      ],
-      "materials": [
-       {
-        "id": "M1",
-        "name": "Cable",
-        "quantity": "100m",
-        "quantityValue": 100,
-        "unit": "m"
-       },
-       {
-        "id": "M2",
-        "name": "Sundries",
-        "quantity": "1-"
-       }
-      ],
-      "customLines": [
-       {
-        "id": "C1",
-        "name": "Hire",
-        "description": "Tower",
-        "quantity": 2,
-        "cost": 45.5
-       }
-      ],
-      "subcontractorLines": [
-       {
-        "id": "S1",
-        "subcontractorId": "SUB1",
-        "name": "Steele Roofing",
-        "quoteNumber": "Q9",
-        "quantity": 1,
-        "cost": 900
-       }
-      ],
-      "evidence": [
-       {
-        "id": "E1",
-        "fileName": "wall.jpg",
-        "contentType": "image/jpeg",
-        "sizeBytes": 1200,
-        "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-        "downloadURL": "https://x.test/1",
-        "uploadedByUid": "u-actor",
-        "uploadedAt": {
-         "timestamp": 1796119200000
-        }
-       }
-      ],
-      "totalLabourHours": 11.5,
-      "materialLineCount": 2,
-      "evidenceCount": 1,
-      "createdByUid": "U-MGR",
-      "createdByName": "max Manager",
-      "createdAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "statusHistory": [
-       {
-        "status": "open",
-        "byUid": "U-MGR",
-        "byName": "max Manager",
-        "at": {
-         "timestamp": 1798018200000
-        }
-       }
-      ],
-      "submittedAt": null,
-      "closedAt": null,
-      "isDeleted": false
-     }
-    },
-    {
-     "op": "merge",
-     "path": "organizations/org/settings/variationItem_6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-     "data": {
-      "id": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-      "orgId": "org",
-      "parentType": "project",
-      "parentId": "JOB-1",
-      "parentName": "Riverside Flats",
-      "origin": "app",
-      "voNumber": "VO-010",
-      "sequence": 6,
-      "voNumberLocked": false,
-      "numberHistory": [],
-      "heading": "New wall",
-      "description": "Text",
-      "status": "open",
-      "labour": [
-       {
-        "id": "L1",
-        "trade": "Electrician",
-        "hours": 8,
-        "operatives": 2,
-        "hoursEach": 4
-       },
-       {
-        "id": "L2",
-        "trade": " Plumber ",
-        "hours": 3.5
-       }
-      ],
-      "materials": [
-       {
-        "id": "M1",
-        "name": "Cable",
-        "quantity": "100m",
-        "quantityValue": 100,
-        "unit": "m"
-       },
-       {
-        "id": "M2",
-        "name": "Sundries",
-        "quantity": "1-"
-       }
-      ],
-      "customLines": [
-       {
-        "id": "C1",
-        "name": "Hire",
-        "description": "Tower",
-        "quantity": 2,
-        "cost": 45.5
-       }
-      ],
-      "subcontractorLines": [
-       {
-        "id": "S1",
-        "subcontractorId": "SUB1",
-        "name": "Steele Roofing",
-        "quoteNumber": "Q9",
-        "quantity": 1,
-        "cost": 900
-       }
-      ],
-      "evidence": [
-       {
-        "id": "E1",
-        "fileName": "wall.jpg",
-        "contentType": "image/jpeg",
-        "sizeBytes": 1200,
-        "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-        "downloadURL": "https://x.test/1",
-        "uploadedByUid": "u-actor",
-        "uploadedAt": {
-         "timestamp": 1796119200000
-        }
-       }
-      ],
-      "totalLabourHours": 11.5,
-      "materialLineCount": 2,
-      "evidenceCount": 1,
-      "createdByUid": "U-MGR",
-      "createdByName": "max Manager",
-      "createdAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "statusHistory": [
-       {
-        "status": "open",
-        "byUid": "U-MGR",
-        "byName": "max Manager",
-        "at": {
-         "timestamp": 1798018200000
-        }
-       }
-      ],
-      "submittedAt": null,
-      "closedAt": null,
-      "isDeleted": false,
-      "recordType": "variationItem",
-      "organizationId": "org"
-     }
-    },
-    {
-     "op": "set",
-     "path": "organizations/org/notifications/D4735E3A-265E-46EE-803F-59718B9B5D03",
-     "data": {
-      "organizationId": "org",
-      "type": "variation",
-      "title": "New variation added",
-      "message": "New variation added to Riverside Flats",
-      "userId": "U-ADM",
-      "relatedId": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-      "requiresPermission": null,
-      "deepLinkUserId": null,
-      "isRead": false,
-      "createdAt": {
-       "_methodName": "serverTimestamp"
-      },
-      "actorUserId": "U-MGR",
-      "catalogue": "projects"
-     }
-    },
-    {
-     "op": "set",
-     "path": "organizations/org/notifications/4E074085-62BE-4B8B-80CE-05C1DECFE3AD",
-     "data": {
-      "organizationId": "org",
-      "type": "variation",
-      "title": "New variation added",
-      "message": "New variation added to Riverside Flats",
-      "userId": "U-NONE",
-      "relatedId": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-      "requiresPermission": null,
-      "deepLinkUserId": null,
-      "isRead": false,
-      "createdAt": {
-       "_methodName": "serverTimestamp"
-      },
-      "actorUserId": "U-MGR",
-      "catalogue": "projects"
-     }
-    },
-    {
-     "op": "set",
-     "path": "organizations/org/notifications/4B227777-D4DD-4FC6-8C6F-884F48641D02",
-     "data": {
-      "organizationId": "org",
-      "type": "variation",
-      "title": "New variation added",
-      "message": "New variation added to Riverside Flats",
-      "userId": "U-ZED",
-      "relatedId": "6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
-      "requiresPermission": null,
-      "deepLinkUserId": null,
-      "isRead": false,
-      "createdAt": {
-       "_methodName": "serverTimestamp"
-      },
-      "actorUserId": "U-MGR",
-      "catalogue": "projects"
-     }
-    }
-   ]
+   "writes": []
   },
   "edit": {
    "result": {
@@ -10560,223 +10194,11 @@
     },
     {
      "op": "update",
-     "path": "organizations/org/settings/variationItem_v3",
-     "data": {
-      "sequence": 1,
-      "voNumber": "VO-001",
-      "numberHistory": [
-       {
-        "from": "VO-009",
-        "to": "VO-003",
-        "at": {
-         "timestamp": 1793869200000
-        },
-        "byUid": "U-ADM"
-       },
-       {
-        "from": "VO-003",
-        "to": "VO-001",
-        "at": {
-         "timestamp": 1798018200000
-        },
-        "byUid": "U-MGR"
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedBy": "U-MGR",
-      "updatedFrom": "web"
-     }
-    },
-    {
-     "op": "update",
-     "path": "organizations/org/settings/variationItem_v1",
-     "data": {
-      "sequence": 3,
-      "voNumber": "VO-003",
-      "numberHistory": [
-       {
-        "from": "VO-001",
-        "to": "VO-003",
-        "at": {
-         "timestamp": 1798018200000
-        },
-        "byUid": "U-MGR"
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedBy": "U-MGR",
-      "updatedFrom": "web"
-     }
-    },
-    {
-     "op": "update",
      "path": "organizations/org/settings/variations_JOB-1",
      "data": {
       "items": [
        {
         "id": "v1",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-001",
-        "sequence": 1,
-        "voNumberLocked": false,
-        "numberHistory": [],
-        "heading": "Heading v1",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v2",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-002",
-        "sequence": 2,
-        "voNumberLocked": true,
-        "numberHistory": [],
-        "heading": "Heading v2",
-        "description": "",
-        "status": "submitted",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "submitted",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1795165200000
-          }
-         }
-        ],
-        "submittedAt": {
-         "timestamp": 1795165200000
-        },
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v3",
         "orgId": "org",
         "parentType": "project",
         "parentId": "JOB-1",
@@ -10784,182 +10206,17 @@
         "origin": "app",
         "voNumber": "VO-003",
         "sequence": 3,
-        "voNumberLocked": true,
+        "voNumberLocked": false,
         "numberHistory": [
          {
-          "from": "VO-009",
+          "from": "VO-001",
           "to": "VO-003",
           "at": {
-           "timestamp": 1793869200000
+           "timestamp": 1798018200000
           },
-          "byUid": "U-ADM"
+          "byUid": "U-MGR"
          }
         ],
-        "heading": "Heading v3",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v5",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-005",
-        "sequence": 4,
-        "voNumberLocked": false,
-        "numberHistory": [],
-        "heading": "Heading v5",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      }
-     }
-    },
-    {
-     "op": "update",
-     "path": "organizations/org/settings/variations_JOB-1",
-     "data": {
-      "items": [
-       {
-        "id": "v1",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-001",
-        "sequence": 1,
-        "voNumberLocked": false,
-        "numberHistory": [],
         "heading": "Heading v1",
         "description": "",
         "status": "open",
@@ -11198,6 +10455,83 @@
         "submittedAt": null,
         "closedAt": null,
         "isDeleted": false
+       },
+       {
+        "id": "v5",
+        "orgId": "org",
+        "parentType": "project",
+        "parentId": "JOB-1",
+        "parentName": "Riverside Flats",
+        "origin": "app",
+        "voNumber": "VO-005",
+        "sequence": 4,
+        "voNumberLocked": false,
+        "numberHistory": [],
+        "heading": "Heading v5",
+        "description": "",
+        "status": "open",
+        "labour": [
+         {
+          "id": "L1",
+          "trade": "Electrician",
+          "hours": 8,
+          "operatives": 2,
+          "hoursEach": 4
+         },
+         {
+          "id": "L2",
+          "trade": "Labourer",
+          "hours": 2
+         }
+        ],
+        "materials": [
+         {
+          "id": "M1",
+          "name": "Cable",
+          "quantity": "100m"
+         }
+        ],
+        "customLines": [],
+        "subcontractorLines": [],
+        "evidence": [
+         {
+          "id": "E1",
+          "fileName": "wall.jpg",
+          "contentType": "image/jpeg",
+          "sizeBytes": 1200,
+          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
+          "downloadURL": "https://x.test/1",
+          "uploadedByUid": "u-actor",
+          "uploadedAt": {
+           "timestamp": 1796119200000
+          }
+         }
+        ],
+        "totalLabourHours": 10,
+        "materialLineCount": 1,
+        "evidenceCount": 1,
+        "createdByUid": "U-ADM",
+        "createdByName": "Ann Admin",
+        "createdAt": {
+         "timestamp": 1793610000000
+        },
+        "updatedByUid": "U-ADM",
+        "updatedAt": {
+         "timestamp": 1793610000000
+        },
+        "statusHistory": [
+         {
+          "status": "open",
+          "byUid": "U-ADM",
+          "byName": "Ann Admin",
+          "at": {
+           "timestamp": 1793610000000
+          }
+         }
+        ],
+        "submittedAt": null,
+        "closedAt": null,
+        "isDeleted": false
        }
       ],
       "updatedAt": {
@@ -11207,264 +10541,58 @@
     },
     {
      "op": "update",
-     "path": "organizations/org/settings/variations_JOB-1",
+     "path": "organizations/org/settings/variationItem_v3",
      "data": {
-      "items": [
+      "sequence": 1,
+      "voNumber": "VO-001",
+      "numberHistory": [
        {
-        "id": "v1",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-003",
-        "sequence": 3,
-        "voNumberLocked": false,
-        "numberHistory": [
-         {
-          "from": "VO-001",
-          "to": "VO-003",
-          "at": {
-           "timestamp": 1798018200000
-          },
-          "byUid": "U-MGR"
-         }
-        ],
-        "heading": "Heading v1",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
+        "from": "VO-009",
+        "to": "VO-003",
+        "at": {
+         "timestamp": 1793869200000
         },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
+        "byUid": "U-ADM"
        },
        {
-        "id": "v2",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-002",
-        "sequence": 2,
-        "voNumberLocked": true,
-        "numberHistory": [],
-        "heading": "Heading v2",
-        "description": "",
-        "status": "submitted",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
+        "from": "VO-003",
+        "to": "VO-001",
+        "at": {
+         "timestamp": 1798018200000
         },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "submitted",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1795165200000
-          }
-         }
-        ],
-        "submittedAt": {
-         "timestamp": 1795165200000
-        },
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v3",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-003",
-        "sequence": 3,
-        "voNumberLocked": true,
-        "numberHistory": [
-         {
-          "from": "VO-009",
-          "to": "VO-003",
-          "at": {
-           "timestamp": 1793869200000
-          },
-          "byUid": "U-ADM"
-         }
-        ],
-        "heading": "Heading v3",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
+        "byUid": "U-MGR"
        }
       ],
       "updatedAt": {
        "timestamp": 1798018200000
-      }
+      },
+      "updatedByUid": "U-MGR",
+      "updatedBy": "U-MGR",
+      "updatedFrom": "web"
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/settings/variationItem_v1",
+     "data": {
+      "sequence": 3,
+      "voNumber": "VO-003",
+      "numberHistory": [
+       {
+        "from": "VO-001",
+        "to": "VO-003",
+        "at": {
+         "timestamp": 1798018200000
+        },
+        "byUid": "U-MGR"
+       }
+      ],
+      "updatedAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedByUid": "U-MGR",
+      "updatedBy": "U-MGR",
+      "updatedFrom": "web"
      }
     },
     {
@@ -11609,369 +10737,6 @@
      "path": "organizations/org/variationTrackers/JOB-1",
      "data": {
       "version": 5
-     }
-    },
-    {
-     "op": "update",
-     "path": "organizations/org/settings/variationItem_v1",
-     "data": {
-      "sequence": 4,
-      "voNumber": "VO-005",
-      "numberHistory": [
-       {
-        "from": "VO-001",
-        "to": "VO-005",
-        "at": {
-         "timestamp": 1798018200000
-        },
-        "byUid": "U-MGR"
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedBy": "U-MGR",
-      "updatedFrom": "web"
-     }
-    },
-    {
-     "op": "update",
-     "path": "organizations/org/settings/variations_JOB-1",
-     "data": {
-      "items": [
-       {
-        "id": "v1",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-001",
-        "sequence": 1,
-        "voNumberLocked": false,
-        "numberHistory": [],
-        "heading": "Heading v1",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v2",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-002",
-        "sequence": 2,
-        "voNumberLocked": true,
-        "numberHistory": [],
-        "heading": "Heading v2",
-        "description": "",
-        "status": "submitted",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "submitted",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1795165200000
-          }
-         }
-        ],
-        "submittedAt": {
-         "timestamp": 1795165200000
-        },
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v3",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-003",
-        "sequence": 3,
-        "voNumberLocked": true,
-        "numberHistory": [
-         {
-          "from": "VO-009",
-          "to": "VO-003",
-          "at": {
-           "timestamp": 1793869200000
-          },
-          "byUid": "U-ADM"
-         }
-        ],
-        "heading": "Heading v3",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       },
-       {
-        "id": "v5",
-        "orgId": "org",
-        "parentType": "project",
-        "parentId": "JOB-1",
-        "parentName": "Riverside Flats",
-        "origin": "app",
-        "voNumber": "VO-001",
-        "sequence": 1,
-        "voNumberLocked": false,
-        "numberHistory": [
-         {
-          "from": "VO-005",
-          "to": "VO-001",
-          "at": {
-           "timestamp": 1798018200000
-          },
-          "byUid": "U-MGR"
-         }
-        ],
-        "heading": "Heading v5",
-        "description": "",
-        "status": "open",
-        "labour": [
-         {
-          "id": "L1",
-          "trade": "Electrician",
-          "hours": 8,
-          "operatives": 2,
-          "hoursEach": 4
-         },
-         {
-          "id": "L2",
-          "trade": "Labourer",
-          "hours": 2
-         }
-        ],
-        "materials": [
-         {
-          "id": "M1",
-          "name": "Cable",
-          "quantity": "100m"
-         }
-        ],
-        "customLines": [],
-        "subcontractorLines": [],
-        "evidence": [
-         {
-          "id": "E1",
-          "fileName": "wall.jpg",
-          "contentType": "image/jpeg",
-          "sizeBytes": 1200,
-          "storagePath": "organizations/org/healthSafety/JOB-1/variations/u_1.jpg",
-          "downloadURL": "https://x.test/1",
-          "uploadedByUid": "u-actor",
-          "uploadedAt": {
-           "timestamp": 1796119200000
-          }
-         }
-        ],
-        "totalLabourHours": 10,
-        "materialLineCount": 1,
-        "evidenceCount": 1,
-        "createdByUid": "U-ADM",
-        "createdByName": "Ann Admin",
-        "createdAt": {
-         "timestamp": 1793610000000
-        },
-        "updatedByUid": "U-ADM",
-        "updatedAt": {
-         "timestamp": 1793610000000
-        },
-        "statusHistory": [
-         {
-          "status": "open",
-          "byUid": "U-ADM",
-          "byName": "Ann Admin",
-          "at": {
-           "timestamp": 1793610000000
-          }
-         }
-        ],
-        "submittedAt": null,
-        "closedAt": null,
-        "isDeleted": false
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      }
      }
     },
     {
@@ -12320,6 +11085,30 @@
       "updatedAt": {
        "timestamp": 1798018200000
       }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/settings/variationItem_v1",
+     "data": {
+      "sequence": 4,
+      "voNumber": "VO-005",
+      "numberHistory": [
+       {
+        "from": "VO-001",
+        "to": "VO-005",
+        "at": {
+         "timestamp": 1798018200000
+        },
+        "byUid": "U-MGR"
+       }
+      ],
+      "updatedAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedByUid": "U-MGR",
+      "updatedBy": "U-MGR",
+      "updatedFrom": "web"
      }
     },
     {
@@ -12793,30 +11582,6 @@
     },
     {
      "op": "update",
-     "path": "organizations/org/settings/variationItem_v1",
-     "data": {
-      "voNumber": "VO-011",
-      "sequence": 5,
-      "numberHistory": [
-       {
-        "from": "VO-001",
-        "to": "VO-011",
-        "at": {
-         "timestamp": 1798018200000
-        },
-        "byUid": "U-MGR"
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedBy": "U-MGR",
-      "updatedFrom": "web"
-     }
-    },
-    {
-     "op": "update",
      "path": "organizations/org/settings/variations_JOB-1",
      "data": {
       "items": [
@@ -13078,6 +11843,30 @@
      }
     },
     {
+     "op": "update",
+     "path": "organizations/org/settings/variationItem_v1",
+     "data": {
+      "voNumber": "VO-011",
+      "sequence": 5,
+      "numberHistory": [
+       {
+        "from": "VO-001",
+        "to": "VO-011",
+        "at": {
+         "timestamp": 1798018200000
+        },
+        "byUid": "U-MGR"
+       }
+      ],
+      "updatedAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedByUid": "U-MGR",
+      "updatedBy": "U-MGR",
+      "updatedFrom": "web"
+     }
+    },
+    {
      "op": "set",
      "path": "organizations/org/notifications/6B86B273-FF34-4CE1-8D6B-804EFF5A3F57",
      "data": {
@@ -13156,38 +11945,6 @@
      "path": "organizations/org/variationTrackers/JOB-1",
      "data": {
       "version": 5
-     }
-    },
-    {
-     "op": "update",
-     "path": "organizations/org/settings/variationItem_v3",
-     "data": {
-      "voNumber": "VO-012",
-      "sequence": 5,
-      "numberHistory": [
-       {
-        "from": "VO-009",
-        "to": "VO-003",
-        "at": {
-         "timestamp": 1793869200000
-        },
-        "byUid": "U-ADM"
-       },
-       {
-        "from": "VO-003",
-        "to": "VO-012",
-        "at": {
-         "timestamp": 1798018200000
-        },
-        "byUid": "U-MGR"
-       }
-      ],
-      "updatedAt": {
-       "timestamp": 1798018200000
-      },
-      "updatedByUid": "U-MGR",
-      "updatedBy": "U-MGR",
-      "updatedFrom": "web"
      }
     },
     {
@@ -13449,6 +12206,38 @@
       "updatedAt": {
        "timestamp": 1798018200000
       }
+     }
+    },
+    {
+     "op": "update",
+     "path": "organizations/org/settings/variationItem_v3",
+     "data": {
+      "voNumber": "VO-012",
+      "sequence": 5,
+      "numberHistory": [
+       {
+        "from": "VO-009",
+        "to": "VO-003",
+        "at": {
+         "timestamp": 1793869200000
+        },
+        "byUid": "U-ADM"
+       },
+       {
+        "from": "VO-003",
+        "to": "VO-012",
+        "at": {
+         "timestamp": 1798018200000
+        },
+        "byUid": "U-MGR"
+       }
+      ],
+      "updatedAt": {
+       "timestamp": 1798018200000
+      },
+      "updatedByUid": "U-MGR",
+      "updatedBy": "U-MGR",
+      "updatedFrom": "web"
      }
     },
     {

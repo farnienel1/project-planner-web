@@ -45,6 +45,11 @@ export function organizationTodayCalendarDate(timeZone?: string | null, now: Dat
   return calendarDateOfKey(dayKeyInZone(now, organizationZoneOr(timeZone)))
 }
 
+/** The organisation's day of a stored instant as "24/12/2026" (a materials day, the day an order was sent). */
+export function organizationDayText(instant: Date, timeZone?: string | null): string {
+  return format(calendarDateOfKey(dayKeyInZone(instant, organizationZoneOr(timeZone))), 'dd/MM/yyyy')
+}
+
 /** Monday of the organisation week containing a calendar date (`organizationWeekDayKeys`), as a calendar date. */
 export function organizationCalendarWeekStart(date: Date, timeZone?: string | null): Date {
   const week = organizationWeekDayKeys(calendarDayKey(date), organizationZoneOr(timeZone))
