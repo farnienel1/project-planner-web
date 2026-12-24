@@ -48,7 +48,7 @@ export function LeaveSummary({
   /** True until the bank holidays have loaded: the figures are not shown yet (they could still count one as leave). */
   loading?: boolean
   hasAllowance: boolean
-  /** This leave year's allowance before carry-over and adjustments (`allowanceBeforeAdjustments` − `carriedForward`). */
+  /** This leave year's whole allowance, carry-over and adjustments in it (`annualLeaveBalance.allowance`). */
   allowance: number
   remaining: number | null
   taken: number
@@ -64,9 +64,8 @@ export function LeaveSummary({
   leaveYearStart: Date
   leaveYearEnd: Date
 }) {
-  const totalAllowance = allowance + (carriedForward ?? 0) + adjustmentDays
   const used = Math.max(0, taken + pending)
-  const ratio = hasAllowance && totalAllowance > 0 ? Math.min(1, used / totalAllowance) : taken > 0 ? 1 : 0
+  const ratio = hasAllowance && allowance > 0 ? Math.min(1, used / allowance) : taken > 0 ? 1 : 0
   const circumference = 2 * Math.PI * 28
   const over = hasAllowance && remaining != null && remaining < 0
 
@@ -116,7 +115,7 @@ export function LeaveSummary({
       <div className={`mt-4 grid gap-2 text-center ${hasAllowance ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <Tile label="Taken" value={loading ? '…' : formatLeaveCount(taken)} />
         <Tile label="Awaiting approval" value={loading ? '…' : formatLeaveCount(pending)} />
-        {hasAllowance ? <Tile label="Allowance" value={loading ? '…' : formatLeaveCount(totalAllowance)} /> : null}
+        {hasAllowance ? <Tile label="Allowance" value={loading ? '…' : formatLeaveCount(allowance)} /> : null}
       </div>
       {loading ? <p className="mt-2 text-[11px] text-slate-500">Counting leave…</p> : null}
       {!loading && hasAllowance && carriedForward ? (
@@ -233,7 +232,6 @@ export function PersonalLeave({
     timeZone,
     adjustments,
   })
-  const allowance = balance.allowanceBeforeAdjustments - balance.carriedForward
   // 1.40.0: with an allowance, the leave that comes out of it (PAYE days only) — the rulebook's shown sums.
   const taken = balance.shownTaken
   const pending = balance.shownPending
@@ -364,7 +362,7 @@ export function PersonalLeave({
     <div className="space-y-5">
       <LeaveSummary
         hasAllowance={hasAllowance}
-        allowance={allowance}
+        allowance={balance.allowance}
         remaining={balance.remaining}
         taken={taken}
         pending={pending}

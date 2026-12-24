@@ -359,6 +359,9 @@ export function timesheetExportedTotal(data: Record<string, unknown> | null | un
 /** Review of #344: the difference cannot be worked out (the previous version has no signed snapshot). */
 export const TIMESHEET_REVISION_DIFFERENCE_UNKNOWN = 'Difference not available (older export)'
 
+/** In place of a version's total when it was exported before signed copies were kept (`timesheetExportedTotal` null). */
+export const TIMESHEET_REVISION_TOTAL_UNKNOWN = 'Total not available (older export)'
+
 /**
  * The fields a revision copies from the version it corrects, exactly as stored (the security rules check each one is
  * equal): the period identity and the person's entries with the line manager's decisions on them. Entries stored without

@@ -5,7 +5,6 @@ import { buildSaveUserPayload, userWithLineManagerChoice } from '../firebase/use
 import { lineManagerSelectedIds, lineManagerSummary } from '../canonical/index.ts'
 import { applyAccountTypeChange } from './accountTypeChange.ts'
 import { applyDeviceOrgMembership } from '../orgMembership/webActiveOrg.ts'
-import { isSuperAdminSuccessor, superAdminSuccessors, SUPER_ADMIN_SUCCESSOR_EMPTY } from './superAdminTransfer.ts'
 import { canOpenOperativeFromWarning } from './userEditPermissions.ts'
 
 const permissions: UserPermissions = {
@@ -147,46 +146,6 @@ test('1.15.0 change user type keeps every saved toggle: manager → admin → ma
   assert.equal(back.permissions.subContractors, false)
   assert.equal(back.permissions.operatives, true)
   assert.equal(back.permissions.adminAccess, false)
-})
-
-test('the super admin picker lists another active administrator only', () => {
-  const self = user({ id: 'self', email: 'ada@site.com', isSuperAdmin: true, role: UserRole.ADMIN, permissions: { ...permissions, adminAccess: true } })
-  const operative = user({
-    id: 'op',
-    email: 'ollie@site.com',
-    role: UserRole.ADMIN,
-    permissions: { ...permissions, adminAccess: true, operativeMode: true },
-  })
-  const pending = user({
-    id: 'new',
-    email: 'new@site.com',
-    role: UserRole.ADMIN,
-    passwordSet: false,
-    permissions: { ...permissions, adminAccess: true },
-  })
-  const inactive = user({
-    id: 'off',
-    email: 'off@site.com',
-    role: UserRole.ADMIN,
-    isActive: false,
-    permissions: { ...permissions, adminAccess: true },
-  })
-  const manager = user({ id: 'mgr', email: 'sam@site.com' })
-  const next = user({
-    id: 'next',
-    email: 'next@site.com',
-    role: UserRole.ADMIN,
-    permissions: { ...permissions, adminAccess: true },
-  })
-  assert.equal(isSuperAdminSuccessor(self, self.id), false)
-  assert.equal(isSuperAdminSuccessor(operative, self.id), false)
-  assert.equal(isSuperAdminSuccessor(pending, self.id), false)
-  assert.equal(isSuperAdminSuccessor(inactive, self.id), false)
-  assert.equal(isSuperAdminSuccessor(manager, self.id), false)
-  assert.equal(isSuperAdminSuccessor(next, self.id), true)
-  assert.deepEqual(superAdminSuccessors([self, operative, next], self.id).map((row) => row.id), ['next'])
-  assert.equal(superAdminSuccessors([self], self.id).length, 0)
-  assert.equal(SUPER_ADMIN_SUCCESSOR_EMPTY, 'You need another administrator first.')
 })
 
 test('a device organisation uses that membership and does not copy super admin from another company', () => {

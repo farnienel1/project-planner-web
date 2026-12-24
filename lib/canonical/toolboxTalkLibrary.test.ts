@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createContext, runInContext } from 'node:vm'
 import {
+  TOOLBOX_TALK_UPLOADED_TEXT,
   displayTalkTitle,
   filterToolboxTalks,
   findTalkForIssue,
@@ -14,6 +15,7 @@ import {
   talkFileNameHint,
   talkTradeFilters,
   toolboxPlatformLibraryTalks,
+  toolboxTalkDetailText,
   type ToolboxLibraryTalk,
 } from './index.ts'
 import { toolboxTalkById, toolboxTalkLibrary, toolboxTalkPicker, toolboxTalksForJob } from './toolboxTalkLibraryPacked.ts'
@@ -230,7 +232,13 @@ test('the talk picker gives every built-in talk without the caller passing them'
     title: 'Working at Height',
     detailText: 'TBT-GEN-001 · library · General',
     hasFile: false,
+    purpose: toolboxTalkById({ talkId: 'TBT-GEN-001' })?.purpose,
+    tradeText: 'General',
+    statusText: 'Approved',
+    approved: true,
+    uploaded: false,
   })
+  assert.ok(height?.purpose)
 })
 
 test('the picker shows the job and platform talks too, narrows by search and chip, and says when nothing matches', () => {
@@ -249,6 +257,28 @@ test('the picker shows the job and platform talks too, narrows by search and chi
   assert.deepEqual(found.groups.flatMap((group) => group.talks.map((row) => [row.title, row.hasFile])), [['Hot works permit', true]])
   const none = toolboxTalkPicker({ search: 'no such talk' })
   assert.deepEqual([none.count, none.groups, none.emptyText], [0, [], 'No talks match this search.'])
+})
+
+test('P667: a row says what the iPhone’s library row draws, and keeps the fields it had', () => {
+  const own = (id: string, over: Partial<ToolboxLibraryTalk>) => talk({ id, referenceCode: id, title: `Talk ${id}`, isGeneral: false, trades: ['Plant'], purpose: '  Why  ', ...over })
+  const input = {
+    library: [],
+    storedTalks: [own('draft', { status: 'draft' }), own('upload', { source: 'uploaded' }), own('file', { fileURL: 'https://x.test/a.pdf' }), own('all', { isGeneral: true }), own('none', { trades: [], purpose: '' })],
+  }
+  const rows = toolboxTalkPicker(input).groups.flatMap((group) => group.talks)
+  // The iPhone: `talk.purpose`, `talk.tradeLabel`, `talk.status == .approved`, `talk.isCustomUpload` (ProjectHealthSafetyView.swift, HSLibraryRow).
+  const iphone = (row: ToolboxLibraryTalk) => {
+    const trades = row.trades.map((trade) => trade.trim()).filter(Boolean).join(', ')
+    return [row.purpose, row.isGeneral ? 'General' : trades || 'General', row.status === 'approved' ? 'Approved' : 'Draft', row.status === 'approved', row.source === 'uploaded']
+  }
+  for (const row of rows) {
+    const whole = toolboxTalkById({ ...input, talkId: row.id })!
+    assert.deepEqual([row.purpose, row.tradeText, row.statusText, row.approved, row.uploaded], iphone(whole), row.id)
+    assert.deepEqual([row.reference, row.title, row.detailText, row.hasFile], [whole.referenceCode, whole.title, toolboxTalkDetailText(whole), Boolean(whole.fileURL)], row.id)
+  }
+  const by = (id: string) => rows.find((row) => row.id === id)!
+  assert.deepEqual([by('draft').statusText, by('upload').uploaded, by('file').uploaded, by('all').tradeText, by('none').tradeText, by('none').uploaded], ['Draft', true, true, 'General', 'General', false])
+  assert.equal(TOOLBOX_TALK_UPLOADED_TEXT, 'Your upload')
 })
 
 test('the whole talk is read back by id or code, in any letter case', () => {
@@ -276,7 +306,10 @@ test('the job’s talks may be passed as stored: an incomplete row is read, an e
   const picker = toolboxTalkPicker({ ...input, search: 'site-1' })
   assert.deepEqual([picker.total, picker.groups[0].talks[0]], [
     570,
-    { id: 'SITE-1', reference: 'SITE-1', title: 'Site induction', detailText: 'SITE-1 · library · Joinery', hasFile: false },
+    {
+      id: 'SITE-1', reference: 'SITE-1', title: 'Site induction', detailText: 'SITE-1 · library · Joinery', hasFile: false,
+      purpose: '', tradeText: 'Joinery', statusText: 'Approved', approved: true, uploaded: false,
+    },
   ])
   assert.equal(toolboxTalkById({ ...input, talkId: 'yard-1' })?.title, 'Yard traffic plan')
 })

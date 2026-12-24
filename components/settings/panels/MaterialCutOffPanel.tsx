@@ -8,8 +8,8 @@ import {
 } from '@/lib/settings/notificationPreferences'
 import { saveMaterialCutOffSettings } from '@/lib/settings/organizationSettings'
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
-import { materialCutOffClockMinutes } from '@/lib/canonical'
-import { MATERIAL_CUTOFF_TIME_OPTIONS, materialCutoffTimeLabel } from '@/lib/settings/orgHubUtils'
+import { materialCutOffClockMinutes, SETTINGS_CLOCK_OPTIONS } from '@/lib/canonical'
+import { materialCutoffTimeLabel } from '@/lib/settings/orgHubUtils'
 import {
   PanelHeader,
   SectionLabel,
@@ -154,7 +154,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
                   disabled={!cutOffOn}
                   onChange={(event) => setCutOffMinutes(parseInt(event.target.value, 10))}
                 >
-                  {MATERIAL_CUTOFF_TIME_OPTIONS.map((minutes) => (
+                  {SETTINGS_CLOCK_OPTIONS.map((minutes) => (
                     <option key={minutes} value={minutes}>
                       {materialCutoffTimeLabel(minutes)}
                     </option>

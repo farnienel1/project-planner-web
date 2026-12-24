@@ -12,6 +12,7 @@
 
 import { labourPersonIds } from './warningRows'
 import { formerPersonForId, formerPersonIndex, type FormerPersonInput } from './formerPeople'
+import { documentOrganizationId } from './peopleDocuments'
 
 export type BookingPersonAccount = {
   id: string
@@ -108,6 +109,28 @@ export function bookingIdsForAccount(
     }
   }
   return ids
+}
+
+/**
+ * The ids the signed-in person's own reads may ask for in the open company (`ownBookingIds` of `bookingQueryPlan`,
+ * `ownIds` of `leaveQueryPlan`). While reads are the person's own (`ownReadsOnly`: the switch governing that read is on
+ * for the open company, `enforcedReads` for bookings, `operativeOwnLeave` for leave), the security rules take a former
+ * or same-email id in their home company only, and one id they refuse refuses the whole query. So in another company
+ * those are left out; an `operatives` row there on the person's email stays, also one filed under a former id.
+ * Otherwise every id is asked for. Never for matching rows already loaded: that stays `bookingIdsForAccount`.
+ *
+ * `homeOrganizationId` is the `organizationId` stored on `users/{uid}` (id, path or reference), never the open company;
+ * with none stored no company is home, as the rules read it.
+ */
+export function ownReadIdsForAccount(
+  account: BookingPersonAccount & { homeOrganizationId: unknown },
+  operatives: readonly BookingPersonOperative[],
+  options: { organizationId: unknown; ownReadsOnly: boolean }
+): string[] {
+  const open = idKey(documentOrganizationId(options.organizationId))
+  const home = idKey(documentOrganizationId(account.homeOrganizationId))
+  if (!options.ownReadsOnly || !open || home === open) return bookingIdsForAccount(account, operatives)
+  return bookingIdsForAccount({ id: account.id, email: account.email }, operatives)
 }
 
 /**

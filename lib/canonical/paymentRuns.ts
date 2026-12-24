@@ -165,3 +165,21 @@ export function paymentRunGlanceLines(settings: PaymentRunInvoicing | null | und
       : `Paid on ${paidDays.map((day) => `the ${day}`).join(' and ') || 'dates not set'}`,
   ]
 }
+
+/**
+ * Android P773: the payment runs as the phones' "Invoicing Period" card on Weekly report lists them: a row per date
+ * range ("Period 1", "1st – 15th of each month"), or one row for a weekly run. A range that is not set has no row.
+ */
+export function paymentRunScheduleRows(settings: PaymentRunInvoicing | null | undefined): Array<{ label: string; text: string }> {
+  if (!settings) return []
+  if (settings.paymentRunMode !== 'date_ranges')
+    return [{
+      label: 'Schedule',
+      text: `In arrears: ${capitalizeWeekday(settings.recurringRunStartDay)} to ${capitalizeWeekday(settings.recurringRunEndDay)} (of the previous week)`,
+    }]
+  return (settings.paymentRunDateRanges ?? []).slice(0, 2).flatMap((range, index) => {
+    const [start, end] = [monthDayOrdinal(range.startDay), monthDayOrdinal(range.endDay)]
+    if (!start || !end) return []
+    return [{ label: `Period ${index + 1}`, text: `${start} – ${end} of ${range.startDay <= range.endDay ? 'each' : 'the following'} month` }]
+  })
+}

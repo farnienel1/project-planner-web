@@ -698,7 +698,7 @@ export function readsEveryBooking(
  *   - `readsEveryBooking` (admins, super admins and every manager outside operative mode): `bookings`,
  *     `managerSiteBookings` and `subcontractorBookings`, whole collections;
  *   - everyone else with a role (operatives, operative mode): their own labour bookings — `bookings` `operativeId in`
- *     `ownBookingIds` (the account's `bookingIdsForAccount`, else its ids), `OWN_BOOKING_IDS_PER_QUERY` per query.
+ *     `ownBookingIds` (the account's `ownReadIdsForAccount`, else its ids), `OWN_BOOKING_IDS_PER_QUERY` per query.
  * `visibleJobIds` and `enforced` are accepted for older callers and no longer change the plan.
  */
 export function bookingQueryPlan(
@@ -770,7 +770,7 @@ export type LeaveQueryPlan = {
  * The values an operative's own leave is stored under, exactly as stored (Firestore `in` is exact, so no case
  * variants are sent; a record stored under another letter case is listed by the owner's legacy-key report and fixed
  * in the data, owner answer 17 Nov Q4): `ids` — the signed-in uid, then `ownIds` (the account's
- * `bookingIdsForAccount`: its former invite ids and the `operatives` rows on its email; a second users document on
+ * `ownReadIdsForAccount`: its former invite ids and the `operatives` rows on its email; a second users document on
  * the same email is not among them and is listed by the report) — and `emails` — the account email trimmed as stored
  * and lower-cased (older iOS builds stored it as `userId`, as `leaveRecordsForAccount` reads). Exact de-dupe, order kept.
  */

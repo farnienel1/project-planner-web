@@ -56,7 +56,6 @@ import {
   maskSensitiveValue,
   leaveYearEndMonth,
   leaveYearStartMonth,
-  type SensitiveProfile,
   validateLeaveYearMonths,
   ghostBadgeLabel,
   isGhostUser,
@@ -64,6 +63,7 @@ import {
   personSignatureName,
 } from '@/lib/canonical'
 import { loadTaxIds, saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
+import { readTaxIds, TAX_IDS_LOADING, TAX_IDS_NOT_LOADED_MESSAGE, taxIdsToSave, type TaxIdsRead } from '@/lib/sensitiveProfile/taxIdsForm'
 import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
@@ -92,6 +92,8 @@ import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualificati
 import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
 import { canManageOperativesOnly, canManageOrganisationQualifications, staffAccountRole } from '@/lib/permissions'
 import {
+  SUPER_ADMIN_SUCCESSOR_EMPTY,
+  canChangeSuperAdmin,
   editUserAccess,
   LINE_MANAGER_LOCKED_MESSAGE,
   canChangeLineManager,
@@ -112,6 +114,7 @@ import {
   type LineManagerReport,
   type PersonAccessChange,
   type ProfileSaveStep,
+  superAdminSuccessors,
 } from '@/lib/canonical'
 import { PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
 import { userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
@@ -127,7 +130,6 @@ import {
 import {
   ADMIN_ACCESS_LOCKED_MESSAGE,
 } from '@/lib/staff/userPermissionDescriptions'
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, superAdminSuccessors } from '@/lib/staff/superAdminTransfer'
 import { userWithLineManagerChoice } from '@/lib/firebase/userPayload'
 import { heldLineManagerRecord, useMemberLineManagerRecord } from '@/lib/staff/memberLineManagersLive'
 import { confirmWriteWithin, whenQueued } from '@/lib/works/watchWrite'
@@ -384,7 +386,8 @@ export function EditUserProfile({
   const [lockedNotice, setLockedNotice] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<string | null>(null)
   // Tax ids live at users/{uid}/private/taxIds. Draft null = unchanged, '' = remove.
-  const [taxIds, setTaxIds] = useState<SensitiveProfile | null>(null)
+  const [taxIdsRead, setTaxIdsRead] = useState<TaxIdsRead>(TAX_IDS_LOADING)
+  const taxIds = taxIdsRead.saved
   const [taxDraft, setTaxDraft] = useState<{ utrNumber: string | null; vatNumber: string | null }>({
     utrNumber: null,
     vatNumber: null,
@@ -676,6 +679,7 @@ export function EditUserProfile({
   const targetIsSuperAdmin = subjectIsSuperAdmin(target)
   // The viewer passes Super Admin on (Change Super Admin) by the same answer, so a creator with no flag stored can.
   const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser)
+  const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId })
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -737,7 +741,7 @@ export function EditUserProfile({
   const [taxIdsFor, setTaxIdsFor] = useState({ taxSubjectId, canViewTaxIds })
   if (taxIdsFor.taxSubjectId !== taxSubjectId || taxIdsFor.canViewTaxIds !== canViewTaxIds) {
     setTaxIdsFor({ taxSubjectId, canViewTaxIds })
-    setTaxIds(null)
+    setTaxIdsRead(TAX_IDS_LOADING)
     setTaxDraft({ utrNumber: null, vatNumber: null })
     setShowTaxIds(false)
   }
@@ -745,13 +749,10 @@ export function EditUserProfile({
     if (!taxSubjectId || !canViewTaxIds) return
     let cancelled = false
     const legacy = target ? { utrNumber: target.utrNumber, vatNumber: target.vatNumber } : null
-    loadTaxIds(taxSubjectId, legacy)
-      .then((value) => {
-        if (!cancelled) setTaxIds(value)
-      })
-      .catch(() => {
-        if (!cancelled) setTaxIds({ utrNumber: '', vatNumber: '', source: 'none' })
-      })
+    // P719: a read that failed is never shown as blank fields, and Save leaves both numbers as stored.
+    void readTaxIds(() => loadTaxIds(taxSubjectId, legacy)).then((read) => {
+      if (!cancelled) setTaxIdsRead(read)
+    })
     return () => {
       cancelled = true
     }
@@ -988,7 +989,7 @@ export function EditUserProfile({
     const draftTypeBefore = draftAccountType
     const draftPermissionsBefore = draftTypePermissions
     const taxDraftBefore = taxDraft
-    const taxIdsBefore = taxIds
+    const taxIdsBefore = taxIdsRead
     const originalDayRateBefore = originalDayRate
     const originalPayBasisBefore = originalPayBasis
     const originalEmploymentTypeBefore = originalEmploymentType
@@ -1082,7 +1083,7 @@ export function EditUserProfile({
       setDraftTypePermissions(draftPermissionsBefore)
       setBaseline(previousBaseline)
       setTaxDraft(taxDraftBefore)
-      setTaxIds(taxIdsBefore)
+      setTaxIdsRead(taxIdsBefore)
       setOriginalDayRate(originalDayRateBefore)
       setOriginalPayBasis(originalPayBasisBefore)
       setOriginalEmploymentType(originalEmploymentTypeBefore)
@@ -1094,13 +1095,7 @@ export function EditUserProfile({
       // the prepare step together never wait longer than `PROFILE_SAVE_READ_TIMEOUT_MS`.
       const readDeadline = Date.now() + PROFILE_SAVE_READ_TIMEOUT_MS
       const readTimeLeft = () => Math.max(0, readDeadline - Date.now())
-      const taxNext =
-        canViewTaxIds && taxDirty && currentUser?.id
-          ? {
-              utrNumber: taxDraft.utrNumber ?? taxIds?.utrNumber ?? '',
-              vatNumber: taxDraft.vatNumber ?? taxIds?.vatNumber ?? '',
-            }
-          : null
+      const taxNext = canViewTaxIds && currentUser?.id ? taxIdsToSave(taxIdsRead, taxDraft) : null
       const writerId = currentUser?.id ?? ''
       // Checked before anything is queued (second review of #371): a tax id refusal never comes after the profile.
       const taxError = taxNext ? taxIdsValidationError(taxNext, writerId) : null
@@ -1201,7 +1196,7 @@ export function EditUserProfile({
       if (typePlan?.note) setSuccess(typePlan.note)
       savedUser.current = toSave
       if (taxNext) {
-        setTaxIds({ ...taxNext, source: 'private' })
+        setTaxIdsRead({ state: 'ready', saved: { ...taxNext, source: 'private' } })
         setTaxDraft({ utrNumber: null, vatNumber: null })
       }
       patchListedUser(toSave)
@@ -1475,7 +1470,7 @@ export function EditUserProfile({
   }
 
   const handleTransfer = async (nextUserId: string) => {
-    if (!viewerIsSuperAdmin || !target || !currentUser || target.id !== currentUser.id || !organization?.id || transferring) return
+    if (!mayChangeSuperAdmin || !target || !currentUser || !organization?.id || transferring) return
     setTransferring(true)
     setError(null)
     try {
@@ -2083,7 +2078,11 @@ export function EditUserProfile({
                 }
               />
               ) : null}
-              {canViewTaxIds ? (
+              {canViewTaxIds && taxIdsRead.state === 'failed' ? (
+                <div className="up-block">
+                  <p className="up-f-hint">{TAX_IDS_NOT_LOADED_MESSAGE}</p>
+                </div>
+              ) : canViewTaxIds ? (
                 <div>
                   <FieldGrid>
                     {(['vatNumber', 'utrNumber'] as const).map((field) => {
@@ -2346,7 +2345,7 @@ export function EditUserProfile({
               </div>
             )}
 
-            {viewerIsSuperAdmin && currentUser && target.id === currentUser.id ? (
+            {mayChangeSuperAdmin ? (
               <ActionButton
                 title="Change Super Admin"
                 subtitle="Pass super admin to another administrator"
@@ -2441,7 +2440,7 @@ export function EditUserProfile({
         </div>
       )}
 
-      {showTransfer && target && currentUser && viewerIsSuperAdmin && target.id === currentUser.id && (
+      {showTransfer && target && currentUser && mayChangeSuperAdmin && (
         <div
           className="up-dialog-wrap"
           onClick={() => setShowTransfer(false)}

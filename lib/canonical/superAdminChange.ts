@@ -1,0 +1,55 @@
+/**
+ * Android P695 (rulebook §11): who may pass Super Admin on, and to whom. Moved from web (`lib/staff/superAdminTransfer.ts`,
+ * `EditUserProfile.tsx`). What passing it on writes is `superAdminTransferWrites`.
+ */
+import { editUserAccess } from './userForms'
+
+/** In place of the list when nobody can be chosen. */
+export const SUPER_ADMIN_SUCCESSOR_EMPTY = 'You need another administrator first.'
+
+export type SuperAdminSuccessorRow = {
+  id: string
+  email?: string | null
+  role?: string | null
+  isActive?: boolean | null
+  passwordSet?: boolean | null
+  permissions?: { adminAccess?: boolean | null; operativeMode?: boolean | null } | null
+}
+
+/**
+ * The people who may become Super Admin, in the order shown (by email): another administrator who has signed up, is
+ * active and is not in operative mode, each email once. `roster` is the folded roster (`rosterPeople`), its rows as
+ * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored.
+ */
+export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
+  roster: ReadonlyArray<T> | null | undefined,
+  currentUserId: string
+): T[] {
+  const seen = new Set<string>()
+  const rows: T[] = []
+  for (const row of roster ?? []) {
+    if (!row?.id || row.id === currentUserId) continue
+    const key = (row.email ?? '').trim().toLowerCase() || `id:${row.id}`
+    if (seen.has(key) || seen.has(row.id)) continue
+    if (row.permissions?.operativeMode) continue
+    if (!row.permissions?.adminAccess && row.role !== 'admin') continue
+    if (row.passwordSet === false || row.isActive === false) continue
+    seen.add(key)
+    seen.add(row.id)
+    rows.push(row)
+  }
+  return rows.sort((a, b) => (a.email ?? '').localeCompare(b.email ?? ''))
+}
+
+/**
+ * Whether "Change Super Admin" shows, and may be used, on a person's Edit user page: only on the viewer's own page, and
+ * only for the Super Admin. The company's creator is one even with no `isSuperAdmin` stored (`editUserAccess`).
+ */
+export function canChangeSuperAdmin(
+  viewer: Record<string, unknown> | null | undefined,
+  target: Record<string, unknown> | null | undefined,
+  options?: { creatorUserId?: string | null } | null
+): boolean {
+  if (!viewer?.id || viewer.id !== target?.id) return false
+  return editUserAccess(viewer, viewer, { creatorUserId: options?.creatorUserId }).targetIsSuperAdmin
+}

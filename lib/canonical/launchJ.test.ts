@@ -157,8 +157,8 @@ test('P243: a deadline\'s reminder and due-morning notices at 08:00 organisation
   const deadline = { title: 'First fix', location: 'Level 2', status: 'inProgress', dueDayKey: '2026-03-30', reminderDaysBefore: 2 }
   const notices = deadlineReminderNotices({ deadline, jobName: 'Lancelot Place', timeZone: zone })
   assert.deepEqual(notices, [
-    { type: 'deadline_reminder', title: 'Deadline reminder', message: 'Lancelot Place · Level 2: First fix is due 30 Mar', fireAtMs: Date.parse('2026-03-28T08:00:00Z') },
-    { type: 'deadline_due', title: 'Deadline due today', message: 'Lancelot Place · Level 2: First fix', fireAtMs: Date.parse('2026-03-30T07:00:00Z') },
+    { type: 'deadline_reminder', title: 'Deadline reminder', message: 'Lancelot Place · Level 2: First fix is due 30 Mar', fireAtMs: Date.parse('2026-03-28T08:00:00Z'), endsAtMs: Date.parse('2026-03-30T07:00:00Z') },
+    { type: 'deadline_due', title: 'Deadline due today', message: 'Lancelot Place · Level 2: First fix', fireAtMs: Date.parse('2026-03-30T07:00:00Z'), endsAtMs: Date.parse('2026-03-30T23:00:00Z') },
   ])
   assert.deepEqual(deadlineReminderNotices({ deadline: { ...deadline, status: 'complete' }, timeZone: zone }), [])
   assert.deepEqual(deadlineReminderNotices({ deadline: { ...deadline, dueDayKey: null, dueMs: null }, timeZone: zone }), [])

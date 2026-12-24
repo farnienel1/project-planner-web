@@ -12,6 +12,7 @@ import {
   displayTalkTitle,
   isPlaceholderTalkTitle,
   talkFileNameHint,
+  toolboxTalkTradeText,
 } from './toolboxTalkSigning'
 
 export type ToolboxLibraryTalk = {
@@ -302,7 +303,26 @@ export type ToolboxTalkPickerInput = {
   storedTalks?: readonly unknown[] | null
 }
 
-export type ToolboxTalkPickerRow = { id: string; reference: string; title: string; detailText: string; hasFile: boolean }
+/** What a talk's row in the library shows, in the iPhone's words (Android P667). */
+export const TOOLBOX_TALK_STATUS_TEXT = { approved: 'Approved', draft: 'Draft' } as const
+export const TOOLBOX_TALK_UPLOADED_TEXT = 'Your upload'
+
+export type ToolboxTalkPickerRow = {
+  id: string
+  reference: string
+  title: string
+  detailText: string
+  hasFile: boolean
+  /** The talk's purpose line; '' when it has none. */
+  purpose: string
+  /** `toolboxTalkTradeText`. */
+  tradeText: string
+  /** `TOOLBOX_TALK_STATUS_TEXT`: a talk is approved unless it is stored as a draft. */
+  statusText: string
+  approved: boolean
+  /** The organisation added it itself: `TOOLBOX_TALK_UPLOADED_TEXT`. */
+  uploaded: boolean
+}
 
 export type ToolboxTalkPicker = {
   total: number
@@ -335,13 +355,21 @@ export function toolboxTalkPicker(
     trades: talkTradeFilters(talks),
     groups: groupTalksByCategory(visible).map((group) => ({
       category: group.category,
-      talks: group.talks.map((talk) => ({
-        id: talk.id,
-        reference: toolboxTalkReference(talk),
-        title: talk.title,
-        detailText: toolboxTalkDetailText(talk),
-        hasFile: Boolean((talk.fileURL ?? '').trim()),
-      })),
+      talks: group.talks.map((talk) => {
+        const approved = (talk.status ?? '').trim().toLowerCase() !== 'draft'
+        return {
+          id: talk.id,
+          reference: toolboxTalkReference(talk),
+          title: talk.title,
+          detailText: toolboxTalkDetailText(talk),
+          hasFile: Boolean((talk.fileURL ?? '').trim()),
+          purpose: talk.purpose ?? '',
+          tradeText: toolboxTalkTradeText(talk),
+          statusText: approved ? TOOLBOX_TALK_STATUS_TEXT.approved : TOOLBOX_TALK_STATUS_TEXT.draft,
+          approved,
+          uploaded: talk.source === 'uploaded',
+        }
+      }),
     })),
     searchPlaceholder: TOOLBOX_TALK_PICKER_COPY.searchPlaceholder,
     emptyText: TOOLBOX_TALK_PICKER_COPY.emptyText,

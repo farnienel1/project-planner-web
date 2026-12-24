@@ -99,6 +99,7 @@ export function toolboxTalkCases() {
   push('toolboxTalkPicker', 'the General chip and a search', [{ ...PICKER, trade: 'General', search: ' LADDER ' }], toolboxTalkPicker as never)
   push('toolboxTalkPicker', 'a trade chip', [{ library: TOOLBOX_LIBRARY, trade: 'Electrical' }], toolboxTalkPicker as never)
   push('toolboxTalkPicker', 'the job’s talks as stored: an incomplete row is read, an empty one is skipped', [{ library: TOOLBOX_LIBRARY, platformTalks: [null, { id: 'P-1', title: 'Cold weather' }], storedTalks: [...TOOLBOX_STORED_DOCUMENT.talks, null, { id: 'own-1', title: 'Site rules' }] }], toolboxTalkPicker as never)
+  push('toolboxTalkPicker', 'P667: a draft upload, one for everybody that also names a trade', [{ library: [], storedTalks: [talk('up-2', 'Site rules', { source: 'uploaded', status: 'draft', trades: ['Joinery'], purpose: '' }), talk('up-3', 'Lifting plan', { isGeneral: false, trades: ['Plant', 'Steel Fixing'], fileURL: 'https://x.test/lift.pdf' })] }], toolboxTalkPicker as never)
   push('toolboxTalkPicker', 'nothing matches', [{ library: TOOLBOX_LIBRARY, search: 'crane' }], toolboxTalkPicker as never)
   push('toolboxTalksForJob', 'a stored copy with no real title gets the built-in one; a junk row is left out', [PICKER], toolboxTalksForJob as never)
   for (const id of ['tbt-gen-001', 'up-1', 'nobody']) push('toolboxTalkById', id, [{ ...PICKER, talkId: id }], toolboxTalkById as never)

@@ -22,6 +22,7 @@ import { permissionLevelOf, userPermissionFlag } from './permissionLevels'
 import { compareNameThenId } from './nameOrder'
 import { idKey } from './personIds'
 import { rosterPeople } from './scheduleSources'
+import { bookingJobId } from './staffAccess'
 import { staffTradeLabel } from './staffTrade'
 import { taskPersonKeys } from './taskPeople'
 import { revisedPayrollLineTimesError } from './timesheetLineEdit'
@@ -131,9 +132,11 @@ function speakingAccount(accounts: Row[]): Row | undefined {
 export function schedulablePeople(input: {
   operatives?: ReadonlyArray<Row> | null
   users?: ReadonlyArray<Row> | null
-  /** The job being booked and the bookings loaded, for `hasBookingOnJob`. */
+  /** The job being booked and the bookings loaded, for `hasBookingOnJob`: labour bookings, and managers' own (below). */
   jobId?: string | null
   bookings?: ReadonlyArray<{ operativeId?: string | null; projectId?: string | null; status?: string | null }> | null
+  /** Managers' and admins' own bookings, as stored; one not on a job (office, working from home) never counts. */
+  managerSiteBookings?: ReadonlyArray<{ userId?: string | null; locationType?: string | null; locationId?: string | null; status?: string | null }> | null
 }): SchedulablePerson[] {
   const deleted = new Set(list(input?.users).filter((user) => isAnonymisedDeletedProfile(user)).map((user) => idKey(user.id)))
   const operatives = list(input?.operatives).filter(
@@ -145,12 +148,15 @@ export function schedulablePeople(input: {
   )
   const users = list(input?.users).filter((user) => text(user.id) && !isAnonymisedDeletedProfile(user))
   const job = idKey(input?.jobId)
-  const bookedOnJob = new Set(
-    list(input?.bookings)
-      .filter((booking) => job && idKey(booking.projectId) === job && (!text(booking.status) || bookingOccupiesDay(text(booking.status))))
-      .map((booking) => idKey(booking.operativeId))
-      .filter(Boolean)
-  )
+  const onJob = [
+    ...list(input?.bookings).map((booking) => ({ status: text(booking.status), jobId: booking.projectId, personId: booking.operativeId })),
+    ...list(input?.managerSiteBookings).map((booking) => ({
+      status: text(booking.status),
+      jobId: bookingJobId({ ...booking, collection: 'managerSiteBookings' }),
+      personId: booking.userId,
+    })),
+  ].filter((booking) => job && idKey(booking.jobId) === job && (!booking.status || bookingOccupiesDay(booking.status)))
+  const bookedOnJob = new Set(onJob.map((booking) => idKey(booking.personId)).filter(Boolean))
 
   const ids = (value: unknown) => (Array.isArray(value) ? value : [])
   const { keys } = taskPersonKeys({

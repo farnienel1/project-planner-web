@@ -19,6 +19,7 @@ import { retainParsedRows } from '@/lib/staff/rosterRetain'
 import {
   compareInboxNotificationsByCreatedAt,
   inboxNotificationVisibleToUser,
+  notificationInboxQueryPlan,
   notificationReadWriteFields,
   unreadNotificationBadgeCount,
 } from '@/lib/canonical'
@@ -55,9 +56,6 @@ function ownerIdList(userId: string, ownerIds?: ReadonlyArray<string>): string[]
   const list = [userId, ...(ownerIds ?? [])].map((id) => String(id ?? '').trim()).filter(Boolean)
   return Array.from(new Set(list))
 }
-
-/** Newest inbox rows kept live (iOS NotificationService limits its listener to 150). */
-export const INBOX_LISTENER_LIMIT = 150
 
 let inboxOwnedRows: AppInboxNotification[] = []
 let inboxRevealTimer: ReturnType<typeof setTimeout> | null = null
@@ -119,7 +117,9 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   error: null,
 
   loadNotifications: (organizationId, userId, ownerIds) => {
-    if (!organizationId || !userId || !db) return
+    // Rulebook §1 `notificationInboxQueryPlan`: the newest rows of the signed-in uid.
+    const plan = notificationInboxQueryPlan(userId).queries[0]
+    if (!organizationId || !plan || !db) return
     const nextOwners = ownerIdList(userId, ownerIds)
     const ownersChanged = !sameIds(nextOwners, inboxOwnerIdList)
     inboxOwnerIdList = nextOwners
@@ -141,17 +141,11 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     stopInboxListener()
     inboxOrgId = organizationId
     inboxUserId = userId
-    const scope = collection(db, 'organizations', organizationId, 'notifications')
-    // Newest first, bounded like iOS. Needs the (userId asc, createdAt desc) index in
-    // firestore.indexes.json; until that index is deployed the ordered query fails with
-    // failed-precondition, so fall back to the unordered listener rather than an empty inbox.
-    const ordered = query(
-      scope,
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc'),
-      limit(INBOX_LISTENER_LIMIT)
-    )
-    const unordered = query(scope, where('userId', '==', userId))
+    // Needs the (userId asc, createdAt desc) index in firestore.indexes.json; until that index is deployed the
+    // ordered query fails with failed-precondition, so fall back to the unordered listener rather than an empty inbox.
+    const own = query(collection(db, 'organizations', organizationId, plan.collection), where(plan.field, plan.op, plan.values[0]))
+    const ordered = query(own, orderBy(plan.orderBy, plan.direction), limit(plan.limit))
+    const unordered = own
     const current = () => inboxOrgId === organizationId && inboxUserId === userId
     const listen = (inbox: Query, fallback: Query | null) => {
       inboxUnsub = onSnapshot(

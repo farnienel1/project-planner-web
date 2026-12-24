@@ -1,8 +1,8 @@
 /**
  * Rulebook 1.55.0 §8: the REV label, invoice number and difference a timesheet version shows. Every figure and word is
  * the rulebook's (`timesheetRevisionLabel`, `timesheetInvoiceNumber`, `timesheetInvoiceNumberForRevision`,
- * `timesheetExportedTotal`, `timesheetRevisionDifference`, `TIMESHEET_REVISION_DIFFERENCE_UNKNOWN`); this file only
- * joins them for a screen or document.
+ * `timesheetExportedTotal`, `timesheetRevisionDifference`, `TIMESHEET_REVISION_DIFFERENCE_UNKNOWN`,
+ * `TIMESHEET_REVISION_TOTAL_UNKNOWN`); this file only joins them for a screen or document.
  */
 import { timesheetRevisionCopy } from '@/lib/canonical/timesheetDocument'
 import {
@@ -12,6 +12,7 @@ import {
   documentInstantMs,
   formatMoney,
   TIMESHEET_REVISION_DIFFERENCE_UNKNOWN,
+  TIMESHEET_REVISION_TOTAL_UNKNOWN,
   timesheetExportedTotal,
   timesheetRevisionDifference,
   timesheetRevisionLabel,
@@ -119,7 +120,7 @@ export function earlierVersionCards(input: {
       exportedAtMs: documentInstantMs(data.exportedAt) ?? null,
       personName: String(data.operativeSignedByName ?? '').trim(),
       lineManagerName: String(data.managerSignedByName ?? '').trim(),
-      totalText: total == null ? TIMESHEET_REVISION_DIFFERENCE_UNKNOWN.replace('Difference', 'Total') : formatMoney(total, input.currency),
+      totalText: total == null ? TIMESHEET_REVISION_TOTAL_UNKNOWN : formatMoney(total, input.currency),
       nextLabel: timesheetRevisionLabel(next.revision) || TIMESHEET_ORIGINAL_VERSION_LABEL,
       changeText: parts.join(' · '),
       rows: timesheetInvoiceRows({ sheet: data, payrollLines: [], extrasMode: 'decided' }).map((row, rowIndex) => ({
@@ -178,8 +179,7 @@ export function exportedVersionRows(input: {
       label: timesheetRevisionLabel(version.revision) || TIMESHEET_ORIGINAL_VERSION_LABEL,
       invoiceNumber: copy?.invoiceNumber ?? '',
       signedAtMs: documentInstantMs(data.managerSignedAt) ?? documentInstantMs(data.operativeSignedAt) ?? null,
-      // Follow-up: "Total not available" should become its own rulebook constant.
-      totalText: total == null ? TIMESHEET_REVISION_DIFFERENCE_UNKNOWN.replace('Difference', 'Total') : formatMoney(total, input.currency),
+      totalText: total == null ? TIMESHEET_REVISION_TOTAL_UNKNOWN : formatMoney(total, input.currency),
       differenceText: version.revision === 0 ? null : copy?.differenceText ?? TIMESHEET_REVISION_DIFFERENCE_UNKNOWN,
       latest: version.documentId === shown,
     }

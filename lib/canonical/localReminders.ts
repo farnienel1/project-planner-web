@@ -6,10 +6,13 @@
  *
  * Which phone notifications are allowed is the caller's (`notificationPreferenceAllowsDelivery`), as are the operating
  * system's identifiers and permission. Plain JSON in and out; every day and clock time is the organisation's.
+ *
+ * `endsAtMs` beside a `fireAtMs` (Android P681): a phone that was off then may still show the reminder before this
+ * moment, never from it on.
  */
 
-import { dayKeyInZone, wallTimeInZone } from '@/lib/orgTime/zoneTime'
-import { zoneOrLondon } from './dayKeys'
+import { dateFromDayKeyInZone, dayKeyInZone, wallTimeInZone } from '@/lib/orgTime/zoneTime'
+import { isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
 import { addCalendarDayKeys, dueDayKey } from './dueDates'
 import { englishDayKeyText } from './englishText'
 import { lineManagerIds, type LeaveRequester } from './leaveRequests'
@@ -24,6 +27,11 @@ import { orgComplianceReminderDayKey } from './orgComplianceReminders'
 import { resolveMaterialCutOffClock } from './organizationSettings'
 import { permissionLevelOf } from './permissionLevels'
 import { idKey, personIdSet, type PersonRosterRow } from './personIds'
+
+/** The end of an organisation day: the next midnight there. */
+function dayEndMs(dayKey: string, zone: string): number {
+  return dateFromDayKeyInZone(addCalendarDayKeys(dayKey, 1), zone).getTime()
+}
 
 // ── Material order cut-off ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -69,6 +77,37 @@ export function materialCutOffReminderPlan(input: {
   }
 }
 
+export type MaterialCutOffReminderMoment = {
+  fireAtMs: number
+  /** The end of that day. */
+  endsAtMs: number
+}
+
+/**
+ * Android P680: the next `count` moments the plan rings after `nowMs`, in order, for a phone with no alarm that repeats
+ * on the organisation's clock. A moment that is `nowMs` itself is left out. No plan or no weekday gives none.
+ */
+export function materialCutOffReminderInstants(input: {
+  plan: Pick<MaterialCutOffReminderPlan, 'hour' | 'minute' | 'isoWeekdays'> | null | undefined
+  nowMs: number
+  timeZone?: string | null
+  count: number
+}): MaterialCutOffReminderMoment[] {
+  const { plan, nowMs, count } = input
+  if (!plan || !Number.isFinite(nowMs) || !Number.isFinite(count)) return []
+  const zone = zoneOrLondon(input.timeZone)
+  const today = dayKeyInZone(new Date(nowMs), zone)
+  const out: MaterialCutOffReminderMoment[] = []
+  // Each weekday comes round once in seven days, so `count` moments are at most `count` weeks away.
+  for (let day = 0; day <= count * 7 && out.length < count; day += 1) {
+    const dayKey = addCalendarDayKeys(today, day)
+    if (!plan.isoWeekdays.includes(isoWeekdayOfDayKey(dayKey, zone))) continue
+    const fireAtMs = wallTimeInZone(dayKey, plan.hour, plan.minute, zone).getTime()
+    if (fireAtMs > nowMs) out.push({ fireAtMs, endsAtMs: dayEndMs(dayKey, zone) })
+  }
+  return out
+}
+
 // ── Qualification expiry ────────────────────────────────────────────────────────────────────────────────────────
 
 /** How long before the expiry day each reminder fires, at `QUALIFICATION_REMINDER_HOUR` organisation time. */
@@ -91,6 +130,8 @@ export type QualificationExpiryReminder = {
   title: string
   body: string
   fireAtMs: number
+  /** When the next window's reminder fires; for the last one, the end of the expiry day. */
+  endsAtMs: number
 }
 
 export type QualificationReminderPerson = LeaveRequester & {
@@ -141,10 +182,11 @@ export function qualificationExpiryReminders(input: {
       const expiryDayKey = dayKeyInZone(qualification.expiry, zone)
       const name = qualification.name || 'Qualification'
       const dateText = englishDayKeyText(expiryDayKey, 'dayShortMonthYear')
-      for (const window of QUALIFICATION_REMINDER_WINDOWS) {
+      const moments = QUALIFICATION_REMINDER_WINDOWS.flatMap((window) => {
         const dayKey = orgComplianceReminderDayKey(expiryDayKey, window)
-        if (!dayKey) continue
-        const fireAtMs = wallTimeInZone(dayKey, QUALIFICATION_REMINDER_HOUR, 0, zone).getTime()
+        return dayKey ? [{ window, fireAtMs: wallTimeInZone(dayKey, QUALIFICATION_REMINDER_HOUR, 0, zone).getTime() }] : []
+      })
+      for (const [index, { window, fireAtMs }] of moments.entries()) {
         if (!(fireAtMs > input.nowMs)) continue
         reminders.push({
           key: `${rowsKey}-${qualification.id.toLowerCase()}-${window.key}-${audience === 'own' ? 'op' : 'lm'}`,
@@ -159,6 +201,7 @@ export function qualificationExpiryReminders(input: {
               ? `${name} expires on ${dateText}. Please renew before the expiry date.`
               : `${personName}: ${name} expires on ${dateText}.`,
           fireAtMs,
+          endsAtMs: moments[index + 1]?.fireAtMs ?? dayEndMs(expiryDayKey, zone),
         })
       }
     }
@@ -197,6 +240,11 @@ export type DeadlineReminderNotice = {
   message: string
   /** When it fires; also the inbox row's `createdAt` (rulebook §13, scheduled types). */
   fireAtMs: number
+  /**
+   * The due morning's notice ends with that day; the reminder before it ends when the due morning's notice fires, or,
+   * set for the due day itself, with its own day.
+   */
+  endsAtMs: number
 }
 
 /**
@@ -227,16 +275,20 @@ export function deadlineReminderNotices(input: {
   const fireAt = (key: string) => wallTimeInZone(key, DEADLINE_REMINDER_HOUR, 0, zone).getTime()
   const place = [input.jobName, deadline.location].map((part) => String(part ?? '').trim()).filter(Boolean).join(' · ')
   const title = String(deadline.title ?? '')
+  const dueFireAtMs = fireAt(due)
   const headline = place ? `${place}: ${title}` : title
   const out: DeadlineReminderNotice[] = []
   if (typeof deadline.reminderDaysBefore === 'number' && Number.isFinite(deadline.reminderDaysBefore)) {
+    const dayKey = addCalendarDayKeys(due, -Math.round(deadline.reminderDaysBefore))
+    const fireAtMs = fireAt(dayKey)
     out.push({
       type: 'deadline_reminder',
       title: DEADLINE_REMINDER_TITLE,
       message: `${headline} is due ${englishDayKeyText(due, 'dayShortMonthYear').replace(/ \d{4}$/, '')}`,
-      fireAtMs: fireAt(addCalendarDayKeys(due, -Math.round(deadline.reminderDaysBefore))),
+      fireAtMs,
+      endsAtMs: fireAtMs < dueFireAtMs ? dueFireAtMs : dayEndMs(dayKey, zone),
     })
   }
-  out.push({ type: 'deadline_due', title: DEADLINE_DUE_TITLE, message: headline, fireAtMs: fireAt(due) })
+  out.push({ type: 'deadline_due', title: DEADLINE_DUE_TITLE, message: headline, fireAtMs: dueFireAtMs, endsAtMs: dayEndMs(due, zone) })
   return out
 }

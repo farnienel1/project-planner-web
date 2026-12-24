@@ -63,6 +63,8 @@ import { worksCardContractCases, type WorksCardContractCase } from './worksCards
 import { launchJCases } from './launchJ.samples'
 import { leaveDeadlineTaskWordsCases } from './leaveDeadlineTaskWords.samples'
 import { qualificationLibraryCases } from './qualificationLibrary.samples'
+import { readsAndSettingsCases } from './readsAndSettings.samples'
+import { pendingBookingCases } from './offlinePendingBookings.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -1044,6 +1046,25 @@ export function ruleCallCases(): RuleCallCase[] {
       { id: 'G-3', email: '', firstName: 'Gus', lastName: 'Gone', linkedUserId: 'G-3' },
     ],
   }, schedulablePeople)
+  // P713 §11: "already on this job" for managers, from their own bookings as stored.
+  const p713 = [
+    { id: 'U-MO', email: 'mo@x.test', firstName: 'Mo', surname: 'Lee', role: 'manager', manager: true, formerUserIds: ['U-MO-OLD'] },
+    { id: 'U-NAT', email: 'nat@x.test', firstName: 'Nat', surname: 'Orr', role: 'admin', adminAccess: true },
+    { id: 'U-OLA', email: 'ola@x.test', firstName: 'Ola', surname: 'Pye', role: 'manager', manager: true },
+    { id: 'U-PIP', email: 'pip@x.test', firstName: 'Pip', surname: 'Quin', role: 'manager', manager: true },
+  ]
+  for (const [name, managerSiteBookings] of [
+    ['managers: on the job, on another job, in the office', [
+      { userId: 'u-mo', locationType: 'project', locationId: 'JOB-1', status: 'Confirmed' },
+      { userId: 'U-NAT', locationType: 'project', locationId: 'job-2' },
+      { userId: 'U-OLA', locationType: 'office', locationId: 'job-1' },
+    ]],
+    ['managers: a former login on small works, a cancelled booking, a working-from-home day', [
+      { userId: 'U-MO-OLD', locationType: 'small_work', locationId: 'job-1' },
+      { userId: 'U-NAT', locationType: 'small_work', locationId: 'job-1', status: 'Cancelled' },
+      { userId: 'U-OLA', locationType: 'working_from_home', locationId: null },
+    ]],
+  ] as const) call1123('schedulablePeople', name, { jobId: 'job-1', bookings: [{ operativeId: 'U-PIP', projectId: 'job-1' }], managerSiteBookings, users: p713, operatives: [] } as never, schedulablePeople)
   call1125('canBookStandardDayWindow', 'weekdays', [POLICY_1200, ['2026-12-14', '2026-12-15']], canBookStandardDayWindow)
   call1125('canBookStandardDayWindow', 'a Saturday: custom hours only', [POLICY_1200, ['2026-12-19']], canBookStandardDayWindow)
   call1123('customHoursBookingFields', 'Saturday hours at double', { startTime: '7:30', endTime: '13:00', chosenMultiplier: 2, organizationMultiplier: 1.5 }, customHoursBookingFields)
@@ -2667,6 +2688,9 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of leaveDeadlineTaskWordsCases()) out.push(sample as RuleCallCase)
   // P673, P674, P691, P692.
   for (const sample of qualificationLibraryCases()) out.push(sample as RuleCallCase)
+  // Android P718, P727, P676.
+  for (const sample of readsAndSettingsCases()) out.push(sample as RuleCallCase)
+  for (const sample of pendingBookingCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

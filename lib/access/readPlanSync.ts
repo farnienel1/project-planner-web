@@ -3,7 +3,7 @@
  * their operatives rows change and their job documents when their own bookings change. Loaded lazily by the stores so
  * they never import each other. 1.33.0: admins and every manager read whole collections and never re-plan here.
  */
-import { ownBookingIdsFor, setBookingPlanInputs, webJobAccessViewer } from '@/lib/access/readPlan'
+import { setBookingPlanInputs, webJobAccessViewer } from '@/lib/access/readPlan'
 import { onSecuritySwitchChange } from '@/lib/access/securitySwitches'
 import { bookingJobId, readsEveryBooking } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -22,7 +22,7 @@ function replanBookings(): void {
   const viewer = webJobAccessViewer(useAuthStore.getState().user)
   if (!viewer || readsEveryBooking(viewer)) return
   // 1.33.0: only an operative gets here; their plan is their own labour bookings (no per-job queries).
-  const changed = setBookingPlanInputs([], ownBookingIdsFor(useAuthStore.getState().user, useOperativeStore.getState().operatives))
+  const changed = setBookingPlanInputs([], useAuthStore.getState().user, useOperativeStore.getState().operatives)
   if (!changed) return
   const bookingsOrg = bookingsOrganizationId()
   if (bookingsOrg) void useBookingStore.getState().loadBookings(bookingsOrg).catch(() => undefined)
@@ -32,7 +32,7 @@ function replanBookings(): void {
 
 /**
  * Rulebook 1.56.0 (`leaveQueryPlan`): an operative's leave listener queries their own ids — the users id, former ids
- * and the `operatives` rows on their email (`bookingIdsForAccount`). The holiday store re-plans the organisation it
+ * and the `operatives` rows on their email (`ownReadIdsForAccount`). The holiday store re-plans the organisation it
  * was last asked for whenever those change (and forgets its plan on sign-out). Staff keep one whole-collection plan.
  */
 function replanLeave(): void {
@@ -71,7 +71,7 @@ function replanEverything(): void {
   replanJobs()
   const viewer = webJobAccessViewer(useAuthStore.getState().user)
   if (viewer && !readsEveryBooking(viewer)) {
-    setBookingPlanInputs([], ownBookingIdsFor(useAuthStore.getState().user, useOperativeStore.getState().operatives))
+    setBookingPlanInputs([], useAuthStore.getState().user, useOperativeStore.getState().operatives)
   }
   const bookingsOrg = bookingsOrganizationId()
   if (bookingsOrg) void useBookingStore.getState().loadBookings(bookingsOrg).catch(() => undefined)

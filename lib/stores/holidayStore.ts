@@ -26,7 +26,7 @@ import {
   type OrgCollectionDoc,
 } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
-import { leavePlanKey, leavePlanParts, leaveReplanTarget, ownBookingIdsFor, webJobAccessViewer } from '@/lib/access/readPlan'
+import { leavePlanKey, leavePlanParts, leaveReplanTarget, ownReadIdsFor, webJobAccessViewer } from '@/lib/access/readPlan'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { onPlatformConfigChange, operativeOwnLeaveFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
@@ -218,16 +218,17 @@ function holidayResultCurrent(organizationId: string, captured: OrganizationCont
 
 /**
  * The signed-in user's leave plan for `organizationId` now (`leaveQueryPlan` through `leavePlanParts`): their own ids
- * are worked out here, at plan time, from the auth user and the operatives rows (`bookingIdsForAccount`), never from
+ * are worked out here, at plan time, from the auth user and the operatives rows (`ownReadIdsForAccount`), never from
  * inputs that may not have arrived yet; the `operativeOwnLeave` switch as `platformConfig/app` says now.
  */
 function currentLeavePlanParts(organizationId: string) {
   const user = useAuthStore.getState().user
+  const ownLeaveOnly = holidayListeners.operativeOwnLeave(organizationId)
   return leavePlanParts(
     webJobAccessViewer(user),
-    ownBookingIdsFor(user, useOperativeStore.getState().operatives),
+    ownReadIdsFor(user, useOperativeStore.getState().operatives, organizationId, ownLeaveOnly),
     user?.email ?? null,
-    holidayListeners.operativeOwnLeave(organizationId)
+    ownLeaveOnly
   )
 }
 

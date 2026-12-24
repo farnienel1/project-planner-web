@@ -485,7 +485,7 @@ export function OperativeAnnualLeaveCalendar({
         <>
           <LeaveSummary
             hasAllowance={balance.hasAllowance}
-            allowance={balance.allowanceBeforeAdjustments - balance.carriedForward}
+            allowance={balance.allowance}
             remaining={balance.remaining}
             taken={balance.shownTaken}
             pending={balance.shownPending}

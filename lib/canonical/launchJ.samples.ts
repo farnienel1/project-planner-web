@@ -1,12 +1,14 @@
 /**
  * Cross-platform contract cases for the rules moved for Android's last screens (P28, P26, P12, P117, P140, P243, P270,
- * P510). `ruleCallCases` adds them; iOS and Android run each through the packed script.
+ * P510, P680, P681, P695). `ruleCallCases` adds them; iOS and Android run each through the packed script.
  */
 import {
+  canChangeSuperAdmin,
   coordinatesFromAddressText,
   dataParitySummary,
   deadlineReminderNotices,
   healthSafetyHubStats,
+  materialCutOffReminderInstants,
   materialCutOffReminderPlan,
   materialStatusLabel,
   operativeJobIds,
@@ -25,6 +27,7 @@ import {
   siteMapPostcode,
   siteMapUnplacedReason,
   siteMapUnplacedText,
+  superAdminSuccessors,
   variationParentIdForms,
   variationWorkbookText,
 } from '.'
@@ -184,5 +187,37 @@ export function launchJCases(): LaunchJCase[] {
   add('deadlineReminderNotices', 'completed', [{ deadline: { ...deadline, status: 'complete' }, jobName: 'X', timeZone: zone }], deadlineReminderNotices)
   add('deadlineReminderNotices', 'the reminder on 25 October, 08:00 GMT', [{ deadline: { ...deadline, dueDayKey: '2026-10-26', reminderDaysBefore: 1 }, jobName: 'Lancelot Place', timeZone: zone }], deadlineReminderNotices)
   add('deadlineReminderNotices', 'New York, either side of its clock change', [{ deadline: { ...deadline, dueDayKey: null, dueMs: Date.UTC(2026, 10, 3, 4, 30) }, jobName: 'Lancelot Place', timeZone: newYork }], deadlineReminderNotices)
+  add('deadlineReminderNotices', 'the reminder on the due day itself ends with that day', [{ deadline: { ...deadline, dueDayKey: '2026-10-25', reminderDaysBefore: 0 }, jobName: 'Lancelot Place', timeZone: zone }], deadlineReminderNotices)
+
+  // P680: the moments of the cut-off reminder, for a phone with no repeating alarm.
+  const weekdays = { title: 'Material order cut off', body: 'Material order cut off', hour: 16, minute: 0, isoWeekdays: [1, 2, 3, 4, 5] }
+  const instants = (name: string, input: object) => add('materialCutOffReminderInstants', name, [{ plan: weekdays, timeZone: zone, count: 6, ...input }], materialCutOffReminderInstants)
+  instants('a week across the clocks going forward', { nowMs: Date.UTC(2026, 2, 26, 12, 0) })
+  instants('Sunday 29 March itself, at 09:30', { plan: { ...weekdays, hour: 9, minute: 30, isoWeekdays: [1, 2, 3, 4, 5, 7] }, nowMs: Date.UTC(2026, 2, 28, 12, 0), count: 2 })
+  instants('a week across the clocks going back, Sunday on', { plan: { ...weekdays, isoWeekdays: [1, 2, 3, 4, 5, 7] }, nowMs: Date.UTC(2026, 9, 22, 12, 0) })
+  instants('Saturday on', { plan: { ...weekdays, isoWeekdays: [1, 2, 3, 4, 5, 6] }, nowMs: Date.UTC(2026, 11, 11, 12, 0) })
+  instants('Saturday only', { plan: { ...weekdays, isoWeekdays: [6] }, nowMs: Date.UTC(2026, 11, 12, 18, 0), count: 2 })
+  instants('New York, either side of its clock change', { nowMs: Date.UTC(2026, 9, 30, 12, 0), timeZone: newYork, count: 3 })
+  instants('exactly on a moment: that one is left out', { nowMs: Date.UTC(2026, 11, 14, 16, 0), count: 2 })
+  instants('no plan', { plan: null, nowMs: Date.UTC(2026, 11, 14, 16, 0) })
+
+  // P695: Change Super Admin.
+  const staff = (id: string, email: string, over: object = {}) => ({ id, email, role: 'admin', isActive: true, passwordSet: true, isSuperAdmin: false, permissions: { adminAccess: true, operativeMode: false }, ...over })
+  const roster = [
+    staff('u-me', 'me@x.test', { isSuperAdmin: true }),
+    staff('u-zed', 'Zed@x.test'),
+    staff('u-ann', 'ann@x.test'),
+    staff('u-new', 'new@x.test', { passwordSet: false }),
+    staff('u-off', 'off@x.test', { isActive: false }),
+    staff('u-man', 'man@x.test', { role: 'manager', permissions: { adminAccess: false, operativeMode: false } }),
+    staff('u-op', 'op@x.test', { role: 'operative', permissions: { adminAccess: false, operativeMode: true } }),
+  ]
+  add('superAdminSuccessors', 'other administrators, by email', [roster, 'u-me'], superAdminSuccessors)
+  add('superAdminSuccessors', 'nobody', [[roster[0], roster[5]], 'u-me'], superAdminSuccessors)
+  const change = (name: string, args: unknown[]) => add('canChangeSuperAdmin', name, args, canChangeSuperAdmin)
+  change('the Super Admin on their own page', [roster[0], roster[0], { creatorUserId: 'u-me' }])
+  change('the creator, with no flag stored', [roster[2], roster[2], { creatorUserId: 'u-ann' }])
+  change('the Super Admin on somebody else’s page', [roster[0], roster[2], { creatorUserId: 'u-me' }])
+  change('another administrator', [roster[2], roster[2], { creatorUserId: 'u-me' }])
   return out
 }

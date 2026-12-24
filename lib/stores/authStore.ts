@@ -40,6 +40,7 @@ import {
   applyRememberedWebOrganization,
   clearRememberedOrgDenied,
   organizationIdsMatch,
+  provisionalSessionUser,
   provisionalWebOrganizationId,
   readWebActiveOrg,
   rememberedOrgWasDenied,
@@ -172,9 +173,7 @@ function webOrganizationIdFor(userId: string, currentOrganizationId: string): st
 }
 
 function withWebOrganization(user: User): User {
-  const organizationId = webOrganizationIdFor(user.id, user.organizationId)
-  if (!organizationId || organizationIdsMatch(user.organizationId, organizationId)) return user
-  return { ...user, organizationId }
+  return provisionalSessionUser(user, user.organizationId, webOrganizationIdFor(user.id, user.organizationId))
 }
 
 function stubOrganization(organizationId: string, previous?: Organization | null): Organization {
@@ -687,9 +686,7 @@ async function loadSignedInProfileInner(firebaseUser: FirebaseUser) {
     documentOrganizationId,
   })
   const sessionUser = withWebOrganization(
-    provisionalOrganizationId && !organizationIdsMatch(provisionalOrganizationId, documentOrganizationId)
-      ? { ...user, organizationId: provisionalOrganizationId }
-      : user
+    provisionalSessionUser(user, documentOrganizationId, provisionalOrganizationId)
   )
   // Remember an explicit switch or the company already stored for this browser.
   // Do not copy users/{uid}.organizationId into pp.webActiveOrg.
