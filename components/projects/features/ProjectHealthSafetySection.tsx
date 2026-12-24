@@ -305,6 +305,7 @@ export function ProjectHealthSafetySection({
     issueId.current = ''
     scheduleId.current = ''
     setIssueError(null)
+    setUploadError(null)
     show(true)
   }
 
@@ -321,7 +322,7 @@ export function ProjectHealthSafetySection({
     const notSaved = (reason: string) => {
       // The sheet was closed while it saved: say so on the page, or nobody would know the talk was not sent.
       if (talkSheet.current === sheet) setIssueError(reason)
-      else setUploadError(reason)
+      else setUploadError(`The toolbox talk was not sent: ${reason}`)
     }
     setIssuing(true)
     setIssueError(null)

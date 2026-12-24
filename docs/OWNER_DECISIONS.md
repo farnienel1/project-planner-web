@@ -2749,3 +2749,27 @@ Two questions of 23 Dec (1.144.0) are still open and hold up the rest of P570 an
 | 24 Dec | A person with two records is listed once, and a deleted person never. | done web + rulebook, to confirm |
 | 24 Dec | A time that has already passed is not refused: the button says "Issue now (time is in the past)", as before, and the "Goes live…" line is hidden. | done web + rulebook, to confirm |
 | 24 Dec | The iPhone saves all the built-in talks into a job the first time its Health & safety is opened. That breaks a settled rule (never save what nobody changed), so it stops. Nothing stored is removed. | iOS open (hand-off v1.162.0) |
+
+## 24 Dec: 1.163.0, a job's deadline list
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 24 Dec | **A job's deadline list (tabs, filters, sections, order, cards, timeline) is one rulebook rule**, moved from the website so Android draws the same list (`deadlineList`). | done web + rulebook (1.163.0); iOS open (hand-off v1.163.0) |
+| 24 Dec | **Question: two deadlines due the same day.** The website keeps the order they were added; the iPhone goes A to Z by title. Recommended: A to Z, so the order never looks random. | question |
+| 24 Dec | **Question: a job with no deadlines while a filter is on.** The website says "No deadlines match these filters"; the iPhone says there are none yet. Recommended: the iPhone's, because clearing the filter would not help. | question |
+| 24 Dec | **Question: a deadline outside the timeline's six weeks.** The website lists it with no bar; the iPhone draws a bar at the edge, as if it were due then. Recommended: the website's. | question |
+| 24 Dec | **Question: the words beside a deadline on the timeline.** The website says "2 days overdue" or "Met on time"; the iPhone always gives the due date. Recommended: the website's. | question |
+| 24 Dec | **Question: small words on the list.** The website says "Due date", "Add deadline" and "Everyone"; the iPhone "Date", "Add a deadline" and "Anyone". Recommended: the website's on every app. | question |
+| 24 Dec | **Question: hiding completed deadlines.** The website's Completed section has Hide and Show; the iPhone's does not. Recommended: the website's. | question |
+| 24 Dec | **Question: the date on a completed deadline.** The website shows the day it was finished; the iPhone the day it was due. Recommended: the website's. | question |
+| 24 Dec | **Question: a deadline with no due date.** The website and the iPhone both show it as "Due today", every day, because they fill in the moment the list was opened. The new rule can say "No due date" and list it under Later, off the timeline. Nothing has changed on either app yet. Recommended: "No due date" on every app. | question |
+
+## 1.163.0 judgement calls (owner to confirm)
+
+| Date | Choice | Status |
+|---|---|---|
+| 24 Dec | On the website a moved deadline now reads "Moved 3 days from 27 Nov" instead of "+3d slip", and one moved earlier reads "Brought forward 3 days from 27 Nov" instead of "moved". You settled those words on 25 November and the iPhone already used them. | done web + rulebook, to confirm |
+| 24 Dec | A moved deadline whose first due date was never saved still says just "Moved" on the website, as before; the iPhone shows nothing there today and will say "Moved" too. One that was moved and then put back on its first day no longer says "moved" on the website. | done web + rulebook, to confirm |
+| 24 Dec | On the website a person with two records is one name in the Responsible filter, and picking it finds all their deadlines. Before, each record was its own choice and found only half. | done web + rulebook, to confirm |
+| 24 Dec | Found, not changed: "Electrical" and "electrical" make two trades in the list, on both apps. | follow-up |
+| 24 Dec | On Warnings, the note on an expired qualification now reads "Dismissing hides this for everyone until a new expiry date is saved." It said "on web and iOS". Wording only. | done web + rulebook, to confirm |

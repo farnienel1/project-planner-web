@@ -3,9 +3,8 @@
  * The checks, the stored fields and the history lines are the rulebook's (§23 `deadlineFormSave`).
  */
 
-import { deadlineFormSave, deadlineSiteAuditTitle } from '@/lib/canonical'
+import { deadlineFloors, deadlineFormSave, deadlineSiteAuditTitle } from '@/lib/canonical'
 import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
-import { deadlineLocationList } from '@/lib/deadlines/logic'
 import type { Deadline } from '@/lib/deadlines/types'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -48,7 +47,7 @@ export function deadlineFormValues(item: Deadline | null): DeadlineFormValues {
   return {
     title: item.title || '',
     detail: item.detail || '',
-    locations: deadlineLocationList(item),
+    locations: deadlineFloors(item),
     trade: item.trade || 'General',
     start: item.start ? dayKey(item.start) : null,
     due: dayKey(item.due),

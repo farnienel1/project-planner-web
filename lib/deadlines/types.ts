@@ -41,8 +41,6 @@ export const DEADLINE_LOCATION_PRESETS = [
   'Multiple floors',
 ] as const
 
-export type DeadlineGrouping = 'date' | 'location' | 'trade' | 'assignee'
-
 export type DeadlineChangeKind =
   | { type: 'created'; due: Date }
   | { type: 'rescheduled'; from: Date; to: Date; reason: string }
@@ -91,21 +89,4 @@ export type Deadline = {
   fileName: string | null
   siteAuditId: string | null
   siteAuditTitle: string | null
-}
-
-export type DeadlineUrgency =
-  | { kind: 'complete' }
-  | { kind: 'blocked' }
-  | { kind: 'overdue'; days: number }
-  | { kind: 'today' }
-  | { kind: 'tomorrow' }
-  | { kind: 'soon'; days: number }
-  | { kind: 'thisWeek'; days: number }
-  | { kind: 'later'; days: number }
-
-export type DeadlineGroup = {
-  id: string
-  title: string
-  items: Deadline[]
-  tone: 'red' | 'amber' | 'blue' | 'slate' | 'green' | null
 }

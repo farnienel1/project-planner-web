@@ -3027,6 +3027,8 @@ export type {
 } from './dailyOverviewPeople'
 // P21, P26 item 37: an operative's deadlines, and when a deadline was added.
 export * from './deadlineScope'
+// A job's deadline list: search, filters, sorts, groupings, empty words and timeline.
+export * from './deadlineList'
 export {
   bookingClockMinutes,
   bookingPayrollHours,

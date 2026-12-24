@@ -2858,6 +2858,8 @@ export { formatSubcontractorBookingLabel, parseBookedPeopleFields, resolveSubcon
 // P166: Warnings' annual leave rows from the records an app holds. P21, P26 item 37: an operative's deadlines.
 export { leaveCoverageRowsForDays, leavePeopleFrom, managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 export * from './deadlineScope'
+// A job's deadline list: search, filters, sorts, groupings, empty words and timeline.
+export * from './deadlineList'
 
 // 1.146.0 (P214, P215, P216): who Book labour lists on a day, the words on each row and the clock page for one person.
 export * from './bookLabour'

@@ -2,10 +2,12 @@
  * P63 / P64: web's Warnings cards, Dismiss requests, admin notice and qualification dismissal, run through web's own
  * functions and its rendered screen. `warningCardsGolden.json` was recorded at 1.147.0, before the rules moved into
  * `lib/canonical/warningCards.ts`; `warningCardsGolden.test.ts` runs the same cases again and compares.
- * Two things about that recording. The notices (`dismiss`) were recorded again for one change, "an" before a vowel; with
+ * Three things about that recording. The notices (`dismiss`) were recorded again for one change, "an" before a vowel; with
  * "a" put back, every case still equalled the first recording. And at 1.147.0 the page passed
  * `dismissQualificationWarning` a `dismissKey`; the function now works it out. `qualification` is what the 1.147.0
- * function wrote when given `qual|O|q1|2026-11-01`, the key that row carried.
+ * function wrote when given `qual|O|q1|2026-11-01`, the key that row carried. And 1.163.0 changed one sentence on an
+ * expired qualification's card ("for everyone" was "on web and iOS"): `screenRecord` puts the old sentence back before
+ * it compares, so the recording still proves the rest of the screen.
  */
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -151,6 +153,9 @@ export function timelineRecord() {
 }
 
 /** The whole Warnings list as web renders it, for an admin who may dismiss and for a viewer who may not. */
+const DISMISS_NOTE = 'Dismissing hides this for everyone until a new expiry date is saved.'
+const DISMISS_NOTE_RECORDED = 'Dismissing hides this on web and iOS until a new expiry date is saved.'
+
 export async function screenRecord() {
   ;(createRequire(import.meta.url).extensions as Record<string, unknown>)['.css'] = () => {}
   const { WarningsScreen } = await import('../../components/warnings/WarningsScreen')
@@ -185,7 +190,10 @@ export async function screenRecord() {
       onAcceptClash: async () => {}, onDeleteBooking: async () => {}, onDeleteManagerBooking: async () => {}, canRemoveClashEntry: () => true,
       ...(i % 2 ? { onDismissWarning: async () => {}, onDismissQualification: async () => {} } : {}),
     }
-    const html = renderToStaticMarkup(createElement(WarningsScreen as never, props))
+    const shown = renderToStaticMarkup(createElement(WarningsScreen as never, props))
+    // Every screen here has one expired qualification, except on the first of a month.
+    if (shown.includes(DISMISS_NOTE) !== !day.endsWith('-01') || shown.includes(DISMISS_NOTE_RECORDED)) throw new Error(`The Dismiss note is not on the ${day} screen as expected`)
+    const html = shown.replaceAll(DISMISS_NOTE, DISMISS_NOTE_RECORDED)
     texts.push(html)
     // The visible words, so a failure says what changed.
     if (i < 3) out[`words ${i}`] = html.replace(/<path[^>]*>|<\/?[a-z][^>]*>/g, '|').replace(/\|+/g, '|')

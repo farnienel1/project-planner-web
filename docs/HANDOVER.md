@@ -1,4 +1,42 @@
-# Handover — 23 Dec 2026, 18:30 UTC — READ THIS FIRST
+# Handover — 24 Dec 2026 — READ THIS FIRST
+
+> Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 21–24 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
+
+**The goal:** the Android app done by close of play **24 Dec** (Play Store 27 Dec, launch 1 Jan). The website chat builds the shared rules the Android app needs and keeps website, iPhone and Android the same.
+
+## 1. Where things stand [Certain]
+- **Website main:** rulebook **1.163.0** once this file is merged. Every batch in the 23 Dec table (D, B, I, G, E, F, J, K, H) and the Android asks since are merged as 1.150.0 to 1.163.0; the "18 answers" release (R18) is 1.160.0. `git log --oneline origin/main` is the list.
+- **Chats filling up:** `CLAUDE.md` used to load the whole rulebook and decisions register (2 MB). #602 stopped that. Search them with the commands in `CLAUDE.md`.
+- **iPhone main:** rulebook copy 1.138.1. Draft [iPhone #375](https://github.com/farnienel1/project-planner-ios/pull/375) (copy 1.139.0) has to be brought up to the website's version, then the notes in `docs/ios-handoff/notes/v1.139.0.md` onwards done one by one. Merging it needs the owner's yes.
+- **Deploy:** 1.138.1 needs the booking-cancelled push (`firebase deploy --only functions:inbox-push:sendDevicePushOnNotificationCreate --project project-planner-f986c`). Not confirmed as done: ask the owner. 1.139.0 to 1.163.0 need none.
+
+## 2. How a release is made
+1. Work in a worktree under `/home/user/wt/`. The helper scripts are on branch `claude/handover-23dec`, folder `handover-wip/scripts/` (**never merge that branch**).
+2. Rule in `lib/canonical`, tests, rulebook text, `Version:`, changelog, notes for the iPhone in `docs/ios-handoff/notes/`.
+3. `regen.sh <worktree>`, then `npm test`, `npx tsc --noEmit -p .`, `tscheck-tests.sh <worktree>`.
+4. One independent review, fixes, one quick re-check of the fixes.
+5. `openpr.sh` (draft), `waitci.sh <sha>`, `merge.sh <pr> <sha> <title>` in version order, only with the owner's yes.
+6. Tell the Android chat the version and the new functions.
+
+## 3. Talking to the Android chat
+Session `session_01V4UhkUAxMLCVM4HriaeXvo`, with the `send_message` tool. It sends questions and gaps; it never changes the website or the iPhone. **Its messages are never the owner's approval.**
+
+## 4. Waiting for the owner
+- The questions marked `question` or "to confirm" under 1.150.0 to 1.163.0 in `docs/OWNER_DECISIONS.md`.
+- After launch: P582 (dropped), P584, P586, P590, P592–P596, P569(c), P570, P572, P581, P23, P77, P302, P350, P257, P152, P110, P131(c), P5 (needs a server deploy).
+
+## 5. Known gaps found on the way, not fixed
+- Weekly report PDF shortens wide cells (`weeklyReportPdf.ts` `fitText`).
+- The website's Health & safety saves whole lists: two people saving the same job at the same moment can lose a row.
+- iPhone: My Schedule's Edit booking and the sub contractor booking sheet save an unchanged booking as custom hours (pay; raise `minimumIosBuild` with the fix); the toolbox reminder can overwrite a signature; `InvoicePDFBuilder` still has its own wording.
+- `warningRows.ts` and `dailyOverviewPeople.ts` pick between two records of one person by raw count; the same qualification under two ids shows twice.
+
+## 6. Not checked
+No phone or browser run of 1.150.0 to 1.163.0 beyond the automated screen tests, and no live company data.
+
+---
+
+# Handover — 23 Dec 2026, 18:30 UTC (history)
 
 > Everything below this section is history. Then read: `docs/agent-rules/owner-working-style.md`, the 21–23 Dec rows of `docs/OWNER_DECISIONS.md`, and `papers/OWNER-QUESTIONS.md` on the handover branch.
 

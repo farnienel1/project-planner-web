@@ -3,24 +3,15 @@ import assert from 'node:assert/strict'
 import { deadlineListSavePlan } from '@/lib/canonical'
 import { deadlineForSave, deadlineRowWithTimestamps, parseDeadline, serializeDeadline } from './codec.ts'
 import {
-  ALL_LOCATIONS,
-  EVERYONE,
-  applyDeadlineToolbarFilters,
-  deadlineLocationOptions,
-  deadlineResponsibleOptions,
-  sortDeadlineGroups,
-  sortDeadlines,
   applyCreatedHistory,
   applyEditHistory,
   completeDeadline,
   reopenDeadline,
   daysRemaining,
+  deadlineLocationText,
   deadlineView,
-  emptyDeadlineCopy,
-  filterDeadlines,
-  groupDeadlines,
+  formatDay,
   historyLine,
-  timelineItems,
   rescheduleDeadline,
   setDeadlineProgress,
 } from './logic.ts'
@@ -93,21 +84,6 @@ test('1.94.0: behind pace is more than 10 points below the straight line, with t
   assert.ok(view.tabs.includes('behindPace'))
 })
 
-test('1.94.0: date groups follow DEADLINE_GROUPS and drop empty ones', () => {
-  const rows = [
-    item({ id: 'a', title: 'Late', due: new Date('2026-06-08T11:00:00Z'), status: 'inProgress' }),
-    item({ id: 'b', title: 'Soon', due: new Date('2026-06-13T11:00:00Z'), status: 'notStarted' }),
-    item({ id: 'c', title: 'Done', due: new Date('2026-06-01T11:00:00Z'), status: 'complete' }),
-  ]
-  const groups = groupDeadlines(rows, 'date', NOW)
-  assert.deepEqual(
-    groups.map((group) => group.title),
-    ['Overdue', 'This week', 'Completed']
-  )
-  const week = filterDeadlines({ items: rows, tab: 'thisWeek', tradeFilter: 'All trades', search: '', now: NOW })
-  assert.deepEqual(week.map((row) => row.id), ['b'])
-})
-
 test('1.94.0: a reschedule history line says "1 day", never "1 days"', () => {
   const line = historyLine({
     id: 'h',
@@ -116,6 +92,14 @@ test('1.94.0: a reschedule history line says "1 day", never "1 days"', () => {
     kind: { type: 'rescheduled', from: new Date('2026-11-27T12:00:00Z'), to: new Date('2026-11-28T12:00:00Z'), reason: 'Preceding trade' },
   })
   assert.equal(line, 'Moved 1 day from 27 Nov → 28 Nov · Preceding trade')
+})
+
+test('a deadline sheet reads its floors and short dates through the rulebook', () => {
+  const due = new Date('2026-09-15T11:00:00Z')
+  assert.equal(formatDay(due), '15 Sept')
+  assert.equal(deadlineLocationText(item({ id: 'f', title: 'Fix', due, location: 'Roof', locations: ['Roof', 'Risers'] })), 'Roof, Risers')
+  assert.equal(deadlineLocationText(item({ id: 'o', title: 'Older', due, location: 'Roof' })), 'Roof')
+  assert.equal(deadlineLocationText(item({ id: 'n', title: 'None', due })), '')
 })
 
 test('reschedule requires a new date and a reason, and keeps the first due date', () => {
@@ -198,48 +182,6 @@ test('a save keeps the stored copy of a deadline it did not load and adds a new 
   assert.deepEqual([refused.plan.changed, refused.items.map((row) => row?.title)], [false, ['Remote']])
 })
 
-test('empty copy matches the operative and manager programmes', () => {
-  assert.match(emptyDeadlineCopy('all', true, 'Project').message, /first fix, sign-offs, handovers/)
-  assert.match(emptyDeadlineCopy('all', false, 'Small Work').message, /assigned to you on this small work/)
-})
-
-
-test('owner 25 Nov: All lists every deadline, past, this week, future and completed', () => {
-  const rows = [
-    item({ id: 'past', title: 'Past', due: new Date('2026-05-01T09:00:00Z') }),
-    item({ id: 'week', title: 'Week', due: new Date('2026-06-13T09:00:00Z') }),
-    item({ id: 'later', title: 'Later', due: new Date('2026-09-01T09:00:00Z') }),
-    item({ id: 'done', title: 'Done', due: new Date('2026-06-12T09:00:00Z'), status: 'complete' }),
-  ]
-  const all = filterDeadlines({ items: rows, tab: 'all', tradeFilter: 'All trades', search: '', now: NOW })
-  assert.deepEqual(all.map((row) => row.id).sort(), ['done', 'later', 'past', 'week'])
-  const listed = groupDeadlines(all, 'date', NOW).flatMap((group) => group.items.map((row) => row.id))
-  assert.deepEqual(listed.sort(), ['done', 'later', 'past', 'week'])
-  const week = filterDeadlines({ items: rows, tab: 'thisWeek', tradeFilter: 'All trades', search: '', now: NOW })
-  assert.deepEqual(week.map((row) => row.id), ['week'])
-  const complete = filterDeadlines({ items: rows, tab: 'completed', tradeFilter: 'All trades', search: '', now: NOW })
-  assert.deepEqual(complete.map((row) => row.id), ['done'])
-})
-
-test('owner 25 Nov: the timeline keeps completed deadlines the filter keeps', () => {
-  const rows = [
-    item({ id: 'open', title: 'Open', due: new Date('2026-06-20T09:00:00Z') }),
-    item({ id: 'done', title: 'Done', due: new Date('2026-06-12T09:00:00Z'), status: 'complete' }),
-  ]
-  assert.deepEqual(timelineItems(rows).map((row) => row.id), ['done', 'open'])
-})
-
-test('1.93.0: a deadline on several floors is listed once under Multiple floors and found by any', () => {
-  const rows = [
-    item({ id: 'f', title: 'First fix', due: new Date('2026-06-20T09:00:00Z'), location: 'Ground Floor', locations: ['Ground Floor', '2nd Floor'] }),
-    item({ id: 'g', title: 'Second fix', due: new Date('2026-06-20T09:00:00Z'), location: 'Ground Floor', locations: ['Ground Floor'] }),
-  ]
-  const groups = groupDeadlines(rows, 'location', NOW)
-  assert.deepEqual(groups.map((group) => [group.title, group.items.map((row) => row.id)]).sort(), [['Ground Floor', ['g']], ['Multiple floors', ['f']]])
-  const found = filterDeadlines({ items: rows, tab: 'all', tradeFilter: 'All trades', search: '2nd floor', now: NOW })
-  assert.equal(found.length, 1)
-})
-
 test('owner 25 Nov: a person sees deadlines under every id they go by, without case', () => {
   const rows = [
     item({ id: 'a', title: 'A', due: NOW, assigneeUserIds: ['GHOST-1'] }),
@@ -270,52 +212,6 @@ test('owner 20 Dec row 18: a deadline somebody changed or deleted meanwhile is n
   const deleted = savedOver([], local, opened)
   assert.deepEqual([deleted.plan.changed, deleted.items.length], [false, 0])
   assert.equal(deleted.plan.message, 'Not saved — changed or deleted on another device: New. Check it and try again.')
-})
-
-test('toolbar: location options once each, a several-floor deadline matches each of its floors', () => {
-  const a = item({ id: 'a', title: 'A', due: NOW, locations: ['Ground floor', '1st floor'] })
-  const b = item({ id: 'b', title: 'B', due: NOW, location: 'Roof' })
-  const c = item({ id: 'c', title: 'C', due: NOW, locations: ['ground floor'] })
-  assert.deepEqual(deadlineLocationOptions([a, b, c]), [ALL_LOCATIONS, '1st floor', 'Ground floor', 'Roof'])
-  const keep = (location: string) =>
-    applyDeadlineToolbarFilters([a, b, c], { location, responsible: EVERYONE, criticalOnly: false }).map((row) => row.id)
-  assert.deepEqual(keep('1st floor'), ['a'])
-  assert.deepEqual(keep('Ground floor'), ['a', 'c'])
-  assert.deepEqual(keep('roof'), ['b'])
-  assert.deepEqual(keep(ALL_LOCATIONS), ['a', 'b', 'c'])
-})
-
-test('toolbar: responsible by user id (without case), else by name; critical path only', () => {
-  const a = item({ id: 'a', title: 'A', due: NOW, assignees: ['Sam Jones'], assigneeUserIds: ['U1'], isCritical: true })
-  const b = item({ id: 'b', title: 'B', due: NOW, assignees: ['Sam Jones', 'Pat Lee'], assigneeUserIds: ['u1', 'u2'] })
-  const c = item({ id: 'c', title: 'C', due: NOW, assignees: ['Old Name'], assigneeUserIds: [] })
-  const options = deadlineResponsibleOptions([a, b, c])
-  assert.deepEqual(options, [
-    { value: EVERYONE, label: EVERYONE },
-    { value: 'name:old name', label: 'Old Name' },
-    { value: 'id:u2', label: 'Pat Lee' },
-    { value: 'id:u1', label: 'Sam Jones' },
-  ])
-  const run = (responsible: string, criticalOnly = false) =>
-    applyDeadlineToolbarFilters([a, b, c], { location: ALL_LOCATIONS, responsible, criticalOnly }).map((row) => row.id)
-  assert.deepEqual(run('id:u1'), ['a', 'b'])
-  assert.deepEqual(run('name:old name'), ['c'])
-  assert.deepEqual(run(EVERYONE, true), ['a'])
-})
-
-test('toolbar: sort keeps due order by default, otherwise stable with ties by due', () => {
-  const d = (day: number) => new Date(Date.UTC(2026, 5, day, 11))
-  const a = item({ id: 'a', title: 'A', due: d(12), progress: 0.5, trade: 'Electrical', assignees: ['Zed'] })
-  const b = item({ id: 'b', title: 'B', due: d(14), progress: 0, isCritical: true, trade: null, assignees: [] })
-  const c = item({ id: 'c', title: 'C', due: d(13), progress: 0, trade: 'Carpentry', assignees: ['Amy'] })
-  const list = [a, b, c]
-  assert.equal(sortDeadlines(list, 'due'), list)
-  assert.deepEqual(sortDeadlines(list, 'critical').map((row) => row.id), ['b', 'a', 'c'])
-  assert.deepEqual(sortDeadlines(list, 'leastProgress').map((row) => row.id), ['c', 'b', 'a'])
-  assert.deepEqual(sortDeadlines(list, 'trade').map((row) => row.id), ['c', 'a', 'b'])
-  assert.deepEqual(sortDeadlines(list, 'responsible').map((row) => row.id), ['c', 'a', 'b'])
-  const groups = sortDeadlineGroups([{ id: 'g', title: 'G', tone: null, items: list }], 'critical')
-  assert.deepEqual(groups[0].items.map((row) => row.id), ['b', 'a', 'c'])
 })
 
 test('reopening a completed deadline goes back to the last progress before it was completed', () => {
