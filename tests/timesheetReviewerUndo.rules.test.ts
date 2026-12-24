@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
+import assert from 'node:assert/strict'
 import { assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { assertFails } from './rulesAssert.ts'
 import { claimsContext } from './authClaimsContext.ts'
@@ -180,4 +181,62 @@ test('Cancel changes in a transaction: two runs at once re-create a removed book
   })
   const refusedB1 = [...first.refused, ...second.refused].filter((r) => r.bookingId === 'B1')
   if (refusedB1.length === 0) throw new Error('the changed booking was not reported')
+})
+
+test('1.173.0 (P785): a line manager who cancels a decline or a cut puts the decision on the entry itself back too', async () => {
+  const spent = (id: string, amount: number, managerDecision: string, managerRevisedAmount: number | null) => ({
+    id, title: 'Fuel', details: '', jobNumber: '', date: DAY, amount, receiptName: '', managerDecision, managerRevisedAmount,
+  })
+  const review = (decision: string, revisedAmount: number | null, amount: number) => ({ decision, revisedAmount, reviewedAmount: amount, reviewedByUserId: LM, reviewedAt: COUNTER })
+  const session = (id: string, before: unknown, over = {}) => ({ kind: 'extraReview', entryId: id, before, editedBy: LM, forSignedAtMs: SIGNED.toMillis(), forManagerSignedAtMs: COUNTER.toMillis(), ...over })
+  const asSignedOff = {
+    priceWorkEntries: [{ ...spent('P1', 100, 'approved', null), startDate: DAY, endDate: null, agreedManagerName: 'Al' }],
+    expenseEntries: [spent('E1', 12.5, 'approved', null), spent('E2', 30, 'edited', 20), spent('E3', 9, 'declined', null)],
+    extraEntryReviews: { P1: review('approved', null, 100), E1: review('approved', null, 12.5), E2: review('edited', 20, 30), E3: review('declined', null, 9) },
+  }
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const now = {
+      priceWorkEntries: [{ ...asSignedOff.priceWorkEntries[0], managerDecision: 'edited', managerRevisedAmount: 5 }],
+      expenseEntries: [{ ...asSignedOff.expenseEntries[0], managerDecision: 'declined' }, { ...asSignedOff.expenseEntries[1], managerDecision: 'declined', managerRevisedAmount: null }, asSignedOff.expenseEntries[2]],
+      extraEntryReviews: { ...asSignedOff.extraEntryReviews, P1: review('edited', 5, 100), E1: review('declined', null, 12.5), E2: review('declined', null, 30) },
+    }
+    await updateDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', SHEET), {
+      ...now,
+      reviewerBookingEdits: {
+        review__extra__p1: session('P1', asSignedOff.extraEntryReviews.P1, { beforeEntry: { managerDecision: 'approved', managerRevisedAmount: null } }),
+        // Recorded before 1.173.0: only the review it replaced.
+        review__extra__e1: session('E1', asSignedOff.extraEntryReviews.E1),
+        review__extra__e2: session('E2', asSignedOff.extraEntryReviews.E2),
+      },
+    })
+  })
+  const { undone, refused } = await cancelTimesheetReviewerChanges(await db(LM), { organizationId: ORG, userId: LM, documentId: SHEET, timeZone: 'Europe/London' })
+  assert.deepEqual([undone, refused], [3, []])
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const { priceWorkEntries, expenseEntries, extraEntryReviews, reviewerBookingEdits } = (await getDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', SHEET))).data()!
+    assert.deepEqual({ priceWorkEntries, expenseEntries, extraEntryReviews }, asSignedOff)
+    assert.deepEqual(reviewerBookingEdits, {})
+  })
+})
+
+test('1.173.0 (P785): on a sheet that held no reviews a line manager takes the whole map off again', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await updateDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', SHEET), {
+      expenseEntries: [{ id: 'E1', title: 'Fuel', details: '', jobNumber: '', date: DAY, amount: 12.5, receiptName: '', managerDecision: 'declined', managerRevisedAmount: null }],
+      extraEntryReviews: { E1: { decision: 'declined', revisedAmount: null, reviewedAmount: 12.5, reviewedByUserId: LM, reviewedAt: COUNTER } },
+      reviewerBookingEdits: {
+        review__extra__e1: {
+          kind: 'extraReview', entryId: 'E1', before: null, beforeEntry: { managerDecision: 'edited', managerRevisedAmount: 20 }, beforeReviews: false,
+          editedBy: LM, forSignedAtMs: SIGNED.toMillis(), forManagerSignedAtMs: COUNTER.toMillis(),
+        },
+      },
+    })
+  })
+  const { undone } = await cancelTimesheetReviewerChanges(await db(LM), { organizationId: ORG, userId: LM, documentId: SHEET, timeZone: 'Europe/London' })
+  assert.equal(undone, 1)
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const now = (await getDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', SHEET))).data()!
+    assert.equal('extraEntryReviews' in now, false)
+    assert.deepEqual([now.expenseEntries[0].managerDecision, now.expenseEntries[0].managerRevisedAmount, now.expenseEntries[0].date], ['edited', 20, DAY])
+  })
 })

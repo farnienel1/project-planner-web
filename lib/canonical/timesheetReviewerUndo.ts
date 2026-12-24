@@ -8,20 +8,23 @@
  * edit (`before`, `timesheetReviewerEditBefore`); each price work / expense decision changed in the session holds the
  * stored review it replaced (`timesheetReviewerReviewRecord`).
  *
- * `timesheetReviewerUndoPlan` turns the session into writes, never overwriting a later change by someone else:
+ * `timesheetReviewerUndoPlan` turns the session into writes. The session is the sheet's, whoever made each change in it; a
+ * booking changed again since is never overwritten:
  * - a ⚙ / trim: the booking's edit fields are put back (`restore`) — only while the booking is still exactly as the
  *   reviewer left it (same fingerprint and place); otherwise that booking is refused (`changedSince`, `gone`);
  * - a ✕: the booking is re-created from its before-values under a NEW id (`recreate`) — a deleted booking's id stays
  *   tombstoned for good (§2: nothing resurrects a deleted id), and the old record is kept (`restoredAs`) with a record
  *   for the new one (`restoredFrom`), so the sheet does not read as changed; refused when the before-values are missing
  *   (an edit made before 1.90.0) or the booking somehow exists again;
- * - a price work / expense decision: the stored review is put back (or removed when there was none).
+ * - a price work / expense decision: the stored review is put back (or removed when there was none), and the decision on
+ *   the entry itself with it (1.173.0).
  * Who may write what is still the security rules' (§16): a line manager who does not manage the job may put back times
  * but not re-create a removed booking — the app reports that one as refused (`notAllowed`).
  *
  * Nothing here writes; the apps pass stored documents in and write what comes back.
  */
 import { normalizeDocumentId } from './scheduleSources'
+import { parseTimesheetEntryReviews, TIMESHEET_ENTRY_REVIEWS_FIELD, timesheetEntryReviewKeyUsable } from './timesheetEntryReviews'
 import {
   signedTimesheetBookingPlace,
   timesheetReviewerBookingEditKey,
@@ -31,6 +34,7 @@ import {
 import { resolveTimesheetExportedAtMs, timesheetTimestampMs, TIMESHEET_SIGNED_AFTER_MS } from './timesheetPeriod'
 import { TIMESHEET_REVIEW_BOOKING_FIELDS, timesheetReviewBookingDocument } from './timesheetReviewBookingWrites'
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
+import { timesheetEntryId } from './workDocumentReaders'
 
 export const TIMESHEET_REVIEWER_CANCEL_CHANGES_LABEL = 'Cancel changes'
 export const TIMESHEET_REVIEWER_CANCEL_CHANGES_DONE_MESSAGE = 'Changes cancelled. The timesheet is as it was before you made changes.'
@@ -151,11 +155,16 @@ export function timesheetReviewerCancelChangesConfirmMessage(changeCount: number
 
 /**
  * The record of a price work / expense decision changed in the session: the stored review it replaced (`before`, null
- * when there was none). Null when nothing is recorded: not a session (no counter-signature and not a draft), exported,
- * or a record for this entry already exists in the session (the first before-value is kept).
+ * when there was none) and the decision the entry itself held (`beforeEntry`, 1.173.0; found by its derived id with
+ * `sheetDocId` when it was stored without one). `beforeReviews: false` says the sheet had no reviews at all: then an
+ * entry's own decision is all there is, and undoing puts that back too. Null when nothing is recorded: not a session (no
+ * counter-signature and not a draft), exported, or a record for this entry already exists in the session (the first
+ * before-value is kept).
  */
 export function timesheetReviewerReviewRecord(input: {
+  /** The stored sheet, before this write. */
   sheet: Record<string, unknown> | null | undefined
+  sheetDocId?: string | null
   entryId: unknown
   before: Record<string, unknown> | null | undefined
   editedBy: unknown
@@ -181,18 +190,48 @@ export function timesheetReviewerReviewRecord(input: {
   const key = `${TIMESHEET_REVIEWER_REVIEW_RECORD_PREFIX}${normalizeDocumentId(id)}`.replace(/[^A-Za-z0-9_-]/g, '_')
   const existing = record(record(row.reviewerBookingEdits)[key])
   if (Object.keys(existing).length > 0 && timesheetReviewerSessionRecords(row).some((r) => r.key === key)) return null
+  const entry = storedEntry(row, id, text(input.sheetDocId))
   return {
     key,
     value: {
       kind: 'extraReview',
       entryId: id,
       before: input.before && typeof input.before === 'object' ? input.before : null,
+      ...(entry ? { beforeEntry: { managerDecision: entry.row.managerDecision ?? null, managerRevisedAmount: entry.row.managerRevisedAmount ?? null } } : {}),
+      ...(parseTimesheetEntryReviews(row) == null ? { beforeReviews: false } : {}),
       editedBy: text(input.editedBy),
       forSignedAtMs: session.forSignedAtMs,
       forManagerSignedAtMs: session.forManagerSignedAtMs,
       ...(session.draft ? { forRevisionDraft: true } : {}),
     },
   }
+}
+
+const ENTRY_LISTS = ['priceWorkEntries', 'expenseEntries'] as const
+
+/** The stored price work or expense entry with this id (its derived one when it has none), and where it stands. */
+function storedEntry(sheet: Record<string, unknown>, id: string, sheetDocId = ''): { list: (typeof ENTRY_LISTS)[number]; index: number; row: Record<string, unknown> } | null {
+  for (const list of ENTRY_LISTS) {
+    const rows = Array.isArray(sheet[list]) ? (sheet[list] as unknown[]) : []
+    const idOf = (row: Record<string, unknown>, index: number) =>
+      text(row.id) || (sheetDocId ? timesheetEntryId(sheetDocId, list === 'priceWorkEntries' ? 'priceWork' : 'expense', index, row) : '')
+    const index = rows.findIndex((row, at) => normalizeDocumentId(idOf(record(row), at)) === normalizeDocumentId(id))
+    if (index >= 0) return { list, index, row: record(rows[index]) }
+  }
+  return null
+}
+
+/**
+ * The decision an entry itself held before the session. A record from before 1.173.0 has no `beforeEntry`: the apps always
+ * wrote the two together, so it is the one of the review it replaced. Null when neither is known: the entry stays as it is.
+ */
+function entryDecisionBefore(value: Record<string, unknown>): { managerDecision: unknown; managerRevisedAmount: unknown } | null {
+  if (value.beforeEntry && typeof value.beforeEntry === 'object') {
+    const { managerDecision, managerRevisedAmount } = value.beforeEntry as Record<string, unknown>
+    return { managerDecision: managerDecision ?? null, managerRevisedAmount: managerRevisedAmount ?? null }
+  }
+  const { decision, revisedAmount } = record(value.before)
+  return text(decision) ? { managerDecision: decision, managerRevisedAmount: revisedAmount ?? null } : null
 }
 
 export type TimesheetReviewerUndoAction =
@@ -203,7 +242,14 @@ export type TimesheetReviewerUndoAction =
 export type TimesheetReviewerUndoPlan = {
   actions: TimesheetReviewerUndoAction[]
   /** Dotted `extraEntryReviews.{id}` values to put back, and the ones to remove. */
+  /** Dotted `extraEntryReviews.{id}` paths; `remove` names the whole `extraEntryReviews` when the sheet had none before. */
   reviews: { set: Record<string, unknown>; remove: string[] }
+  /**
+   * 1.173.0: the entries whose own `managerDecision` / `managerRevisedAmount` go back too, in the same write: without it a
+   * decline undone here still paid £0. `index`: the entry's place in the stored list. Write the list as it is stored with
+   * only these two values replaced on those entries.
+   */
+  entries: Array<{ list: 'priceWorkEntries' | 'expenseEntries'; index: number; id: string; set: { managerDecision: unknown; managerRevisedAmount: unknown } }>
   /** `reviewerBookingEdits.{key}` records to remove once their write succeeded (restores and review records). */
   removeRecordKeys: string[]
   changeCount: number
@@ -229,6 +275,7 @@ export function timesheetReviewerUndoPlan(input: {
   const actions: TimesheetReviewerUndoAction[] = []
   const set: Record<string, unknown> = {}
   const remove: string[] = []
+  const entries: TimesheetReviewerUndoPlan['entries'] = []
   const removeRecordKeys: string[] = []
   for (const entry of records) {
     const value = entry.value
@@ -238,6 +285,11 @@ export function timesheetReviewerUndoPlan(input: {
       const before = value.before && typeof value.before === 'object' ? value.before : null
       if (before) set[`extraEntryReviews.${entryId}`] = before
       else remove.push(`extraEntryReviews.${entryId}`)
+      const held = storedEntry(record(input.sheet), entryId)
+      const was = entryDecisionBefore(value)
+      if (held && was && ((held.row.managerDecision ?? null) !== was.managerDecision || (held.row.managerRevisedAmount ?? null) !== was.managerRevisedAmount)) {
+        entries.push({ list: held.list, index: held.index, id: entryId, set: was })
+      }
       removeRecordKeys.push(entry.key)
       continue
     }
@@ -287,7 +339,16 @@ export function timesheetReviewerUndoPlan(input: {
     actions.push({ kind: 'restore', key: entry.key, collection, bookingId, set: restoreSet, remove: restoreRemove })
   }
   const refusedCount = actions.filter((a) => a.kind === 'refuse').length
-  return { actions, reviews: { set, remove }, removeRecordKeys, changeCount: records.length, refusedCount }
+  // A sheet that held no reviews before the session holds none again: an empty map would say nobody reviewed anything,
+  // and an amount raised on the entry itself (an older app's decision) would no longer be paid. Not when an entry's id is
+  // used twice or can hold no review: its own decision was then not put back, and a raise made here would count.
+  const kept = Object.keys(record(record(input?.sheet)[TIMESHEET_ENTRY_REVIEWS_FIELD])).filter((id) => !remove.includes(`${TIMESHEET_ENTRY_REVIEWS_FIELD}.${id}`))
+  const ids = ENTRY_LISTS.flatMap((list) => (Array.isArray(record(input?.sheet)[list]) ? (record(input?.sheet)[list] as unknown[]) : []).map((row) => normalizeDocumentId(text(record(row).id))))
+  const allPutBack = new Set(ids).size === ids.length && ids.every(timesheetEntryReviewKeyUsable)
+  if (allPutBack && kept.length === 0 && Object.keys(set).length === 0 && records.some((entry) => entry.value.beforeReviews === false)) {
+    remove.splice(0, remove.length, TIMESHEET_ENTRY_REVIEWS_FIELD)
+  }
+  return { actions, reviews: { set, remove }, entries, removeRecordKeys, changeCount: records.length, refusedCount }
 }
 
 /**
