@@ -3587,6 +3587,9 @@ export * from './materialSend'
 export * from './leaveLists'
 // 1.152.0 (P360, P472): the toolbox talks a person is asked to sign, scheduled talks and reminding.
 export * from './toolboxTalkSigning'
+export * from './toolboxTalkLibrary'
+export * from './toolboxTalkIssuing'
+export { parseHealthSafetyTalk } from './recordsDocuments'
 // 1.156.0 (P106, P107): the sub contractor firm and operative editors and the firms list.
 export * from './subcontractorForms'
 // 1.156.0 (P27): the Wholesalers page — search, town, sends and figures.

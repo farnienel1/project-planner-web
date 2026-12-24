@@ -1,16 +1,19 @@
 'use client'
 
-import { personSignatureName } from '@/lib/canonical'
 import { useMemo, useState, type ReactNode } from 'react'
 import { CheckIcon, MagnifyingGlassIcon } from '@heroicons/react/24/solid'
 import type { HSToolboxTalk, User } from '@/types'
 import {
-  filterHsRecipients,
-  groupRecipientsByTrade,
-  recipientTradeFilters,
-  userTradeLabel,
-} from '@/lib/healthSafety/hsPeople'
-import { filterToolboxTalks, groupTalksByCategory, talkTradeFilters } from '@/lib/healthSafety/hsTalks'
+  TOOLBOX_ISSUE_COPY,
+  TOOLBOX_TALK_PICKER_COPY,
+  filterToolboxTalks,
+  groupTalksByCategory,
+  talkTradeFilters,
+  toolboxRecipientsSelectedText,
+  toolboxTalkCountText,
+  toolboxTalkDetailText,
+  toolboxTalkRecipientChoices,
+} from '@/lib/canonical'
 
 export function HsSheet({
   title,
@@ -145,30 +148,33 @@ export function HsFieldCard({ children }: { children: ReactNode }) {
   return <div className="space-y-2.5 rounded-2xl border border-[#EEF0F3] bg-white p-3.5">{children}</div>
 }
 
+/** Who a talk can be sent to (rulebook `toolboxTalkRecipientChoices`); `alreadySentUserIds` are left out. */
 export function HsRecipientPicker({
   users,
   selectedIds,
   onChange,
+  alreadySentUserIds,
   defaultTrade = 'All',
 }: {
   users: User[]
   selectedIds: string[]
   onChange: (ids: string[]) => void
+  alreadySentUserIds?: string[]
   defaultTrade?: string
 }) {
   const [search, setSearch] = useState('')
   const [trade, setTrade] = useState(defaultTrade)
-  const chips = useMemo(() => recipientTradeFilters(users), [users])
-  const filtered = useMemo(() => filterHsRecipients(users, search, trade), [users, search, trade])
-  const groups = useMemo(() => groupRecipientsByTrade(filtered), [filtered])
+  const choices = useMemo(
+    () => toolboxTalkRecipientChoices({ users, alreadySentUserIds, search, trade }),
+    [users, alreadySentUserIds, search, trade]
+  )
   const selected = useMemo(() => new Set(selectedIds), [selectedIds])
 
   const toggle = (id: string) => {
     onChange(selected.has(id) ? selectedIds.filter((item) => item !== id) : [...selectedIds, id])
   }
 
-  const toggleGroup = (groupUsers: User[]) => {
-    const ids = groupUsers.map((user) => user.id)
+  const toggleGroup = (ids: string[]) => {
     const allOn = ids.every((id) => selected.has(id))
     if (allOn) onChange(selectedIds.filter((id) => !ids.includes(id)))
     else onChange(Array.from(new Set([...selectedIds, ...ids])))
@@ -176,40 +182,40 @@ export function HsRecipientPicker({
 
   return (
     <div className="space-y-2">
-      <HsSearchField value={search} onChange={setSearch} placeholder="Search people or trade" />
-      <HsChipRow chips={chips} selected={trade} onSelect={setTrade} />
+      <HsSearchField value={search} onChange={setSearch} placeholder={TOOLBOX_ISSUE_COPY.searchPeople} />
+      <HsChipRow chips={choices.trades} selected={trade} onSelect={setTrade} />
       <div className="overflow-hidden rounded-2xl border border-[#EEF0F3] bg-white">
-        {groups.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-slate-500">No people match this search.</p>
+        {choices.groups.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-slate-500">{choices.emptyText}</p>
         ) : (
-          groups.map((group) => {
-            const allOn = group.users.every((user) => selected.has(user.id))
+          choices.groups.map((group) => {
+            const allOn = group.people.every((person) => selected.has(person.userId))
             return (
               <div key={group.trade} className="border-t border-[#EEF1F5] first:border-t-0">
                 <div className="flex items-center justify-between bg-(--bg) px-3 py-2">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-[#6B7280]">
-                    {group.trade} · {group.users.length}
+                    {group.trade} · {group.people.length}
                   </p>
                   <button
                     type="button"
-                    onClick={() => toggleGroup(group.users)}
+                    onClick={() => toggleGroup(group.people.map((person) => person.userId))}
                     className="text-[11px] font-semibold text-(--blue)"
                   >
-                    {allOn ? 'Clear' : 'Select all'}
+                    {allOn ? TOOLBOX_ISSUE_COPY.clearGroup : TOOLBOX_ISSUE_COPY.selectAll}
                   </button>
                 </div>
-                {group.users.map((user) => {
-                  const on = selected.has(user.id)
+                {group.people.map((person) => {
+                  const on = selected.has(person.userId)
                   return (
                     <button
-                      key={user.id}
+                      key={person.userId}
                       type="button"
-                      onClick={() => toggle(user.id)}
+                      onClick={() => toggle(person.userId)}
                       className="flex w-full items-center justify-between gap-3 border-t border-[#EEF1F5] px-4 py-2.5 text-left"
                     >
                       <span>
-                        <span className="block text-sm font-medium text-slate-900">{personSignatureName(user)}</span>
-                        <span className="text-[11px] text-slate-500">{userTradeLabel(user)}</span>
+                        <span className="block text-sm font-medium text-slate-900">{person.name}</span>
+                        <span className="text-[11px] text-slate-500">{person.trade}</span>
                       </span>
                       <span
                         className={`flex h-5 w-5 items-center justify-center rounded-full border ${
@@ -227,7 +233,7 @@ export function HsRecipientPicker({
         )}
       </div>
       <p className="px-1 text-[11px] text-slate-500">
-        {selectedIds.length === 0 ? 'Select at least one recipient.' : `${selectedIds.length} selected`}
+        {toolboxRecipientsSelectedText(selectedIds.length)}
       </p>
     </div>
   )
@@ -262,12 +268,12 @@ export function HsTalkPicker({
 
   return (
     <div className="space-y-2">
-      <HsSearchField value={search} onChange={setSearch} placeholder="Search toolbox talks" />
+      <HsSearchField value={search} onChange={setSearch} placeholder={TOOLBOX_TALK_PICKER_COPY.searchPlaceholder} />
       <HsChipRow chips={chips} selected={trade} onSelect={setTrade} />
-      <p className="px-1 text-[11px] text-slate-500">{filtered.length} talks</p>
+      <p className="px-1 text-[11px] text-slate-500">{toolboxTalkCountText(filtered.length)}</p>
       <div className="max-h-[50vh] overflow-y-auto rounded-2xl border border-[#EEF0F3] bg-white">
         {groups.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-slate-500">No talks match this search.</p>
+          <p className="px-4 py-6 text-center text-sm text-slate-500">{TOOLBOX_TALK_PICKER_COPY.emptyText}</p>
         ) : (
           groups.map((group) => {
             const open = openCategories.includes(group.category) || group.talks.some((talk) => talk.id === selectedId)
@@ -307,9 +313,7 @@ export function HsTalkPicker({
                           <span>
                             <span className="block text-sm font-semibold text-slate-900">{talk.title}</span>
                             <span className="mt-0.5 block text-[11px] text-slate-500">
-                              {talk.referenceCode ? `${talk.referenceCode} · ` : ''}
-                              {talk.source}
-                              {talk.trades.length > 0 ? ` · ${talk.trades.join(', ')}` : ' · General'}
+                              {toolboxTalkDetailText(talk)}
                             </span>
                           </span>
                           <span

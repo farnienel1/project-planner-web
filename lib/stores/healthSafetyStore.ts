@@ -20,8 +20,14 @@ import { healthSafetyDocPath } from '@/lib/healthSafety/healthSafetyPaths'
 import { parseHealthSafetyPayload, mergeHealthSafetyPayload } from '@/lib/healthSafety/parseHealthSafety'
 import { serializeHealthSafetyPayload } from '@/lib/healthSafety/serializeHealthSafety'
 import type { HSProjectSafetyData, HSToolboxTalk, User } from '@/types'
+import {
+  dataWithIssuedTalk,
+  toolboxTalkRoster,
+  toolboxTalkSender,
+  type ToolboxTalkAudience,
+} from '@/lib/healthSafety/issueToolboxTalk'
 import { newUuid, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
-import { organizationWeekStartInstant } from '@/lib/orgTime/organizationWeek'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
   healthSafetyDocumentId,
@@ -32,17 +38,14 @@ import {
   healthSafetySignatureWriteFields,
   normalizeHSIssueStatus,
   normalizeHSSignatureStatus,
+  toolboxTalkAddRecipientsRows,
+  toolboxTalkIssueRows,
   toolboxTalkReminder,
   type HealthSafetySignatureWrite,
+  type ToolboxIssueNotice,
 } from '@/lib/canonical'
 import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
-import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
-import {
-  toolboxTalkAddedNotices,
-  toolboxTalkIssuedNotices,
-  type ToolboxTalkIssuedNotice,
-  type ToolboxTalkNoticeAudience,
-} from '@/lib/healthSafety/toolboxTalkNotices'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { keyedSingleFlight } from '@/lib/healthSafety/singleFlight'
 
 const emptyData = (): HSProjectSafetyData => ({
@@ -115,30 +118,28 @@ async function writeSignatures(ref: DocumentReference, writes: HealthSafetySigna
   )
 }
 
-const addRecipientsOnce = keyedSingleFlight()
+const addRecipientsOnce = keyedSingleFlight<string | null>()
 
-/**
- * `toolbox_talk_issued` rows (rulebook §13). 1.79.0: relatedId is the job id and `catalogue` its collection, so the
- * notice opens that job's Health & safety (`notificationRelatedIdFor`). One failed row does not stop the others.
- */
-async function saveToolboxTalkNotices(
-  organizationId: string,
-  projectId: string,
-  isSmallWorks: boolean,
-  notices: ToolboxTalkIssuedNotice[]
-): Promise<void> {
+/** `toolbox_talk_issued` rows (rulebook §13, from `toolboxTalkIssueRows`). One failed row does not stop the others. */
+async function saveToolboxTalkNotices(organizationId: string, notices: ToolboxIssueNotice[]): Promise<void> {
   await Promise.all(
     notices.map((notice) =>
-      saveInboxNotification({
-        organizationId,
-        ...notice,
-        relatedId: projectId,
-        catalogue: isSmallWorks ? 'smallWorks' : 'projects',
-      }).catch((error) => {
+      saveInboxNotification({ organizationId, ...notice }).catch((error) => {
         console.warn('toolbox talk notice not saved', notice.userId, error)
       })
     )
   )
+}
+
+/** The job, roster and sender the rulebook's issuing rules take. */
+function toolboxTalkContext(projectId: string, isSmallWorks: boolean, audience: ToolboxTalkAudience) {
+  return {
+    jobId: projectId,
+    jobCollection: isSmallWorks ? ('smallWorks' as const) : ('projects' as const),
+    siteName: audience.siteName,
+    roster: toolboxTalkRoster(audience.users),
+    nowMs: Date.now(),
+  }
 }
 
 interface HealthSafetyState {
@@ -156,20 +157,19 @@ interface HealthSafetyState {
   ) => Promise<void>
   /** Stop listening (the screen closed). */
   stopListening: () => void
+  /**
+   * Issues or schedules a talk (rulebook `toolboxTalkIssueRows`). Resolves to why it was refused, or null once saved.
+   * Send the same `issueId` again on a retry, so a save that partly worked is not issued twice.
+   */
   issueToolboxTalk: (
     organizationId: string,
     projectId: string,
     isSmallWorks: boolean,
-    talkId: string,
+    talk: HSToolboxTalk | undefined,
     recipientUserIds: string[],
-    issuedByUserId: string,
-    options?: {
-      weekCommencing?: Date
-      publishAt?: Date
-      /** Rulebook 1.10.0 §13: writes `toolbox_talk_issued` to `toolboxTalkRecipients` (never the issuer). */
-      audience?: { users: User[]; actor: User | null; talkTitle?: string; siteName?: string }
-    }
-  ) => Promise<void>
+    audience: ToolboxTalkAudience,
+    options: { issueId: string; includeIssuer: boolean; scheduled?: boolean; publishAtMs?: number | null }
+  ) => Promise<string | null>
   signToolboxTalk: (
     organizationId: string,
     projectId: string,
@@ -200,12 +200,9 @@ interface HealthSafetyState {
     isSmallWorks: boolean,
     issueId: string,
     userIds: string[],
-    /**
-     * Rulebook 1.111.0 §13: writes `toolbox_talk_issued` to the newly added people (`toolboxTalkAddedRecipients`:
-     * never the person adding them or anyone already on the issue).
-     */
-    audience?: ToolboxTalkNoticeAudience
-  ) => Promise<void>
+    /** Rulebook 1.111.0 §13: only the newly added people are told. */
+    audience: ToolboxTalkAudience
+  ) => Promise<string | null>
 }
 
 export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
@@ -292,47 +289,25 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     set({ data: { ...data, updatedAt: new Date() } })
   },
 
-  issueToolboxTalk: async (organizationId, projectId, isSmallWorks, talkId, recipientUserIds, issuedByUserId, options) => {
+  issueToolboxTalk: async (organizationId, projectId, isSmallWorks, talk, recipientUserIds, audience, options) => {
     const current = get().data ?? emptyData()
-    const issueId = newUuid()
-    const now = new Date()
-    // Rulebook §1 (1.36.0, FU-4): organisation-zone midnight of the organisation week's Monday, not the browser's.
-    const weekCommencing = options?.weekCommencing ?? organizationWeekStartInstant(now)
-    const issue = {
-      id: issueId,
-      projectId,
-      talkId,
-      weekCommencing,
-      issuedByUserId,
-      issuedAt: now,
-      publishAt: options?.publishAt,
+    const rows = toolboxTalkIssueRows({
+      ...toolboxTalkContext(projectId, isSmallWorks, audience),
+      issueId: options.issueId,
+      talk,
+      storedTalks: current.talks,
       recipientUserIds,
-      status: options?.publishAt && options.publishAt > now ? 'scheduled' : 'awaiting',
-    }
-    const signatures = recipientUserIds.map((userId) => ({
-      id: newUuid(),
-      issueId,
-      userId,
-      status: 'pending',
-      readConfirmed: false,
-    }))
-    await get().save(organizationId, projectId, isSmallWorks, {
-      ...current,
-      issues: [issue, ...current.issues],
-      signatures: [...signatures, ...current.signatures],
+      includeIssuer: options.includeIssuer,
+      issuer: toolboxTalkSender(audience, inboxActorUserId()),
+      scheduled: options.scheduled,
+      publishAt: options.publishAtMs,
+      timeZone: organizationZoneOr(),
     })
-    // Rulebook 1.10.0 §13 (`toolbox_talk_issued`, written by web too): the chosen people without the issuer
-    // (`toolboxTalkRecipients`). 1.79.0: relatedId is the job id and `catalogue` its collection, so the notice opens
-    // that job's Health & safety (`notificationRelatedIdFor`).
-    const audience = options?.audience
-    if (audience) {
-      await saveToolboxTalkNotices(
-        organizationId,
-        projectId,
-        isSmallWorks,
-        toolboxTalkIssuedNotices(recipientUserIds, audience, inboxActorUserId() || null)
-      )
-    }
+    const { issue } = rows
+    if (!issue) return rows.message
+    await get().save(organizationId, projectId, isSmallWorks, dataWithIssuedTalk(current, { ...rows, issue }, talk))
+    await saveToolboxTalkNotices(organizationId, rows.notices)
+    return null
   },
 
   signToolboxTalk: async (organizationId, projectId, isSmallWorks, issueId, userId, signatureImageBase64, aliasUserIds) => {
@@ -418,7 +393,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       issue: { id: issueId, publishAtMs: issue?.publishAt?.getTime() ?? null },
       signatures: current.signatures,
       talkTitle,
-      sender: audience?.actor ? rulebookPerson(audience.actor, users) : inboxActorUserId() || null,
+      sender: audience?.actor ? toolboxTalkSender({ actor: audience.actor, users: [...users] }, null) : inboxActorUserId() || null,
       roster: rulebookRoster(users),
       jobId: projectId,
       jobCollection: isSmallWorks ? 'smallWorks' : 'projects',
@@ -442,40 +417,26 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     // get one notice each.
     return addRecipientsOnce(`${organizationId}:${issueId}`, async () => {
       const current = get().data ?? emptyData()
-      const issue = current.issues.find((row) => row.id === issueId)
-      if (!issue) return
-      const existing = new Set(issue.recipientUserIds)
-      const extra = userIds.filter((id) => id && !existing.has(id))
-      if (extra.length === 0) return
-      const signatures = [
-        ...extra.map((userId) => ({
-          id: newUuid(),
-          issueId,
-          userId,
-          status: 'pending' as const,
-          readConfirmed: false,
-        })),
-        ...current.signatures,
-      ]
-      const issues = current.issues.map((row) =>
-        row.id === issueId
-          ? {
-              ...row,
-              recipientUserIds: [...row.recipientUserIds, ...extra],
-              status: row.status === 'complete' ? 'awaiting' : row.status,
-            }
-          : row
-      )
-      await get().save(organizationId, projectId, isSmallWorks, { ...current, issues, signatures })
-      // Rulebook 1.111.0 §13 (owner report 7 Dec): the people added here are told, as at first issue — once each.
-      if (audience) {
-        await saveToolboxTalkNotices(
-          organizationId,
-          projectId,
-          isSmallWorks,
-          toolboxTalkAddedNotices(issue.recipientUserIds, extra, audience, inboxActorUserId() || null)
-        )
-      }
+      const rows = toolboxTalkAddRecipientsRows({
+        ...toolboxTalkContext(projectId, isSmallWorks, audience),
+        issue: current.issues.find((row) => row.id === issueId),
+        signatures: current.signatures,
+        addedUserIds: userIds,
+        sender: toolboxTalkSender(audience, inboxActorUserId()),
+        talkTitle: audience.talkTitle,
+      })
+      if (rows.addedUserIds.length === 0) return rows.message
+      await get().save(organizationId, projectId, isSmallWorks, {
+        ...current,
+        issues: current.issues.map((row) =>
+          row.id === issueId
+            ? { ...row, recipientUserIds: rows.recipientUserIds, status: rows.status ?? row.status }
+            : row
+        ),
+        signatures: [...rows.signatures, ...current.signatures],
+      })
+      await saveToolboxTalkNotices(organizationId, rows.notices)
+      return null
     })
   },
 }))
