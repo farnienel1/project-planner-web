@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
 import { documentInstantMs, parseWholesalerDocument, wholesalerFields, wholesalerWriteFields } from '@/lib/canonical'
-import { savePartialDocument } from '@/lib/firebase/partialWrite'
+import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { db } from '@/lib/firebase/config'
 import type { Wholesaler, WholesalerContact } from '@/types'
@@ -42,28 +42,38 @@ function mapWholesaler(docId: string, data: Record<string, unknown>): Wholesaler
 
 /**
  * Rulebook 1.128.0 `wholesalerFields`: the form check, the kept contacts and the primary contact. Throws its message.
- * 1.156.0 (P290): the save gives the contacts as they are stored, so a field this app does not know stays.
+ * 1.156.0 (P290): the save gives the wholesaler as it is `stored`, so a contact's field this app does not know stays,
+ * and `opened`, the wholesaler as the editor opened it, so what a colleague saved meanwhile stays too.
  */
-export function wholesalerPayload(wholesaler: Wholesaler, storedContacts: unknown, nowIso: string): Record<string, unknown> {
+export function wholesalerPayload(
+  wholesaler: Wholesaler,
+  stored: Record<string, unknown> | null,
+  nowIso: string,
+  opened: Wholesaler | null
+): Record<string, unknown> {
   const { fields, contactTimestampFields, error } = wholesalerFields(
     wholesaler,
     // Every entry keeps its place: a contact stored without an id is known by its position. One stored without a
     // created time takes the wholesaler's, as `mapWholesaler` shows it.
-    (Array.isArray(storedContacts) ? storedContacts : []).map((contact) =>
+    (Array.isArray(stored?.contacts) ? stored.contacts : []).map((contact) =>
       contact && typeof contact === 'object' && documentInstantMs(contact.createdAt) === null
         ? { ...contact, createdAt: wholesaler.createdAt }
         : contact
     ),
-    { nowIso, wholesalerId: wholesaler.id }
+    { nowIso, wholesalerId: wholesaler.id, opened: stored ? opened : null, storedPrimaryContactId: stored?.primaryContactId }
   )
   if (!fields) throw new Error(error ?? 'This wholesaler could not be saved.')
   return {
     id: wholesaler.id,
     ...fields,
-    contacts: (fields.contacts as Record<string, unknown>[]).map((contact) => ({
-      ...contact,
-      ...Object.fromEntries(contactTimestampFields.filter((key) => typeof contact[key] === 'number').map((key) => [key, Timestamp.fromMillis(contact[key] as number)])),
-    })),
+    contacts: (fields.contacts as Array<Record<string, unknown> | null>).map((contact) =>
+      contact && typeof contact === 'object'
+        ? {
+            ...contact,
+            ...Object.fromEntries(contactTimestampFields.filter((key) => typeof contact[key] === 'number').map((key) => [key, Timestamp.fromMillis(contact[key] as number)])),
+          }
+        : contact
+    ),
     createdAt: Timestamp.fromDate(wholesaler.createdAt),
   }
 }
@@ -73,7 +83,8 @@ interface WholesalerState {
   loading: boolean
   error: string | null
   loadWholesalers: (organizationId: string) => Promise<void>
-  saveWholesaler: (organizationId: string, wholesaler: Wholesaler) => Promise<void>
+  /** `opened` is the wholesaler as the editor opened it (null for a new one). */
+  saveWholesaler: (organizationId: string, wholesaler: Wholesaler, opened: Wholesaler | null) => Promise<void>
   deleteWholesaler: (organizationId: string, id: string) => Promise<void>
 }
 
@@ -106,22 +117,27 @@ export const useWholesalerStore = create<WholesalerState>((set, get) => ({
     }
   },
 
-  saveWholesaler: async (organizationId, wholesaler) => {
+  saveWholesaler: async (organizationId, wholesaler, opened) => {
     const id = wholesaler.id || newUuid()
+    const next = { ...wholesaler, id }
     const nowIso = new Date().toISOString()
-    // The form check, before anything is read; the payload written is worked out again from the stored document.
-    let payload = wholesalerPayload({ ...wholesaler, id }, get().wholesalers.find((row) => row.id === id)?.contacts, nowIso)
+    // The form check, before anything is read; what is written is worked out again from the stored document.
+    const payload = wholesalerPayload(next, opened && { contacts: opened.contacts }, nowIso, opened)
+    let saved: Record<string, unknown> = {}
     const writeFields = (before: Record<string, unknown> | null) => {
-      payload = wholesalerPayload({ ...wholesaler, id }, before?.contacts, nowIso)
-      return wholesalerWriteFields(before, payload)
+      const write = wholesalerWriteFields(before, wholesalerPayload(next, before, nowIso, opened))
+      saved = documentAfterWrite(before, write)
+      return write
     }
     // Rulebook 1.8.0 §1: partial update (`wholesalerWriteFields`; contacts with the primary contact together).
     await savePartialDocument(doc(db, 'organizations', organizationId, 'wholesalers', id), payload, writeFields, {
       userId: useAuthStore.getState().user?.id,
-      // Rulebook 1.9.0: an edit of a wholesaler deleted elsewhere is refused, never re-created.
-      missing: get().wholesalers.some((row) => row.id === id) ? 'refuse' : 'create',
+      // Rulebook 1.9.0: an edit of a wholesaler deleted elsewhere is refused, never re-created. The live list may have
+      // dropped it already; the blank form of a new one has no name.
+      missing: opened?.name?.trim() || get().wholesalers.some((row) => row.id === id) ? 'refuse' : 'create',
+      atomic: true,
     })
-    const mapped = mapWholesaler(id, { ...payload, updatedAt: Timestamp.now() })
+    const mapped = mapWholesaler(id, { ...saved, updatedAt: Timestamp.now() })
     if (!mapped) return
     const { wholesalers } = get()
     set({

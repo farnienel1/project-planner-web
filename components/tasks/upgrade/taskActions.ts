@@ -3,8 +3,8 @@
 /**
  * The writes behind every task button (Start, Complete, Reopen, a tick, Save progress, Delete). The rulebook decides
  * the fields (§34 `taskActionStatus`, `taskStatusChangeFields`, `taskToggleChecklistItem`; §1 `taskWriteFields` through
- * the store's partial save); this file only calls the store and reports the outcome. Every path settles: it returns
- * an error message instead of throwing, so no button is left spinning.
+ * the store's partial save of what this person changed); this file only calls the store and reports the outcome. Every
+ * path settles: it returns an error message instead of throwing, so no button is left spinning.
  */
 
 import { taskActionStatus, taskStatusChangeFields, taskToggleChecklistItem, TASK_COPY, type TaskActionKey, personSignatureName } from '@/lib/canonical'
@@ -27,13 +27,16 @@ export function errorText(error: unknown): string {
 export async function runStatusAction(task: ProjectTask, action: Exclude<TaskActionKey, 'complete'>, byName: string): Promise<string | null> {
   try {
     const fields = taskStatusChangeFields(task, taskActionStatus(action), { completedBy: byName, now: new Date() })
-    await useTaskStore.getState().saveTask({
-      ...task,
-      status: fields.status as ProjectTaskStatus,
-      completedAt: fields.completedAt ?? undefined,
-      completedBy: fields.completedBy ?? undefined,
-      updatedAt: new Date(),
-    })
+    await useTaskStore.getState().saveTask(
+      {
+        ...task,
+        status: fields.status as ProjectTaskStatus,
+        completedAt: fields.completedAt ?? undefined,
+        completedBy: fields.completedBy ?? undefined,
+        updatedAt: new Date(),
+      },
+      task
+    )
     return null
   } catch (error) {
     return errorText(error)
@@ -43,11 +46,8 @@ export async function runStatusAction(task: ProjectTask, action: Exclude<TaskAct
 /** F14: tick or untick one item from the task view; saved straight away. */
 export async function toggleTaskItem(task: ProjectTask, itemId: string): Promise<string | null> {
   try {
-    await useTaskStore.getState().saveTask({
-      ...task,
-      completedItemIds: taskToggleChecklistItem(task.completedItemIds, itemId),
-      updatedAt: new Date(),
-    })
+    const completedItemIds = taskToggleChecklistItem(task.completedItemIds, itemId)
+    await useTaskStore.getState().saveTask({ ...task, completedItemIds, updatedAt: new Date() }, task)
     return null
   } catch (error) {
     return errorText(error)

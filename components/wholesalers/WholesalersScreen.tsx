@@ -247,7 +247,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
           onCancel={() => setEditor(null)}
           onSave={async (next) => {
             if (!organization?.id) return
-            await saveWholesaler(organization.id, next)
+            await saveWholesaler(organization.id, next, editor)
             setEditor(null)
             router.push(`/dashboard/wholesalers/${next.id}`)
           }}

@@ -56,6 +56,7 @@ import { subcontractorDocumentAddWriteFields, subcontractorDocumentStoragePath }
 import { subcontractorBookingCreateFields } from './workDocumentReaders'
 import { deadlinesAndTasksCases } from './deadlinesAndTasks.samples'
 import { clientCases } from './clients.samples'
+import { twoPeopleSaveCases } from './twoPeopleSave.samples'
 import { toolboxTalkCases } from './toolboxTalks.samples'
 import { deadlineListCases } from './deadlineList.samples'
 import { leaveRowsAndDeadlineCases } from './leaveRowsAndDeadlines.samples'
@@ -2321,6 +2322,8 @@ export function ruleCallCases(): RuleCallCase[] {
   out.push(...leaveRowsAndDeadlineCases())
   // P561 to P568, P596 (c): Clients, Job types and a variation's job name.
   out.push(...clientCases())
+  // Two people saving one task, sub contractor or wholesaler; an edit of a person of another company.
+  out.push(...twoPeopleSaveCases())
   // P470: the toolbox talk library and issuing a talk.
   out.push(...toolboxTalkCases())
   // A job's deadline list.

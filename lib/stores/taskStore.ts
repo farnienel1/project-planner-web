@@ -2,8 +2,8 @@
 
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
-import { jobTaskLimitError, parseTaskDocument, taskFields, taskWriteFields } from '@/lib/canonical'
-import { savePartialDocument } from '@/lib/firebase/partialWrite'
+import { jobTaskLimitError, normalizeProjectTaskStatus, parseTaskDocument, taskEditFields, taskFields, taskWriteFields } from '@/lib/canonical'
+import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { db } from '@/lib/firebase/config'
 import type { ProjectTask, ProjectTaskPriority, ProjectTaskStatus } from '@/types'
@@ -93,7 +93,11 @@ interface TaskState {
   error: string | null
   tasksLoadedOrgId: string | null
   loadTasks: (organizationId: string) => Promise<void>
-  saveTask: (task: ProjectTask) => Promise<void>
+  /**
+   * `opened` is the task as this person's screen opened it (null for a new task): only what they changed since is
+   * written (`taskEditFields`). Resolves with a message to show in place of "Changes saved", or null.
+   */
+  saveTask: (task: ProjectTask, opened: ProjectTask | null) => Promise<string | null>
   deleteTask: (organizationId: string, taskId: string) => Promise<void>
 }
 
@@ -128,25 +132,49 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
   },
 
-  saveTask: async (task) => {
+  saveTask: async (task, opened) => {
     const id = task.id || newUuid()
-    const isNew = !get().tasks.some((row) => row.id === id)
+    // An edit stays an edit when the live list has already dropped a task deleted elsewhere.
+    const isNew = !opened && !get().tasks.some((row) => row.id === id)
     // Rulebook 1.126.0 §34 (owner 16 Dec): a job holds at most 500 tasks; an edit is never refused.
     const limitError = isNew ? jobTaskLimitError(task.projectId, get().tasks) : null
     if (limitError) throw new Error(limitError)
     const payload = taskPayload({ ...task, id })
+    const openedFields = opened ? taskPayload({ ...opened, id }) : null
+    let stored: Record<string, unknown> | null = null
+    let after: Record<string, unknown> = {}
+    let message: string | null = null
+    let sent: Record<string, unknown> | null = null
+    const writeFields = (before: Record<string, unknown> | null, next: Record<string, unknown>) => {
+      if (before && sent) {
+        // Tried again: when the first try is what is stored, it landed and only its answer was lost. What it changed stands.
+        const left = taskWriteFields(before, sent)
+        if (Object.keys(left.set).length === 0 && left.remove.length === 0) {
+          after = before
+          return left
+        }
+      }
+      const edit = before && openedFields ? taskEditFields({ stored: before, opened: openedFields, next }) : { fields: next, message: null }
+      const write = taskWriteFields(before, edit.fields)
+      sent = edit.fields
+      stored = before
+      after = documentAfterWrite(before, write)
+      message = edit.message
+      return write
+    }
     // Rulebook 1.8.0 §1: a partial update of the changed fields (`taskWriteFields`), never a whole-task setDoc.
-    await savePartialDocument(doc(db, 'organizations', task.organizationId, 'tasks', id), payload, taskWriteFields, {
+    await savePartialDocument(doc(db, 'organizations', task.organizationId, 'tasks', id), payload, writeFields, {
       userId: useAuthStore.getState().user?.id,
       // Rulebook 1.9.0: an edit of a task deleted elsewhere is refused, never re-created.
       missing: isNew ? 'create' : 'refuse',
+      atomic: true,
     })
-    const saved = mapTask(id, { ...payload, updatedAt: Timestamp.now() }, task.organizationId)
-    if (!saved) return
+    const saved = mapTask(id, { ...after, updatedAt: Timestamp.now() }, task.organizationId)
+    if (!saved) return message
     const { tasks } = get()
     set({ tasks: [...tasks.filter((t) => t.id !== id), saved] })
     const eventName =
-      saved.status === 'Completed' && (isNew || tasks.find((row) => row.id === id)?.status !== 'Completed')
+      saved.status === 'Completed' && normalizeProjectTaskStatus((stored as Record<string, unknown> | null)?.status) !== 'Completed'
         ? 'task_completed'
         : isNew
           ? 'task_created'
@@ -174,6 +202,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       organizationId: task.organizationId,
       metadata: { taskId: id, projectId: task.projectId },
     })
+    return message
   },
 
   deleteTask: async (organizationId, taskId) => {

@@ -4,11 +4,12 @@
  * `sessionPermissions(forMembersRole:isCreator:)`, `OrganizationMembershipSupport.roleDisplayName`, `SettingsView`).
  */
 import { hasAccess, type OrgBillingAccessInput } from './billingAccess'
-import { organizationLineManagerFields } from './orgLineManagers'
+import { isHomeOrganization, organizationLineManagerFields } from './orgLineManagers'
 import { ORG_MEMBERSHIP_DEFAULT_ON, ORG_MEMBERSHIP_PERMISSION_KEYS, parseOrgMembershipDocument, type OrgMembershipPermissionKey } from './orgMembership'
 import { documentOrganizationId } from './peopleDocuments'
 import { organizationLevelFor, organizationSelfManageFlags } from './orgRoster'
 import { displayOrganizationName, parseOrganizationName } from './organizationSettings'
+import { PAY_PROFILE_FIELDS } from './payProfile'
 import type { PermissionLevel } from './permissionLevels'
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
@@ -281,6 +282,39 @@ export const HOME_COMPANY_ONLY_USER_FIELDS = [
   'annualLeaveYearAllowanceKey',
   'timesheetsEnabled',
 ] as const
+
+/**
+ * What Edit user saves once for a person, on their account, though it is a company's own setting: every toggle, the
+ * trade and the annual leave settings. The name, line manager, level, Active and pay are not here: another company
+ * already keeps its own.
+ */
+const HOME_COMPANY_EDIT_FIELDS: ReadonlySet<string> = new Set([
+  ...ORG_MEMBERSHIP_PERMISSION_KEYS,
+  'permissions',
+  'tradeTypePreset',
+  'tradeTypeCustom',
+  ...HOME_COMPANY_ONLY_USER_FIELDS.filter((key) => !(PAY_PROFILE_FIELDS as readonly string[]).includes(key)),
+])
+
+/**
+ * §11 (owner: a change made in company B must never change the person in company A): the message that refuses an admin's
+ * save of a person, "Change this in Sam's own company.", or null when it may go on. It is refused when the open company
+ * is not the person's own (`isHomeOrganization` of the company their users document names) and the save changes a
+ * toggle, the trade or an annual leave setting. `changedFields` are the `users/{uid}` fields the save would write;
+ * nothing of a refused save is written. An account that names no company has no other company to change: null.
+ */
+export function homeCompanyEditRefusal(input: {
+  organizationId: unknown
+  homeOrganizationId: unknown
+  changedFields: ReadonlyArray<string>
+  firstName?: unknown
+}): string | null {
+  const home = documentOrganizationId(input?.homeOrganizationId)
+  if (!home || isHomeOrganization({ organizationId: home }, input.organizationId)) return null
+  if (!(input.changedFields ?? []).some((field) => HOME_COMPANY_EDIT_FIELDS.has(String(field).split('.')[0]))) return null
+  const name = text(input.firstName)
+  return `Change this in ${name ? `${name}'s` : "this person's"} own company.`
+}
 
 /** The level flags and role word written for a level, so `permissionLevelOf` of the result is that level. */
 function levelFlags(level: PermissionLevel, isSuperAdmin: boolean) {

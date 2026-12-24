@@ -26,6 +26,7 @@ import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { isLegacyPlaceholderDocumentId } from './bookings'
 import { zoneOrLondon } from './dayKeys'
 import { derivedRowId, documentIdSpellings } from './derivedIds'
+import { changedSinceOpened, rowsOverStored } from './editMerge'
 import { materialOrderIncludesDeliveryRequired } from './materialDelivery'
 import {
   MATERIAL_QUANTITY_FIELDS,
@@ -868,6 +869,27 @@ export type WholesalerContactInput = {
   isPrimary?: boolean | null
 }
 
+export type WholesalerInput = {
+  name?: string | null
+  address?: string | null
+  trade?: string | null
+  accountNumber?: string | null
+  contacts?: ReadonlyArray<WholesalerContactInput> | null
+}
+
+const wholesalerBoxes = (input: WholesalerInput | null | undefined) => ({
+  name: text(input?.name),
+  address: optionalText(input?.address),
+  trade: optionalText(input?.trade),
+  accountNumber: optionalText(input?.accountNumber),
+})
+
+const wholesalerContactBoxes = (contact: { name?: unknown; email?: unknown; phone?: unknown }) => ({
+  name: text(contact.name),
+  email: text(contact.email),
+  phone: text(contact.phone),
+})
+
 /**
  * The fields of a wholesaler save (1.128.0, Android P68 a), for `wholesalerWriteFields`. Text is trimmed; a blank
  * address, trade or account number is null (removed). A contact needs an id (the app makes one), a name and an email,
@@ -881,61 +903,93 @@ export type WholesalerContactInput = {
  * when `context.wholesalerId` is the wholesaler's document id (in any letter case) and `storedContacts` is the stored
  * list as it is, never the contacts a reader returned: a reader leaves out the fields the app does not know. The save
  * writes that id onto the contact, and its `createdAt` and other fields stay.
+ *
+ * On an edit give `context.opened`, the wholesaler as the editor opened it, with `storedContacts` and
+ * `storedPrimaryContactId` read with the save: both people's changes then stay, as `subcontractorFirmFields` does for a
+ * firm. `fields` holds the name, address, trade and account number only when this person changed them; of a contact they
+ * changed, only the boxes they changed are laid over the stored row; a contact added on another device stays and one
+ * removed there does not come back unless this person changed it or nobody would be left; the primary contact is the
+ * stored one unless this person ticked another. Without `opened` the contacts are the ones given.
+ *
+ * `context.contactsOptional`: the iPhone's screens save a wholesaler with no contact left, so there it is not refused.
  */
 export function wholesalerFields(
-  input: {
-    name?: string | null
-    address?: string | null
-    trade?: string | null
-    accountNumber?: string | null
-    contacts?: ReadonlyArray<WholesalerContactInput> | null
-  } | null | undefined,
+  input: WholesalerInput | null | undefined,
   storedContacts: ReadonlyArray<Record<string, unknown>> | null | undefined,
-  context: { nowIso: string; wholesalerId?: string | null }
+  context: { nowIso: string; wholesalerId?: string | null; opened?: WholesalerInput | null; storedPrimaryContactId?: unknown; contactsOptional?: boolean | null }
 ): { fields: Record<string, unknown> | null; contactTimestampFields: string[]; error: string | null } {
   const refused = (error: string) => ({ fields: null, contactTimestampFields: [], error })
-  const name = text(input?.name)
-  if (!name) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE)
+  if (!text(input?.name)) return refused(WHOLESALER_NAME_REQUIRED_MESSAGE)
   const wholesalerIds = documentIdSpellings(context?.wholesalerId)
+  const storedList: ReadonlyArray<Record<string, unknown>> = Array.isArray(storedContacts) ? storedContacts : []
+  const idsOf = (row: Record<string, unknown>, index: number) => (text(row.id) ? [text(row.id)] : wholesalerIds.map((firmId) => wholesalerContactId(firmId, index, row)))
+  const sameId = (a: unknown, b: unknown) => normalizeDocumentId(a) === normalizeDocumentId(b)
   const storedRow = (id: unknown) =>
-    rows(storedContacts).find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id)) ??
-    rows(
-      (Array.isArray(storedContacts) ? storedContacts : []).filter(
-        (row, index) => !text(record(row).id) && wholesalerIds.some((firmId) => normalizeDocumentId(wholesalerContactId(firmId, index, row)) === normalizeDocumentId(id))
-      )
-    )[0]
-  const kept = (input?.contacts ?? []).filter((contact) => {
-    const [contactName, email] = [text(contact?.name), text(contact?.email)]
-    if (!text(contact?.id) || (!contactName && !email)) return false
+    rows(storedList).find((row) => sameId(row.id, id)) ??
+    rows(storedList.filter((row, index) => !text(record(row).id) && idsOf(record(row), index).some((derived) => sameId(derived, id))))[0]
+
+  const opened = context?.opened
+  type Contact = WholesalerContactInput & { id: string }
+  const hasId = (contact: WholesalerContactInput): contact is Contact => Boolean(text(contact?.id))
+  const openedContacts = (opened?.contacts ?? []).filter(hasId)
+  /** The boxes a save writes for a contact: over the stored ones, only those this person changed. */
+  const boxesOf = (contact: Contact, was: Contact | null | undefined, stored: Record<string, unknown> | null | undefined) =>
+    was && stored
+      ? { ...wholesalerContactBoxes(stored), ...changedSinceOpened(wholesalerContactBoxes(was), wholesalerContactBoxes(contact)) }
+      : wholesalerContactBoxes(contact)
+  const changed = (contact: Contact, was: Contact | null | undefined) =>
+    !was ||
+    Object.keys(changedSinceOpened(wholesalerContactBoxes(was), wholesalerContactBoxes(contact))).length > 0 ||
+    (contact.isPrimary === true && was.isPrimary !== true)
+  const kept = (input?.contacts ?? []).filter(hasId).filter((contact) => {
+    if (!text(contact.name) && !text(contact.email)) return false
     const stored = storedRow(contact.id)
-    return (contactName && email) || (stored !== undefined && !(text(stored.name) && text(stored.email)))
+    const was = openedContacts.find((row) => sameId(row.id, contact.id))
+    const boxes = boxesOf(contact, was, stored)
+    return (boxes.name && boxes.email) || (stored !== undefined && !(text(stored.name) && text(stored.email))) || (was !== undefined && !changed(contact, was))
   })
-  if (kept.length === 0) return refused(WHOLESALER_CONTACT_REQUIRED_MESSAGE)
-  const primary = kept.find((contact) => contact.isPrimary === true) ?? kept[0]
+  if (kept.length === 0 && context.contactsOptional !== true) return refused(WHOLESALER_CONTACT_REQUIRED_MESSAGE)
+
   const now = documentInstantMs(context?.nowIso)
-  const contacts = kept.map((contact) => {
-    const stored = storedRow(contact.id)
+  const contactRow = (contact: Contact, was: Contact | null, stored: Record<string, unknown> | null | undefined) => {
     const { createdAtMs, idStored: _idStored, phone: storedPhone, ...base } = stored ?? ({} as Record<string, unknown>)
     const createdAt = documentInstantMs(base.createdAt) ?? documentInstantMs(createdAtMs) ?? now
-    const phone = text(contact.phone)
+    const { phone, ...boxes } = boxesOf(contact, was, stored)
     return {
       ...base,
       id: text(stored?.id) || text(contact.id),
-      name: text(contact.name),
-      email: text(contact.email),
-      isPrimary: contact === primary,
+      ...boxes,
+      isPrimary: documentBool(base.isPrimary) === true,
       ...(phone || text(storedPhone) ? { phone } : stored && 'phone' in stored && storedPhone !== undefined ? { phone: storedPhone } : {}),
       ...(createdAt === null ? {} : { createdAt }),
     }
-  })
+  }
+  const own = () => kept.map((contact) => contactRow(contact, null, storedRow(contact.id)))
+  const merged = opened ? rowsOverStored({ stored: storedList, opened: openedContacts, saved: kept, idsOf, changed, write: contactRow }) : own()
+  // Never left with nobody: when two people each took the other's contact off, this person's choice stands. Somebody who
+  // changed no contact made no such choice, so a last contact taken off meanwhile (the phones allow none) stays off.
+  const isContact = (row: unknown) => Boolean(text(record(row).name) || text(record(row).email))
+  const choseContacts =
+    kept.some((contact) => changed(contact, openedContacts.find((row) => sameId(row.id, contact.id)))) ||
+    openedContacts.some((was) => !kept.some((contact) => sameId(contact.id, was.id)))
+  const withOwn = () => {
+    const mine = own()
+    return [...merged.filter((row) => !mine.some((contact) => sameId(contact.id, record(row).id))), ...mine]
+  }
+  const list = (kept.length > 0 && choseContacts && !merged.some(isContact) ? withOwn() : merged) as Record<string, unknown>[]
+  const ticked = kept.find((contact) => contact.isPrimary === true)
+  // The primary as the reader picks it: the stored one, unless this person ticked another contact than the form opened with.
+  const primaryId =
+    !opened || (ticked && !sameId(ticked.id, openedContacts.find((contact) => contact.isPrimary === true)?.id))
+      ? (ticked ?? kept[0])?.id
+      : context.storedPrimaryContactId
+  const read = parseWholesalerDocument('wholesaler', { name: 'read', contacts: list, primaryContactId: primaryId })
+  const primary = list.find((row) => sameId(record(row).id, read?.primaryContactId))
   return {
     fields: {
-      name,
-      address: optionalText(input?.address),
-      trade: optionalText(input?.trade),
-      accountNumber: optionalText(input?.accountNumber),
-      contacts,
-      primaryContactId: contacts.find((contact) => contact.isPrimary)!.id,
+      ...(opened ? changedSinceOpened(wholesalerBoxes(opened), wholesalerBoxes(input)) : wholesalerBoxes(input)),
+      contacts: list.map((row) => (isContact(row) ? { ...row, isPrimary: row === primary } : row)),
+      primaryContactId: text(primary?.id) || null,
     },
     contactTimestampFields: ['createdAt'],
     error: null,

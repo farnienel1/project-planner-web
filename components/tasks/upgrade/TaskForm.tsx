@@ -56,11 +56,14 @@ export function TaskForm({
   task: ProjectTask | null
   /** Set when opened from a project or small works page (filled in and locked, F12). */
   lockedLocation: TaskLocation | null
-  onDone: (saved: { id: string; created: boolean }) => void
+  /** `message` replaces "Changes saved" (`taskEditFields`). */
+  onDone: (saved: { id: string; created: boolean; message: string | null }) => void
   onCancel: () => void
   onDeleteRequest?: () => void
 }) {
   const editing = Boolean(task)
+  // The task as it was when this form opened: only what differs from it is this person's change (`taskEditFields`).
+  const [opened] = useState(task)
   const zone = ws.timeZone
   const initial = useMemo(
     () => ({
@@ -190,7 +193,7 @@ export function TaskForm({
       const managerIds = [...managers]
       const operativeIds = [...operatives]
       const now = new Date()
-      const base: ProjectTask = task ?? {
+      const base: ProjectTask = opened ?? {
         id: taskIdValue,
         organizationId: ws.organization.id,
         projectId: location!.id,
@@ -203,16 +206,15 @@ export function TaskForm({
         updatedAt: now,
       }
       setWriting(true)
-      await useTaskStore.getState().saveTask({
+      const next: ProjectTask = {
         ...base,
         id: taskIdValue,
         organizationId: ws.organization.id,
-        projectId: task ? task.projectId : location!.id,
         title: title.trim(),
         details: details.trim() || undefined,
         priority,
-        dueDate: dateFromDayKeyInZone(due, zone),
-        status: task ? (taskEditStatus(task.status, status) as ProjectTaskStatus) : 'To Do',
+        dueDate: opened && due === initial.due ? opened.dueDate : dateFromDayKeyInZone(due, zone),
+        status: opened ? (taskEditStatus(opened.status, status) as ProjectTaskStatus) : 'To Do',
         assignedManagerIds: managerIds,
         assignedOperativeIds: operativeIds,
         assignedManagerId: managerIds[0],
@@ -225,9 +227,10 @@ export function TaskForm({
         attachedSiteAuditId: attachments.attachedSiteAuditId ?? undefined,
         attachedSiteAuditTitle: attachments.attachedSiteAuditTitle ?? undefined,
         updatedAt: now,
-      })
+      }
+      const message = await useTaskStore.getState().saveTask(next, opened)
       uploads.clear()
-      onDone({ id: taskIdValue, created: !task })
+      onDone({ id: taskIdValue, created: !task, message })
     } catch (error) {
       setSaveError(errorText(error))
     } finally {

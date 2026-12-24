@@ -32,7 +32,7 @@ const onScreen = (): Wholesaler => ({
 test('P290: saving a wholesaler keeps every contact’s created time and the fields the website does not know', () => {
   const next = onScreen()
   next.contacts[0].phone = '0113'
-  const write = wholesalerWriteFields(stored, wholesalerPayload(next, stored.contacts, NOW))
+  const write = wholesalerWriteFields(stored, wholesalerPayload(next, stored, NOW, onScreen()))
   assert.deepEqual(write.set, {
     contacts: [
       { name: 'Sam', email: 'sam@x.test', createdAt: at(5000), vip: true, seen: at(7000), id: next.contacts[0].id, isPrimary: true, phone: '0113' },
@@ -43,13 +43,15 @@ test('P290: saving a wholesaler keeps every contact’s created time and the fie
   assert.deepEqual(write.remove, [])
 })
 
-test('P290: the stored contacts come from the copy the save reads, with no other read', () => {
+test('P290: the stored wholesaler is the copy the save reads, with no other read, and the editor passes the one it opened', () => {
   const save = readFileSync(new URL('./wholesalerStore.ts', import.meta.url), 'utf8').split('saveWholesaler: async')[1]
-  assert.match(save, /wholesalerPayload\(\{ \.\.\.wholesaler, id \}, before\?\.contacts, nowIso\)/)
+  assert.match(save, /wholesalerWriteFields\(before, wholesalerPayload\(next, before, nowIso, opened\)\)/)
   assert.match(save, /await savePartialDocument\(doc\(db, 'organizations', organizationId, 'wholesalers', id\), payload, writeFields, \{/)
   assert.doesNotMatch(save, /getDoc/)
+  const screen = readFileSync(new URL('../../components/wholesalers/WholesalersScreen.tsx', import.meta.url), 'utf8')
+  assert.match(screen, /saveWholesaler\(organization\.id, next, editor\)/)
   // A new wholesaler has nothing stored.
-  const fresh = wholesalerPayload({ ...onScreen(), contacts: [{ id: 'N', name: 'Al', email: 'al@x.test', isPrimary: true, createdAt: new Date() }] }, undefined, NOW)
+  const fresh = wholesalerPayload({ ...onScreen(), contacts: [{ id: 'N', name: 'Al', email: 'al@x.test', isPrimary: true, createdAt: new Date() }] }, null, NOW, null)
   assert.deepEqual(fresh.contacts, [{ id: 'N', name: 'Al', email: 'al@x.test', isPrimary: true, createdAt: at(Date.parse(NOW)) }])
 })
 
@@ -79,5 +81,5 @@ test('P107: a new firm is written as the editor gives it, and both editors pass 
   assert.match(screen, /saveSubcontractor\(organization\.id, next, editor\)/)
   assert.match(screen, /contacts: subcontractorContactsWith\(firm\.contacts, contact\), updatedAt: new Date\(\) \}, firm\)/)
   const save = readFileSync(new URL('./subcontractorStore.ts', import.meta.url), 'utf8').split('saveSubcontractor: async')[1]
-  assert.match(save, /if \(before\) payload = subcontractorPayload\(firm, \{ storedContacts: before\.contacts, opened \}\)/)
+  assert.match(save, /before \? subcontractorPayload\(firm, \{ storedContacts: before\.contacts, opened \}\) : payload/)
 })
