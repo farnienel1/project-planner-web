@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ADMINS, COMPANIES, OWN_COMPANY_COPIES, OWN_COMPANY_DELETES, OWN_COMPANY_EDITS, OWN_COMPANY_ENTRIES } from './ownCompany.samples'
+import { ADMINS, COMPANIES, MISSING_RATES, OTHER_COMPANY_PAY, OWN_COMPANY_COPIES, OWN_COMPANY_DELETES, OWN_COMPANY_EDITS, OWN_COMPANY_ENTRIES, PAID_AT_A } from './ownCompany.samples'
 import {
   PAY_PROFILE_FIELDS,
   USER_DELETE_REFUSAL_MESSAGES,
   canDeleteUser,
   homeCompanyEditRefusal,
   linkedRosterRowProfileFields,
+  organizationUsersMissingPayRate,
   ownCompanyIsAnother,
+  payEditorStartingValues,
   qualificationRowCreateDocument,
   superAdminSuccessors,
   userDeleteRefusal,
@@ -183,4 +185,34 @@ test('P796 7: nobody whose own company is another one may be chosen as Super Adm
     assert.deepEqual(now, superAdminSuccessors(roster.filter((row) => !IN_A(row.organizationId)), me))
     assert.equal(now.some((row) => IN_A(row.organizationId)), false)
   }
+})
+
+test('P811: a company never starts from, or shows, the rate somebody has at another one, with private pay on or off', () => {
+  const start = (name: string) => payEditorStartingValues(...OTHER_COMPANY_PAY[name])
+  assert.deepEqual(answers(OTHER_COMPANY_PAY, (args) => payEditorStartingValues(...args).rate), {
+    'another company, no record here, privatePay on': null,
+    'another company, a record of 200, privatePay on': 200,
+    'another company, a record with the employment type only, privatePay on': null,
+    'another company, no record here, privatePay off': null,
+    'another company, a record of 200, privatePay off': null,
+    'another company, a record with the employment type only, privatePay off': null,
+    'their own company, privatePay on': 250,
+    'their own company in another letter case, privatePay off': 250,
+    'an account that names no company': 250,
+    'the open company not given, as before': 250,
+  })
+  // The employment type stays as read until this company stores one.
+  assert.equal(start('another company, no record here, privatePay off').employmentType, 'self_employed')
+  assert.equal(start('another company, a record with the employment type only, privatePay on').employmentType, 'paye')
+  assert.ok(!JSON.stringify(start('another company, no record here, privatePay off')).includes('250'))
+  assert.equal(start('their own company in another letter case, privatePay off').record, PAID_AT_A)
+})
+
+test('P811: who has no rate here: a rate at another company is none, and with private pay off it is not asked for', () => {
+  assert.deepEqual(answers(MISSING_RATES, organizationUsersMissingPayRate), {
+    "privatePay off: Sam's rate is changed at A only, so he is not listed": ['BEN'],
+    'privatePay on: Sam has a rate at A and none here': ['SAM', 'BEN'],
+    'privatePay on: B gave Sam a rate': ['BEN'],
+    'in A, where the rate is': [],
+  })
 })

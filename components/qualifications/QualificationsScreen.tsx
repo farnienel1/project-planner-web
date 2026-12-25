@@ -10,13 +10,14 @@ import { AcademicCapIcon } from '@heroicons/react/24/solid'
 import type { Qualification } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import {
   canAccessQualificationsHub,
   canManageOrganisationQualifications,
   canViewMyQualifications,
 } from '@/lib/permissions'
 import { consumeCreateQuery } from '@/lib/navigation/createMenu'
-import { operativeRecordForUser } from '@/lib/operatives/operativeRosterUtils'
+import { operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
 import { IosFormModal } from '@/components/ios/primitives'
 import { PageHeader, EmptyState, Button, IconChip } from '@/components/ui'
 import { SegmentedControl, Field, Input } from '@/components/ui/controls'
@@ -118,7 +119,11 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     }
   }, [organization?.id, loadOperatives])
 
-  const linked = useMemo(() => (user ? operativeRecordForUser(user, operatives, organization?.id) : undefined), [user, operatives, organization?.id])
+  const rosterDocuments = useRosterDocuments(organization?.id)
+  const linked = useMemo(
+    () => (user ? operativeRecordForUser(user, operatives, organization?.id, rosterDocuments) : undefined),
+    [user, operatives, organization?.id, rosterDocuments]
+  )
   const editing = templates.find((row) => row.id === editId) || null
 
   if (!user || !canOpenHub) return null
@@ -310,6 +315,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       ) : (
         <OperativeQualificationsEditor
           linked={linked}
+          notLinkedMessage={linked ? null : qualificationRowPlanForUser(user, operatives, rosterDocuments).message}
           templates={templates}
           saving={saving}
           onSave={async (next, baseline) => {

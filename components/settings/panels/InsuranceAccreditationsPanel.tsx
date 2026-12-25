@@ -34,7 +34,11 @@ import {
   type OrgComplianceEntry,
   type OrgComplianceSection,
 } from '@/lib/canonical/orgCompliance'
-import { complianceShareLinkStatusText, type OrgComplianceShareLinkRow } from '@/lib/canonical/orgComplianceShareLinks'
+import {
+  ORG_COMPLIANCE_SHARE_CREATED_CARD,
+  orgComplianceShareLinkRowText,
+  type OrgComplianceShareLinkRow,
+} from '@/lib/canonical/orgComplianceShareLinks'
 import {
   addOrgComplianceDocument,
   openOrgComplianceFile,
@@ -427,10 +431,6 @@ function DocumentForm({
   )
 }
 
-function dateText(ms: number | null): string {
-  return ms ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ms)) : ''
-}
-
 /** Share link (7 days) and zip download of the chosen documents, and the organisation's links with Turn off. */
 function ShareAndZipBar({
   organizationId,
@@ -446,6 +446,7 @@ function ShareAndZipBar({
   todayKey: string
 }) {
   const toast = useToast()
+  const timeZone = useOrganizationTimeZone()
   const [busy, setBusy] = useState<'zip' | 'link' | null>(null)
   const [created, setCreated] = useState<string | null>(null)
   const [links, setLinks] = useState<OrgComplianceShareLinkRow[] | null>(null)
@@ -532,35 +533,41 @@ function ShareAndZipBar({
         </div>
         <p className="muted small">{ORG_COMPLIANCE_SHARE_MESSAGES.helper}</p>
         {created ? (
-          <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-            <input className="in grow" readOnly value={created} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => void navigator.clipboard?.writeText(created).then(() => toast('Link copied.'), () => toast('Copy the link from the box.'))}
-            >
-              Copy link
-            </button>
+          <div className="stack" style={{ gap: 6 }}>
+            <p className="small" style={{ fontWeight: 600 }}>{ORG_COMPLIANCE_SHARE_CREATED_CARD.heading}</p>
+            <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+              <input className="in grow" readOnly value={created} aria-label="Share link" onFocus={(e) => e.currentTarget.select()} />
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => void navigator.clipboard?.writeText(created).then(() => toast(ORG_COMPLIANCE_SHARE_CREATED_CARD.copied), () => toast(ORG_COMPLIANCE_SHARE_CREATED_CARD.copyFailed))}
+              >
+                {ORG_COMPLIANCE_SHARE_CREATED_CARD.copy}
+              </button>
+            </div>
           </div>
         ) : null}
         {linksError ? <p className="muted small">{linksError}</p> : null}
         {active.length ? (
           <div className="stack" style={{ gap: 6 }}>
             <p className="small" style={{ fontWeight: 600 }}>Active links</p>
-            {active.map((link) => (
-              <div key={link.id} className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
-                <span className="small grow">
-                  {link.documents.length} document{link.documents.length === 1 ? '' : 's'} · until {dateText(link.expiresAtMs)} · opened {link.openCount} time{link.openCount === 1 ? '' : 's'}
-                  {complianceShareLinkStatusText(link) ? (
-                    <>
-                      {' · '}
-                      <strong style={{ color: 'var(--red)' }}>{complianceShareLinkStatusText(link)}</strong>
-                    </>
-                  ) : null}
-                </span>
-                <button type="button" className="btn sm" onClick={() => void onRevoke(link.id)}>Turn off</button>
-              </div>
-            ))}
+            {active.map((link) => {
+              const line = orgComplianceShareLinkRowText(link, timeZone)
+              return (
+                <div key={link.id} className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                  <span className="small grow">
+                    {line.title} · {line.detail}
+                    {line.warning ? (
+                      <>
+                        {' · '}
+                        <strong style={{ color: 'var(--red)' }}>{line.warning}</strong>
+                      </>
+                    ) : null}
+                  </span>
+                  <button type="button" className="btn sm" onClick={() => void onRevoke(link.id)}>Turn off</button>
+                </div>
+              )
+            })}
           </div>
         ) : null}
       </div>

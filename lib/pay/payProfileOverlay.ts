@@ -383,6 +383,7 @@ export function readsPersonPayProfile(organizationId: string | null | undefined)
 /**
  * The users document `data` with its pay taken from `profile` (`overlayPayProfile`) only while `privatePay` is on for
  * `organizationId`. Off, `data` is returned unchanged, so a stale pay profile is never shown or used as a starting value.
+ * 1.184.0: on or off, the rate of somebody whose own company is another one is left out.
  */
 export function personPayRecord(
   organizationId: string | null | undefined,
@@ -390,13 +391,13 @@ export function personPayRecord(
   profile: PayProfileDocument | null | undefined
 ): Record<string, unknown> {
   // Rulebook 1.26.1 §8: the display and every pay editor take the same value (`payEditorStartingValues`).
-  return payEditorStartingValues(data, profile, { privatePay: readsPersonPayProfile(organizationId) }).record
+  return payEditorStartingValues(data, profile, { privatePay: readsPersonPayProfile(organizationId), organizationId }).record
 }
 
 /**
  * Rulebook 1.26.1 §8 (`payEditorStartingValues`): the stored person document `data` (a `users` or `operatives` row,
  * id `subjectId`) a pay editor starts from and diffs its save against. While `privatePay` is off for `organizationId`
- * no pay profile is read and `data` is returned unchanged (as before 1.26.1). While it is on, the pay profile of
+ * no pay profile is read and `data` is returned as stored (1.184.0: without another company's rate). While it is on, the pay profile of
  * `subjectId` (else of one of its `formerUserIds`) is read and laid over, so the editor shows — and its save, its
  * "rate changed?" test and its rate-history "previous" row start from — the same pay the people profile shows. A
  * refused or missing read keeps `data`, without the rate of somebody whose own company is another one.
@@ -410,13 +411,13 @@ export async function payEditorRecord(
   if (!organizationId || !subjectId) return data
   await securitySwitchesReady()
   const privatePay = readsPersonPayProfile(organizationId)
-  if (!privatePay) return payEditorStartingValues(data, null, { privatePay }).record
+  if (!privatePay) return payEditorStartingValues(data, null, { privatePay, organizationId }).record
   let profile: PayProfileDocument | null = null
   for (const id of personPayProfileIds({ ...data, id: subjectId })) {
     profile = await load(organizationId, id).catch(() => null)
     if (profile) break
   }
-  // 1.181.0: another company's rate on the account is never a starting value here.
+  // 1.181.0 (1.184.0: also with private pay off, above): another company's rate on the account is never a starting value.
   return payEditorStartingValues(data, profile, { privatePay, organizationId }).record
 }
 

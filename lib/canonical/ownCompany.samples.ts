@@ -1,11 +1,14 @@
 /**
  * Contract fixtures for a person whose own company is another one (1.179.0, Android P796): their pay, mobile number and
- * photo, Delete user, what a save copies onto their Operatives entry or starts it with, and who may be chosen as Super Admin.
+ * photo, Delete user, what a save copies onto their Operatives entry or starts it with, and who may be chosen as Super
+ * Admin; and (1.184.0, Android P811) the rate a pay page of this company starts from, and who has none here.
  * Plain JSON in; the expected answers are the rulebook's.
  */
 import { linkedRosterRowProfileFields } from './linkedRosterRow'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { homeCompanyEditRefusal } from './orgSession'
+import { organizationUsersMissingPayRate, parsePayProfileDocument, payEditorStartingValues } from './payProfile'
+import { payRateChangeWrites } from './payRate'
 import { qualificationRowCreateDocument } from './qualificationLibrary'
 import { superAdminSuccessors } from './superAdminChange'
 import { userDeleteRefusal, userDeleteRefusalText } from './userDelete'
@@ -93,6 +96,41 @@ export const OWN_COMPANY_ENTRIES: Record<string, Parameters<typeof qualification
 const admin = (id: string, over: object = {}) => ({ id, email: `${id}@x.test`, role: 'admin', isActive: true, passwordSet: true, permissions: { adminAccess: true, operativeMode: false }, organizationId: 'B', ...over })
 export const ADMINS = [admin('me'), admin('zed'), admin('sam', { organizationId: 'A' }), admin('cy', { homeOrganizationId: 'organizations/A' }), admin('ann', { organizationId: 'organizations/b' }), admin('new', { organizationId: null })]
 
+/** P811: Sam earns £250 a day at A; B is open. */
+export const PAID_AT_A = { id: 'SAM', organizationId: 'organizations/A', firstName: 'Sam', employmentType: 'self_employed', payBasis: 'day', dayRate: 250 }
+const recordOfB = (fields: Record<string, unknown>) => parsePayProfileDocument('SAM', { userId: 'SAM', ...fields })
+export const RECORD_200 = recordOfB({ payBasis: 'day', dayRate: 200 })
+const TYPE_ONLY = recordOfB({ employmentType: 'paye' })
+type PayArgs = Parameters<typeof payEditorStartingValues>
+const inCompany = (organizationId: string, privatePay: boolean) => ({ privatePay, organizationId })
+export const OTHER_COMPANY_PAY: Record<string, PayArgs> = {
+  'another company, no record here, privatePay on': [PAID_AT_A, null, inCompany('B', true)],
+  'another company, a record of 200, privatePay on': [PAID_AT_A, RECORD_200, inCompany('B', true)],
+  'another company, a record with the employment type only, privatePay on': [PAID_AT_A, TYPE_ONLY, inCompany('B', true)],
+  'another company, no record here, privatePay off': [PAID_AT_A, null, inCompany('B', false)],
+  'another company, a record of 200, privatePay off': [PAID_AT_A, RECORD_200, inCompany('B', false)],
+  'another company, a record with the employment type only, privatePay off': [PAID_AT_A, TYPE_ONLY, inCompany('B', false)],
+  'their own company, privatePay on': [PAID_AT_A, null, inCompany('A', true)],
+  'their own company in another letter case, privatePay off': [PAID_AT_A, null, inCompany('a', false)],
+  'an account that names no company': [{ ...PAID_AT_A, organizationId: null }, null, inCompany('B', false)],
+  'the open company not given, as before': [PAID_AT_A, null, { privatePay: false }],
+}
+
+const paid = (id: string, over: object = {}) => ({ id, email: `${id.toLowerCase()}@x.test`, isActive: true, organizationId: 'B', employmentType: 'self_employed', firstName: id, ...over })
+const ROSTER_OF_B = [
+  { ...PAID_AT_A, email: 'sam@x.test', isActive: true },
+  paid('ANN', { payBasis: 'day', dayRate: 180 }),
+  paid('BEN'),
+  paid('CY', { employmentType: 'paye' }),
+]
+type MissingInput = Parameters<typeof organizationUsersMissingPayRate>[0]
+export const MISSING_RATES: Record<string, MissingInput> = {
+  "privatePay off: Sam's rate is changed at A only, so he is not listed": { organizationId: 'B', privatePay: false, roster: ROSTER_OF_B },
+  'privatePay on: Sam has a rate at A and none here': { organizationId: 'B', privatePay: true, roster: ROSTER_OF_B, payProfiles: [] },
+  'privatePay on: B gave Sam a rate': { organizationId: 'B', privatePay: true, roster: ROSTER_OF_B, payProfiles: [RECORD_200] },
+  'in A, where the rate is': { organizationId: 'A', privatePay: false, roster: ROSTER_OF_B.slice(0, 1) },
+}
+
 export function ownCompanyCases() {
   const out: Array<{ function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }> = []
   const json = (value: unknown) => JSON.parse(JSON.stringify(value))
@@ -105,6 +143,9 @@ export function ownCompanyCases() {
   for (const args of [['other_company', ' Sam '], ['other_company', ''], ['creator', 'Sam']]) push('userDeleteRefusalText', args.join(', '), args, userDeleteRefusalText as never)
   for (const [name, input] of Object.entries(OWN_COMPANY_COPIES)) push('linkedRosterRowProfileFields', name, [input], linkedRosterRowProfileFields as never)
   for (const [name, input] of Object.entries(OWN_COMPANY_ENTRIES)) push('qualificationRowCreateDocument', `1.179.0: ${name}`, [input], qualificationRowCreateDocument as never)
+  for (const [name, args] of Object.entries(OTHER_COMPANY_PAY)) push('payEditorStartingValues', name, args, payEditorStartingValues as never)
+  for (const [name, input] of Object.entries(MISSING_RATES)) push('organizationUsersMissingPayRate', name, [input], organizationUsersMissingPayRate as never)
+  push('payRateChangeWrites', 'P811: the first rate of somebody who had none here is one row', [{ previousProfile: { rate: null }, nextProfile: { rate: 200, payBasis: 'day' }, history: [], effectiveDayKey: '2026-12-25', seedEffective: '2026-01-05T09:00:00.000Z', timeZone: 'Europe/London', userId: 'SAM' }], payRateChangeWrites as never)
   push('superAdminSuccessors', '1.179.0: nobody whose own company is another one', [ADMINS, 'me', { organizationId: 'B' }], superAdminSuccessors as never)
   push('superAdminSuccessors', '1.179.0: the open company not given, as before', [ADMINS, 'me'], superAdminSuccessors as never)
   return out

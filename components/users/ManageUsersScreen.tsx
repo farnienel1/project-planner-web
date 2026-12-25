@@ -348,7 +348,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     [isAdminViewer, users]
   )
 
-  // Rulebook 1.14.0 `usersMissingPayRate`: active self-employed people saved before the pay-rate rule with no rate.
+  // Rulebook 1.14.0 `usersMissingPayRate`, 1.184.0 of this company only (`organizationUsersMissingPayRate`): active self-employed people saved before the pay-rate rule with no rate.
   // 25 Nov (owner: a ghost with a day rate was listed): while `privatePay` is on a person's rate is on their pay
   // profile, laid over the roster only once it has been read. Nobody is listed until their pay is known
   // (`payProfilesStatusForPerson` ready), so a stripped users document is never read as "no rate".
@@ -356,11 +356,11 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
   const missingPayRate = useMemo(
     () =>
       isAdminViewer
-        ? usersWithoutPayRate(users).filter(
+        ? usersWithoutPayRate(users, organization?.id).filter(
             (user) => matchesRosterSegment(user, 'active') && payStatusOf(user) === 'ready'
           )
         : [],
-    [isAdminViewer, users, payStatusOf]
+    [isAdminViewer, users, organization?.id, payStatusOf]
   )
 
   const listPhase = manageUsersListPhase({

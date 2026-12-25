@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
@@ -27,6 +27,7 @@ import {
   toolboxTalkPdfFilename,
 } from '@/lib/healthSafety/toolboxTalkFiles'
 import { issueIsScheduled, issueSignatures } from '@/lib/healthSafety/hsTracking'
+import { ramsForIssue, talkOrRamsForIssue } from '@/lib/healthSafety/issueToolboxTalk'
 import {
   HsIssueDetail,
   HsSignedTalkBody,
@@ -34,11 +35,13 @@ import {
   HsTrackingIssueCard,
 } from '@/components/projects/features/hsTalkScreens'
 import { withOtherDocument, withRamsDocument } from '@/lib/healthSafety/healthSafetySave'
+import { useJobBookings } from '@/lib/healthSafety/useJobBookings'
 import { STAFF_TRADE_PRESETS } from '@/lib/staff/staffTradeTypes'
 import { SignaturePad } from '@/components/signature/SignaturePad'
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { FormInput } from '@/components/forms/FormShell'
-import type { HSToolboxIssue, HSToolboxTalk, Project } from '@/types'
+import type { HSRamsDocument, HSToolboxIssue, HSToolboxTalk, Project } from '@/types'
+import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
 import {
   DocListRow,
   FeatureCard,
@@ -61,17 +64,22 @@ import {
 
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
 import {
+  RAMS_SIGNATURE_COPY,
   TOOLBOX_ISSUE_COPY,
   canonicalTalkCategory,
   filterToolboxTalks,
-  findTalkForIssue,
   groupTalksByCategory,
   healthSafetyHubStats,
   personIdSet,
+  ramsDocumentStatus,
+  ramsRecipientChoices,
+  ramsSignatureRequest,
   talkTradeFilters,
   toolboxPublishTimeText,
   toolboxScheduleDefaults,
   toolboxScheduleTime,
+  toolboxTalkRecipientChoices,
+  type ToolboxRecipientChoicesInput,
 } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 
@@ -126,7 +134,7 @@ export function ProjectHealthSafetySection({
   isSmallWorks: boolean
 }) {
   const { organization, user } = useAuthStore()
-  const { data, loading, error, load, save, issueToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients } =
+  const { data, loading, error, load, save, issueToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
     useHealthSafetyStore()
   const { users, loadUsers } = useOrgUserStore()
 
@@ -175,6 +183,9 @@ export function ProjectHealthSafetySection({
   const [extraRecipients, setExtraRecipients] = useState<string[]>([])
   const [showAddRecipients, setShowAddRecipients] = useState(false)
   const [reminding, setReminding] = useState(false)
+  /** The RAMS whose "Send for signatures" sheet is open, and who is chosen on it. */
+  const [ramsToSign, setRamsToSign] = useState<HSRamsDocument | null>(null)
+  const [ramsRecipients, setRamsRecipients] = useState<string[]>([])
 
   const [scheduleTalkId, setScheduleTalkId] = useState('')
   const [scheduleRecipients, setScheduleRecipients] = useState<string[]>([])
@@ -188,6 +199,9 @@ export function ProjectHealthSafetySection({
   // One issue id per opened sheet, made at the first press and kept for a retry, so a talk is never issued twice.
   const issueId = useRef('')
   const scheduleId = useRef('')
+  const ramsIssueId = useRef('')
+  // Who is booked on the job, for asking them to sign a RAMS (rulebook §39).
+  const jobBookings = useJobBookings(organization?.id, project.id, ramsToSign !== null)
   const [platformTalks, setPlatformTalks] = useState<HSToolboxTalk[]>([])
   // The library loads once on mount, so it starts out loading.
   const [libraryLoading, setLibraryLoading] = useState(true)
@@ -210,6 +224,12 @@ export function ProjectHealthSafetySection({
       .catch(() => setPlatformTalks([]))
       .finally(() => setLibraryLoading(false))
   }, [])
+
+  const ramsChoices = useCallback(
+    (input: ToolboxRecipientChoicesInput) =>
+      jobBookings ? ramsRecipientChoices({ ...input, ...jobBookings }) : toolboxTalkRecipientChoices(input),
+    [jobBookings]
+  )
 
   const libraryTalks = useMemo(
     () => mergeToolboxTalkLibraries(platformTalks, data?.talks || []),
@@ -255,7 +275,7 @@ export function ProjectHealthSafetySection({
         return {
           issue,
           signature: sig,
-          talk: findTalkForIssue(issue, libraryTalks, data.talks),
+          talk: talkOrRamsForIssue(issue, libraryTalks, data),
         }
       })
       .filter((e): e is NonNullable<typeof e> => e !== null)
@@ -293,9 +313,10 @@ export function ProjectHealthSafetySection({
 
   const selectedIssueTalk = libraryTalks.find((talk) => talk.id === issueTalkId)
   const selectedScheduleTalk = libraryTalks.find((talk) => talk.id === scheduleTalkId)
+  const signRams = signIssue && ramsForIssue(signIssue, data?.ramsDocuments ?? [])
   const signTalk =
     signIssue &&
-    (libraryTalks.find((talk) => talk.id === signIssue.talkId) || data?.talks.find((talk) => talk.id === signIssue.talkId))
+    (signRams || libraryTalks.find((talk) => talk.id === signIssue.talkId) || data?.talks.find((talk) => talk.id === signIssue.talkId))
 
   const talkTitleFor = (talkId: string) =>
     ((data?.talks ?? []).find((talk) => talk.id === talkId) ?? libraryTalks.find((talk) => talk.id === talkId))?.title ?? ''
@@ -316,13 +337,13 @@ export function ProjectHealthSafetySection({
   }
 
   /** Runs one save for the open sheet: it stays open with the reason when the save is refused or fails. */
-  const sendTalk = async (save: () => Promise<string | null>, saved: () => void) => {
+  const sendTalk = async (save: () => Promise<string | null>, saved: () => void, what = 'The toolbox talk was') => {
     if (issuing) return
     const sheet = talkSheet.current
     const notSaved = (reason: string) => {
       // The sheet was closed while it saved: say so on the page, or nobody would know the talk was not sent.
       if (talkSheet.current === sheet) setIssueError(reason)
-      else setUploadError(`The toolbox talk was not sent: ${reason}`)
+      else setUploadError(`${what} not sent: ${reason}`)
     }
     setIssuing(true)
     setIssueError(null)
@@ -406,6 +427,36 @@ export function ProjectHealthSafetySection({
     )
   }
 
+  const openSendRams = (rams: HSRamsDocument) => {
+    ramsIssueId.current = ''
+    setRamsRecipients([])
+    openTalkSheet((open) => setRamsToSign(open ? rams : null))
+  }
+
+  const submitSendRams = async (rams: HSRamsDocument) => {
+    const organizationId = organization?.id
+    if (!organizationId || !user) return
+    ramsIssueId.current ||= newUuid()
+    await sendTalk(
+      () =>
+        sendRamsForSignatures(
+          organizationId,
+          project.id,
+          isSmallWorks,
+          rams.id,
+          ramsRecipients,
+          { users, actor: user, siteName: project.siteName },
+          ramsIssueId.current
+        ),
+      () => {
+        closeTalkSheet(() => setRamsToSign(null))
+        ramsIssueId.current = ''
+        setRamsRecipients([])
+      },
+      'The RAMS was'
+    )
+  }
+
   const submitUploadTalk = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !uploadTitle.trim()) return
@@ -421,15 +472,12 @@ export function ProjectHealthSafetySection({
         fileURL = await uploadHsFile(path, prepared.file, prepared.file.type, { onProgress: onUploadProgress })
       }
       await addToolboxTalk(organization.id, project.id, isSmallWorks, {
-        title: uploadTitle.trim(),
-        category: canonicalTalkCategory(uploadCategory.trim() || 'General'),
-        isGeneral: uploadIsGeneral || uploadTrades.length === 0,
-        trades: uploadIsGeneral ? [] : uploadTrades,
-        purpose: uploadPurpose.trim(),
-        keyPoints: uploadKeyPoints.map((point) => point.trim()).filter(Boolean),
-        source: 'uploaded',
-        status: 'approved',
-        version: 1,
+        title: uploadTitle,
+        category: uploadCategory,
+        general: uploadIsGeneral,
+        trades: uploadTrades,
+        purpose: uploadPurpose,
+        keyPoints: uploadKeyPoints,
         fileURL,
       })
       setShowUploadTalk(false)
@@ -495,10 +543,9 @@ export function ProjectHealthSafetySection({
         isSmallWorks,
         withRamsDocument({
           id: newUuid(),
-          title: ramsTitle.trim(),
+          title: ramsTitle,
           trade: ramsTrade,
-          status: 'Active',
-          uploadedAt: new Date(),
+          nowMs: Date.now(),
           fileURL,
           fileName: ramsFile?.name,
         })
@@ -534,10 +581,9 @@ export function ProjectHealthSafetySection({
         isSmallWorks,
         withOtherDocument({
           id: newUuid(),
-          title: otherTitle.trim(),
+          title: otherTitle,
           trade: otherTrade,
-          category: 'Trade',
-          uploadedAt: new Date(),
+          nowMs: Date.now(),
           fileURL,
           fileName: otherFile?.name,
         })
@@ -553,8 +599,7 @@ export function ProjectHealthSafetySection({
     }
   }
 
-  const resolveTalk = (issue: HSToolboxIssue) =>
-    findTalkForIssue(issue, libraryTalks, data?.talks || [])
+  const resolveTalk = (issue: HSToolboxIssue) => (data ? talkOrRamsForIssue(issue, libraryTalks, data) : undefined)
 
   const handleDownloadTalk = (talk: HSToolboxTalk | undefined, issue?: HSToolboxIssue) => {
     setDownloadError(null)
@@ -1044,10 +1089,21 @@ export function ProjectHealthSafetySection({
                   key={doc.id}
                   title={doc.title}
                   meta={`${doc.trade} · v${doc.version} · ${format(doc.uploadedAt, 'd MMM yyyy')}`}
-                  status={doc.status}
-                  statusTone={doc.status === 'Active' ? 'green' : 'amber'}
+                  status={ramsDocumentStatus(doc.status).text}
+                  statusTone={ramsDocumentStatus(doc.status).active ? 'green' : 'amber'}
                   fileURL={doc.fileURL}
                   reportParentId={doc.id}
+                  action={
+                    isManager ? (
+                      <button
+                        type="button"
+                        onClick={() => openSendRams(doc)}
+                        className="rounded-lg bg-[#0fae9e] px-3 py-1.5 text-xs font-bold text-white"
+                      >
+                        {RAMS_SIGNATURE_COPY.button}
+                      </button>
+                    ) : null
+                  }
                 />
               ))}
             </FeatureCard>
@@ -1495,6 +1551,38 @@ export function ProjectHealthSafetySection({
         </HsSheet>
       )}
 
+      {ramsToSign && (
+        <HsSheet
+          title={RAMS_SIGNATURE_COPY.button}
+          onClose={() => closeTalkSheet(() => setRamsToSign(null))}
+          footer={
+            <HsPrimaryButton
+              disabled={ramsRecipients.length === 0 || issuing}
+              onClick={() => void submitSendRams(ramsToSign)}
+            >
+              {issuing ? 'Sending…' : RAMS_SIGNATURE_COPY.button}
+            </HsPrimaryButton>
+          }
+        >
+          {issueError && <ErrorBanner message={issueError} />}
+          <HsFieldCard>
+            <p className="text-sm font-semibold text-slate-900">{ramsToSign.title}</p>
+            <p className="text-xs text-slate-500">
+              {ramsToSign.trade} · v{ramsToSign.version}
+            </p>
+          </HsFieldCard>
+          <HsSectionLabel>{RAMS_SIGNATURE_COPY.heading}</HsSectionLabel>
+          <p className="px-1 text-xs text-slate-500">{RAMS_SIGNATURE_COPY.intro}</p>
+          <HsRecipientPicker
+            users={users}
+            alreadySentUserIds={ramsSignatureRequest(data.issues, ramsToSign.id)?.recipientUserIds}
+            selectedIds={ramsRecipients}
+            onChange={setRamsRecipients}
+            choicesFor={ramsChoices}
+          />
+        </HsSheet>
+      )}
+
       {viewTalk && (
         <HsSheet
           wide
@@ -1570,6 +1658,11 @@ export function ProjectHealthSafetySection({
           }
         >
           <p className="text-sm font-semibold text-slate-900">{signTalk?.title || 'Toolbox talk'}</p>
+          {signRams?.fileURL ? (
+            <StoredFileLink fileRef={signRams.fileURL} className="inline-flex text-sm font-semibold text-[#2F73F0] hover:underline">
+              Preview RAMS
+            </StoredFileLink>
+          ) : null}
           {signTalk?.purpose ? <p className="text-sm text-slate-600">{signTalk.purpose}</p> : null}
           {signTalk && signTalk.keyPoints.length > 0 && (
             <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
@@ -1585,7 +1678,7 @@ export function ProjectHealthSafetySection({
               checked={readConfirmed}
               onChange={(e) => setReadConfirmed(e.target.checked)}
             />
-            I have read this toolbox talk and understand the control points.
+            {signRams ? 'I have read and understood this RAMS' : 'I have read this toolbox talk and understand the control points.'}
           </label>
           <SignaturePad onChange={setSignatureB64} />
         </HsSheet>

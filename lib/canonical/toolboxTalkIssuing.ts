@@ -323,6 +323,8 @@ export type ToolboxNewIssue = {
   publishAt?: number
   recipientUserIds: string[]
   status: 'scheduled' | 'awaiting'
+  /** A RAMS to be signed (`ramsSignatureWrite`), with no `talkId`. */
+  ramsDocumentId?: string
 }
 
 export type ToolboxPendingSignature = {
@@ -618,6 +620,102 @@ export function toolboxTalkAddRecipientsWrite(
     rows.notices
   )
   return { ...write, addedUserIds: rows.addedUserIds }
+}
+
+// MARK: - A RAMS to be signed
+
+/** The words around "Send for signatures" on a RAMS. The first three are the iPhone's. */
+export const RAMS_SIGNATURE_COPY = {
+  button: 'Send for signatures',
+  heading: 'Send RAMS for signatures',
+  intro: 'Choose everyone who must sign this RAMS. Tracking uses signed signatures out of everyone it was sent to.',
+  nobodyBooked: 'Nobody who can sign is booked on this job. Choose the people under "All".',
+  bookedAlreadyAsked: 'Everybody booked on this job who can sign has been asked already.',
+} as const
+
+export type RamsRecipientChoices = ToolboxRecipientChoices & {
+  /** Said above the list when nobody booked on the job can sign; else null. */
+  bookedText: string | null
+}
+
+/**
+ * Who can be asked to sign a RAMS (P710): the people a talk can be sent to (`toolboxTalkRecipientChoices`), so never
+ * somebody who cannot sign, with the "Live" chip after "All". Nobody is chosen beforehand. `alreadySentUserIds`: the
+ * people on the RAMS's request (`ramsSignatureRequest`).
+ */
+export function ramsRecipientChoices(input: ToolboxRecipientChoicesInput): RamsRecipientChoices {
+  const choices = toolboxTalkRecipientChoices(input)
+  const { liveUserIds: booked } = toolboxTalkRecipientChoices({ ...input, alreadySentUserIds: null, search: null, trade: null })
+  const [all, ...trades] = choices.trades
+  const bookedText = booked.length === 0 ? RAMS_SIGNATURE_COPY.nobodyBooked : null
+  const live = text(input.trade) === TOOLBOX_LIVE_CHIP && choices.liveUserIds.length === 0
+  return {
+    ...choices,
+    trades: [all, TOOLBOX_LIVE_CHIP, ...trades],
+    emptyText: live ? (bookedText ?? RAMS_SIGNATURE_COPY.bookedAlreadyAsked) : choices.emptyText,
+    bookedText,
+  }
+}
+
+/** The request a RAMS has already: the issue stored with its id. */
+export function ramsSignatureRequest<T extends { ramsDocumentId?: unknown }>(issues: ReadonlyArray<T> | null | undefined, ramsDocumentId: string): T | null {
+  const key = idKey(ramsDocumentId)
+  return (key && (issues || []).find((row) => idKey(row?.ramsDocumentId) === key)) || null
+}
+
+type RamsSignaturePress = ToolboxJob & {
+  /** The id of the request if the RAMS has none yet: made by the app, the same one again on a retry. */
+  issueId: string
+  ramsDocument: { id: string }
+  recipientUserIds: ReadonlyArray<string>
+  sender: ToolboxTalkSender | null | undefined
+}
+
+/**
+ * The first request of a RAMS and its pending signatures, one a person (P710). Only for a press of "Send for
+ * signatures": an upload saves the RAMS and asks nobody. Refused with nobody chosen, so an empty request is never
+ * stored. A RAMS that has a request gets more people on it instead (`ramsSignatureRequest`).
+ */
+export function ramsSignatureRows(input: RamsSignaturePress): Pick<ToolboxTalkIssueRows, 'refusal' | 'message' | 'issue' | 'signatures'> {
+  const asked = onePerPerson(input.recipientUserIds, [], input.roster)
+  if (asked.length === 0) return { refusal: 'noRecipients', message: TOOLBOX_ISSUE_REFUSALS.noRecipients, issue: null, signatures: [] }
+  return {
+    refusal: null,
+    message: null,
+    issue: {
+      id: input.issueId,
+      projectId: input.jobId,
+      talkId: '',
+      weekCommencing: input.nowMs,
+      issuedByUserId: text(input.sender?.id),
+      issuedAt: input.nowMs,
+      recipientUserIds: asked,
+      status: 'awaiting',
+      ramsDocumentId: input.ramsDocument.id,
+    },
+    signatures: pendingSignatures(input.issueId, asked),
+  }
+}
+
+/**
+ * The write of "Send for signatures" (P710). A RAMS has one request: the first press makes it, and a later one adds the
+ * people it does not hold yet, so nobody is asked twice. Nobody gets a notice, as on the iPhone. `stored`: the health &
+ * safety document as read straight before the write, as for `toolboxTalkIssueWrite`.
+ */
+export function ramsSignatureWrite(input: RamsSignaturePress & { stored: Record<string, unknown> | null | undefined }): ToolboxTalkWrite {
+  const stored = input.stored ?? null
+  const request = ramsSignatureRequest(storedRows(stored, 'issues'), input.ramsDocument.id)
+  if (request) return { ...toolboxTalkAddRecipientsWrite({ ...input, issueId: text(request.id), addedUserIds: input.recipientUserIds }), notices: [] }
+  const ramsKey = idKey(input.ramsDocument.id)
+  if (!storedRows(stored, 'ramsDocuments').some((row) => idKey(row.id) === ramsKey)) return refusedWrite('missingIssue')
+  const rows = ramsSignatureRows(input)
+  if (!rows.issue) return refusedWrite(rows.refusal ?? 'noRecipients')
+  return healthSafetyWrite(
+    stored,
+    { issues: [rows.issue, ...storedRows(stored, 'issues')], signatures: [...rows.signatures, ...storedRows(stored, 'signatures')] },
+    ['issues.0.weekCommencing', 'issues.0.issuedAt'],
+    []
+  )
 }
 
 // MARK: - Shared parts

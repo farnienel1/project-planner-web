@@ -47,8 +47,12 @@ export async function GET(request: NextRequest) {
   if (!query) {
     return jsonError('Missing q, or lat and lon', 400)
   }
+  const country = (searchParams.get('country') || 'GB').toUpperCase()
+  if (!/^[A-Z]{2}$/.test(country)) {
+    return jsonError('Invalid country', 400)
+  }
 
-  const point = await geocodeQuery(query)
+  const point = await geocodeQuery(query, country)
   if (!point) {
     return jsonError('Geocode failed', 404)
   }

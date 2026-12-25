@@ -48,6 +48,7 @@ export function serializeIssue(issue: HSToolboxIssue): Record<string, unknown> {
     status: issue.status,
   }
   if (issue.publishAt) row.publishAt = Timestamp.fromDate(issue.publishAt)
+  if (issue.ramsDocumentId) row.ramsDocumentId = issue.ramsDocumentId
   return row
 }
 

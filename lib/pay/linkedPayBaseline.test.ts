@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedAccountToSave, linkedPayBaseline } from './linkedPayBaseline.ts'
+import { setSecuritySwitchConfigForTests } from '../access/securitySwitches.ts'
+import { linkedAccountToSave, linkedPayBaseline, savedUserForRoster } from './linkedPayBaseline.ts'
 import type { User } from '../../types'
 
 const sam = { id: 'sam', email: 'sam@example.com', firstName: 'Sam', organizationId: 'org-b', homeOrganizationId: 'org-a', payBasis: 'day', dayRate: 180, employmentType: 'paye' } as unknown as User
 
 test('1.181.0 linkedPayBaseline: a person of another company is compared with the rate here, so the same amount is saved', async () => {
+  setSecuritySwitchConfigForTests({ privatePayOrganizationIds: ['org-b'] })
   const asked: unknown[] = []
   const none = await linkedPayBaseline(sam, 'org-b', async (id, options) => {
     asked.push([id, options])
@@ -18,6 +20,20 @@ test('1.181.0 linkedPayBaseline: a person of another company is compared with th
   const own = await linkedPayBaseline(sam, 'org-b', async () => ({ ...sam, dayRate: undefined, payBasis: 'hourly', hourlyRate: 21 }) as unknown as User)
   assert.deepEqual([own.payBasis, own.dayRate, own.hourlyRate], ['hourly', undefined, 21])
   assert.equal(await linkedPayBaseline(sam, 'org-b', async () => null), sam)
+  // Private pay off: their pay is changed in their own company only, so nothing here may look like a new rate.
+  setSecuritySwitchConfigForTests({ privatePayOrganizationIds: [] })
+  assert.equal(await linkedPayBaseline(sam, 'org-b', async () => assert.fail('nothing is read')), sam)
+})
+
+test('1.184.0 savedUserForRoster: a save about something else leaves the pay the roster holds; a rate changed here replaces it', () => {
+  const opened = { ...sam, payBasis: undefined, dayRate: undefined } as unknown as User
+  const kept = savedUserForRoster({ ...opened, firstName: 'Samuel' }, opened, sam, 'org-b')
+  assert.deepEqual([kept.firstName, kept.payBasis, kept.dayRate], ['Samuel', 'day', 180])
+  const changed = { ...opened, payBasis: 'day', dayRate: 200 } as unknown as User
+  assert.equal(savedUserForRoster(changed, opened, sam, 'org-b'), changed)
+  // In their own company the saved person is the roster's row, as before.
+  const cleared = { ...sam, dayRate: undefined } as unknown as User
+  assert.equal(savedUserForRoster(cleared, sam, sam, 'org-a'), cleared)
 })
 
 test('1.181.0 linkedPayBaseline: anybody whose own company is this one, or unknown, is returned as they are and nothing is read', async () => {

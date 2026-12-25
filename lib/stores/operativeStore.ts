@@ -284,8 +284,8 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     if (!snap.exists()) return null
     // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the catalogue operative form starts from (and its save and
     // rate history diff against) the row's pay profile `payProfiles/{rowId}` while `privatePay` is on; while it is
-    // off, the row exactly as stored.
-    const data: ReturnType<typeof snap.data> = await payEditorRecord(organizationId, snap.id, snap.data() as Record<string, unknown>)
+    // off, the row as stored: it is this company's, so its rate is never another company's.
+    const data: ReturnType<typeof snap.data> = await payEditorRecord(organizationId, snap.id, { ...snap.data(), organizationId })
     const parsed = parseOperative(snap.id, data, organizationId)
     if (parsed.ok) return parsed.value
     const stored = readStoredRates(data)

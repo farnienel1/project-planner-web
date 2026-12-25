@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { UserRole, type HSProjectSafetyData, type User } from '../../types/index.ts'
 import { toolboxTalkAddRecipientsRows, toolboxTalkIssueRows } from '../canonical/index.ts'
 import { bundledToolboxTalks } from './toolboxLibrary.ts'
-import { dataWithIssuedTalk, toolboxTalkRoster, toolboxTalkSender } from './issueToolboxTalk.ts'
+import { dataWithIssuedTalk, talkOrRamsForIssue, toolboxTalkRoster, toolboxTalkSender } from './issueToolboxTalk.ts'
 
 const NOW = Date.UTC(2026, 11, 24, 9, 30)
 
@@ -67,4 +67,17 @@ test('an issued talk goes first, with its talk, and leaves everything else as it
   assert.deepEqual(after.signatures.map((row) => [row.issueId, row.userId]), [['issue-1', 'op-2'], ['other', 'op-1']])
   assert.deepEqual([after.issues[0].issuedAt, after.issues[0].publishAt], [new Date(NOW), undefined])
   assert.equal(after.talks.filter((row) => row.id === talk.id).length, 1)
+})
+
+test('a RAMS sent for signatures is shown with its own title and file, also as a phone sent it', () => {
+  const at = new Date(NOW)
+  const data: HSProjectSafetyData = {
+    talks: [], signatures: [], otherDocuments: [], updatedAt: at,
+    issues: [{ id: 'i-1', projectId: 'job-1', talkId: '', ramsDocumentId: 'RAMS-1', weekCommencing: at, issuedByUserId: 'pat', issuedAt: at, recipientUserIds: ['op-1'], status: 'awaiting' }],
+    ramsDocuments: [{ id: 'rams-1', title: 'Roof RAMS', trade: 'Roofing', version: 2, status: 'live', uploadedAt: at, fileURL: 'https://f/r1' }],
+  }
+  const shown = talkOrRamsForIssue(data.issues[0], bundledToolboxTalks(), data)
+  assert.deepEqual([shown?.title, shown?.fileURL], ['Roof RAMS', 'https://f/r1'])
+  assert.equal(talkOrRamsForIssue(data.issues[0], [], { ...data, ramsDocuments: [] }), undefined, 'a RAMS that is gone')
+  assert.equal(talkOrRamsForIssue({ ...data.issues[0], talkId: talk.id, ramsDocumentId: undefined }, [talk], data)?.id, talk.id)
 })

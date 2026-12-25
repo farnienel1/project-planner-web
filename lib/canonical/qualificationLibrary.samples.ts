@@ -1,4 +1,5 @@
 /** Contract samples for P673, P674 (`qualificationLibrary.ts`), P691 and P692 (`materialLines.ts`). */
+import { operativeRowDuplicateOf } from './bookingPersonId'
 import { materialCatalogueCounts, materialDraftSend } from './materialLines'
 import { operativeRowRateFields, qualificationLibraryWrite, qualificationNameCheck, qualificationRowCreateDocument, qualificationRowPlan } from './qualificationLibrary'
 
@@ -34,6 +35,38 @@ export function qualificationLibraryCases(): SampleCase[] {
   add('qualificationRowPlan', 'none, seen by an operative', { person: { id: 'u-cal', email: 'cal@site.test' }, ...plan, viewerLevel: 'operative' as const }, qualificationRowPlan)
   add('qualificationRowPlan', 'the list has not loaded', { person: { id: 'u-cal', email: 'cal@site.test' }, ...plan, operatives: [], listLoaded: false }, qualificationRowPlan)
   add('qualificationRowPlan', 'no email', { person: { id: 'u-cal', email: '' }, ...plan }, qualificationRowPlan)
+
+  // 1.184.0: the company's users documents beside the rows.
+  const account = (id: string, email: string, firstName: string, surname: string, more: object = {}) => ({ id, email, firstName, surname, ...more })
+  const ann = account('u-ann', 'ann@site.test', 'Ann', 'Lee', { formerUserIds: ['u-ann-old'] })
+  const samOnAnns = account('u-sam', 'ann@site.test', 'Sam', 'Reed')
+  const whose = (name: string, rows: Array<{ id: string; email: string; linkedUserId?: string; firstName?: string; lastName?: string }>, users: Array<ReturnType<typeof account>>, person: { id: string; email: string } = { id: 'u-ann', email: 'ann@site.test' }) =>
+    add('qualificationRowPlan', name, { person, viewerLevel: 'admin' as const, operatives: rows, users, listLoaded: true }, qualificationRowPlan)
+  whose('a row linked to them, on another email', [{ id: 'OP-1', email: 'old@site.test', linkedUserId: 'U-ANN' }], [ann])
+  whose('a row stored under their old login', [{ id: 'u-ann-old', email: 'old@site.test' }], [ann])
+  whose('a row on the email of their old login', [{ id: 'OP-1', email: 'old@site.test' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee')])
+  whose('that email is a colleague’s now', [{ id: 'OP-1', email: 'old@site.test' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee'), account('u-sam', 'old@site.test', 'Sam', 'Reed')])
+  whose('a shared email, the row is linked to the colleague', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-sam' }], [ann, samOnAnns])
+  whose('a shared email, the colleague opens their own row', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-sam' }], [ann, samOnAnns], { id: 'u-sam', email: 'ann@site.test' })
+  whose('a shared email, each has a row', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-sam' }, { id: 'OP-2', email: 'ann@site.test', linkedUserId: 'u-ann' }], [ann, samOnAnns])
+  whose('a shared email, the other account never joined', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-anne' }], [ann, account('u-anne', 'ann@site.test', 'Anne', 'Lee', { passwordSet: false })])
+  whose('a shared email, the other account is inactive', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-anne' }], [ann, account('u-anne', 'ann@site.test', 'Anne', 'Lee', { isActive: false })])
+  whose('the row on the email of their old login is somebody else’s', [{ id: 'OP-1', email: 'old@site.test', firstName: 'Bob', lastName: 'Cole' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee')])
+  whose('a link to nobody known', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-gone' }], [ann])
+  whose('a colleague of the same name is not them', [{ id: 'OP-1', email: 'lee@site.test', linkedUserId: 'u-lee' }], [ann, account('u-lee', 'lee@site.test', 'Ann', 'Lee')])
+
+  const document = ({ id, ...data }: { id: string }) => ({ id, data: { organizationId: 'org-1', passwordSet: true, ...data } })
+  const again = (name: string, rows: Array<{ id: string; email: string; linkedUserId?: string; isActive?: boolean }>, users: Array<ReturnType<typeof account>>) =>
+    add(
+      'operativeRowDuplicateOf',
+      name,
+      { organizationId: 'org-1', operatives: rows.map(document), users: users.map(document), matchUsersByEmail: true, draft: { id: 'u-ann', email: 'ann@site.test' } },
+      operativeRowDuplicateOf
+    )
+  again('1.184.0: they have a row under their old login', [{ id: 'u-ann-old', email: 'old@site.test' }], [ann])
+  again('1.184.0: they have a row on the email of their old login', [{ id: 'OP-1', email: 'old@site.test' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee')])
+  again('1.184.0: a row of a colleague with the same name is no reason to refuse', [{ id: 'OP-1', email: 'lee@site.test', linkedUserId: 'u-lee' }], [ann, account('u-lee', 'lee@site.test', 'Ann', 'Lee')])
+  again('1.184.0: an old row that is switched off never blocks', [{ id: 'u-ann-old', email: 'old@site.test', isActive: false }], [ann])
 
   const person = {
     id: 'u-cal', email: 'cal@site.test', firstName: 'Cal', surname: 'Cole', mobileNumber: null, payBasis: 'day', dayRate: 180, hourlyRate: null,

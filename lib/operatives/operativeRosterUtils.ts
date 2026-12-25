@@ -1,7 +1,7 @@
 import type { Operative, User } from '@/types'
 import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
-import { accountForNewEntry, qualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
+import { accountForNewEntry, qualificationRowPlan, type QualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
 
@@ -69,14 +69,21 @@ export function findOperativeForUser(user: User, operatives: Operative[]): Opera
 }
 
 /**
- * The `operatives` row this login's qualifications are kept on (`qualificationRowPlan`, P674). With none yet, a draft of
- * the row the first save makes (`qualificationRowCreateDocument`); nobody without an email gets one. 1.179.0: with the
- * open company, the draft of somebody whose own company is another one has neither the pay nor the status of their
- * account (`accountForNewEntry`).
+ * Which `operatives` row this login's qualifications are kept on (`qualificationRowPlan`, P674). `users`: every users
+ * document of the company (the unfolded roster), so an old login's row is found and a colleague's is not taken (1.184.0).
  */
-export function operativeRecordForUser(user: User, operatives: Operative[], organizationId?: string): Operative | undefined {
+export function qualificationRowPlanForUser(user: User, operatives: Operative[], users: User[] = []): QualificationRowPlan {
   // A list still loading is refused by the save (`patchOperativeQualifications`), never by the page.
-  const plan = qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], listLoaded: true })
+  return qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], users, listLoaded: true })
+}
+
+/**
+ * The row of `qualificationRowPlanForUser`. With none yet, a draft of the row the first save makes
+ * (`qualificationRowCreateDocument`); nobody without an email gets one. 1.179.0: with the open company, the draft of
+ * somebody whose own company is another one has neither the pay nor the status of their account (`accountForNewEntry`).
+ */
+export function operativeRecordForUser(user: User, operatives: Operative[], organizationId?: string, users: User[] = []): Operative | undefined {
+  const plan = qualificationRowPlanForUser(user, operatives, users)
   if (plan.decision === 'existing') return operatives.find((row) => row.id === plan.rowId)
   if (plan.decision !== 'create') return undefined
   const now = new Date()

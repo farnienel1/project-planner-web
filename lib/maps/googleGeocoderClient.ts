@@ -15,7 +15,7 @@ type GoogleGeocoderResult = {
 }
 
 type GoogleGeocoderRequest =
-  | { address: string; region?: string }
+  | { address: string; region?: string; componentRestrictions?: { country: string } }
   | { location: { lat: number; lng: number } }
 
 type GoogleMapsGlobal = {
@@ -65,7 +65,7 @@ function loadGoogleMaps(): Promise<GoogleMapsGlobal> {
   return loader
 }
 
-export async function geocodeWithGoogleClient(address: string): Promise<GeoPoint | null> {
+export async function geocodeWithGoogleClient(address: string, country = 'GB'): Promise<GeoPoint | null> {
   const trimmed = address.trim()
   if (!trimmed || !getClientGoogleMapsApiKey()) return null
 
@@ -73,7 +73,8 @@ export async function geocodeWithGoogleClient(address: string): Promise<GeoPoint
   const geocoder = new googleMaps.maps.Geocoder()
 
   return new Promise((resolve) => {
-    geocoder.geocode({ address: trimmed, region: 'GB' }, (results, status) => {
+    const request = country === 'GB' ? { address: trimmed, region: 'GB' } : { address: trimmed, region: country, componentRestrictions: { country } }
+    geocoder.geocode(request, (results, status) => {
       if (status !== 'OK' || !results?.[0]?.geometry?.location) {
         resolve(null)
         return

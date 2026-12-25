@@ -12,11 +12,12 @@ import {
   parsePayProfileDocument,
   PAY_PROFILES_COLLECTION,
   PAY_PROFILE_FIELDS,
+  payEditorStartingValues,
   writeMetadataFields,
   type BookingPersonDocument,
   type OperativeRowsTidyPlan,
 } from '@/lib/canonical'
-import { personPayRecord, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
+import { readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { withTimeout } from '@/lib/client/withTimeout'
 
@@ -83,7 +84,7 @@ const payProfileIds = (user: BookingPersonDocument): string[] => [
 
 /**
  * The users documents, those on the rows' email with their pay as pay screens read it: their pay profile laid over while
- * private pay is on (`personPayRecord`). The plan refuses rows with different pay when the person has no rate of their own.
+ * private pay is on (`payEditorStartingValues`). The plan refuses rows with different pay when the person has no rate of their own.
  */
 async function usersWithPay(
   organizationId: string,
@@ -109,7 +110,8 @@ async function usersWithPay(
         break
       }
     }
-    out.push({ id: user.id, data: personPayRecord(organizationId, user.data, profile) })
+    // Not a page: the plan compares the pay this company's timesheets are worked out with, so nothing is left out here.
+    out.push({ id: user.id, data: payEditorStartingValues(user.data, profile, { privatePay: true }).record })
   }
   return out
 }

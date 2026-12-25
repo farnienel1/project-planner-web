@@ -28,6 +28,7 @@ import {
   statusAfterSigning,
   untilSaved,
   withAddedPeople,
+  withRamsSentForSignatures,
   withUploadedTalk,
   type HealthSafetyChange,
 } from '@/lib/healthSafety/healthSafetySave'
@@ -42,9 +43,13 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
+  TOOLBOX_ISSUE_REFUSALS,
   healthSafetyDocumentId,
   healthSafetyDocumentIds,
   healthSafetySignatureWriteFields,
+  normalizeDocumentId,
+  ramsSignatureRequest,
+  ramsSignatureRows,
   toolboxTalkAddRecipientsRows,
   toolboxTalkIssueRows,
   toolboxTalkIssueWrite,
@@ -175,7 +180,7 @@ interface HealthSafetyState {
     organizationId: string,
     projectId: string,
     isSmallWorks: boolean,
-    talk: Omit<HSToolboxTalk, 'id' | 'updatedAt'> & { id?: string }
+    talk: Omit<Parameters<typeof withUploadedTalk>[0], 'id' | 'nowMs'> & { id?: string }
   ) => Promise<void>
   remindPending: (
     organizationId: string,
@@ -194,6 +199,19 @@ interface HealthSafetyState {
     userIds: string[],
     /** Rulebook 1.111.0 §13: only the newly added people are told. */
     audience: ToolboxTalkAudience
+  ) => Promise<string | null>
+  /**
+   * "Send for signatures" on a RAMS (rulebook §39, `ramsSignatureRows`): its request, or more people on the one it has.
+   * Resolves to why nothing was sent, or null once saved. Send the same `issueId` again on a retry.
+   */
+  sendRamsForSignatures: (
+    organizationId: string,
+    projectId: string,
+    isSmallWorks: boolean,
+    ramsDocumentId: string,
+    recipientUserIds: string[],
+    audience: ToolboxTalkAudience,
+    issueId: string
   ) => Promise<string | null>
 }
 
@@ -359,22 +377,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   },
 
   addToolboxTalk: async (organizationId, projectId, isSmallWorks, talk) => {
-    const entry: HSToolboxTalk = {
-      id: talk.id || newUuid(),
-      referenceCode: talk.referenceCode,
-      title: talk.title,
-      category: talk.category,
-      isGeneral: talk.isGeneral,
-      trades: talk.trades,
-      purpose: talk.purpose,
-      keyPoints: talk.keyPoints,
-      source: talk.source || 'uploaded',
-      status: talk.status || 'approved',
-      version: talk.version ?? 1,
-      updatedAt: new Date(),
-      fileURL: talk.fileURL,
-    }
-    await get().save(organizationId, projectId, isSmallWorks, withUploadedTalk(entry))
+    await get().save(organizationId, projectId, isSmallWorks, withUploadedTalk({ ...talk, id: talk.id || newUuid(), nowMs: Date.now() }))
   },
 
   remindPending: async (organizationId, projectId, isSmallWorks, issueId, talkTitle, audience) => {
@@ -438,4 +441,34 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       return message
     })
   },
+
+  sendRamsForSignatures: async (organizationId, projectId, isSmallWorks, ramsDocumentId, recipientUserIds, audience, issueId) =>
+    // As `addRecipients`: a second press while the first is saving joins it.
+    addRecipientsOnce(`${organizationId}:${ramsDocumentId}`, async () => {
+      const press = {
+        ...toolboxTalkContext(projectId, isSmallWorks, audience),
+        issueId,
+        ramsDocument: { id: ramsDocumentId },
+        recipientUserIds,
+        sender: toolboxTalkSender(audience, inboxActorUserId()),
+      }
+      const first = ramsSignatureRows(press)
+      if (first.refusal) return first.message
+      const change = withRamsSentForSignatures(ramsDocumentId, first, (data) =>
+        toolboxTalkAddRecipientsRows({
+          ...press,
+          issue: ramsSignatureRequest(data.issues, ramsDocumentId),
+          signatures: data.signatures,
+          addedUserIds: recipientUserIds,
+        })
+      )
+      let message: string | null = null
+      await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+        const id = normalizeDocumentId(ramsDocumentId)
+        const isThere = ramsSignatureRequest(all.issues, ramsDocumentId) || all.ramsDocuments.some((row) => normalizeDocumentId(row.id) === id)
+        message = isThere ? null : TOOLBOX_ISSUE_REFUSALS.missingIssue
+        return change(copy, all)
+      })
+      return message
+    }),
 }))

@@ -6,11 +6,12 @@
  */
 import type { CreateDocument } from './createWrites'
 import { currencySymbol, DEFAULT_CURRENCY_CODE } from './money'
+import { operativeRowOfPerson, type OperativeRowOwner, type OperativeRowOwnerAccount } from './operativeRowOfPerson'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import type { PermissionLevel } from './permissionLevels'
-import { timesheetLinkedOperative, type TimesheetPayrollOperative } from './timesheetPayrollLines'
+import type { TimesheetPayrollOperative } from './timesheetPayrollLines'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 const nameKey = (value: unknown): string => text(value).toLowerCase()
@@ -107,6 +108,9 @@ export function qualificationLibraryWrite(input: {
 
 export const QUALIFICATION_ROW_NOT_LINKED_MESSAGE =
   'No operative record matches this email. Ask an admin to check the account email matches the operative profile.'
+/** 1.184.0: the only entry on their email names a colleague's account. A second one on that email would hide the first. */
+export const QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE =
+  'The entry on the Operatives list with this email belongs to somebody else. Give each person their own email, then try again.'
 export const OPERATIVE_ROWS_NOT_LOADED_MESSAGE = 'The Operatives list is still loading. Wait a moment, then save again.'
 
 export type QualificationRowPlan = {
@@ -119,25 +123,28 @@ export type QualificationRowPlan = {
 }
 
 /**
- * The `operatives` row a person's qualifications are kept on. Theirs is the one on their email (`timesheetLinkedOperative`),
- * else the one whose id is their users id; never one with only the same name. With none, a new row takes their users id
- * as its document id, and is made by the first save, not by opening the page. Nothing is made for somebody with no
- * email, nor before the list has loaded (`listLoaded` false), because their row could not be seen. The app checks
- * `operativeRowDuplicateOf` before it creates.
+ * The `operatives` row a person's qualifications are kept on: `operativeRowOfPerson` (1.184.0: also a row stored under an
+ * old login of theirs or linked to them, and never one that names a colleague who shares their email). With none, a new
+ * row takes their users id as its document id, and is made by the first save, not by opening the page. Nothing is made
+ * for somebody with no email, nor before the list has loaded (`listLoaded` false), because their row could not be seen,
+ * nor on an email whose only entry is a colleague's. The app checks `operativeRowDuplicateOf` before it creates.
  */
 export function qualificationRowPlan(input: {
-  person: { id: string; email?: string | null } | null | undefined
+  person: OperativeRowOwner | null | undefined
   viewerLevel?: PermissionLevel | null
   operatives: ReadonlyArray<TimesheetPayrollOperative> | null | undefined
+  /** 1.184.0: the company's users documents, every one. Without them the row on their email is theirs, as before. */
+  users?: ReadonlyArray<OperativeRowOwnerAccount> | null
   listLoaded: boolean
 }): QualificationRowPlan {
   const viewerMayCreate = input?.viewerLevel === 'admin' || input?.viewerLevel === 'manager'
+  const none = (message: string): QualificationRowPlan => ({ decision: 'none', rowId: null, viewerMayCreate, message })
   const id = text(input?.person?.id)
-  const rows = input?.operatives ?? []
-  const own = input?.person ? timesheetLinkedOperative(input.person, rows) ?? rows.find((row) => row.id === input.person?.id) : undefined
-  if (own) return { decision: 'existing', rowId: own.id, viewerMayCreate, message: null }
-  if (!id || !text(input?.person?.email)) return { decision: 'none', rowId: null, viewerMayCreate, message: QUALIFICATION_ROW_NOT_LINKED_MESSAGE }
+  const own = input?.person ? operativeRowOfPerson({ person: input.person, operatives: input.operatives ?? [], users: input.users }) : null
+  if (own?.row) return { decision: 'existing', rowId: own.row.id, viewerMayCreate, message: null }
+  if (!id || !text(input?.person?.email)) return none(QUALIFICATION_ROW_NOT_LINKED_MESSAGE)
   if (!input.listLoaded) return { decision: 'wait', rowId: null, viewerMayCreate, message: OPERATIVE_ROWS_NOT_LOADED_MESSAGE }
+  if (own?.colleaguesRow) return none(QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE)
   return { decision: 'create', rowId: id, viewerMayCreate, message: null }
 }
 
