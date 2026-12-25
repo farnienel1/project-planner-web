@@ -81,8 +81,8 @@ function isLeaveLine(line: TimesheetTotalsLine): boolean {
 
 /**
  * The totals of one timesheet (§8). Takes exactly the input of `timesheetInvoiceRows` — `sheet`, `payrollLines`,
- * `extrasMode` (`decided`: an export, a signed sheet, a reviewer's screen, every list row; `raw`: the owner's draft
- * before review), `timesheetDays`, `timeZone`, `applyLabourReviews` — and sums its rows, so `total` is the invoice
+ * `extrasMode` (`decided`: an export, every list row, and a sheet whose decisions count, `timesheetDecisionsApply`; `raw`:
+ * any other exported sheet, as it was exported; §8, Timesheet totals), `timesheetDays`, `timeZone`, `applyLabourReviews` — and sums its rows, so `total` is the invoice
  * total for the same inputs. Hours come from the live payroll lines (leave lines and lines on days outside
  * `timesheetDays` left out); a PAYE day has no line (`timesheetDaysForPerson`). Money is rounded to pennies.
  */

@@ -169,45 +169,6 @@ export function variationMatchesListFilter(status: VariationStatus, filter: Vari
   return filter === 'all' || status === filter
 }
 
-export const VARIATION_TRADES = [
-  'Electrician',
-  'Approved electrician',
-  "Electrician's mate",
-  'Plumber',
-  'Pipefitter',
-  'Ductwork fitter',
-  'Ventilation fitter',
-  'Sheet metal worker',
-  'Gas engineer',
-  'Refrigeration engineer',
-  'Welder',
-  'Insulation engineer',
-  'BMS engineer',
-  'Fire alarm engineer',
-  'Sprinkler fitter',
-  'Drainage operative',
-  'Commissioning engineer',
-  'Testing and inspection',
-  'Supervisor',
-  'Labourer',
-] as const
-
-/** iOS VariationTrades.mergedPickerOptions — standard order, then custom names A–Z. */
-export function mergedVariationTradeOptions(custom: string[]): string[] {
-  const seen = new Set<string>(VARIATION_TRADES.map((trade) => trade.toLowerCase()))
-  const extras: string[] = []
-  for (const trade of custom) {
-    const trimmed = trade.trim()
-    if (!trimmed) continue
-    const key = trimmed.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    extras.push(trimmed)
-  }
-  extras.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
-  return [...VARIATION_TRADES, ...extras]
-}
-
 export const CUSTOM_TRADE_OPTION = 'Custom trade…'
 
 // Rulebook 1.50.0 §24: the variation evidence kind (photos and PDF, 10 MB) — `UPLOAD_ALLOWED_TYPES.variation_evidence`.

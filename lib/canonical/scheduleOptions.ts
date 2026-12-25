@@ -6,8 +6,10 @@
  * - `scheduleOptionsWriteFields`: the map a save writes. Names are trimmed, blanks dropped and
  *   duplicates removed case-insensitively (first spelling wins). The list is exactly the one given:
  *   never merged with the stored list, so a deleted item stays deleted.
+ * - `selfBookingPlaceSearch`: the search box on the first page of the phones' "Book yourself in".
  */
 import type { MyScheduleOptions } from './organizationSettings'
+import { phoneText, phoneTextHolds } from './phoneText'
 
 export type ScheduleLocationType = 'office' | 'working_from_home' | 'site_survey' | 'custom'
 
@@ -75,5 +77,60 @@ export function scheduleOptionsWriteFields(options: Partial<MyScheduleOptions>):
     showSiteSurvey: options.showSiteSurvey !== false,
     customItems,
     customItemEnabled,
+  }
+}
+
+/** In the empty search box of "Book yourself in". */
+export const SELF_BOOKING_SEARCH_PLACEHOLDER = 'Search office, project, small works...'
+/** Under "My projects and small works" with no row to show. */
+export const SELF_BOOKING_NO_OWN_JOBS_MESSAGE = 'No projects or small works assigned to you.'
+
+type SelfBookingJob = { jobNumber?: string | null; siteName?: string | null }
+
+/**
+ * P774 (moved from the iPhone, unchanged): what the search on the first page of "Book yourself in" keeps of each list, in
+ * the order given. What is typed, trimmed and in lower case, is found as one piece anywhere in the row's title: a place's
+ * name, or a job's number and site name with a space between. The line under the title (the client, "Custom location") is
+ * not searched. Accents count; nothing typed keeps every row.
+ *
+ * The caller gives the lists the page shows: `locations` (`enabledScheduleLocations`, none for a person who may book jobs
+ * only), the person's own jobs, and the live ones. The page keeps its three headings whatever is typed. The person's own
+ * jobs are one list, projects first, and `ownJobsMessage` stands there when none is left, also when they have jobs and
+ * none matches. "Projects" and "Small works" say their `CountText` and open on the rows given here.
+ */
+export function selfBookingPlaceSearch<L extends { title: string }, J extends SelfBookingJob>(input: {
+  locations?: ReadonlyArray<L> | null
+  ownProjects?: ReadonlyArray<J> | null
+  ownSmallWorks?: ReadonlyArray<J> | null
+  projects?: ReadonlyArray<J> | null
+  smallWorks?: ReadonlyArray<J> | null
+  query?: string | null
+}): {
+  locations: L[]
+  ownProjects: J[]
+  ownSmallWorks: J[]
+  ownJobsMessage: string | null
+  projects: J[]
+  smallWorks: J[]
+  projectsCountText: string
+  smallWorksCountText: string
+} {
+  const query = phoneText(input?.query?.trim())
+  const keep = <T>(rows: ReadonlyArray<T> | null | undefined, title: (row: T) => string): T[] =>
+    (rows ?? []).filter((row) => query === '' || phoneTextHolds(phoneText(title(row)), query))
+  const jobTitle = (job: J) => `${job.jobNumber ?? ''} ${job.siteName ?? ''}`
+  const ownProjects = keep(input?.ownProjects, jobTitle)
+  const ownSmallWorks = keep(input?.ownSmallWorks, jobTitle)
+  const projects = keep(input?.projects, jobTitle)
+  const smallWorks = keep(input?.smallWorks, jobTitle)
+  return {
+    locations: keep(input?.locations, (place) => place.title),
+    ownProjects,
+    ownSmallWorks,
+    ownJobsMessage: ownProjects.length + ownSmallWorks.length === 0 ? SELF_BOOKING_NO_OWN_JOBS_MESSAGE : null,
+    projects,
+    smallWorks,
+    projectsCountText: `${projects.length} active`,
+    smallWorksCountText: `${smallWorks.length} active`,
   }
 }

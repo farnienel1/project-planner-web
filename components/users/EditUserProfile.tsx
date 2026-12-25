@@ -99,6 +99,7 @@ import {
   LINE_MANAGER_LOCKED_MESSAGE,
   canChangeLineManager,
   canDeleteUser,
+  deleteUserQuestion,
   lineManagerChanged,
   lineManagerCandidates,
   lineManagerChangeBlock,
@@ -1615,6 +1616,7 @@ export function EditUserProfile({
       profileSnapshot(target, draftAccountType, draftTypePermissions) !== baseline)
   const pageTitle = currentAccountType(target) === 'operative' ? 'Edit operative' : 'Edit user'
   const status = rosterStatusLabel(target)
+  const deleteQuestion = deleteUserQuestion(target)
 
   return (
     <form onSubmit={handleSave} className="pu-page up-page">
@@ -2420,17 +2422,15 @@ export function EditUserProfile({
           onClick={() => setConfirmDelete(false)}
         >
           <div className="up-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>Delete user?</h2>
-            <p>
-              Are you sure you want to delete {target.firstName} {target.surname}? This action cannot be undone.
-            </p>
+            <h2>{deleteQuestion.title}</h2>
+            <p>{deleteQuestion.message}</p>
             <div className="up-dialog-f">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
                 className="pu-btn"
               >
-                Cancel
+                {deleteQuestion.cancel}
               </button>
               <button
                 type="button"
@@ -2438,7 +2438,7 @@ export function EditUserProfile({
                 disabled={busyAction === 'delete'}
                 className="pu-btn danger"
               >
-                Delete
+                {deleteQuestion.confirm}
               </button>
             </div>
           </div>

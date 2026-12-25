@@ -97,9 +97,15 @@ test('P664: web writes the same rows under the same ids as before, in every mont
                 decidedByUserId: 'm-pat',
                 users: roster,
               }
+              const cancelling = holidayCancellationRequested(input.booking)
+              const kind = approved ? (cancelling ? 'cancellationApproved' : 'approved') : cancelling ? 'cancellationDeclined' : 'declined'
               const old = before(input, timeZone)
               assert.equal(old.length, 2)
-              const expected = await Promise.all(old.map(async ({ dedupeKey, ...row }) => ({ id: await syntheticUuidFromKey(dedupeKey), ...row })))
+              const expected = await Promise.all(old.map(async ({ dedupeKey, ...row }) => ({
+                  // 1.178.0: the decision and the holiday are part of the id; everything else is as before.
+                  id: await syntheticUuidFromKey(`${dedupeKey}|${kind}|${String(row.relatedId).toLowerCase()}`),
+                  ...row,
+                })))
               assert.deepEqual(buildLeaveDecisionPeerNotifications(input), expected)
               compared += 1
             }
@@ -130,7 +136,7 @@ test('P664: the other active line managers, never the decider or the person; no 
   const [kim, raj, ...rest] = rows()
   assert.deepEqual([kim.userId, raj.userId, rest.length], ['m-kim', 'm-raj', 0])
   assert.equal(kim.message, "Pat Lee approved Jo Smith's annual leave request. 8 Sept 2026 (FULL DAY)")
-  assert.equal(kim.id, await syntheticUuidFromKey('lmPeer|Pat Lee|8 Sept 2026 (FULL DAY)|m-kim|approved'))
+  assert.equal(kim.id, await syntheticUuidFromKey('lmPeer|Pat Lee|8 Sept 2026 (FULL DAY)|m-kim|approved|approved|h1'))
   assert.equal(notificationDeliversDevicePush(kim.type), false)
 })
 
@@ -144,4 +150,19 @@ test('P664: the four decisions, a range, half a day, and no decider name', () =>
 
 test('P664: nothing without a holiday id, a day, a person or a known decision', () => {
   for (const over of [{ holidayId: ' ' }, { startDayKey: '' }, { subject: null }, { kind: 'removed' }, { roster: [] }]) assert.deepEqual(rows(over), [])
+})
+
+test('1.178.0: every decision is its own row: two people on the same dates, a request and then its cancellation, a rebooked day', () => {
+  const id = (over: Record<string, unknown>) => rows(over)[0]?.id
+  const first = id({})
+  const others = [
+    id({ holidayId: 'H2', subject: { id: 'u-sam' }, subjectName: 'Sam Lee', roster: rulebookRoster(roster.map((row) => ({ ...row, id: row.id === 'u-jo' ? 'u-sam' : row.id }))) }),
+    id({ kind: 'cancellationApproved' }),
+    id({ holidayId: 'H3' }),
+  ]
+  assert.ok(others.every(Boolean))
+  assert.equal(new Set([first, ...others]).size, 4)
+  // The same decision again (a retry), and the id in another letter case, stay one row.
+  assert.equal(id({}), first)
+  assert.equal(id({ holidayId: 'h1' }), first)
 })

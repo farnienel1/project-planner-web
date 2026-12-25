@@ -6,51 +6,20 @@
  * overwrote the placeholder from partial fields (line managers, hourly rate, employment type, leave fields lost).
  *
  * Queries come from `invitationListConstraints` (this organisation and email; an Operatives manager's also name
- * `invitedBy`, the only list the security rules allow them). The level is the invitation's own (`invitationRole`).
+ * `invitedBy`, the only list the security rules allow them). Which one goes out is `pickOpenInvitation` (rulebook 1.178.0).
  */
 import { collection, getDocs, query, where } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { auth } from '@/lib/firebase/config'
-import { canManageOperatives, invitationListConstraints, invitationReadErrorIsSkippable, invitationRole } from '@/lib/canonical'
+import {
+  canManageOperatives,
+  invitationListConstraints,
+  invitationReadErrorIsSkippable,
+  pickOpenInvitation,
+  RESEND_NO_OPEN_INVITATION_MESSAGE,
+  type OpenInvitation,
+} from '@/lib/canonical'
 import type { User } from '@/types'
-
-export const RESEND_NO_OPEN_INVITATION_MESSAGE =
-  'No open invitation was found for this email. Delete the pending user and add them again to send a new one.'
-
-export type OpenInvitation = {
-  id: string
-  role: 'admin' | 'manager' | 'operative'
-  firstName: string
-  createdAtMs: number
-}
-
-function instantMs(value: unknown): number {
-  if (!value) return 0
-  if (value instanceof Date) return value.getTime()
-  if (typeof value === 'number') return value
-  const withToDate = value as { toDate?: () => Date; seconds?: number }
-  if (typeof withToDate.toDate === 'function') return withToDate.toDate().getTime()
-  if (typeof withToDate.seconds === 'number') return withToDate.seconds * 1000
-  if (typeof value === 'string') return Date.parse(value) || 0
-  return 0
-}
-
-/** Newest first; `isUsed` true rows are left out. Pure, for tests. */
-export function pickOpenInvitation(rows: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OpenInvitation | null {
-  const open = rows
-    .filter((row) => row.data.isUsed !== true)
-    .map((row): OpenInvitation => {
-      const role = invitationRole(row.data)
-      return {
-        id: row.id,
-        role: role === 'member' ? 'manager' : role,
-        firstName: typeof row.data.firstName === 'string' ? row.data.firstName : '',
-        createdAtMs: instantMs(row.data.createdAt),
-      }
-    })
-    .sort((a, b) => b.createdAtMs - a.createdAtMs)
-  return open[0] ?? null
-}
 
 /** An Operatives manager (not an admin) lists only invitations they sent (rulebook 1.31.1 B-1). */
 export function actorListsOwnInvitationsOnly(actor: User | null | undefined): boolean {

@@ -496,6 +496,38 @@ export function paymentRunShowsMonthCoverage(
   return settings.paymentRunMode === 'date_ranges'
 }
 
+/** Which run a day of the month is in: run 1 (`one`), run 2 (`two`), `both`, or `none`. */
+export type PaymentRunCoverageDay = { day: number; state: 'one' | 'two' | 'both' | 'none' }
+
+/**
+ * P788: the days 1–31 under the two date ranges on the Payment runs page, and the words below them. `complete` (green,
+ * else red) is every day in exactly one run. A run covers its start day to its end day; with a day not set, or an end
+ * before its start, it covers nothing. Null for weekly runs (`paymentRunShowsMonthCoverage`). It shows the choices as
+ * they are being made; whether they may be saved is `validateInvoicingSettings`.
+ */
+export function paymentRunMonthCoverage(
+  settings: Pick<OrgInvoicingSettings, 'paymentRunMode' | 'paymentRunDateRanges'> | null | undefined
+): { days: PaymentRunCoverageDay[]; text: string; complete: boolean } | null {
+  if (!settings || !paymentRunShowsMonthCoverage(settings)) return null
+  const inRun = (index: number, day: number) => {
+    const range = settings.paymentRunDateRanges?.[index]
+    return !!range && range.startDay > 0 && range.endDay > 0 && day >= range.startDay && day <= range.endDay
+  }
+  const days = Array.from({ length: MONTH_DAYS }, (_, index): PaymentRunCoverageDay => {
+    const day = index + 1
+    const [one, two] = [inRun(0, day), inRun(1, day)]
+    return { day, state: one && two ? 'both' : one ? 'one' : two ? 'two' : 'none' }
+  })
+  const missing = days.filter((row) => row.state === 'none').length
+  const twice = days.filter((row) => row.state === 'both').length
+  const complete = missing === 0 && twice === 0
+  const parts = [
+    missing ? `${missing} day${missing === 1 ? '' : 's'} not covered` : '',
+    twice ? `${twice} day${twice === 1 ? '' : 's'} in both runs` : '',
+  ]
+  return { days, text: complete ? '✓ Every day covered once' : parts.filter(Boolean).join(' · '), complete }
+}
+
 function parsePaymentRunMode(value: unknown): OrgInvoicingSettings['paymentRunMode'] {
   return String(value || '').trim() === 'recurring_timeframe' ? 'recurring_timeframe' : 'date_ranges'
 }

@@ -69,6 +69,9 @@ import { pendingBookingCases } from './offlinePendingBookings.samples'
 import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 import { androidLastPagesCases } from './androidLastPages.samples'
 import { androidScreenCheckCases } from './androidScreenChecks.samples'
+import { androidLastRuleCases } from './androidLastRules.samples'
+import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
+import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -2748,6 +2751,12 @@ export function ruleCallCases(): RuleCallCase[] {
   // Android P688, P23 item 24, P679, P748, P61, P78, P80, P775, P769.
   for (const sample of androidLastPagesCases()) out.push(sample as RuleCallCase)
   for (const sample of androidScreenCheckCases()) out.push(sample as RuleCallCase)
+  // Android P350, P751, P774, P788.
+  for (const sample of androidWaitingScreenCases()) out.push(sample as RuleCallCase)
+  // Android P671, P480, P481, P483, P694.
+  for (const sample of androidSignOffAndDeleteCases()) out.push(sample as RuleCallCase)
+  // Android P590, P593 to P596, P130, P131, P759, P765.
+  for (const sample of androidLastRuleCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

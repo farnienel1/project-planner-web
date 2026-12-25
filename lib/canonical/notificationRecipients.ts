@@ -411,7 +411,9 @@ export function timesheetNotificationDedupeKey(input: {
  * The de-dupe key of a `line_manager_peer_update` row (both apps hash it into the document id):
  * `lmPeer|{actorName}|{actionSummary}|{peerId}|{actionVerb}`, as both apps have always written it. Rulebook 1.60.1:
  * with `signedAtMs` (the counter-sign instant) it ends `|sig{ms}`, so a counter-sign again after a reopen (1.47.0) is
- * its own row; without it (leave decisions, older builds) the key is unchanged. Null when the peer id is missing.
+ * its own row; without it (older builds) the key is unchanged. 1.178.0: a leave decision passes `leave` and ends
+ * `|{kind}|{holiday id, lower case}`: before, two people approved for the same dates, or a request and then its
+ * cancellation, had one key, so the peers heard only of the first. Null when the peer id is missing.
  */
 export function lineManagerPeerNoticeKey(input: {
   actorName: string
@@ -419,6 +421,8 @@ export function lineManagerPeerNoticeKey(input: {
   peerId: string
   actionVerb: string
   signedAtMs?: number | null
+  /** 1.178.0: the leave decision (`HolidayDecisionNoticeKind`) and the holiday it was made on. */
+  leave?: { kind: string; holidayId: string } | null
 }): string | null {
   const peer = idText(input?.peerId)
   if (!peer) return null
@@ -427,7 +431,9 @@ export function lineManagerPeerNoticeKey(input: {
   const verb = typeof input?.actionVerb === 'string' ? input.actionVerb : ''
   const base = `lmPeer|${actor}|${summary}|${peer}|${verb}`
   const signed = input.signedAtMs
-  return typeof signed === 'number' && Number.isFinite(signed) && signed > 0 ? `${base}|sig${Math.floor(signed)}` : base
+  if (typeof signed === 'number' && Number.isFinite(signed) && signed > 0) return `${base}|sig${Math.floor(signed)}`
+  const holidayId = idText(input.leave?.holidayId).toLowerCase()
+  return holidayId ? `${base}|${idText(input.leave?.kind)}|${holidayId}` : base
 }
 
 export type NotificationWriter = 'web' | 'ios' | 'function'
@@ -516,8 +522,8 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
     'web: not written yet. One row per admin (userId + actorUserId). Toggle: companyActivity.'),
   row('warning_removed', 'Warning dismissed', 'companyActivityRecipients', ['web', 'ios'],
     'one row per admin (userId + actorUserId); never written without userId. Toggle: companyActivity.'),
-  row('operative_deleted', 'Operative deleted (1.31.0)', 'companyActivityRecipients', ['web'],
-    'one row per admin (userId + actorUserId); relatedId the deleted user id. Toggle: companyActivity. iOS: write it when an operative is deleted.'),
+  row('operative_deleted', 'Operative deleted (1.31.0)', 'companyActivityRecipients', ['web', 'ios'],
+    'one row per admin (userId + actorUserId); relatedId the deleted user id. Toggle: companyActivity. operativeDeletedNotice (1.178.0).'),
   row('job_manager_removed', 'A manager made an operative, deactivated or deleted is taken off their jobs (1.31.0)', 'companyActivityRecipients', ['web'],
     'one row per admin (userId + actorUserId); relatedId the person. Toggle: companyActivity. iOS: write it with jobManagerRemovalWrites.'),
   row('annual_leave_adjusted', 'An admin or line manager adds or takes off annual leave days for one leave year (1.40.0)', 'companyActivityRecipients', ['web', 'ios'],

@@ -104,6 +104,7 @@ export {
   parsePaymentRunDateRanges,
   parseWarningDetection,
   paymentRunRangeToFirestore,
+  paymentRunMonthCoverage,
   paymentRunShowsMonthCoverage,
   resolveMaterialCutOffClock,
   starterCollectionShouldSeed,
@@ -606,7 +607,14 @@ export {
 } from './paymentRuns'
 export { paymentWeekdayAfterPeriodEnd } from './timesheetSubmission'
 export { PAYMENT_RUN_1_LAST_END_DAY } from './organizationSettings'
-export { enabledScheduleLocations, scheduleOptionsWriteFields } from './scheduleOptions'
+export * from './peopleSearch'
+export {
+  SELF_BOOKING_NO_OWN_JOBS_MESSAGE,
+  SELF_BOOKING_SEARCH_PLACEHOLDER,
+  enabledScheduleLocations,
+  scheduleOptionsWriteFields,
+  selfBookingPlaceSearch,
+} from './scheduleOptions'
 export {
   BOOKING_REPLAY_REFUSED_MESSAGE,
   BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT,
@@ -994,7 +1002,19 @@ export {
 } from './staffAccess'
 
 // Rulebook 1.10.0: user delete, organisation memberships, pay change rows, job delete removals.
-export { USER_DELETE_REFUSAL_MESSAGES, canDeleteUser, userDeleteRefusal, userDeleteWrites } from './userDelete'
+export {
+  OPERATIVE_DELETED_NOTICE_TYPE,
+  USER_DELETE_REFUSAL_MESSAGES,
+  canDeleteUser,
+  deleteUserQuestion,
+  operativeDeletedNotice,
+  personEmailQueryValues,
+  personRosterRowBelongs,
+  personRosterRowLink,
+  personRosterRowsReadPlan,
+  userDeleteRefusal,
+  userDeleteWrites,
+} from './userDelete'
 export {
   ORG_MEMBERSHIP_ADMIN_FIELDS,
   ORG_MEMBERSHIP_DEFAULT_ON,
@@ -1054,7 +1074,14 @@ export {
 export type { PermissionLevel, PermissionToggleMode, PermissionToggleRow } from './permissionLevels'
 export { showsMyTimesheets, timesheetDaysForPerson } from './peopleDocuments'
 export type { TimesheetPerson, TimesheetPeriodDays } from './peopleDocuments'
-export { INVITE_MEMBERSHIP_FIELDS, invitationProfileFields, invitationRole, inviteMembershipWrites } from './inviteAccept'
+export {
+  INVITE_MEMBERSHIP_FIELDS,
+  RESEND_NO_OPEN_INVITATION_MESSAGE,
+  invitationProfileFields,
+  invitationRole,
+  inviteMembershipWrites,
+  pickOpenInvitation,
+} from './inviteAccept'
 export {
   BOOKING_JOB_COLLECTIONS,
   bookingJobCollectionFields,
@@ -1470,6 +1497,7 @@ export * from './reportIntegrity'
 export * from './priceWorkJobNumber'
 export * from './personalSiteAudits'
 export * from './siteAuditReport'
+export * from './siteAuditPhotos'
 export * from './documentBrandHeader'
 export * from './siteAuditReportFixtureInputs'
 export * from './siteAuditReportFixture'
@@ -2091,6 +2119,7 @@ export {
   timesheetPayChangeKeepsSignedFigures,
   TIMESHEET_GENERATE_INVOICE_PROMPT,
   TIMESHEET_GENERATE_LABEL,
+  timesheetGenerateLockedText,
   TIMESHEET_GENERATED_TITLE,
   TIMESHEET_DOWNLOAD_LABEL,
   TIMESHEET_SHARE_LABEL,
@@ -2938,6 +2967,8 @@ export { canManageOrganisationQualifications } from './homeQuickActions'
 export * from './clients'
 // P673, P674: the qualification library's name check and writes, and the row a person's own qualifications are kept on.
 export * from './qualificationLibrary'
+// P751: the ready-made library's rows, and the documents of the ones a company does not have.
+export * from './starterQualificationLibrary'
 // P695: who may pass Super Admin on, and to whom.
 export * from './superAdminChange'
 // Android P23 item 24, P679, P748, P78.

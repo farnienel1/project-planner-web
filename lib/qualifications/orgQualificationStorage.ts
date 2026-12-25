@@ -106,7 +106,7 @@ export async function restoreOrganisationQualificationsFromAssignments(
   return loadOrganisationQualifications(organizationId)
 }
 
-/** What adding, renaming or seeding a library entry stores: the rulebook's `qualificationLibraryWrite` (P673), as Timestamps. */
+/** What adding or renaming a library entry stores: the rulebook's `qualificationLibraryWrite` (P673), as Timestamps. */
 export function qualificationTemplateFirestoreFields(input: {
   id: string
   name: string
@@ -131,6 +131,11 @@ export function qualificationTemplateFirestoreFields(input: {
     nowMs: (input.updatedAt ?? new Date()).getTime(),
   })
   if (!write.ok) throw new Error('Could not save qualifications. Try again.')
+  return qualificationLibraryFirestoreFields(write)
+}
+
+/** A rulebook library write as stored: its moments as Timestamps. */
+export function qualificationLibraryFirestoreFields(write: { set: Record<string, unknown>; timestampFields: readonly string[] }): Record<string, unknown> {
   const fields: Record<string, unknown> = { ...write.set }
   for (const field of write.timestampFields) fields[field] = Timestamp.fromMillis(fields[field] as number)
   return fields

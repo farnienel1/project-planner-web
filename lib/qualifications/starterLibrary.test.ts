@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { QUALIFICATION_LIBRARY_SECTIONS } from '../canonical/qualificationSearch.ts'
 import { missingStarterQualificationCodes } from '../canonical/organizationSettings.ts'
-import { STARTER_QUALIFICATION_LIBRARY } from './starter/starterQualificationLibrary.ts'
-import { starterQualificationItems } from './starterLibrary.ts'
-import { qualificationTemplateFirestoreFields } from './orgQualificationStorage.ts'
+import { STARTER_QUALIFICATION_LIBRARY, starterQualificationWrites } from '../canonical/starterQualificationLibrary.ts'
+import { qualificationLibraryFirestoreFields } from './orgQualificationStorage.ts'
 
 test('the starter qualification library has every row from the source list', () => {
   assert.equal(STARTER_QUALIFICATION_LIBRARY.length, 272)
@@ -24,17 +24,14 @@ test('the starter qualification library has every row from the source list', () 
 })
 
 test('seeded templates use the code as the id and keep iOS template fields', () => {
-  const items = starterQualificationItems(new Date('2026-10-09T00:00:00.000Z'))
-  assert.equal(items.length, 272)
-  const gold = items.find((row) => row.id === 'EL-ECS-IE')
+  const writes = starterQualificationWrites({ existingDocumentIds: [], nowMs: Date.parse('2026-10-09T00:00:00.000Z') })
+  assert.equal(writes.length, 272)
+  const gold = writes.find((write) => write.documentId === 'EL-ECS-IE')
   assert.ok(gold)
-  assert.equal(gold.name, 'ECS Installation Electrician (Gold Card)')
-  assert.equal(gold.hasEndDate, false)
-  assert.equal(gold.section, 'Electrical')
-  const fields = qualificationTemplateFirestoreFields(gold)
-  assert.equal(fields.name, gold.name)
+  const fields = qualificationLibraryFirestoreFields(gold)
+  assert.equal(fields.name, 'ECS Installation Electrician (Gold Card)')
   assert.equal(fields.hasEndDate, false)
-  assert.ok(fields.createdAt)
+  assert.equal((fields.createdAt as { toMillis: () => number }).toMillis(), Date.parse('2026-10-09T00:00:00.000Z'))
   assert.ok(fields.updatedAt)
   assert.equal(fields.code, 'EL-ECS-IE')
   assert.equal(fields.section, 'Electrical')
@@ -50,4 +47,9 @@ test('an existing organisation still gets missing library codes when a custom ro
   assert.equal(missingStarterQualificationCodes(['custom-guided-setup'], codes).length, 272)
   assert.equal(missingStarterQualificationCodes(codes, codes).length, 0)
   assert.equal(missingStarterQualificationCodes(['EL-ECS-IE', 'custom-guided-setup'], codes).length, 271)
+})
+
+test('the ready-made library stays out of the index every page loads (about 75 KB)', () => {
+  const index = readFileSync(new URL('../canonical/index.ts', import.meta.url), 'utf8')
+  assert.equal(index.includes('starterQualificationLibrary'), false)
 })

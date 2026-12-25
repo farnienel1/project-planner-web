@@ -194,6 +194,50 @@ export function invitationRole(invitation: Record<string, unknown> | null | unde
   return 'manager'
 }
 
+/** Said when an email has no invitation to send again (`pickOpenInvitation` gives null). */
+export const RESEND_NO_OPEN_INVITATION_MESSAGE =
+  'No open invitation was found for this email. Delete the pending user and add them again to send a new one.'
+
+export type OpenInvitation = {
+  id: string
+  role: 'admin' | 'manager' | 'operative'
+  firstName: string
+  createdAtMs: number
+}
+
+function instantMs(value: unknown): number {
+  if (!value) return 0
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === 'number') return value
+  const withToDate = value as { toDate?: () => Date; seconds?: number }
+  if (typeof withToDate.toDate === 'function') return withToDate.toDate().getTime()
+  if (typeof withToDate.seconds === 'number') return withToDate.seconds * 1000
+  if (typeof value === 'string') return Date.parse(value) || 0
+  return 0
+}
+
+/**
+ * P694: which invitation the website sends again for "Resend sign-up email": the newest of the person's invitations in
+ * this organisation (`invitationListConstraints`) that is not used, with the level it gives (`invitationRole`; `member` is
+ * sent as manager). Null when there is none: `RESEND_NO_OPEN_INVITATION_MESSAGE`. Nothing is written. A phone passes
+ * `createdAt` in milliseconds. The iPhone does not use it: it writes a new invitation each time (with the owner).
+ */
+export function pickOpenInvitation(rows: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OpenInvitation | null {
+  const open = rows
+    .filter((row) => row.data.isUsed !== true)
+    .map((row): OpenInvitation => {
+      const role = invitationRole(row.data)
+      return {
+        id: row.id,
+        role: role === 'member' ? 'manager' : role,
+        firstName: typeof row.data.firstName === 'string' ? row.data.firstName : '',
+        createdAtMs: instantMs(row.data.createdAt),
+      }
+    })
+    .sort((a, b) => b.createdAtMs - a.createdAtMs)
+  return open[0] ?? null
+}
+
 const OPERATIVE_INVITE_FORBIDDEN_FLAGS = ['adminAccess', 'isSuperAdmin', 'manager', 'operatives'] as const
 
 function flagOn(value: unknown): boolean {

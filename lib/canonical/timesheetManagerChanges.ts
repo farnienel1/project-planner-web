@@ -3,7 +3,9 @@
  * amount, one for the totals under the lines, and their words. Moved from web (`showsTimesheetAdjustment`, the totals
  * block of `TimesheetPeriodPage`); when the note shows is the iPhone's rule (owner decision 23 Dec).
  */
+import { formatMoney } from './money'
 import { normalizeDocumentId } from './scheduleSources'
+import type { TimesheetEntryDecision } from './timesheetEntryReviews'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
 import { timesheetSheetIsRevision } from './timesheetSnapshot'
 import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput, type TimesheetTotalsLine } from './timesheetTotals'
@@ -129,4 +131,42 @@ export function timesheetTotalsShown<L extends TimesheetTotalsLine>(input: Times
     extrasWas: managerHasSigned && Math.abs(totals.extras - totals.submittedExtras) >= HALF_A_PENNY ? totals.submittedExtras : null,
     note: managerHasSigned && moved != null && Math.abs(moved) >= HALF_A_PENNY ? TIMESHEET_ADJUSTED_TOTAL_NOTE : null,
   }
+}
+
+/** The card on the person's signed-off sheet that lists what the line manager changed (1.178.0, Android P759). */
+export const TIMESHEET_ADJUSTMENTS_HEADING = 'Line manager adjustments'
+
+/** The sentence under it. `managerName`: the name the line manager signed with (`managerSignedByName`). */
+export function timesheetAdjustmentsSummary(managerName: string | null | undefined): string {
+  return `${managerName || 'Line manager'} reviewed your timesheet. Struck-through amounts are what you submitted; coloured amounts are what will be paid.`
+}
+
+type AdjustedEntry = { title: string; amount: number; managerDecision?: TimesheetEntryDecision | null; managerRevisedAmount?: number | null }
+
+export type TimesheetEntryAdjustmentRow = {
+  /** "Expense: Parking", "Price work: Extra first fix". */
+  title: string
+  decision: 'declined' | 'edited'
+  /** "£80.00 → £60.00" for an edited one, else null. */
+  detail: string | null
+}
+
+/**
+ * 1.178.0 (Android P759; moved from web and iPhone): the card's rows for price work and expenses, the expenses first. Only
+ * the declined and the edited ones; one that waits for a review is not listed. The rows for days are not here: the website
+ * and the iPhone list different days and say it differently, each as it was; the owner decides.
+ */
+export function timesheetEntryAdjustmentRows(input: {
+  expenseEntries?: ReadonlyArray<AdjustedEntry> | null
+  priceWorkEntries?: ReadonlyArray<AdjustedEntry> | null
+  currency?: unknown
+}): TimesheetEntryAdjustmentRow[] {
+  const money = (amount: number) => formatMoney(amount, input.currency)
+  const rows = (kind: string, entries: ReadonlyArray<AdjustedEntry> | null | undefined) =>
+    (entries || []).flatMap(({ title, amount, managerDecision, managerRevisedAmount }): TimesheetEntryAdjustmentRow[] => {
+      if (managerDecision !== 'declined' && managerDecision !== 'edited') return []
+      const detail = managerDecision === 'edited' ? `${money(amount)} → ${money(managerRevisedAmount ?? amount)}` : null
+      return [{ title: `${kind}: ${title}`, decision: managerDecision, detail }]
+    })
+  return [...rows('Expense', input.expenseEntries), ...rows('Price work', input.priceWorkEntries)]
 }

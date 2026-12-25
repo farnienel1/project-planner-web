@@ -1,8 +1,12 @@
 /**
- * Project Planner starter qualification library.
+ * The ready-made qualification library (P751): 272 rows, and what is written for the ones a company does not have yet.
+ * The website's page code imports this file by itself, so the pages that do not need the rows never load them.
  * Generated from operative_qualifications.md (272 rows). Do not invent or merge rows.
  * `code` is the stable id and Firestore document id.
  */
+import type { CreateDocument } from './createWrites'
+import { missingStarterQualificationCodes } from './organizationSettings'
+import { qualificationLibraryWrite } from './qualificationLibrary'
 
 export type QualificationRenewalType = 'Required' | 'Recommended' | 'None' | 'Check card'
 export type QualificationLibraryStatus = 'Current' | 'Legacy' | 'Superseded'
@@ -294,3 +298,23 @@ export const STARTER_QUALIFICATION_LIBRARY: readonly StarterQualificationRow[] =
   { code: "PRO-CIAT", section: "Professional Memberships", subsection: "Memberships & Registrations", name: "Chartered Institute of Architectural Technologists - MCIAT", awardingBody: "CIAT", level: null, renewYears: 1, renewalType: "Required", status: "Current", notes: "Annual subscription" },
   { code: "PRO-IOSH", section: "Professional Memberships", subsection: "Memberships & Registrations", name: "Institution of Occupational Safety & Health - TechIOSH / GradIOSH / CMIOSH", awardingBody: "IOSH", level: null, renewYears: 1, renewalType: "Required", status: "Current", notes: "Annual subscription. Record grade" },
 ]
+
+/** Which edition of the rows this is. */
+export const STARTER_QUALIFICATION_LIBRARY_VERSION = 1
+
+/**
+ * One document per row the company does not have (`missingStarterQualificationCodes`): the row's code as its id, and what
+ * a library entry stores (`qualificationLibraryWrite`). `existingDocumentIds` are the ids of every document in
+ * `organizations/{orgId}/qualifications`, so an entry the company renamed is left alone. Empty when nothing is missing.
+ */
+export function starterQualificationWrites(input: {
+  existingDocumentIds: readonly string[]
+  nowMs: number
+}): CreateDocument[] {
+  const missing = new Set(missingStarterQualificationCodes(input.existingDocumentIds, STARTER_QUALIFICATION_LIBRARY.map((row) => row.code)))
+  return STARTER_QUALIFICATION_LIBRARY.flatMap((row) => {
+    if (!missing.has(row.code)) return []
+    const write = qualificationLibraryWrite({ documentId: row.code, name: row.name, stored: row, nowMs: input.nowMs })
+    return write.ok ? [write] : []
+  })
+}

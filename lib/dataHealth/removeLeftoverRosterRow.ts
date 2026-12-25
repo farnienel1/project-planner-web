@@ -7,10 +7,10 @@ import {
   organizationTimeZone,
   parseBookingDocument,
   parseManagerSiteBookingDocument,
+  personEmailQueryValues,
 } from '@/lib/canonical'
 import { DELETED_PEOPLE_COLLECTION, formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { formerPersonNeededFor } from '@/lib/people/formerPeople'
-import { personEmailQueryValues } from '@/lib/people/personRosterRows'
 import { leftoverRowRemovalPlan, type LeftoverRowRemovalPlan } from './leftoverRowRemoval'
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '')

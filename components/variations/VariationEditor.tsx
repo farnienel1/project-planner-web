@@ -14,7 +14,6 @@ import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import {
   EVIDENCE_MAX_FILES,
-  mergedVariationTradeOptions,
   evidenceFileAllowed,
   type Variation,
   type VariationCustomLine,
@@ -54,6 +53,7 @@ import {
   variationMaterialLineFields,
   variationMaterialQuantity,
   variationParentName,
+  variationTradeOptions,
 } from '@/lib/canonical'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
@@ -380,7 +380,7 @@ export function VariationEditor({
   const [newId] = useState(newUuid)
   const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
   const suggested = nextFreeVoNumber(others, prefix, padding)
-  const tradeOptions = mergedVariationTradeOptions(trades)
+  const tradeOptions = variationTradeOptions(trades)
   // Rulebook 1.52.0: a labour line keeps its crew (2 × 4h), read back from the stored row.
   const initialLabour: LabourLine[] = (existing?.labour || []).map((line) => ({
     id: line.id,

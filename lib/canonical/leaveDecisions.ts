@@ -218,11 +218,11 @@ export const LINE_MANAGER_PEER_NOTICE_TITLE = 'Line manager update'
 
 /**
  * P664: the inbox rows (no push) a leave decision writes for the person's other line managers, one per
- * `lineManagerPeerRecipients(subject, decider, roster)`, ready to save: never the decider, never the person. The words and
- * id web and the iPhone have always written: "{decider} {approved|declined} {name}'s annual leave request. {dates}"
+ * `lineManagerPeerRecipients(subject, decider, roster)`, ready to save: never the decider, never the person. The words
+ * web and the iPhone have always written: "{decider} {approved|declined} {name}'s annual leave request. {dates}"
  * ("annual leave cancellation" for a request to cancel), no decline reason. The dates (`holidayDecisionDateText`, the
- * organisation's days) and the decider's name are part of the id (`lineManagerPeerNoticeKey`), so an app never words them
- * itself. `kind` is the one `holidayDecisionNotice` gets; a cancellation is one when the record as decided on asks for it
+ * organisation's days), the decider's name and (1.178.0) the holiday and the decision are part of the id
+ * (`lineManagerPeerNoticeKey`), so an app never words them itself. `kind` is the one `holidayDecisionNotice` gets; a cancellation is one when the record as decided on asks for it
  * (`holidayCancellationRequested`). None without a holiday id, a day or a person.
  */
 export function leaveDecisionPeerNotices(input: {
@@ -248,7 +248,7 @@ export function leaveDecisionPeerNotices(input: {
   const asked = kind === 'approved' || kind === 'declined' ? 'annual leave request' : 'annual leave cancellation'
   const name = text(input.subjectName) || NOTICE_PERSON_UNKNOWN_NAME
   return lineManagerPeerRecipients(input.subject, input.decider, input.roster).map((peerId) => ({
-    id: notificationDocumentId(lineManagerPeerNoticeKey({ actorName, actionSummary: dates, peerId, actionVerb: verb }) ?? ''),
+    id: notificationDocumentId(lineManagerPeerNoticeKey({ actorName, actionSummary: dates, peerId, actionVerb: verb, leave: { kind, holidayId } }) ?? ''),
     type: LINE_MANAGER_PEER_NOTICE_TYPE,
     title: LINE_MANAGER_PEER_NOTICE_TITLE,
     message: `${actorName} ${verb} ${name}'s ${asked}. ${dates}`,

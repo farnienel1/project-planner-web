@@ -15,8 +15,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import {
   rankMaterialRecords,
   variationCustomLineError,
+  variationLabourTwin,
   variationLineTotal,
   variationMaterialQuantityError,
+  variationMaterialQuantityTyped,
   variationSubcontractorLineError,
 } from '@/lib/canonical';
 import { evidenceFileAllowed } from '@/lib/variations/variationModel';
@@ -316,9 +318,9 @@ export function NewVariationSheet({
 
     // first press on a trade that is already on the variation → ask, don't guess
     if (mode === 'new') {
-      const dupe = labour.find((l) => l.trade === lc.trade);
-      if (dupe) {
-        setLc((c) => ({ ...c, duplicateOf: dupe.id }));
+      const twin = variationLabourTwin(labour, lc.trade);
+      if (twin != null) {
+        setLc((c) => ({ ...c, duplicateOf: twin }));
         return;
       }
     }
@@ -364,7 +366,7 @@ export function NewVariationSheet({
     const name = mName.trim();
     if (!name) return;
     // Rulebook 1.52.0: the quantity is a number (`variationMaterialQuantityError`); the unit is its own field.
-    const qty = (mQty.trim() || '1').replace(',', '.');
+    const qty = variationMaterialQuantityTyped(mQty);
     const qtyError = variationMaterialQuantityError(qty);
     if (qtyError) {
       setMError(qtyError);

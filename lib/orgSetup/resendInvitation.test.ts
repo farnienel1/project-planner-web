@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { pickOpenInvitation } from './resendInvitation.ts'
+import { pickOpenInvitation } from '../canonical/index.ts'
 
 test('scan 16 Nov: resend picks the newest unused invitation and keeps its stored level', () => {
   const picked = pickOpenInvitation([

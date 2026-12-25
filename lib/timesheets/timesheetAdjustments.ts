@@ -20,7 +20,7 @@ import {
   type PayrollLineLiveBooking,
   type PayrollLineReview,
 } from '@/lib/canonical/timesheetEntryReviews'
-import { timesheetTotalsShown, type TimesheetTotalsShown } from '@/lib/canonical/timesheetManagerChanges'
+import { timesheetEntryAdjustmentRows, timesheetTotalsShown, type TimesheetTotalsShown } from '@/lib/canonical/timesheetManagerChanges'
 import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput } from '@/lib/canonical/timesheetTotals'
 import { timesheetLateExtraFingerprintMap } from '@/lib/canonical/timesheetLateExtras'
 import { timesheetSheetReviewEntries, timesheetSheetStoredExported } from '@/lib/canonical/timesheetSavePlan'
@@ -223,29 +223,11 @@ export function managerAdjustmentRows(
   timeZone: string | null = null
 ): ManagerAdjustmentRow[] {
   const money = (amount: number) => formatMoney(amount, currencyCode)
-  const rows: ManagerAdjustmentRow[] = []
-  for (const entry of draft.expenseEntries) {
-    if (entry.managerDecision === 'approved' || entry.managerDecision === 'pending') continue
-    rows.push({
-      title: `Expense: ${entry.title}`,
-      decision: entry.managerDecision,
-      detail:
-        entry.managerDecision === 'edited'
-          ? `${money(entry.amount)} → ${money(entry.managerRevisedAmount ?? entry.amount)}`
-          : null,
-    })
-  }
-  for (const entry of draft.priceWorkEntries) {
-    if (entry.managerDecision === 'approved' || entry.managerDecision === 'pending') continue
-    rows.push({
-      title: `Price work: ${entry.title}`,
-      decision: entry.managerDecision,
-      detail:
-        entry.managerDecision === 'edited'
-          ? `${money(entry.amount)} → ${money(entry.managerRevisedAmount ?? entry.amount)}`
-          : null,
-    })
-  }
+  const rows: ManagerAdjustmentRow[] = timesheetEntryAdjustmentRows({
+    expenseEntries: draft.expenseEntries,
+    priceWorkEntries: draft.priceWorkEntries,
+    currency: currencyCode,
+  })
   for (const [lineId, review] of Object.entries(draft.payrollLineReviews)) {
     if (review.decision !== 'declined' && review.decision !== 'edited') continue
     const known = [...lines, ...(draft.weeklyReportOverride?.lines ?? [])]
