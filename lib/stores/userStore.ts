@@ -28,6 +28,7 @@ import {
   userDeleteRefusal,
   userDeleteRefusalText,
   userDeleteWrites,
+  USER_DELETE_EMAIL_UNREAD_MESSAGE,
   writeMetadataFields,
   linkedRosterRowFor,
   organizationLevelFor,
@@ -45,20 +46,17 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
+import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, userEmailClaimPath, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity, notifyOperativeDeleted } from '@/lib/notifications/companyActivity'
 import type { GhostDraft } from '@/lib/canonical'
 import { createGhostOperative } from '@/lib/staff/ghostWrites'
 import {
-  MEMBER_NAMES_COLLECTION,
-  MEMBER_NAME_REFUSED_MESSAGE,
-  canWriteMemberName,
-  memberNameEditPlan,
-  memberNameValidationError,
-  memberNameWriteFields,
   documentOrganizationId,
+  personIdentityWrites,
+  type PersonIdentity,
+  type PersonIdentityInput,
   ORG_LINE_MANAGER_HOME_UNKNOWN_MESSAGE,
   MEMBER_LINE_MANAGERS_COLLECTION,
   memberLineManagerWriteFields,
@@ -172,55 +170,36 @@ interface UserStoreState {
   ) => Promise<number>
 }
 
-function identityFields(user: User): Record<string, unknown> {
-  const firstName = user.firstName.trim()
-  const surname = user.surname.trim()
-  const displayName = `${firstName} ${surname}`.trim()
-  return {
-    firstName,
-    surname,
-    lastName: surname,
-    name: displayName,
-    displayName,
-    updatedAt: Timestamp.now(),
-  }
-}
+/** What a name, email or mobile edit reads of a person (`personIdentityWrites`). */
+const identityOf = ({ firstName, surname, email, mobileNumber }: User): PersonIdentity => ({ firstName, surname, email, mobileNumber })
 
 /**
  * The person's other users documents with the same email in THIS organisation (rulebook §11). The query names the
  * organisation: a users query on email alone can never be allowed by the rules for another person. Another company's
  * document is never rewritten. A refused read is logged and leaves the list empty (the profile still saves).
  */
-/**
- * Rulebook 1.31.1 (F5): a pending invite placeholder (`passwordSet` not true) is synced only by an admin — the rules let
- * a same-email account write it only after accepting that invitation, so a person's own save leaves it alone instead
- * of failing the whole batch.
- */
-async function sameEmailUserRefs(user: User, organizationId: string, previousEmail: string | undefined, includePending: boolean) {
+async function sameEmailAccounts(user: User, organizationId: string, previousEmail: string | undefined): Promise<PersonIdentityInput['sameEmailAccounts']> {
   const org = organizationId.trim()
   if (!org) return []
   const emails = [user.email, previousEmail || '']
     .map((value) => value.trim().toLowerCase())
     .filter((value, index, all) => value.includes('@') && all.indexOf(value) === index)
-  const refs: ReturnType<typeof doc>[] = []
+  const accounts = new Map<string, PersonIdentityInput['sameEmailAccounts'][number]>()
   for (const email of emails) {
     try {
       const snapshot = await getDocs(
         query(collection(db, 'users'), where('organizationId', '==', org), where('email', '==', email), limit(10))
       )
       for (const entry of snapshot.docs) {
-        if (entry.id === user.id || refs.some((ref) => ref.id === entry.id)) continue
-        if (!includePending && entry.data().passwordSet !== true) continue
-        refs.push(entry.ref)
+        if (entry.id !== user.id) accounts.set(entry.id, { id: entry.id, email, passwordSet: entry.data().passwordSet === true })
       }
     } catch (error) {
       console.warn('[userStore] same-email users read skipped', error)
     }
   }
-  return refs
+  return [...accounts.values()]
 }
 
-/** The `operatives` / `managers` rows on the person's email (old or new), for the name sync. */
 /**
  * Rulebook 1.113.0 (review of #530): the organisation's `userEmails/{email}` claims for the emails a profile save can
  * match a row on, for `linkedRosterRowFor`. A claim that cannot be read is left out; when none can be read, null (the
@@ -248,24 +227,18 @@ async function linkedRowEmailClaims(
   return readAny ? claims : null
 }
 
-async function linkedStaffRefs(organizationId: string, user: User, previousEmail?: string) {
-  const emails = new Set(
-    [user.email, previousEmail || ''].map((value) => value.trim().toLowerCase()).filter(Boolean)
-  )
-  const refs: ReturnType<typeof doc>[] = []
-  if (emails.size === 0) return refs
-  for (const collectionName of ['operatives', 'managers'] as const) {
+/** The company's `operatives` and `managers` rows, for the name sync. */
+async function staffRows(organizationId: string): Promise<PersonIdentityInput['staffRows']> {
+  const rows: Array<PersonIdentityInput['staffRows'][number]> = []
+  for (const name of ['operatives', 'managers'] as const) {
     try {
-      const snapshot = await getDocs(collection(db, 'organizations', organizationId, collectionName))
-      for (const entry of snapshot.docs) {
-        const email = String(entry.data().email || '').trim().toLowerCase()
-        if (emails.has(email)) refs.push(entry.ref)
-      }
+      const snapshot = await getDocs(collection(db, 'organizations', organizationId, name))
+      for (const entry of snapshot.docs) rows.push({ collection: name, id: entry.id, email: String(entry.data().email || '') })
     } catch (error) {
-      console.warn(`[userStore] ${collectionName} read skipped`, error)
+      console.warn(`[userStore] ${name} read skipped`, error)
     }
   }
-  return refs
+  return rows
 }
 
 /**
@@ -318,10 +291,8 @@ const roleFields = {
 } as const
 
 const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, organizationId, previousEmail, options) => {
-  const names = identityFields(user)
   const full = buildSaveUserPayload(user)
   delete full.organizationId
-  Object.assign(full, names)
   // Always a partial update (rulebook §1, §11, `userProfileWriteFields`): against the copy the editor
   // loaded, else the stored document read now. Never a whole-document rewrite from a possibly stale copy.
   let baseline = options?.baseline && options.baseline.id === user.id ? options.baseline : null
@@ -349,7 +320,6 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   if (baseline) {
     const before = buildSaveUserPayload(baseline)
     delete before.organizationId
-    Object.assign(before, identityFields(baseline))
     payload = changedUserPayload(full, before)
   }
   payload.updatedAt = serverTimestamp()
@@ -392,28 +362,31 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   } catch {
     homeOrganizationId = null
   }
-  const namePlan = memberNameEditPlan({ organizationId: orgId, homeOrganizationId })
-  const nameBefore = editorBaseline ? identityFields(editorBaseline) : null
-  const nameChanged = Boolean(nameBefore) && (nameBefore!.firstName !== names.firstName || nameBefore!.surname !== names.surname)
-  const nameWriter = canWriteMemberName({
-    writerUserId: saverId,
-    subjectUserId: user.id,
-    writerIsAdmin: saverIsAdmin,
-    // 1.82.0 (owner correction): an Operatives manager of this organisation names any operative who is a member of it.
-    writerManagesOperative: webWriterManagesOperative(saver, user),
+  // Who the name, the email and the mobile go to besides this document, and what refuses them (`personIdentityWrites`).
+  const [accounts, rows] = await Promise.all([sameEmailAccounts(user, orgId, previousEmail), orgId ? staffRows(orgId) : []])
+  const identity = personIdentityWrites({
+    organizationId: orgId,
+    person: { id: user.id, formerUserIds: user.formerUserIds, ghost: user.ghost },
+    homeOrganizationId,
+    openedHomeOrganizationId: baseline?.homeOrganizationId || baseline?.organizationId,
+    opened: editorBaseline && identityOf(editorBaseline),
+    stored: baseline && identityOf(baseline),
+    next: identityOf(user),
+    writer: {
+      userId: saverId,
+      isAdmin: saverIsAdmin,
+      // 1.82.0 (owner correction): an Operatives manager of this organisation names any operative who is a member of it.
+      managesOperative: webWriterManagesOperative(saver, user),
+      platform: 'web',
+    },
+    sameEmailAccounts: accounts,
+    staffRows: rows,
+    nowMs: Date.now(),
   })
-  let memberNameWrite: 'set' | null = null
-  // A name belongs to an organisation: with none open there is nowhere to save it (never the account alone).
-  if (nameChanged && !namePlan.writeEntry) throw new Error('Open the company first, then change the name there.')
-  if (orgId && nameChanged && namePlan.writeEntry) {
-    const nameError = memberNameValidationError({ firstName: names.firstName, surname: names.surname })
-    if (nameError) throw new Error(nameError)
-    if (!nameWriter) throw new Error(MEMBER_NAME_REFUSED_MESSAGE)
-    memberNameWrite = 'set'
-  }
-  if (!namePlan.writeAccount) {
-    for (const field of ['firstName', 'surname', 'lastName', 'name', 'displayName']) delete payload[field]
-  }
+  if (identity.refusal) throw new Error(identity.refusal)
+  // These fields of the document are the plan's, in place of the ones worked out from the whole form above.
+  for (const field of ['firstName', 'surname', 'lastName', 'name', 'displayName', 'email', 'mobileNumber']) delete payload[field]
+  Object.assign(payload, firestoreUpdateFields(identity.account))
   // Rulebook 1.88.0 §8, §11 `orgLineManagerEditTarget`: a line-manager change made in the person's home company is
   // saved on their users document (as before); in any other company it is that company's own line manager for them —
   // its record `organizations/{orgId}/memberLineManagers/{uid}` (`memberLineManagerWriteFields`), written by this
@@ -454,10 +427,6 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   // (only write metadata, so also a change of private pay alone), it is not updated at all.
   const accountUpdateNeeded =
     lineManagerTarget !== 'record' || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
-  const email = user.email.toLowerCase().trim()
-  const [sameEmail, linkedRows] = orgId
-    ? await Promise.all([sameEmailUserRefs(user, orgId, previousEmail, saverIsAdmin), linkedStaffRefs(orgId, user, previousEmail)])
-    : [[], []]
   const batch = writeBatch(db)
   if (accountUpdateNeeded) batch.update(doc(db, 'users', user.id), accountPayload)
   if (lineManagerRecord && orgId) {
@@ -466,17 +435,17 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   if (orgId) {
     for (const row of historyRows) batch.set(doc(db, 'organizations', orgId, PAY_RATE_HISTORY_COLLECTION, row.id), row.fields)
     if (payWriter) addPayProfileWrite(batch, orgId, user.id, payload, saverId)
-    if (email) batch.set(doc(db, 'organizations', orgId, 'userEmails', email), { userId: user.id })
-    // Same-email copies are users documents of THIS organisation (their home is here), and the operatives / managers
-    // rows are this company's own: both take the name as edited here, as before 1.81.0.
-    for (const ref of sameEmail) batch.update(ref, identityFields(user))
-    for (const ref of linkedRows) batch.update(ref, identityFields(user))
-    const nameRef = doc(db, 'organizations', orgId, MEMBER_NAMES_COLLECTION, user.id)
-    if (memberNameWrite === 'set') {
-      batch.set(nameRef, {
-        ...memberNameWriteFields({ firstName: names.firstName, surname: names.surname, writerUserId: saverId, platform: 'web' }),
-        updatedAt: serverTimestamp(),
-      })
+    for (const write of identity.writes) {
+      const ref = doc(db, write.path)
+      if (write.op === 'delete') {
+        batch.delete(ref)
+        continue
+      }
+      const fields = { ...write.fields }
+      for (const field of write.timestampFields) fields[field] = Timestamp.fromMillis(Number(fields[field]))
+      for (const field of write.serverTimestampFields) fields[field] = serverTimestamp()
+      if (write.op === 'set') batch.set(ref, fields)
+      else batch.update(ref, fields)
     }
     // The operativeProfiles mirror holds pay, so only someone who may change this person's pay writes it
     // (`canChangePersonPay`; firestore.rules `canChangePayOf`). A person's own save never touches it.
@@ -806,6 +775,15 @@ export const useUserStore = create<UserStoreState>(() => ({
       for (const row of snap?.docs ?? []) invitationRows.set(row.id, { id: row.id, email: String(row.data().email || '') })
     }
     const invitations = Array.from(invitationRows.values())
+    // P812: whose the company's claim on this email is. Two people can share an address, and it stays with the one it names.
+    const claimPath = userEmailClaimPath(orgId, email)
+    // As the other reads of this plan: when it cannot be read, nothing is deleted.
+    const claim = claimPath
+      ? await getDoc(doc(db, claimPath)).catch(() => {
+          throw new Error(USER_DELETE_EMAIL_UNREAD_MESSAGE)
+        })
+      : null
+    const emailClaimUserId = claim ? parseUserEmailClaim(claim.data()) : null
     const orgData = useOrganizationDocumentStore.getState().data
     const orgMembers = orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null
     // Rulebook 1.59.0 §11: keep a former-person record when they have bookings, leave, pay history or timesheets, so
@@ -875,6 +853,8 @@ export const useUserStore = create<UserStoreState>(() => ({
       user: { id: userId, email, role: staffAccountRole(target), formerUserIds: parseFormerUserIds(stored), ghost: stored.ghost === true },
       actorUserId: auth?.currentUser?.uid || actor?.id || '',
       platform: 'web',
+      emailClaimUserId,
+      accountIds: opts?.roster?.map((row) => row.id),
       bookings,
       managerSiteBookings,
       operativeRows,

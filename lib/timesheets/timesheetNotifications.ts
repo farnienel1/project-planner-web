@@ -155,11 +155,12 @@ export async function notifyTimesheetSignedByManager({
 }
 
 export function timesheetNotificationHref(
-  row: { type: string; deepLinkUserId?: string; deepLinkWeekStart?: Date },
+  row: { type: string; relatedId?: string | null; deepLinkUserId?: string; deepLinkWeekStart?: Date },
   timeZone?: string
 ): string | null {
   const dest = notificationDestination({
     type: row.type,
+    relatedId: row.relatedId,
     dayKey: row.deepLinkWeekStart ? dayKey(row.deepLinkWeekStart, timeZone) : null,
     role: 'manager',
     deepLinkUserId: row.deepLinkUserId,
