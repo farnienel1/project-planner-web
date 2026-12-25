@@ -5,8 +5,9 @@
  * Doc id: timesheet_{userId}_{unixStartOfDay} using the organisation origin-country zone.
  * Legacy yyyy-MM-dd / ISO-week keys are still read so older web drafts are not lost.
  */
+import type { StoredTimesheet } from '@/lib/timesheets/ownManagerDays'
 import { timesheetExportStampDecision, type TimesheetExportStampDecision } from '@/lib/canonical/timesheetExport'
-import { collection, deleteField, doc, documentId, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Transaction } from 'firebase/firestore'
+import { collection, deleteField, doc, documentId, getDoc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Transaction } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
@@ -1305,6 +1306,17 @@ export async function listTimesheetStates(
  */
 export function timesheetLookupPrivatePay(organizationId: string): boolean {
   return !securitySwitchesLoaded() || privatePayFor(organizationId)
+}
+
+/**
+ * Rulebook 1.180.0 (`ownTimesheetManagerBookings`, `otherSheets`): every stored timesheet of the signed-in person, as
+ * stored, asked of the server. It throws when they cannot be read: an empty answer would say none of them holds a day.
+ */
+export async function loadOwnStoredTimesheets(organizationId: string, userId: string): Promise<StoredTimesheet[]> {
+  const snap = await getDocsFromServer(
+    query(collection(db, 'organizations', organizationId, 'settings'), where('userId', '==', userId))
+  )
+  return snap.docs.filter((entry) => entry.id.startsWith('timesheet_')).map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
 }
 
 /** The end of a Firestore document-id prefix range: U+F8FF, the highest code point used in ids. */

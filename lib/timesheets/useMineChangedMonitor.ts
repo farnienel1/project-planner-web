@@ -231,7 +231,7 @@ export function useMineChangedMonitor(): void {
               return next
             })
           },
-          // A refused read (an operative may not read manager site bookings while reads are enforced; they have none)
+          // A refused read (manager site bookings, until the security rules of 1.180.0 are published)
           // is loaded and empty; any other failure is no answer.
           (error) => {
             if (isPermissionDenied(error)) setSite((state) => answeredEmpty(state, part))

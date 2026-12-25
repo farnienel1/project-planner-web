@@ -139826,6 +139826,80 @@
       }
     },
     {
+      "function": "bookingQueryPlan",
+      "name": "her home company, switch on, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": true
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "function": "leaveQueryPlan",
       "name": "her home company, switch on",
       "input": null,
@@ -139990,6 +140064,80 @@
       }
     },
     {
+      "function": "bookingQueryPlan",
+      "name": "her home company, switch off, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": false
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "function": "leaveQueryPlan",
       "name": "her home company, switch off",
       "input": null,
@@ -140109,6 +140257,62 @@
               "U-JO",
               "ROW-JO",
               "g-jo"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "function": "bookingQueryPlan",
+      "name": "another company, switch on, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "ROW-JO",
+            "g-jo"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO"
+          ],
+          "enforced": true
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "ROW-JO",
+              "g-jo"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO"
             ]
           }
         ]
@@ -140273,6 +140477,80 @@
       }
     },
     {
+      "function": "bookingQueryPlan",
+      "name": "another company, switch off, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": false
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "function": "leaveQueryPlan",
       "name": "another company, switch off",
       "input": null,
@@ -140406,6 +140684,80 @@
             "op": "in",
             "values": [
               "ROW-JO"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "function": "bookingQueryPlan",
+      "name": "a home company stored as a path, switch on, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": true
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
             ]
           }
         ]
@@ -140576,6 +140928,80 @@
       }
     },
     {
+      "function": "bookingQueryPlan",
+      "name": "a home company stored as a path, switch off, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": false
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "function": "leaveQueryPlan",
       "name": "a home company stored as a path, switch off",
       "input": null,
@@ -140695,6 +141121,62 @@
               "U-JO",
               "ROW-JO",
               "g-jo"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "function": "bookingQueryPlan",
+      "name": "no home company stored, switch on, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "ROW-JO",
+            "g-jo"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO"
+          ],
+          "enforced": true
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "ROW-JO",
+              "g-jo"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO"
             ]
           }
         ]
@@ -140859,6 +141341,80 @@
       }
     },
     {
+      "function": "bookingQueryPlan",
+      "name": "no home company stored, switch off, own manager bookings too",
+      "input": null,
+      "args": [
+        {
+          "role": {
+            "isOperativeMode": true
+          },
+          "uid": "U-JO",
+          "ids": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO"
+          ],
+          "email": "jo@x.test"
+        },
+        [],
+        {
+          "ownBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2",
+            "ROW-JO"
+          ],
+          "ownManagerBookingIds": [
+            "U-JO",
+            "U-JO-OLD",
+            "G-JO",
+            "U-JO-2"
+          ],
+          "enforced": false
+        }
+      ],
+      "expected": {
+        "readsEveryBooking": false,
+        "queries": [
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          },
+          {
+            "collection": "bookings",
+            "kind": "own",
+            "field": "operativeId",
+            "op": "in",
+            "values": [
+              "ROW-JO"
+            ]
+          },
+          {
+            "collection": "managerSiteBookings",
+            "kind": "own",
+            "field": "userId",
+            "op": "in",
+            "values": [
+              "U-JO",
+              "U-JO-OLD",
+              "G-JO",
+              "U-JO-2"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "function": "leaveQueryPlan",
       "name": "no home company stored, switch off",
       "input": null,
@@ -140896,6 +141452,273 @@
           }
         ]
       }
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "nothing stored yet",
+      "input": {
+        "personId": "U-JO",
+        "sheet": null,
+        "change": null,
+        "otherSheets": [],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "D1",
+          "userId": "U-JO"
+        },
+        {
+          "id": "D2",
+          "userId": "u-jo"
+        }
+      ]
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "signed without them",
+      "input": {
+        "personId": "U-JO",
+        "sheet": {
+          "operativeSignedAt": 1797789600000,
+          "operativeSignedBookings": []
+        },
+        "change": {
+          "waitingFor": null
+        },
+        "otherSheets": [],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "signed with one",
+      "input": {
+        "personId": "U-JO",
+        "sheet": {
+          "operativeSignedAt": 1797789600000,
+          "operativeSignedBookings": [
+            {
+              "bookingId": "d1",
+              "collection": "managerSiteBookings",
+              "fingerprint": "f"
+            }
+          ]
+        },
+        "change": {
+          "waitingFor": null
+        },
+        "otherSheets": [],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "D1",
+          "userId": "U-JO"
+        }
+      ]
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "signed off with one under an id from before",
+      "input": {
+        "personId": "U-JO",
+        "sheet": {
+          "operativeSignedAt": 1797789600000,
+          "managerSignedAt": 1797789600000,
+          "weeklyReportOverride": {
+            "lines": [
+              {
+                "id": "mgr-OLD-normal",
+                "bookingId": "OLD",
+                "bookingCollection": "managerSiteBookings"
+              }
+            ]
+          }
+        },
+        "change": {
+          "waitingFor": null
+        },
+        "otherSheets": [],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "OLD",
+          "userId": "U-JO-OLD"
+        }
+      ]
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "back to sign again",
+      "input": {
+        "personId": "U-JO",
+        "sheet": {
+          "operativeSignedAt": 1797789600000,
+          "operativeSignedBookings": [
+            {
+              "bookingId": "OLD",
+              "collection": "managerSiteBookings",
+              "fingerprint": "f"
+            }
+          ]
+        },
+        "change": {
+          "waitingFor": "person"
+        },
+        "otherSheets": [],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "D1",
+          "userId": "U-JO"
+        },
+        {
+          "id": "D2",
+          "userId": "u-jo"
+        },
+        {
+          "id": "OLD",
+          "userId": "U-JO-OLD"
+        }
+      ]
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "one is on another exported sheet",
+      "input": {
+        "personId": "U-JO",
+        "sheet": null,
+        "change": null,
+        "otherSheets": [
+          {
+            "operativeSignedAt": 1797789600000,
+            "exportedAt": 1797789600000,
+            "weeklyReportOverride": {
+              "lines": [
+                {
+                  "id": "mgr-D2-normal",
+                  "bookingId": "D2",
+                  "bookingCollection": "managerSiteBookings"
+                }
+              ]
+            }
+          }
+        ],
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "id": "D1",
+          "userId": "U-JO"
+        }
+      ]
+    },
+    {
+      "function": "ownTimesheetManagerBookings",
+      "name": "the other sheets could not be read",
+      "input": {
+        "personId": "U-JO",
+        "sheet": null,
+        "change": null,
+        "otherSheets": null,
+        "managerSiteBookings": [
+          {
+            "id": "D1",
+            "userId": "U-JO"
+          },
+          {
+            "id": "D2",
+            "userId": "u-jo"
+          },
+          {
+            "id": "OLD",
+            "userId": "U-JO-OLD"
+          }
+        ]
+      },
+      "expected": []
     },
     {
       "function": "annualLeaveBalance",

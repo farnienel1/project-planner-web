@@ -148,15 +148,16 @@ test('review r318: the own-document read never opens a non-timesheet settings do
 })
 
 test('review r318: nobody writes a top-level userId onto a non-timesheet settings document', async () => {
+  // Any member writes a health and safety document (a deadline list is admins and managers only since fault 17).
   const op = await db(OP)
-  await assertFails(setDoc(doc(op, 'organizations', ORG, 'settings', 'deadlines_J9'), { items: [], userId: OP }))
-  await assertSucceeds(setDoc(doc(op, 'organizations', ORG, 'settings', 'deadlines_J9'), { items: [] }))
-  await assertFails(updateDoc(doc(op, 'organizations', ORG, 'settings', 'deadlines_J9'), { userId: OP }))
+  await assertFails(setDoc(doc(op, 'organizations', ORG, 'settings', 'healthSafety_J9'), { items: [], userId: OP }))
+  await assertSucceeds(setDoc(doc(op, 'organizations', ORG, 'settings', 'healthSafety_J9'), { items: [] }))
+  await assertFails(updateDoc(doc(op, 'organizations', ORG, 'settings', 'healthSafety_J9'), { userId: OP }))
   const admin = await db(ADMIN)
   await assertFails(updateDoc(doc(admin, 'organizations', ORG, 'settings', 'variations_J1'), { userId: OP }))
   await assertSucceeds(updateDoc(doc(admin, 'organizations', ORG, 'settings', 'variations_J1'), { trades: ['Plumbing', 'Gas'] }))
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await deleteDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', 'deadlines_J9'))
+    await deleteDoc(doc(ctx.firestore(), 'organizations', ORG, 'settings', 'healthSafety_J9'))
   })
 })
 

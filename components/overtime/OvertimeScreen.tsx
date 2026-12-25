@@ -706,20 +706,22 @@ function OvertimeLines(props: {
 
   const onError = (e: Error) => setLoadError(e.message)
   const idsKey = operativeIds.join('|')
+  const subjectIsOperative = subjectPerson.operativeMode === true && subjectPerson.isAdmin !== true
   useEffect(
     () =>
       listenPersonOvertimeBookings({
         organizationId,
         operativeIds,
-        // Manager site bookings belong to managers and admins; an operative has none (and may not query them).
-        userIds: subjectPerson.operativeMode && !subjectPerson.isAdmin ? [] : userIds,
+        // An operative's manager site bookings are from when they were a manager (rulebook 1.180.0).
+        userIds,
+        isOperative: subjectIsOperative,
         timeZone,
         jobs: props.jobs,
         onChange: setBookings,
         onError,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [organizationId, idsKey, timeZone, props.jobs.length]
+    [organizationId, idsKey, subjectIsOperative, timeZone, props.jobs.length]
   )
   useEffect(() => listenOvertimeReviews(organizationId, subject.id, setReviews, onError), [organizationId, subject.id])
   useEffect(() => listenOvertimeRequests(organizationId, subject.id, setRequests, onError), [organizationId, subject.id])

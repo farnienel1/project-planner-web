@@ -2233,6 +2233,9 @@ export {
   timesheetSnapshotReady,
 } from './timesheetSnapshot'
 export type { TimesheetExtrasSheet, TimesheetLiveLabourLine, TimesheetSnapshotReadyInput, TimesheetSnapshotSheet } from './timesheetSnapshot'
+// Rulebook 1.180.0 §8: a person's own manager site bookings on the timesheet they sign.
+export { ownTimesheetManagerBookings } from './ownTimesheetManagerBookings'
+export type { OwnTimesheetManagerBookingsInput, OwnTimesheetSheet } from './ownTimesheetManagerBookings'
 export type { SubcontractorScheduleBooking, SubcontractorScheduleCell } from './jobScheduleLeave'
 // Rulebook 1.46.0 §7, §8: re-pricing a line manager's "Edit hours" and the weekly report's per-booking pay.
 export {

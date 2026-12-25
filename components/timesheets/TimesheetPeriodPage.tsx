@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Booking, Operative, Project, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { userCanWriteBooking } from '@/lib/access/bookingAccess'
+import { webJobAccessViewer } from '@/lib/access/readPlan'
+import { ownSheetManagerBookings, type StoredTimesheet } from '@/lib/timesheets/ownManagerDays'
 import {
   capitalizeDay,
   DEFAULT_MY_SCHEDULE,
@@ -96,6 +98,7 @@ import {
   cancelTimesheetRevisionDraft,
   sendTimesheetRevisionDraft,
   lateExtrasUnreadAfter,
+  loadOwnStoredTimesheets,
   loadTimesheetDraft,
   saveTimesheetDraft,
   timesheetDocId,
@@ -147,6 +150,7 @@ import {
   timesheetEarlierVersions,
   timesheetExportedTotal,
   timesheetInvoiceRows,
+  readsEveryBooking,
   timesheetLatestVersion,
   timesheetRevisionDue,
   timesheetRevisionLabel,
@@ -442,12 +446,12 @@ export function TimesheetPeriodPage({
   const [invoiceEvidenceNote, setInvoiceEvidenceNote] = useState<string | null>(null)
 
   const periodTitle = formatPaymentPeriodLine(periodStart, periodEnd, timeZone)
-  const payroll = useMemo(
-    () =>
+  const payrollOf = useCallback(
+    (managerRows: ManagerSiteBooking[]) =>
       collectTimesheetPayroll({
         user: subjectUser,
         bookings,
-        managerSiteBookings,
+        managerSiteBookings: managerRows,
         operatives,
         projects,
         smallWorks,
@@ -466,7 +470,6 @@ export function TimesheetPeriodPage({
       subjectUser,
       users,
       bookings,
-      managerSiteBookings,
       operatives,
       projects,
       smallWorks,
@@ -480,6 +483,72 @@ export function TimesheetPeriodPage({
       history,
       scheduleOptions,
     ]
+  )
+  // Every booking there is: what a signed sheet is compared with (1.47.0).
+  const livePayroll = useMemo(() => payrollOf(managerSiteBookings), [payrollOf, managerSiteBookings])
+
+  // Rulebook 1.47.0 §8 (`signedTimesheetBookingChanges`): a signed, unexported sheet whose bookings changed is back for
+  // signing — the person signs the live bookings again, then the line manager counter-signs again. Exported: frozen.
+  const sheetSelfSigned = userTimesheetSelfSigned(subjectUser, users)
+  const bookingChange = draftBookingChanges({
+    draft,
+    lines: livePayroll.lineItems,
+    // Review #325: removals are judged from the booking documents themselves, never from the collector's filters.
+    bookings,
+    managerSiteBookings,
+    timeZone,
+    personIds: timesheetPersonIds(subjectUser, users, operatives),
+    // Third review #325: the person's ids come from the operatives list too, so wait for it (a booking under their
+    // operatives row id must never briefly read as removed).
+    liveLoaded: bookingsLoaded && !bookingsFailed && operativesLoaded,
+    selfSigned: sheetSelfSigned,
+    // Rulebook 1.97.0 (owner 29 Nov, (b)): a rate or working-hours change before the counter-signature sends the sheet
+    // back to the person — read only once the pay inputs have loaded (the line amounts are then the real pay).
+    payLoaded: payInputsProp.ready,
+  })
+  // Rulebook 1.180.0 §8 (`ownSheetManagerBookings`): on their own timesheet somebody at operative level sees and signs
+  // the days booked while they were a manager, and a sheet they have signed keeps the days it was signed with. Everyone
+  // who reads every booking, and anyone with no such day in this pay run, has the lines above.
+  const ownManagerDays =
+    mode === 'mine' && !readsEveryBooking(webJobAccessViewer(viewer)) && livePayroll.lineItems.some((line) => line.id.startsWith('mgr-'))
+  const ownSheetsKey = `${organization?.id ?? ''}|${subjectUser.id}|${loadAttempt}`
+  const [ownSheets, setOwnSheets] = useState<{ key: string; rows: StoredTimesheet[] | null } | null>(null)
+  useEffect(() => {
+    if (!ownManagerDays || !organization?.id) return
+    let cancelled = false
+    loadOwnStoredTimesheets(organization.id, subjectUser.id)
+      .catch((err: unknown) => {
+        console.warn('[timesheets] own timesheets could not be read; manager days stay off the sheet', err)
+        return null
+      })
+      .then((rows) => {
+        if (!cancelled) setOwnSheets({ key: ownSheetsKey, rows })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [ownManagerDays, organization?.id, subjectUser.id, ownSheetsKey])
+  const ownSheetsAnswered = !ownManagerDays || ownSheets?.key === ownSheetsKey
+  const openSheetId = timesheetLatestVersion(versionChain)?.baseDocumentId ?? null
+  const waitingForPerson = bookingChange.waitingFor === 'person'
+  const sheetManagerBookings = useMemo(
+    () =>
+      ownManagerDays
+        ? ownSheetManagerBookings({
+            personId: subjectUser.id,
+            draft,
+            waitingForPerson,
+            stored: ownSheets?.key === ownSheetsKey ? ownSheets.rows : null,
+            openSheetId,
+            managerSiteBookings,
+          })
+        : managerSiteBookings,
+    [ownManagerDays, ownSheets, ownSheetsKey, openSheetId, subjectUser.id, draft, waitingForPerson, managerSiteBookings]
+  )
+  /** The lines on this sheet: shown, totalled, signed and invoiced. */
+  const payroll = useMemo(
+    () => (sheetManagerBookings === managerSiteBookings ? livePayroll : payrollOf(sheetManagerBookings)),
+    [sheetManagerBookings, managerSiteBookings, livePayroll, payrollOf]
   )
 
   // Approved annual leave in this period: information rows, no hours or pay, never invoiced.
@@ -541,25 +610,6 @@ export function TimesheetPeriodPage({
     subjectLineManagerIds: lineManagerUserIds(subjectUser, users),
     roster: rulebookRoster(users),
   })
-  // Rulebook 1.47.0 §8 (`signedTimesheetBookingChanges`): a signed, unexported sheet whose bookings changed is back for
-  // signing — the person signs the live bookings again, then the line manager counter-signs again. Exported: frozen.
-  const sheetSelfSigned = userTimesheetSelfSigned(subjectUser, users)
-  const bookingChange = draftBookingChanges({
-    draft,
-    lines: payroll.lineItems,
-    // Review #325: removals are judged from the booking documents themselves, never from the collector's filters.
-    bookings,
-    managerSiteBookings,
-    timeZone,
-    personIds: timesheetPersonIds(subjectUser, users, operatives),
-    // Third review #325: the person's ids come from the operatives list too, so wait for it (a booking under their
-    // operatives row id must never briefly read as removed).
-    liveLoaded: bookingsLoaded && !bookingsFailed && operativesLoaded,
-    selfSigned: sheetSelfSigned,
-    // Rulebook 1.97.0 (owner 29 Nov, (b)): a rate or working-hours change before the counter-signature sends the sheet
-    // back to the person — read only once the pay inputs have loaded (the line amounts are then the real pay).
-    payLoaded: payInputsProp.ready,
-  })
   const changeActions = signedTimesheetActions(bookingChange)
   // Rulebook 1.55.0: this page shows a revision (REV N) — its entries are frozen and it is priced as `decided`.
   const isRevision = timesheetSheetIsRevision(draft)
@@ -581,8 +631,7 @@ export function TimesheetPeriodPage({
     writerIsSubject: mode === 'mine',
   })
   // Review #325 item 8: everything the sheet (and the record of what is signed) is built from has loaded.
-  const signInputsLoaded = payInputs.ready && users.length > 0 && operativesLoaded
-  const waitingForPerson = bookingChange.waitingFor === 'person'
+  const signInputsLoaded = payInputs.ready && users.length > 0 && operativesLoaded && ownSheetsAnswered
   // Rulebook 1.54.0: only late extras wait (no booking changed) — the signatures and the snapshot's labour stand.
   const lateOnlyWaiting = bookingChange.reopened && bookingChange.bookingsChanged === false
   const bookingsReopened = bookingChange.reopened && !lateOnlyWaiting
@@ -709,7 +758,7 @@ export function TimesheetPeriodPage({
   // Same inputs as `draftBookingChanges` above (computed every render like it).
   const changeDetails = draftChangeDetails({
     draft,
-    lines: payroll.lineItems,
+    lines: livePayroll.lineItems,
     bookings,
     managerSiteBookings,
     timeZone,
@@ -777,7 +826,7 @@ export function TimesheetPeriodPage({
       draft.revisionDraft === true &&
       storedVersionBookingsChanged({
         data: previousVersionData,
-        lines: payroll.lineItems,
+        lines: livePayroll.lineItems,
         bookings,
         managerSiteBookings,
         timeZone,
@@ -838,7 +887,7 @@ export function TimesheetPeriodPage({
         weekStart: periodStart,
         weekEnd: periodEnd,
         bookings,
-        managerSiteBookings,
+        managerSiteBookings: sheetManagerBookings,
         operatives,
         projects,
         smallWorks,
@@ -920,7 +969,7 @@ export function TimesheetPeriodPage({
       periodStart,
       periodEnd,
       bookings,
-      managerSiteBookings,
+      sheetManagerBookings,
       operatives,
       projects,
       smallWorks,
@@ -1512,9 +1561,9 @@ export function TimesheetPeriodPage({
   useEffect(() => {
     if (!signOpen) signBookingsShown.current = null
     else if (signInputsLoaded && !signBookingsShown.current) {
-      signBookingsShown.current = draftSignedBookingRecord({ lines: payroll.lineItems, bookings, managerSiteBookings, timeZone })
+      signBookingsShown.current = draftSignedBookingRecord({ lines: payroll.lineItems, bookings, managerSiteBookings: sheetManagerBookings, timeZone })
     }
-  }, [signOpen, signInputsLoaded, payroll.lineItems, bookings, managerSiteBookings, timeZone])
+  }, [signOpen, signInputsLoaded, payroll.lineItems, bookings, sheetManagerBookings, timeZone])
   const handleOperativeSign = async () => {
     if (!viewer || !signature) return
     if (signingRef.current) return
@@ -1547,7 +1596,7 @@ export function TimesheetPeriodPage({
         signedAt,
         lines: payroll.lineItems,
         bookings,
-        managerSiteBookings,
+        managerSiteBookings: sheetManagerBookings,
         timeZone,
         subject: subjectUser,
         users,

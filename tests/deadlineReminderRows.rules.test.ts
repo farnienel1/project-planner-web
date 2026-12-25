@@ -1,6 +1,7 @@
 /**
  * Android P679: who may write and remove a deadline's inbox rows (`deadlineReminderRowPlan`). Anybody who may save a
- * deadline may write them, for any member; only an admin may remove one.
+ * deadline may write them, for any member; only an admin may remove one. An operative no longer saves a deadline
+ * (fault 17, owner 24 Dec); the rule for the rows themselves is unchanged.
  *
  *   firebase emulators:exec --only firestore --project demo-project-planner-rules "tsx --test tests/deadlineReminderRows.rules.test.ts"
  */
@@ -24,6 +25,7 @@ const PEOPLE = {
   'dr-operative': { role: 'operative', operativeMode: true },
 } as const
 const MAY_REMOVE = ['dr-super', 'dr-admin']
+const MAY_SAVE = ['dr-super', 'dr-admin', 'dr-manager']
 const email = (uid: string) => `${uid}@test.com`
 const roster = [...Object.keys(PEOPLE), 'dr-stranger'].map((id) => ({ id, email: email(id), isActive: true, passwordSet: true })) as never
 let env: RulesTestEnvironment
@@ -59,9 +61,9 @@ const rowsFor = (id: string, assigneeUserIds: string[]) =>
   })
 
 for (const uid of Object.keys(PEOPLE)) {
-  test(`${uid} saves a deadline and writes its rows for everybody on it; removing is an admin's`, async () => {
+  test(`${uid} ${MAY_SAVE.includes(uid) ? 'saves a deadline and writes' : 'cannot save a deadline; the rule still takes'} its rows for everybody on it; removing is an admin's`, async () => {
     const db = (await claimsContext(env, uid, { email: email(uid), email_verified: true })).firestore()
-    await assertSucceeds(
+    await (MAY_SAVE.includes(uid) ? assertSucceeds : assertFails)(
       setDoc(doc(db, 'organizations', ORG, 'settings', `deadlines_projects_DR-JOB-${uid}`), {
         items: [{ id: `DR-${uid}`, title: 'First fix' }], updatedAt: Timestamp.now(), projectId: 'DR-JOB',
       })

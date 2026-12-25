@@ -4,7 +4,7 @@ import test from 'node:test'
 import { adoptCurrentOrganization } from '@/lib/canonical'
 import type { User } from '@/types'
 import { provisionalSessionUser, sessionUserForOrganizationProbe } from '../orgMembership/webActiveOrg.ts'
-import { bookingPlanInputs, ownReadIdsFor, setBookingPlanInputs } from './readPlan.ts'
+import { bookingPlanInputs, bookingPlanParts, ownReadIdsFor, setBookingPlanInputs } from './readPlan.ts'
 import { setSecuritySwitchConfigForTests } from './securitySwitches.ts'
 
 const rows = [{ id: 'ROW', email: 'jo@x.test' }]
@@ -47,4 +47,28 @@ test('the home company is known while another company is still being read, and w
     assert.deepEqual(ownReadIdsFor(user, rows, 'B', true), ['JO', 'ROW'])
   }
   for (const open of ['A', '', null]) assert.equal(provisionalSessionUser(stored, 'A', open), stored)
+})
+
+test('1.180.0: their own manager bookings are asked for beside the labour bookings, under the account and an id from before', () => {
+  try {
+    adoptCurrentOrganization('A', 'JO')
+    setSecuritySwitchConfigForTests({ enforcedReads: true })
+    setBookingPlanInputs([], jo('A'), rows)
+    const viewer = { role: { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true }, ids: ['JO', 'OLD'], uid: 'JO' }
+    const parts = (kind: 'bookings' | 'managerSiteBookings' | 'subcontractorBookings') => {
+      const inputs = bookingPlanInputs()
+      return bookingPlanParts(viewer, kind, [], inputs.ownBookingIds, [], 'b', inputs.ownManagerBookingIds)!.map((part) => `${part.id}${part.optional ? '?' : ''}`)
+    }
+    assert.deepEqual(parts('bookings'), ['own:operativeId:JO,OLD,ROW|b'])
+    // Never the Operatives row, and its refusal never holds up the rest.
+    assert.deepEqual(parts('managerSiteBookings'), ['own:userId:JO,OLD|b?'])
+    assert.deepEqual(parts('subcontractorBookings'), [])
+    // In another company the rules take the account only.
+    setBookingPlanInputs([], jo('B', 'A'), rows)
+    assert.deepEqual(parts('managerSiteBookings'), ['own:userId:JO|b?'])
+  } finally {
+    setSecuritySwitchConfigForTests(null)
+    setBookingPlanInputs([], null, [])
+    adoptCurrentOrganization('', '')
+  }
 })

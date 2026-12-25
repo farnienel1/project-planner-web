@@ -51,6 +51,15 @@ export function orgPlanAuthoritative(
 }
 
 /**
+ * An `optional` part of a plan (1.180.0: the person's own manager bookings, until the security rules that take them are
+ * published) that the security rules refused: its answer is "no rows", so the person's other bookings and signing a timesheet do
+ * not wait for it. Only a refusal: any other error (offline, a missing index) still counts as failed.
+ */
+export function planPartRefusedAsEmpty(part: { optional?: boolean }, error: unknown): boolean {
+  return part.optional === true && (error as { code?: unknown } | null)?.code === 'permission-denied'
+}
+
+/**
  * 1.43.0: the remembered rows a listener replays on (re)subscribe are the server's copy of the requested query only
  * when the live listener is that same query and has had a server snapshot. The memory is kept per listener key and
  * organisation, not per query, so a widened bound (bookings → the whole archive) first replays the narrower rows.

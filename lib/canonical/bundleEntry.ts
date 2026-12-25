@@ -1707,6 +1707,8 @@ export {
   bookingReplaceOffer,
   bookingReplaceWrites,
 } from './bookingReplace'
+// Rulebook 1.180.0 §8: a person's own manager site bookings on the timesheet they sign.
+export { ownTimesheetManagerBookings } from './ownTimesheetManagerBookings'
 // Rulebook 1.43.0 §8: when a signed timesheet's snapshot may be built or rebuilt, and when extras may still be added.
 export {
   TIMESHEET_PAY_INPUTS_LOADING_MESSAGE,

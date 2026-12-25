@@ -1,8 +1,8 @@
 {
-  "rulebookVersion": "1.179.0",
-  "rulebookSha256": "6e875bcf15fc6b0832d091f150e5748ab4537ac704494a61ae598a45e514f398",
-  "bundleSha256": "d51a0d573319c49775bf7a35310b04eed2d2b507ffcfde3b874e93601e4c0e99",
-  "crossPlatformContractSha256": "3b5e5e6a1974fa533d4e97ec8dd97964c13137ef5fe5f83e37520d3e0a049d20",
+  "rulebookVersion": "1.180.0",
+  "rulebookSha256": "57af38aab37f5cbc0ffbab2dd456ae3553752267c104fb2580737412eed518d7",
+  "bundleSha256": "193b265530549acf0a7569d01ebe0cd0c303ada237ec0ba11f90cb182316bf05",
+  "crossPlatformContractSha256": "c0b93459f0bd8de7051738ea128725ee681b1ecc1bbc92e714ca4bc1e367e2fb",
   "dataParityFixtureSha256": "c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f",
   "exports": [
     "ACCOUNT_DELETE_WITH_COMPANY_MESSAGE",
@@ -2402,6 +2402,7 @@
     "ownLeaveRowAction",
     "ownQualificationReminders",
     "ownReadIdsForAccount",
+    "ownTimesheetManagerBookings",
     "ownTimesheetPerPeriod",
     "paidHoursForNamedSlot",
     "parseAnnualLeaveAdjustmentDocument",
