@@ -8,13 +8,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { User } from '../../types/index.ts'
 import {
-  newestFirstOwnIdLast,
   personTimesheetDocs,
   timesheetLookupPlan,
   timesheetDocsForPerson,
   timesheetDocumentOwnerId,
   type SettingsDocument,
 } from './personTimesheetDocs.ts'
+import { newestFirstOwnIdLast } from '../canonical/ownTimesheets.ts'
 import { timesheetMemberIds } from './timesheetQueue.ts'
 import { exportedTimesheetSubjectIds, userTimesheetSubjectIds } from '../permissions.ts'
 import { exportedSheetOwnerResolver, isUnresolvedTimesheetPerson, timesheetLookupPrivatePay } from './timesheetStorage.ts'

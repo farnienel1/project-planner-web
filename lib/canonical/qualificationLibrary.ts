@@ -6,6 +6,7 @@
  */
 import type { CreateDocument } from './createWrites'
 import { currencySymbol, DEFAULT_CURRENCY_CODE } from './money'
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import type { PermissionLevel } from './permissionLevels'
@@ -164,6 +165,19 @@ export type QualificationRowPerson = {
   tradeTypePreset?: string | null
   tradeTypeCustom?: string | null
   createdAtMs?: number | null
+  /** 1.179.0: the company the person's account names (id, path or reference). */
+  homeOrganizationId?: unknown
+}
+
+/**
+ * 1.179.0 §11: a person's account as a new entry of `organizationId` may take it. Of somebody whose own company is
+ * another one, without its pay and its status, which are that company's; everybody else's as it is.
+ */
+export function accountForNewEntry<T extends { payBasis?: unknown; dayRate?: unknown; hourlyRate?: unknown; isActive?: unknown }>(
+  person: T,
+  company: { organizationId: unknown; homeOrganizationId: unknown }
+): T {
+  return ownCompanyIsAnother(company) ? { ...person, payBasis: undefined, dayRate: undefined, hourlyRate: undefined, isActive: undefined } : person
 }
 
 /**
@@ -171,6 +185,8 @@ export type QualificationRowPerson = {
  * details, with no skills. The qualifications and their two maps start empty and are filled by the save that makes the
  * row (`assignedQualificationWriteFields`). Pay is left out while `privatePay` is on (`sharedDocumentPayWrite`); while
  * it is off the security rules accept pay here from an admin, or from a manager with Operatives for somebody else.
+ * 1.179.0: of a person whose own company is another one neither pay nor status is taken (`accountForNewEntry`): the
+ * entry starts active and with no rate.
  */
 export function qualificationRowCreateDocument(input: {
   person: QualificationRowPerson
@@ -179,10 +195,10 @@ export function qualificationRowCreateDocument(input: {
   privatePay: boolean
   nowMs: number
 }): CreateDocument | { ok: false; errors: Array<'missing_id' | 'missing_email' | 'missing_organization' | 'missing_now'> } {
-  const person = input?.person
+  const organizationId = text(input?.organizationId)
+  const person = input?.person && accountForNewEntry(input.person, { organizationId, homeOrganizationId: input.person.homeOrganizationId })
   const id = text(person?.id)
   const email = text(person?.email)
-  const organizationId = text(input?.organizationId)
   const errors: Array<'missing_id' | 'missing_email' | 'missing_organization' | 'missing_now'> = []
   if (!id) errors.push('missing_id')
   if (!email) errors.push('missing_email')

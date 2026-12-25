@@ -42,13 +42,14 @@ import {
 } from './materialQuantity'
 import {
   documentBool,
-  typedDayKey,
+  documentDayKey,
   documentInstantMs,
   documentNumber,
   documentOrganizationId,
   documentWriteFields,
   PAY_WRITE_GROUP,
   type DocumentWriteFields,
+  typedDayKey,
 } from './peopleDocuments'
 import { readStoredRates, type PayBasis } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
@@ -207,7 +208,10 @@ export type MaterialLineDocument = {
   editedBy: string | null
   editedByUserId: string | null
   editedAtMs: number | null
-  /** The materials day: stored `dayKey`, else the organisation-zone day of `date`. Null when neither is readable. */
+  /**
+   * The materials day: stored `dayKey`, else the organisation-zone day of `date`, else (1.179.0, P782) of `addedAtMs`,
+   * the day the line was added. Null when none is readable.
+   */
   dayKey: string | null
   dateMs: number | null
   status: MaterialWorkflowStatus
@@ -246,6 +250,7 @@ export function parseMaterialLineDocument(
   const dateMs = documentInstantMs(row.date)
   const lengthValue = materialLength(row)
   const model = materialQuantityModel(row)
+  const addedAtMs = documentInstantMs(row.addedAt) ?? documentInstantMs(row.createdAt)
   return {
     id,
     projectId,
@@ -258,11 +263,11 @@ export function parseMaterialLineDocument(
     material,
     addedBy: text(row.addedBy),
     addedByUserId: optionalText(row.addedByUserId),
-    addedAtMs: documentInstantMs(row.addedAt) ?? documentInstantMs(row.createdAt),
+    addedAtMs,
     editedBy: optionalText(row.editedBy),
     editedByUserId: optionalText(row.editedByUserId),
     editedAtMs: documentInstantMs(row.editedAt),
-    dayKey: DAY_KEY.test(text(row.dayKey)) ? text(row.dayKey) : typedDayKey(row.date, zone),
+    dayKey: DAY_KEY.test(text(row.dayKey)) ? text(row.dayKey) : typedDayKey(row.date, zone) ?? documentDayKey(addedAtMs, zone),
     dateMs,
     status: normalizeMaterialWorkflowStatus(row.status),
     catalogueItemId: optionalText(row.catalogueItemId),

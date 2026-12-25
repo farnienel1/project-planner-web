@@ -5,7 +5,7 @@ import { DEADLINE_SAVE_TIMEOUT_MESSAGE, createDeadlineSaver, deadlinesFromRows }
 import type { DeadlineEdit, DeadlineTransaction } from './deadlineSaver.ts'
 import { deadlineFormChange, deadlineFormOverNewer, deadlineFormValues } from './editForm.ts'
 import type { DeadlineFormValues } from './editForm.ts'
-import { applyCreatedHistory, pressedDeadline, progressPercent, rescheduleDeadline } from './logic.ts'
+import { applyCreatedHistory, pressedDeadline, progressPercent, rescheduleDeadline, withFileAttached } from './logic.ts'
 import type { Deadline } from './types.ts'
 
 const JOB = 'JOB-1'
@@ -301,6 +301,28 @@ test('an edit whose answer was lost is saved again from the copy that was stored
   assert.equal(again.refused, null)
   assert.equal(job.one('D1').title, 'First fix WCs')
   assert.equal(job.one('D1').history.filter((line) => line.kind.type === 'assigned').length, 1)
+})
+
+test('P793: a file saved without an answer is not called theirs after a colleague changes the title', async () => {
+  const job = stored(deadline('D1', 'First fix'))
+  const { save } = createDeadlineSaver(30)
+  const opened = job.one('D1')
+  const mine = { name: 'mine.pdf', url: 'orgs/o/deadlines/mine.pdf' }
+  const typed = { ...deadlineFormValues(opened), detail: 'Risers only' }
+  const change = form('D1', opened, typed)
+  const edit: DeadlineEdit = { id: 'D1', opened, change: (from) => withFileAttached(change(from), mine.name, mine.url, 'Pat Lee', at(5)) }
+  await assert.rejects(save('job', JOB, edit, job.answerLost), failed(DEADLINE_SAVE_TIMEOUT_MESSAGE))
+  assert.equal(job.one('D1').fileURL, mine.url)
+  const says = async (picked: { name: string; url: string | null }) => {
+    const { refused } = await save('job', JOB, edit, job.transaction)
+    assert.ok(refused?.current)
+    return deadlineFormOverNewer(opened, typed, refused.current, picked).both
+  }
+  job.elsewhere('D1', (row) => ({ ...row, title: 'Theirs' }))
+  assert.deepEqual(await says(mine), [])
+  // Their own file over mine is named, also under the same name.
+  job.elsewhere('D1', (row) => ({ ...row, fileName: mine.name, fileURL: 'orgs/o/deadlines/theirs.pdf' }))
+  assert.deepEqual(await says(mine), ['file'])
 })
 
 test('rows this app cannot read are left on the list exactly as stored', async () => {

@@ -279,6 +279,40 @@ export function parseTaskFilters(raw: unknown): Required<TaskFilters> {
   }
 }
 
+/**
+ * Android P154: a remembered filter set without the jobs and people that are no longer offered (a deleted job, a person key
+ * that changed). `loaded` is false until every list the filters are judged against has loaded; until then, and when nothing
+ * is dropped, the answer is the filter set given. Priority and due are always kept.
+ *
+ * `creators` is the "Assigned by" list of `taskFilterOptions`; `personKeys` (the `keys` of `taskPersonKeys`) also judges the
+ * assignee, and is left out by an app that keeps that one. On both the website and the iPhone differ (with the owner).
+ */
+export function pruneTaskFilters(
+  filters: Required<TaskFilters>,
+  offered: {
+    loaded: boolean
+    /** Every project and small works job, not only those with a task. */
+    locations: ReadonlyArray<TaskFilterLocation> | null | undefined
+    creators: ReadonlyArray<{ value: string }> | null | undefined
+    personKeys?: Readonly<Record<string, string>> | null
+  }
+): Required<TaskFilters> {
+  if (offered?.loaded !== true) return filters
+  const job = (value: string, kind: TaskFilterLocation['kind']) =>
+    !value || (offered.locations || []).some((row) => row?.kind === kind && lower(row.id) === lower(value))
+  // `id:` is a person none of the lists knows: a task may still name them.
+  const assignee = (key: string, keys: Readonly<Record<string, string>>) => !key || key.startsWith('id:') || Object.values(keys).includes(key)
+  const next = {
+    ...filters,
+    projectId: job(filters.projectId, 'project') ? filters.projectId : '',
+    smallWorksId: job(filters.smallWorksId, 'smallWorks') ? filters.smallWorksId : '',
+    creatorKey: (offered.creators || []).some((row) => row?.value === filters.creatorKey) ? filters.creatorKey : '',
+    assigneeKey: !offered.personKeys || assignee(filters.assigneeKey, offered.personKeys) ? filters.assigneeKey : '',
+  }
+  const same = (Object.keys(next) as Array<keyof TaskFilters>).every((key) => next[key] === filters[key])
+  return same ? filters : next
+}
+
 /** A remembered sort read back safely (unknown = the default, overdue first). */
 export function parseTaskSort(raw: unknown): TaskSortKey {
   return TASK_SORTS.some((row) => row.key === raw) ? (raw as TaskSortKey) : TASK_DEFAULT_SORT

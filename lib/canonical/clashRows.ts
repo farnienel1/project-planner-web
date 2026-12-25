@@ -14,6 +14,7 @@ import type { PayrollTimePolicyState } from './payrollPolicySchedule'
 import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { clashManagerIds } from './rosterLists'
 import { managerClashGroups, operativeClashGroups, type ManagerClashGroup, type OperativeClashGroup } from './scheduleSources'
+import { jobsByIdAnyCase } from './staffAccess'
 import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 
@@ -174,7 +175,7 @@ export function operativeClashRows(input: {
   timeZone: string
 }): OperativeClashRow[] {
   const zone = zoneOrLondon(input.timeZone)
-  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
+  const jobsById = jobsByIdAnyCase(input.jobs.map((job) => [job.id, job]))
   const operativesById = new Map(input.operatives.map((row) => [row.id, row]))
   const people = clashBookingPeople(input.users, input.operatives, input.userIdAliases)
   const groups = operativeClashGroups({
@@ -226,8 +227,8 @@ export function managerClashRows(input: {
   timeZone: string
 }): ManagerClashRow[] {
   const zone = zoneOrLondon(input.timeZone)
-  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
-  const jobTitles = new Map(input.jobs.map((job) => [job.id, `${job.jobNumber} ${job.siteName}`.trim()]))
+  const jobsById = jobsByIdAnyCase(input.jobs.map((job) => [job.id, job]))
+  const jobTitles = jobsByIdAnyCase(input.jobs.map((job) => [job.id, `${job.jobNumber} ${job.siteName}`.trim()]))
   const usersById = new Map(input.users.map((user) => [user.id, user]))
   const groups = managerClashGroups({
     managerIds: clashManagerIdsFromUsers(input.users),

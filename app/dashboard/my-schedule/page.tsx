@@ -10,7 +10,7 @@ import { userBookingRemoveAction, userCanWriteBooking } from '@/lib/access/booki
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { useProjectStore } from '@/lib/stores/projectStore'
-import { bookingIdsForAccount, bookingOccupiesDay, personSignatureName } from '@/lib/canonical'
+import { bookingIdsForAccount, bookingOccupiesDay, jobsByIdAnyCase, personSignatureName } from '@/lib/canonical'
 import {
   findOperativeForUser,
   getActiveOperativesForScheduling,
@@ -109,13 +109,10 @@ function MySchedulePageContent() {
     return map
   }, [operatives])
 
-  const projectsById = useMemo(() => {
-    const map = new Map<string, string>()
-    ;[...projects, ...smallWorks].forEach((p) => {
-      map.set(p.id, p.siteName || p.jobNumber || p.id)
-    })
-    return map
-  }, [projects, smallWorks])
+  const projectsById = useMemo(
+    () => jobsByIdAnyCase([...projects, ...smallWorks].map((p) => [p.id, p.siteName || p.jobNumber || p.id])),
+    [projects, smallWorks]
+  )
 
   // Every id this person's bookings may carry: catalogue rows on the email, the users id and former invite ids
   // (`bookingIdsForAccount`), so a re-added person sees days booked under any of them.
@@ -272,7 +269,11 @@ function MySchedulePageContent() {
   }
 
   const assignedRow = (booking: (typeof bookings)[number]): AssignedScheduleBooking => {
-    const project = [...projects, ...smallWorks].find((row) => row.id === booking.projectId)
+    // The project first when a job is stored as both; an old iPhone filed the booking under the id in capitals.
+    const allJobs = [...projects, ...smallWorks]
+    const jobId = String(booking.projectId || '')
+    const project =
+      allJobs.find((row) => row.id === jobId) ?? allJobs.find((row) => row.id.toLowerCase() === jobId.toLowerCase())
     const title = project
       ? `${project.jobNumber ?? ''} ${project.siteName ?? ''}`.trim() || project.siteName || 'Scheduled work'
       : 'Scheduled work'

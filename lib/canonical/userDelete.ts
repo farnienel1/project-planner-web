@@ -14,6 +14,7 @@ import { notificationDocumentId } from './bookingLeaveNotices'
 import { bookingsToRemoveOnOperativeDelete } from './bookings'
 import { BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT, bookingTombstonePath, bookingTombstoneWriteFields } from './bookingTombstones'
 import { companyActivityRecipients, type NotificationPerson } from './notificationRecipients'
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { notificationRelatedId } from './recordsDocuments'
 import { FIRESTORE_IN_QUERY_LIMIT, type StaffAccountRole } from './staffAccess'
@@ -28,15 +29,18 @@ export type UserDeletePerson = {
   sameEmailUserIds?: ReadonlyArray<string> | null
   /** 1.34.0: informational only — `userDeleteWrites` never skips a document because of it (review fix B1). */
   ghost?: boolean | null
+  /** 1.179.0: the company the person's account names (id, path or reference), for `other_company`. */
+  homeOrganizationId?: unknown
 }
 
-export type UserDeleteRefusal = 'not_admin' | 'self' | 'super_admin' | 'creator' | 'admin_needs_super_admin' | 'operatives_only'
+export type UserDeleteRefusal = 'not_admin' | 'self' | 'super_admin' | 'creator' | 'other_company' | 'admin_needs_super_admin' | 'operatives_only'
 
 export const USER_DELETE_REFUSAL_MESSAGES: Readonly<Record<UserDeleteRefusal, string>> = {
   not_admin: 'Only an admin can delete people.',
   self: 'You cannot delete your own account here.',
   super_admin: 'The super admin cannot be deleted.',
   creator: 'The company owner cannot be deleted.',
+  other_company: "This person's account belongs to another company, so it can only be deleted there.",
   admin_needs_super_admin: 'Only the super admin can delete an admin.',
   operatives_only: 'With the Operatives permission you can delete operatives only.',
 }
@@ -54,11 +58,15 @@ function text(value: unknown): string {
  * an admin or super admin outside operative mode deletes; never themselves (any of their ids); never the
  * super admin or the organisation creator (`creatorUserId`); an admin who is not super admin deletes only people who
  * are not admins. 1.31.0 (owner decision 7): a manager with the Operatives toggle (`actorManagesOperatives`) deletes
- * operatives only (`operatives_only` otherwise), never themselves.
+ * operatives only (`operatives_only` otherwise), never themselves. 1.179.0: a person whose own company
+ * (`target.homeOrganizationId`) is another one than `organizationId` is never deleted here (`other_company`): a delete
+ * takes their whole account. While either is not known the answer is as before.
  */
 export type UserDeleteOptions = {
   roster?: ReadonlyArray<PersonRosterRow> | null
   creatorUserId?: string | null
+  /** 1.179.0: the open company, for `other_company`. */
+  organizationId?: unknown
   /**
    * 1.31.0 (owner decision 7): the actor is a manager with the Operatives toggle in this organisation
    * (`canManageOperatives`). They may delete operatives (with or without a login) — never a manager, an admin or
@@ -76,6 +84,7 @@ export function userDeleteRefusal(
   const actorRole = actor.role
   if (!actorRole || actorRole.isOperativeMode) return 'not_admin'
   const actorIsAdmin = actorRole.isAdmin || actorRole.isSuperAdmin
+  const elsewhere = ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: target.homeOrganizationId })
   if (!actorIsAdmin) {
     if (!(actorRole.isManager && options?.actorManagesOperatives === true)) return 'not_admin'
     const operativesRoster = options?.roster ?? null
@@ -83,7 +92,8 @@ export function userDeleteRefusal(
     if (personIdSet(target, operativesRoster).some((id) => ownIds.has(key(id)))) return 'self'
     const targetRole = target.role
     const operativeOnly = !!targetRole && targetRole.isOperativeMode && !targetRole.isAdmin && !targetRole.isSuperAdmin && !targetRole.isManager
-    return operativeOnly ? null : 'operatives_only'
+    if (!operativeOnly) return 'operatives_only'
+    return elsewhere ? 'other_company' : null
   }
   const roster = options?.roster ?? null
   const actorIds = new Set(personIdSet(actor, roster).map(key))
@@ -92,9 +102,17 @@ export function userDeleteRefusal(
   if (target.role?.isSuperAdmin) return 'super_admin'
   const creator = key(options?.creatorUserId)
   if (creator && targetIds.includes(creator)) return 'creator'
+  if (elsewhere) return 'other_company'
   if (actorRole.isSuperAdmin) return null
   if (target.role?.isAdmin || target.role?.isSuperAdmin) return 'admin_needs_super_admin'
   return null
+}
+
+/** 1.179.0: what the screen says for a refusal: `USER_DELETE_REFUSAL_MESSAGES`, with the person's first name in `other_company`. */
+export function userDeleteRefusalText(refusal: UserDeleteRefusal, firstName?: unknown): string {
+  const name = text(firstName)
+  const message = USER_DELETE_REFUSAL_MESSAGES[refusal]
+  return refusal === 'other_company' && name ? message.replace("This person's", () => `${name}'s`) : message
 }
 
 /** True when `userDeleteRefusal` is null. Both apps check it before any write and hide Delete otherwise. */

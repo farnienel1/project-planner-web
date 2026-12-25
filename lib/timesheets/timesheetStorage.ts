@@ -11,6 +11,7 @@ import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { parseFirestoreDate as parseSharedFirestoreDate, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
+import { newestFirstOwnIdLast } from '@/lib/canonical/ownTimesheets'
 import { timesheetDocumentSubjectId } from '@/lib/canonical/timesheetPeriod'
 import { urlDocumentId } from '@/lib/firebase/urlDocumentId'
 import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
@@ -18,7 +19,7 @@ import { LONDON_TIME_ZONE, unixStartOfDay, dayKey } from '@/lib/ios-parity/londo
 import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
-import { newestFirstOwnIdLast, personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
+import { personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
 import { UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
 import {
   pickTimesheetRowForPeriod,
@@ -1314,7 +1315,7 @@ const DOCUMENT_ID_PREFIX_END = '\uf8ff'
  * `timesheetMemberIds`), plus sheets stored without `userId` whose document id names one of those ids
  * (`timesheetDocumentSubjectId`). `ids[0]` is the person's own id; each row's `userId` is the id it is filed under.
  * Sorted newest pay run first; within one pay run the row filed under the own id comes last, so a screen keying one
- * row per pay run keeps that one (`newestFirstOwnIdLast`). A refused query is skipped, never an error. An operative's
+ * row per pay run keeps that one (`ownTimesheetPerPeriod`). A refused query is skipped, never an error. An operative's
  * screen passes only their own id (the rules refuse an operative's alias and document-id queries).
  */
 export async function listPersonTimesheetStates(

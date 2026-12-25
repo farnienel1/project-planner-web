@@ -17,11 +17,13 @@
  *   from the profile: names, phone (`phone` on an `operatives` row, `mobileNumber` on a `managers` row; an empty profile
  *   phone removes it) and trade for everyone — exactly the §16 own-row allowlist; a staff save (admin, Operatives
  *   manager) also writes `email` and `isActive` (never on a ghost) and the pay, through `sharedDocumentPayWrite` (no
- *   pay on the row while `privatePay` is on).
+ *   pay on the row while `privatePay` is on). 1.179.0: of a person whose own company is another one, never the pay on
+ *   their account, nor its `isActive`: only `activeHere`, when this save turned them on or off here.
  * - `personPhone` — the phone a screen shows or searches for a person: the profile's mobile number first (it is the
  *   one people edit), else the row's phone.
  */
 import { operativeRowAccount, type BookingPersonDocument } from './bookingPersonId'
+import { ownCompanyIsAnother } from './orgLineManagers'
 import {
   documentOrganizationId,
   documentWriteFields,
@@ -168,7 +170,9 @@ function rowFieldsFromProfile(
   user: Record<string, unknown>,
   kind: LinkedRosterRowKind,
   actor: LinkedRosterRowActor,
-  privatePay: boolean
+  privatePay: boolean,
+  /** The person's own company is another one: `activeHere` is their status in this company, when it was just set. */
+  elsewhere: { activeHere: unknown } | null
 ): Record<string, unknown> {
   const firstName = firstText(user, USER_DOCUMENT_KEYS.firstName)
   const lastName = firstText(user, USER_DOCUMENT_KEYS.surname)
@@ -187,7 +191,8 @@ function rowFieldsFromProfile(
   if (!isGhostUser(user)) {
     const email = text(user.email)
     if (email) next.email = email
-    if (typeof user.isActive === 'boolean') next.isActive = user.isActive
+    const active = elsewhere ? elsewhere.activeHere : user.isActive
+    if (typeof active === 'boolean') next.isActive = active
   }
   // One basis and its amount; the other amount removed; no rate removes all three (§8 `readStoredRates`).
   const stored = readStoredRates(user as never)
@@ -204,12 +209,15 @@ function rowFieldsFromProfile(
     next.dayRate = stored.dayRate ?? 0
     next.hourlyRate = null
   }
-  return sharedDocumentPayWrite(next, { privatePay })
+  return sharedDocumentPayWrite(next, { privatePay: privatePay || elsewhere != null })
 }
 
 /**
  * The partial write of the person's own roster row after a profile save. `user` is the profile as saved (this
  * organisation's name for the person), `row` the row as stored, `actor` who saves: the person (`self`) or staff.
+ * 1.179.0: `organizationId` is the open company and `homeOrganizationId` the one the person's account names. When they
+ * are not the same, a staff save leaves the row's pay and active flag as stored, but for `activeHere`: the status this
+ * save gave the person in the open company. Without the two companies the answer is as before.
  */
 export function linkedRosterRowProfileFields(input: {
   user: unknown
@@ -217,11 +225,15 @@ export function linkedRosterRowProfileFields(input: {
   actor: LinkedRosterRowActor
   privatePay: boolean
   kind?: LinkedRosterRowKind
+  organizationId?: unknown
+  homeOrganizationId?: unknown
+  activeHere?: boolean | null
 }): DocumentWriteFields {
   const user = record(input?.user)
   const kind: LinkedRosterRowKind = input?.kind === 'managers' ? 'managers' : 'operatives'
   const actor: LinkedRosterRowActor = input?.actor === 'staff' ? 'staff' : 'self'
-  const next = rowFieldsFromProfile(user, kind, actor, input?.privatePay === true)
+  const elsewhere = ownCompanyIsAnother({ organizationId: input?.organizationId, homeOrganizationId: input?.homeOrganizationId })
+  const next = rowFieldsFromProfile(user, kind, actor, input?.privatePay === true, elsewhere ? { activeHere: input.activeHere } : null)
   const stored = input?.row && typeof input.row === 'object' ? record(input.row) : null
   if (!stored) return documentWriteFields({}, {})
   const write = (kind === 'managers' ? managerRowWriteFields : operativeRowWriteFields)(stored, next)

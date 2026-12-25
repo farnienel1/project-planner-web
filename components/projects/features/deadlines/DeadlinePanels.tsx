@@ -411,6 +411,7 @@ export function EditorSheet({
   people,
   audits,
   authorName,
+  uploadedURL,
   onClose,
   onSave,
 }: {
@@ -419,6 +420,8 @@ export function EditorSheet({
   people: DeadlinePerson[]
   audits: SiteAudit[]
   authorName: string
+  /** Where this file is stored, once a save has uploaded it. */
+  uploadedURL: (file: File) => string | null
   onClose: () => void
   /** Throws `DeadlineChangedError` when somebody else changed it; `existing` is then the newer copy. */
   onSave: (edit: DeadlineEdit, file: File | null) => Promise<void>
@@ -536,7 +539,7 @@ export function EditorSheet({
     } catch (err: unknown) {
       if (err instanceof DeadlineChangedError) {
         // What was typed stays; everything else now shows the newer deadline, which the next save is made on.
-        const { form, message } = deadlineFormOverNewer(existing, typed, err.current)
+        const { form, message } = deadlineFormOverNewer(existing, typed, err.current, file && { name: file.name, url: uploadedURL(file) })
         if (err.current) show(form)
         setFormError(message)
       } else {

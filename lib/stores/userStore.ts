@@ -13,7 +13,6 @@ import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } fr
 import {
   ORG_MEMBERSHIP_PERMISSION_KEYS,
   JOB_MANAGER_REMOVED_NOTICE_TYPE,
-  USER_DELETE_REFUSAL_MESSAGES,
   canManageOperatives,
   jobManagerRemovalWrites,
   jobManagerRemovedNoticeText,
@@ -27,9 +26,12 @@ import {
   parseBookingDocument,
   parseManagerSiteBookingDocument,
   userDeleteRefusal,
+  userDeleteRefusalText,
   userDeleteWrites,
   writeMetadataFields,
   linkedRosterRowFor,
+  organizationLevelFor,
+  ownCompanyIsAnother,
   linkedRosterRowProfileFields,
   type LinkedRosterRowActor,
   personRosterRowBelongs,
@@ -147,12 +149,14 @@ interface UserStoreState {
    * Rulebook 1.113.0 §11, §16: copy the saved profile (names, phone, trade; staff also email, active flag and pay) onto
    * the person's own `operatives` row (`linkedRosterRowFor`, `linkedRosterRowProfileFields`). `actor` is who saved:
    * the person (`self`, My Profile) or staff (Edit User, the default). `roster` is the organisation's users documents.
+   * 1.179.0: `activeHere` is the status this save gave the person here; of somebody whose own company is another one
+   * the active flag is copied only then, and their account's pay never.
    */
   syncLinkedOperative: (
     organizationId: string,
     user: User,
     operatives: Operative[],
-    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string }
+    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; activeHere?: boolean }
   ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
   createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
@@ -431,28 +435,31 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   }
   // The toggles, trade and annual leave settings are still one per person (`homeCompanyEditRefusal`): outside their home
   // company the whole save is refused. When the read above failed, the company on the copy the editor loaded decides.
+  // 1.179.0: so are the pay while `privatePay` is off here, and the mobile number unless it is the person's own save.
+  await securitySwitchesReady()
+  const privatePay = orgId ? privatePayFor(orgId) : false
   const homeRefusal = homeCompanyEditRefusal({
     organizationId: orgId,
     homeOrganizationId: homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId),
     changedFields: Object.keys(payload),
     firstName: user.firstName,
+    privatePay,
+    isSelf: saverId === user.id,
   })
   if (homeRefusal) throw new Error(homeRefusal)
+  // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on for this organisation, the users document takes
+  // no pay value (the rules refuse it); pay goes to the pay profile and the rate history in the same batch.
+  const accountPayload = sharedDocumentPayWrite(payload, { privatePay })
   // Outside the person's home company the users document is not this company's to write: with nothing left for it
-  // (only write metadata), it is not updated at all.
+  // (only write metadata, so also a change of private pay alone), it is not updated at all.
   const accountUpdateNeeded =
-    lineManagerTarget !== 'record' || Object.keys(payload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
+    lineManagerTarget !== 'record' || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
   const email = user.email.toLowerCase().trim()
   const [sameEmail, linkedRows] = orgId
     ? await Promise.all([sameEmailUserRefs(user, orgId, previousEmail, saverIsAdmin), linkedStaffRefs(orgId, user, previousEmail)])
     : [[], []]
   const batch = writeBatch(db)
-  // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on for this organisation, the users document takes
-  // no pay value (the rules refuse it); pay goes to the pay profile and the rate history in the same batch.
-  await securitySwitchesReady()
-  if (accountUpdateNeeded) {
-    batch.update(doc(db, 'users', user.id), sharedDocumentPayWrite(payload, { privatePay: orgId ? privatePayFor(orgId) : false }))
-  }
+  if (accountUpdateNeeded) batch.update(doc(db, 'users', user.id), accountPayload)
   if (lineManagerRecord && orgId) {
     batch.set(doc(db, 'organizations', orgId, MEMBER_LINE_MANAGERS_COLLECTION, user.id), { ...lineManagerRecord, updatedAt: serverTimestamp() })
   }
@@ -706,10 +713,15 @@ export const useUserStore = create<UserStoreState>(() => ({
     // Rulebook 1.31.0 (owner decision 7): a manager with the Operatives permission deletes operatives too.
     const refusal = userDeleteRefusal(
       actor ? { id: actor.id, email: actor.email, role: staffAccountRole(actor), formerUserIds: actor.formerUserIds } : null,
-      { id: userId, email, role: staffAccountRole(target), formerUserIds: parseFormerUserIds(stored) },
-      { creatorUserId, actorManagesOperatives: Boolean(actor && canManageOperatives(actor.permissions ? { ...actor.permissions, role: actor.role } : actor)) }
+      { id: userId, email, role: staffAccountRole(target), formerUserIds: parseFormerUserIds(stored), homeOrganizationId: stored.organizationId },
+      {
+        creatorUserId,
+        organizationId: orgId,
+        actorManagesOperatives: Boolean(actor && canManageOperatives(actor.permissions ? { ...actor.permissions, role: actor.role } : actor)),
+      }
     )
-    if (refusal) throw new Error(USER_DELETE_REFUSAL_MESSAGES[refusal])
+    // The name as this company knows them, as on the screen.
+    if (refusal) throw new Error(userDeleteRefusalText(refusal, opts?.roster?.find((row) => row.id === userId)?.firstName || stored.firstName))
     if (!orgId) throw new Error('Organisation not loaded.')
 
     const personIds = [userId, ...parseFormerUserIds(stored)]
@@ -1008,7 +1020,15 @@ export const useUserStore = create<UserStoreState>(() => ({
   createGhost: async (input) => createGhostOperative(input),
 
   syncLinkedOperative: async (organizationId, user, operatives, options) => {
-    if (!user.permissions.operativeMode) return
+    // 1.179.0: the level on the account of somebody whose own company is another one is their level there; here they
+    // may be an operative all the same (`organizationLevelFor`), and then their entry here follows this save too.
+    const homeOrganizationId = user.homeOrganizationId || user.organizationId
+    const operativeHere = () => {
+      const open = useOrganizationDocumentStore.getState()
+      const members = open.organizationId === organizationId ? (open.data?.members as Record<string, unknown> | undefined) : undefined
+      return organizationLevelFor({ organizationId, userId: user.id, membersRole: members?.[user.id] }).level === 'operative'
+    }
+    if (!user.permissions.operativeMode && !(ownCompanyIsAnother({ organizationId, homeOrganizationId }) && operativeHere())) return
     const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
     const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
     const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
@@ -1049,6 +1069,9 @@ export const useUserStore = create<UserStoreState>(() => ({
       row: stored.data(),
       actor,
       privatePay: privatePayFor(organizationId),
+      organizationId,
+      homeOrganizationId,
+      activeHere: options?.activeHere,
     })
     if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
     await updateDoc(ref, {

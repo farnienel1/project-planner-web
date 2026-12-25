@@ -1,7 +1,7 @@
 import type { Operative, User } from '@/types'
 import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
-import { qualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
+import { accountForNewEntry, qualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
 
@@ -70,14 +70,20 @@ export function findOperativeForUser(user: User, operatives: Operative[]): Opera
 
 /**
  * The `operatives` row this login's qualifications are kept on (`qualificationRowPlan`, P674). With none yet, a draft of
- * the row the first save makes (`qualificationRowCreateDocument`); nobody without an email gets one.
+ * the row the first save makes (`qualificationRowCreateDocument`); nobody without an email gets one. 1.179.0: with the
+ * open company, the draft of somebody whose own company is another one has neither the pay nor the status of their
+ * account (`accountForNewEntry`).
  */
-export function operativeRecordForUser(user: User, operatives: Operative[]): Operative | undefined {
+export function operativeRecordForUser(user: User, operatives: Operative[], organizationId?: string): Operative | undefined {
   // A list still loading is refused by the save (`patchOperativeQualifications`), never by the page.
   const plan = qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], listLoaded: true })
   if (plan.decision === 'existing') return operatives.find((row) => row.id === plan.rowId)
   if (plan.decision !== 'create') return undefined
   const now = new Date()
+  const { payBasis, dayRate, hourlyRate, isActive } = accountForNewEntry(user as Partial<User>, {
+    organizationId,
+    homeOrganizationId: user.homeOrganizationId || user.organizationId,
+  })
   return {
     id: user.id,
     firstName: user.firstName,
@@ -85,14 +91,14 @@ export function operativeRecordForUser(user: User, operatives: Operative[]): Ope
     email: user.email,
     phone: user.mobileNumber,
     startDate: user.createdAt || now,
-    hourlyRate: user.hourlyRate ?? 0,
-    dayRate: user.dayRate,
-    payBasis: user.payBasis,
+    hourlyRate: hourlyRate ?? 0,
+    dayRate,
+    payBasis,
     skills: [],
     qualifications: [],
     qualificationExpiryDates: {},
     qualificationCertificateURLs: {},
-    isActive: user.isActive !== false,
+    isActive: isActive !== false,
     tradeTypePreset: user.tradeTypePreset,
     tradeTypeCustom: user.tradeTypeCustom,
     createdAt: user.createdAt || now,

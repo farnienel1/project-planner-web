@@ -29,7 +29,7 @@ export function OperativeForm({
   const { organization, user: signedInUser } = useAuthStore()
   const { saveOperative, getOperative, operatives, loadOperatives } = useOperativeStore()
   const { users, loadUsers } = useOrgUserStore()
-  const { saveUser } = useUserStore()
+  const { prepareSaveUser, saveUser } = useUserStore()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { request: requestPaySave, ui: payDialogs } = usePaySaveGate()
@@ -180,16 +180,14 @@ export function OperativeForm({
             })
           : []
       const preflightRows = initial?.id ? await historyRowsFor(initial.id) : []
+      const account = linked && { ...linked, payBasis: rates.payBasis, dayRate: rates.dayRate, hourlyRate: rates.hourlyRate }
+      // 1.179.0: a save of the account that is refused (`homeCompanyEditRefusal`) is refused before the entry is saved.
+      if (account) await prepareSaveUser(account, organization.id, undefined, { baseline: linked, payHistoryRows: preflightRows })
       const id = await saveOperative(organization.id, operative)
       const historyRows = initial?.id ? preflightRows : await historyRowsFor(id)
-      if (linked) {
+      if (linked && account) {
         await saveUser(
-          {
-            ...linked,
-            payBasis: rates.payBasis,
-            dayRate: rates.dayRate,
-            hourlyRate: rates.hourlyRate,
-          },
+          account,
           organization.id,
           undefined,
           // Partial update of the changed pay fields only (rulebook §1, `userProfileWriteFields`), with the pay

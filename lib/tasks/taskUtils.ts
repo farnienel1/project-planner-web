@@ -1,6 +1,6 @@
 import { isTaskOverdue as projectTaskIsOverdue } from '@/lib/tasks/projectTaskFilters'
 import type { Manager, Operative, Project, ProjectTask, User } from '@/types'
-import { tasksAssignedToViewer } from '@/lib/canonical'
+import { normalizeDocumentId, tasksAssignedToViewer } from '@/lib/canonical'
 
 /**
  * Whether a task is assigned to the signed-in user: rulebook 1.35.0 `tasksAssignedToViewer` (any assignee — operative
@@ -52,17 +52,20 @@ export function isTaskOverdue(task: ProjectTask): boolean {
   return projectTaskIsOverdue(task)
 }
 
+/** The task's job in `jobs`, whatever the letter case of the job id it stores. */
+function taskJob(task: ProjectTask, jobs: Project[]): Project | undefined {
+  return jobs.find((job) => normalizeDocumentId(job.id) === normalizeDocumentId(task.projectId))
+}
+
 export function getTaskProjectHref(
   task: ProjectTask,
   projects: Project[],
   smallWorks: Project[]
 ): string | null {
   if (!task.projectId) return null
-  const isSmallWork = smallWorks.some((sw) => sw.id === task.projectId)
-  const collection = isSmallWork ? 'small-works' : 'projects'
-  const exists = projects.some((p) => p.id === task.projectId) || isSmallWork
-  if (!exists) return null
-  return `/dashboard/${collection}/${task.projectId}/tasks`
+  const smallWork = taskJob(task, smallWorks)
+  const job = smallWork ?? taskJob(task, projects)
+  return job ? `/dashboard/${smallWork ? 'small-works' : 'projects'}/${job.id}/tasks` : null
 }
 
 export function getTaskDetailHref(
@@ -79,8 +82,7 @@ export function resolveProjectName(
   projects: Project[],
   smallWorks: Project[]
 ): string {
-  const proj =
-    projects.find((p) => p.id === task.projectId) ?? smallWorks.find((sw) => sw.id === task.projectId)
+  const proj = taskJob(task, projects) ?? taskJob(task, smallWorks)
   return proj?.siteName || task.projectId || 'No project'
 }
 

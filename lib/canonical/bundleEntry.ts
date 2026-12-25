@@ -335,6 +335,8 @@ export {
   timesheetStoredStartDayKey,
   timesheetTimestampMs,
 } from './timesheetPeriod'
+// 1.179.0 (P781): the one sheet listed for each pay run.
+export { ownTimesheetPerPeriod } from './ownTimesheets'
 
 export {
   FILE_REPORT_DETAILS_MAX,
@@ -1013,6 +1015,7 @@ export {
   personRosterRowLink,
   personRosterRowsReadPlan,
   userDeleteRefusal,
+  userDeleteRefusalText,
   userDeleteWrites,
 } from './userDelete'
 export {
@@ -2265,6 +2268,7 @@ export {
   sameOrgLineManager,
   orgLineManagerEditTarget,
   organizationLineManagerFields,
+  ownCompanyIsAnother,
   parseOrgLineManager,
   withOrganizationLineManager,
 } from './orgLineManagers'
@@ -2280,6 +2284,7 @@ export {
   taskSortLabel,
   filterTasks,
   parseTaskFilters,
+  pruneTaskFilters,
   parseTaskSort,
   sortTasks,
   taskActiveFilterCount,
@@ -2925,6 +2930,7 @@ export * from './deadlineScope'
 export * from './deadlineList'
 export * from './deadlineHistory'
 export * from './deadlineFormOverNewer'
+export * from './ownQualificationReminders'
 
 // 1.146.0 (P214, P215, P216): who Book labour lists on a day, the words on each row and the clock page for one person.
 export * from './bookLabour'

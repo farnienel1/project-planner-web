@@ -204,3 +204,95 @@ test('109: in another company a toggle, the trade or an annual leave setting is 
   resetFirestore()
   assert.equal(await editSam('company-a', edits.trade), 'saved')
 })
+
+// MARK: - The rest of a person of another company (1.179.0, P796)
+
+const switches = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
+const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
+const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
+const admin = { id: 'u-actor', email: 'ann@x.test', firstName: 'Ann', surname: 'Roe', role: 'admin', isSuperAdmin: true, isActive: true, permissions: { adminAccess: true }, formerUserIds: [] } as unknown as User
+
+test('P796 1: while pay is not private a day rate is changed in his own company only', async () => {
+  // Nobody signed in to the store: the pay profile is not written, so only the account is looked at.
+  useAuthStore.setState({ user: null })
+  const rate = (user: User): User => ({ ...user, payBasis: 'day', dayRate: 250 })
+  switches.setSecuritySwitchConfigForTests({ privatePay: false })
+  assert.equal(await editSam('COMPANY-B', rate), REFUSED)
+  assert.deepEqual([writes.length, store.get('users/SAM')], [0, sam()], 'nothing written, not here either')
+  assert.equal(await editSam('COMPANY-A', rate), 'saved')
+  assert.equal((store.get('users/SAM') as Data).dayRate, 250)
+  switches.setSecuritySwitchConfigForTests({ privatePay: true })
+  assert.equal(await editSam('COMPANY-B', rate), 'saved', 'private pay: this company keeps its own')
+  assert.equal(writes.some((write) => write.path === 'users/SAM'), false, 'his account is not touched, not even its save stamps')
+  assert.equal(await editSam('COMPANY-B', (user) => ({ ...rate(user), mobileNumber: '07700 900123' })), REFUSED)
+  assert.equal(await editSam('COMPANY-A', rate), 'saved')
+  assert.deepEqual(writes.filter((write) => write.path === 'users/SAM').map((write) => Object.keys(write.data as Data)), [['updatedAt']], 'his own company: as before')
+  switches.setSecuritySwitchConfigForTests(null)
+})
+
+test('P796 4: the mobile number: refused for an admin elsewhere, never for the person themselves; the name still goes on', async () => {
+  useAuthStore.setState({ user: admin })
+  const mobile = (user: User): User => ({ ...user, mobileNumber: '07700 900123' })
+  assert.equal(await editSam('COMPANY-B', mobile), REFUSED)
+  assert.equal(writes.length, 0)
+  assert.equal(await editSam('COMPANY-A', mobile), 'saved')
+  assert.equal(await editSam('COMPANY-B', (user) => ({ ...user, firstName: 'Samuel' })), 'saved')
+  assert.equal((store.get('users/SAM') as Data).firstName, 'Sam', 'his account keeps its name')
+  signInAs('SAM')
+  assert.equal(await editSam('COMPANY-B', mobile), 'saved')
+  assert.equal((store.get('users/SAM') as Data).mobileNumber, '07700 900123')
+})
+
+test('P796 2: Delete user in another company is refused with his name, and nothing goes; in his own he goes', async () => {
+  useAuthStore.setState({ user: admin })
+  const people = [{ ...admin, id: 'SAM', email: 'sam@x.test', firstName: 'Sammy' }]
+  for (const [organizationId, roster, message] of [
+    ['COMPANY-B', people, "Sammy's account belongs to another company, so it can only be deleted there."],
+    ['COMPANY-B', undefined, "Sam's account belongs to another company, so it can only be deleted there."],
+  ] as const) {
+    resetFirestore({ 'users/SAM': sam(), 'organizations/COMPANY-B': { creatorUserId: 'u-actor' } })
+    const before = JSON.stringify([...store])
+    await assert.rejects(useUserStore.getState().deleteUser('SAM', { organizationId, email: 'sam@x.test', roster }), { message })
+    assert.equal(JSON.stringify([...store]), before)
+  }
+  resetFirestore({ 'users/SAM': sam(), 'organizations/COMPANY-A': { creatorUserId: 'u-actor', members: { SAM: 'operative' } } })
+  await useUserStore.getState().deleteUser('SAM', { organizationId: 'COMPANY-A', email: 'sam@x.test' })
+  assert.equal(store.has('users/SAM'), false)
+})
+
+test('P796 5: his entry here keeps its own status and pay; Deactivate and Reactivate here still reach it', async () => {
+  useAuthStore.setState({ user: admin })
+  const row = { firstName: 'S', lastName: 'Lee', name: 'S Lee', email: 'sam@x.test', isActive: false, payBasis: 'day', dayRate: 150 }
+  const copyOnto = async (company: string, activeHere?: boolean) => {
+    const path = `organizations/${company}/operatives/OP1`
+    resetFirestore({ 'users/SAM': { ...sam(), payBasis: 'day', dayRate: 200 }, [path]: row })
+    const user = (await useUserStore.getState().getUser('SAM')) as User
+    await useUserStore.getState().syncLinkedOperative(company, user, [{ id: 'OP1', ...row }] as never, { actor: 'staff', roster: [user], activeHere })
+    const { firstName, isActive, dayRate } = store.get(path) as Data
+    return [firstName, isActive, dayRate]
+  }
+  assert.deepEqual(await copyOnto('COMPANY-B'), ['Sam', false, 150])
+  assert.deepEqual(await copyOnto('COMPANY-B', true), ['Sam', true, 150])
+  assert.deepEqual(await copyOnto('COMPANY-A'), ['Sam', true, 200], 'his own company: as before')
+})
+
+test('P796 5: a manager in his own company and an operative here: Deactivate here reaches his entry', async () => {
+  useAuthStore.setState({ user: admin })
+  const row = { firstName: 'S', lastName: 'Lee', name: 'S Lee', email: 'sam@x.test', isActive: true, payBasis: 'day', dayRate: 150 }
+  const manager = { ...sam(), role: 'manager', operativeMode: false, manager: true, permissions: { manager: true }, payBasis: 'day', dayRate: 200 }
+  const turnOff = async (company: string, role?: string) => {
+    const path = `organizations/${company}/operatives/OP1`
+    resetFirestore({ 'users/SAM': manager, [path]: row })
+    useOrganizationDocumentStore.setState({ organizationId: company, data: role ? { members: { SAM: role } } : null })
+    const user = (await useUserStore.getState().getUser('SAM')) as User
+    assert.equal(user.permissions.operativeMode, false)
+    await useUserStore.getState().syncLinkedOperative(company, { ...user, isActive: false }, [{ id: 'OP1', ...row }] as never, { actor: 'staff', roster: [user], activeHere: false })
+    const { isActive, dayRate } = store.get(path) as Data
+    return [isActive, dayRate]
+  }
+  assert.deepEqual(await turnOff('COMPANY-B', 'operative'), [false, 150])
+  assert.deepEqual(await turnOff('COMPANY-B'), [false, 150], 'the members list not read yet')
+  assert.deepEqual(await turnOff('COMPANY-B', 'manager'), [true, 150], 'a manager here too: as before')
+  assert.deepEqual(await turnOff('COMPANY-A', 'operative'), [true, 150], 'his own company: as before')
+  useOrganizationDocumentStore.setState({ organizationId: '', data: null })
+})

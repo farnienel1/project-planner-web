@@ -31,6 +31,7 @@ import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from '.
 import { timesheetDaysForPerson } from './peopleDocuments'
 import { personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
 import { normalizeDocumentId } from './scheduleSources'
+import { jobsByIdAnyCase } from './staffAccess'
 import { signedTimesheetBookingChanges, signedTimesheetChangesWithPayMarker, type SignedTimesheetBookingDocument, type SignedTimesheetLine } from './timesheetBookingChanges'
 import {
   payrollLineReview,
@@ -436,8 +437,8 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
       zone
     )
   )
-  const jobsById = new Map<string, TimesheetPayrollJob>()
-  for (const job of input.jobs) if (!jobsById.has(job.id)) jobsById.set(job.id, job)
+  // Backwards, so the first of two jobs with one id wins.
+  const jobsById = jobsByIdAnyCase([...input.jobs].reverse().map((job) => [job.id, job]))
   const projectLabel = (projectId: string | null | undefined): { jobNumber: string; siteName: string } => {
     if (!projectId) return { jobNumber: '—', siteName: 'Unknown Project' }
     const match = jobsById.get(projectId)

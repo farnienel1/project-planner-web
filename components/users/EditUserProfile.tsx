@@ -542,7 +542,7 @@ export function EditUserProfile({
     }
   }, [organization?.id, userId, getUser])
 
-  const linkedOperative = target ? operativeRecordForUser(target, operatives) : undefined
+  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id) : undefined
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
   // ids, catalogue rows on their email, the email itself), with the region's bank holidays — the same figure as their
   // Annual leave screen and My Profile. Before 1.35.0 this matched one users id and one operatives row, no bank holidays.
@@ -682,6 +682,8 @@ export function EditUserProfile({
   // The viewer passes Super Admin on (Change Super Admin) by the same answer, so a creator with no flag stored can.
   const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser)
   const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId })
+  // 1.179.0: nobody whose own company is another one is offered.
+  const superAdminChoices = mayChangeSuperAdmin && currentUser ? superAdminSuccessors(users, currentUser.id, { organizationId: organization?.id }) : []
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -689,9 +691,17 @@ export function EditUserProfile({
       currentUser &&
       canDeleteUser(
         { id: currentUser.id, email: currentUser.email, role: staffAccountRole(currentUser), formerUserIds: currentUser.formerUserIds },
-        { id: target.id, email: target.email, role: staffAccountRole(target), formerUserIds: target.formerUserIds },
+        {
+          id: target.id,
+          email: target.email,
+          role: staffAccountRole(target),
+          formerUserIds: target.formerUserIds,
+          homeOrganizationId: target.homeOrganizationId || target.organizationId,
+        },
         {
           creatorUserId: (organization as { creatorUserId?: string } | null)?.creatorUserId ?? null,
+          // 1.179.0: no Delete for somebody whose own company is another one.
+          organizationId: organization?.id,
           // 1.31.0 (owner decision 7): a manager with the Operatives permission deletes operatives.
           // Where the security rules accept an Operatives manager's writes (`canManageOperativesOnly`).
           actorManagesOperatives: canManageOperativesOnly(currentUser),
@@ -1236,13 +1246,14 @@ export function EditUserProfile({
       // Only when this save changes it (second review of #371): it also writes the membership, which another
       // company's profile refuses — never run it on a save that leaves the active flag alone.
       const wasActive = (storedBefore ?? previous).isActive !== false
-      if (wasActive !== (toSave.isActive !== false)) {
+      const activeChanged = wasActive !== (toSave.isActive !== false)
+      if (activeChanged) {
         afterProfile('setUserActive', 'active', () =>
           setUserActive(toSave.id, toSave.isActive, organization.id, rosterDocs)
         )
       }
       afterProfile('syncLinkedOperative', 'operativesRecord', () =>
-        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email })
+        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, activeHere: activeChanged ? toSave.isActive !== false : undefined })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
@@ -1378,7 +1389,7 @@ export function EditUserProfile({
             )
           )
         }
-        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextUser, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email }), () => undefined))
+        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextUser, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, activeHere: next }), () => undefined))
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
@@ -2452,11 +2463,11 @@ export function EditUserProfile({
         >
           <div className="up-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h2>Change Super Admin</h2>
-            {superAdminSuccessors(users, currentUser.id).length === 0 ? (
+            {superAdminChoices.length === 0 ? (
               <p>{SUPER_ADMIN_SUCCESSOR_EMPTY}</p>
             ) : (
               <ul>
-                {superAdminSuccessors(users, currentUser.id).map((person) => (
+                {superAdminChoices.map((person) => (
                   <li key={person.id}>
                     <button
                       type="button"

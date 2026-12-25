@@ -25,7 +25,7 @@ import { zoneOrLondon } from './dayKeys'
 import { slotInterval } from './engine'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from './organizationSettings'
 import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
-import { jobKind } from './staffAccess'
+import { jobKind, jobsByIdAnyCase } from './staffAccess'
 import { warningCard, warningDismissRequest, warningHoursText, type WarningCard, type WarningDismissRequest } from './warningCards'
 
 /** A booking's job as its reader gives it (`parseJobDocument`). */
@@ -146,7 +146,7 @@ function entriesOf(
 
 /** Operative double bookings (`operativeClashRows`), each with its bookings' rows, its card and its Dismiss question. */
 export function operativeClashCards(input: OperativeClashCardsInput): OperativeClashCard[] {
-  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
+  const jobsById = jobsByIdAnyCase(input.jobs.map((job) => [job.id, job]))
   return operativeClashRows(input).map((row) => {
     const clash = { kind: 'operativeClash' as const, personName: row.name, dayKey: row.dayKey, entries: entriesOf(row.places, input, jobsById) }
     const { resolutionKey, pairs } = row.group
@@ -156,7 +156,7 @@ export function operativeClashCards(input: OperativeClashCardsInput): OperativeC
 
 /** Manager and admin double bookings (`managerClashRows`), each with its rows, its card and its Dismiss question. */
 export function managerClashCards(input: ManagerClashCardsInput): ManagerClashCard[] {
-  const jobsById = new Map(input.jobs.map((job) => [job.id, job]))
+  const jobsById = jobsByIdAnyCase(input.jobs.map((job) => [job.id, job]))
   return managerClashRows(input).map((row) => {
     const { name: personName, personLevel, dayKey } = row
     const clash = { kind: 'managerClash' as const, personLevel, personName, dayKey, entries: entriesOf(row.places, input, jobsById) }

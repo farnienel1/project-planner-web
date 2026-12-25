@@ -30,6 +30,7 @@ import { normalizeDocumentId } from './scheduleSources'
 import {
   WARNING_SCOPE_ALL,
   dailyOverviewScopeFor,
+  jobsByIdAnyCase,
   type DailyOverviewScope,
   type JobAccessViewer,
   type WarningScopeRosterRow,
@@ -298,11 +299,11 @@ function jobNumberSite(job: { jobNumber?: string | null; siteName?: string | nul
 function managerSiteJobTitle(jobs: ManagerSiteBookingJobs | null | undefined, jobId: string): string | undefined {
   if (!jobs) return undefined
   if (jobs instanceof Map) return jobs.get(jobId)
-  if (Array.isArray(jobs)) {
-    const job = (jobs as ReadonlyArray<TitledJob>).find((row) => row?.id === jobId)
-    return job && jobNumberSite(job)
-  }
-  return Object.prototype.hasOwnProperty.call(jobs, jobId) ? (jobs as Readonly<Record<string, string>>)[jobId] : undefined
+  // The first of two rows with one id wins; the job's id in any letter case (§1 "Job keys").
+  const titles = Array.isArray(jobs)
+    ? (jobs as ReadonlyArray<TitledJob>).filter(Boolean).reverse().map((job) => [job.id, jobNumberSite(job)] as const)
+    : Object.entries(jobs as Readonly<Record<string, string>>)
+  return jobsByIdAnyCase(titles).get(jobId)
 }
 
 /**
@@ -500,7 +501,7 @@ export type LeaveCoverageRowsForDaysInput = {
 export function leaveCoverageRowsForDays(input: LeaveCoverageRowsForDaysInput): LeaveCoverageRow[] {
   const { startDayKey, endDayKey } = input
   const inRange = (key: string): boolean => key >= startDayKey && key <= endDayKey
-  const projectsById = new Map(input.projects.map((project) => [project.id, jobNumberSite(project)]))
+  const projectsById = jobsByIdAnyCase(input.projects.map((project) => [project.id, jobNumberSite(project)]))
   return leaveCoverageRows({
     timeZone: input.timeZone,
     startDayKey,

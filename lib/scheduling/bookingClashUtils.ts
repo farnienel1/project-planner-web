@@ -23,7 +23,7 @@ import {
   operativeClashCards,
   type PayrollTimePolicyState,
 } from '@/lib/canonical'
-import { isSameBookingRequest, normalizeDocumentId } from '@/lib/canonical'
+import { isSameBookingRequest, jobsByIdAnyCase, normalizeDocumentId } from '@/lib/canonical'
 import { operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
@@ -110,7 +110,7 @@ export function detectOperativeClashes({
   day?: OrgPayrollTimePolicy | PayrollTimePolicyState | null
   timeZone?: string
 }): OperativeBookingClash[] {
-  const projectsById = new Map(projects.map((p) => [p.id, p]))
+  const projectsById = jobsByIdAnyCase(projects.map((p) => [p.id, p]))
   const clashes: OperativeBookingClash[] = []
 
   for (const operativeId of operativeIds) {
@@ -248,7 +248,7 @@ export function computeOperativeBookingClashWarnings(
   }
 ): OperativeBookingClashWarning[] {
   const zone = organizationZoneOr(options?.timeZone)
-  const projectsById = new Map(projects.map((p) => [p.id, p]))
+  const projectsById = jobsByIdAnyCase(projects.map((p) => [p.id, p]))
   const payrollPolicy = options?.payrollPolicy ?? DEFAULT_PAYROLL_POLICY
   // 1.23.0: each booking's named slot under the working hours in effect on its own day.
   const day = options?.payrollPolicyState ?? payrollPolicy

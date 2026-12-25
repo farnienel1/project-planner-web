@@ -25,6 +25,8 @@ export class FakeTimestamp {
 const sentinel = (name: string) => ({ _methodName: name })
 export const store = new Map<string, Data>()
 export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data: unknown }> = []
+/** The live queries asked for. */
+export const listened: Query[] = []
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
 /** Paths whose document is at Firestore's size limit: a write that makes it longer is refused. */
@@ -84,6 +86,7 @@ const firestore = {
   }),
   setDoc: async (ref: Ref, data: Data, options?: { merge?: boolean }) => write(options?.merge ? 'merge' : 'set', ref.path, data),
   updateDoc: async (ref: Ref, data: Data) => write('update', ref.path, data),
+  deleteDoc: async (ref: Ref) => void store.delete(ref.path),
   // All or nothing: the writes are kept until the body ends, and none is made when one of them is refused.
   runTransaction: async (_db: unknown, body: (transaction: unknown) => Promise<unknown>) => {
     for (;;) {
@@ -129,7 +132,11 @@ const firestore = {
       },
     }
   },
-  onSnapshot: () => () => undefined,
+  // Nothing arrives; the test reads what was asked for.
+  onSnapshot: (query: Query) => {
+    listened.push({ path: query.path, filters: query.filters })
+    return () => undefined
+  },
 }
 
 const config = { db: { fake: true }, auth: { currentUser: { uid: 'u-actor' } }, storage: null }
@@ -154,6 +161,7 @@ export function loadWithFakeFirestore<T>(path: string): T {
 export function resetFirestore(docs: Record<string, Data> = {}) {
   store.clear()
   writes.length = 0
+  listened.length = 0
   refused.clear()
   atSizeLimit.clear()
   trouble.meanwhile.length = 0

@@ -6,7 +6,7 @@
 import { hasAccess, type OrgBillingAccessInput } from './billingAccess'
 import { isHomeOrganization, organizationLineManagerFields } from './orgLineManagers'
 import { ORG_MEMBERSHIP_DEFAULT_ON, ORG_MEMBERSHIP_PERMISSION_KEYS, parseOrgMembershipDocument, type OrgMembershipPermissionKey } from './orgMembership'
-import { documentOrganizationId } from './peopleDocuments'
+import { USER_DOCUMENT_KEYS, documentOrganizationId } from './peopleDocuments'
 import { organizationLevelFor, organizationSelfManageFlags } from './orgRoster'
 import { displayOrganizationName, parseOrganizationName } from './organizationSettings'
 import { PAY_PROFILE_FIELDS } from './payProfile'
@@ -285,8 +285,8 @@ export const HOME_COMPANY_ONLY_USER_FIELDS = [
 
 /**
  * What Edit user saves once for a person, on their account, though it is a company's own setting: every toggle, the
- * trade and the annual leave settings. The name, line manager, level, Active and pay are not here: another company
- * already keeps its own.
+ * trade and the annual leave settings. The name, line manager, level and Active are not here: another company already
+ * keeps its own. Pay is one of these only while `privatePay` is off (`homeCompanyEditRefusal`).
  */
 const HOME_COMPANY_EDIT_FIELDS: ReadonlySet<string> = new Set([
   ...ORG_MEMBERSHIP_PERMISSION_KEYS,
@@ -296,22 +296,39 @@ const HOME_COMPANY_EDIT_FIELDS: ReadonlySet<string> = new Set([
   ...HOME_COMPANY_ONLY_USER_FIELDS.filter((key) => !(PAY_PROFILE_FIELDS as readonly string[]).includes(key)),
 ])
 
+/** 1.179.0: the photo and the mobile number, one of each per person. The person themselves may change theirs anywhere. */
+const OWN_CONTACT_FIELDS: ReadonlySet<string> = new Set([
+  ...USER_DOCUMENT_KEYS.mobileNumber,
+  ...USER_DOCUMENT_KEYS.profilePhotoURL,
+  'profilePhotoUpdatedAt',
+])
+
 /**
  * §11 (owner: a change made in company B must never change the person in company A): the message that refuses an admin's
  * save of a person, "Change this in Sam's own company.", or null when it may go on. It is refused when the open company
  * is not the person's own (`isHomeOrganization` of the company their users document names) and the save changes a
  * toggle, the trade or an annual leave setting. `changedFields` are the `users/{uid}` fields the save would write;
  * nothing of a refused save is written. An account that names no company has no other company to change: null.
+ *
+ * 1.179.0: also the pay (`PAY_PROFILE_FIELDS`) unless `privatePay` is exactly true for the open company, because pay is
+ * then still on the one account; and the profile photo and mobile number, unless `isSelf` (the signed-in person is
+ * changing their own profile).
  */
 export function homeCompanyEditRefusal(input: {
   organizationId: unknown
   homeOrganizationId: unknown
   changedFields: ReadonlyArray<string>
   firstName?: unknown
+  privatePay?: boolean | null
+  isSelf?: boolean | null
 }): string | null {
   const home = documentOrganizationId(input?.homeOrganizationId)
   if (!home || isHomeOrganization({ organizationId: home }, input.organizationId)) return null
-  if (!(input.changedFields ?? []).some((field) => HOME_COMPANY_EDIT_FIELDS.has(String(field).split('.')[0]))) return null
+  const ownCompanyOnly = (key: string) =>
+    HOME_COMPANY_EDIT_FIELDS.has(key) ||
+    (input.privatePay !== true && (PAY_PROFILE_FIELDS as readonly string[]).includes(key)) ||
+    (input.isSelf !== true && OWN_CONTACT_FIELDS.has(key))
+  if (!(input.changedFields ?? []).some((field) => ownCompanyOnly(String(field).split('.')[0]))) return null
   const name = text(input.firstName)
   return `Change this in ${name ? `${name}'s` : "this person's"} own company.`
 }

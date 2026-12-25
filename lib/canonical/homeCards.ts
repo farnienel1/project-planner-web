@@ -173,7 +173,7 @@ export function homeUpNextManagerRowText(input: {
   const raw = String(input.booking.timeSlot ?? '').trim().toUpperCase()
   const slot = input.timeRange || SLOT_NAMES[raw] || String(input.booking.timeSlot ?? '')
   return {
-    title: managerSiteBookingDisplayTitle(input.booking, new Map(Object.entries(input.siteNameByJobId || {}))),
+    title: managerSiteBookingDisplayTitle(input.booking, input.siteNameByJobId),
     subtitle: `${input.startText} · ${slot}`,
   }
 }

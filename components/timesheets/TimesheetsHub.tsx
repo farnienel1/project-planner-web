@@ -46,7 +46,7 @@ import { TimesheetsScreen, type TeamTimesheetTab } from '@/components/timesheets
 import { TimesheetPeriodPage } from '@/components/timesheets/TimesheetPeriodPage'
 import { TimesheetScreenBoundary } from '@/components/timesheets/TimesheetScreenBoundary'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
-import { resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
+import { ownTimesheetPerPeriod, resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
 import { organizationTimeZone, TIMESHEET_LOOKBACK_PERIODS, timesheetsLandingIsAdmin } from '@/lib/canonical'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
@@ -764,15 +764,22 @@ function MineTimesheetsList({
         referenceDayKey: dayKey(new Date(), timeZone),
         timeZone,
       })
-      for (const row of rows) {
-        const resolved = resolveTimesheetPeriod({
-          storedStartDayKey: dayKey(row.weekStart, timeZone),
-          storedEndDayKey: row.endDayKey,
-          currentPeriod: live,
-        })
+      // Rulebook 1.179.0 (P781): one sheet per pay run, the one under the present login when there is one.
+      const listed = ownTimesheetPerPeriod(
+        rows.map((row) => ({
+          ...row,
+          ...resolveTimesheetPeriod({
+            storedStartDayKey: dayKey(row.weekStart, timeZone),
+            storedEndDayKey: row.endDayKey,
+            currentPeriod: live,
+          }),
+        })),
+        plan.ids[0] ?? ''
+      )
+      for (const sheet of listed) {
         const period = {
-          start: dateFromDayKey(resolved.startDayKey, timeZone),
-          end: dateFromDayKey(resolved.endDayKey, timeZone),
+          start: dateFromDayKey(sheet.startDayKey, timeZone),
+          end: dateFromDayKey(sheet.endDayKey, timeZone),
         }
         const key = periodKey(period)
         if (key === currentKey) continue
@@ -798,15 +805,9 @@ function MineTimesheetsList({
         setDrafts(next)
         return
       }
-      for (const row of rows) {
-        const resolved = resolveTimesheetPeriod({
-          storedStartDayKey: dayKey(row.weekStart, timeZone),
-          storedEndDayKey: row.endDayKey,
-          currentPeriod: live,
-        })
-        const key = `${resolved.startDayKey}|${resolved.endDayKey}`
-        if (!next.has(key)) continue
-        next.set(key, row.draft)
+      for (const sheet of listed) {
+        const key = `${sheet.startDayKey}|${sheet.endDayKey}`
+        if (next.has(key)) next.set(key, sheet.draft)
       }
       setDrafts(next)
     })

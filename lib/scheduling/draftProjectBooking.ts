@@ -39,7 +39,7 @@ function emailKey(value: string | undefined): string {
 }
 
 function projectLabel(projectId: string, projects: Project[]): string {
-  const project = projects.find((p) => p.id === projectId)
+  const project = projects.find((p) => normalizeDocumentId(p.id) === normalizeDocumentId(projectId))
   if (!project) return ORPHAN_BOOKING_LABEL
   return `${project.jobNumber} ${project.siteName}`.trim()
 }

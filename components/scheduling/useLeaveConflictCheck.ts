@@ -25,7 +25,7 @@ import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
-import { bookingRequestClashIds, ORPHAN_BOOKING_LABEL, personIdSet, type PayrollTimePolicyState } from '@/lib/canonical'
+import { bookingRequestClashIds, jobsByIdAnyCase, ORPHAN_BOOKING_LABEL, personIdSet, type PayrollTimePolicyState } from '@/lib/canonical'
 import { rowReplaceOffer } from '@/lib/scheduling/bookingReplaceOffer'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 import { clockText } from '@/lib/warnings/clashIntervals'
@@ -121,7 +121,7 @@ export function useLeaveConflictCheck(payrollOverride?: OrgPayrollTimePolicy | P
         for (const alias of samePersonBookingIds(id, users, operatives)) operativeIds.add(alias)
       }
       const userIds = new Set(accountIds.map((id) => id.toLowerCase()))
-      const titles = new Map(
+      const titles = jobsByIdAnyCase(
         [...projects, ...smallWorks].map((work) => [work.id, `${work.jobNumber ?? ''} ${work.siteName ?? ''}`.trim() || work.id])
       )
       // The person's labour and manager schedule bookings (any of their ids), less the one being edited.

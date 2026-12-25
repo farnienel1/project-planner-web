@@ -608,6 +608,22 @@ export function jobIdQueryValues(ids: ReadonlyArray<string> | null | undefined):
   return out
 }
 
+/**
+ * `[job id, value]` rows as a map whose `get` finds the job of a record in any letter case of its stored job id
+ * (§1 "Job keys"): an old iPhone filed bookings and material lines under the job's id in capitals. A job's own id
+ * always wins; with one id twice the later row wins, as in `new Map(rows)`. For lookups only: it holds a job under
+ * more than one key, so never count or list its entries.
+ */
+export function jobsByIdAnyCase<T>(rows: ReadonlyArray<readonly [string, T]>): Map<string, T> {
+  const out = new Map<string, T>()
+  for (const [id, value] of rows) {
+    const text = String(id ?? '').trim()
+    if (text) for (const key of [text.toUpperCase(), text.toLowerCase()]) out.set(key, value)
+  }
+  for (const [id, value] of rows) out.set(id, value)
+  return out
+}
+
 function chunk<T>(values: ReadonlyArray<T>, size: number): T[][] {
   const out: T[][] = []
   for (let index = 0; index < values.length; index += size) out.push(values.slice(index, index + size))

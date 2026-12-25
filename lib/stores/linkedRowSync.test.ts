@@ -12,7 +12,7 @@ const payload = read('../firebase/userPayload.ts')
 test('1.113.0: syncLinkedOperative finds the row and its fields through the rulebook only', () => {
   const fn = store.slice(store.indexOf('syncLinkedOperative: async'))
   assert.match(fn, /linkedRosterRowFor\(\{/)
-  assert.match(fn, /linkedRosterRowProfileFields\(\{\s*user,\s*row: stored\.data\(\),\s*actor,\s*privatePay: privatePayFor\(organizationId\),/)
+  assert.match(fn, /linkedRosterRowProfileFields\(\{\s*user,\s*row: stored\.data\(\),\s*actor,\s*privatePay: privatePayFor\(organizationId\),\s*organizationId,\s*homeOrganizationId,\s*activeHere: options\?\.activeHere,/)
   // An edit of the row: a missing row is never created.
   assert.match(fn, /if \(!stored\.exists\(\)\) return/)
   assert.doesNotMatch(fn, /savePartialDocument|operativeRecordForUser/)
@@ -23,10 +23,16 @@ test('1.113.0: the local field list is gone', () => {
   assert.doesNotMatch(store, /linkedOperativeSyncPayload/)
 })
 
+test('1.179.0: an Operatives entry is saved only after the save of its account was not refused', () => {
+  const form = read('../../components/operatives/OperativeForm.tsx')
+  const [refusal, entry, account] = ['await prepareSaveUser(account,', 'await saveOperative(', 'await saveUser('].map((call) => form.indexOf(call))
+  assert.ok(refusal > 0 && refusal < entry && entry < account)
+})
+
 test('1.113.0: Edit User copies as staff with the organisation roster', () => {
   const calls = editUser.match(/syncLinkedOperative\([^)]*\)/g) || []
   assert.equal(calls.length, 2)
-  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs, previousEmail: previous\.email \}/)
+  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs, previousEmail: previous\.email, activeHere: (activeChanged \? toSave\.isActive !== false : undefined|next) \}/)
 })
 
 test('1.113.0: My Profile copies the saved name and phone onto the person own row as self', () => {

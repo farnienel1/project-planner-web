@@ -22,6 +22,7 @@ import {
   filterTasks,
   parseTaskFilters,
   parseTaskSort,
+  pruneTaskFilters,
   sortTasks,
   taskActiveFilterCount,
   taskFilterOptions,
@@ -51,6 +52,7 @@ import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
 import { useToast } from '@/components/ui/ToastProvider'
 import { allAssignedManagerIds, allAssignedOperativeIds } from '@/lib/tasks/projectTaskFilters'
 import { foldTaskFilterPeople, taskAssigneeNames } from '@/lib/tasks/taskAssigneePeople'
+import { taskFilterLocationLabel, withSelected } from '@/lib/tasks/taskFilterMenu'
 import type { ProjectTask } from '@/types'
 import { ConfirmDialog } from './TaskDialog'
 import { TaskPopup, type TaskPopupMode } from './TaskPopup'
@@ -113,22 +115,6 @@ function readFilters(mode: 'main' | 'location'): Required<TaskFilters> {
   } catch {
     return { ...TASK_NO_FILTERS }
   }
-}
-
-/**
- * Review of #458: the select never shows "All" while a remembered value still applies — a value that exists but has
- * no task in this tab stays listed with a count of 0.
- */
-function withSelected(
-  list: ReadonlyArray<{ value: string; label: string; count: number }>,
-  value: string,
-  source: ReadonlyArray<{ value: string; label: string }> | ReadonlyArray<{ id: string; code: string; name: string }>
-): ReadonlyArray<{ value: string; label: string; count: number }> {
-  if (!value || list.some((row) => row.value === value)) return list
-  const found = (source as ReadonlyArray<Record<string, string>>).find((row) => (row.value ?? row.id) === value)
-  if (!found) return list
-  const label = found.label ?? ([found.code, found.name].filter(Boolean).join(' · ') || 'Untitled')
-  return [{ value, label, count: 0 }, ...list]
 }
 
 function TaskListInner({ mode, location, approvals }: TaskListProps) {
@@ -231,26 +217,16 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
   )
   // Review of #458 / re-check of #459: a remembered project, small works or "assigned by" that no longer exists (a
   // deleted job, a person key changed by a roster fold) is dropped — in render, so it never applies for a frame — and
-  // saved again. Judged only once every input has loaded, for every role (`filterInputsLoaded`), against every task the
-  // person can see and every job, not only this tab.
+  // saved again (rulebook `pruneTaskFilters`). Judged only once every input has loaded, for every role
+  // (`filterInputsLoaded`), against every task the person can see and every job, not only this tab.
   const allOptions = useMemo(
     () => taskFilterOptions({ tasks: ws.tasks, locations: filterLocations, personKeys: ws.personKeys, roster: ws.namesRoster as never }),
     [ws.tasks, filterLocations, ws.personKeys, ws.namesRoster]
   )
-  const prunedFilters = useMemo(() => {
-    if (!ws.filterInputsLoaded) return filters
-    const locationKnown = (value: string, kind: 'project' | 'smallWorks') =>
-      !value || filterLocations.some((row) => row.kind === kind && row.id === value)
-    const creatorKnown = !filters.creatorKey || allOptions.creators.some((row) => row.value === filters.creatorKey)
-    const next = {
-      ...filters,
-      projectId: locationKnown(filters.projectId, 'project') ? filters.projectId : '',
-      smallWorksId: locationKnown(filters.smallWorksId, 'smallWorks') ? filters.smallWorksId : '',
-      creatorKey: creatorKnown ? filters.creatorKey : '',
-    }
-    const same = next.projectId === filters.projectId && next.smallWorksId === filters.smallWorksId && next.creatorKey === filters.creatorKey
-    return same ? filters : next
-  }, [ws.filterInputsLoaded, filters, filterLocations, allOptions])
+  const prunedFilters = useMemo(
+    () => pruneTaskFilters(filters, { loaded: ws.filterInputsLoaded, locations: filterLocations, creators: allOptions.creators }),
+    [ws.filterInputsLoaded, filters, filterLocations, allOptions]
+  )
   // The dropped filter is taken into state while rendering and saved on this device in an effect (as `setFilters` does).
   const [prunedToSave, setPrunedToSave] = useState<{ key: string; value: Required<TaskFilters> } | null>(null)
   if (prunedFilters !== filters) {
@@ -277,12 +253,8 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     const label = (list: ReadonlyArray<{ value: string; label: string }>, value: string, fallback: string) =>
       list.find((row) => row.value === value)?.label ?? fallback
     if (!ws.filterInputsLoaded) return chips
-    const locationLabel = (value: string, fallback: string) => {
-      const row = filterLocations.find((loc) => loc.id === value)
-      return row ? [row.code, row.name].filter(Boolean).join(' · ') || 'Untitled' : fallback
-    }
-    if (effectiveFilters.projectId) chips.push({ key: 'projectId', label: `Project: ${locationLabel(effectiveFilters.projectId, 'Project')}` })
-    if (effectiveFilters.smallWorksId) chips.push({ key: 'smallWorksId', label: `Small works: ${locationLabel(effectiveFilters.smallWorksId, 'Small works')}` })
+    if (effectiveFilters.projectId) chips.push({ key: 'projectId', label: `Project: ${taskFilterLocationLabel(filterLocations, effectiveFilters.projectId, 'Project')}` })
+    if (effectiveFilters.smallWorksId) chips.push({ key: 'smallWorksId', label: `Small works: ${taskFilterLocationLabel(filterLocations, effectiveFilters.smallWorksId, 'Small works')}` })
     if (effectiveFilters.creatorKey) chips.push({ key: 'creatorKey', label: `Assigned by: ${label(allOptions.creators, effectiveFilters.creatorKey, 'Unknown person')}` })
     if (effectiveFilters.assigneeKey) {
       chips.push({ key: 'assigneeKey', label: `Assignee: ${assigneeOptions.find((row) => row.key === effectiveFilters.assigneeKey)?.name ?? 'Unknown person'}` })
