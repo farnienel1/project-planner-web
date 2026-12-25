@@ -21,7 +21,7 @@ let started = false
 function replanBookings(): void {
   const viewer = webJobAccessViewer(useAuthStore.getState().user)
   if (!viewer || readsEveryBooking(viewer)) return
-  // 1.33.0: only an operative gets here; their plan is their own labour bookings (no per-job queries).
+  // 1.33.0: only an operative gets here; their plan is their own bookings (no per-job queries).
   const changed = setBookingPlanInputs([], useAuthStore.getState().user, useOperativeStore.getState().operatives)
   if (!changed) return
   const bookingsOrg = bookingsOrganizationId()

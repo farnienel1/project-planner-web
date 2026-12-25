@@ -1322,23 +1322,22 @@ service cloud.firestore {
         !exists(/databases/(default)/documents/users/$(opId));
     }
 
-    function callerOwnsBookingId(personId) {
+    function callerRecordId(personId) {
       let home = callerHomeData();
+      return personId == request.auth.uid || homeOrgIs(home, orgId) && (
+        personId in home.get('formerUserIds', []) || personId in home.get('sameEmailUserIds', []));
+    }
+    function callerOwnsBookingId(personId) {
       let row = /databases/(default)/documents/organizations/$(orgId)/operatives/$(personId);
-      return personId is string && personId.size() > 0 && (
-        personId == request.auth.uid ||
-        homeOrgIs(home, orgId) && (
-          personId in home.get('formerUserIds', []) ||
-          personId in home.get('sameEmailUserIds', [])) ||
+      return personId is string && personId.size() > 0 && (callerRecordId(personId) ||
         !personId.matches('.*/.*') && request.auth.token.email is string && exists(row) &&
           string(get(row).data.get('email','')).lower() == request.auth.token.email.lower()
       );
     }
-    function bookingReadAllowed(collection) {
+    function bookingReadAllowed() {
       let role = callerOrgRole(orgId);
       return role in ['admin','manager'] ||
         !enforcedReadsOn(orgId) && (role != '' || canAccessOrganization(orgId)) ||
-        collection == 'bookings' && role != '' && callerOwnsBookingId(resource.data.operativeId) ||
         isPlatformOwner();
     }
 
@@ -1663,7 +1662,7 @@ service cloud.firestore {
     }
 
     match /bookings/{bookingId} {
-      allow read: if bookingReadAllowed('bookings');
+      allow read: if bookingReadAllowed() || callerOrgRole(orgId) != '' && callerOwnsBookingId(resource.data.operativeId);
       allow update: if !bookingTombstoned(bookingId) && overtimeLineManagerBookingUpdate('bookings', bookingId);
       allow create, update, delete: if request.method == 'delete' && overtimeReturnTombstoneNew(bookingId)
         ? getAfter(/databases/(default)/documents/organizations/$(orgId)/deletedBookings/$(bookingId)).data.deletedBy == request.auth.uid
@@ -1780,6 +1779,9 @@ service cloud.firestore {
             : false) : false;
       }
 
+      function anyoneSetting() {
+        return settingId.matches(callerOrg(orgId)[0] == 'operative' ? 'healthSafety_.*' : '(deadlines_|healthSafety_).*|deadlineAssignments');
+      }
       allow read: if canAccessOrganization(orgId) && (resource == null && tsId() ? (!privatePayOn(orgId) ||
         tsOwn() || orgAdminEither(orgId) || isPlatformOwner() ||
         tsReviewer() || canViewPayOfAsMember(tsUid(), false)) : (resource.data.get('userId', null) == request.auth.uid && (request.method == 'list' || tsId())) ||
@@ -1802,7 +1804,7 @@ service cloud.firestore {
           )
         ) : tsReviewer()))
           : (request.resource.data.get('userId', null) == (resource == null ? null : resource.data.get('userId', null)) &&
-            (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId))))
+            (anyoneSetting() || orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
       )) : ((
         tsId()
           ? (isPlatformOwner() || (tsIsSubject() ? (
@@ -1810,7 +1812,7 @@ service cloud.firestore {
           resource.data.get('managerSignedAt', null) == null && resource.data.get('exportedAt', null) == null &&
           tsEmptyish(resource.data.get('payrollLineReviews', null)) && tsEmptyish(resource.data.get('extraEntryReviews', null))
         ) : (tsReviewer() && !tsExportedIn(resource.data))))
-          : (settingId.matches('(deadlines_|healthSafety_).*|deadlineAssignments') || !settingId.matches('^variation(s|Item)_.*') && (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
+          : (anyoneSetting() || !settingId.matches('^variation(s|Item)_.*') && (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
       ))) ? (!tsId() || (settingId.matches('.*_rev[0-9]+$') ? (settingId.matches('.*_rev[1-9][0-9]?$') && (request.method == 'delete' ? !tsIdIsCallers(resource.data.userId)
           : request.resource.data.get('revisionDraft', null) in [null, resource.data.get('revisionDraft', null)] && !affected().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt'].concat(tsIdIsCallers(resource.data.userId) ? ['priceWorkEntries', 'expenseEntries', 'lateExtras'].concat(resource.data.get('revisionDraft', null) == true ? request.resource.data.keys().concat(resource.data.keys()) : []) : []))))
           : request.method == 'delete' || !request.resource.data.keys().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt', 'revisionDraft']))) : false));
@@ -1972,7 +1974,7 @@ service cloud.firestore {
     }
 
     match /managerSiteBookings/{bookingId} {
-      allow read: if bookingReadAllowed('managerSiteBookings');
+      allow read: if bookingReadAllowed() || callerOrgRole(orgId) != '' && callerRecordId(resource.data.userId);
       allow create, update, delete: if (request.method == 'delete' || !bookingTombstoned(bookingId)) && (
         (request.method == 'update' && overtimeLineManagerBookingUpdate('managerSiteBookings', bookingId)) ||
         bookingWriteAllowed('managerSiteBookings', request.method) ||
@@ -2009,7 +2011,7 @@ service cloud.firestore {
     }
 
     match /subcontractorBookings/{bookingId} {
-      allow read: if bookingReadAllowed('subcontractorBookings');
+      allow read: if bookingReadAllowed();
       allow create, update, delete: if (request.method == 'delete' || !bookingTombstoned(bookingId)) &&
         bookingWriteAllowed('subcontractorBookings', request.method);
     }
@@ -2197,14 +2199,14 @@ service cloud.firestore {
             cipNext.get('employmentTypeEffectiveAt', null) == cipInvited.get('employmentTypeEffectiveAt', null) &&
             cipNext.keys().hasAny((['payBasis', 'dayRate', 'hourlyRate', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'])));
       }
-      allow create: if request.auth != null &&
+      allow create, update: if request.auth != null &&
         request.resource.data.get('userId', subjectId) == subjectId &&
         (request.resource.data.keys().hasOnly([
           'userId', 'payBasis', 'dayRate', 'hourlyRate', 'employmentType', 'employmentTypeTransitionFrom',
           'employmentTypeEffectiveAt', 'updatedAt', 'updatedBy', 'updatedFrom'
         ])) &&
         (writeMetadataKeysValid(writtenKeys())) &&
-        (inviteeCopiesOwnInvitedPay() || canAccessOrganization(orgId) && (exists((/databases/(default)/documents/users/$(subjectId)))
+        (request.method == 'create' && inviteeCopiesOwnInvitedPay() || canAccessOrganization(orgId) && (exists((/databases/(default)/documents/users/$(subjectId)))
         ? (orgAdminEither(orgId) ||
         managerMayChangePayOf(subjectId) ||
         isPlatformOwner())
@@ -2214,24 +2216,6 @@ service cloud.firestore {
             !(request.auth.token.email is string &&
               string(get(payOperativeRowPath(subjectId)).data.get('email', '')).lower() == request.auth.token.email.lower())
           )));
-      allow update: if request.auth != null &&
-        request.resource.data.get('userId', subjectId) == subjectId &&
-        (request.resource.data.keys().hasOnly([
-          'userId', 'payBasis', 'dayRate', 'hourlyRate', 'employmentType', 'employmentTypeTransitionFrom',
-          'employmentTypeEffectiveAt', 'updatedAt', 'updatedBy', 'updatedFrom'
-        ])) &&
-        canAccessOrganization(orgId) &&
-        (exists((/databases/(default)/documents/users/$(subjectId)))
-        ? (orgAdminEither(orgId) ||
-        managerMayChangePayOf(subjectId) ||
-        isPlatformOwner())
-        : (orgAdminEither(orgId) || isPlatformOwner() ||
-            exists(payOperativeRowPath(subjectId)) &&
-            isManagerWithOperativesAccess() && userOrgIdMatchesPath(orgId) &&
-            !(request.auth.token.email is string &&
-              string(get(payOperativeRowPath(subjectId)).data.get('email', '')).lower() == request.auth.token.email.lower())
-          )) &&
-        (writeMetadataKeysValid(writtenKeys()));
       allow delete: if isOrganizationAdmin(orgId) || isPlatformOwner();
     }
 
@@ -2295,8 +2279,15 @@ service cloud.firestore {
     }
 
     match /siteAudits/{auditId} {
-      allow read, create, update: if canAccessOrganization(orgId);
-      allow delete: if isOrganizationAdmin(orgId);
+      function auditShown(d) {
+        return d.get('visibleToOperatives', true) == true;
+      }
+      allow read: if canAccessOrganization(orgId);
+      allow create, update: if canAccessOrganization(orgId) && (callerOrg(orgId)[0] != 'operative' || orgAdminEither(orgId) || (resource == null
+        ? auditShown(request.resource.data)
+        : callerRecordId(resource.data.get('createdByUserId', '')) && request.resource.data.createdByUserId == resource.data.createdByUserId &&
+          (auditShown(request.resource.data) || !auditShown(resource.data))));
+      allow delete: if false;
     }
 
     match /acceptedBookingClashes/{clashId} {

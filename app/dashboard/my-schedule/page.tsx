@@ -8,6 +8,7 @@ import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { userBookingRemoveAction, userCanWriteBooking } from '@/lib/access/bookingAccess'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { ownManagerSiteBookings } from '@/lib/schedule/ownManagerBookings'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { bookingIdsForAccount, bookingOccupiesDay, jobsByIdAnyCase, personSignatureName } from '@/lib/canonical'
@@ -141,6 +142,12 @@ function MySchedulePageContent() {
   const userId = user?.id
   const organizationId = organization?.id
 
+  // Rulebook 1.183.0: also those under an id they had before.
+  const ownManagerBookings = useMemo(
+    () => (user ? ownManagerSiteBookings(managerSiteBookings, user, users, userIdAliases) : []),
+    [managerSiteBookings, user, users, userIdAliases]
+  )
+
   const personalBookings = useMemo(() => {
     const merged: Booking[] = []
     const ids = new Set(linkedOperativeIds.map((id) => id.toLowerCase()))
@@ -149,16 +156,10 @@ function MySchedulePageContent() {
       merged.push(...bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase()) && bookingOccupiesDay(b.status)))
     }
 
-    if (userId) {
-      const mineIds = samePersonIds(userId, users, userIdAliases)
-      const mine = managerSiteBookings.filter((b) => mineIds.has(b.userId))
-      merged.push(
-        ...mine.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organizationId))
-      )
-    }
+    merged.push(...ownManagerBookings.map((b) => managerSiteBookingToScheduleBooking(b, projectsById, organizationId)))
 
     return merged.sort((a, b) => a.date.getTime() - b.date.getTime())
-  }, [bookings, linkedOperativeIds, managerSiteBookings, projectsById, organizationId, userId, users, userIdAliases])
+  }, [bookings, linkedOperativeIds, ownManagerBookings, projectsById, organizationId])
 
   // Rulebook 1.39.0 §10: the clash marker on the viewer's own bookings (`myScheduleClashMarkers`), computed from the
   // same labour and manager site bookings this page shows, exactly as Warnings groups them.
@@ -166,11 +167,6 @@ function MySchedulePageContent() {
     const ids = new Set(linkedOperativeIds.map((id) => id.toLowerCase()))
     return ids.size > 0 ? bookings.filter((b) => ids.has(String(b.operativeId || '').toLowerCase())) : []
   }, [bookings, linkedOperativeIds])
-  const ownManagerBookings = useMemo(() => {
-    if (!userId) return []
-    const mineIds = samePersonIds(userId, users, userIdAliases)
-    return managerSiteBookings.filter((b) => mineIds.has(b.userId))
-  }, [managerSiteBookings, userId, users, userIdAliases])
   const viewerIdsForClash = useMemo(
     () => (userId ? Array.from(new Set([...linkedOperativeIds, ...samePersonIds(userId, users, userIdAliases)])) : []),
     [userId, linkedOperativeIds, users, userIdAliases]

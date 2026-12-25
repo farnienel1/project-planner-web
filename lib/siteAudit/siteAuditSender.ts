@@ -13,12 +13,15 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { watchedUpload } from '@/lib/firebase/watchedUpload'
 import { personalSiteAuditSavedOnServer, savePersonalSiteAudit } from '@/lib/payeClaims/payeClaimsData'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
+import { useAuthStore } from '@/lib/stores/authStore'
+import { siteAuditVisibilityToSave } from '@/lib/canonical'
 import {
   indexedDbOutboxStore,
   memoryOutboxStore,
   resilientOutboxStore,
   outboxRecordsToPrune,
   sendSiteAuditOutbox,
+  siteAuditCheckRefused,
   SITE_AUDIT_WRONG_PERSON_MESSAGE,
   uploadSiteAuditPhoto,
   type SendOutboxResult,
@@ -66,6 +69,18 @@ async function savedAlready(record: SiteAuditOutboxRecord): Promise<boolean> {
   return (await getDocFromServer(doc(db, 'organizations', record.organizationId, 'siteAudits', record.id))).exists()
 }
 
+/**
+ * "Visible to operatives" as it is saved. Asked again for an audit an older page kept (P701), but only while its maker
+ * is signed in with the audit's own company open: what the person may do in another company says nothing about this one.
+ * Otherwise what was chosen stays, and the server decides.
+ */
+function visibilityNow(record: SiteAuditOutboxRecord): boolean {
+  const chosen = record.meta.visibleToOperatives ?? true
+  const { user, organization } = useAuthStore.getState()
+  const sameCompany = Boolean(organization?.id) && organization!.id.toLowerCase() === record.organizationId.toLowerCase()
+  return user?.id === record.userId && sameCompany ? siteAuditVisibilityToSave({ user, chosen }) : chosen
+}
+
 async function save(record: SiteAuditOutboxRecord): Promise<void> {
   if (controllers.get(record.id)?.signal.aborted) throw new Error('Stopped.')
   // Signed out or switched to another person while the photos uploaded: never save under someone else.
@@ -96,7 +111,7 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
   if (!project) throw new Error('This audit has no job.')
   // The day as entered, at midnight in the organisation's time zone (never the browser's).
   const date = dateFromDayKeyInZone(record.meta.date, organizationZoneOr())
-  await useSiteAuditStore.getState().saveAudit(record.organizationId, {
+  const saving = useSiteAuditStore.getState().saveAudit(record.organizationId, {
     id: record.id,
     projectId: project.id,
     projectJobNumber: project.jobNumber,
@@ -106,7 +121,7 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
     authorName: record.meta.authorName,
     date,
     createdByUserId: record.userId,
-    visibleToOperatives: record.meta.visibleToOperatives ?? true,
+    visibleToOperatives: visibilityNow(record),
     items: record.items.map((item) => ({
       id: item.id,
       title: item.title,
@@ -118,6 +133,10 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
       createdAt: new Date(item.takenAtMs),
       imageCapturedAt: new Date(item.takenAtMs),
     })),
+  })
+  await saving.catch((error: unknown) => {
+    // The server's refusal in the words of a refused photo (`classifyUploadError`); the audit waits under "Not sent".
+    throw siteAuditCheckRefused(error) ? new Error('Ask an admin to check your access.') : error
   })
 }
 

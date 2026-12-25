@@ -1480,7 +1480,7 @@ test('staff warning decisions: operatives cannot accept a booking clash; manager
   await assertFails(setDoc(ref(await authDb(ADMIN_B, 'admin-b@test.com')), fields(ADMIN_B)))
 })
 
-test('settings: operatives cannot write company settings; managers can; operatives keep deadlines and health & safety', async () => {
+test('settings: operatives cannot write company settings; managers can; operatives keep health & safety only', async () => {
   await seedLeaveAndTimesheetPeople()
   const ref = (db: Awaited<ReturnType<typeof authDb>>, id: string) => doc(db, 'organizations', ORG_A, 'settings', id)
   const op = await authDb(OP_A, 'op-a@test.com')
@@ -1491,8 +1491,12 @@ test('settings: operatives cannot write company settings; managers can; operativ
   await assertSucceeds(setDoc(ref(await authDb(MGR_OTHER_A, 'mgr-other-a@test.com'), 'jobTypes'), { jobTypes: ['Fit out'] }))
   await assertSucceeds(setDoc(ref(await authDb(ADMIN_A, 'admin-a@test.com'), 'tradeTypeInventory'), { trades: ['Joiner'] }, { merge: true }))
   await assertSucceeds(getDoc(ref(op, 'jobTypes')))
-  await assertSucceeds(setDoc(ref(op, 'deadlines_projects_AAAA-1'), { deadlines: [] }, { merge: true }))
-  await assertSucceeds(setDoc(ref(op, 'deadlineAssignments'), { a: 1 }, { merge: true }))
+  // Fault 17 (owner 24 Dec): only admins and managers change deadlines.
+  const mgr = await authDb(MGR_OTHER_A, 'mgr-other-a@test.com')
+  for (const id of ['deadlines_projects_AAAA-1', 'deadlineAssignments']) {
+    await assertFails(setDoc(ref(op, id), { a: 1 }, { merge: true }))
+    await assertSucceeds(setDoc(ref(mgr, id), { a: 1 }, { merge: true }))
+  }
   await assertSucceeds(setDoc(ref(op, 'healthSafety_projects_AAAA-1'), { talks: [] }, { merge: true }))
 })
 

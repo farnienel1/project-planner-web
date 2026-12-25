@@ -43,9 +43,8 @@ let managerDownloadOrgId = ''
 let managerDownload: BookingDownload = { loadedFromDayKey: null, fullHistory: false }
 
 /**
- * Rulebook 1.10.0 §17: a viewer who may not read every booking runs `bookingQueryPlan` — one query per visible job
- * (`locationId in` every spelling of its id) and their own manager site bookings, each with the download bound;
- * everyone else keeps the whole-collection listener.
+ * Rulebook 1.10.0 §17: a viewer who may not read every booking runs `bookingQueryPlan` — their own manager site
+ * bookings only (1.183.0), with the download bound; everyone else keeps the whole-collection listener.
  */
 function subscribeBookingsFor(
   key: string,
@@ -62,7 +61,8 @@ function subscribeBookingsFor(
     inputs.visibleJobIds,
     inputs.ownBookingIds,
     options.constraints,
-    options.queryId
+    options.queryId,
+    inputs.ownManagerBookingIds
   )
   if (parts === null) {
     unsubscribeOrgPlan(key)

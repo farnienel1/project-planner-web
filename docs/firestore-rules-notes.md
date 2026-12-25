@@ -145,7 +145,7 @@ Google refused to publish 1.32.1 (static cost 429,072; console "unknown error", 
 - **`membersMapAdminAnyBilling`** is gone: `orgAdminEither` (its only caller) does the members-map test itself, sharing `let home` with `homeIsActiveAdminOf` and checking `request.auth != null` once.
 - **`callerOrgRoleAnyBilling`**: the second `adminLikeUser(home)` (in the manager test) is removed; it is only reached when the first one was false.
 - **`adminLikeUser`**: `'k' in d && truthyBool(d.k)` is `truthyBool(d.get('k', false))` and `'role' in d && d.role == 'admin'` is `d.get('role', '') == 'admin'` (same value for a missing key, same error for a non-map).
-- **Allows with the same condition** are one allow: clients, tasks, subcontractors and siteAudits `allow read, create, update: if canAccessOrganization(organizationId);`.
+- **Allows with the same condition** are one allow: clients, tasks and subcontractors `allow read, create, update: if canAccessOrganization(organizationId);` (siteAudits too until 1.183.0).
 - **Write allows that all start with `canAccessOrganization(organizationId) &&`** are one allow with a `request.method` ternary, as the booking allows in 1.31.3: holidayBookings (create / update / delete), settings (create, update / delete), notifications (create / update), overtimeRequests (create / update). Reads are never merged with a method test (list queries are checked against the query).
 
 Checked: suites 223/223 (as 1.32.1); `RULES_STRICT_BUDGET=1` the same 43 limit refusals as 1.32.1, none new; emulator type check 0 issues; in-process compile (emulator 1.22.0, min of 7) 1.66 s against 1.79 s for 1.32.1.
@@ -1525,3 +1525,25 @@ Comments moved here from `firestore.rules`:
 ## 1.84.0 clientErrors (24 Nov)
 
 `match /clientErrors/{errorId}` (root): read `isPlatformOwner()`; create only through `clientErrorValid`: exactly the keys `platform`, `source`, `kind`, `where`, `route`, `build`, `messageKey`, `messageHash`, `organizationId`, `dayIndex`, `createdAt`, `expireAt` (review of #448: no message text — every free-text field is a fixed character class with a length cap, so no sentence, `@` or query fits); `dayIndex` today or yesterday (`math.floor(request.time.toMillis() / 86400000)`); the id `hashing.sha256(request.auth.uid + '|' + string(dayIndex)).toHexString().lower() + '_' + slot 0–19` (at most 20 creates per account per day; no update rule, so a used slot is never rewritten; `_01`, `_-1`, `_20`, upper-case hex refused — tested); `organizationId` '' or `[A-Za-z0-9_-]{1,128}` with `'c' in callerOrg(o)`; `createdAt == request.time`; `expireAt` 29–31 days later. `hashing.sha256` works on the emulator (measured). Suite `tests/clientErrors.rules.test.ts`.
+
+## 1.183.0 — deadlines and a person's own manager bookings (faults 17 and 94, 25 Dec)
+
+- **Deadlines (17):** `anyoneSetting()` in `settings/{settingId}`: `healthSafety_*` is open to every member; `deadlines_*` and `deadlineAssignments` to every member whose claims role here is not `operative`. That is `canManageDeadlines`: a no-flag account (claims role `member` / `other`) has the button, so it keeps the write. Create, update and delete share it.
+- **Own manager bookings (94):** `managerSiteBookings` read by `callerRecordId(userId)`: the uid, or at home an id in `formerUserIds` / `sameEmailUserIds` of the caller's own users document (neither is self-writable). Not through an `operatives` row. `callerOwnsBookingId` uses the same function and answers as before.
+- `bookingReadAllowed()` lost its collection argument: the own reads are in the two allows that need them, so `subcontractorBookings` stays staff only.
+- **Paid for** by joining `payProfiles` create and update, which had the same conditions apart from the invitee's own copy (now `request.method == 'create' && inviteeCopiesOwnInvitedPay()`). Without it the file is 156,780 bytes, over the budget of 156,672.
+- **Measured:** 155,804 bytes and static compile cost 218,212, against 156,521 and 219,723 for the published rules (077f442b, 1 Dec) and 156,664 and 219,784 for 1.179.0. Emulator type check 0 issues, no slower than either (`scripts/rules-cost/ctime.py`, 5 runs).
+- The joined `payProfiles` rule answers 2,400 writes (nine people and nobody signed in, twelve subjects, `privatePay` off and on) as before.
+- Suites: `tests/ownManagerBookings.rules.test.ts` (who reads what, and the website's own listener), `tests/deadlineSave.rules.test.ts` (who saves), `tests/payProfileWrites.rules.test.ts` (who creates a pay record is who changes it).
+
+## 1.183.0 — site audits: who hides, changes and deletes one (P701, P702, 25 Dec)
+
+- **Who:** `callerOrg(orgId)[0] != 'operative'`, as `anyoneSetting()`: a no-flag account (claims role `member` / `other`) is a manager in the apps (`permissionLevelOf`), so it keeps the write. `orgAdminEither` keeps an admin with a stray operative flag.
+- **An operative** creates an audit that is shown (`visibleToOperatives` true or missing, as `parseSiteAuditDocument` reads it) and changes one they wrote (`callerRecordId(createdByUserId)`). They cannot hide one, and cannot change its author.
+- **An older iPhone** writes `visibleToOperatives: true` with every change its operative author makes, also on a hidden audit. That is let through: refusing it would keep the whole change waiting on the phone.
+- **Nobody deletes one** (`allow delete: if false`); no app offered it. The company erase and the Functions use the admin SDK, which the rules do not hold.
+- **Reading** is unchanged.
+- **Photos (`storage.rules`, no change):** replaced only by their uploader within 15 minutes, deleted by the uploader in that time or by an admin. The report PDF is made on the device and not stored.
+- **Measured** together with the change above: 156,277 bytes (budget 156,672) and static compile cost 218,715 (without it 155,804 and 218,212; 1.179.0: 219,784). Emulator type check 0 issues.
+- **Order:** publish after the new website is live. The old one still offers "Visible to operatives" to operatives too, and an audit they hide there waits under "Not sent" until the page is loaded again and they press Retry.
+- Suite: `tests/siteAuditChange.rules.test.ts` (every refusal by the rule, none by the 1,000-expression limit).

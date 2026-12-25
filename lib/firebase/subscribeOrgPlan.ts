@@ -31,6 +31,7 @@ import {
   mergeOrgCollectionSnapshot,
   documentSnapshotPublishes,
   orgPlanAuthoritative,
+  planPartRefusedAsEmpty,
   republishHeldAsAuthoritative,
 } from '@/lib/firebase/orgCollectionMerge'
 
@@ -38,12 +39,14 @@ import {
  * One query of a plan: `constraints` on the collection, or one `documentId`. `id` names it stably. `filter` is an
  * optional composite (`or`) filter applied before `constraints` (rulebook 1.56.0: an operative's own leave is one
  * `userId in … OR operativeId in …` query); with it, `constraints` may hold only non-filter constraints.
+ * `optional` (`bookingPlanParts`): the rules may refuse this one query for this person; that is an answer, "no rows".
  */
 export type OrgPlanPart = {
   id: string
   constraints?: QueryConstraint[]
   filter?: QueryCompositeFilterConstraint
   documentId?: string
+  optional?: boolean
 }
 
 /** The part's query on `col` (the collection itself for a part with no constraints). */
@@ -57,6 +60,8 @@ type PartState = {
   docs: OrgCollectionDoc[]
   settled: boolean
   failed?: boolean
+  /** An optional part the rules refused: answered, with no rows (`planPartRefusedAsEmpty`). Asked again on a re-plan. */
+  refused?: boolean
   /** Rulebook 1.38.0 §27: a server (not cache) snapshot of this part has arrived. */
   serverSnapshot?: boolean
   /** The last snapshot carried this device's writes the server has not confirmed yet. */
@@ -109,6 +114,14 @@ function settle(state: PlanState) {
   for (const resolve of waiters) resolve()
 }
 
+/** "No rows" is this part's answer: the merged rows are complete without it. */
+function answerRefused(part: PartState): void {
+  part.refused = true
+  part.settled = true
+  part.serverSnapshot = true
+  part.currentFromServer = true
+}
+
 function startPart(key: string, state: PlanState, part: OrgPlanPart, seed?: readonly OrgCollectionDoc[]): PartState {
   const partState: PartState = { unsub: null, docs: seed ? [...seed] : [], settled: false, seeded: Boolean(seed) }
   if (!db) {
@@ -124,8 +137,13 @@ function startPart(key: string, state: PlanState, part: OrgPlanPart, seed?: read
       partState.seeded = false
       partState.docs = []
       partState.settled = true
-      partState.failed = true
-      state.onError?.(error)
+      if (planPartRefusedAsEmpty(part, error)) {
+        answerRefused(partState)
+        partState.pendingWrites = false
+      } else {
+        partState.failed = true
+        state.onError?.(error)
+      }
       emit(state)
       settle(state)
     }
@@ -193,6 +211,7 @@ function startPart(key: string, state: PlanState, part: OrgPlanPart, seed?: read
           return
         }
         partState.delivered = true
+        partState.refused = false
         const docs = snap.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
         if (partState.seeded && snap.metadata.fromCache) {
           // Restarted by the data check: until the server answers, a cache snapshot never drops a row on screen.
@@ -245,11 +264,16 @@ export function subscribeOrgPlan(
   for (const [id, part] of wanted) {
     const existing = state.parts.get(id)
     // Rulebook 1.26.0: a part the server refused is started again (a re-plan after a security switch changed).
-    if (existing?.failed) {
+    if (existing?.failed || existing?.refused) {
       existing.unsub?.()
       state.parts.delete(id)
     }
-    if (!state.parts.has(id)) state.parts.set(id, startPart(key, state, part))
+    if (!state.parts.has(id)) {
+      const started = startPart(key, state, part)
+      // A refused optional part is asked again (new sign-in details, new rules); nothing waits for it meanwhile.
+      if (existing?.refused) answerRefused(started)
+      state.parts.set(id, started)
+    }
   }
   emit(state)
   const current = state
@@ -337,8 +361,8 @@ export async function countOrgPlanPartsFromServer(key: string, organizationId: s
       try {
         const snap = await getCountFromServer(partQuery(col, part))
         return snap.data().count
-      } catch {
-        return null
+      } catch (error) {
+        return planPartRefusedAsEmpty(part, error) ? 0 : null
       }
     })
   )
