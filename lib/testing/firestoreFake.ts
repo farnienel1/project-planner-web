@@ -29,6 +29,8 @@ export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data:
 export const listened: Query[] = []
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
+/** Paths whose document cannot be read (no connection). */
+export const unreadable = new Set<string>()
 /** Paths whose document is at Firestore's size limit: a write that makes it longer is refused. */
 export const atSizeLimit = new Set<string>()
 /**
@@ -71,7 +73,10 @@ const firestore = {
   where: (field: string, op: string, value: unknown): Filter => [field, op, value],
   // As Firestore: a query built on a query keeps the first one's filters.
   query: (base: Query, ...filters: Filter[]): Query => ({ ...base, filters: [...(base.filters ?? []), ...filters] }),
-  getDoc: async (ref: Ref) => snap(ref.path),
+  getDoc: async (ref: Ref) => {
+    if (unreadable.has(ref.path)) throw new Error(`no connection ${ref.path}`)
+    return snap(ref.path)
+  },
   getDocFromServer: async (ref: Ref) => snap(ref.path),
   documentId: () => '__name__',
   orderBy: (): Filter => ['', 'orderBy', null],
@@ -163,6 +168,7 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   writes.length = 0
   listened.length = 0
   refused.clear()
+  unreadable.clear()
   atSizeLimit.clear()
   trouble.meanwhile.length = 0
   trouble.lostAnswers = 0

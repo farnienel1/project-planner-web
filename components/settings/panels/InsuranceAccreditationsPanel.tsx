@@ -34,6 +34,7 @@ import {
   type OrgComplianceEntry,
   type OrgComplianceSection,
 } from '@/lib/canonical/orgCompliance'
+import { complianceShareLinkStatusText, type OrgComplianceShareLinkRow } from '@/lib/canonical/orgComplianceShareLinks'
 import {
   addOrgComplianceDocument,
   openOrgComplianceFile,
@@ -46,10 +47,8 @@ import { PanelHeader, SectionLabel, SettingsCard, ErrorBanner } from '@/componen
 import {
   createComplianceShareLink,
   downloadComplianceZip,
-  complianceShareLinkStatusText,
   listComplianceShareLinks,
   revokeComplianceShareLink,
-  type ComplianceShareLinkRow,
 } from '@/lib/compliance/complianceShareClient'
 
 const SHIELD =
@@ -449,7 +448,7 @@ function ShareAndZipBar({
   const toast = useToast()
   const [busy, setBusy] = useState<'zip' | 'link' | null>(null)
   const [created, setCreated] = useState<string | null>(null)
-  const [links, setLinks] = useState<ComplianceShareLinkRow[] | null>(null)
+  const [links, setLinks] = useState<OrgComplianceShareLinkRow[] | null>(null)
   const [linksError, setLinksError] = useState<string | null>(null)
 
   const chosen = useMemo(() => {

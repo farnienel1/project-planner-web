@@ -1009,6 +1009,8 @@ export {
   USER_DELETE_REFUSAL_MESSAGES,
   canDeleteUser,
   deleteUserQuestion,
+  emailClaimGoesWithPerson,
+  USER_DELETE_EMAIL_UNREAD_MESSAGE,
   operativeDeletedNotice,
   personEmailQueryValues,
   personRosterRowBelongs,
@@ -2216,9 +2218,11 @@ export {
   parseMemberNameDocuments,
 } from './memberNames'
 export type { MemberName, MemberNames, NameInOrganization, NamedPerson } from './memberNames'
+export * from './personIdentity'
 
 // 1.83.0: organisation insurance & accreditations (§31).
 export * from './orgCompliance'
+export * from './orgComplianceShareLinks'
 // Rulebook §5 (P712): may a Replace chosen online go on, asked inside its transaction (web, iOS, Android).
 export { ONLINE_REPLACE_DECISIONS, onlineReplaceDecision } from './onlineReplace'
 // Rulebook 1.170.0 §2 (P152): the bookings a phone goes by, with its own waiting changes (iOS and Android).

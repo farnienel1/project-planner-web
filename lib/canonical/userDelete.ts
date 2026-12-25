@@ -108,6 +108,9 @@ export function userDeleteRefusal(
   return null
 }
 
+/** 1.182.0: said when the company's claim on the person's email cannot be read; nothing is deleted then. */
+export const USER_DELETE_EMAIL_UNREAD_MESSAGE = 'Nothing was deleted: the email of this person could not be checked. Check your connection and try again.'
+
 /** 1.179.0: what the screen says for a refusal: `USER_DELETE_REFUSAL_MESSAGES`, with the person's first name in `other_company`. */
 export function userDeleteRefusalText(refusal: UserDeleteRefusal, firstName?: unknown): string {
   const name = text(firstName)
@@ -209,6 +212,28 @@ export function personRosterRowsReadPlan(person: {
   }
 }
 
+// MARK: - P812: the company's claim on the person's email
+
+/**
+ * Whether `organizations/{orgId}/userEmails/{email}` goes with the person being deleted. Two people can share an address,
+ * and the claim belongs to the one it names: it goes when it names this person (their id or an old id of theirs) or
+ * nobody: no id, or the id of no account in `accountIds`. A list without this person is not the company's whole list, so it
+ * says nothing, and a claim that names another id stays, as without a list.
+ * `person.sameEmailUserIds` is not read: on a shared address those are the other people.
+ */
+export function emailClaimGoesWithPerson(input: {
+  person: { id: string; formerUserIds?: ReadonlyArray<string> | null }
+  /** The claim's `userId` as stored (`parseUserEmailClaim`). */
+  claimUserId: string | null | undefined
+  /** Every account of the company, this person too, when the app has them. */
+  accountIds?: ReadonlyArray<string> | null
+}): boolean {
+  const claimed = key(input.claimUserId)
+  if (!claimed || [input.person.id, ...(input.person.formerUserIds ?? [])].map(key).includes(claimed)) return true
+  const accounts = (input.accountIds ?? []).map(key)
+  return accounts.includes(key(input.person.id)) && !accounts.includes(claimed)
+}
+
 // MARK: - P481: telling the admins
 
 export const OPERATIVE_DELETED_NOTICE_TYPE = 'operative_deleted'
@@ -298,6 +323,14 @@ export type UserDeleteInput = {
   managerRows?: ReadonlyArray<UserDeleteRow> | null
   /** `invitations` in this organisation (id, email). */
   invitations?: ReadonlyArray<UserDeleteRow> | null
+  /**
+   * 1.182.0 (P812): whose the company's claim on the person's email is, read before the delete (`parseUserEmailClaim`;
+   * null when there is none or it names nobody). Somebody else's claim is not deleted (`emailClaimGoesWithPerson`). Left
+   * out: the claim is deleted without asking whose it is, as before.
+   */
+  emailClaimUserId?: string | null
+  /** With `emailClaimUserId`: the id of every account of the company, the person's too. */
+  accountIds?: ReadonlyArray<string> | null
   /** True when the person's `organizations/{orgId}.members` map has an entry for them. Default true. */
   listedInMembers?: boolean | null
   /** 1.31.0: the actor is a manager with the Operatives permission (the account step runs one write at a time). */
@@ -321,9 +354,10 @@ export type UserDeleteInput = {
 /**
  * The ordered plan for deleting `user` from `orgId` (1.10.0). Nothing is written unless `canDeleteUser` passed.
  *  1. `account` (one batch, first): delete `users/{uid}`, `users/{uid}/private/taxIds`,
- *     `users/{uid}/orgMemberships/{orgId}`, `organizations/{orgId}/userEmails/{email}`, (1.82.0) the person's
- *     `organizations/{orgId}/memberNames/{uid}` entry, (1.88.0) its `memberLineManagers/{uid}` record, and remove
- *     `members.{uid}` from the organisation. A refusal here stops the delete with nothing changed.
+ *     `users/{uid}/orgMemberships/{orgId}`, `organizations/{orgId}/userEmails/{email}` (1.182.0: not when it is
+ *     somebody else's, `emailClaimUserId`), (1.82.0) the person's `organizations/{orgId}/memberNames/{uid}` entry,
+ *     (1.88.0) its `memberLineManagers/{uid}` record, and remove `members.{uid}` from the organisation. A refusal here
+ *     stops the delete with nothing changed.
  *  2. `bookings` (batches of `BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT`): their labour bookings (every id,
  *     `bookingsToRemoveOnOperativeDelete`) and manager site bookings from today on, each with its tombstone
  *     (`bookingTombstoneWriteFields`; the app adds `deletedAt` as the server time). Past bookings stay.
@@ -347,7 +381,10 @@ export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
     { op: 'delete', path: `users/${uid}/private/taxIds` },
     { op: 'delete', path: `users/${uid}/orgMemberships/${org}` },
   ]
-  if (email && !email.includes('/')) account.push({ op: 'delete', path: `organizations/${org}/userEmails/${email}` })
+  const claimGoes =
+    input.emailClaimUserId === undefined ||
+    emailClaimGoesWithPerson({ person: input.user, claimUserId: input.emailClaimUserId, accountIds: input.accountIds })
+  if (email && !email.includes('/') && claimGoes) account.push({ op: 'delete', path: `organizations/${org}/userEmails/${email}` })
   // 1.82.0 §11 (review of #442): the person's own name in this organisation goes with them (a delete of a missing
   // entry is a no-op). Their past bookings keep a name through the former-person record (1.59.0), not this entry.
   account.push({ op: 'delete', path: `organizations/${org}/memberNames/${uid}`, optional: true })

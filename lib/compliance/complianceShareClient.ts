@@ -3,11 +3,11 @@
 /**
  * Rulebook 1.83.0 §31 (web): share links through the server (`/api/compliance/share-links`), and the zip of chosen
  * documents built in the browser from each file's Storage download link (the reader is an admin: only admins can
- * read the objects). Every rule is the rulebook's (`orgComplianceZipEntryNames`, `orgComplianceZipFileName`).
+ * read the objects). Every rule is the rulebook's (`orgComplianceShareRequest`, `orgComplianceShareOutcome`,
+ * `orgComplianceZipEntryNames`, `orgComplianceZipFileName`).
  */
 
 import { zipSync } from 'fflate'
-export { COMPLIANCE_SHARE_CREATOR_STOPPED_TEXT, complianceShareLinkStatusText } from '@/lib/compliance/complianceShareStatus'
 import { getDownloadURL, ref } from 'firebase/storage'
 import { fetchStoredFile } from '@/lib/firebase/storageFileFetch'
 import { storage } from '@/lib/firebase/config'
@@ -21,44 +21,34 @@ import {
   orgComplianceZipFileName,
   type OrgComplianceEntry,
 } from '@/lib/canonical/orgCompliance'
+import {
+  orgComplianceShareOutcome,
+  orgComplianceShareRequest,
+  type OrgComplianceCreatedShareLink,
+  type OrgComplianceShareLinkRow,
+  type OrgComplianceShareRequest,
+} from '@/lib/canonical/orgComplianceShareLinks'
 
-export type ComplianceShareLinkRow = {
-  id: string
-  documents: string[]
-  createdAtMs: number | null
-  expiresAtMs: number | null
-  openCount: number
-  lastOpenedAtMs: number | null
-  state: 'active' | 'expired' | 'revoked'
-  /** Active, but its creator is no longer an active admin here, so the share page refuses it (`orgComplianceShareCreatorActive`). */
-  creatorStopped?: boolean
+/** One request to the server, as `orgComplianceShareRequest` says; a refusal is thrown with its words. */
+async function api(request: OrgComplianceShareRequest) {
+  const { method, path, body } = orgComplianceShareRequest(request)
+  const init = { method, headers: await jsonAuthHeaders(), cache: 'no-store' as const }
+  const response = await fetch(path, body ? { ...init, body: JSON.stringify(body) } : init)
+  const outcome = orgComplianceShareOutcome(request.route, response.status, await response.json().catch(() => null))
+  if (outcome.message) throw new Error(outcome.message)
+  return outcome
 }
 
-
-async function api<T>(url: string, init: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...init, headers: { ...(await jsonAuthHeaders()), ...(init.headers ?? {}) }, cache: 'no-store' })
-  const body = (await response.json().catch(() => ({}))) as T & { error?: string }
-  if (!response.ok) throw new Error(body.error || 'That did not work. Try again.')
-  return body
+export async function createComplianceShareLink(organizationId: string, documents: string[]): Promise<OrgComplianceCreatedShareLink> {
+  return (await api({ route: 'create', organizationId, documents })).link!
 }
 
-export function createComplianceShareLink(organizationId: string, documents: string[]) {
-  return api<{ id: string; url: string; expiresAtMs: number; documentCount: number }>('/api/compliance/share-links', {
-    method: 'POST',
-    body: JSON.stringify({ organizationId, documents }),
-  })
+export async function listComplianceShareLinks(organizationId: string): Promise<OrgComplianceShareLinkRow[]> {
+  return (await api({ route: 'list', organizationId })).links!
 }
 
-export async function listComplianceShareLinks(organizationId: string): Promise<ComplianceShareLinkRow[]> {
-  const body = await api<{ links: ComplianceShareLinkRow[] }>(
-    `/api/compliance/share-links?organizationId=${encodeURIComponent(organizationId)}`,
-    { method: 'GET' }
-  )
-  return body.links ?? []
-}
-
-export function revokeComplianceShareLink(organizationId: string, id: string) {
-  return api<{ ok: boolean }>('/api/compliance/share-links/revoke', { method: 'POST', body: JSON.stringify({ organizationId, id }) })
+export async function revokeComplianceShareLink(organizationId: string, id: string): Promise<void> {
+  await api({ route: 'revoke', organizationId, id })
 }
 
 /** Download the chosen documents as one zip. Throws with a message when a file could not be fetched. */

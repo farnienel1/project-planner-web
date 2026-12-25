@@ -788,9 +788,10 @@ export function notificationDestination(input: NotificationDestinationInput): No
     // 1.78.0: User Timesheets → Awaiting sign-off on that pay run (dayKey = its first day; no one person).
     case 'timesheet_signoff_reminder':
       return { kind: 'timesheetTeamAwaiting', dayKey }
+    // 1.182.0 (P830): about leave when it carries the holiday booking's id (`NOTIFICATION_RELATED_ID`), about a signed
+    // timesheet when it carries none. An iPhone row names no person and no day: the Signed off list.
     case 'line_manager_peer_update':
-      if (userId || dayKey) return { kind: 'timesheetTeamSigned', userId, dayKey }
-      return { kind: 'annualLeave' }
+      return relatedId ? { kind: 'annualLeave' } : { kind: 'timesheetTeamSigned', userId, dayKey }
     case TIMESHEET_SUBMISSION_NOTICE_TYPE:
       return { kind: 'timesheetMine', dayKey }
     // 1.29.0 (§25): a request opens Users' → that person → Overtime (deepLinkUserId = the requester); the update opens

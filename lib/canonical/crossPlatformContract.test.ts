@@ -541,6 +541,12 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'siteAuditPhotoStampText',
     'deadlinePeopleForJob',
     'timesheetGenerateButton',
+    'orgComplianceShareRequest',
+    'orgComplianceShareOutcome',
+    'complianceShareLinkStatusText',
+    'personIdentityWrites',
+    'emailClaimGoesWithPerson',
+    'notificationDestination',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

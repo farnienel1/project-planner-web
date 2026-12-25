@@ -49,6 +49,12 @@ test('peer line-manager updates open the signed timesheet', () => {
   )
 })
 
+test('P830: a peer update about leave is no timesheet; one the iPhone wrote names nobody and opens the Signed off list', () => {
+  const type = 'line_manager_peer_update'
+  assert.equal(timesheetNotificationHref({ type, relatedId: 'leave-1', deepLinkUserId: 'op-1' }), null)
+  assert.equal(timesheetNotificationHref({ type }), '/dashboard/timesheets/team?tab=signed')
+})
+
 test('submission reminders open My Timesheets', () => {
   const weekStart = new Date('2026-10-20T00:00:00Z')
   const href = timesheetNotificationHref({
