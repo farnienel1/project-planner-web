@@ -70,7 +70,7 @@ const users = ['pat', 'ann', 'bob', 'cat', 'dee', 'eve'].map(
 )
 const by = (id: string): ToolboxTalkAudience => ({ users, actor: users.find((user) => user.id === id)!, siteName: 'Station Road', talkTitle: 'Ladders' })
 const talk: HSToolboxTalk = { id: 'T1', title: 'Ladders', category: 'General', isGeneral: true, trades: [], purpose: 'Why', keyPoints: ['One'], source: 'uploaded', status: 'approved', version: 1, updatedAt: new Date(0) }
-const upload = (id: string, title = id) => ({ id, title, trade: 'General', category: 'Trade', status: 'Active', uploadedAt: new Date(0), fileURL: `https://f/${id}` })
+const upload = (id: string, title = id) => ({ id, title, trade: 'General', nowMs: 0, fileURL: `https://f/${id}` })
 
 const load = async () => {
   const { useHealthSafetyStore } = await import('./healthSafetyStore.ts')
@@ -85,6 +85,7 @@ const load = async () => {
     remind: () => to().remindPending(...job, 'I1', 'Ladders', by('pat')),
     talk: (id: string) => to().addToolboxTalk(...job, { ...talk, id }),
     rams: (id: string) => to().save(...job, changes.withRamsDocument(upload(id, 'Roof RAMS'))),
+    sendRams: (people: string[], id = 'new', rams = 'R1') => to().sendRamsForSignatures(...job, rams, people, by('pat'), id),
     other: (id: string) => to().save(...job, changes.withOtherDocument(upload(id))),
     /** The page shows what is stored now. */
     show: () => useHealthSafetyStore.setState({ data: changes.planHealthSafetySave([stored.get(COPIES[0])!, stored.get(COPIES[1])!], JOB, (copy) => copy).data }),
@@ -170,6 +171,43 @@ test('more people on a talk somebody removed meanwhile is refused, and nobody is
     assert.equal(await job.add(['dee']), 'This was deleted on another device.')
     assert.deepEqual([told(), rows('issues'), rows('signatures')], [[], [], []])
   }
+})
+
+test('"Send for signatures" on a RAMS: one request on both copies, more people later, the same press never twice, and no notice', async () => {
+  const job = await load()
+  // One copy lost its RAMS row: the request brings it, as the phones read one copy only.
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), ramsDocuments: [] })
+  job.show()
+  next = [{ stored: true, meanwhile: () => job.show() }]
+  assert.equal(await job.sendRams(['ann', 'dee']), null)
+  for (const copy of [0, 1]) {
+    const request = issue('new', copy)!
+    assert.deepEqual([request.ramsDocumentId, request.talkId, request.status, request.issuedByUserId, request.recipientUserIds], ['R1', '', 'awaiting', 'pat', ['ann', 'dee']])
+    assert.deepEqual(rows('signatures', copy).filter((row) => row.issueId === 'new').map((row) => [row.userId, row.status]), [['ann', 'pending'], ['dee', 'pending']])
+    assert.deepEqual([rows('issues', copy).length, rows('ramsDocuments', copy).map((row) => row.id)], [2, ['R1']])
+  }
+  // Pressed again with another id, on another device: the RAMS keeps its one request.
+  assert.equal(await job.sendRams(['dee', 'eve'], 'other'), null)
+  assert.deepEqual([issue('other'), issue('new')?.recipientUserIds, issue('new', 1)?.ramsDocumentId], [undefined, ['ann', 'dee', 'eve'], 'R1'])
+  assert.deepEqual(told(), [])
+  // Everybody signs: the RAMS is complete, as a talk is.
+  for (const who of ['ann', 'dee', 'eve']) await job.sign(who, 'new')
+  assert.deepEqual([issue('new')?.status, issue('new', 1)?.status], ['completed', 'completed'])
+})
+
+test('a RAMS upload asks nobody, nobody chosen sends nothing, and a RAMS that is gone is refused', async () => {
+  const job = await load()
+  await job.rams('R2')
+  assert.deepEqual([rows('ramsDocuments').length, rows('issues').length, rows('signatures').length], [2, 1, 2])
+  const left = copies()
+  assert.equal(await job.sendRams([]), 'Select at least one recipient.')
+  assert.equal(await job.sendRams(['ann'], 'new', 'gone'), 'This was deleted on another device.')
+  assert.deepEqual([copies(), told()], [left, []])
+  const page = readFileSync(new URL('../../components/projects/features/ProjectHealthSafetySection.tsx', import.meta.url), 'utf8')
+  const addRams = page.slice(page.indexOf('const addRams = async'), page.indexOf('const addOther = async'))
+  assert.match(addRams, /withRamsDocument\(/)
+  assert.doesNotMatch(addRams, /sendRamsForSignatures/)
+  assert.match(page, /onClick=\{\(\) => openSendRams\(doc\)\}/)
 })
 
 test('a person whose signature is stored has signed, also when the status is not saved; the next save puts it right', async () => {

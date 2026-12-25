@@ -72,6 +72,7 @@ import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
 import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
 import { accountsLinksNoticesCases } from './accountsLinksNotices.samples'
+import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
 import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
@@ -2771,6 +2772,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of formsAuditsDeadlinesCases()) out.push(sample as RuleCallCase)
   // Android P110, P776, P812, P830.
   for (const sample of accountsLinksNoticesCases()) out.push(sample as RuleCallCase)
+  // Android P110 (words), P111 (e), P709, P710.
+  for (const sample of uploadsAndWordsCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
   // Android P701, P702.

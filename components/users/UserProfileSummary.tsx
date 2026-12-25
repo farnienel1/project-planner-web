@@ -32,6 +32,7 @@ import { GhostAppAccessCard } from '@/components/users/GhostAppAccessCard'
 import { profileRateRow, qualificationExpiryTone } from '@/lib/users/profileUi'
 import { loadPayProfile } from '@/lib/pay/payProfileService'
 import { personPayRecord, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
+import { payChangedElsewhereText } from '@/lib/staff/payRateRequired'
 import { onSecuritySwitchChange } from '@/lib/access/securitySwitches'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
 import type { PayProfileDocument } from '@/lib/canonical'
@@ -170,6 +171,8 @@ export function UserProfileSummary({
   const lineManagerText = lineManager?.label ?? 'Not set'
   const lineManagerNames = lineManager && lineManager.ids.length > 0 ? lineManager.ids.map((entry) => entry.name).join(', ') : lineManagerText
   const rate = payVisible ? profileRateRow(pay, currencyCode) : null
+  // 1.184.0: a rate of another company is not shown; this page then says where it is changed, as Edit user does.
+  const payChangedElsewhere = payVisible ? payChangedElsewhereText(target, organization?.id) : null
 
   return (
     <ProfilePage>
@@ -236,6 +239,7 @@ export function UserProfileSummary({
             {payVisible ? <SummaryRow label="Employment" value={employmentLabel(pay?.employmentType)} /> : null}
             <SummaryRow label="Line manager" value={lineManagerNames} />
             {rate ? <SummaryRow label={rate.label} value={rate.value} /> : null}
+            {payChangedElsewhere ? <SummaryRow label="Pay rate" value={payChangedElsewhere} /> : null}
           </dl>
         </section>
 

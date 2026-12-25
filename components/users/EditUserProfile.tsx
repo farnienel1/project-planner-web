@@ -16,7 +16,7 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
 import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvitation'
-import { findOperativeForUser, operativeRecordForUser } from '@/lib/operatives/operativeRosterUtils'
+import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
 import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
 import { displayTradeType, STAFF_TRADE_TYPES } from '@/lib/staff/staffTradeTypes'
 import {
@@ -33,7 +33,8 @@ import { userLineManagerRequiredError, userMayHaveNoLineManager } from '@/lib/an
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { setupSectionIcon } from '@/lib/users/profileUi'
 import { PayBasisFields, payChoiceToRates, shownPayChoice, typedPayRateError } from '@/components/users/PayBasisFields'
-import { maySetPayOf, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
+import { maySetPayOf, payChangedElsewhereText, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
+import { savedUserForRoster } from '@/lib/pay/linkedPayBaseline'
 import { editUserAnnualLeaveSection, editUserEmploymentTypeSection, editUserTaxIdsSectionShown } from '@/lib/staff/editUserSections'
 import { PreviousRatesList, usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import {
@@ -546,7 +547,13 @@ export function EditUserProfile({
     }
   }, [organization?.id, userId, getUser])
 
-  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id) : undefined
+  // 1.184.0: the rate of somebody of another company is not shown; while it cannot be changed here, the page says where.
+  const payChangedElsewhere = target ? payChangedElsewhereText(target, organization?.id) : null
+  // The roster row as it is now: a save that leaves the pay alone leaves the roster's pay alone (`savedUserForRoster`).
+  const patchRoster = (person: User, opened: User | null) =>
+    patchListedUser(savedUserForRoster(person, opened, users.find((row) => row.id === person.id) ?? rosterDocs?.find((row) => row.id === person.id), organization?.id))
+
+  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs) : undefined
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
   // ids, catalogue rows on their email, the email itself), with the region's bank holidays — the same figure as their
   // Annual leave screen and My Profile. Before 1.35.0 this matched one users id and one operatives row, no bank holidays.
@@ -988,7 +995,9 @@ export function EditUserProfile({
     // signed-in user may set this person's pay (`canChangePersonPay`).
     const payMessage =
       typedPayMessage ??
-      (maySetPayOf(currentUser, {
+      // 1.184.0: a rate that is changed in another company is not asked for here; the save itself says where.
+      (!payChangedElsewhere &&
+      maySetPayOf(currentUser, {
         id: asSaved.id,
         isOperative: Boolean(asSaved.permissions?.operativeMode || asSaved.role === 'operative'),
       })
@@ -1099,7 +1108,7 @@ export function EditUserProfile({
     const restoreBeforeSave = () => {
       savedUser.current = storedBefore
       if (storedBefore) {
-        patchListedUser(storedBefore)
+        patchRoster(storedBefore, storedBefore)
         setListedUserActive(storedBefore.id, storedBefore.isActive)
       }
       setTarget(previous)
@@ -1223,7 +1232,7 @@ export function EditUserProfile({
         setTaxIdsRead({ state: 'ready', saved: { ...taxNext, source: 'private' } })
         setTaxDraft({ utrNumber: null, vatNumber: null })
       }
-      patchListedUser(toSave)
+      patchRoster(toSave, storedBefore)
       setListedUserActive(toSave.id, toSave.isActive)
       setTarget(toSave)
       setDraftAccountType(null)
@@ -1589,7 +1598,7 @@ export function EditUserProfile({
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
           savedUser.current = storedBefore
-          if (storedBefore) patchListedUser(storedBefore)
+          if (storedBefore) patchRoster(storedBefore, storedBefore)
           setTarget(previous)
           // As `restoreBeforeSave`: the chooser comes back as it was, so the same change can be sent again.
           setDraftAccountType(draftTypeBefore)
@@ -1601,7 +1610,7 @@ export function EditUserProfile({
         },
       })
       savedUser.current = next
-      patchListedUser(next)
+      patchRoster(next, storedBefore)
       setTarget(next)
       setDraftAccountType(null)
       setDraftTypePermissions(null)
@@ -1856,6 +1865,16 @@ export function EditUserProfile({
               {/* Rulebook 1.32.0 §8: the rate and its history only for viewers `canViewPersonPay` allows (profile context). */}
               {canViewPersonPay(currentUser as never, target as never, users as never) ? (
               <>
+                {payChangedElsewhere ? (
+                <div className="up-f wide">
+                  <div className="pu-note info">
+                    <ProfileIcon name="info" />
+                    <div>
+                      <b>Pay rate</b> {payChangedElsewhere}
+                    </div>
+                  </div>
+                </div>
+                ) : (
                 <PayBasisFields
                   variant="profile"
                   {...shownPayChoice(typedPay, target, originalDayRate)}
@@ -1868,6 +1887,7 @@ export function EditUserProfile({
                     if (!typedPayRateError(next.amount, originalDayRate)) setTarget({ ...target, ...payChoiceToRates(next.payBasis, next.amount, originalDayRate) })
                   }}
                 />
+                )}
                 {previousRateEntries.length > 0 ? (
                   <div className="up-f wide">
                     <PreviousRatesList entries={previousRateEntries} />
@@ -1915,6 +1935,7 @@ export function EditUserProfile({
               <OperativeQualificationsEditor
                 variant="profile"
                 linked={linkedOperative}
+                notLinkedMessage={linkedOperative ? null : qualificationRowPlanForUser(target, operatives, rosterDocs).message}
                 templates={qualificationTemplates}
                 saving={qualSaving}
                 organizationId={organization?.id || ''}

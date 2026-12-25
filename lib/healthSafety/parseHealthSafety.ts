@@ -58,6 +58,8 @@ export function parseHealthSafetyPayload(data: Record<string, unknown>, projectI
       publishAt: when(issue.publishAtMs),
       recipientUserIds: issue.recipientUserIds,
       status: issue.status,
+      // Only when stored: a copy without it must not empty the other's when the two are read as one.
+      ...(issue.ramsDocumentId ? { ramsDocumentId: issue.ramsDocumentId } : {}),
     })),
     signatures: parsed.signatures.map((signature) => ({
       id: signature.id,

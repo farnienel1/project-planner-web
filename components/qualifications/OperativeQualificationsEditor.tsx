@@ -55,8 +55,11 @@ export function OperativeQualificationsEditor({
   canManageOrg,
   showReportLink = false,
   variant,
+  notLinkedMessage,
 }: {
   linked?: LinkedOperative
+  /** Why there is no row (`qualificationRowPlan`'s message). */
+  notLinkedMessage?: string | null
   templates: Qualification[]
   saving: boolean
   /**
@@ -193,7 +196,7 @@ export function OperativeQualificationsEditor({
       <div className={pv ? 'up-qempty' : 'rounded-[18px] bg-(--card) p-6 shadow-(--sh)'}>
         <p className={pv ? undefined : 'text-[18px] font-semibold'}>{pv ? <b>Profile not linked</b> : 'Profile not linked'}</p>
         <p className={pv ? undefined : 'mt-2 text-[15px] text-(--ink3)'}>
-          {QUALIFICATION_ROW_NOT_LINKED_MESSAGE}
+          {notLinkedMessage || QUALIFICATION_ROW_NOT_LINKED_MESSAGE}
         </p>
       </div>
     )

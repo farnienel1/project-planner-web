@@ -70,9 +70,10 @@ function scheduleGeocode<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-async function fetchCoordinateFromApi(query: string): Promise<GeoPoint | null> {
+async function fetchCoordinateFromApi(query: string, country: string): Promise<GeoPoint | null> {
   try {
-    const response = await geocodeApiFetch(`/api/geocode?q=${encodeURIComponent(query)}`)
+    const abroad = country === 'GB' ? '' : `&country=${encodeURIComponent(country)}`
+    const response = await geocodeApiFetch(`/api/geocode?q=${encodeURIComponent(query)}${abroad}`)
     if (!response.ok) return null
     const data = (await response.json()) as { latitude?: number; longitude?: number }
     if (data.latitude == null || data.longitude == null) return null
@@ -139,21 +140,23 @@ async function resolveSiteCoordinateInternal(input: {
   return geocodeWithClientFallback(input)
 }
 
-async function resolveQueryCoordinateInternal(query: string): Promise<GeoPoint | null> {
-  const fromApi = await fetchCoordinateFromApi(query)
+async function resolveQueryCoordinateInternal(query: string, country: string): Promise<GeoPoint | null> {
+  const fromApi = await fetchCoordinateFromApi(query, country)
   if (fromApi) return fromApi
-  return geocodeWithGoogleClient(query)
+  return geocodeWithGoogleClient(query, country)
 }
 
-export async function geocodeAddress(address: string): Promise<GeoPoint | null> {
+/** `countryCode`: the country the address is in, two letters; the UK without one. */
+export async function geocodeAddress(address: string, countryCode = 'GB'): Promise<GeoPoint | null> {
   const trimmed = address.trim()
   if (!trimmed) return null
 
-  const key = normalizeAddress(trimmed)
+  const country = countryCode.trim().toUpperCase() || 'GB'
+  const key = country === 'GB' ? normalizeAddress(trimmed) : `${country}|${normalizeAddress(trimmed)}`
   const cache = readCache()
   if (cache[key]) return cache[key]
 
-  const coords = await scheduleGeocode(() => resolveQueryCoordinateInternal(trimmed))
+  const coords = await scheduleGeocode(() => resolveQueryCoordinateInternal(trimmed, country))
   if (!coords) return null
 
   cache[key] = coords

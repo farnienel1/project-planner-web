@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Timestamp } from 'firebase/firestore'
 import { UserRole, type HSProjectSafetyData, type HSToolboxTalk, type User } from '../../types/index.ts'
 import {
   healthSafetySignatureKey,
@@ -105,9 +106,9 @@ const remind = () => (to: Job) => {
     return remindedRows(copy, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), new Date(NOW))
   })
 }
-const uploadTalk = (id: string) => (to: Job) => to.save(withUploadedTalk(talkOf(id)))
-const uploadRams = (id: string) => (to: Job) => to.save(withRamsDocument({ id, title: 'Roof RAMS', trade: 'General', status: 'Active', uploadedAt: new Date(NOW), fileURL: `https://f/${id}` }))
-const uploadOther = (id: string) => (to: Job) => to.save(withOtherDocument({ id, title: id, category: 'Trade', uploadedAt: new Date(NOW), fileURL: `https://f/${id}` }))
+const uploadTalk = (id: string) => (to: Job) => to.save(withUploadedTalk({ ...talkOf(id), nowMs: NOW }))
+const uploadRams = (id: string) => (to: Job) => to.save(withRamsDocument({ id, title: 'Roof RAMS', trade: 'General', nowMs: NOW, fileURL: `https://f/${id}` }))
+const uploadOther = (id: string) => (to: Job) => to.save(withOtherDocument({ id, title: id, nowMs: NOW, fileURL: `https://f/${id}` }))
 
 const status = (data: HSProjectSafetyData, userId: string) => data.signatures.find((row) => row.issueId === 'I1' && row.userId === userId)
 /** Every action, by one person and by another at the same moment, and what must be there afterwards. */
@@ -265,6 +266,24 @@ test('more people on a talk only one copy has: the other gets the whole talk, ne
   addPeople(['dee'])(older)
   assert.deepEqual(rowsIn(older.docs[1], 'issues').map((row) => [row.id, row.talkId, row.status, row.recipientUserIds]), [['I1', 'T1', 'awaiting', ['ann', 'bob', 'dee']]])
   assert.deepEqual(older.docs[2], before())
+})
+
+test('P709: what the website stores for a new RAMS, a document and a talk, as before the rule was shared', () => {
+  const to = jobStore()
+  const file = { nowMs: NOW, fileURL: 'https://f/new', fileName: 'new.pdf' }
+  to.save(withRamsDocument({ id: 'rams-2', title: ' roof rams ', trade: 'Roofing', ...file }))
+  to.save(withOtherDocument({ id: 'doc-2', title: 'Plan', trade: 'Roofing', ...file }))
+  to.save(withUploadedTalk({ id: 'talk-2', title: 'Heights', category: 'General', general: false, trades: ['Roofing'], purpose: ' Why ', keyPoints: ['One', ' '], nowMs: NOW }))
+  const at = JSON.parse(JSON.stringify(Timestamp.fromMillis(NOW)))
+  for (const doc of to.docs) {
+    const newest = (field: string) => JSON.parse(JSON.stringify(rowsIn(doc, field).find((row) => String(row.id).endsWith('-2'))))
+    assert.deepEqual(newest('ramsDocuments'), { id: 'rams-2', title: 'roof rams', trade: 'Roofing', version: 2, status: 'Active', uploadedAt: at, fileURL: 'https://f/new', fileName: 'new.pdf' })
+    assert.deepEqual(newest('otherDocuments'), { id: 'doc-2', title: 'Plan', trade: 'Roofing', category: 'Trade', uploadedAt: at, fileURL: 'https://f/new', fileName: 'new.pdf', issuableToClient: false })
+    assert.deepEqual(newest('talks'), {
+      id: 'talk-2', referenceCode: '', ref: '', title: 'Heights', category: 'General', isGeneral: false, trades: ['Roofing'], purpose: 'Why', keyPoints: ['One'],
+      source: 'uploaded', ownerOrganizationId: '', status: 'approved', version: 1, updatedAt: at,
+    })
+  }
 })
 
 test('nothing is written for a talk somebody else removed meanwhile, or for a save that changes nothing', () => {

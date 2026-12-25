@@ -13,6 +13,9 @@ import {
   toolboxTalkCountText,
   toolboxTalkDetailText,
   toolboxTalkRecipientChoices,
+  type RamsRecipientChoices,
+  type ToolboxRecipientChoices,
+  type ToolboxRecipientChoicesInput,
 } from '@/lib/canonical'
 
 export function HsSheet({
@@ -148,25 +151,30 @@ export function HsFieldCard({ children }: { children: ReactNode }) {
   return <div className="space-y-2.5 rounded-2xl border border-[#EEF0F3] bg-white p-3.5">{children}</div>
 }
 
-/** Who a talk can be sent to (rulebook `toolboxTalkRecipientChoices`); `alreadySentUserIds` are left out. */
+/**
+ * Who a talk can be sent to (rulebook `toolboxTalkRecipientChoices`), or who can sign a RAMS (`choicesFor`,
+ * `ramsRecipientChoices`); `alreadySentUserIds` are left out.
+ */
 export function HsRecipientPicker({
   users,
   selectedIds,
   onChange,
   alreadySentUserIds,
   defaultTrade = 'All',
+  choicesFor = toolboxTalkRecipientChoices,
 }: {
   users: User[]
   selectedIds: string[]
   onChange: (ids: string[]) => void
   alreadySentUserIds?: string[]
   defaultTrade?: string
+  choicesFor?: (input: ToolboxRecipientChoicesInput) => ToolboxRecipientChoices & Partial<Pick<RamsRecipientChoices, 'bookedText'>>
 }) {
   const [search, setSearch] = useState('')
   const [trade, setTrade] = useState(defaultTrade)
   const choices = useMemo(
-    () => toolboxTalkRecipientChoices({ users, alreadySentUserIds, search, trade }),
-    [users, alreadySentUserIds, search, trade]
+    () => choicesFor({ users, alreadySentUserIds, search, trade }),
+    [choicesFor, users, alreadySentUserIds, search, trade]
   )
   const selected = useMemo(() => new Set(selectedIds), [selectedIds])
 
@@ -182,6 +190,7 @@ export function HsRecipientPicker({
 
   return (
     <div className="space-y-2">
+      {choices.bookedText ? <p className="px-1 text-xs text-slate-600">{choices.bookedText}</p> : null}
       <HsSearchField value={search} onChange={setSearch} placeholder={TOOLBOX_ISSUE_COPY.searchPeople} />
       <HsChipRow chips={choices.trades} selected={trade} onSelect={setTrade} />
       <div className="overflow-hidden rounded-2xl border border-[#EEF0F3] bg-white">

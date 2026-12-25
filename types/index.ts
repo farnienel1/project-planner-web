@@ -549,6 +549,8 @@ export interface HSToolboxIssue {
   publishAt?: Date
   recipientUserIds: string[]
   status: string
+  /** A RAMS sent for signatures, with no `talkId` (rulebook §39, `ramsSignatureRows`). */
+  ramsDocumentId?: string
 }
 
 export interface HSToolboxSignature {

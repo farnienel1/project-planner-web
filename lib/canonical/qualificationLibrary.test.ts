@@ -10,7 +10,10 @@ import {
   qualificationLibraryWrite,
   qualificationNameCheck,
   qualificationRowCreateDocument,
+  operativeRowDuplicateOf,
   qualificationRowPlan,
+  QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE,
+  timesheetLinkedOperative,
 } from './index'
 
 const library = [{ id: 'Q1', name: 'CSCS' }, { id: 'Q2', name: 'First aid' }]
@@ -64,6 +67,79 @@ test('P674 qualificationRowPlan: their own row, never one with only their name; 
     qualificationRowCreateDocument({ person: { id: '', email: '' }, organizationId: ' ', privatePay: false, nowMs: Number.NaN }),
     { ok: false, errors: ['missing_id', 'missing_email', 'missing_organization', 'missing_now'] }
   )
+})
+
+test('1.184.0 qualificationRowPlan: with nobody else known, every answer is the one before', () => {
+  // The rule before 1.184.0: the row on their email, else the one whose id is theirs.
+  const ids = ['u-ann', 'OP-1', 'OP-2', 'u-old']
+  const emails = ['ann@x.test', ' ANN@x.test', 'old@x.test', '']
+  for (const first of ids) for (const second of ids) for (const a of emails) for (const b of emails) for (const email of ['ann@x.test', '']) {
+    if (first === second) continue
+    const operatives = [{ id: first, email: a, isActive: false }, { id: second, email: b, qualifications: [{ id: 'q' }] }]
+    const person = { id: 'u-ann', email }
+    const before = timesheetLinkedOperative(person, operatives) ?? operatives.find((row) => row.id === person.id)
+    const now = qualificationRowPlan({ person, viewerLevel: 'admin', operatives, listLoaded: true })
+    assert.equal(now.rowId, before?.id ?? (email ? 'u-ann' : null), JSON.stringify([operatives, person]))
+  }
+})
+
+test('1.184.0: a person’s own row by a link or an old login, never one that names a colleague', () => {
+  const users = [
+    { id: 'u-ann', email: 'shared@x.test', firstName: 'Ann', surname: 'Lee', formerUserIds: ['inv-ann'] },
+    { id: 'u-sam', email: 'shared@x.test', firstName: 'Sam', surname: 'Reed', formerUserIds: ['inv-sam'] },
+  ]
+  const rowFor = (id: string, operatives: Array<Record<string, unknown> & { id: string }>, list: object[] = users) => {
+    const plan = qualificationRowPlan({ person: { id, email: 'shared@x.test' }, viewerLevel: 'admin', operatives, users: list as never, listLoaded: true })
+    return plan.decision === 'existing' ? plan.rowId : plan.message ?? plan.decision
+  }
+  // Each finds their own, by any of the three links or the row's own id, in any letter case.
+  for (const link of ['linkedUserId', 'userId', 'uid']) {
+    const rows = [{ id: 'OP-1', email: 'shared@x.test', [link]: 'U-SAM' }, { id: 'OP-2', email: 'shared@x.test', [link]: 'INV-ANN' }]
+    assert.deepEqual([rowFor('u-ann', rows), rowFor('u-sam', rows)], ['OP-2', 'OP-1'], link)
+  }
+  const sams = [{ id: 'u-sam', email: 'shared@x.test' }]
+  assert.deepEqual([rowFor('u-sam', sams), rowFor('u-ann', sams)], ['u-sam', QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE])
+  // Nobody to tell apart: a row with no link, an account that was deleted, a second account of the same person, an old
+  // invitation with no name on it. The row on the email stays theirs.
+  const linked = [{ id: 'OP-1', email: 'shared@x.test', linkedUserId: 'u-x' }]
+  assert.equal(rowFor('u-ann', [{ id: 'OP-1', email: 'shared@x.test' }]), 'OP-1')
+  for (const other of [
+    { id: 'u-x', email: '', firstName: 'Deleted', surname: 'user' },
+    { id: 'u-x', email: 'shared@x.test', firstName: 'ANN', surname: ' Lee ' },
+    { id: 'u-x', email: 'shared@x.test' },
+    { id: 'u-x', email: 'shared@x.test', firstName: 'Anne', surname: 'Lee', passwordSet: true, isActive: false },
+    { id: 'u-x', email: 'shared@x.test', firstName: 'Anne', surname: 'Lee', passwordSet: false, isActive: true },
+  ]) assert.equal(rowFor('u-ann', linked, [users[0], other]), 'OP-1', JSON.stringify(other))
+  assert.equal(rowFor('u-ann', linked, [users[0], { id: 'u-x', email: 'x@x.test' }]), QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE)
+  // Several rows under old logins: the one in use, then the one that holds the most.
+  const old = [
+    { id: 'inv-ann', email: 'a@x.test', isActive: false, qualifications: [{ id: 'q1', name: 'CSCS' }] },
+    { id: 'OP-9', email: 'b@x.test', linkedUserId: 'u-ann' },
+    { id: 'OP-8', email: 'c@x.test', linkedUserId: 'inv-ann', qualifications: [{ id: 'q1', name: 'CSCS' }] },
+    { id: 'OP-7', email: 'd@x.test', linkedUserId: 'u-ann', firstName: 'Placeholder' },
+  ]
+  assert.equal(rowFor('u-ann', old), 'OP-8')
+  assert.equal(rowFor('u-ann', old.filter((row) => row.id === 'OP-7')), 'create')
+  // The email of an old login: theirs without a name or with one of theirs, never with somebody else's.
+  const before = [{ ...users[0] }, { id: 'inv-ann', email: 'office@x.test', firstName: 'Anne', surname: 'Lee', isActive: false }]
+  for (const [names, answer] of [[{}, 'OP-1'], [{ firstName: 'Ann', lastName: 'Lee' }, 'OP-1'], [{ firstName: 'ANNE', lastName: 'Lee' }, 'OP-1'], [{ firstName: 'Bob', lastName: 'Cole' }, 'create']] as const)
+    assert.equal(rowFor('u-ann', [{ id: 'OP-1', email: 'office@x.test', ...names }], before), answer, JSON.stringify(names))
+})
+
+test('1.184.0 operativeRowDuplicateOf: what the plan opens is refused as a second row; a stored row keeps its old check', () => {
+  const doc = ({ id, ...data }: Record<string, unknown> & { id: string }) => ({ id, data: { organizationId: 'org-1', passwordSet: true, ...data } })
+  const users = [doc({ id: 'u-ann', email: 'ann@x.test', firstName: 'Ann', surname: 'Lee', formerUserIds: ['inv-ann'] })]
+  const rows = [doc({ id: 'inv-ann', email: 'old@x.test' })]
+  const check = (draft: { id?: string; email: string }, more: object = {}) =>
+    operativeRowDuplicateOf({ organizationId: 'org-1', operatives: rows, users, matchUsersByEmail: true, draft, ...more } as never)
+  const found = { existingRowId: 'inv-ann', reason: 'account', accountId: 'u-ann' }
+  assert.deepEqual(check({ id: 'u-ann', email: 'ann@x.test' }), found)
+  assert.deepEqual(check({ id: 'new-row', email: 'ANN@x.test' }), found, 'added by hand with their email')
+  // Of somebody whose own company is another one, too: their row here is theirs.
+  assert.deepEqual(check({ id: 'u-ann', email: 'ann@x.test' }, { users: [{ ...users[0], data: { ...users[0].data, organizationId: 'org-2' } }] }), found)
+  // An edit of a stored row is checked as before 1.184.0.
+  assert.equal(check({ id: 'OP-5', email: 'ann@x.test' }, { operatives: [...rows, doc({ id: 'OP-5', email: 'five@x.test' })] }), null)
+  assert.equal(check({ id: 'u-new', email: 'new@x.test' }), null)
 })
 
 test('P691 materialCatalogueCounts: the website’s figures on a computer in the company’s own time zone', () => {

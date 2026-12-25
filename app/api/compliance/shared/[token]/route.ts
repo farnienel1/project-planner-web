@@ -8,7 +8,7 @@ import {
   orgComplianceShareLinkState,
   orgComplianceTodayKey,
 } from '@/lib/canonical/orgCompliance'
-import { organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
+import { orgComplianceShareExpiryText, organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
 import {
   noteShareLinkOpened,
   readComplianceAsServer,
@@ -66,6 +66,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ tok
       {
         companyName: typeof org.name === 'string' && org.name.trim() ? org.name.trim() : 'Company',
         expiresAtMs: link.expiresAtMs,
+        // The same instant as on the company's own page: with the time, in the company's time zone.
+        expiresText: orgComplianceShareExpiryText(link.expiresAtMs, timeZone),
         documents,
       },
       { headers: HEADERS }

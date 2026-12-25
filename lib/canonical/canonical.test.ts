@@ -11632,11 +11632,11 @@ test('1.181.0 payEditorStartingValues: another company\'s rate is never a starti
   const profile = (fields: Record<string, unknown>) => ({ subjectId: 'sam', fields }) as never
   assert.equal(r1261PayEditorStart(sam, profile({ payBasis: 'hourly', hourlyRate: 21 }), { privatePay: true, organizationId: 'company-b' }).rate, 21)
   assert.equal(r1261PayEditorStart(sam, profile({ employmentType: 'self_employed' }), { privatePay: true, organizationId: 'company-b' }).rate, null)
-  // Their own company, a person with no company named, private pay off, or no company given: as before, the same object.
+  // Their own company, a person with no company named, or no company given: as before, the same object (private pay off: 1.184.0, `ownCompany.test.ts`).
   for (const [person, options] of [
     [sam, { privatePay: true, organizationId: 'COMPANY-A' }],
     [{ dayRate: 180, payBasis: 'day' }, { privatePay: true, organizationId: 'company-b' }],
-    [sam, { privatePay: false, organizationId: 'company-b' }],
+    [sam, { privatePay: false, organizationId: 'company-a' }],
     [sam, { privatePay: true }],
   ] as const) assert.equal(r1261PayEditorStart(person as never, null, options).record, person)
 })

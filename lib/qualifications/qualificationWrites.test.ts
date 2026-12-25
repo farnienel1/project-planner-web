@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { Timestamp } from 'firebase/firestore'
 import { sharedDocumentPayWrite } from '../canonical/payProfile.ts'
 import { serializeOperative } from '../ios-parity/converters.ts'
-import { operativeRecordForUser } from '../operatives/operativeRosterUtils.ts'
+import { operativeRecordForUser, qualificationRowPlanForUser } from '../operatives/operativeRosterUtils.ts'
 import type { Operative, User } from '../../types/index.ts'
 import { newQualificationRow } from './newQualificationRow.ts'
 import { qualificationTemplateFirestoreFields } from './orgQualificationStorage.ts'
@@ -121,4 +122,20 @@ test('P674: whose row the qualifications are kept on, as before', () => {
   assert.equal(operativeRecordForUser(user('U-BEN', ''), rows), rows[1])
   assert.equal(operativeRecordForUser(user('u-cal', 'cal@site.test'), rows)?.id, 'u-cal')
   assert.equal(operativeRecordForUser(user('u-cal', ''), rows), undefined, 'nobody without an email gets one')
+  // 1.184.0: with the company's users documents, the row under an old login opens, and a colleague's does not.
+  const sam = { ...user('u-sam', 'sam@site.test'), firstName: 'Sam', formerUserIds: ['u-ben'] } as User
+  assert.equal(operativeRecordForUser(sam, rows, 'org-1', [sam]), rows[1])
+  const shared = { ...user('u-sam', 'ann@site.test'), firstName: 'Sam' } as User
+  const linked = [{ ...rows[0], linkedUserId: 'u-ann' } as Operative]
+  assert.equal(operativeRecordForUser(shared, linked, 'org-1', [shared, user('u-ann', 'ann@site.test')]), undefined)
+  assert.match(qualificationRowPlanForUser(shared, linked, [shared, user('u-ann', 'ann@site.test')]).message ?? '', /belongs to somebody else/)
+  assert.equal(operativeRecordForUser(user('u-ann', 'ann@site.test'), linked, 'org-1', [shared, user('u-ann', 'ann@site.test')]), linked[0])
+})
+
+test('1.184.0: Edit user and My qualifications ask with every users document of the company, and say why there is no row', () => {
+  for (const [path, roster] of [['../../components/users/EditUserProfile.tsx', 'rosterDocs'], ['../../components/qualifications/QualificationsScreen.tsx', 'rosterDocuments']]) {
+    const page = readFileSync(new URL(path, import.meta.url), 'utf8')
+    assert.match(page, new RegExp(`operativeRecordForUser\\(\\w+, operatives, organization\\?\\.id, ${roster}\\)`), path)
+    assert.match(page, new RegExp(`notLinkedMessage=\\{linked\\w* \\? null : qualificationRowPlanForUser\\(\\w+, operatives, ${roster}\\)\\.message\\}`), path)
+  }
 })

@@ -20,10 +20,11 @@
  */
 
 import { lineManagerIds } from './leaveRequests'
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { documentOrganizationId } from './peopleDocuments'
 import { effectivePermissions, permissionLevelOf } from './permissionLevels'
 import { idKey, personIdSet, type PersonRosterRow } from './personIds'
-import { readStoredRates, type PayRateProfile, type StoredPay } from './payRate'
+import { readStoredRates, usersMissingPayRate, type PayRateProfile, type StoredPay } from './payRate'
 
 export const PAY_PROFILES_COLLECTION = 'payProfiles'
 
@@ -422,7 +423,7 @@ export type PayEditorStartingValues<T extends Record<string, unknown>> = {
   /**
    * The record a pay editor starts from AND the baseline its save is diffed against (the changed-fields payload, the
    * "rate changed?" test and the rate-history `previousProfile` of `payRateChangeWrites`). With `privatePay` off it
-   * is `person` itself (the same object, unchanged).
+   * is `person` itself (the same object, unchanged), except for somebody of another company (`organizationId`).
    */
   record: T
   /** The record's stored pay (`readStoredRates`): basis, day rate, hourly rate. */
@@ -445,9 +446,12 @@ export type PayEditorStartingValues<T extends Record<string, unknown>> = {
  *     history's "previous" rate is the one in force. With no readable pay profile the person's document is used.
  * `profile` is the parsed pay profile (`parsePayProfileDocument`) of the person's id (else of a former invite id), or
  * null.
- * `organizationId` (1.181.0): the open company. With `privatePay` on, the rate on the account of somebody whose own
- * company is another one is that company's: it is left out (`organizationPayPerson`), so it is never a starting value and
- * never the rate history's "previous" rate; only this company's pay profile counts. Their employment type stays as read.
+ * `organizationId` (1.181.0): the open company. The rate on the account of somebody whose own company is another one is
+ * that company's: it is left out (`organizationPayPerson`), so it is never shown, never a starting value and never the
+ * rate history's "previous" rate; only this company's pay profile counts. Their employment type stays as read. 1.184.0:
+ * also with `privatePay` off, where a pay page shows no rate of theirs and says where it is changed: the answer of
+ * `homeCompanyEditRefusal` for the pay fields, which is null while `privatePay` is on, because then the rate typed here
+ * is this company's own.
  */
 export function payEditorStartingValues<T extends Record<string, unknown>>(
   person: T,
@@ -455,10 +459,30 @@ export function payEditorStartingValues<T extends Record<string, unknown>>(
   options?: { privatePay?: boolean; organizationId?: string | null } | null
 ): PayEditorStartingValues<T> {
   const privatePay = options?.privatePay === true
-  const ownPay = privatePay && person && options?.organizationId ? withoutOtherCompanyRate(person, options.organizationId) : person
+  const ownPay = person && options?.organizationId ? withoutOtherCompanyRate(person, options.organizationId) : person
   const record = (privatePay && profile ? overlayPayProfile(ownPay, profile) : ownPay) || ({} as T)
   const pay = readStoredRates(record as PayRateProfile)
   const rate = pay.payBasis === 'hourly' ? pay.hourlyRate : pay.dayRate
   const employmentType = Object.prototype.hasOwnProperty.call(record, 'employmentType') ? record.employmentType ?? null : null
   return { record, pay, rate, employmentType, source: privatePay && profile ? 'payProfile' : 'users' }
+}
+
+/**
+ * 1.184.0 (§8, §11): `usersMissingPayRate` for the notice on Manage Users, with the pay the open company gives each person
+ * (`payEditorStartingValues`): the rate somebody has at another company never counts as one here. While `privatePay` is
+ * off their rate can only be changed in their own company, so they are not listed. Roster rows are the users documents
+ * (`organizationId` as stored); `payProfiles` this company's, read only while `privatePay` is on.
+ */
+export function organizationUsersMissingPayRate(input: {
+  organizationId: string
+  privatePay: boolean
+  roster: ReadonlyArray<Record<string, unknown> & { id: string }> | null | undefined
+  payProfiles?: ReadonlyArray<PayProfileDocument | null | undefined> | null
+}): string[] {
+  const { organizationId } = input
+  const privatePay = input.privatePay === true
+  const rows = (input.roster ?? [])
+    .filter((person) => person && (privatePay || !ownCompanyIsAnother({ organizationId, homeOrganizationId: person.homeOrganizationId || person.organizationId })))
+    .map((person) => payEditorStartingValues(person, privatePay ? personPayProfile(person as never, input.payProfiles) : null, { privatePay, organizationId }).record)
+  return usersMissingPayRate(rows as never)
 }

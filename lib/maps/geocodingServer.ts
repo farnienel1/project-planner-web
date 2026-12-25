@@ -40,15 +40,15 @@ async function geocodeUkPostcode(postcode: string): Promise<GeoPoint | null> {
   return { latitude, longitude }
 }
 
-async function geocodeGoogle(query: string): Promise<GeoPoint | null> {
+async function geocodeGoogle(query: string, country: string): Promise<GeoPoint | null> {
   const apiKey = getServerGoogleMapsApiKey()
   if (!apiKey) return null
 
   const params = new URLSearchParams({
     address: query,
     key: apiKey,
-    region: 'gb',
-    components: 'country:GB',
+    region: country.toLowerCase(),
+    components: `country:${country}`,
   })
 
   const response = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${params.toString()}`)
@@ -95,13 +95,13 @@ async function geocodePhoton(query: string): Promise<GeoPoint | null> {
   return { latitude, longitude }
 }
 
-async function geocodeNominatim(query: string): Promise<GeoPoint | null> {
+async function geocodeNominatim(query: string, country: string): Promise<GeoPoint | null> {
   const params = new URLSearchParams({
     q: query,
     format: 'json',
     limit: '1',
     addressdetails: '0',
-    countrycodes: 'gb',
+    countrycodes: country.toLowerCase(),
   })
 
   const response = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
@@ -125,14 +125,17 @@ async function geocodeNominatim(query: string): Promise<GeoPoint | null> {
   return { latitude, longitude }
 }
 
-export async function geocodeQuery(query: string): Promise<GeoPoint | null> {
+/** `country`: two capital letters. The postcode and Photon lookups know the UK only, so another country goes without them. */
+export async function geocodeQuery(query: string, country = 'GB'): Promise<GeoPoint | null> {
   const trimmed = query.trim()
   if (!trimmed) return null
 
   if (hasGoogleMapsApiKey()) {
-    const fromGoogle = await geocodeGoogle(trimmed)
+    const fromGoogle = await geocodeGoogle(trimmed, country)
     if (fromGoogle) return fromGoogle
   }
+
+  if (country !== 'GB') return geocodeNominatim(trimmed, country)
 
   const postcode = extractUkPostcode(trimmed)
   if (postcode) {
@@ -143,7 +146,7 @@ export async function geocodeQuery(query: string): Promise<GeoPoint | null> {
   const fromPhoton = await geocodePhoton(trimmed)
   if (fromPhoton) return fromPhoton
 
-  return geocodeNominatim(trimmed)
+  return geocodeNominatim(trimmed, country)
 }
 
 export async function geocodeSiteInput(input: {

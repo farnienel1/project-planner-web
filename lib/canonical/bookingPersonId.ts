@@ -17,7 +17,9 @@
  * - `bookingPersonIdForEdit` — an edit writes a person id only when the person was changed: the requested id is the
  *   stored id, or the same person (both resolve to the same account), → the stored id is kept, never rewritten.
  * - `operativeRowDuplicateOf` — a new `operatives` row (or an edit that changes a row's email) is refused when another
- *   active row of the organisation has that email, or the email's login account already has a row.
+ *   active row of the organisation has that email, or the email's login account already has a row. 1.184.0: a new row is
+ *   also refused when the person it is for already has one under an old login, a stored link or another email of theirs
+ *   (`operativeRowOfPerson`, the rule `qualificationRowPlan` opens with).
  * - `duplicateOperativeRows` — Settings → Data health: people with more than one active `operatives` row, folded with
  *   the rulebook person fold (`taskPersonKeys`).
  *
@@ -25,6 +27,7 @@
  * matches a person under every id they go by (`personIdSet`, `bookingIdsForAccount`), and a booking's fingerprint has
  * no person (locked by tests).
  */
+import { operativeRowOfPerson, type OperativeRowOwner } from './operativeRowOfPerson'
 import { documentOrganizationId } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import { taskPersonKeys, type TaskPersonRosterRow } from './taskPeople'
@@ -160,12 +163,25 @@ export function operativeRowDuplicateOf(
   if (sameEmail) return { existingRowId: sameEmail.id, reason: 'row', accountId: null }
   const accountId = claimFor(email, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true })
   const account = accountId ? ownAccount(accountId, input) : undefined
-  if (!account || !usableAccount(account, input.organizationId)) return null
-  for (const row of others) {
-    const owner = operativeRowAccount(row, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true })
-    if (owner.ok && normalizeDocumentId(owner.userId) === normalizeDocumentId(account.id)) return { existingRowId: row.id, reason: 'account', accountId: account.id }
+  if (account && usableAccount(account, input.organizationId)) {
+    for (const row of others) {
+      const owner = operativeRowAccount(row, { ...input, matchUsersByEmail: input.matchUsersByEmail ?? true })
+      if (owner.ok && normalizeDocumentId(owner.userId) === normalizeDocumentId(account.id)) return { existingRowId: row.id, reason: 'account', accountId: account.id }
+    }
   }
-  return null
+  // 1.184.0: a row not stored yet, for the person whose users id it takes, else for the email's account.
+  if (stored) return null
+  const person =
+    input.users.find((row) => draftKey !== '' && normalizeDocumentId(row.id) === draftKey) ??
+    input.users.find((row) => accountId !== '' && normalizeDocumentId(row.id) === normalizeDocumentId(accountId))
+  if (!person || isGhostUser(person.data) || isAnonymisedDeletedProfile(person.data as never)) return null
+  const read = (row: BookingPersonDocument) => ({ ...row.data, id: row.id })
+  const own = operativeRowOfPerson({
+    person: { ...(read(person) as OperativeRowOwner), email },
+    operatives: others.map(read),
+    users: input.users.map((row) => read(row) as OperativeRowOwner),
+  })
+  return own.row ? { existingRowId: own.row.id, reason: 'account', accountId: person.id } : null
 }
 
 export type DuplicateOperativeRowsGroup = { personKey: string; userId: string | null; name: string; rowIds: string[] }

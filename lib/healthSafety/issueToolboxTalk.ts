@@ -1,6 +1,6 @@
-import type { ToolboxTalkIssueRows, ToolboxTalkSender } from '@/lib/canonical'
+import { findTalkForIssue, normalizeDocumentId, type ToolboxTalkIssueRows, type ToolboxTalkSender } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
-import type { HSProjectSafetyData, HSToolboxTalk, User } from '@/types'
+import type { HSProjectSafetyData, HSToolboxIssue, HSToolboxTalk, User } from '@/types'
 
 /** The people a talk is sent to and who sends it. */
 export type ToolboxTalkAudience = { users: User[]; actor: User | null; talkTitle?: string; siteName?: string }
@@ -46,4 +46,31 @@ export function dataWithIssuedTalk(
     ],
     signatures: [...rows.signatures, ...current.signatures],
   }
+}
+
+/** The RAMS an issue asks people to sign, as the talk screens show one: its title, and its own file to read. */
+export function ramsForIssue(issue: HSToolboxIssue, ramsDocuments: HSProjectSafetyData['ramsDocuments']): HSToolboxTalk | undefined {
+  const id = normalizeDocumentId(issue.ramsDocumentId)
+  const rams = id ? ramsDocuments.find((row) => normalizeDocumentId(row.id) === id) : undefined
+  return (
+    rams && {
+      id: rams.id,
+      title: rams.title,
+      category: rams.trade,
+      isGeneral: true,
+      trades: [],
+      purpose: '',
+      keyPoints: [],
+      source: 'uploaded',
+      status: 'approved',
+      version: rams.version,
+      updatedAt: rams.uploadedAt,
+      fileURL: rams.fileURL,
+    }
+  )
+}
+
+/** What an issue is about: the RAMS sent for signatures, else the talk. */
+export function talkOrRamsForIssue(issue: HSToolboxIssue, libraryTalks: HSToolboxTalk[], data: HSProjectSafetyData): HSToolboxTalk | undefined {
+  return ramsForIssue(issue, data.ramsDocuments) ?? findTalkForIssue(issue, libraryTalks, data.talks)
 }

@@ -12,14 +12,20 @@ import {
   healthSafetyDocumentWriteFields,
   healthSafetyIssueStatus,
   healthSafetySignatureKey,
+  newCompanyToolboxTalk,
+  newOtherHealthSafetyDocument,
+  newRamsDocument,
   normalizeDocumentId,
   normalizeHSIssueStatus,
   normalizeHSSignatureStatus,
+  ramsSignatureRequest,
+  type NewHealthSafetyRow,
   type ToolboxAddRecipientsRows,
+  type ToolboxTalkIssueRows,
 } from '@/lib/canonical'
 import type { DocumentWriteFields } from '@/lib/canonical/peopleDocuments'
 import { sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
-import { nextRamsVersion } from '@/lib/healthSafety/hsTalks'
+import { dataWithIssuedTalk } from '@/lib/healthSafety/issueToolboxTalk'
 import { mergeHealthSafetyPayload, parseHealthSafetyPayload } from '@/lib/healthSafety/parseHealthSafety'
 import { serializeHealthSafetyPayload } from '@/lib/healthSafety/serializeHealthSafety'
 import type {
@@ -201,23 +207,53 @@ export function withAddedPeople(
 }
 
 /**
- * An upload is a new row. Tried again after a save whose answer was lost, it is already stored, and what was done with
- * it since stays as it is.
+ * "Send for signatures" on a RAMS (rulebook §39): `first` is `ramsSignatureRows`, the request it gets the first time.
+ * A RAMS with a request, whoever sent it, gets the people `addedTo` gives for the data. The RAMS goes with the request
+ * onto a copy that does not hold it. A RAMS a colleague removed meanwhile is left alone.
  */
-const isStored = (rows: readonly { id: string }[], id: string) => rows.some((row) => sameId(row.id, id))
-
-export function withUploadedTalk(talk: HSToolboxTalk): HealthSafetyChange {
-  return (copy, all) => (isStored(all.talks, talk.id) ? copy : { ...copy, talks: [talk, ...copy.talks] })
+export function withRamsSentForSignatures(
+  ramsDocumentId: string,
+  first: Pick<ToolboxTalkIssueRows, 'refusal' | 'message' | 'issue' | 'signatures'>,
+  addedTo: (data: HSProjectSafetyData) => ToolboxAddRecipientsRows
+): HealthSafetyChange {
+  return (copy, all) => {
+    const request = ramsSignatureRequest(all.issues, ramsDocumentId)
+    if (request) return withAddedPeople(request.id, addedTo)(copy, all)
+    const isIt = (row: { id: string }) => sameId(row.id, ramsDocumentId)
+    const rams = all.ramsDocuments.find(isIt)
+    if (!rams || !first.issue) return copy
+    const held = copy.ramsDocuments.some(isIt) ? copy : { ...copy, ramsDocuments: [rams, ...copy.ramsDocuments] }
+    return dataWithIssuedTalk(held, { ...first, issue: first.issue, talkToCopy: null, notices: [] }, undefined)
+  }
 }
 
-/** An uploaded RAMS document, its version counted from the ones stored by now. */
-export function withRamsDocument(document: Omit<HSRamsDocument, 'version'>): HealthSafetyChange {
-  return (copy, all) =>
-    isStored(all.ramsDocuments, document.id)
-      ? copy
-      : { ...copy, ramsDocuments: [{ ...document, version: nextRamsVersion(all.ramsDocuments, document.title) }, ...copy.ramsDocuments] }
+/** What the page gives of an upload; the rulebook's builder works out the row on the job as it is at the save. */
+type UploadOf<Builder extends (input: never) => unknown> = Omit<Parameters<Builder>[0], 'stored'>
+
+const typedRow = <Row>({ row, timestampFields }: NewHealthSafetyRow): Row =>
+  ({ ...row, ...Object.fromEntries(timestampFields.map((field) => [field, new Date(row[field] as number)])) }) as unknown as Row
+
+/**
+ * An upload is a new row. Tried again after a save whose answer was lost, it is already stored (the builder gives null),
+ * and what was done with it since stays as it is.
+ */
+export function withUploadedTalk(upload: UploadOf<typeof newCompanyToolboxTalk>): HealthSafetyChange {
+  return (copy, all) => {
+    const added = newCompanyToolboxTalk({ ...upload, stored: all.talks })
+    return added ? { ...copy, talks: [typedRow<HSToolboxTalk>(added), ...copy.talks] } : copy
+  }
 }
 
-export function withOtherDocument(document: HSOtherDocument): HealthSafetyChange {
-  return (copy, all) => (isStored(all.otherDocuments, document.id) ? copy : { ...copy, otherDocuments: [document, ...copy.otherDocuments] })
+export function withRamsDocument(upload: UploadOf<typeof newRamsDocument>): HealthSafetyChange {
+  return (copy, all) => {
+    const added = newRamsDocument({ ...upload, stored: all.ramsDocuments })
+    return added ? { ...copy, ramsDocuments: [typedRow<HSRamsDocument>(added), ...copy.ramsDocuments] } : copy
+  }
+}
+
+export function withOtherDocument(upload: UploadOf<typeof newOtherHealthSafetyDocument>): HealthSafetyChange {
+  return (copy, all) => {
+    const added = newOtherHealthSafetyDocument({ ...upload, stored: all.otherDocuments })
+    return added ? { ...copy, otherDocuments: [typedRow<HSOtherDocument>(added), ...copy.otherDocuments] } : copy
+  }
 }

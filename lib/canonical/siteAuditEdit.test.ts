@@ -1,8 +1,8 @@
 /** Android P701, P702: who hides and changes a job's site audit, and what a change writes. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canEditSiteAudit, siteAuditEditError, siteAuditEditFields, siteAuditVisibilityToSave } from './siteAuditEdit.ts'
-import { AUDIT_EDITS, LEVELS, OPENED_AUDIT, OPENED_UNTITLED, STORED_AUDIT, VIEWERS } from './siteAuditEdit.samples.ts'
+import { canEditSiteAudit, siteAuditDroppedItemsText, siteAuditEditError, siteAuditEditFields, siteAuditVisibilityToSave } from './siteAuditEdit.ts'
+import { AUDIT_EDITS, LEVELS, OPENED_AUDIT, OPENED_ITEMS, OPENED_UNTITLED, PHOTO_EDITS, STORED_AUDIT, STORED_WITH_PHOTOS, VIEWERS } from './siteAuditEdit.samples.ts'
 
 const { admin, manager, operative } = LEVELS
 
@@ -43,4 +43,38 @@ test('P702: what cannot be saved; a photo stored without a title does not hold u
   assert.deepEqual([error('a photo with its title taken out'), error('a day that does not exist'), error('a text emptied')], ['Each photo needs a title before the audit can be saved.', 'Enter a valid audit date.', null])
   assert.equal(siteAuditEditError({ opened: OPENED_UNTITLED, next: { ...OPENED_UNTITLED, customTitle: 'South stairs' } }), null)
   assert.equal(siteAuditEditError({ opened: OPENED_UNTITLED, next: { ...OPENED_UNTITLED, items: [OPENED_UNTITLED.items[0], { ...OPENED_UNTITLED.items[1], title: '' }] } }), 'Each photo needs a title before the audit can be saved.')
+})
+
+test('P836: with the items as opened and as they stand now, the whole list to store is given', () => {
+  const answer = (name: keyof typeof PHOTO_EDITS) => {
+    const { itemsNow, stored = STORED_WITH_PHOTOS } = PHOTO_EDITS[name]
+    return siteAuditEditFields({ auditId: 'audit-1', stored, opened: OPENED_AUDIT, next: OPENED_AUDIT, user: manager, itemsOpened: OPENED_ITEMS, itemsNow })
+  }
+  const items = (name: keyof typeof PHOTO_EDITS) => answer(name).fields.items as Array<Record<string, unknown>>
+  const [first, second, third] = STORED_WITH_PHOTOS.items
+  const again = { imageURL: 'https://photos.test/1-again.jpg', imageCapturedAt: '2026-12-22T10:30:00.000Z' }
+  assert.deepEqual(answer('nothing changed'), { fields: {}, dateKey: null, droppedItemIds: [] })
+  assert.deepEqual(items('one item added'), [first, second, third, { ...PHOTO_EDITS['one item added'].itemsNow[2], title: 'Missing sign' }], 'what a colleague added and wrote stays')
+  assert.deepEqual(items('one item added, and the save tried again after it was stored'), items('one item added'), 'a retry adds nothing twice')
+  assert.deepEqual(items('one item taken off'), [second, third])
+  assert.deepEqual(items('one photo taken again'), [{ ...first, ...again }, second, third], 'fields no form shows stay')
+  assert.deepEqual(items('one photo taken again, and a colleague did too')[0], { ...first, ...again }, 'this person\'s photo wins')
+  assert.deepEqual(items('one photo not uploaded yet')[0], { ...first, comments: 'Tightened today' }, 'a photo is never emptied')
+  const deleted = answer('one photo taken again, its item deleted by a colleague')
+  assert.deepEqual([deleted.fields.items, deleted.droppedItemIds], [[second, third], ['i-1']], 'it stays deleted, and is named')
+  assert.deepEqual(answer('an item nobody here changed, deleted by a colleague').droppedItemIds, [], 'no change of this person is lost')
+})
+
+test('P836: without both new inputs the answer is as before, with no new field', () => {
+  const input = { auditId: 'audit-1', stored: STORED_WITH_PHOTOS, opened: OPENED_AUDIT, next: AUDIT_EDITS['the text of one photo'], user: manager }
+  const before = siteAuditEditFields(input)
+  assert.deepEqual(Object.keys(before), ['fields', 'dateKey'])
+  assert.deepEqual(siteAuditEditFields({ ...input, itemsNow: [] }), before, 'one without the other is not read')
+  assert.deepEqual(siteAuditEditFields({ ...input, itemsOpened: OPENED_ITEMS }), before)
+})
+
+test('P836: the words for an item somebody else took off', () => {
+  assert.equal(siteAuditDroppedItemsText([]), null)
+  assert.match(siteAuditDroppedItemsText(['i-1'])!, /^Somebody else took off an item you changed/)
+  assert.match(siteAuditDroppedItemsText(['i-1', 'i-2'])!, /2 items/)
 })

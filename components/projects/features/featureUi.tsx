@@ -282,6 +282,7 @@ export function DocListRow({
   statusTone,
   fileURL,
   reportParentId,
+  action,
 }: {
   title: string
   meta: string
@@ -290,6 +291,8 @@ export function DocListRow({
   fileURL?: string
   /** Health & safety document id; shows "Report a problem with this file". */
   reportParentId?: string
+  /** A button under the document. */
+  action?: ReactNode
 }) {
   const openable = hasOpenableStoredFile(fileURL)
   const body = (
@@ -334,6 +337,7 @@ export function DocListRow({
           <ReportFileLink fileRef={fileURL} surface="health_safety" parentId={reportParentId} fileName={title} />
         </div>
       ) : null}
+      {action ? <div className="mt-2 pl-[52px]">{action}</div> : null}
     </div>
   )
 }

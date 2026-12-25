@@ -11,6 +11,9 @@ import {
   bankHolidayRegionsForCountry,
   companyDetailsRegionPrompt,
   companyDetailsValidationError,
+  companyMapCentre,
+  companyMapCentreQuery,
+  companyMapCentreStays,
   defaultBankHolidayRegionForCountry,
   normalizeBankHolidayRegionId,
   defaultCurrencyForCountry,
@@ -18,6 +21,8 @@ import {
   normalizeDocumentAbbreviation,
   parseCompanyDetails,
   resolveOrganizationCurrency,
+  type CompanyDetailsInput,
+  type SiteMapPoint,
 } from '@/lib/canonical'
 import { geocodeAddress } from '@/lib/maps/geocoding'
 import { settingsSaveBarHint } from '@/lib/settings/settingsDirty'
@@ -43,6 +48,9 @@ import {
   ErrorBanner,
   SaveBar,
 } from '@/components/settings/primitives'
+
+/** How long a save waits for the map. */
+const MAP_LOOKUP_LIMIT_MS = 6000
 
 type CompanyDraft = {
   name: string
@@ -198,22 +206,14 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
     setLogoPreview(URL.createObjectURL(file))
   }
 
-  /** Map pin for the office (iOS writes defaultLatitude / defaultLongitude). Best effort; untouched on failure. */
-  async function officeCoordinate(): Promise<{ latitude: number; longitude: number } | null> {
-    if (!hasOffice) return null
-    const unchanged =
-      savedCompany &&
-      savedCompany.defaultLatitude != null &&
-      savedCompany.officeAddressLine1 === line1.trim() &&
-      savedCompany.officeCity === town.trim() &&
-      savedCompany.officePostcode === postcode.trim()
-    if (unchanged) return null
-    const query = [line1, town, postcode].map((part) => part.trim()).filter(Boolean).join(', ')
-    try {
-      return await geocodeAddress(query)
-    } catch {
-      return null
-    }
+  /** The company's map centre for this save, or null to leave the stored one. An address found before is remembered by this browser. */
+  async function mapCentre(input: CompanyDetailsInput): Promise<SiteMapPoint | null> {
+    if (companyMapCentreStays({ ...input, countryCode: country }, savedCompany)) return null
+    const query = companyMapCentreQuery(input)
+    // A map that does not answer never holds the save up: the capital is stored and the next save looks again.
+    const slow = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), MAP_LOOKUP_LIMIT_MS))
+    const geocoded = query ? await Promise.race([geocodeAddress(query, country).catch(() => null), slow]) : null
+    return companyMapCentre({ geocoded, countryCode: country })
   }
 
   async function save() {
@@ -257,7 +257,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
         const path = companyLogoPath(organization.id, prepared.file.name)
         companyLogoURL = await uploadFile(path, prepared.file, prepared.file.type)
       }
-      const point = await officeCoordinate()
+      const point = await mapCentre(input)
 
       await saveCompanyDetails(
         organization.id,

@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 import type { OrgCompliancePublicDocument } from '@/lib/canonical/orgCompliance'
 import { ORG_COMPLIANCE_SHARE_MESSAGES } from '@/lib/canonical/orgCompliance'
 
-type Shared = { companyName: string; expiresAtMs: number | null; documents: OrgCompliancePublicDocument[] }
+type Shared = { companyName: string; expiresText?: string | null; documents: OrgCompliancePublicDocument[] }
 
 const TONE: Record<string, string> = { green: '#1e7b45', amber: '#8a5300', red: '#b42318', grey: '#55606e' }
 
@@ -34,9 +34,7 @@ export function SharedCompliancePage({ token }: { token: string }) {
 
   const fileHref = (key: string, view: boolean) =>
     `/api/compliance/shared/${encodeURIComponent(token)}/file/${encodeURIComponent(key)}${view ? '?view=1' : ''}`
-  const until = state.data?.expiresAtMs
-    ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(state.data.expiresAtMs))
-    : null
+  const until = state.data?.expiresText ?? null
 
   return (
     <main style={{ minHeight: '100vh', background: '#f5f7fa', color: '#14202e', padding: '32px 16px', fontFamily: 'system-ui, sans-serif' }}>

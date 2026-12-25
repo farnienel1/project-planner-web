@@ -567,6 +567,7 @@ export {
   normalizeDocumentAbbreviation,
   parseCompanyDetails,
 } from './companyDetails'
+export * from './companyMapCentre'
 export {
   PAYROLL_POLICY_HISTORY_START,
   PAYROLL_POLICY_LIMITS,
@@ -1232,6 +1233,7 @@ export {
   PAY_PROFILE_FIELDS,
   canViewPersonPay,
   organizationPayPerson,
+  organizationUsersMissingPayRate,
   overlayPayProfile,
   parsePayProfileDocument,
   payProfileBackfillWrites,
@@ -2992,6 +2994,7 @@ export * from './superAdminChange'
 export * from './organisationRoleCounts'
 export * from './deadlineReminderRows'
 export * from './healthSafetyDocumentSearch'
+export * from './healthSafetyUploads'
 export * from './storedFileTarget'
 
 // Two people editing one task (§1, §34).
