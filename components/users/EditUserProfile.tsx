@@ -32,7 +32,7 @@ import { rosterStatusLabel, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { userLineManagerRequiredError, userMayHaveNoLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { setupSectionIcon } from '@/lib/users/profileUi'
-import { PayBasisFields, payChoiceFromProfile, payChoiceToRates } from '@/components/users/PayBasisFields'
+import { PayBasisFields, payChoiceToRates, shownPayChoice, typedPayRateError } from '@/components/users/PayBasisFields'
 import { maySetPayOf, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
 import { editUserAnnualLeaveSection, editUserEmploymentTypeSection, editUserTaxIdsSectionShown } from '@/lib/staff/editUserSections'
 import { PreviousRatesList, usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
@@ -376,6 +376,8 @@ export function EditUserProfile({
   // Rulebook 1.31.0 `lineManagerChangeBlock`: the people who report to this person, listed when a change is refused.
   const [reportsBlock, setReportsBlock] = useState<LineManagerReport[] | null>(null)
   const [rateError, setRateError] = useState<string | null>(null)
+  // The pay rate as it is being typed ("1,250"); a text `typedMoney` cannot read is never saved.
+  const [typedPay, setTypedPay] = useState<{ payBasis: 'day' | 'hourly'; amount: string } | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [showChangeType, setShowChangeType] = useState(false)
   const [draftAccountType, setDraftAccountType] = useState<'operative' | 'manager' | 'admin' | null>(null)
@@ -396,6 +398,7 @@ export function EditUserProfile({
   })
   const [showTaxIds, setShowTaxIds] = useState(false)
   const [originalDayRate, setOriginalDayRate] = useState<number | undefined>(undefined)
+  const typedPayMessage = typedPay ? typedPayRateError(typedPay.amount, originalDayRate) : null
   const [originalPayBasis, setOriginalPayBasis] = useState<'day' | 'hourly' | undefined>(undefined)
   const [originalEmploymentType, setOriginalEmploymentType] = useState<string | undefined>(undefined)
   const [fixEmail, setFixEmail] = useState('')
@@ -471,6 +474,7 @@ export function EditUserProfile({
             ? withOrganizationLineManager(loaded, { organizationId: orgId, record: heldLineManagerRecord(orgId, loaded.id) })
             : loaded
         setTarget(row)
+        setTypedPay(null)
         savedUser.current = row
         setOriginalDayRate(row?.payBasis === 'hourly' ? row?.hourlyRate : row?.dayRate)
         setOriginalPayBasis(row?.payBasis)
@@ -650,6 +654,7 @@ export function EditUserProfile({
     (taxDraft.utrNumber !== null ||
       taxDraft.vatNumber !== null ||
       accountTypeRepair != null ||
+      typedPayMessage != null ||
       (target ? profileSnapshot(target, draftAccountType, draftTypePermissions) !== baseline : false))
   useEffect(() => {
     personIdRef.current = target?.id ?? null
@@ -981,12 +986,19 @@ export function EditUserProfile({
     // Rulebook 1.14.0 `payRateRequiredError`: a self-employed person (including a change to self-employed, immediate
     // or effective-dated — `employmentType` is the new type) must have a day or hourly rate above 0. Only when the
     // signed-in user may set this person's pay (`canChangePersonPay`).
-    const payMessage = maySetPayOf(currentUser, {
-      id: asSaved.id,
-      isOperative: Boolean(asSaved.permissions?.operativeMode || asSaved.role === 'operative'),
-    })
-      ? userPayRateRequiredError(asSaved)
-      : null
+    const payMessage =
+      typedPayMessage ??
+      (maySetPayOf(currentUser, {
+        id: asSaved.id,
+        isOperative: Boolean(asSaved.permissions?.operativeMode || asSaved.role === 'operative'),
+      })
+        ? // 1.181.0: somebody of another company with no rate here can still have their name or line manager changed.
+          userPayRateRequiredError(asSaved, {
+            organizationId: organization.id,
+            homeOrganizationId: savedUser.current?.homeOrganizationId || savedUser.current?.organizationId,
+            opened: savedUser.current,
+          })
+        : null)
     setRateError(payMessage)
     if (payMessage) {
       if (!showSetupCard) setError(payMessage)
@@ -1624,10 +1636,11 @@ export function EditUserProfile({
     baseline != null &&
     (taxDirty ||
       accountTypeRepair != null ||
+      typedPayMessage != null ||
       profileSnapshot(target, draftAccountType, draftTypePermissions) !== baseline)
   const pageTitle = currentAccountType(target) === 'operative' ? 'Edit operative' : 'Edit user'
   const status = rosterStatusLabel(target)
-  const deleteQuestion = deleteUserQuestion(target)
+  const deleteQuestion = deleteUserQuestion(target, { actorManagesOperatives: canManageOperativesOnly(currentUser) })
 
   return (
     <form onSubmit={handleSave} className="pu-page up-page">
@@ -1845,13 +1858,14 @@ export function EditUserProfile({
               <>
                 <PayBasisFields
                   variant="profile"
-                  {...payChoiceFromProfile(target)}
+                  {...shownPayChoice(typedPay, target, originalDayRate)}
                   placeholder="manage"
                   disabled={!canEdit}
                   error={rateError}
                   onChange={(next) => {
                     setRateError(null)
-                    setTarget({ ...target, ...payChoiceToRates(next.payBasis, next.amount) })
+                    setTypedPay(next)
+                    if (!typedPayRateError(next.amount, originalDayRate)) setTarget({ ...target, ...payChoiceToRates(next.payBasis, next.amount, originalDayRate) })
                   }}
                 />
                 {previousRateEntries.length > 0 ? (

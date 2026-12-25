@@ -27,14 +27,18 @@ export function maySetPayOf(
 
 /** `payRateRequiredError` on a web profile as it will be saved. */
 export function userPayRateRequiredError(
-  user: Pick<User, 'employmentType' | 'payBasis' | 'dayRate' | 'hourlyRate'>
+  user: Pick<User, 'employmentType' | 'payBasis' | 'dayRate' | 'hourlyRate'>,
+  visitor?: Parameters<typeof payRateRequiredError>[1]
 ): string | null {
-  return payRateRequiredError({
-    employmentType: user.employmentType,
-    payBasis: user.payBasis,
-    dayRate: user.dayRate,
-    hourlyRate: user.hourlyRate,
-  })
+  return payRateRequiredError(
+    {
+      employmentType: user.employmentType,
+      payBasis: user.payBasis,
+      dayRate: user.dayRate,
+      hourlyRate: user.hourlyRate,
+    },
+    visitor
+  )
 }
 
 /** `usersMissingPayRate` over the web roster: the admins' amber clean-up list on Manage Users. */

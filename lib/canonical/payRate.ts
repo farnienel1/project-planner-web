@@ -25,6 +25,7 @@ import { zoneOrLondon } from './dayKeys'
 import { employmentTypeOnDay, normalizeEmploymentType, type EmploymentType, type EmploymentTypeUser } from './userProfile'
 import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
+import { ownCompanyIsAnother } from './orgLineManagers'
 
 /** The pay-rate history collection, `organizations/{orgId}/operativeDayRateHistory/{id}` (§1, §8; P496). */
 export const PAY_RATE_HISTORY_COLLECTION = 'operativeDayRateHistory'
@@ -469,6 +470,13 @@ function positiveRate(value: unknown): boolean {
   return Number.isFinite(amount) && amount > 0
 }
 
+function samePayAndType(a: PayRateRequiredInput, b: PayRateRequiredInput): boolean {
+  return (
+    normalizeEmploymentType(a.employmentType) === normalizeEmploymentType(b.employmentType) &&
+    (['payBasis', 'dayRate', 'hourlyRate'] as const).every((key) => (a[key] ?? null) === (b[key] ?? null))
+  )
+}
+
 /**
  * Manage Users save check (rulebook §8, §11; 1.14.0). A self-employed person (`normalizeEmploymentType`: a missing
  * type reads as self-employed, as everywhere else) is paid from their rate, so a save that leaves them without one is
@@ -477,10 +485,17 @@ function positiveRate(value: unknown): boolean {
  * rate (their days pay 0). Pass the person as they will be saved — including an effective-dated change to
  * self-employed (`employmentType` is the new type). Apps check it only when the writer may set pay
  * (`canChangePersonPay`); the security rules do not enforce it (older app builds still save without a rate).
+ * `visitor` (1.181.0): somebody whose own company is another one can have no rate here (`payEditorStartingValues` leaves
+ * the other company's out). `opened` is the person as the form opened them: while their type, basis and rate are still
+ * that, the save is about something else and is not refused.
  */
-export function payRateRequiredError(input: PayRateRequiredInput | null | undefined): string | null {
+export function payRateRequiredError(
+  input: PayRateRequiredInput | null | undefined,
+  visitor?: { organizationId: unknown; homeOrganizationId: unknown; opened: PayRateRequiredInput | null | undefined } | null
+): string | null {
   const person = input || {}
   if (normalizeEmploymentType(person.employmentType) !== 'self_employed') return null
+  if (visitor?.opened && ownCompanyIsAnother(visitor) && samePayAndType(person, visitor.opened)) return null
   const basis = person.payBasis === 'hourly' || person.payBasis === 'day' ? person.payBasis : null
   const ok =
     basis === 'hourly'

@@ -18,7 +18,7 @@ import { tasksAssignedToUser } from '@/lib/tasks/taskUtils'
 import { taskPersonIndex } from '@/lib/tasks/taskAssigneePeople'
 import { taskFilterInputsLoaded, taskVisibilityReady } from '@/lib/tasks/taskVisibilityReady'
 import { useTaskVisibilityPhase } from '@/lib/tasks/useTaskVisibilityPhase'
-import { taskAccess, taskAssigneeCandidates, taskPersonKeys, taskViewerRole, visibleTasksForViewer } from '@/lib/canonical'
+import { newTaskAssignees, taskAccess, taskAssigneeCandidates, taskOwnPerson, taskPersonKeys, taskViewerRole, visibleTasksForViewer } from '@/lib/canonical'
 import type { Project, ProjectTask } from '@/types'
 
 export type TaskLocation = {
@@ -172,14 +172,9 @@ export function useTaskWorkspace() {
   const accessFor = (task: ProjectTask | null) => taskAccess(role, { isAssignee: task ? assignedIds.has(task.id) : false })
 
   /** The signed-in person's own catalogue rows, for "Me" (a managers row first, as the old form did). */
-  const me = useMemo(() => {
-    const email = (user?.email || '').trim().toLowerCase()
-    if (!email) return null
-    const manager = managers.find((row) => (row.email || '').trim().toLowerCase() === email && row.isActive !== false)
-    if (manager) return { kind: 'manager' as const, id: manager.id }
-    const operative = operatives.find((row) => (row.email || '').trim().toLowerCase() === email && row.isActive !== false)
-    return operative ? { kind: 'operative' as const, id: operative.id } : null
-  }, [user?.email, managers, operatives])
+  const me = useMemo(() => taskOwnPerson({ email: user?.email, managers, operatives }), [user?.email, managers, operatives])
+  /** Who a new task starts with (`newTaskAssignees`): the person making it. */
+  const newAssignees = useMemo(() => newTaskAssignees({ email: user?.email, managers, operatives }), [user?.email, managers, operatives])
 
   return {
     user,
@@ -212,6 +207,7 @@ export function useTaskWorkspace() {
     locationOf,
     accessFor,
     me,
+    newAssignees,
     timeZone: organizationZoneOr(),
   }
 }

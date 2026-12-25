@@ -217,10 +217,10 @@ function instantMs(value: unknown): number {
 }
 
 /**
- * P694: which invitation the website sends again for "Resend sign-up email": the newest of the person's invitations in
+ * P694: which invitation every app sends again for "Resend sign-up email": the newest of the person's invitations in
  * this organisation (`invitationListConstraints`) that is not used, with the level it gives (`invitationRole`; `member` is
  * sent as manager). Null when there is none: `RESEND_NO_OPEN_INVITATION_MESSAGE`. Nothing is written. A phone passes
- * `createdAt` in milliseconds. The iPhone does not use it: it writes a new invitation each time (with the owner).
+ * `createdAt` in milliseconds.
  */
 export function pickOpenInvitation(rows: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OpenInvitation | null {
   const open = rows

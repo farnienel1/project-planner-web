@@ -123,7 +123,8 @@ export type TimesheetSignedNotice = Omit<TimesheetSubmittedNotice, 'deepLinkUser
  * P671: every inbox row a line manager's (or an admin's) signature on a timesheet writes, in this order: one to the person
  * (`timesheetSignedRecipients`, none when they signed it themself; words `timesheetSignedNoticeText`), then one to each of
  * the person's other line managers (`lineManagerPeerRecipients`): "{signer} signed: Sam Lee's timesheet (1 – 15 December
- * 2026)" (`timesheetPeerSummaryText`, also part of that row's id). The ids follow the signature (`signedAtMs`, and
+ * 2026)" (`timesheetPeerSummaryText`, also part of that row's id). Every row names the sheet, so it opens the signed
+ * timesheet: the person's own, and for a line manager that person's in User Timesheets. The ids follow the signature (`signedAtMs`, and
  * the revision on the person's), so a retry is the same rows and a new signature is new ones. Send them once the signature
  * is saved. None without a person or a day key.
  */
@@ -144,12 +145,6 @@ export function timesheetSignedNotices(input: {
   /** Signed off again after a pay change (`payChangedBookingIds` before the signature). */
   payChanged?: boolean | null
   roster: Parameters<typeof lineManagerPeerRecipients>[2]
-  /**
-   * Whether the other line managers' rows name the sheet. True is a signature on the website: the row opens that sheet
-   * in User Timesheets, on both apps. False is one on the iPhone: it names none, so the row opens Annual leave on the
-   * website (`notificationDestination`) and the reader's own sheet on the iPhone. With the owner.
-   */
-  otherLineManagersOpenSheet: boolean
 }): TimesheetSignedNotice[] {
   const subjectId = input?.subject?.id ?? ''
   const key = timesheetNotificationDedupeKey({ ...input, type: TIMESHEET_SIGNED_NOTICE_TYPE, subjectId })
@@ -161,7 +156,6 @@ export function timesheetSignedNotices(input: {
   const text = timesheetSignedNoticeText(input)
   const actionSummary = timesheetPeerSummaryText(input)
   const actorName = input.signedByName ?? ''
-  const links = input.otherLineManagersOpenSheet ? sheet : { deepLinkUserId: null, deepLinkWeekStartMs: null }
   return [
     ...timesheetSignedRecipients(input.subject, input.signer, input.roster).map((userId) => ({
       id: notificationDocumentId(key),
@@ -179,7 +173,7 @@ export function timesheetSignedNotices(input: {
       title: LINE_MANAGER_PEER_NOTICE_TITLE,
       message: `${actorName} signed: ${actionSummary}`,
       userId: peerId,
-      ...links,
+      ...sheet,
     })),
   ]
 }

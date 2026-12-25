@@ -689,8 +689,7 @@ export const TIMESHEET_GENERATE_LABEL = 'Generate Timesheet'
 /**
  * 1.178.0 (Android P765; moved from web and iPhone): the line under a grey `TIMESHEET_GENERATE_LABEL` on the person's own
  * sheet that has not changed since they signed. `lineManagerSigns`: somebody else has to sign it off (not self-signed).
- * After a change (`signedTimesheetBookingChanges` `reopened`) or with late extras waiting the website has lines of its own
- * and the iPhone keeps these; the owner decides.
+ * Every other line, and whether the button can be pressed, is `timesheetGenerateButton` (1.181.0).
  */
 export function timesheetGenerateLockedText(input: { signed: boolean; lineManagerSigns: boolean }): string {
   if (!input.signed) {

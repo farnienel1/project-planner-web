@@ -38,14 +38,13 @@ export const SIGN_OFF_ROSTER = Object.values(SIGN_OFF_PEOPLE)
 const { sam, kim, ann, office } = SIGN_OFF_PEOPLE
 export const FIRST_SIGN_OFF = {
   subject: sam, signer: ann, signedByName: 'Ann Smith', periodStartDayKey: '2026-12-01', periodEndDayKey: '2026-12-15', timeZone: 'Europe/London',
-  revision: 0, signedAtMs: 1_797_500_000_000, changedByReviewer: false, payChanged: false, roster: SIGN_OFF_ROSTER, otherLineManagersOpenSheet: true,
+  revision: 0, signedAtMs: 1_797_500_000_000, changedByReviewer: false, payChanged: false, roster: SIGN_OFF_ROSTER,
 }
 const oneManager = { ...FIRST_SIGN_OFF, subject: kim }
 export const SIGN_OFFS: Record<string, Parameters<typeof timesheetSignedNotices>[0]> = {
   'the first signature, with two other line managers': FIRST_SIGN_OFF,
   'signed again after a reopen': { ...FIRST_SIGN_OFF, signedAtMs: 1_797_600_000_000 },
   'a revision': { ...FIRST_SIGN_OFF, revision: 1 },
-  'the other line managers get no link, as on the iPhone': { ...FIRST_SIGN_OFF, otherLineManagersOpenSheet: false },
   'one line manager': oneManager,
   'changed by the line manager': { ...oneManager, changedByReviewer: true },
   'pay changed after the sign-off': { ...oneManager, payChanged: true },
@@ -125,6 +124,8 @@ export function androidSignOffAndDeleteCases() {
   push('personEmailQueryValues', 'two spellings, one twice', [' Sam@Site.example ', 'sam@site.example', '', null], personEmailQueryValues as never)
   for (const [name, input] of Object.entries({ 'both names': sam, 'no surname': { firstName: 'Sam', surname: '' }, 'no first name': { firstName: '', surname: 'Lee' }, 'no name': {} }))
     push('deleteUserQuestion', name, [input], deleteUserQuestion as never)
+  push('deleteUserQuestion', 'no name, an email', [{ email: 'sam@site.example' }], deleteUserQuestion as never)
+  push('deleteUserQuestion', 'asked by a manager with the Operatives permission', [sam, { actorManagesOperatives: true }], deleteUserQuestion as never)
   for (const [name, rows] of Object.entries(INVITATIONS)) push('pickOpenInvitation', name, [rows], pickOpenInvitation as never)
   return out
 }

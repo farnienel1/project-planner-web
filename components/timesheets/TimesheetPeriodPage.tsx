@@ -47,13 +47,12 @@ import {
   draftForFigures,
   draftForFiguresWithRebuild,
   draftSignedBookingRecord,
-  SNAPSHOT_BEING_REBUILT_NOTE,
-  SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE,
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
 import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
-import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, timesheetGenerateLockedText, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
+import { moneyFieldValue, typedMoney } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
   SENSITIVE_EXPORT_OPTION_LABEL,
@@ -224,8 +223,6 @@ import {
   timesheetLateExtraSignedAmount,
   timesheetLateExtraReviewable,
   TIMESHEET_LATE_EXTRA_ADD_CONFIRM_MESSAGE,
-  TIMESHEET_LATE_EXTRA_WAITING_LABEL,
-  TIMESHEET_SIGNED_ENTRIES_CHANGED_PERSON_MESSAGE,
   TIMESHEET_LATE_EXTRAS_REVIEWER_MESSAGE,
   timesheetSnapshotNeedsRebuild,
   timesheetSnapshotReady,
@@ -263,6 +260,7 @@ import {
 } from '@/components/ui/page'
 import {
   TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE,
+  TIMESHEET_INPUTS_LOADING_MESSAGE,
   TimesheetInputsNotReadyError,
   withBookingsGate,
   type TimesheetInputsState,
@@ -425,6 +423,7 @@ export function TimesheetPeriodPage({
     original: number
   } | null>(null)
   const [editAmount, setEditAmount] = useState('')
+  const [editAmountError, setEditAmountError] = useState<string | null>(null)
   const [pendingExtraMode, setPendingExtraMode] = useState<'priceWork' | 'expense' | null>(null)
   // Rulebook 1.45.0 §8: the entry the owner is editing (the add form opens with it).
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
@@ -653,6 +652,16 @@ export function TimesheetPeriodPage({
   const figuresDraft = figures.draft
   const snapshotBeingRebuilt = figures.beingRebuilt
   const snapshotRebuiltNote = userTimesheetSelfSigned(subjectUser, users) ? SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE : SNAPSHOT_BEING_REBUILT_NOTE
+  // `timesheetGenerateButton`: whether Generate Timesheet can be pressed, else the line that says why it is grey.
+  const loadingText = payInputs.ready ? null : `${payInputs.message ?? TIMESHEET_INPUTS_LOADING_MESSAGE}`
+  const generateButton = timesheetGenerateButton({
+    signed: Boolean(draft.operativeSignedAt),
+    lineManagerSigns: needsCounterSign,
+    signedOff: fullyApproved,
+    loadingText,
+    beingRebuilt: snapshotBeingRebuilt,
+    change: bookingChange,
+  })
   // Rulebook 1.43.0 §8: the person adds price work or expenses only until their line manager signs (a self-signed
   // sheet stays open; adding asks them to sign again).
   const extrasAllowed = timesheetOwnerCanAddExtras(draft, { selfSigned: userTimesheetSelfSigned(subjectUser, users) })
@@ -1496,6 +1505,8 @@ export function TimesheetPeriodPage({
   const saveExtraAmount = () => {
     if (!editingExtra) return
     const amount = parseTimesheetManagerAmount(editAmount)
+    // `typedMoney`: a text that could mean two amounts says so, instead of a Save that does nothing.
+    setEditAmountError(typedMoney(editAmount).error)
     if (amount == null) return
     const edited = draftAfterAmountEdit(draft, editingExtra, amount, { userId: viewer?.id ?? '', isReviewer: viewerIsReviewer })
     if (edited.refusal) setError(edited.refusal)
@@ -2067,9 +2078,12 @@ export function TimesheetPeriodPage({
         error={error}
         invoiceButton={
           mode === 'mine' && fullyApproved ? (
-            <PuButton variant="green" disabled={busy || !payInputs.ready || snapshotBeingRebuilt} onClick={() => void handleInvoice()}>
-              {TIMESHEET_GENERATE_LABEL}
-            </PuButton>
+            <>
+              <PuButton variant="green" disabled={busy || !generateButton.enabled} onClick={() => void handleInvoice()}>
+                {TIMESHEET_GENERATE_LABEL}
+              </PuButton>
+              {generateButton.reason ? <p className="pu-sub" style={{ margin: '4px 0 0', maxWidth: 260 }}>{generateButton.reason}</p> : null}
+            </>
           ) : null
         }
         actions={
@@ -2411,6 +2425,7 @@ export function TimesheetPeriodPage({
               onEditExtra={(type, id, title, _original, current, late) => {
                 setEditingExtra({ type, id, title, original: current, late: late === true })
                 setEditAmount(current.toFixed(2))
+                setEditAmountError(null)
               }}
             />
           ) : null}
@@ -2525,10 +2540,10 @@ export function TimesheetPeriodPage({
                     </label>
                   ) : null}
                   {/* 17 Nov follow-up: never an invoice from a snapshot frozen empty — the rebuild saves it first. */}
-                  <PuButton variant="green" block disabled={busy || !payInputs.ready || snapshotBeingRebuilt} onClick={() => void handleInvoice()}>
+                  <PuButton variant="green" block disabled={busy || !generateButton.enabled} onClick={() => void handleInvoice()}>
                     {TIMESHEET_GENERATE_LABEL}
                   </PuButton>
-                  {snapshotBeingRebuilt ? <p className="pu-sub" style={{ textAlign: 'center' }}>{snapshotRebuiltNote}</p> : null}
+                  {generateButton.reason ? <p className="pu-sub" style={{ textAlign: 'center' }}>{generateButton.reason}</p> : null}
                 </>
               ) : (
                 <>
@@ -2536,15 +2551,7 @@ export function TimesheetPeriodPage({
                     {TIMESHEET_GENERATE_LABEL}
                   </PuButton>
                   <p className="pu-sub" style={{ textAlign: 'center' }}>
-                    {lateOnlyWaiting && bookingChange.signedEntriesChanged === true
-                      ? TIMESHEET_SIGNED_ENTRIES_CHANGED_PERSON_MESSAGE
-                      : lateOnlyWaiting
-                      ? TIMESHEET_LATE_EXTRA_WAITING_LABEL
-                      : bookingChange.reopened
-                      ? waitingForPerson
-                        ? 'Bookings changed since you signed — review and sign again to unlock Generate Timesheet.'
-                        : 'Timesheet pending manager signature — Generate Timesheet unlocks after your line manager counter-signs again.'
-                      : timesheetGenerateLockedText({ signed: Boolean(draft.operativeSignedAt), lineManagerSigns: needsCounterSign })}
+                    {generateButton.reason}
                   </p>
                 </>
               )}
@@ -2682,7 +2689,11 @@ export function TimesheetPeriodPage({
           subtitle={editingExtra.title}
           originalAmount={editingExtra.original}
           amountText={editAmount}
-          onAmount={setEditAmount}
+          error={editAmountError}
+          onAmount={(value) => {
+            setEditAmountError(null)
+            setEditAmount(value)
+          }}
           onCancel={() => setEditingExtra(null)}
           onSave={saveExtraAmount}
         />
@@ -3807,6 +3818,7 @@ function AmountEditSheet({
   subtitle,
   originalAmount,
   amountText,
+  error,
   onAmount,
   onCancel,
   onSave,
@@ -3815,6 +3827,7 @@ function AmountEditSheet({
   subtitle: string
   originalAmount: number
   amountText: string
+  error: string | null
   onAmount: (value: string) => void
   onCancel: () => void
   onSave: () => void
@@ -3842,6 +3855,7 @@ function AmountEditSheet({
         {currencySymbol(currency)}
         <input value={amountText} onChange={(event) => onAmount(event.target.value)} inputMode="decimal" aria-label="Revised amount" />
       </label>
+      {error ? <span role="alert" className="pu-err">{error}</span> : null}
       <span className="pu-sub">Original: {money(originalAmount, currency)}</span>
     </Modal>
   )
@@ -3901,7 +3915,7 @@ function ExtraForm({
       title,
       details,
       jobNumber,
-      amount,
+      amount: moneyFieldValue(amount, initial?.amount),
       dateKey: date,
       endDateKey: endDate,
       includeEndDate,
@@ -3914,6 +3928,7 @@ function ExtraForm({
   const { errors, ready } = entryWith(evidence)
   const jobNumberError = errors.jobNumber
   const evidenceError = errors.evidence
+  const amountError = typedMoney(moneyFieldValue(amount, initial?.amount)).error
   const canSave = ready && !saving
   const jobSuggestions = jobNumberSuggestions(jobs, jobNumber)
   const managerSuggestions = suggestManagers(agreedManagerName)
@@ -4012,6 +4027,7 @@ function ExtraForm({
                 className="pu-inp"
                 required
               />
+              {amountError ? <span className="pu-err">{amountError}</span> : null}
             </label>
           </div>
           <div className="pu-form-row">

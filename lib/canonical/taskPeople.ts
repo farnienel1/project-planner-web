@@ -183,3 +183,30 @@ export function toggleTaskPerson(
   }
   return { managers, operatives }
 }
+
+/**
+ * The person's own catalogue row, for the "Me" button and for the start of a new task (moved from web): an active
+ * `managers` row on their email, else an active `operatives` row; null when they have neither.
+ */
+export function taskOwnPerson(input: {
+  email: string | null | undefined
+  managers: ReadonlyArray<{ id: string; email?: string | null; isActive?: boolean | null }>
+  operatives: ReadonlyArray<{ id: string; email?: string | null; isActive?: boolean | null }>
+}): { kind: TaskPersonKind; id: string } | null {
+  const email = (input.email || '').trim().toLowerCase()
+  if (!email) return null
+  const own = (rows: typeof input.managers) => rows.find((row) => (row.email || '').trim().toLowerCase() === email && row.isActive !== false)
+  const manager = own(input.managers)
+  if (manager) return { kind: 'manager', id: manager.id }
+  const operative = own(input.operatives)
+  return operative ? { kind: 'operative', id: operative.id } : null
+}
+
+/**
+ * Who a NEW task is assigned to when the form opens (P767, as the iPhone): the person who makes it. They can take
+ * themselves off or add others; the starting choice is not an unsaved change. A saved task keeps its own people.
+ */
+export function newTaskAssignees(input: Parameters<typeof taskOwnPerson>[0]): { managerIds: string[]; operativeIds: string[] } {
+  const own = taskOwnPerson(input)
+  return { managerIds: own?.kind === 'manager' ? [own.id] : [], operativeIds: own?.kind === 'operative' ? [own.id] : [] }
+}

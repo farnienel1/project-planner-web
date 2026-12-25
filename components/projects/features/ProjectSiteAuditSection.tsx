@@ -7,11 +7,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
 import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditJobAllowed, siteAuditStatsRows } from '@/lib/siteAudit/siteAuditCreateDraft'
-import { siteAuditListStats, siteAuditsVisibleToViewer, siteAuditTypeChip } from '@/lib/canonical'
+import { siteAuditListStats, siteAuditPhotoStampText, siteAuditsVisibleToViewer, siteAuditTypeChip } from '@/lib/canonical'
 import { format } from 'date-fns'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
@@ -110,6 +111,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
   const { audits, loading, loadAudits } = useSiteAuditStore()
   const [typeFilter, setTypeFilter] = useState<SiteAuditTypeFilter>('All')
   const [selectedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
+  const timeZone = useOrganizationTimeZone()
   // Owner decision 23 Nov: "+ New audit" only on a job the person may start an audit on (rulebook §21 `visibleJobs`,
   // `siteAuditJobAllowed`); while an operative's jobs are loading, or the load failed, the button is not offered.
   const mayCreateAudits = !isOperativeMode(user) || user?.permissions.siteAudit === true
@@ -247,7 +249,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                 <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                   <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                   <p className="text-[11px] font-semibold text-slate-500">
-                    Taken {format(item.createdAt, 'd MMM yyyy, HH:mm')}
+                    Taken {siteAuditPhotoStampText(item.createdAt.getTime(), timeZone)}
                   </p>
                   {item.location && <p className="text-xs text-slate-500">{item.location}</p>}
                   {item.assignee ? <p className="text-xs text-slate-500">{item.assignee}</p> : null}

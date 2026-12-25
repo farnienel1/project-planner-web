@@ -1501,6 +1501,10 @@ export * from './priceWorkJobNumber'
 export * from './personalSiteAudits'
 export * from './siteAuditReport'
 export * from './siteAuditPhotos'
+export * from './typedMoney'
+export * from './deadlinePeople'
+export * from './timesheetGenerateButton'
+export * from './variationHourShortcuts'
 export * from './documentBrandHeader'
 export * from './siteAuditReportFixtureInputs'
 export * from './siteAuditReportFixture'
@@ -2026,7 +2030,7 @@ export {
   formerPersonRecordNeeded,
   parseFormerPersonDocument,
 } from './formerPeople'
-export { isTaskPersonSelected, taskPersonIndex, taskPersonKeys, toggleTaskPerson } from './taskPeople'
+export { isTaskPersonSelected, newTaskAssignees, taskOwnPerson, taskPersonIndex, taskPersonKeys, toggleTaskPerson } from './taskPeople'
 // Rulebook 1.89.0 §34: tasks upgrade.
 export {
   TASK_ACTION_LABELS,

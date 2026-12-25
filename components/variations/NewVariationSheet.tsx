@@ -14,6 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   rankMaterialRecords,
+  moneyFieldValue,
+  typedMoney,
   variationCustomLineError,
   variationLabourTwin,
   variationLineTotal,
@@ -50,6 +52,8 @@ export interface CustomLineDraft {
   description: string;
   quantity: string;
   cost: string;
+  /** The cost a stored line opened with (`moneyFieldValue`). */
+  storedCost?: number;
 }
 
 /** Rulebook 1.52.0: a subcontractor line (firm from the Subcontractors list or typed, quote number, cost × quantity). */
@@ -60,6 +64,13 @@ export interface SubcontractorLineDraft {
   quoteNumber: string;
   quantity: string;
   cost: string;
+  /** The cost a stored line opened with (`moneyFieldValue`). */
+  storedCost?: number;
+}
+
+/** A line as the shared rules read it: its stored cost while that was not edited, else what was typed. */
+export function withLineCost<T extends { cost: string; storedCost?: number }>(line: T): Omit<T, 'cost'> & { cost: string | number } {
+  return { ...line, cost: moneyFieldValue(line.cost, line.storedCost) };
 }
 
 /** One attachment. A variation holds up to MAX_EVIDENCE of these, not a single file. */
@@ -99,7 +110,7 @@ export interface NewVariationSheetProps {
   /** most-used trades for this org, in order; falls back to the first five */
   recentTrades?: string[];
   materialCatalogue?: CatalogueItem[];
-  /** hours presets from the org's working-hours settings; defaults to 4 / 8 / 10 */
+  /** `variationHourShortcuts`: the hours buttons from the company's own working hours; none until they are known. */
   hourPresets?: { label: string; hours: number }[];
   /** called when someone types a trade that is not in the list — persist it to the org's trade list */
   onCustomTrade?: (trade: string) => void;
@@ -122,11 +133,6 @@ export interface NewVariationSheetProps {
 }
 
 const UNITS: Unit[] = ['no', 'm', 'box', 'kg'];
-const DEFAULT_PRESETS = [
-  { label: 'Half day', hours: 4 },
-  { label: 'Full day', hours: 8 },
-  { label: 'Day + 2', hours: 10 },
-];
 const UNDO_MS = 5000;
 /** A variation carries a SET of evidence — before shots, after shots, the client's email,
  *  the revised drawing. Several files can be picked at once and more added later. */
@@ -178,7 +184,7 @@ export function NewVariationSheet({
   trades,
   recentTrades,
   materialCatalogue = [],
-  hourPresets = DEFAULT_PRESETS,
+  hourPresets = [],
   onCustomTrade,
   onSave,
   onCancel,
@@ -463,7 +469,7 @@ export function NewVariationSheet({
 
   const commitCustom = () => {
     if (!customDraft) return;
-    const problem = variationCustomLineError(customDraft);
+    const problem = variationCustomLineError(withLineCost(customDraft));
     if (problem) return setLineError(problem);
     setLineError(null);
     setCustomLines((prev) => (prev.some((l) => l.id === customDraft.id) ? prev.map((l) => (l.id === customDraft.id ? customDraft : l)) : [...prev, customDraft]));
@@ -472,7 +478,7 @@ export function NewVariationSheet({
 
   const commitSub = () => {
     if (!subDraft) return;
-    const problem = variationSubcontractorLineError(subDraft);
+    const problem = variationSubcontractorLineError(withLineCost(subDraft));
     if (problem) return setLineError(problem);
     setLineError(null);
     setSubLines((prev) => (prev.some((l) => l.id === subDraft.id) ? prev.map((l) => (l.id === subDraft.id ? subDraft : l)) : [...prev, subDraft]));
@@ -495,12 +501,9 @@ export function NewVariationSheet({
     showUndo(`${removed.name} removed`, () => setSubLines((prev) => { const next = [...prev]; next.splice(index, 0, removed); return next; }));
   };
 
-  const amount = (value: string) => {
-    const n = Number(String(value).replace(',', '.'));
-    return Number.isFinite(n) ? n : 0;
-  };
+  const amount = (line: { cost: string; storedCost?: number }) => typedMoney(withLineCost(line).cost).amount ?? 0;
   // Rulebook 1.52.0 `variationLineTotal`: the same line total the reader, the totals and the export use.
-  const draftTotal = (line: { quantity: string; cost: string }) => variationLineTotal(line);
+  const draftTotal = (line: { quantity: string; cost: string; storedCost?: number }) => variationLineTotal(withLineCost(line));
   const costTotal = [...customLines, ...subLines].reduce((sum, line) => sum + draftTotal(line), 0);
 
   const handleSave = async () => {
@@ -829,7 +832,7 @@ export function NewVariationSheet({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-bold">{l.name}</span>
                   <span className="block truncate text-xs text-(--ink3)">
-                    {l.quantity || '1'} × {formatCost(amount(l.cost))}{l.description ? ` · ${l.description}` : ''}
+                    {l.quantity || '1'} × {formatCost(amount(l))}{l.description ? ` · ${l.description}` : ''}
                   </span>
                 </span>
                 <span className="whitespace-nowrap rounded-lg bg-(--soft) px-2.5 py-1 font-semibold text-[15px] font-extrabold tabular-nums">{formatCost(draftTotal(l))}</span>
@@ -874,7 +877,7 @@ export function NewVariationSheet({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-bold">{l.name}</span>
                   <span className="block truncate text-xs text-(--ink3)">
-                    {l.quoteNumber ? `Quote ${l.quoteNumber} · ` : ''}{l.quantity || '1'} × {formatCost(amount(l.cost))}
+                    {l.quoteNumber ? `Quote ${l.quoteNumber} · ` : ''}{l.quantity || '1'} × {formatCost(amount(l))}
                   </span>
                 </span>
                 <span className="whitespace-nowrap rounded-lg bg-(--soft) px-2.5 py-1 font-semibold text-[15px] font-extrabold tabular-nums">{formatCost(draftTotal(l))}</span>

@@ -3,9 +3,9 @@
 import { PAY_BASIS_DAY_HELP, PAY_BASIS_HOURLY_HELP, PAY_BASIS_SAVE_NOTE } from '@/lib/canonical/payRate'
 import { FormInput } from '@/components/forms/FormShell'
 import { SegmentedControl } from '@/components/ui/controls'
-import { MONEY_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
+import { MONEY_SAVE_MAX } from '@/lib/security/boundedValue'
 import { readStoredRates } from '@/lib/timesheets/payBasis'
-import { currencySymbol } from '@/lib/canonical'
+import { currencySymbol, moneyFieldValue, typedMoney } from '@/lib/canonical'
 import { useOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
 import { ProfileIcon } from '@/components/users/profile-ui/icons'
 
@@ -51,9 +51,9 @@ export function PayBasisFields({
   const onBasis = (value: string) => onChange({ payBasis: value === 'hourly' ? 'hourly' : 'day', amount })
   const amountInput = (
     <FormInput
-      type="number"
-      step="0.01"
-      min="0"
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
       value={amount}
       disabled={disabled}
       placeholder={amountPlaceholder}
@@ -121,15 +121,37 @@ export function payChoiceFromProfile(profile?: {
   }
 }
 
-export function payChoiceToRates(payBasis: 'day' | 'hourly', amount: string): {
+/** `stored`: the rate the form opened with (`moneyFieldValue`). */
+export function payChoiceToRates(payBasis: 'day' | 'hourly', amount: string, stored?: number | null): {
   payBasis?: 'day' | 'hourly'
   dayRate?: number
   hourlyRate?: number
 } {
-  const trimmed = amount.trim()
-  if (!trimmed) return { payBasis: undefined, dayRate: undefined, hourlyRate: undefined }
-  const value = parseBoundedNumber(trimmed, { min: 0, max: MONEY_SAVE_MAX })
-  if (value == null) return { payBasis: undefined, dayRate: undefined, hourlyRate: undefined }
+  const value = typedMoney(moneyFieldValue(amount, stored)).amount
+  if (value == null || value > MONEY_SAVE_MAX) return { payBasis: undefined, dayRate: undefined, hourlyRate: undefined }
   if (payBasis === 'hourly') return { payBasis: 'hourly', hourlyRate: value, dayRate: undefined }
   return { payBasis: 'day', dayRate: value, hourlyRate: undefined }
+}
+
+/** Why the typed rate cannot be saved (`typedMoney`), or null. An empty field is not refused here. */
+export function typedPayRateError(amount: string, stored?: number | null): string | null {
+  const typed = typedMoney(moneyFieldValue(amount, stored))
+  return typed.amount != null && typed.amount > MONEY_SAVE_MAX ? 'Enter a smaller amount.' : typed.error
+}
+
+/**
+ * What the pay field of a loaded profile shows: the text as it is being typed ("12." or "1,250") while it says the
+ * profile's rate or cannot be read yet, else the profile's own rate.
+ */
+export function shownPayChoice(
+  typed: { payBasis: 'day' | 'hourly'; amount: string } | null,
+  profile: Parameters<typeof payChoiceFromProfile>[0],
+  opened?: number | null
+): { payBasis: 'day' | 'hourly'; amount: string } {
+  const stored = payChoiceFromProfile(profile)
+  if (!typed || !typed.amount.trim()) return stored
+  if (typedPayRateError(typed.amount, opened)) return typed
+  const rates = payChoiceToRates(typed.payBasis, typed.amount, opened)
+  const held = payChoiceToRates(stored.payBasis, stored.amount, Number(stored.amount))
+  return rates.payBasis === held.payBasis && rates.dayRate === held.dayRate && rates.hourlyRate === held.hourlyRate ? typed : stored
 }
