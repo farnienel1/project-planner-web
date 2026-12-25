@@ -5,34 +5,19 @@ import {
   organizationContextStillCurrent,
 } from '@/lib/canonical'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
-import { STARTER_QUALIFICATION_LIBRARY } from './starter/starterQualificationLibrary'
-import { loadOrganisationQualifications, qualificationTemplateFirestoreFields } from './orgQualificationStorage'
+import {
+  STARTER_QUALIFICATION_LIBRARY,
+  STARTER_QUALIFICATION_LIBRARY_VERSION,
+  starterQualificationWrites,
+} from '@/lib/canonical/starterQualificationLibrary'
+import { loadOrganisationQualifications, qualificationLibraryFirestoreFields } from './orgQualificationStorage'
 import type { Qualification } from '@/types'
 
-export const STARTER_QUALIFICATION_LIBRARY_VERSION = 1
+export { STARTER_QUALIFICATION_LIBRARY_VERSION }
 const SEED_BATCH_SIZE = 400
 
-export function starterQualificationItems(createdAt = new Date()): Qualification[] {
-  return STARTER_QUALIFICATION_LIBRARY.map((row) => ({
-    id: row.code,
-    name: row.name,
-    hasEndDate: false,
-    createdAt,
-    updatedAt: createdAt,
-    code: row.code,
-    section: row.section,
-    subsection: row.subsection,
-    awardingBody: row.awardingBody,
-    level: row.level,
-    renewYears: row.renewYears,
-    renewalType: row.renewalType,
-    status: row.status,
-    notes: row.notes,
-  }))
-}
-
 /**
- * Writes missing starter library rows into organizations/{orgId}/qualifications.
+ * Writes missing starter library rows (`starterQualificationWrites`) into organizations/{orgId}/qualifications.
  * Merges by document id (library code). Never delete-all + rewrite.
  * A custom or guided-setup row must not block the library.
  * Failures must not block org create.
@@ -43,22 +28,18 @@ export async function seedStarterQualificationLibrary(input: {
   const db = getFirebaseDb()
   const ref = collection(db, 'organizations', input.organizationId, 'qualifications')
   const existing = await getDocs(ref)
-  const items = starterQualificationItems()
-  const missingCodes = new Set(
-    missingStarterQualificationCodes(
-      existing.docs.map((entry) => entry.id),
-      items.map((item) => item.id)
-    )
-  )
-  const missing = items.filter((item) => missingCodes.has(item.id))
+  const missing = starterQualificationWrites({
+    existingDocumentIds: existing.docs.map((entry) => entry.id),
+    nowMs: Date.now(),
+  })
   if (missing.length === 0) return { seeded: 0, skipped: true }
 
   for (let i = 0; i < missing.length; i += SEED_BATCH_SIZE) {
     const batch = writeBatch(db)
-    for (const item of missing.slice(i, i + SEED_BATCH_SIZE)) {
+    for (const write of missing.slice(i, i + SEED_BATCH_SIZE)) {
       batch.set(
-        doc(db, 'organizations', input.organizationId, 'qualifications', item.id),
-        qualificationTemplateFirestoreFields(item)
+        doc(db, 'organizations', input.organizationId, 'qualifications', write.documentId),
+        qualificationLibraryFirestoreFields(write)
       )
     }
     await batch.commit()
@@ -89,8 +70,4 @@ export async function loadOrganisationQualificationsEnsuringStarter(
   }
   if (!organizationContextStillCurrent(organizationId, captured)) return existing
   return loadOrganisationQualifications(organizationId, options)
-}
-
-export function starterQualificationLibraryFields(item: Qualification): Record<string, unknown> {
-  return qualificationTemplateFirestoreFields(item)
 }

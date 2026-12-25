@@ -9,7 +9,6 @@ import type { Operative, User } from '@/types'
 import { auth, db } from '@/lib/firebase/config'
 import { formerPersonNeededFor, isPermissionDenied } from '@/lib/people/formerPeople'
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
-import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from '@/lib/people/personRosterRows'
 import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
 import {
   ORG_MEMBERSHIP_PERMISSION_KEYS,
@@ -33,6 +32,9 @@ import {
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
   type LinkedRosterRowActor,
+  personRosterRowBelongs,
+  personRosterRowLink,
+  personRosterRowsReadPlan,
   personSignatureName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
@@ -44,7 +46,7 @@ import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
 import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
-import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
+import { notifyCompanyActivity, notifyOperativeDeleted } from '@/lib/notifications/companyActivity'
 import type { GhostDraft } from '@/lib/canonical'
 import { createGhostOperative } from '@/lib/staff/ghostWrites'
 import {
@@ -711,18 +713,12 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!orgId) throw new Error('Organisation not loaded.')
 
     const personIds = [userId, ...parseFormerUserIds(stored)]
-    // Data health 2 Dec (rows left behind): read the person's rows by every stored spelling of their email, by their
-    // own ids and by account link, then keep those that are theirs (`personRosterRowBelongs`). Before, only
-    // `email == <lower case>` was read, so a row stored with another letter case, keyed by the users id, or linked to
-    // the account was left on the Managers / Operatives list with no person.
-    const emailValues = personEmailQueryValues(opts?.email, String(stored.email || ''), email)
-    const linkIds = Array.from(new Set(personIds.flatMap((id) => [id, id.toUpperCase(), id.toLowerCase()]))).slice(0, 30)
+    // Data health 2 Dec (rows left behind): the person's rows are read by every stored spelling of their email, by their
+    // own ids and by account link (`personRosterRowsReadPlan`); those that are theirs are kept (`personRosterRowBelongs`).
+    const rowReads = personRosterRowsReadPlan({ ids: personIds, emails: [opts?.email, String(stored.email || ''), email] })
     const rowsFor = async (collectionName: 'operatives' | 'managers') => {
       const base = collection(db, 'organizations', orgId, collectionName)
-      const reads = [
-        ...(emailValues.length > 0 ? [getDocs(query(base, where('email', 'in', emailValues.slice(0, 30))))] : []),
-        ...(['linkedUserId', 'userId', 'uid'] as const).map((field) => getDocs(query(base, where(field, 'in', linkIds)))),
-      ]
+      const reads = rowReads.queries.map(({ field, op, values }) => getDocs(query(base, where(field, op, values))))
       const found = new Map<string, { id: string; email: string; userId: string; data: Record<string, unknown> }>()
       const add = (id: string, data: Record<string, unknown>) => {
         const row = { id, data }
@@ -732,7 +728,7 @@ export const useUserStore = create<UserStoreState>(() => ({
       for (const snap of await Promise.all(reads.map((read) => read.catch(() => null)))) {
         for (const row of snap?.docs ?? []) add(row.id, row.data() as Record<string, unknown>)
       }
-      for (const id of personIds) {
+      for (const id of rowReads.documentIds) {
         const own = await getDoc(doc(db, 'organizations', orgId, collectionName, id)).catch(() => null)
         if (own?.exists()) add(id, own.data() as Record<string, unknown>)
       }
@@ -913,16 +909,12 @@ export const useUserStore = create<UserStoreState>(() => ({
         if (rest.length > 0) await commitStep(rest)
       }
     }
-    // Rulebook 1.31.0 §13: the admins hear that an operative was deleted (`operative_deleted`, company activity,
-    // never the actor). Best effort — the delete is done.
-    if (target && staffAccountRole(target).isOperativeMode && !staffAccountRole(target).isAdmin) {
-      const name = personSignatureName({ firstName: target.firstName, surname: target.surname, email }) || 'An operative'
-      void notifyCompanyActivity({
+    // Rulebook 1.31.0 §13: the admins hear that an operative was deleted, never the actor (`operativeDeletedNotice`,
+    // 1.178.0). Best effort — the delete is done.
+    if (target) {
+      void notifyOperativeDeleted({
         organizationId: orgId,
-        type: 'operative_deleted',
-        title: 'Operative deleted',
-        message: `${name} was deleted.`,
-        relatedId: userId,
+        person: { id: userId, firstName: target.firstName, surname: target.surname, email, role: staffAccountRole(target) },
         actor,
         users: opts?.roster ?? [],
       }).catch((error) => console.warn('[userStore] operative_deleted notice skipped', error))

@@ -14,7 +14,8 @@ import {
   PAYE_PAYDAY_MIN,
   payePayday,
   payePaydayBanner,
-  payePaydayHistory,
+  payePaydayPendingChange,
+  payePaydayShortMonthNote,
   payePayrunSummary,
   formatPayePayrunDay,
 } from '@/lib/canonical'
@@ -39,10 +40,11 @@ export function PayePaydayCard({
   const todayKey = dayKeyInZone(new Date(), timeZone)
   const saved = payePayday(data)
   const summary = useMemo(() => payePayrunSummary(data, todayKey), [data, todayKey])
-  const pending = useMemo(() => payePaydayHistory(data).filter((row) => row.effectiveFrom > todayKey).pop() ?? null, [data, todayKey])
+  const pending = useMemo(() => payePaydayPendingChange(data, todayKey), [data, todayKey])
   const banner = payePaydayBanner({ organization: data, loaded, viewerIsAdmin: canEdit })
   const days = Array.from({ length: PAYE_PAYDAY_MAX - PAYE_PAYDAY_MIN + 1 }, (_, i) => i + PAYE_PAYDAY_MIN)
   const shown = picked ?? saved
+  const shortMonthNote = payePaydayShortMonthNote(shown)
 
   return (
     <>
@@ -54,7 +56,7 @@ export function PayePaydayCard({
           {pending ? (
             <p className="text-[13px] text-(--ink3)">
               Changes to the {pending.day}
-              {ordinal(pending.day)} from {formatPayePayrunDay(pending.effectiveFrom)}.
+              {ordinal(pending.day)} from {formatPayePayrunDay(pending.effectiveFromDayKey)}.
             </p>
           ) : null}
           {canEdit ? (
@@ -77,9 +79,7 @@ export function PayePaydayCard({
                   </button>
                 ))}
               </div>
-              {shown != null && shown >= 29 ? (
-                <p className="text-[13px] text-(--ink3)">In shorter months the payday is the last day of the month.</p>
-              ) : null}
+              {shortMonthNote ? <p className="text-[13px] text-(--ink3)">{shortMonthNote}</p> : null}
               {picked != null ? <p className="text-[13px] text-(--ink2)">Press Save to apply it from the next PAYE payrun.</p> : null}
             </div>
           ) : null}

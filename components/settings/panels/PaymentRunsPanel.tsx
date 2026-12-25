@@ -2,7 +2,13 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { activePaymentRunSummary, formatPaymentRunDay, paymentRunGlanceLines } from '@/lib/canonical'
+import {
+  activePaymentRunSummary,
+  formatPaymentRunDay,
+  paymentRunGlanceLines,
+  paymentRunMonthCoverage,
+  type PaymentRunCoverageDay,
+} from '@/lib/canonical'
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
@@ -10,7 +16,6 @@ import {
   DEFAULT_PAYMENT_RUN_DATE_RANGES,
   WEEKDAY_OPTIONS,
   capitalizeDay,
-  paymentRunShowsMonthCoverage,
   saveInvoicingSettings,
   type OrgInvoicingSettings,
 } from '@/lib/settings/organizationSettings'
@@ -53,29 +58,18 @@ import {
 
 type DateMode = OrgInvoicingSettings['paymentDateMode']
 
-/** Days 1–31 coloured by run, so gaps and overlaps are obvious before saving. */
-function MonthCoverage({ ranges }: { ranges: Array<{ startDay: number; endDay: number }> }) {
-  const inRun = (index: number, day: number) => {
-    const range = ranges[index]
-    return !!range && range.startDay > 0 && range.endDay > 0 && day >= range.startDay && day <= range.endDay
-  }
-  const days = DAY_OF_MONTH_OPTIONS.map((day) => {
-    const one = inRun(0, day)
-    const two = inRun(1, day)
-    return { day, state: one && two ? 'overlap' : one ? 'one' : two ? 'two' : 'gap' }
-  })
-  const gaps = days.filter((d) => d.state === 'gap').length
-  const overlaps = days.filter((d) => d.state === 'overlap').length
-  const cell: Record<string, string> = {
+/** Days 1–31 coloured by run, so gaps and overlaps are obvious before saving (`paymentRunMonthCoverage`). */
+function MonthCoverage({ coverage }: { coverage: NonNullable<ReturnType<typeof paymentRunMonthCoverage>> }) {
+  const cell: Record<PaymentRunCoverageDay['state'], string> = {
     one: 'bg-(--blue) text-white',
     two: 'bg-(--ops) text-white',
-    overlap: 'bg-(--red) text-white',
-    gap: 'bg-(--card) text-(--ink3) shadow-[inset_0_0_0_1.5px_var(--line2)] bg-[repeating-linear-gradient(135deg,var(--soft2)_0_3px,transparent_3px_6px)]',
+    both: 'bg-(--red) text-white',
+    none: 'bg-(--card) text-(--ink3) shadow-[inset_0_0_0_1.5px_var(--line2)] bg-[repeating-linear-gradient(135deg,var(--soft2)_0_3px,transparent_3px_6px)]',
   }
   return (
     <div>
       <div className="[display:grid] grid-cols-16 gap-1 sm:grid-cols-31" aria-hidden>
-        {days.map(({ day, state }) => (
+        {coverage.days.map(({ day, state }) => (
           <span key={day} className={`grid h-7 place-items-center rounded-[5px] text-[10.5px] font-bold tabular-nums ${cell[state]}`}>
             {day}
           </span>
@@ -88,15 +82,7 @@ function MonthCoverage({ ranges }: { ranges: Array<{ startDay: number; endDay: n
         <span className="inline-flex items-center gap-1.5">
           <i className="h-2.5 w-2.5 rounded-xs bg-(--ops)" /> Run 2
         </span>
-        {gaps === 0 && overlaps === 0 ? (
-          <span className="font-semibold text-(--green)">✓ Every day covered once</span>
-        ) : (
-          <span className="font-semibold text-(--red)">
-            {[gaps ? `${gaps} day${gaps === 1 ? '' : 's'} not covered` : '', overlaps ? `${overlaps} day${overlaps === 1 ? '' : 's'} in both runs` : '']
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        )}
+        <span className={`font-semibold ${coverage.complete ? 'text-(--green)' : 'text-(--red)'}`}>{coverage.text}</span>
       </div>
     </div>
   )
@@ -220,7 +206,7 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
 
   const runMode = draft.paymentRunMode
   const dateMode = draft.paymentDateMode
-  const showMonthCoverage = paymentRunShowsMonthCoverage(draft)
+  const monthCoverage = paymentRunMonthCoverage({ ...draft, paymentRunDateRanges: ranges })
 
   const summary = paymentRunGlanceLines({ ...draft, paymentRunDateRanges: ranges })
   // The run containing today (organisation zone) and its pay date, from the draft being edited.
@@ -326,9 +312,9 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
                 </FormField>
               </div>
             ))}
-            {showMonthCoverage ? (
+            {monthCoverage ? (
               <div className="bg-(--soft) p-5">
-                <MonthCoverage ranges={ranges} />
+                <MonthCoverage coverage={monthCoverage} />
               </div>
             ) : null}
           </>

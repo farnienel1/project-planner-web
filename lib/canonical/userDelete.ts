@@ -10,10 +10,14 @@
  * and the members-map entry), so a refusal by the security rules leaves everything as it was. Pure.
  */
 
+import { notificationDocumentId } from './bookingLeaveNotices'
 import { bookingsToRemoveOnOperativeDelete } from './bookings'
 import { BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT, bookingTombstonePath, bookingTombstoneWriteFields } from './bookingTombstones'
+import { companyActivityRecipients, type NotificationPerson } from './notificationRecipients'
 import { personIdSet, type PersonRosterRow } from './personIds'
-import type { StaffAccountRole } from './staffAccess'
+import { notificationRelatedId } from './recordsDocuments'
+import { FIRESTORE_IN_QUERY_LIMIT, type StaffAccountRole } from './staffAccess'
+import { personSignatureName } from './timesheetNotices'
 import type { WritePlatform } from './writeMetadata'
 
 export type UserDeletePerson = {
@@ -100,6 +104,127 @@ export function canDeleteUser(
   options?: UserDeleteOptions | null
 ): boolean {
   return userDeleteRefusal(actor, target, options) === null
+}
+
+/**
+ * P483: the question before a person is deleted on Edit user, in the website's words. It says nothing about bookings: what
+ * goes with the person is `userDeleteWrites`. The iPhone asks in its own words (with the owner).
+ */
+export function deleteUserQuestion(person: { firstName?: string | null; surname?: string | null } | null | undefined): {
+  title: string
+  message: string
+  cancel: string
+  confirm: string
+} {
+  const message = `Are you sure you want to delete ${person?.firstName ?? ''} ${person?.surname ?? ''}? This action cannot be undone.`
+  // Single spaces, as a browser shows it when half of the name is missing.
+  return { title: 'Delete user?', message: message.replace(/[ \t\n\r\f]+/g, ' '), cancel: 'Cancel', confirm: 'Delete' }
+}
+
+// MARK: - P480: the person's Operatives and Managers rows
+
+/** An `operatives` / `managers` document as stored. */
+export type PersonRosterRowCandidate = { id: string; data: Record<string, unknown> }
+
+/**
+ * Whether an `operatives` / `managers` row goes with the person being deleted: its email is the person's (without case),
+ * or its id or one of its account links (`linkedUserId`, `userId`, `uid`) is one of the person's ids and its email is blank
+ * or theirs. A linked row on someone else's email stays: the link may be old.
+ */
+export function personRosterRowBelongs(
+  row: PersonRosterRowCandidate,
+  person: { ids: ReadonlyArray<string>; email: string }
+): boolean {
+  const email = key(person.email)
+  const rowEmail = key(row.data.email)
+  if (email && rowEmail === email) return true
+  if (rowEmail && rowEmail !== email) return false
+  const ids = new Set(person.ids.map(key).filter(Boolean))
+  return [row.id, row.data.linkedUserId, row.data.userId, row.data.uid].some((value) => ids.has(key(value)))
+}
+
+/** The account link a row carries (`UserDeleteRow.userId`), '' without one. */
+export function personRosterRowLink(row: PersonRosterRowCandidate): string {
+  return text(row.data.linkedUserId) || text(row.data.userId) || text(row.data.uid)
+}
+
+/** Every spelling of an email to ask Firestore for, which compares exactly: as stored and in lower case. */
+export function personEmailQueryValues(...emails: Array<string | null | undefined>): string[] {
+  const values = emails.map(text).filter(Boolean)
+  return [...new Set(values.flatMap((value) => [value, value.toLowerCase()]))]
+}
+
+export type PersonRosterRowsReadPlan = {
+  /** Asked in this order, once of `organizations/{orgId}/operatives` and once of `organizations/{orgId}/managers`. */
+  queries: Array<{ field: 'email' | 'linkedUserId' | 'userId' | 'uid'; op: 'in'; values: string[] }>
+  /** Then, in both, the document filed under each of these ids, when there is one. */
+  documentIds: string[]
+}
+
+/**
+ * P480: how a person's rows are read before they are deleted. `ids`: their users id and the stored `formerUserIds`;
+ * `emails`: their email as the app has it and as their users document stores it. A row may be found by more than one read
+ * (keep the first), and only the ones that `personRosterRowBelongs` are theirs. Read from the server, never a cached copy.
+ */
+export function personRosterRowsReadPlan(person: {
+  ids: ReadonlyArray<string>
+  emails: ReadonlyArray<string | null | undefined>
+}): PersonRosterRowsReadPlan {
+  const ids = [...new Set(person.ids.filter(Boolean))]
+  const emails = personEmailQueryValues(...person.emails).slice(0, FIRESTORE_IN_QUERY_LIMIT)
+  const links = [...new Set(ids.flatMap((id) => [id, id.toUpperCase(), id.toLowerCase()]))].slice(0, FIRESTORE_IN_QUERY_LIMIT)
+  return {
+    queries: [
+      { field: 'email' as const, op: 'in' as const, values: emails },
+      ...(['linkedUserId', 'userId', 'uid'] as const).map((field) => ({ field, op: 'in' as const, values: [...links] })),
+    ].filter((query) => query.values.length > 0),
+    documentIds: ids.filter((id) => !id.includes('/')),
+  }
+}
+
+// MARK: - P481: telling the admins
+
+export const OPERATIVE_DELETED_NOTICE_TYPE = 'operative_deleted'
+
+export type OperativeDeletedNotice = {
+  type: typeof OPERATIVE_DELETED_NOTICE_TYPE
+  title: string
+  message: string
+  /** §13: the deleted person's id. The row opens Manage users (`notificationDestination`). */
+  relatedId: string | null
+  /** One inbox row each. `id` null: the app gives the row a new id of its own. */
+  rows: Array<{ userId: string; id: string | null }>
+}
+
+/**
+ * P481: "Operative deleted", to the admins (`companyActivityRecipients`, never the person who deleted them), once the
+ * person's account is deleted. `person` is as they were before. Null unless they were an operative.
+ */
+export function operativeDeletedNotice(input: {
+  person: { id: string; firstName?: string | null; surname?: string | null; email?: string | null; role: StaffAccountRole }
+  actor: NotificationPerson
+  roster: Parameters<typeof companyActivityRecipients>[1]
+  /**
+   * True is the website: every deletion is a new row. False is the iPhone: one row for each admin and deleted person, so
+   * when somebody comes back under the same login and is deleted again, an admin who was told before is not told again.
+   * With the owner.
+   */
+  newRowEachTime: boolean
+}): OperativeDeletedNotice | null {
+  const person = input?.person
+  const id = text(person?.id)
+  const role = person?.role
+  if (!id || !role?.isOperativeMode || role.isAdmin || role.isSuperAdmin) return null
+  return {
+    type: OPERATIVE_DELETED_NOTICE_TYPE,
+    title: 'Operative deleted',
+    message: `${personSignatureName(person) || 'An operative'} was deleted.`,
+    relatedId: notificationRelatedId(OPERATIVE_DELETED_NOTICE_TYPE, { userId: id }),
+    rows: companyActivityRecipients(input.actor, input.roster).map((userId) => ({
+      userId,
+      id: input.newRowEachTime === false ? notificationDocumentId(`operativeDeleted|${id}|${userId}`) : null,
+    })),
+  }
 }
 
 /** One write in the plan. `update` is a partial update; `deleteFields` are removed (dotted keys). */

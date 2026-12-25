@@ -4,7 +4,7 @@
  * `companyActivityRecipients(actor, roster)` (active admins and super admins outside operative mode, never the
  * actor), each with `userId` and `actorUserId`. A row without `userId` is never written.
  */
-import { clientCreatedNotices, companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, operativeCreatedNotices } from '@/lib/canonical'
+import { clientCreatedNotices, companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, operativeCreatedNotices, operativeDeletedNotice } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
@@ -63,6 +63,29 @@ export async function notifyOperativeCreated(input: {
   await Promise.all(
     rows.map(({ type, title, message, userId, relatedId, organizationId }) =>
       saveInboxNotification({ organizationId, type, title, message, userId, relatedId })
+    )
+  )
+}
+
+/** Rulebook 1.178.0 `operativeDeletedNotice`: "Operative deleted" — when it is due, its words and who gets it. */
+export async function notifyOperativeDeleted(input: {
+  organizationId: string
+  person: Parameters<typeof operativeDeletedNotice>[0]['person']
+  actor: User | null | undefined
+  /** The organisation roster (`users` on `organizationId`). */
+  users: ReadonlyArray<User>
+}): Promise<void> {
+  const notice = operativeDeletedNotice({
+    person: input.person,
+    actor: input.actor ? rulebookPerson(input.actor, input.users) : null,
+    roster: rulebookRoster(input.users),
+    newRowEachTime: true,
+  })
+  if (!notice) return
+  const { type, title, message, relatedId, rows } = notice
+  await Promise.all(
+    rows.map(({ userId, id }) =>
+      saveInboxNotification({ organizationId: input.organizationId, type, title, message, userId, relatedId, ...(id ? { id } : {}) })
     )
   )
 }

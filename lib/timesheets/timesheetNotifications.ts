@@ -5,20 +5,14 @@
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
   dayKeyInOrganizationZone,
-  lineManagerPeerNoticeKey,
   TIMESHEET_REVISION_NOTICE_MESSAGE,
   TIMESHEET_REVISION_NOTICE_TITLE,
   TIMESHEET_REVISION_NOTICE_TYPE,
-  TIMESHEET_SIGNED_NOTICE_TYPE,
   timesheetRevisionNoticeKey,
   timesheetRevisionToSignRecipients,
-  lineManagerPeerRecipients,
   notificationDestination,
-  timesheetNotificationDedupeKey,
-  timesheetSignedRecipients,
   timesheetSubmittedRecipients,
-  timesheetSignedNoticeText,
-  timesheetPeerSummaryText,
+  timesheetSignedNotices,
   timesheetSubmittedNotice,
   personSignatureName,
 } from '@/lib/canonical'
@@ -30,31 +24,6 @@ import type { User } from '@/types'
 
 /** The inbox writer (tests pass a stub; the app always uses `saveInboxNotification`). */
 export type InboxSave = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<void>
-
-/** The document id for a timesheet notice: the synthetic UUID of `timesheetNotificationDedupeKey`. */
-export async function timesheetNoticeId(input: {
-  type: string
-  subjectId: string
-  weekStart: Date
-  timeZone: string
-  recipientId?: string
-  /** Rulebook 1.55.0: REV N (0 / missing = the original) — a revision's notices are never de-duped with the original's. */
-  revision?: number | null
-  /** Rulebook 1.60.1: the signature instant, so a re-sign of the same pay run is its own row and push. */
-  signedAt?: Date | null
-}): Promise<string | null> {
-  const key = timesheetNotificationDedupeKey({
-    type: input.type,
-    subjectId: input.subjectId,
-    // Organisation-zone day of the period start (never the device calendar).
-    periodStartDayKey: dayKey(input.weekStart, input.timeZone),
-    timeZone: input.timeZone,
-    recipientId: input.recipientId ?? null,
-    revision: input.revision ?? null,
-    signedAtMs: input.signedAt ? input.signedAt.getTime() : null,
-  })
-  return key ? syntheticUuidFromKey(key) : null
-}
 
 /**
  * `timesheet_pending_manager_signoff` when the owner signs: one row per `timesheetSubmittedRecipients(subject,
@@ -113,8 +82,8 @@ export async function notifyTimesheetPendingManagerSignoff({
 }
 
 /**
- * `timesheet_signed_by_manager` to `timesheetSignedRecipients(subject, signer, roster)` (the subject unless they
- * signed), then `line_manager_peer_update` to `lineManagerPeerRecipients(subject, signer, roster)`.
+ * The rows of a line manager's counter-signature, `timesheetSignedNotices` (rulebook 1.178.0): `timesheet_signed_by_manager`
+ * to the person (unless they signed), then `line_manager_peer_update` to their other line managers.
  */
 export async function notifyTimesheetSignedByManager({
   organizationId,
@@ -157,73 +126,33 @@ export async function notifyTimesheetSignedByManager({
   payChanged?: boolean
   save?: InboxSave
 }): Promise<void> {
-  const roster = rulebookRoster(users)
-  const subject = rulebookPerson(subjectUser, users)
-  const text = timesheetSignedNoticeText({ signedByName, changedByReviewer, payChanged })
   const signerUser = users.find((member) => member.id === signedByUserId)
-  const signer = signerUser ? rulebookPerson(signerUser, users) : signedByUserId
-  for (const recipientId of timesheetSignedRecipients(subject, signer, roster)) {
-    const signedId = await timesheetNoticeId({
-      type: TIMESHEET_SIGNED_NOTICE_TYPE,
-      subjectId: subjectUser.id,
-      weekStart,
-      timeZone,
-      revision,
-      signedAt,
-    })
-    if (!signedId) continue
-    await save({
-      id: signedId,
-      organizationId,
-      type: TIMESHEET_SIGNED_NOTICE_TYPE,
-      title: text.title,
-      message: text.message,
-      userId: recipientId,
-      deepLinkUserId: subjectUser.id,
-      deepLinkWeekStart: weekStart,
-    })
-  }
-  const peers = lineManagerPeerRecipients(subject, signer, roster)
-  // Rulebook 1.139.0: the same text in the message and in the row's id.
-  const summary = timesheetPeerSummaryText({
-    subject: { displayName: personSignatureName(subjectUser) },
+  const notices = timesheetSignedNotices({
+    subject: { ...rulebookPerson(subjectUser, users), displayName: personSignatureName(subjectUser) },
+    signer: signerUser ? rulebookPerson(signerUser, users) : signedByUserId,
+    signedByName,
     periodStartDayKey: dayKey(weekStart, timeZone),
     periodEndDayKey: dayKey(weekEnd, timeZone),
+    timeZone,
+    revision,
+    signedAtMs: signedAt ? signedAt.getTime() : null,
+    changedByReviewer,
+    payChanged,
+    roster: rulebookRoster(users),
+    otherLineManagersOpenSheet: true,
   })
-  for (const peerId of peers) {
-    const peerKey = timesheetPeerNoticeKey({ signedByName, summary, peerId, signedAt })
-    if (!peerKey) continue
-    const id = await syntheticUuidFromKey(peerKey)
+  for (const notice of notices) {
     await save({
-      id,
+      id: notice.id,
       organizationId,
-      type: 'line_manager_peer_update',
-      title: 'Line manager update',
-      message: `${signedByName} signed: ${summary}`,
-      userId: peerId,
-      deepLinkUserId: subjectUser.id,
+      type: notice.type,
+      title: notice.title,
+      message: notice.message,
+      userId: notice.userId,
+      deepLinkUserId: notice.deepLinkUserId,
       deepLinkWeekStart: weekStart,
     })
   }
-}
-
-/**
- * The `line_manager_peer_update` id key for a counter-signature: the rulebook's `lineManagerPeerNoticeKey` (1.60.1,
- * `|sig{ms}` with the counter-sign instant). Null without a peer id.
- */
-export function timesheetPeerNoticeKey(input: {
-  signedByName: string
-  summary: string
-  peerId: string
-  signedAt: Date | null
-}): string | null {
-  return lineManagerPeerNoticeKey({
-    actorName: input.signedByName,
-    actionSummary: input.summary,
-    peerId: input.peerId,
-    actionVerb: 'signed',
-    signedAtMs: input.signedAt ? input.signedAt.getTime() : null,
-  })
 }
 
 export function timesheetNotificationHref(

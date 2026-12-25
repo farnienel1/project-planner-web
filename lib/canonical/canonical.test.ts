@@ -5824,7 +5824,12 @@ test('1.60.1: lineManagerPeerNoticeKey — one peer row per counter-signature, l
   assert.equal(rulebook.lineManagerPeerNoticeKey(base), "lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed")
   assert.equal(rulebook.lineManagerPeerNoticeKey({ ...base, signedAtMs: at + 0.6 }), `lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed|sig${at}`)
   assert.notEqual(rulebook.lineManagerPeerNoticeKey({ ...base, signedAtMs: at }), rulebook.lineManagerPeerNoticeKey({ ...base, signedAtMs: at + 60_000 }))
-  // A leave decision passes no instant: its id is the one both apps have always written.
+  // 1.178.0: a leave decision passes the holiday and the decision; without them the key is the one always written.
+  assert.equal(
+    rulebook.lineManagerPeerNoticeKey({ ...base, actionVerb: 'approved', leave: { kind: 'approved', holidayId: 'AB-1' } }),
+    "lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|approved|approved|ab-1"
+  )
+  assert.equal(rulebook.lineManagerPeerNoticeKey({ ...base, leave: { kind: 'approved', holidayId: ' ' } }), rulebook.lineManagerPeerNoticeKey(base))
   assert.equal(
     rulebook.lineManagerPeerNoticeKey({ actorName: 'Lee', actionSummary: "Sam's annual leave", peerId: 'lm-2', actionVerb: 'approved', signedAtMs: null }),
     "lmPeer|Lee|Sam's annual leave|lm-2|approved"

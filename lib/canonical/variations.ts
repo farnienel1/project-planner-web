@@ -32,6 +32,7 @@
 import { derivedRowId } from './derivedIds'
 import { englishInstantDayText, englishInstantStampText } from './englishText'
 import { zoneOrLondon } from './dayKeys'
+import { normalizeMaterialUnit } from './operationsDocuments'
 import { documentBool, documentInstantMs, documentNumber } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import { stableManagerId, type StaffAccountRole } from './staffAccess'
@@ -127,6 +128,74 @@ export function variationLabourText(crew: { operatives?: unknown; hoursEach?: un
   return operatives > 1 ? `${operatives} × ${fmt(each)}h = ${fmt(hours)}h` : `${fmt(hours)}h`
 }
 
+/** The trades every company can pick, in this order (1.178.0, Android P590; moved from web and iPhone, the same list). */
+export const VARIATION_STANDARD_TRADES = [
+  'Electrician',
+  'Approved electrician',
+  "Electrician's mate",
+  'Plumber',
+  'Pipefitter',
+  'Ductwork fitter',
+  'Ventilation fitter',
+  'Sheet metal worker',
+  'Gas engineer',
+  'Refrigeration engineer',
+  'Welder',
+  'Insulation engineer',
+  'BMS engineer',
+  'Fire alarm engineer',
+  'Sprinkler fitter',
+  'Drainage operative',
+  'Commissioning engineer',
+  'Testing and inspection',
+  'Supervisor',
+  'Labourer',
+] as const
+
+/**
+ * The trades to pick from: the standard ones in their own order, then the company's own (`parseVariationTrades`) A to Z.
+ * An own trade that is a standard one, or is there twice, in any letter case, is listed once.
+ */
+export function variationTradeOptions(customTrades: ReadonlyArray<unknown> | null | undefined): string[] {
+  const seen = new Set<string>(VARIATION_STANDARD_TRADES.map((trade) => trade.toLowerCase()))
+  const own: string[] = []
+  for (const trade of customTrades || []) {
+    const name = text(trade)
+    const key = name.toLowerCase()
+    if (!name || seen.has(key)) continue
+    seen.add(key)
+    own.push(name)
+  }
+  own.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+  return [...VARIATION_STANDARD_TRADES, ...own]
+}
+
+/**
+ * 1.178.0 (Android P596 a; moved from web and iPhone): the labour line a new one would repeat, the first with exactly
+ * this trade ("Electrician" and "electrician" are two), or null. Asked when "Add" is pressed on a new line, never while
+ * an existing line is edited: with one there, the person chooses "Merge" or "Add separate" (a line of its own, as typed).
+ */
+export function variationLabourTwin(lines: ReadonlyArray<{ id: string; trade?: unknown }> | null | undefined, trade: unknown): string | null {
+  return (lines || []).find((line) => line.trade === trade)?.id ?? null
+}
+
+type LabourHoursInput = { operatives?: unknown; hoursEach?: unknown; hours?: unknown }
+
+/** A line's own hours: its crew's (`variationLabourLineFields`), or the stored `hours` of a line without one. */
+function labourLineHours(line: LabourHoursInput): number {
+  if (documentNumber(line?.hoursEach) == null) return documentNumber(line?.hours) ?? 0
+  return variationLabourLineFields({ id: '', trade: '', operatives: line.operatives, hoursEach: line.hoursEach }).hours
+}
+
+/**
+ * 1.178.0 (Android P594; the iPhone's sum): "Merge". The line that is there keeps its id, trade and place and becomes one
+ * operative with both lines' hours. Answers the stored row (`variationLabourLineFields`).
+ */
+export function variationLabourMergedLine(existing: { id: unknown; trade: unknown } & LabourHoursInput, added: LabourHoursInput) {
+  const labour = [existing, added].map((line) => ({ hours: labourLineHours(line) }))
+  return variationLabourLineFields({ id: existing.id, trade: existing.trade, operatives: 1, hoursEach: variationTotals({ labour }).labourHours })
+}
+
 // MARK: - Materials
 
 export const VARIATION_MATERIAL_UNITS = ['no', 'm', 'box', 'kg'] as const
@@ -185,6 +254,23 @@ export function variationMaterialQuantityError(value: unknown): string | null {
   const n = documentNumber(typeof value === 'string' ? value.replace(',', '.') : value)
   if (n == null || round3(n) < VARIATION_QUANTITY_MIN || n > VARIATION_QUANTITY_MAX) return VARIATION_QUANTITY_MESSAGE
   return null
+}
+
+/**
+ * 1.178.0 (Android P595; moved from web and iPhone): the quantity of a material as typed. Left blank it is "1"; a comma is
+ * a point. Give the answer to `variationMaterialQuantityError` and `variationMaterialLineFields`.
+ */
+export function variationMaterialQuantityTyped(typed: unknown): string {
+  return (text(typed) || '1').replace(',', '.')
+}
+
+/**
+ * 1.178.0 (Android P593; phones only, as the iPhone has it): the unit a material picked from the company's list starts
+ * with, from the material's own `defaultUnit`: Box → `box`, Length → `m`, anything else → `no`.
+ */
+export function variationMaterialUnitFor(defaultUnit: unknown): VariationMaterialUnit {
+  const unit = normalizeMaterialUnit(defaultUnit)
+  return unit === 'Box' ? 'box' : unit === 'Length' ? 'm' : 'no'
 }
 
 /** The stored material row: text `quantity` (older builds) + `quantityValue` + `unit`. */

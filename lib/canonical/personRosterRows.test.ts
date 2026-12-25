@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from './personRosterRows'
+import { personEmailQueryValues, personRosterRowBelongs, personRosterRowLink } from './userDelete'
 
 const person = { ids: ['UID-1', 'invite-a'], email: 'p.n@site.com' }
 

@@ -313,6 +313,7 @@ export {
   parsePaymentRunDateRanges,
   parseWarningDetection,
   paymentRunRangeToFirestore,
+  paymentRunMonthCoverage,
   paymentRunShowsMonthCoverage,
   resolveMaterialCutOffClock,
   validateInvoicingSettings,
@@ -327,6 +328,7 @@ export type {
   OrgInvoicingSettings,
   OrgPayrollTimePolicy,
   OrgWarningDetectionSettings,
+  PaymentRunCoverageDay,
   PaymentRunDateRange,
 } from './organizationSettings'
 
@@ -902,7 +904,14 @@ export {
 export type { ActivePaymentRunSummary, PaymentRunInvoicing } from './paymentRuns'
 export { paymentWeekdayAfterPeriodEnd } from './timesheetSubmission'
 export { PAYMENT_RUN_1_LAST_END_DAY } from './organizationSettings'
-export { enabledScheduleLocations, scheduleOptionsWriteFields } from './scheduleOptions'
+export * from './peopleSearch'
+export {
+  SELF_BOOKING_NO_OWN_JOBS_MESSAGE,
+  SELF_BOOKING_SEARCH_PLACEHOLDER,
+  enabledScheduleLocations,
+  scheduleOptionsWriteFields,
+  selfBookingPlaceSearch,
+} from './scheduleOptions'
 export type { ScheduleLocation, ScheduleLocationType } from './scheduleOptions'
 export {
   BOOKING_REPLAY_REFUSED_MESSAGE,
@@ -1438,7 +1447,19 @@ export type {
 } from './staffAccess'
 
 // Rulebook 1.10.0: user delete, organisation memberships, pay change rows, job delete removals.
-export { USER_DELETE_REFUSAL_MESSAGES, canDeleteUser, userDeleteRefusal, userDeleteWrites } from './userDelete'
+export {
+  OPERATIVE_DELETED_NOTICE_TYPE,
+  USER_DELETE_REFUSAL_MESSAGES,
+  canDeleteUser,
+  deleteUserQuestion,
+  operativeDeletedNotice,
+  personEmailQueryValues,
+  personRosterRowBelongs,
+  personRosterRowLink,
+  personRosterRowsReadPlan,
+  userDeleteRefusal,
+  userDeleteWrites,
+} from './userDelete'
 export {
   ORG_MEMBERSHIP_ADMIN_FIELDS,
   ORG_MEMBERSHIP_DEFAULT_ON,
@@ -1449,7 +1470,16 @@ export {
 } from './orgMembership'
 export { PAY_HISTORY_NOT_LOADED_MESSAGE, payRateChangeWrites } from './payRate'
 export { jobDeleteBookingRemovals } from './bookings'
-export type { UserDeleteInput, UserDeletePerson, UserDeleteRefusal, UserDeleteStep, UserDeleteWrite } from './userDelete'
+export type {
+  OperativeDeletedNotice,
+  PersonRosterRowCandidate,
+  PersonRosterRowsReadPlan,
+  UserDeleteInput,
+  UserDeletePerson,
+  UserDeleteRefusal,
+  UserDeleteStep,
+  UserDeleteWrite,
+} from './userDelete'
 export type { OrgMembershipChange, OrgMembershipDocument, OrgMembershipPermissionKey, OrgMembershipStatus, OrgMembershipWrite } from './orgMembership'
 export type { PayRateChangeProfile, PayRateChangeWrites } from './payRate'
 export type { JobDeleteBookingRow } from './bookings'
@@ -1505,7 +1535,15 @@ export {
 export type { PermissionLevel, PermissionToggleMode, PermissionToggleRow } from './permissionLevels'
 export { showsMyTimesheets, timesheetDaysForPerson } from './peopleDocuments'
 export type { TimesheetPerson, TimesheetPeriodDays } from './peopleDocuments'
-export { INVITE_MEMBERSHIP_FIELDS, invitationProfileFields, invitationRole, inviteMembershipWrites } from './inviteAccept'
+export {
+  INVITE_MEMBERSHIP_FIELDS,
+  RESEND_NO_OPEN_INVITATION_MESSAGE,
+  invitationProfileFields,
+  invitationRole,
+  inviteMembershipWrites,
+  pickOpenInvitation,
+} from './inviteAccept'
+export type { OpenInvitation } from './inviteAccept'
 export {
   BOOKING_JOB_COLLECTIONS,
   bookingJobCollectionFields,
@@ -1957,6 +1995,7 @@ export * from './reportIntegrity'
 export * from './priceWorkJobNumber'
 export * from './personalSiteAudits'
 export * from './siteAuditReport'
+export * from './siteAuditPhotos'
 export * from './documentBrandHeader'
 export * from './siteAuditReportFixtureInputs'
 export * from './siteAuditReportFixture'
@@ -2652,6 +2691,7 @@ export {
   timesheetPayChangeKeepsSignedFigures,
   TIMESHEET_GENERATE_INVOICE_PROMPT,
   TIMESHEET_GENERATE_LABEL,
+  timesheetGenerateLockedText,
   TIMESHEET_GENERATED_TITLE,
   TIMESHEET_DOWNLOAD_LABEL,
   TIMESHEET_SHARE_LABEL,

@@ -52,8 +52,8 @@ import {
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
-import { timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
-import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
+import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, timesheetGenerateLockedText, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
   SENSITIVE_EXPORT_OPTION_LABEL,
@@ -2207,7 +2207,7 @@ export function TimesheetPeriodPage({
 
       {managerHasSigned && managerAdjustmentCount(draft) > 0 ? (
         <AdjustmentSummaryCard
-          managerName={draft.managerSignedByName || 'Line manager'}
+          managerName={draft.managerSignedByName}
           rows={managerAdjustmentRows(draft, currency, payroll.lineItems, timeZone)}
         />
       ) : null}
@@ -2544,13 +2544,7 @@ export function TimesheetPeriodPage({
                       ? waitingForPerson
                         ? 'Bookings changed since you signed — review and sign again to unlock Generate Timesheet.'
                         : 'Timesheet pending manager signature — Generate Timesheet unlocks after your line manager counter-signs again.'
-                      : !draft.operativeSignedAt
-                      ? needsCounterSign
-                        ? 'Add any expenses or price work, then sign your timesheet. Your line manager will counter-sign before you can generate it.'
-                        : 'Add any expenses or price work, then confirm and approve your timesheet to unlock Generate Timesheet.'
-                      : needsCounterSign
-                        ? 'Timesheet pending manager signature — Generate Timesheet unlocks after your line manager counter-signs.'
-                        : 'Re-sign your timesheet to generate it.'}
+                      : timesheetGenerateLockedText({ signed: Boolean(draft.operativeSignedAt), lineManagerSigns: needsCounterSign })}
                   </p>
                 </>
               )}
@@ -2873,13 +2867,13 @@ function AdjustmentSummaryCard({
   managerName,
   rows,
 }: {
-  managerName: string
+  managerName: string | null | undefined
   rows: ReturnType<typeof managerAdjustmentRows>
 }) {
   return (
     <Card
-      title="Line manager adjustments"
-      subtitle={`${managerName} reviewed your timesheet. Struck-through amounts are what you submitted; coloured amounts are what will be paid.`}
+      title={TIMESHEET_ADJUSTMENTS_HEADING}
+      subtitle={timesheetAdjustmentsSummary(managerName)}
       icon={<IconTile tone="blue" size="sm"><InfoIcon /></IconTile>}
     >
       <div className="pu-list">

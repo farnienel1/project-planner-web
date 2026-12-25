@@ -129,6 +129,20 @@ export function payePayday(source: unknown): number | null {
   return history.length > 0 ? history[history.length - 1].day : null
 }
 
+/**
+ * P788: the payday change that has not started yet (the last one, when several wait), for the line under the current
+ * payrun; null when none does. Facts only: the website and the iPhone word the line differently.
+ */
+export function payePaydayPendingChange(organization: unknown, todayKey: string): { day: number; effectiveFromDayKey: string } | null {
+  const pending = payePaydayHistory(organization).filter((row) => row.effectiveFrom > todayKey).pop()
+  return pending ? { day: pending.day, effectiveFromDayKey: pending.effectiveFrom } : null
+}
+
+/** P788: the line under a payday (saved, or picked and not saved yet) that not every month has; null for the 1st to the 28th. */
+export function payePaydayShortMonthNote(day: number | null | undefined): string | null {
+  return day != null && day >= 29 ? 'In shorter months the payday is the last day of the month.' : null
+}
+
 /** The payrun under one payday that contains `dayKey`, ignoring history. */
 function payrunUnder(day: number, dayKey: string): PayePayrun {
   const { y, m } = parts(dayKey)

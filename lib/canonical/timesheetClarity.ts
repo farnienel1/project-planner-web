@@ -686,6 +686,22 @@ export const TIMESHEET_GENERATE_INVOICE_PROMPT = 'Next: generate your timesheet'
  * `TS-…` form from `timesheetInvoiceNumber`; stored fields such as `invoiceGeneratedAt` keep their names).
  */
 export const TIMESHEET_GENERATE_LABEL = 'Generate Timesheet'
+/**
+ * 1.178.0 (Android P765; moved from web and iPhone): the line under a grey `TIMESHEET_GENERATE_LABEL` on the person's own
+ * sheet that has not changed since they signed. `lineManagerSigns`: somebody else has to sign it off (not self-signed).
+ * After a change (`signedTimesheetBookingChanges` `reopened`) or with late extras waiting the website has lines of its own
+ * and the iPhone keeps these; the owner decides.
+ */
+export function timesheetGenerateLockedText(input: { signed: boolean; lineManagerSigns: boolean }): string {
+  if (!input.signed) {
+    return input.lineManagerSigns
+      ? 'Add any expenses or price work, then sign your timesheet. Your line manager will counter-sign before you can generate it.'
+      : 'Add any expenses or price work, then confirm and approve your timesheet to unlock Generate Timesheet.'
+  }
+  return input.lineManagerSigns
+    ? 'Timesheet pending manager signature — Generate Timesheet unlocks after your line manager counter-signs.'
+    : 'Re-sign your timesheet to generate it.'
+}
 export const TIMESHEET_GENERATED_TITLE = 'Timesheet generated successfully'
 export const TIMESHEET_DOWNLOAD_LABEL = 'Download timesheet'
 export const TIMESHEET_SHARE_LABEL = 'Share timesheet'

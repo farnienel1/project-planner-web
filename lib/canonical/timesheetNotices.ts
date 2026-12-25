@@ -6,9 +6,20 @@
 import { notificationDocumentId } from './bookingLeaveNotices'
 import { zoneOrLondon } from './dayKeys'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
-import { noticePersonName, TIMESHEET_PENDING_NOTICE_TYPE, timesheetNotificationDedupeKey } from './notificationRecipients'
+import { LINE_MANAGER_PEER_NOTICE_TITLE, LINE_MANAGER_PEER_NOTICE_TYPE } from './leaveDecisions'
+import {
+  lineManagerPeerNoticeKey,
+  lineManagerPeerRecipients,
+  noticePersonName,
+  TIMESHEET_PENDING_NOTICE_TYPE,
+  TIMESHEET_SIGNED_NOTICE_TYPE,
+  timesheetNotificationDedupeKey,
+  timesheetSignedRecipients,
+  type NotificationPerson,
+} from './notificationRecipients'
 import { BOOKING_HOURS_CHANGED_BY_OWNER_TYPE } from './payeOvertime'
 import { permissionLevelOf } from './permissionLevels'
+import { timesheetSignedNoticeText } from './timesheetBookingChanges'
 import { paymentRunPeriodText } from './timesheetExportDelivery'
 
 type NoticePerson = {
@@ -100,6 +111,77 @@ export function timesheetPeerSummaryText(input: {
   timeZone?: string | null
 }): string {
   return `${noticePersonName(input.subject)}'s timesheet (${paymentRunPeriodText(input.periodStartDayKey, input.periodEndDayKey)})`
+}
+
+export type TimesheetSignedNotice = Omit<TimesheetSubmittedNotice, 'deepLinkUserId' | 'deepLinkWeekStartMs'> & {
+  /** Whose timesheet it is, and its pay run as on `TimesheetSubmittedNotice`; both null on a row that names no sheet. */
+  deepLinkUserId: string | null
+  deepLinkWeekStartMs: number | null
+}
+
+/**
+ * P671: every inbox row a line manager's (or an admin's) signature on a timesheet writes, in this order: one to the person
+ * (`timesheetSignedRecipients`, none when they signed it themself; words `timesheetSignedNoticeText`), then one to each of
+ * the person's other line managers (`lineManagerPeerRecipients`): "{signer} signed: Sam Lee's timesheet (1 – 15 December
+ * 2026)" (`timesheetPeerSummaryText`, also part of that row's id). The ids follow the signature (`signedAtMs`, and
+ * the revision on the person's), so a retry is the same rows and a new signature is new ones. Send them once the signature
+ * is saved. None without a person or a day key.
+ */
+export function timesheetSignedNotices(input: {
+  /** Whose timesheet it is: their roster person, with the name fields `noticePersonName` reads. */
+  subject: Exclude<NotificationPerson, string | null | undefined> & NoticePerson
+  signer: NotificationPerson
+  /** The signer's `personSignatureName`. Part of the other line managers' ids. */
+  signedByName: string
+  periodStartDayKey: string
+  periodEndDayKey: string
+  timeZone?: string | null
+  revision?: number | null
+  /** The signature's own instant (`managerSignedAt`). */
+  signedAtMs?: number | null
+  /** `timesheetSheetChangedByReviewer`, or signed price work or expenses changed in Make changes. */
+  changedByReviewer?: boolean | null
+  /** Signed off again after a pay change (`payChangedBookingIds` before the signature). */
+  payChanged?: boolean | null
+  roster: Parameters<typeof lineManagerPeerRecipients>[2]
+  /**
+   * Whether the other line managers' rows name the sheet. True is a signature on the website: the row opens that sheet
+   * in User Timesheets, on both apps. False is one on the iPhone: it names none, so the row opens Annual leave on the
+   * website (`notificationDestination`) and the reader's own sheet on the iPhone. With the owner.
+   */
+  otherLineManagersOpenSheet: boolean
+}): TimesheetSignedNotice[] {
+  const subjectId = input?.subject?.id ?? ''
+  const key = timesheetNotificationDedupeKey({ ...input, type: TIMESHEET_SIGNED_NOTICE_TYPE, subjectId })
+  if (!key) return []
+  const sheet = {
+    deepLinkUserId: subjectId,
+    deepLinkWeekStartMs: dateFromDayKeyInZone(input.periodStartDayKey, zoneOrLondon(input.timeZone)).getTime(),
+  }
+  const text = timesheetSignedNoticeText(input)
+  const actionSummary = timesheetPeerSummaryText(input)
+  const actorName = input.signedByName ?? ''
+  const links = input.otherLineManagersOpenSheet ? sheet : { deepLinkUserId: null, deepLinkWeekStartMs: null }
+  return [
+    ...timesheetSignedRecipients(input.subject, input.signer, input.roster).map((userId) => ({
+      id: notificationDocumentId(key),
+      type: TIMESHEET_SIGNED_NOTICE_TYPE,
+      title: text.title,
+      message: text.message,
+      userId,
+      ...sheet,
+    })),
+    ...lineManagerPeerRecipients(input.subject, input.signer, input.roster).map((peerId) => ({
+      id: notificationDocumentId(
+        lineManagerPeerNoticeKey({ actorName, actionSummary, peerId, actionVerb: 'signed', signedAtMs: input.signedAtMs }) ?? ''
+      ),
+      type: LINE_MANAGER_PEER_NOTICE_TYPE,
+      title: LINE_MANAGER_PEER_NOTICE_TITLE,
+      message: `${actorName} signed: ${actionSummary}`,
+      userId: peerId,
+      ...links,
+    })),
+  ]
 }
 
 /** The name stored beside a signature: first name and surname, else the email. */

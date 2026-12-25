@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { SITE_AUDIT_PHOTO_SPEC } from '@/lib/canonical/siteAuditPhotos'
 import { assertBitmapPreparable, assertPhotoPreparable } from '@/lib/security/uploadGuard'
 
 /** Fit the capture stamp inside the photo. A 13px line overflows a small image. */
@@ -24,7 +25,7 @@ export function auditPhotoStampLayout(
   return { bar: Math.min(height, 18 * lines.length), fontSize: 8, lines }
 }
 
-/** iOS stamps each site-audit photo and keeps JPEGs within 1280px at quality 0.72. */
+/** iOS stamps each site-audit photo too; the size and quality are the rulebook's (`SITE_AUDIT_PHOTO_SPEC`). */
 export async function prepareAuditPhoto(
   file: File,
   takenAt = new Date()
@@ -40,8 +41,7 @@ export async function prepareAuditPhoto(
       bitmap.close()
       throw refused
     }
-    const maxEdge = 1280
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, SITE_AUDIT_PHOTO_SPEC.maxLongEdge / Math.max(bitmap.width, bitmap.height))
     const width = Math.max(1, Math.round(bitmap.width * scale))
     const height = Math.max(1, Math.round(bitmap.height * scale))
     const canvas = document.createElement('canvas')
@@ -66,7 +66,7 @@ export async function prepareAuditPhoto(
       const y = height - layout.bar + 4 + layout.fontSize * (index + 1)
       context.fillText(line, 8, y)
     })
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.72))
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', SITE_AUDIT_PHOTO_SPEC.quality))
     if (!blob) return { file, takenAt, previewUrl: URL.createObjectURL(file) }
     const base = file.name.replace(/\.[^.]+$/, '') || 'photo'
     const stamped = new File([blob], `${base}.jpg`, { type: 'image/jpeg', lastModified: takenAt.getTime() })

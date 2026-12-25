@@ -90,6 +90,8 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
   const [currency, setCurrency] = useState('GBP')
   const [logoPreview, setLogoPreview] = useState<string | null>(null)
   const [logoFile, setLogoFile] = useState<File | null>(null)
+  /** "Remove logo" was pressed here. Without it Save leaves the stored logo alone, also one a colleague added meanwhile. */
+  const [logoRemoved, setLogoRemoved] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const [saving, setSaving] = useState(false)
@@ -127,6 +129,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
     setAbbreviation(next.abbreviation)
     setCurrency(next.currency)
     setLogoPreview(next.logoPreview)
+    setLogoRemoved(false)
     markLoaded(next)
   }, [markLoaded])
 
@@ -238,8 +241,8 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
     setSaving(true)
     setError('')
     try {
-      // A new file uploads first; a cleared logo is deleted; otherwise the saved logo is left alone.
-      let companyLogoURL: string | null | undefined = logoPreview ? undefined : null
+      // A new file uploads first; a logo removed here is deleted; otherwise the saved logo is left alone.
+      let companyLogoURL: string | null | undefined = logoRemoved && !logoPreview ? null : undefined
       if (logoFile) {
         const fileError = validateLogoFile(logoFile)
         if (fileError) {
@@ -461,6 +464,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
                   }
                   // Save then deletes companyLogoURL (both apps show no logo).
                   setLogoPreview(null)
+                  setLogoRemoved(true)
                 }}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
               >

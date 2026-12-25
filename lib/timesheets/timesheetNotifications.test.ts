@@ -4,15 +4,14 @@ import { readFileSync } from 'node:fs'
 import {
   notifyTimesheetPendingManagerSignoff,
   notifyTimesheetSignedByManager,
-  timesheetNoticeId,
   timesheetNotificationHref,
-  timesheetPeerNoticeKey,
   timesheetRevisionToSignLinkFields,
   type InboxSave,
 } from './timesheetNotifications.ts'
 import type { User } from '../../types/index.ts'
-import { notificationDestination } from '../canonical/index.ts'
+import { notificationDestination, timesheetSignedNotices, timesheetSubmittedNotice } from '../canonical/index.ts'
 import { dayKey } from '../ios-parity/londonTime.ts'
+import { syntheticUuidFromKey } from '../ios-parity/uuid.ts'
 
 test('pending sign-off notifications open the user’s timesheet for the manager', () => {
   const weekStart = new Date('2026-09-16T00:00:00Z')
@@ -63,38 +62,36 @@ test('other notification types do not deep-link into timesheets', () => {
   assert.equal(timesheetNotificationHref({ type: 'client_created' }), null)
 })
 
-test('1.55.0 review of #344 (L4): REV N notices are not swallowed as duplicates of the original', async () => {
-  const weekStart = new Date('2026-10-31T23:00:00Z')
-  const base = { subjectId: 'op-1', weekStart, timeZone: 'Europe/London' }
-  const pending = (revision?: number) => timesheetNoticeId({ ...base, type: 'timesheet_pending_manager_signoff', recipientId: 'lm-1', revision })
-  const signed = (revision?: number) => timesheetNoticeId({ ...base, type: 'timesheet_signed_by_manager', revision })
-  assert.notEqual(await pending(1), await pending())
-  assert.notEqual(await pending(2), await pending(1))
-  assert.notEqual(await signed(1), await signed())
-  assert.equal(await signed(), await signed(0), 'the original keeps its id')
+/** The ids of the rows `op-1`'s own signature and `lm-1`'s sign-off write, as the rulebook gives them. */
+const idsOf = (over: { revision?: number; signedAt?: Date } = {}) => {
+  const line = (id: string) => ({ id, email: `${id}@example.test`, isActive: true, passwordSet: true, role: { isSuperAdmin: false, isAdmin: false, isManager: true, isOperativeMode: false } })
+  const subject = { ...line('op-1'), role: { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true }, firstName: 'Sam', assignedManagerUserIds: ['lm-1', 'lm-2'] }
+  const sheet = { subject, periodStartDayKey: '2026-11-01', timeZone: 'Europe/London', revision: over.revision, signedAtMs: over.signedAt?.getTime() }
+  const [signed, peer] = timesheetSignedNotices({
+    ...sheet, signer: 'lm-1', signedByName: 'Lee', periodEndDayKey: '2026-11-15', roster: [subject, line('lm-1'), line('lm-2')], otherLineManagersOpenSheet: true,
+  })
+  return { pending: timesheetSubmittedNotice({ ...sheet, recipientId: 'lm-1' })?.id, signed: signed.id, peer: peer.id }
+}
+
+test('1.55.0 review of #344 (L4): REV N notices are not swallowed as duplicates of the original', () => {
+  for (const row of ['pending', 'signed'] as const) {
+    assert.notEqual(idsOf({ revision: 1 })[row], idsOf()[row])
+    assert.notEqual(idsOf({ revision: 2 })[row], idsOf({ revision: 1 })[row])
+    assert.equal(idsOf()[row], idsOf({ revision: 0 })[row], 'the original keeps its id')
+  }
 })
 
-test('1.60.1 (owner report 17 Nov): a re-sign of the same pay run is a new line-manager notice id', async () => {
-  const weekStart = new Date('2026-10-31T23:00:00Z')
-  const base = { subjectId: 'op-1', weekStart, timeZone: 'Europe/London', type: 'timesheet_pending_manager_signoff', recipientId: 'lm-1' }
+test('1.60.1 (owner report 17 Nov): signing the same pay run again gives new ids, a retry the same ones', async () => {
   const first = new Date('2026-11-05T09:00:00Z')
   const again = new Date('2026-11-07T15:00:00Z')
-  assert.notEqual(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: again }))
-  assert.equal(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: new Date(first) }))
-  assert.notEqual(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId(base))
-})
-
-test('1.60.1: a counter-sign again is a new signed notice id and a new peer notice key', async () => {
-  const weekStart = new Date('2026-10-31T23:00:00Z')
-  const base = { subjectId: 'op-1', weekStart, timeZone: 'Europe/London', type: 'timesheet_signed_by_manager' }
-  const first = new Date('2026-11-06T10:00:00Z')
-  const again = new Date('2026-11-09T11:00:00Z')
-  assert.notEqual(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: again }))
-  assert.equal(await timesheetNoticeId({ ...base, signedAt: first }), await timesheetNoticeId({ ...base, signedAt: new Date(first) }))
-  const peer = { signedByName: 'Lee', summary: "Sam's timesheet (1–15 Nov)", peerId: 'lm-2' }
-  assert.equal(timesheetPeerNoticeKey({ ...peer, signedAt: null }), "lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed", 'older key unchanged')
-  assert.equal(timesheetPeerNoticeKey({ ...peer, signedAt: first }), `lmPeer|Lee|Sam's timesheet (1–15 Nov)|lm-2|signed|sig${first.getTime()}`)
-  assert.notEqual(timesheetPeerNoticeKey({ ...peer, signedAt: first }), timesheetPeerNoticeKey({ ...peer, signedAt: again }))
+  for (const row of ['pending', 'signed', 'peer'] as const) {
+    assert.notEqual(idsOf({ signedAt: first })[row], idsOf({ signedAt: again })[row])
+    assert.equal(idsOf({ signedAt: first })[row], idsOf({ signedAt: new Date(first) })[row])
+    assert.notEqual(idsOf({ signedAt: first })[row], idsOf()[row])
+  }
+  const key = "lmPeer|Lee|Sam's timesheet (1 – 15 November 2026)|lm-2|signed"
+  assert.equal(idsOf().peer, await syntheticUuidFromKey(key), 'without the instant: the older key')
+  assert.equal(idsOf({ signedAt: first }).peer, await syntheticUuidFromKey(`${key}|sig${first.getTime()}`))
 })
 
 test('review of iOS #243 (L5): a revision-to-sign notice carries dayKey, the pay run\'s first day in the organisation zone', () => {
