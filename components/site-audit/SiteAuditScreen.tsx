@@ -31,6 +31,7 @@ import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobC
 import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
 import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
+import { SiteAuditEditButton, useLiveSiteAudit } from '@/components/site-audit/SiteAuditEdit'
 import type { Project, SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { PersonalSiteAuditsView, usePersonalSiteAudits } from '@/components/site-audit/PersonalSiteAudits'
@@ -114,7 +115,8 @@ function TypeIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
   )
 }
 
-function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void }) {
+function AuditDetail({ audit: openedAudit, onClose }: { audit: SiteAudit; onClose: () => void }) {
+  const audit = useLiveSiteAudit(openedAudit)
   const timeZone = useOrganizationTimeZone()
   const [imgExpanded, setImgExpanded] = useState<string | null>(null)
   const { organization } = useAuthStore()
@@ -137,7 +139,9 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
             Done
           </button>
           <h2 className="text-base font-bold text-slate-900">Audit detail</h2>
-          <div className="w-16" />
+          <div className="flex w-16 justify-end">
+            <SiteAuditEditButton audit={audit} />
+          </div>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">

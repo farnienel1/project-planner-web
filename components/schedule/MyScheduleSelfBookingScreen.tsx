@@ -28,6 +28,7 @@ import {
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { ownManagerSiteBookings } from '@/lib/schedule/ownManagerBookings'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import {
   DEFAULT_MY_SCHEDULE,
@@ -320,11 +321,11 @@ export function MyScheduleSelfBookingScreen({
   }, [holidaysLoadedOrgId, organizationId, authUser, userId, holidayBookings, rosterOperatives, users, userIdAliases])
 
   const myBookings = useMemo(() => {
-    const mineIds = samePersonIds(userId, users, userIdAliases)
+    const person = authUser?.id === userId ? authUser : { id: userId }
     // Rulebook 1.20.2: one row per stored booking (by id). Folding by person/day/place hid a second weekend booking at
     // the same job with other times, because weekend bookings are all custom hours.
-    return uniqueBookingsById(managerSiteBookings.filter((b) => mineIds.has(b.userId)))
-  }, [managerSiteBookings, userId, users, userIdAliases])
+    return uniqueBookingsById(ownManagerSiteBookings(managerSiteBookings, person, users, userIdAliases))
+  }, [managerSiteBookings, authUser, userId, users, userIdAliases])
 
   const myBookingsOn = (day: Date): ManagerSiteBooking[] =>
     myBookings.filter((b) => coversCalendarDay(b.date, day))

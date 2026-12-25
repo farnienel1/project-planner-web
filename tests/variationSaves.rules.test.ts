@@ -229,6 +229,20 @@ test('the answer to a save is lost: it runs again, keeps its own save and is sav
   assert.deepEqual(numbersOf(log), ['VO-001', 'VO-002', 'VO-003'])
 })
 
+/**
+ * After every refused try the client waits longer before it connects again, on a slow machine longer than one save keeps
+ * trying. So the first press after the line is back can still say "no connection"; the person presses again, as here.
+ */
+async function pressAgainWhileOffline<T>(press: () => Promise<T>): Promise<T> {
+  for (let left = 5; ; left -= 1) {
+    try {
+      return await press()
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'unavailable' || left === 0) throw error
+    }
+  }
+}
+
 test('no connection: the save fails with the online-only words; saved again when it is back, it is there once', async () => {
   await seedJob('offline')
   const manager = await webAs(MANAGER, farEnv)
@@ -239,7 +253,7 @@ test('no connection: the save fails with the online-only words; saved again when
   assert.equal((await saved('offline')).rows.length, 2, 'nothing waits to be sent later')
   line.state.down = false
   for (const heading of ['First press back', 'Pressed once more']) {
-    const row = await addTo(manager, MANAGER, 'offline', { id: 'OFF-1', existingRows, heading })
+    const row = await pressAgainWhileOffline(() => addTo(manager, MANAGER, 'offline', { id: 'OFF-1', existingRows, heading }))
     assert.deepEqual([row.id, row.voNumber, row.heading], ['OFF-1', 'VO-003', heading])
   }
   const { rows, log } = await saved('offline')

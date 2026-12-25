@@ -532,12 +532,14 @@ export async function saveOvertimeReport(input: {
 /**
  * Live bookings of one person for the Overtime screens: labour bookings under each of their ids (`operativeId ==`,
  * one query per id, as the read rules require) and their manager site bookings (`userId ==`). Mapped through the
- * rulebook readers; job number and name from `jobs`.
+ * rulebook readers; job number and name from `jobs`. `isOperative`: the manager site bookings are from when they were a
+ * manager, and the security rules may refuse them (before 1.183.0 is published): a refused read counts as none.
  */
 export function listenPersonOvertimeBookings(input: {
   organizationId: string
   operativeIds: ReadonlyArray<string>
   userIds: ReadonlyArray<string>
+  isOperative?: boolean
   timeZone: string
   jobs: ReadonlyArray<Project>
   onChange: (rows: OvertimeBookingInput[]) => void
@@ -573,7 +575,11 @@ export function listenPersonOvertimeBookings(input: {
           )
           emit()
         },
-        (error) => input.onError?.(error)
+        (error) => {
+          if (!(input.isOperative && collectionName === 'managerSiteBookings' && error.code === 'permission-denied')) return input.onError?.(error)
+          parts.set(key, [])
+          emit()
+        }
       )
     )
   }

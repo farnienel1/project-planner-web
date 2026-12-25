@@ -9,7 +9,13 @@ import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
 import type { Project } from '@/types'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { sendSiteAudit, useSiteAuditOutbox } from '@/lib/siteAudit/siteAuditSender'
-import { SITE_AUDIT_FIELD_LABELS, personSignatureName, siteAuditPhotoStampText } from '@/lib/canonical'
+import {
+  SITE_AUDIT_FIELD_LABELS,
+  canSetSiteAuditVisibility,
+  personSignatureName,
+  siteAuditPhotoStampText,
+  siteAuditVisibilityToSave,
+} from '@/lib/canonical'
 import { SiteAuditFieldCounter } from '@/components/site-audit/SiteAuditFieldCounter'
 import { uploadSummary, type PhotoUpload } from '@/lib/siteAudit/auditPhotoUploads'
 import {
@@ -106,6 +112,8 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
   }
   const cancel = () => leaveIfConfirmed(onClose)
 
+  // Admins and managers only (`canSetSiteAuditVisibility`); an audit from anybody else is visible to operatives.
+  const maySetVisibility = canSetSiteAuditVisibility(user)
   const authorName = user ? personSignatureName(user) : 'Unknown'
   const itemsRef = useRef(items)
   useEffect(() => {
@@ -245,7 +253,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
     if (personal) {
       record = personalSiteAuditOutboxRecord({ ...base, jobNumber: personal.jobNumber, jobName: personal.jobName })
     } else if (project) {
-      record = siteAuditOutboxRecord({ ...base, project, visibleToOperatives })
+      record = siteAuditOutboxRecord({ ...base, project, visibleToOperatives: siteAuditVisibilityToSave({ user, chosen: visibleToOperatives }) })
     } else {
       setSaving(false)
       return
@@ -321,7 +329,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
               <FormLabel>Date</FormLabel>
               <FormInput type="date" value={auditDate} onChange={(e) => setAuditDate(e.target.value)} />
             </div>
-            {personal ? null : (
+            {personal || !maySetVisibility ? null : (
               <>
                 <label className="flex items-center gap-2 text-sm text-(--ink2)">
                   <input
@@ -480,7 +488,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
                 <dt>Date</dt>
                 <dd>{siteAuditDateText(auditDate, timeZone)}</dd>
               </div>
-              {personal ? null : (
+              {personal || !maySetVisibility ? null : (
                 <div>
                   <dt>Visible to operatives</dt>
                   <dd>{visibleToOperatives ? 'Yes' : 'No'}</dd>

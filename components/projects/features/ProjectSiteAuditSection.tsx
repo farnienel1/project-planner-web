@@ -18,6 +18,7 @@ import { EmptyState, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
 import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
 import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
+import { SiteAuditEditButton } from '@/components/site-audit/SiteAuditEdit'
 import type { Project, SiteAudit } from '@/types'
 import {
   FeatureCard,
@@ -110,7 +111,9 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
   const { organization, user } = useAuthStore()
   const { audits, loading, loadAudits } = useSiteAuditStore()
   const [typeFilter, setTypeFilter] = useState<SiteAuditTypeFilter>('All')
-  const [selectedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
+  const [openedAudit, setSelectedAudit] = useState<SiteAudit | null>(null)
+  // The audit as it is now, so a change saved here shows at once.
+  const selectedAudit = openedAudit ? (audits.find((audit) => audit.id === openedAudit.id) ?? openedAudit) : null
   const timeZone = useOrganizationTimeZone()
   // Owner decision 23 Nov: "+ New audit" only on a job the person may start an audit on (rulebook §21 `visibleJobs`,
   // `siteAuditJobAllowed`); while an operative's jobs are loading, or the load failed, the button is not offered.
@@ -233,9 +236,12 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                   {format(selectedAudit.date, 'd MMM yyyy')} · {selectedAudit.authorName}
                 </p>
               </div>
-              <button type="button" onClick={() => setSelectedAudit(null)} className="text-slate-400 hover:text-slate-600">
-                ✕
-              </button>
+              <div className="flex items-center gap-3">
+                <SiteAuditEditButton audit={selectedAudit} />
+                <button type="button" onClick={() => setSelectedAudit(null)} className="text-slate-400 hover:text-slate-600">
+                  ✕
+                </button>
+              </div>
             </div>
             <SiteAuditPdfButtons
               audit={selectedAudit}

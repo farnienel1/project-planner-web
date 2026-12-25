@@ -11,6 +11,7 @@ import {
   cachedReplayAuthoritative,
   documentSnapshotPublishes,
   orgPlanAuthoritative,
+  planPartRefusedAsEmpty,
   republishHeldAsAuthoritative,
 } from './orgCollectionMerge.ts'
 
@@ -25,6 +26,13 @@ test('a plan is authoritative only when every part has a server snapshot and non
   assert.equal(orgPlanAuthoritative([{ settled: true, serverSnapshot: true }, { settled: true, serverSnapshot: true }]), true)
   // Nothing to read.
   assert.equal(orgPlanAuthoritative([]), true)
+})
+
+test('a refused optional part is an answer (no rows); any other error, or any other part, is not', () => {
+  assert.equal(planPartRefusedAsEmpty({ optional: true }, { code: 'permission-denied' }), true)
+  for (const code of ['unavailable', 'failed-precondition', 'resource-exhausted']) assert.equal(planPartRefusedAsEmpty({ optional: true }, { code }), false)
+  assert.equal(planPartRefusedAsEmpty({}, { code: 'permission-denied' }), false)
+  assert.equal(planPartRefusedAsEmpty({ optional: true }, null), false)
 })
 
 test('replayed rows are authoritative only for the same live query after a server snapshot', () => {

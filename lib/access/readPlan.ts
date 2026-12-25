@@ -46,6 +46,14 @@ export function ownReadIdsFor(
   )
 }
 
+/**
+ * `ownManagerBookingIds` of `bookingQueryPlan` for the signed-in user: their account and the ids they had before, as the
+ * rules take them in `organizationId`. Never an `operatives` row (the rules answer no manager booking through one).
+ */
+export function ownManagerBookingIdsFor(user: User | null | undefined, organizationId: string, ownReadsOnly: boolean): string[] {
+  return user ? ownReadIdsFor({ ...user, email: '' }, [], organizationId, ownReadsOnly) : []
+}
+
 function jobPart(query: JobQuery): OrgPlanPart[] {
   if (query.kind === 'all') return [{ id: 'all' }]
   return query.ids.map((id) => ({ id: `doc:${id}`, documentId: id }))
@@ -69,9 +77,12 @@ export function jobPlanParts(
 
 function bookingPart(query: BookingQuery, bound: QueryConstraint[], boundId: string): OrgPlanPart {
   if (query.kind === 'all') return { id: `all|${boundId}`, constraints: bound }
-  // 1.33.0: the only other query is an operative's own labour bookings (`operativeId in`).
+  // 1.33.0: the only other queries are an operative's own bookings (`operativeId in`, `userId in`).
   const filter = where(query.field, 'in', query.values)
-  return { id: `${query.kind}:${query.field}:${query.values.join(',')}|${boundId}`, constraints: [filter, ...bound] }
+  const part: OrgPlanPart = { id: `${query.kind}:${query.field}:${query.values.join(',')}|${boundId}`, constraints: [filter, ...bound] }
+  // 1.183.0: the website is live before the security rules that take the manager query are published. Until then its
+  // refusal reads as no manager bookings, as before, and never holds up the person's other bookings or their signature.
+  return query.collection === 'managerSiteBookings' ? { ...part, optional: true } : part
 }
 
 /**
@@ -84,9 +95,10 @@ export function bookingPlanParts(
   visibleJobIds: ReadonlyArray<string>,
   ownBookingIds: ReadonlyArray<string>,
   bound: QueryConstraint[] = [],
-  boundId = ''
+  boundId = '',
+  ownManagerBookingIds: ReadonlyArray<string> | null = null
 ): OrgPlanPart[] | null {
-  const plan = bookingQueryPlan(viewer, visibleJobIds, { ownBookingIds, enforced: enforcedReadsFor() })
+  const plan = bookingQueryPlan(viewer, visibleJobIds, { ownBookingIds, ownManagerBookingIds, enforced: enforcedReadsFor() })
   if (plan.readsEveryBooking) return null
   return plan.queries.filter((query) => query.collection === collection).map((query) => bookingPart(query, bound, boundId))
 }
@@ -95,6 +107,8 @@ export function bookingPlanParts(
 let planVisibleJobIds: string[] = []
 /** The signed-in user's own ids with the `enforcedReads` switch off and on (`ownReadIdsForAccount`). */
 let planOwnBookingIds: { off: string[]; on: string[] } = { off: [], on: [] }
+/** The ids their manager bookings are asked for (`ownManagerBookingIdsFor`), the same way. */
+let planOwnManagerIds: { off: string[]; on: string[] } = { off: [], on: [] }
 
 /** True when the inputs changed (the booking listeners must re-plan). */
 export function setBookingPlanInputs(
@@ -104,16 +118,20 @@ export function setBookingPlanInputs(
 ): boolean {
   const visible = [...new Set(visibleJobIds.filter(Boolean))].sort()
   const own = (enforced: boolean) => [...new Set(ownReadIdsFor(user, operatives, user?.organizationId ?? '', enforced).filter(Boolean))].sort()
+  const manager = (enforced: boolean) => ownManagerBookingIdsFor(user, user?.organizationId ?? '', enforced).sort()
   const next = { off: own(false), on: own(true) }
-  if (JSON.stringify([visible, next]) === JSON.stringify([planVisibleJobIds, planOwnBookingIds])) return false
+  const nextManager = { off: manager(false), on: manager(true) }
+  if (JSON.stringify([visible, next, nextManager]) === JSON.stringify([planVisibleJobIds, planOwnBookingIds, planOwnManagerIds])) return false
   planVisibleJobIds = visible
   planOwnBookingIds = next
+  planOwnManagerIds = nextManager
   return true
 }
 
 /** The inputs for the switch as the rules read it now, as `bookingPlanParts` plans for it. */
-export function bookingPlanInputs(): { visibleJobIds: string[]; ownBookingIds: string[] } {
-  return { visibleJobIds: planVisibleJobIds, ownBookingIds: enforcedReadsFor() ? planOwnBookingIds.on : planOwnBookingIds.off }
+export function bookingPlanInputs(): { visibleJobIds: string[]; ownBookingIds: string[]; ownManagerBookingIds: string[] } {
+  const as = enforcedReadsFor() ? 'on' : 'off'
+  return { visibleJobIds: planVisibleJobIds, ownBookingIds: planOwnBookingIds[as], ownManagerBookingIds: planOwnManagerIds[as] }
 }
 
 /**

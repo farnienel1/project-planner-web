@@ -48,10 +48,11 @@ import {
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditWriteFields } from '@/lib/canonical'
+import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit } from '@/lib/canonical'
 import { organizationLevelFor } from '@/lib/canonical/orgRoster'
 import { effectivePermissions } from '@/lib/canonical/permissionLevels'
-import { savePartialDocument } from '@/lib/firebase/partialWrite'
+import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
+import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
@@ -117,6 +118,8 @@ interface SiteAuditState {
   error: string | null
   loadAudits: (organizationId: string) => Promise<void>
   saveAudit: (organizationId: string, input: SaveSiteAuditInput) => Promise<string>
+  /** A change to a saved audit (`siteAuditEditFields`): only what was changed since it was opened; nothing changed writes nothing. */
+  editAudit: (organizationId: string, auditId: string, change: { opened: SiteAuditEdit; next: SiteAuditEdit; user: User }) => Promise<void>
 }
 
 let siteAuditOrgId = ''
@@ -171,6 +174,28 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
       set({ audits: [mapped, ...get().audits.filter((a) => a.id !== auditId)] })
     }
     return auditId
+  },
+
+  editAudit: async (organizationId, auditId, { opened, next, user }) => {
+    const asked = siteAuditEditFields({ auditId, stored: {}, opened, next, user })
+    if (Object.keys(asked.fields).length === 0 && !asked.dateKey) return
+    const ref = doc(db, 'organizations', organizationId, 'siteAudits', auditId)
+    let after: Record<string, unknown> | null = null
+    await savePartialDocument(
+      ref,
+      {},
+      (before) => {
+        const { fields, dateKey } = siteAuditEditFields({ auditId, stored: before ?? {}, opened, next, user })
+        // The day is stored as a new audit's is (`sendSiteAudit`): midnight of that day in the company's time zone.
+        const write = siteAuditWriteFields(before, dateKey ? { ...fields, date: Timestamp.fromDate(dateFromDayKeyInZone(dateKey, organizationZoneOr())) } : fields)
+        after = documentAfterWrite(before, write)
+        return write
+      },
+      // An audit deleted elsewhere is refused, never made again; one read and write, so a colleague's change stays.
+      { userId: inboxActorUserId() || user.id, missing: 'refuse', atomic: true }
+    )
+    const mapped = after ? mapSiteAudit(auditId, after) : null
+    if (mapped) set({ audits: get().audits.map((audit) => (audit.id === auditId ? mapped : audit)) })
   },
 
   loadAudits: async (organizationId) => {

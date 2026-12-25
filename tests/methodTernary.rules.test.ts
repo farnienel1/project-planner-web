@@ -252,7 +252,8 @@ test('1.33.1: settings documents with server timestamps answer (timesheet, deadl
     updateDoc(orgDoc(db, 'settings', sheet), { managerSignedAt: serverTimestamp(), managerSignedByUserId: MGR, managerSignedByName: 'M', ...meta(MGR, 'web') })
   )
   await allowed(MGR, (db) => setDoc(orgDoc(db, 'settings', 'jobTypes'), { jobTypes: ['CAT A', 'CAT B'], ...meta(MGR, 'web') }))
-  await allowed(OP, (db) => setDoc(orgDoc(db, 'settings', `deadlines_${JOB}`), { items: [], ...meta(OP, 'ios') }, { merge: true }))
+  await allowed(MGR, (db) => setDoc(orgDoc(db, 'settings', `deadlines_${JOB}`), { items: [], ...meta(MGR, 'ios') }, { merge: true }))
+  await refused(OP, (db) => setDoc(orgDoc(db, 'settings', `deadlines_${JOB}`), { items: [], ...meta(OP, 'ios') }, { merge: true }))
   await refused(OP, (db) => deleteDoc(orgDoc(db, 'settings', sheet)))
 })
 
