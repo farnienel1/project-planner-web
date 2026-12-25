@@ -48,6 +48,7 @@ import { priceWorkJobNumberError, priceWorkJobNumberText, PRICE_WORK_JOB_NUMBER_
 import type { TimesheetEntriesDocument } from './workDocumentReaders'
 import { reportGeneratedText } from './reportHeader'
 import { parseTimesheetRevisionDocId } from './timesheetPeriod'
+import { typedMoney } from './typedMoney'
 
 // MARK: - Constants and copy
 
@@ -149,6 +150,11 @@ function amountOf(value: unknown): number | null {
   if (value == null || value === '') return null
   const n = typeof value === 'string' ? Number(value.replace(/[^0-9.-]/g, '')) : Number(value)
   return Number.isFinite(n) ? round2(n) : null
+}
+
+/** The amount of a claim form: a text as it was typed (`typedMoney`), a number as it is. */
+function draftAmount(value: unknown): number | null {
+  return amountOf(typeof value === 'string' ? typedMoney(value).amount : value)
 }
 
 function isDayKey(value: unknown): value is string {
@@ -261,7 +267,8 @@ export type ExpenseDraft = {
 }
 
 function amountError(value: unknown): string | null {
-  const amount = amountOf(value)
+  if (typeof value === 'string' && typedMoney(value).error) return typedMoney(value).error
+  const amount = draftAmount(value)
   return amount == null || amount <= 0 || amount > PAYE_CLAIM_AMOUNT_MAX ? PAYE_CLAIM_AMOUNT_MESSAGE : null
 }
 
@@ -385,7 +392,7 @@ export function priceWorkWriteFields(input: {
     endDate: end,
     approvedByUserId: approver?.id ?? '',
     approvedByName: approver?.name ?? '',
-    amount: amountOf(input.draft.amount),
+    amount: draftAmount(input.draft.amount),
     currency: normalizeCurrencyCode(input.currency) ?? 'GBP',
     evidence: (input.draft.evidence || []).map(payeClaimEvidenceWriteFields),
     createdBy: userId,
@@ -413,7 +420,7 @@ export function expenseWriteFields(input: {
     details: text(input.draft.details).slice(0, PAYE_CLAIM_DETAILS_MAX),
     jobNumber: text(input.draft.jobNumber).slice(0, 60),
     date: text(input.draft.date),
-    amount: amountOf(input.draft.amount),
+    amount: draftAmount(input.draft.amount),
     currency: normalizeCurrencyCode(input.currency) ?? 'GBP',
     evidence: (input.draft.evidence || []).map(payeClaimEvidenceWriteFields),
     createdBy: userId,

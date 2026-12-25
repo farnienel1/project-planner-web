@@ -17,8 +17,6 @@ import {
 import { jobAccessViewer } from '@/lib/access/bookingAccess'
 import type { WorkCatalogueKind } from '@/lib/permissions'
 import { normalizeBookingStatus } from '@/lib/ios-parity/enums'
-import { normalizeDocumentId, resolveBookingPerson } from '@/lib/canonical'
-import { bookingPersonInput } from '@/lib/bookings/bookingPeople'
 
 export type JobCatalogue = WorkCatalogueKind
 
@@ -128,38 +126,4 @@ export function operativeJobDocumentIds(
   params: Omit<WorkAccessParams, 'projects' | 'catalogue' | 'user'>
 ): string[] {
   return operativeJobIds(jobAccessViewer(user), worksListContext(params))
-}
-
-export function liveUserIdsOnJob(params: {
-  projectId: string
-  bookings: Booking[]
-  managerBookings: ManagerSiteBooking[]
-  tasks: ProjectTask[]
-  operatives: Operative[]
-  users: User[]
-}): Set<string> {
-  const ids = new Set<string>()
-  const people = bookingPersonInput(params.users, params.operatives)
-  // A job id is compared without letter case (§1): iOS stored it in capitals on older bookings and tasks.
-  const jobId = normalizeDocumentId(params.projectId)
-  for (const b of params.managerBookings) {
-    if (
-      (b.locationType === 'project' || b.locationType === 'small_work') &&
-      normalizeDocumentId(b.locationId) === jobId
-    ) {
-      ids.add(b.userId)
-    }
-  }
-  for (const b of params.bookings) {
-    if (normalizeDocumentId(b.projectId) !== jobId) continue
-    if (normalizeBookingStatus(b.status) === 'Cancelled') continue
-    // The stored id may be a catalogue row or the person's users id (`resolveBookingPerson`).
-    const person = resolveBookingPerson(b.operativeId, people)
-    if (person.accountId) ids.add(person.accountId)
-  }
-  for (const task of params.tasks) {
-    if (normalizeDocumentId(task.projectId) !== jobId) continue
-    if (task.assignedManagerId) ids.add(task.assignedManagerId)
-  }
-  return ids
 }

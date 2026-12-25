@@ -14,8 +14,6 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { useDeadlineStore } from '@/lib/stores/deadlineStore'
-import { liveUserIdsOnJob } from '@/lib/access/workAccess'
-import { isPendingPerson } from '@/lib/staff/pendingPeople'
 import {
   DEADLINE_ALL_LOCATIONS,
   DEADLINE_ALL_TRADES,
@@ -27,6 +25,7 @@ import {
   deadlineList,
   normalizeDocumentId,
   personIdSet,
+  deadlinePeopleForJob,
   personSignatureName,
   scopedDeadlines,
 } from '@/lib/canonical'
@@ -50,10 +49,10 @@ type Mode = 'list' | 'timeline'
 
 export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Project; isSmallWorks: boolean }) {
   const { organization, user } = useAuthStore()
-  const { users, loadUsers } = useOrgUserStore()
+  const { users, claimedEmails, loadUsers } = useOrgUserStore()
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
-  const { operatives, loadOperatives } = useOperativeStore()
+  const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
   const { tasks, loadTasks } = useTaskStore()
   const { audits, loadAudits } = useSiteAuditStore()
   const { items, loading, loaded, error, load, save } = useDeadlineStore()
@@ -85,6 +84,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     loadBookings(organization.id, { fullHistory: true })
     loadManagerSiteBookings(organization.id, { fullHistory: true })
     loadOperatives(organization.id)
+    loadManagers(organization.id)
     loadTasks(organization.id)
     loadAudits(organization.id)
     // Rulebook 1.9.0 §1: the deadline programme is live while this section is open.
@@ -98,6 +98,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     loadBookings,
     loadManagerSiteBookings,
     loadOperatives,
+    loadManagers,
     loadTasks,
     loadAudits,
   ])
@@ -130,26 +131,22 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       }),
     [documents, filter, search, tradeFilter, locationFilter, responsibleFilter, criticalOnly, sort, grouping, canManage, contextKind, roster, now, timeZone]
   )
-  const people = useMemo(() => {
-    const live = liveUserIdsOnJob({
-      projectId: project.id,
-      bookings,
-      managerBookings: managerSiteBookings,
-      tasks,
-      operatives,
-      users,
-    })
-    return users
-      // Owner 25 Nov (reverses 1.34.0 J2 for deadlines): a ghost operative (no login) may be a deadline assignee, as
-      // on iOS. It is never notified: `deadlineAssignedRecipients` drops ghosts (rulebook §13).
-      .filter((member) => member.isActive !== false && !isPendingPerson(member))
-      .map((member) => ({
-        id: member.id,
-        name: personSignatureName(member),
-        subtitle: member.tradeTypeCustom || member.tradeTypePreset || member.email,
-        isLive: live.has(member.id),
-      }))
-  }, [project.id, bookings, managerSiteBookings, tasks, operatives, users])
+  // `deadlinePeopleForJob`: everybody active, those on this job first; people who have not joined yet and ghost
+  // operatives included (owner 25 Nov). Who is told about it stays `deadlineAssignedRecipients` (rulebook §13).
+  const people = useMemo(
+    () =>
+      deadlinePeopleForJob({
+        jobId: project.id,
+        users,
+        claimedEmails,
+        operatives,
+        managers,
+        bookings,
+        managerSiteBookings,
+        tasks,
+      }),
+    [project.id, users, claimedEmails, operatives, managers, bookings, managerSiteBookings, tasks]
+  )
   const jobAudits = useMemo(
     () =>
       audits.filter(

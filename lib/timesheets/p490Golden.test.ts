@@ -14,6 +14,7 @@ import {
 import { collectTimesheetPayroll } from './timesheetPayrollCollector.ts'
 import { applyWeeklyReportOverride } from './weeklyReportOverride.ts'
 import type { TimesheetDraft } from './timesheetDraft.ts'
+import { TYPED_MONEY_UNCLEAR_MESSAGE } from '../canonical/typedMoney.ts'
 import { timesheetClearedSignatures, timesheetSnapshotStep } from '../canonical/timesheetOwnerSign.ts'
 import { timesheetLineAmountShown, timesheetTotalsShown } from '../canonical/timesheetManagerChanges.ts'
 import { applySelfApprovalIfNoLineManager, userTimesheetSelfSigned } from './timesheetApprovalPolicy.ts'
@@ -132,7 +133,12 @@ test('P492: the price work and expense forms', () => {
   }
   for (const mode of ['priceWork', 'expense'] as const) for (const [name, partial] of Object.entries(variants)) {
     const { mode: kind, date, endDate, ...form } = { mode, ...base, ...partial }
-    const { priceWork, expense, ready } = entryFromForm({ kind, dateKey: date, endDateKey: endDate, ...form })
+    const { priceWork, expense, ready, errors } = entryFromForm({ kind, dateKey: date, endDateKey: endDate, ...form })
+    if (name === 'amountExponent' || name === 'amountSpaces') {
+      // P778 (`typedMoney`): "1e3" was read as 1,000 and "£ 12.345" as 12.345; letters and parts of a penny are refused.
+      assert.deepEqual([ready, errors.amount], [false, TYPED_MONEY_UNCLEAR_MESSAGE], mode)
+      continue
+    }
     keep(`form: ${mode}, ${name}`, { canSave: ready, entry: priceWork ?? expense ?? null })
   }
 })

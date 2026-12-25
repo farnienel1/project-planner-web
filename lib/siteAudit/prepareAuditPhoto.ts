@@ -1,5 +1,4 @@
-import { format } from 'date-fns'
-import { SITE_AUDIT_PHOTO_SPEC } from '@/lib/canonical/siteAuditPhotos'
+import { SITE_AUDIT_PHOTO_SPEC, siteAuditPhotoStampText } from '@/lib/canonical/siteAuditPhotos'
 import { assertBitmapPreparable, assertPhotoPreparable } from '@/lib/security/uploadGuard'
 
 /** Fit the capture stamp inside the photo. A 13px line overflows a small image. */
@@ -25,12 +24,13 @@ export function auditPhotoStampLayout(
   return { bar: Math.min(height, 18 * lines.length), fontSize: 8, lines }
 }
 
-/** iOS stamps each site-audit photo too; the size and quality are the rulebook's (`SITE_AUDIT_PHOTO_SPEC`). */
+/** iOS stamps each site-audit photo too; the size, quality and date are the rulebook's (`SITE_AUDIT_PHOTO_SPEC`, `siteAuditPhotoStampText`). */
 export async function prepareAuditPhoto(
   file: File,
+  timeZone: string,
   takenAt = new Date()
 ): Promise<{ file: File; takenAt: Date; previewUrl: string }> {
-  const stamp = format(takenAt, 'd MMM yyyy, HH:mm')
+  const stamp = siteAuditPhotoStampText(takenAt.getTime(), timeZone)
   // 1.50.0 review L4: over 40 MB or 50 megapixels is refused before it is decoded (UploadRefusedError).
   await assertPhotoPreparable(file)
   try {

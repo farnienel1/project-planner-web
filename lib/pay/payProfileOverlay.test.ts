@@ -132,3 +132,14 @@ test('1.26.1 payEditorRecord: privatePay on — the editor starts from the same 
   assert.equal(refused, stored)
   setSecuritySwitchConfigForTests(null)
 })
+
+test('1.181.0 payEditorRecord: private pay on, a person of another company — their own company\'s rate is no starting value', async () => {
+  const { payEditorRecord } = await import('./payProfileOverlay.ts')
+  setSecuritySwitchConfigForTests({ privatePayOrganizationIds: ['org-b'] })
+  const sam = { organizationId: 'org-a', payBasis: 'day', dayRate: 180, firstName: 'Sam' }
+  assert.deepEqual(await payEditorRecord('org-b', 'sam', sam, async () => null), { organizationId: 'org-a', firstName: 'Sam' })
+  const own = await payEditorRecord('org-b', 'sam', sam, async () => ({ subjectId: 'sam', fields: { payBasis: 'day', dayRate: 150 } }) as never)
+  assert.equal(own.dayRate, 150)
+  // In their own company, and with private pay off, as stored.
+  assert.equal(await payEditorRecord('org-a', 'sam', sam, async () => null), sam)
+})

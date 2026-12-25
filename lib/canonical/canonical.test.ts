@@ -11607,12 +11607,53 @@ test('1.26.0 sharedDocumentPayWrite: pay stays on shared documents only while pr
 
 // MARK: - Rulebook 1.26.1 pay editor starting values
 
+import { PAY_RATE_REQUIRED_MESSAGE as r1181RateRequiredMessage, payRateRequiredError as r1181PayRateRequired } from './payRate.ts'
 import {
   payEditorStartingValues as r1261PayEditorStart,
   payRateChangeWrites as r1261PayRateChangeWrites,
   payProfileWriteFieldsFromProfileWrite as r1261PayProfileWrite,
   userProfileWriteFields as r1261UserProfileWrite,
 } from './index'
+
+test('1.181.0 payEditorStartingValues: another company\'s rate is never a starting value nor a "previous" row (Android P811)', () => {
+  // Sam's account belongs to company A (£180 a day); company B has private pay on and no rate for Sam yet.
+  const sam = { organizationId: 'company-a', firstName: 'Sam', payBasis: 'day', dayRate: 180, employmentType: 'paye' }
+  const inB = r1261PayEditorStart(sam, null, { privatePay: true, organizationId: 'company-b' })
+  assert.deepEqual([inB.rate, inB.pay.payBasis, inB.pay.dayRate, inB.employmentType, inB.source], [null, null, null, 'paye', 'users'])
+  assert.deepEqual(inB.record, { organizationId: 'company-a', firstName: 'Sam', employmentType: 'paye' })
+  const first = { nextProfile: { rate: 150, payBasis: 'day' as const }, history: [], effectiveDayKey: '2026-12-25', seedEffective: '2026-01-05T09:00:00.000Z', timeZone: 'Europe/London', userId: 'sam' }
+  const rows = (rate: number | null) => {
+    const answer = r1261PayRateChangeWrites({ ...first, previousProfile: { rate, payBasis: rate == null ? undefined : 'day' } })
+    return answer.ok ? answer.rows.length : -1
+  }
+  assert.equal(rows(inB.rate), 1)
+  assert.equal(rows(180), 2)
+  // B's own pay profile counts, whole or in part; A's rate never fills a gap in it.
+  const profile = (fields: Record<string, unknown>) => ({ subjectId: 'sam', fields }) as never
+  assert.equal(r1261PayEditorStart(sam, profile({ payBasis: 'hourly', hourlyRate: 21 }), { privatePay: true, organizationId: 'company-b' }).rate, 21)
+  assert.equal(r1261PayEditorStart(sam, profile({ employmentType: 'self_employed' }), { privatePay: true, organizationId: 'company-b' }).rate, null)
+  // Their own company, a person with no company named, private pay off, or no company given: as before, the same object.
+  for (const [person, options] of [
+    [sam, { privatePay: true, organizationId: 'COMPANY-A' }],
+    [{ dayRate: 180, payBasis: 'day' }, { privatePay: true, organizationId: 'company-b' }],
+    [sam, { privatePay: false, organizationId: 'company-b' }],
+    [sam, { privatePay: true }],
+  ] as const) assert.equal(r1261PayEditorStart(person as never, null, options).record, person)
+})
+
+test('1.181.0 payRateRequiredError: a person of another company with no rate here — refused only when pay or type is touched', () => {
+  const opened = { employmentType: 'self_employed' }
+  const inB = { organizationId: 'company-b', homeOrganizationId: 'company-a', opened }
+  assert.equal(r1181PayRateRequired({ employmentType: 'self_employed' }, inB), null)
+  assert.equal(r1181PayRateRequired({}, { ...inB, opened: {} }), null)
+  for (const saved of [{ employmentType: 'self_employed', payBasis: 'day' }, { employmentType: 'self_employed', payBasis: 'day', dayRate: 0 }])
+    assert.equal(r1181PayRateRequired(saved, inB), r1181RateRequiredMessage)
+  assert.equal(r1181PayRateRequired({ employmentType: 'self_employed' }, { ...inB, opened: { employmentType: 'paye' } }), r1181RateRequiredMessage)
+  assert.equal(r1181PayRateRequired({ employmentType: 'self_employed' }, { ...inB, opened: { ...opened, payBasis: 'day', dayRate: 150 } }), r1181RateRequiredMessage)
+  // In their own company, with no company known, and without the option: as before.
+  for (const visitor of [{ ...inB, homeOrganizationId: 'COMPANY-B' }, { ...inB, homeOrganizationId: null }, { ...inB, opened: null }, null, undefined])
+    assert.equal(r1181PayRateRequired({ employmentType: 'self_employed' }, visitor), r1181RateRequiredMessage)
+})
 
 test('1.26.1 payEditorStartingValues: privatePay off — the person as stored (same object), exactly as before', () => {
   const users = { firstName: 'Pat', dayRate: 120, payBasis: 'day', employmentType: 'self_employed' }

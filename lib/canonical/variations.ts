@@ -33,6 +33,7 @@ import { derivedRowId } from './derivedIds'
 import { englishInstantDayText, englishInstantStampText } from './englishText'
 import { zoneOrLondon } from './dayKeys'
 import { normalizeMaterialUnit } from './operationsDocuments'
+import { typedMoney } from './typedMoney'
 import { documentBool, documentInstantMs, documentNumber } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import { stableManagerId, type StaffAccountRole } from './staffAccess'
@@ -372,7 +373,9 @@ export function parseVariationSubcontractorLines(variationId: unknown, value: un
 }
 
 function costError(cost: unknown): string | null {
-  const n = documentNumber(typeof cost === 'string' ? cost.replace(',', '.') : cost)
+  const typed = typeof cost === 'string' ? typedMoney(cost) : null
+  if (typed?.error) return typed.error
+  const n = typed ? typed.amount : documentNumber(cost)
   return n == null || n < 0 || n > VARIATION_COST_MAX ? VARIATION_COST_MESSAGE : null
 }
 
@@ -388,8 +391,9 @@ export function variationSubcontractorLineError(input: { name?: unknown; quantit
   return variationMaterialQuantityError(input?.quantity) ?? costError(input?.cost)
 }
 
+/** A line's cost: a text as it was typed (`typedMoney`), a stored number as it is. */
 function money(value: unknown): number {
-  return round2(documentNumber(typeof value === 'string' ? value.replace(',', '.') : value) ?? 0)
+  return round2((typeof value === 'string' ? typedMoney(value).amount : documentNumber(value)) ?? 0)
 }
 
 function amount3(value: unknown): number {
@@ -452,12 +456,12 @@ export type VariationTotals = {
 
 /**
  * One custom or subcontractor line's total: quantity (missing or 0 → 1) × cost (missing → 0), rounded to pennies.
- * The reader's `lineTotal`, the totals and every preview use it (a typed text "2,5" reads as 2.5).
+ * The reader's `lineTotal`, the totals and every preview use it (a typed quantity "2,5" reads as 2.5; a typed cost is
+ * `typedMoney`).
  */
 export function variationLineTotal(line: { quantity?: unknown; cost?: unknown } | null | undefined): number {
-  const read = (value: unknown) => documentNumber(typeof value === 'string' ? value.replace(',', '.') : value)
-  const q = read(line?.quantity)
-  const c = read(line?.cost)
+  const q = documentNumber(typeof line?.quantity === 'string' ? line.quantity.replace(',', '.') : line?.quantity)
+  const c = typeof line?.cost === 'string' ? typedMoney(line.cost).amount : documentNumber(line?.cost)
   const quantity = q != null && q > 0 ? q : 1
   const cost = c != null && c >= 0 ? c : 0
   return round2(quantity * cost)

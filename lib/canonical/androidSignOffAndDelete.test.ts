@@ -37,6 +37,7 @@ import {
   timesheetSignedNotices,
   timesheetSignedRecipients,
   userDeleteRefusal,
+  userDeleteWrites,
 } from './index'
 
 let seed = 13
@@ -92,15 +93,15 @@ test('P671: the person first, then their other line managers', () => {
   assert.equal(new Set([...first.map((row) => row.id), ...again]).size, 6)
 })
 
-test('P671: where a row opens: the other line managers get the sheet with a link, and Annual leave without one', () => {
+test('P671: where a row opens: the person gets their own sheet, the other line managers that signed sheet', () => {
   const opens = (name: keyof typeof SIGN_OFFS) =>
     timesheetSignedNotices(SIGN_OFFS[name]).map(
       (row) => notificationDestination({ type: row.type, deepLinkUserId: row.deepLinkUserId ?? undefined, deepLinkWeekStart: row.deepLinkWeekStartMs ?? undefined } as never)?.kind
     )
-  const website = opens('the first signature, with two other line managers')
-  const iPhone = opens('the other line managers get no link, as on the iPhone')
-  assert.deepEqual(website, ['timesheetMine', 'timesheetTeamSigned', 'timesheetTeamSigned'])
-  assert.deepEqual(iPhone, ['timesheetMine', 'annualLeave', 'annualLeave'])
+  assert.deepEqual(opens('the first signature, with two other line managers'), ['timesheetMine', 'timesheetTeamSigned', 'timesheetTeamSigned'])
+  // An older iPhone still passes that the row names no sheet: it is named all the same.
+  const older = { ...FIRST_SIGN_OFF, otherLineManagersOpenSheet: false }
+  assert.deepEqual(timesheetSignedNotices(older), timesheetSignedNotices(FIRST_SIGN_OFF))
 })
 
 test('P671: the website saves the rows it saved before, in the same order', async () => {
@@ -161,7 +162,7 @@ test('P671: the website saves the rows it saved before, in the same order', asyn
   assert.ok(saved > 3_000 && peers > 1_000, `${saved} rows, ${peers} of them to other line managers`)
 })
 
-test('P671: with no link on the other line managers, the rows are the ones the iPhone writes', () => {
+test('P671: but for the link on the other line managers, the rows are the ones the iPhone writes', () => {
   /** `notifyTimesheetCounterSigned`, `notifyTimesheetSignedByManager` and `notifyLineManagerPeerAction`. */
   const iPhone = (input: Parameters<typeof timesheetSignedNotices>[0]) => {
     const rows: Array<Record<string, unknown>> = []
@@ -174,7 +175,7 @@ test('P671: with no link on the other line managers, the rows are the ones the i
     const summary = timesheetPeerSummaryText(input)
     for (const peerId of lineManagerPeerRecipients(input.subject, input.signer, input.roster)) {
       const key = lineManagerPeerNoticeKey({ actorName: input.signedByName, actionSummary: summary, peerId, actionVerb: 'signed', signedAtMs: input.signedAtMs })
-      rows.push({ id: notificationDocumentId(key ?? ''), type: 'line_manager_peer_update', title: 'Line manager update', message: `${input.signedByName} signed: ${summary}`, userId: peerId, deepLinkUserId: null })
+      rows.push({ id: notificationDocumentId(key ?? ''), type: 'line_manager_peer_update', title: 'Line manager update', message: `${input.signedByName} signed: ${summary}`, userId: peerId, deepLinkUserId: timesheetSignedRecipients(input.subject.id, null, input.roster)[0] ?? input.subject.id })
     }
     return rows
   }
@@ -186,7 +187,7 @@ test('P671: with no link on the other line managers, the rows are the ones the i
     const subject = { ...rulebookPerson(user, users), firstName: user.firstName, surname: user.surname }
     const input = {
       ...FIRST_SIGN_OFF, subject, signer: rulebookPerson(pick(users), users), roster, revision: next(3), signedAtMs: 1_797_000_000_000 + next(1_000_000),
-      changedByReviewer: next(2) === 0, payChanged: next(2) === 0, otherLineManagersOpenSheet: false,
+      changedByReviewer: next(2) === 0, payChanged: next(2) === 0,
     }
     // Somebody with two records under one email: the iPhone names the one they sign in with, and passes that id.
     const account = timesheetSignedRecipients(subject.id, null, roster)[0]
@@ -287,21 +288,37 @@ test('P480: which Operatives and Managers rows are the person\'s, as the website
   assert.ok(kept > 2_000 && kept < 18_000, String(kept))
 })
 
-test('P483: the question is the sentence the website showed', () => {
+test('P483: the question names the person and what happens to their bookings', () => {
   assert.deepEqual(deleteUserQuestion({ firstName: 'Sam', surname: 'Lee' }), {
     title: 'Delete user?',
-    message: 'Are you sure you want to delete Sam Lee? This action cannot be undone.',
+    message: 'Delete Sam Lee? Their bookings from today on are removed; past ones stay. This cannot be undone.',
     cancel: 'Cancel',
     confirm: 'Delete',
   })
-  const names = ['Sam', 'Lee', 'Ann  Marie', ' Jo', 'Smith ', '', ' ', "O'Neil"]
-  // A browser shows any run of spaces and line breaks as one space, before and now.
-  const shown = (text: string) => text.replace(/[ \t\n\r\f]+/g, ' ')
-  for (let i = 0; i < 2_000; i++) {
-    const target = { firstName: pick(names), surname: pick(names) }
-    assert.equal(deleteUserQuestion(target).message, shown(`Are you sure you want to delete ${target.firstName} ${target.surname}? This action cannot be undone.`))
+  const start = (person: Parameters<typeof deleteUserQuestion>[0]) => deleteUserQuestion(person).message.split('? ')[0]
+  assert.equal(start({ firstName: 'Ann  Marie', surname: ' ' }), 'Delete Ann Marie')
+  assert.equal(start({ firstName: '', surname: '', email: 'sam@site.example' }), 'Delete sam@site.example')
+  assert.equal(start(null), 'Delete this person')
+})
+
+test('P483: what the question says is what `userDeleteWrites` removes, in the company\'s time zone', () => {
+  const now = '2026-12-21T23:30:00.000Z'
+  const at = (iso: string) => new Date(iso).getTime()
+  const bookings = [
+    { id: 'b-20', operativeId: 'u-1', dateMs: at('2026-12-20T00:00:00Z') }, { id: 'b-21', operativeId: 'u-1', dateMs: at('2026-12-21T00:00:00Z') },
+    { id: 'b-22', operativeId: 'u-1', dateMs: at('2026-12-22T00:00:00Z') },
+  ]
+  const managerSiteBookings = [{ id: 's-20', userId: 'u-1', dateMs: at('2026-12-20T00:00:00Z') }, { id: 's-21', userId: 'u-1', dateMs: at('2026-12-21T00:00:00Z') }]
+  const removed = (actorManagesOperatives: boolean) => {
+    const steps = userDeleteWrites({
+      orgId: 'org-1', user: { id: 'u-1', email: 'sam@site.example' }, actorUserId: 'u-2', platform: 'web', bookings, managerSiteBookings, nowIso: now, tz: 'Europe/London', actorManagesOperatives,
+    })
+    return steps.flatMap((step) => step.writes).filter((write) => write.op === 'delete').map((write) => write.path.split('/').at(-1) ?? '').filter((id) => /^[bs]-/.test(id))
   }
-  assert.equal(new Set(Object.values(USER_DELETE_REFUSAL_MESSAGES)).has(deleteUserQuestion(null).message), false)
+  assert.match(deleteUserQuestion(null).message, /from today on are removed; past ones stay/)
+  assert.deepEqual(removed(false), ['b-21', 'b-22', 's-21'])
+  assert.match(deleteUserQuestion(null, { actorManagesOperatives: true }).message, /from tomorrow on are removed; today's and past ones stay/)
+  assert.deepEqual(removed(true), ['b-22'])
 })
 
 test('P694: the invitation that is sent again is the one the website sent', () => {

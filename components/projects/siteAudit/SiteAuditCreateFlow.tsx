@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { format } from 'date-fns'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { SITE_AUDIT_TYPES } from '@/components/projects/features/featureUi'
@@ -10,7 +9,7 @@ import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
 import type { Project } from '@/types'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { sendSiteAudit, useSiteAuditOutbox } from '@/lib/siteAudit/siteAuditSender'
-import { SITE_AUDIT_FIELD_LABELS, personSignatureName } from '@/lib/canonical'
+import { SITE_AUDIT_FIELD_LABELS, personSignatureName, siteAuditPhotoStampText } from '@/lib/canonical'
 import { SiteAuditFieldCounter } from '@/components/site-audit/SiteAuditFieldCounter'
 import { uploadSummary, type PhotoUpload } from '@/lib/siteAudit/auditPhotoUploads'
 import {
@@ -136,7 +135,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
           setError(sizeError)
           return
         }
-        const prepared = await prepareAuditPhoto(file)
+        const prepared = await prepareAuditPhoto(file, timeZone)
         const afterError = uploadLimitError(prepared.file, 'siteAudit')
         if (afterError) {
           setError(afterError)
@@ -375,7 +374,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
                   >
                     <p className="text-xs font-bold tracking-wide text-(--ink3)">PHOTO {index + 1}</p>
                     <img src={item.previewUrl} alt="" className="max-h-72 w-full rounded-xl object-cover" />
-                    <p className="text-xs font-semibold text-(--ink2)">Taken {format(item.takenAt, 'd MMM yyyy, HH:mm')}</p>
+                    <p className="text-xs font-semibold text-(--ink2)">Taken {siteAuditPhotoStampText(item.takenAt.getTime(), timeZone)}</p>
                     <PhotoUploadLine upload={photoState(item.id)} />
                     <FormLabel>{SITE_AUDIT_FIELD_LABELS.title}</FormLabel>
                     <FormInput value={item.title} onChange={(e) => patch(item.id, { title: e.target.value, detailsAdded: false })} placeholder="e.g. Front courtyard" />

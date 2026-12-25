@@ -399,7 +399,7 @@ export function personPayRecord(
  * no pay profile is read and `data` is returned unchanged (as before 1.26.1). While it is on, the pay profile of
  * `subjectId` (else of one of its `formerUserIds`) is read and laid over, so the editor shows — and its save, its
  * "rate changed?" test and its rate-history "previous" row start from — the same pay the people profile shows. A
- * refused or missing read keeps `data`.
+ * refused or missing read keeps `data`, without the rate of somebody whose own company is another one.
  */
 export async function payEditorRecord(
   organizationId: string | null | undefined,
@@ -416,7 +416,8 @@ export async function payEditorRecord(
     profile = await load(organizationId, id).catch(() => null)
     if (profile) break
   }
-  return payEditorStartingValues(data, profile, { privatePay }).record
+  // 1.181.0: another company's rate on the account is never a starting value here.
+  return payEditorStartingValues(data, profile, { privatePay, organizationId }).record
 }
 
 /**

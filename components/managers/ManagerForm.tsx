@@ -6,8 +6,9 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import type { Manager } from '@/types'
 import { STAFF_TRADE_TYPES } from '@/lib/ios-parity/enums'
 import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/components/forms/FormShell'
-import { PayBasisFields, payChoiceFromProfile, payChoiceToRates } from '@/components/users/PayBasisFields'
+import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
+import { linkedAccountToSave, linkedPayBaseline } from '@/lib/pay/linkedPayBaseline'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
@@ -24,7 +25,7 @@ export function ManagerForm({
   const { organization } = useAuthStore()
   const { saveManager } = useOperativeStore()
   const { users, loadUsers } = useOrgUserStore()
-  const { saveUser } = useUserStore()
+  const { getUser, saveUser } = useUserStore()
   useEffect(() => {
     if (organization?.id) loadUsers(organization.id)
   }, [organization?.id, loadUsers])
@@ -53,7 +54,13 @@ export function ManagerForm({
       setError('Trade type is required.')
       return
     }
-    const rates = payChoiceToRates(form.payBasis, form.rateAmount)
+    const openedRate = Number(payChoiceFromProfile(initial).amount)
+    const typedPayMessage = typedPayRateError(form.rateAmount, openedRate)
+    if (typedPayMessage) {
+      setError(typedPayMessage)
+      return
+    }
+    const rates = payChoiceToRates(form.payBasis, form.rateAmount, openedRate)
     const linkedPreview = users.find((row) => row.email.trim().toLowerCase() === form.email.trim().toLowerCase())
     const createdAt = initial?.createdAt || new Date()
     const decision = await requestPaySave({
@@ -103,19 +110,15 @@ export function ManagerForm({
           seedEffective: manager.createdAt ?? null,
         })
       }
+      const baseline = linked && (await linkedPayBaseline(linked, organization.id, getUser))
       const id = await saveManager(organization.id, manager)
-      if (linked) {
+      if (baseline) {
         await saveUser(
-          {
-            ...linked,
-            payBasis: rates.payBasis,
-            dayRate: rates.dayRate,
-            hourlyRate: rates.hourlyRate,
-          },
+          linkedAccountToSave(baseline, rates, { payChanged, emailBefore: initial?.email }),
           organization.id,
           undefined,
           // Partial update of the changed pay fields only (rulebook §1, `userProfileWriteFields`).
-          { baseline: linked, payHistoryRows: historyRows }
+          { baseline, payHistoryRows: historyRows }
         )
       }
       onSaved(id)

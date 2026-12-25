@@ -68,7 +68,7 @@ const idsOf = (over: { revision?: number; signedAt?: Date } = {}) => {
   const subject = { ...line('op-1'), role: { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true }, firstName: 'Sam', assignedManagerUserIds: ['lm-1', 'lm-2'] }
   const sheet = { subject, periodStartDayKey: '2026-11-01', timeZone: 'Europe/London', revision: over.revision, signedAtMs: over.signedAt?.getTime() }
   const [signed, peer] = timesheetSignedNotices({
-    ...sheet, signer: 'lm-1', signedByName: 'Lee', periodEndDayKey: '2026-11-15', roster: [subject, line('lm-1'), line('lm-2')], otherLineManagersOpenSheet: true,
+    ...sheet, signer: 'lm-1', signedByName: 'Lee', periodEndDayKey: '2026-11-15', roster: [subject, line('lm-1'), line('lm-2')],
   })
   return { pending: timesheetSubmittedNotice({ ...sheet, recipientId: 'lm-1' })?.id, signed: signed.id, peer: peer.id }
 }

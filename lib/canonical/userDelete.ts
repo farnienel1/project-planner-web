@@ -125,18 +125,27 @@ export function canDeleteUser(
 }
 
 /**
- * P483: the question before a person is deleted on Edit user, in the website's words. It says nothing about bookings: what
- * goes with the person is `userDeleteWrites`. The iPhone asks in its own words (with the owner).
+ * P483: the question before a person is deleted on Edit user, with what happens to their bookings, as `userDeleteWrites`
+ * does it on days in the company's time zone: an admin's delete removes them from today on; one by a manager with the
+ * Operatives permission (`actorManagesOperatives`, as passed to `userDeleteWrites`) from tomorrow on, so today's stay
+ * too. Past ones always stay. A person with no name is asked about by email.
  */
-export function deleteUserQuestion(person: { firstName?: string | null; surname?: string | null } | null | undefined): {
+export function deleteUserQuestion(
+  person: { firstName?: string | null; surname?: string | null; email?: string | null } | null | undefined,
+  options?: { actorManagesOperatives?: boolean | null } | null
+): {
   title: string
   message: string
   cancel: string
   confirm: string
 } {
-  const message = `Are you sure you want to delete ${person?.firstName ?? ''} ${person?.surname ?? ''}? This action cannot be undone.`
-  // Single spaces, as a browser shows it when half of the name is missing.
-  return { title: 'Delete user?', message: message.replace(/[ \t\n\r\f]+/g, ' '), cancel: 'Cancel', confirm: 'Delete' }
+  const spaced = (value: string) => value.replace(/\s+/g, ' ').trim()
+  const name = spaced(`${person?.firstName ?? ''} ${person?.surname ?? ''}`) || spaced(person?.email ?? '') || 'this person'
+  const bookings =
+    options?.actorManagesOperatives === true
+      ? "Their bookings from tomorrow on are removed; today's and past ones stay."
+      : 'Their bookings from today on are removed; past ones stay.'
+  return { title: 'Delete user?', message: `Delete ${name}? ${bookings} This cannot be undone.`, cancel: 'Cancel', confirm: 'Delete' }
 }
 
 // MARK: - P480: the person's Operatives and Managers rows

@@ -139,7 +139,6 @@ export async function notifyTimesheetSignedByManager({
     changedByReviewer,
     payChanged,
     roster: rulebookRoster(users),
-    otherLineManagersOpenSheet: true,
   })
   for (const notice of notices) {
     await save({

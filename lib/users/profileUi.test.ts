@@ -14,7 +14,8 @@ import { PERMISSION_TOGGLE_CATALOGUE } from '@/lib/canonical/permissionLevels'
 import { permissionIconFor } from '@/components/users/profile-ui/icons'
 import { ActionRow, Switch, ToggleRow } from '@/components/users/profile-ui/primitives'
 import { ProfileExpandablePermissionToggle, PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
-import { PayBasisFields } from '@/components/users/PayBasisFields'
+import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, shownPayChoice, typedPayRateError } from '@/components/users/PayBasisFields'
+import { TYPED_MONEY_UNCLEAR_MESSAGE } from '@/lib/canonical'
 
 const html = (element: ReactElement) => renderToStaticMarkup(element)
 
@@ -142,6 +143,25 @@ test('pay fields: the profile variant keeps the same input, switch and help text
       assert.deepEqual(text(styled), text(plain))
     }
   }
+})
+
+test('P778: a pay rate typed "1,250" is 1,250, an unclear one is never a rate, an empty field clears it as before', () => {
+  assert.deepEqual(payChoiceToRates('day', '1,250'), { payBasis: 'day', dayRate: 1250, hourlyRate: undefined })
+  assert.deepEqual(payChoiceToRates('hourly', '£18.50'), { payBasis: 'hourly', hourlyRate: 18.5, dayRate: undefined })
+  assert.deepEqual(payChoiceToRates('day', ''), { payBasis: undefined, dayRate: undefined, hourlyRate: undefined })
+  assert.deepEqual(['', '1,250', '1,25', '1.250,50', 'abc'].map((typed) => typedPayRateError(typed)), [null, null, ...Array(3).fill(TYPED_MONEY_UNCLEAR_MESSAGE)])
+  assert.equal(typedPayRateError('99,999,999,999'), 'Enter a smaller amount.')
+  // Edit user: the text stays as typed while it says the saved rate or cannot be read; another person's rate wins.
+  const profile = { payBasis: 'day', dayRate: 1250 } as never
+  for (const amount of ['1,250', '1250.', '1,25']) assert.equal(shownPayChoice({ payBasis: 'day', amount }, profile).amount, amount)
+  assert.equal(shownPayChoice({ payBasis: 'day', amount: '300' }, profile).amount, '1250')
+  assert.equal(shownPayChoice(null, profile).amount, '1250')
+  // A rate stored with parts of a penny opens and saves as it is; the same text typed as a new rate is refused.
+  const old = { payBasis: 'hourly', hourlyRate: 18.375 } as never
+  assert.equal(payChoiceFromProfile(old).amount, '18.375')
+  assert.deepEqual([typedPayRateError('18.375', 18.375), typedPayRateError('18.375'), typedPayRateError('18.555', 18.375)], [null, TYPED_MONEY_UNCLEAR_MESSAGE, TYPED_MONEY_UNCLEAR_MESSAGE])
+  assert.equal(payChoiceToRates('hourly', '18.375', 18.375).hourlyRate, 18.375)
+  assert.equal(shownPayChoice({ payBasis: 'hourly', amount: '18.375' }, old, 18.375).amount, '18.375')
 })
 
 test('qualification expiry chip colour comes from the rulebook warning rows', () => {

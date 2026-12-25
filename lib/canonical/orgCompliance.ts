@@ -24,6 +24,7 @@ import { permissionLevelOf } from './permissionLevels'
 import { normalizeDocumentId } from './scheduleSources'
 import { organizationLevelFor } from './orgRoster'
 import { subcontractorDocumentExpiryDateText } from './subcontractorDocuments'
+import { typedMoney } from './typedMoney'
 
 export const ORG_COMPLIANCE_COLLECTION = 'orgCompliance'
 export const ORG_COMPLIANCE_DOCUMENT_ID = 'documents'
@@ -286,14 +287,14 @@ export function normalizeOrgComplianceExpiry(value: unknown): string | null | un
   return validDayKey(raw) ? raw : undefined
 }
 
-/** A cover as typed or stored: '' / null → null; a whole number 0…1,000,000,000 → itself; anything else → undefined. */
+/** A cover as typed (`typedMoney`, spaces left out) or stored: '' / null → null; a whole number 0…1,000,000,000 → itself; anything else → undefined. */
 export function normalizeOrgComplianceCover(value: unknown): number | null | undefined {
   if (value === null || value === undefined) return null
   if (typeof value === 'string') {
-    const raw = value.replace(/[£$€,\s]/g, '')
-    if (!raw) return null
-    if (!/^\d+$/.test(raw)) return undefined
-    value = Number(raw)
+    const raw = value.replace(/\s/g, '')
+    if (!raw.replace(/^[£$€]/, '')) return null
+    if (raw.includes('.')) return undefined
+    value = typedMoney(raw).amount
   }
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > ORG_COMPLIANCE_COVER_MAX) return undefined
   return value

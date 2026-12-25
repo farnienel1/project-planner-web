@@ -40,6 +40,7 @@ import {
   PERSONAL_SITE_AUDIT_SECTION_LABEL,
   siteAuditAuthoredJobIds,
   siteAuditListStats,
+  siteAuditPhotoStampText,
   siteAuditsVisibleToViewer,
   siteAuditTypeChip,
   worksInTab,
@@ -114,6 +115,7 @@ function TypeIcon({ type, size = 'md' }: { type: string; size?: 'sm' | 'md' }) {
 }
 
 function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void }) {
+  const timeZone = useOrganizationTimeZone()
   const [imgExpanded, setImgExpanded] = useState<string | null>(null)
   const { organization } = useAuthStore()
   const { projects, smallWorks } = useProjectStore()
@@ -197,7 +199,7 @@ function AuditDetail({ audit, onClose }: { audit: SiteAudit; onClose: () => void
                       {idx + 1}. {item.title}
                     </p>
                     <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                      Taken {format(item.createdAt, 'd MMM yyyy, HH:mm')}
+                      Taken {siteAuditPhotoStampText(item.createdAt.getTime(), timeZone)}
                     </p>
                     {item.location && <p className="mt-0.5 text-xs text-slate-500">{item.location}</p>}
                     {item.assignee && <p className="text-xs text-slate-500">{item.assignee}</p>}

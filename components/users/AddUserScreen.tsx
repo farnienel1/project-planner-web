@@ -70,7 +70,7 @@ import {
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import type { UserPermissions } from '@/types'
 import { LineManagerMultiSelect } from '@/components/users/LineManagerMultiSelect'
-import { PayBasisFields, payChoiceToRates } from '@/components/users/PayBasisFields'
+import { PayBasisFields, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { maySetPayOf, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
 import { ghostAccountsEnabledFor, onPlatformConfigChange } from '@/lib/access/securitySwitches'
 import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
@@ -426,6 +426,12 @@ export function AddUserScreen() {
     const surname = form.surname.trim()
     const email = form.email.trim()
 
+    const typedPayMessage = typedPayRateError(form.rateAmount)
+    if (typedPayMessage) {
+      setRateError(typedPayMessage)
+      setError(typedPayMessage)
+      return
+    }
     if (ghostOn) {
       // Rulebook 1.34.0 `ghostCreateWrites` / `ghostCreateError`: names, rate above 0, line manager; trade optional.
       const ghostDraft: GhostDraft = {

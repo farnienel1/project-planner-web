@@ -11,10 +11,11 @@ import { useUserStore } from '@/lib/stores/userStore'
 import type { Operative } from '@/types'
 import { STAFF_TRADE_TYPES } from '@/lib/ios-parity/enums'
 import { FormActions, FormInput, FormLabel, FormSelect } from '@/components/forms/FormShell'
-import { PayBasisFields, payChoiceFromProfile, payChoiceToRates } from '@/components/users/PayBasisFields'
+import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
+import { linkedAccountToSave, linkedPayBaseline } from '@/lib/pay/linkedPayBaseline'
 import { watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
 
 export function OperativeForm({
@@ -29,7 +30,7 @@ export function OperativeForm({
   const { organization, user: signedInUser } = useAuthStore()
   const { saveOperative, getOperative, operatives, loadOperatives } = useOperativeStore()
   const { users, loadUsers } = useOrgUserStore()
-  const { prepareSaveUser, saveUser } = useUserStore()
+  const { getUser, prepareSaveUser, saveUser } = useUserStore()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { request: requestPaySave, ui: payDialogs } = usePaySaveGate()
@@ -124,7 +125,13 @@ export function OperativeForm({
       setError('Enter a valid start date.')
       return
     }
-    const rates = payChoiceToRates(form.payBasis, form.rateAmount)
+    const openedRate = Number(payChoiceFromProfile(payStart).amount)
+    const typedPayMessage = typedPayRateError(form.rateAmount, openedRate)
+    if (typedPayMessage) {
+      setError(typedPayMessage)
+      return
+    }
+    const rates = payChoiceToRates(form.payBasis, form.rateAmount, openedRate)
     const linkedPreview = users.find((row) => row.email.trim().toLowerCase() === form.email.trim().toLowerCase())
     const createdAt = initial?.createdAt || new Date()
     const decision = await requestPaySave({
@@ -180,9 +187,10 @@ export function OperativeForm({
             })
           : []
       const preflightRows = initial?.id ? await historyRowsFor(initial.id) : []
-      const account = linked && { ...linked, payBasis: rates.payBasis, dayRate: rates.dayRate, hourlyRate: rates.hourlyRate }
       // 1.179.0: a save of the account that is refused (`homeCompanyEditRefusal`) is refused before the entry is saved.
-      if (account) await prepareSaveUser(account, organization.id, undefined, { baseline: linked, payHistoryRows: preflightRows })
+      const baseline = linked && (await linkedPayBaseline(linked, organization.id, getUser))
+      const account = baseline && linkedAccountToSave(baseline, rates, { payChanged, emailBefore: initial?.email })
+      if (account) await prepareSaveUser(account, organization.id, undefined, { baseline, payHistoryRows: preflightRows })
       const id = await saveOperative(organization.id, operative)
       const historyRows = initial?.id ? preflightRows : await historyRowsFor(id)
       if (linked && account) {
@@ -192,7 +200,7 @@ export function OperativeForm({
           undefined,
           // Partial update of the changed pay fields only (rulebook §1, `userProfileWriteFields`), with the pay
           // history rows in the same batch (1.10.0).
-          { baseline: linked, payHistoryRows: historyRows }
+          { baseline, payHistoryRows: historyRows }
         )
       } else if (historyRows.length > 0 || payChanged) {
         const { writeBatch, doc, deleteField } = await import('firebase/firestore')

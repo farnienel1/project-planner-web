@@ -7,7 +7,7 @@
  * `setVariationStatus` for a status picked on the summary), the same evidence uploads with their progress banner, and
  * the same custom-trade save. A screen only holds which variation is open and shows the messages (`notify`).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
 import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
@@ -28,6 +28,7 @@ import { newVariationNumberChoice, nextFreeVoNumber } from '@/lib/variations/var
 import {
   lineHours,
   NewVariationSheet,
+  withLineCost,
   type CustomLineDraft,
   type LabourLine,
   type MaterialLine,
@@ -43,6 +44,8 @@ import {
   updateVariation,
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import type { Project, User } from '@/types'
 import {
   currencySymbol,
@@ -54,6 +57,10 @@ import {
   variationMaterialQuantity,
   variationParentName,
   variationTradeOptions,
+  typedMoney,
+  organizationTimeZone,
+  parsePayrollTimePolicyState,
+  variationHourShortcuts,
 } from '@/lib/canonical'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
@@ -381,6 +388,16 @@ export function VariationEditor({
   const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
   const suggested = nextFreeVoNumber(others, prefix, padding)
   const tradeOptions = variationTradeOptions(trades)
+  // `variationHourShortcuts`: half a day, a day and a day + 2 of the working hours in effect today.
+  const [openedAt] = useState(() => new Date())
+  const { data: organizationData } = useOrganizationDocument()
+  const hourPresets = useMemo(() => {
+    const timeZone = organizationTimeZone(typeof organizationData?.countryCode === 'string' ? organizationData.countryCode : null)
+    return variationHourShortcuts({
+      policy: organizationData ? parsePayrollTimePolicyState(organizationData, timeZone) : null,
+      dayKey: dayKeyInZone(openedAt, timeZone),
+    })
+  }, [organizationData, openedAt])
   // Rulebook 1.52.0: a labour line keeps its crew (2 × 4h), read back from the stored row.
   const initialLabour: LabourLine[] = (existing?.labour || []).map((line) => ({
     id: line.id,
@@ -395,6 +412,7 @@ export function VariationEditor({
     description: line.description,
     quantity: String(line.quantity),
     cost: String(line.cost),
+    storedCost: line.cost,
   }))
   const initialSubcontractorLines: SubcontractorLineDraft[] = (existing?.subcontractorLines || []).map((line) => ({
     id: line.id,
@@ -403,6 +421,7 @@ export function VariationEditor({
     quoteNumber: line.quoteNumber,
     quantity: String(line.quantity),
     cost: String(line.cost),
+    storedCost: line.cost,
   }))
   const storedMaterials = new Map((existing?.materials || []).map((line) => [line.id, line]))
   const storedLabour = new Map((existing?.labour || []).map((line) => [line.id, line]))
@@ -438,6 +457,7 @@ export function VariationEditor({
           voNumberNote={existing ? 'fixed' : trackerEnabled ? 'next in tracker' : 'next number'}
           trades={tradeOptions}
           recentTrades={tradeOptions.slice(0, 5)}
+          hourPresets={hourPresets}
           initialHeading={existing?.heading || ''}
           initialDescription={existing?.description || ''}
           initialLabour={initialLabour}
@@ -511,7 +531,7 @@ export function VariationEditor({
                   name: line.name.trim(),
                   description: line.description.trim(),
                   quantity: Number(line.quantity.replace(',', '.')) || 1,
-                  cost: Number(line.cost.replace(',', '.')) || 0,
+                  cost: typedMoney(withLineCost(line).cost).amount ?? 0,
                 })),
                 subcontractorLines: draft.subcontractorLines.map((line) => ({
                   id: line.id || newUuid(),
@@ -519,7 +539,7 @@ export function VariationEditor({
                   name: line.name.trim(),
                   quoteNumber: line.quoteNumber.trim(),
                   quantity: Number(line.quantity.replace(',', '.')) || 1,
-                  cost: Number(line.cost.replace(',', '.')) || 0,
+                  cost: typedMoney(withLineCost(line).cost).amount ?? 0,
                 })),
                 customTrades,
               },

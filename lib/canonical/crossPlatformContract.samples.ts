@@ -70,6 +70,7 @@ import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 import { androidLastPagesCases } from './androidLastPages.samples'
 import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
+import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
 import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
@@ -2764,6 +2765,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of ownReminderAndFilterCases()) out.push(sample as RuleCallCase)
   // 1.179.0: a job's id in capitals, P782, P781.
   for (const sample of jobSpellingAndOwnSheetCases()) out.push(sample as RuleCallCase)
+  // Android P778, P592, P767, P700, P631, P632, P765.
+  for (const sample of formsAuditsDeadlinesCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
 

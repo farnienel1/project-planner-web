@@ -6,6 +6,7 @@
  * number and evidence again for everything the person touched (`timesheetSaveRefusal`).
  */
 import { EXPENSE_EVIDENCE_REQUIRED_MESSAGE } from './claimEvidence'
+import { typedMoney } from './typedMoney'
 import { PAYE_CLAIM_AMOUNT_MESSAGE } from './payeClaims'
 import { priceWorkJobNumberError } from './priceWorkJobNumber'
 import { TIMESHEET_ENTRY_AMOUNT_MAX } from './timesheetAmountEdit'
@@ -20,11 +21,10 @@ export const TIMESHEET_ENTRY_DATE_REQUIRED_MESSAGE = 'Choose a date.'
 export const TIMESHEET_ENTRY_END_DATE_REQUIRED_MESSAGE = 'Choose an end date.'
 export const TIMESHEET_ENTRY_AMOUNT_REQUIRED_MESSAGE = PAYE_CLAIM_AMOUNT_MESSAGE
 
-/** An amount as typed ("£1,250.50"): above 0 and at most `TIMESHEET_ENTRY_AMOUNT_MAX`, else null. Not rounded. */
+/** An amount as typed (`typedMoney`: "£1,250.50"): above 0 and at most `TIMESHEET_ENTRY_AMOUNT_MAX`, else null. Not rounded. */
 export function timesheetEntryAmount(typed: string | number | null | undefined): number | null {
-  const cleaned = String(typed ?? '').replace(/[£,]/g, '').trim()
-  const amount = cleaned === '' ? NaN : Number(cleaned)
-  return Number.isFinite(amount) && amount > 0 && amount <= TIMESHEET_ENTRY_AMOUNT_MAX ? amount : null
+  const { amount } = typedMoney(typed)
+  return amount != null && amount > 0 && amount <= TIMESHEET_ENTRY_AMOUNT_MAX ? amount : null
 }
 
 function dayMs(dayKey: string | null | undefined, timeZone: string): number | null {
@@ -86,7 +86,7 @@ export function timesheetEntryDraft(input: TimesheetEntryDraftInput): {
   const evidence = [...(input.evidence ?? [])]
   const errors: TimesheetEntryDraftErrors = {
     jobNumber: priceWork ? priceWorkJobNumberError(input.jobNumber) : null,
-    amount: amount == null ? TIMESHEET_ENTRY_AMOUNT_REQUIRED_MESSAGE : null,
+    amount: amount == null ? (typedMoney(input.amount).error ?? TIMESHEET_ENTRY_AMOUNT_REQUIRED_MESSAGE) : null,
     date: start == null ? TIMESHEET_ENTRY_DATE_REQUIRED_MESSAGE : null,
     endDate: ends && end == null ? TIMESHEET_ENTRY_END_DATE_REQUIRED_MESSAGE : null,
     evidence: !priceWork && evidence.length === 0 ? EXPENSE_EVIDENCE_REQUIRED_MESSAGE : null,

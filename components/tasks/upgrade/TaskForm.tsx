@@ -90,8 +90,17 @@ export function TaskForm({
   const [title, setTitle] = useState(initial.title)
   const [details, setDetails] = useState(initial.details)
   const [locationId, setLocationId] = useState(initial.locationId)
-  const [managers, setManagers] = useState(initial.managers)
-  const [operatives, setOperatives] = useState(initial.operatives)
+  // A new task starts with the person making it (`newTaskAssignees`; their row may load after the form opens) until
+  // someone is picked or taken off here.
+  const startPeople = useMemo(
+    () =>
+      editing
+        ? { managers: initial.managers, operatives: initial.operatives }
+        : { managers: new Set(ws.newAssignees.managerIds), operatives: new Set(ws.newAssignees.operativeIds) },
+    [editing, initial, ws.newAssignees]
+  )
+  const [pickedPeople, setPickedPeople] = useState<typeof startPeople | null>(null)
+  const { managers, operatives } = pickedPeople ?? startPeople
   const [due, setDue] = useState(initial.due)
   const [priority, setPriority] = useState<ProjectTaskPriority>(initial.priority)
   const [rows, setRows] = useState<Row[]>(initial.rows)
@@ -130,8 +139,8 @@ export function TaskForm({
     status !== initial.status ||
     JSON.stringify(rows) !== JSON.stringify(initial.rows) ||
     JSON.stringify(ticks) !== JSON.stringify(initial.ticks) ||
-    [...managers].join() !== [...initial.managers].join() ||
-    [...operatives].join() !== [...initial.operatives].join() ||
+    [...managers].join() !== [...startPeople.managers].join() ||
+    [...operatives].join() !== [...startPeople.operatives].join() ||
     images.join() !== initial.images.join() ||
     file.url !== initial.fileUrl ||
     audit.id !== initial.auditId ||
@@ -356,10 +365,7 @@ export function TaskForm({
           loaded={ws.rostersLoaded}
           selectedManagers={managers}
           selectedOperatives={operatives}
-          onChange={(next) => {
-            setManagers(next.managers)
-            setOperatives(next.operatives)
-          }}
+          onChange={(next) => setPickedPeople({ managers: next.managers, operatives: next.operatives })}
           me={ws.me}
           error={errors.assignees}
         />

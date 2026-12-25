@@ -533,6 +533,14 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'userDeleteRefusal',
     'userDeleteRefusalText',
     'linkedRosterRowProfileFields',
+    'typedMoney',
+    'moneyFieldValue',
+    'variationHourShortcuts',
+    'taskOwnPerson',
+    'newTaskAssignees',
+    'siteAuditPhotoStampText',
+    'deadlinePeopleForJob',
+    'timesheetGenerateButton',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

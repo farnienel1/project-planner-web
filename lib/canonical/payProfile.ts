@@ -402,9 +402,19 @@ export function sharedDocumentPayWrite<T extends Record<string, unknown>>(
 
 // MARK: - Pay editor starting values (rulebook §8, 1.26.1)
 
+/** `organizationPayPerson` for a pay editor: another company's rate is left out, the employment type stays as read. */
+function withoutOtherCompanyRate<T extends Record<string, unknown>>(person: T, organizationId: string): T {
+  const own = organizationPayPerson({ organizationId, person })
+  if (own === person) return person
+  const out: Record<string, unknown> = { ...person }
+  for (const key of ['payBasis', 'dayRate', 'hourlyRate'] as const) if (!Object.prototype.hasOwnProperty.call(own, key)) delete out[key]
+  return out as T
+}
+
 /**
  * Where a pay editor's starting values came from: `payProfile` when the pay profile was laid over the person, `users`
- * when the person's own document (`users` / `operatives` / `managers`) is used as stored.
+ * when only the person's own document (`users` / `operatives` / `managers`) is used: as stored, or without the rate of
+ * another company (`organizationId`, 1.181.0). So read `record`, never the stored person, whichever the source is.
  */
 export type PayEditorStartingSource = 'users' | 'payProfile'
 
@@ -435,16 +445,20 @@ export type PayEditorStartingValues<T extends Record<string, unknown>> = {
  *     history's "previous" rate is the one in force. With no readable pay profile the person's document is used.
  * `profile` is the parsed pay profile (`parsePayProfileDocument`) of the person's id (else of a former invite id), or
  * null.
+ * `organizationId` (1.181.0): the open company. With `privatePay` on, the rate on the account of somebody whose own
+ * company is another one is that company's: it is left out (`organizationPayPerson`), so it is never a starting value and
+ * never the rate history's "previous" rate; only this company's pay profile counts. Their employment type stays as read.
  */
 export function payEditorStartingValues<T extends Record<string, unknown>>(
   person: T,
   profile: PayProfileDocument | null | undefined,
-  options?: { privatePay?: boolean } | null
+  options?: { privatePay?: boolean; organizationId?: string | null } | null
 ): PayEditorStartingValues<T> {
-  const overlaid = options?.privatePay === true && profile ? overlayPayProfile(person, profile) : person
-  const record = overlaid || ({} as T)
+  const privatePay = options?.privatePay === true
+  const ownPay = privatePay && person && options?.organizationId ? withoutOtherCompanyRate(person, options.organizationId) : person
+  const record = (privatePay && profile ? overlayPayProfile(ownPay, profile) : ownPay) || ({} as T)
   const pay = readStoredRates(record as PayRateProfile)
   const rate = pay.payBasis === 'hourly' ? pay.hourlyRate : pay.dayRate
   const employmentType = Object.prototype.hasOwnProperty.call(record, 'employmentType') ? record.employmentType ?? null : null
-  return { record, pay, rate, employmentType, source: overlaid !== person ? 'payProfile' : 'users' }
+  return { record, pay, rate, employmentType, source: privatePay && profile ? 'payProfile' : 'users' }
 }
