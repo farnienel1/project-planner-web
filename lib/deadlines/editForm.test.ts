@@ -40,3 +40,10 @@ test('a new deadline already on the list keeps everything typed', () => {
   assert.deepEqual([form, both], [typed, ['title']])
   assert.match(message, /You both changed: title\. Yours is shown/)
 })
+
+test('P793: the page passes the picked file, so one they attached meanwhile is not replaced without a word', () => {
+  const typed = deadlineFormValues(base)
+  const newer: Deadline = { ...base, fileName: 'theirs.pdf', fileURL: 'orgs/o/deadlines/theirs.pdf' }
+  assert.match(deadlineFormOverNewer(base, typed, newer, { name: 'mine.pdf', url: 'orgs/o/deadlines/mine.pdf' }).message, /You both changed: file\. Yours is shown, and saving again replaces theirs\./)
+  assert.doesNotMatch(deadlineFormOverNewer(base, typed, newer, null).message, /You both changed/)
+})

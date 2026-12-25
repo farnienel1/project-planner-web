@@ -9,6 +9,7 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import { homeUpNextBookerName, homeUpNextDayHeading, homeUpNextLabourRowText, homeUpNextManagerRowText } from '@/lib/canonical/homeCards'
 import {
   homeUpNextRows,
+  jobsByIdAnyCase,
   rosterAliasIdsFor,
   type PayrollTimePolicyState,
 } from '@/lib/canonical'
@@ -83,8 +84,8 @@ export function upcomingDaySections(params: {
   })
   const labourById = new Map(params.bookings.map((booking) => [booking.id, booking]))
   const managerById = new Map(params.managerBookings.map((booking) => [booking.id, booking]))
-  const projectsById = new Map(params.allProjects.map((project) => [project.id, project]))
-  const siteNames = new Map(params.allProjects.map((project) => [project.id, project.siteName]))
+  const projectsById = jobsByIdAnyCase(params.allProjects.map((project) => [project.id, project]))
+  const siteNames = Object.fromEntries(params.allProjects.map((project) => [project.id, project.siteName]))
   return result.days.map((day) => ({
     id: day.dayKey,
     heading: homeUpNextDayHeading(day.dayKey),
@@ -93,7 +94,7 @@ export function upcomingDaySections(params: {
         const booking = managerById.get(row.id)!
         const text = homeUpNextManagerRowText({
           booking,
-          siteNameByJobId: Object.fromEntries(siteNames),
+          siteNameByJobId: siteNames,
           startText: row.startText,
           timeRange: row.timeRange,
         })

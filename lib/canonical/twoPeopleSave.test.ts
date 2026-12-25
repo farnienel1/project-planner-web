@@ -131,7 +131,7 @@ test('33: a wholesaler: both people’s boxes, contacts and primary contact stay
   })
 })
 
-test('109: a toggle, the trade or a leave setting of a person of another company is refused; anything else is not', () => {
+test('109: a toggle, the trade, a leave setting or the phone number of a person of another company is refused', () => {
   const answers = Object.fromEntries(Object.entries(HOME_EDITS).map(([name, input]) => [name, homeCompanyEditRefusal(input)]))
   const sam = "Change this in Sam's own company."
   assert.deepEqual(answers, {
@@ -141,7 +141,7 @@ test('109: a toggle, the trade or a leave setting of a person of another company
     'annual leave, no first name': "Change this in this person's own company.",
     'the employment start date, with a name': sam,
     'Timesheets on or off': sam,
-    'the phone number only': null,
+    'the phone number only': sam,
     'nothing changed': null,
     'their own company, in another letter case': null,
     'an account that names no company': null,

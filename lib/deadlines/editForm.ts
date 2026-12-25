@@ -22,11 +22,19 @@ export function deadlineFormValues(item: Deadline | null): DeadlineFormValues {
 }
 
 /** What was typed over a newer copy, and what the form then says (rulebook `deadlineFormOverNewer`); `newer` null: deleted. */
-export function deadlineFormOverNewer(opened: Deadline | null, typed: DeadlineFormValues, newer: Deadline | null) {
+export function deadlineFormOverNewer(
+  opened: Deadline | null,
+  typed: DeadlineFormValues,
+  newer: Deadline | null,
+  /** The file picked on the form, and where it is stored once uploaded. */
+  picked: { name: string; url: string | null } | null = null
+) {
   return formOverNewer({
     opened: opened ? deadlineToDocument(opened) : null,
     typed,
     newer: newer ? deadlineToDocument(newer) : null,
+    pickedFileName: picked?.name ?? null,
+    pickedFileURL: picked?.url ?? null,
     timeZone: organizationZoneOr(),
   })
 }

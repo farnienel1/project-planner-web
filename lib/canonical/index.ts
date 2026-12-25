@@ -481,6 +481,8 @@ export {
   timesheetStoredStartDayKey,
   timesheetTimestampMs,
 } from './timesheetPeriod'
+// 1.179.0 (P781): the one sheet listed for each pay run.
+export { newestFirstOwnIdLast, ownTimesheetPerPeriod } from './ownTimesheets'
 
 export type {
   PaymentRunHistoryWindow,
@@ -1416,6 +1418,7 @@ export {
   isJobInWarningScope,
   isPersonInWarningScope,
   jobIdQueryValues,
+  jobsByIdAnyCase,
   jobQueryPlan,
   jobWriteWithoutManagerList,
   readsEveryBooking,
@@ -1458,6 +1461,7 @@ export {
   personRosterRowLink,
   personRosterRowsReadPlan,
   userDeleteRefusal,
+  userDeleteRefusalText,
   userDeleteWrites,
 } from './userDelete'
 export {
@@ -2872,6 +2876,7 @@ export {
   sameOrgLineManager,
   orgLineManagerEditTarget,
   organizationLineManagerFields,
+  ownCompanyIsAnother,
   parseOrgLineManager,
   withOrganizationLineManager,
 } from './orgLineManagers'
@@ -2887,6 +2892,7 @@ export {
   taskSortLabel,
   filterTasks,
   parseTaskFilters,
+  pruneTaskFilters,
   parseTaskSort,
   sortTasks,
   taskActiveFilterCount,

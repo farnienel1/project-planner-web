@@ -1,6 +1,6 @@
 'use client'
 
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, personSignatureName, superAdminSuccessors } from '@/lib/canonical'
+import { SUPER_ADMIN_SUCCESSOR_EMPTY, ownCompanyIsAnother, personSignatureName, superAdminSuccessors } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -219,10 +219,13 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
     if (org && sameOrg && organization?.id) void loadUsers(organization.id)
   }, [org, sameOrg, organization?.id, loadUsers])
 
-  const admins = user ? superAdminSuccessors(users, user.id) : []
+  // 1.179.0: nobody whose own company is another one, in either list.
+  const openCompany = { organizationId: organization?.id }
+  const admins = user ? superAdminSuccessors(users, user.id, openCompany) : []
   const adminIds = new Set(admins.map((row) => row.id))
   const members = users
     .filter((row) => row.id !== user?.id && !adminIds.has(row.id) && rosterSegment(row) === 'active')
+    .filter((row) => !ownCompanyIsAnother({ ...openCompany, homeOrganizationId: row.homeOrganizationId || row.organizationId }))
     .sort((a, b) => a.email.localeCompare(b.email))
 
   const handOver = async (target: User, promote: boolean) => {

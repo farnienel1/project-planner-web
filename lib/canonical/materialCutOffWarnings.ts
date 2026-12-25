@@ -11,7 +11,7 @@
  * or removal made on either platform hides the same row.
  */
 
-import { isJobInWarningScope, type WarningScope } from './staffAccess'
+import { isJobInWarningScope, jobsByIdAnyCase, type WarningScope } from './staffAccess'
 import { normalizeBookingStatus } from './bookings'
 import { addDaysInZone, dayKeyInZone, isoWeekdayInZone, midnightInZone, partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
@@ -158,10 +158,12 @@ function materialCutOffWarningRowsUnscoped(input: MaterialCutOffWarningInput): M
   if (weekday === 7 && clock.materialCutOffOnSunday !== true) return []
   const tomorrowKey = dayKeyInZone(tomorrow, timeZone)
 
+  // §1 "Job keys": a booking or a line may name the job in capitals (an old iPhone). One row per job, under its own id.
+  const projectsById = jobsByIdAnyCase((input.projects || []).map((project) => [text(project.id), project] as const))
   const bookedProjectIds: string[] = []
   const seen = new Set<string>()
   for (const booking of input.bookings || []) {
-    const projectId = text(booking?.projectId)
+    const projectId = text(projectsById.get(text(booking?.projectId))?.id)
     if (!projectId || seen.has(projectId)) continue
     if (!bookingOccupiesDay(normalizeBookingStatus(booking.status) ?? booking.status)) continue
     if (dayKeyOf(booking, timeZone) !== tomorrowKey) continue
@@ -169,7 +171,6 @@ function materialCutOffWarningRowsUnscoped(input: MaterialCutOffWarningInput): M
     bookedProjectIds.push(projectId)
   }
 
-  const projectsById = new Map((input.projects || []).map((project) => [text(project.id), project]))
   const ordered = orderedMaterialIds(input.sendRecords)
   const cutOffLabel = formatMaterialCutOffClock(clock)
   const rows: MaterialCutOffWarningRow[] = []
@@ -177,8 +178,9 @@ function materialCutOffWarningRowsUnscoped(input: MaterialCutOffWarningInput): M
   for (const projectId of bookedProjectIds) {
     const project = projectsById.get(projectId)
     if (!project) continue
+    const jobId = normalizeDocumentId(projectId)
     const lines = (input.materials || []).filter(
-      (line) => text(line.projectId) === projectId && dayKeyOf(line, timeZone) === tomorrowKey
+      (line) => normalizeDocumentId(line.projectId) === jobId && dayKeyOf(line, timeZone) === tomorrowKey
     )
     const unordered = lines.filter(
       (line) => normalizeMaterialWorkflowStatus(line.status) !== 'ordered' && !ordered.has(normalizeDocumentId(line.id))

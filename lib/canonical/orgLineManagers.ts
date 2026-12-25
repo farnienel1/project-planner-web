@@ -108,6 +108,15 @@ export function isHomeOrganization(user: Record<string, unknown> | null | undefi
 }
 
 /**
+ * 1.179.0 §11: whether a person's own company (`homeOrganizationId`, the one their account names: an id, a path or a
+ * reference) is another one than the open company. False while either is not known: then nothing changes for them.
+ */
+export function ownCompanyIsAnother(input: { organizationId: unknown; homeOrganizationId: unknown }): boolean {
+  const home = documentOrganizationId(input?.homeOrganizationId)
+  return home != null && text(input?.organizationId) !== '' && !isHomeOrganization({ organizationId: home }, input.organizationId)
+}
+
+/**
  * The organisation's records (`memberLineManagers` documents as `{ id, data }`) as lower-case users id → fields; a
  * record holding none of the three keys is left out.
  */

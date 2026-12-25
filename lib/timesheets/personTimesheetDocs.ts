@@ -46,17 +46,6 @@ export function timesheetDocsForPerson(ids: ReadonlyArray<string>, docs: Readonl
 }
 
 /**
- * Newest pay run first; within one pay run (same `weekStart`) the sheet filed under the person's own id comes last, so
- * a screen that keys one sheet per pay run and lets the later row win keeps the own-id sheet and shows an alias's sheet
- * only for a pay run that has none under the own id. Review of #386: the order across pay runs stays newest first.
- */
-export function newestFirstOwnIdLast<T extends { userId: string; weekStart: Date }>(rows: ReadonlyArray<T>, ownId: string): T[] {
-  const own = normalizeDocumentId(ownId)
-  const isOwn = (row: T) => Number(normalizeDocumentId(row.userId) === own)
-  return [...rows].sort((a, b) => b.weekStart.getTime() - a.weekStart.getTime() || isOwn(a) - isOwn(b))
-}
-
-/**
  * Final review of #386: which of a person's timesheet queries this viewer's rules allow, so nobody sends doomed
  * queries. An operative may query only their own `userId` (tests/timesheetLookups.rules.test.ts). While `privatePay` is
  * on for the organisation (`securitySwitchOn(config, orgId, 'privatePay')`) only admins may query a person's other ids

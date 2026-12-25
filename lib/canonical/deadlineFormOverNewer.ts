@@ -80,9 +80,19 @@ function changedMessage(both: string[]): string {
   return `Not saved yet: somebody else changed this deadline while you had it open. The form now shows their changes and keeps yours.${clash} Check it, then save again.`
 }
 
+/** Whether `newer` holds a file that somebody else attached while the form was open (P793). */
+function attachedMeanwhile(opened: DeadlineItemDocument | null, newer: DeadlineItemDocument, pickedFileURL: string | undefined): boolean {
+  if (!newer.fileURL && !newer.fileName) return false
+  // This form's own upload: an earlier save went through without an answer. The name alone never says so.
+  if (pickedFileURL && newer.fileURL === pickedFileURL) return false
+  return (newer.fileURL || '') !== (opened?.fileURL || '') || (newer.fileName || '') !== (opened?.fileName || '')
+}
+
 /**
  * What was typed, laid over the newer copy: a field not touched since the form opened takes the newer value, a field
  * typed in stays, and `both` names the fields each side changed to something different. `message` is what the form says.
+ * A deadline has one file: `both` also names "file" when one is picked on the form (`pickedFileName`) and `newer` has
+ * another one than `opened`, unless it is this form's own upload (`pickedFileURL`). Two files with one name count as two.
  * The next save is made on `newer`. `newer` null: the deadline was deleted; the form keeps what was typed and cannot save.
  */
 export function deadlineFormOverNewer(input: {
@@ -90,6 +100,10 @@ export function deadlineFormOverNewer(input: {
   opened: DeadlineItemDocument | null
   typed: DeadlineFormValues
   newer: DeadlineItemDocument | null
+  /** The name of the file picked on the form, null for none. Left out, a file is never named. */
+  pickedFileName?: string | null
+  /** Where that file is stored (the `fileURL` a save gives the deadline), once this form has uploaded it. */
+  pickedFileURL?: string | null
   timeZone?: string | null
 }): { form: DeadlineFormValues; both: string[]; message: string } {
   const { opened, typed, newer } = input
@@ -104,5 +118,6 @@ export function deadlineFormOverNewer(input: {
     if (before && sameValue(field, typed[field], before[field])) form[field] = now[field]
     else if (!sameValue(field, typed[field], now[field]) && (!before || !sameValue(field, before[field], now[field]))) both.push(name)
   }
+  if (input.pickedFileName?.trim() && attachedMeanwhile(opened, newer, input.pickedFileURL?.trim())) both.push('file')
   return { form: form as DeadlineFormValues, both, message: changedMessage(both) }
 }

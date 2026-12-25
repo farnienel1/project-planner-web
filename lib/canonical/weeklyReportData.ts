@@ -59,6 +59,7 @@ import {
   workDocuments,
   type AcceptedClashRecord,
 } from './scheduleSources'
+import { jobsByIdAnyCase } from './staffAccess'
 import { paymentRunPeriodText } from './timesheetExportDelivery'
 import { operativesOnePerEmail, personRateHistoryIds, timesheetLinkedOperative } from './timesheetPayrollLines'
 import { unbookedLabourInputFromRecords } from './unbookedLabourInput'
@@ -437,8 +438,7 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
   // Rulebook 1.53.0 (B9): every date on the report is written in the organisation zone, never the device's.
   const dayText = (key: string): string => englishDayKeyText(key, 'dayShortMonthYear')
   const mergedWorks = workDocuments(input.projects as WeeklyReportJob[], input.smallWorks as WeeklyReportJob[])
-  const projectsById = new Map<string, WeeklyReportJob>()
-  mergedWorks.forEach((project) => projectsById.set(project.id, project))
+  const projectsById = jobsByIdAnyCase(mergedWorks.map((project) => [project.id, project]))
 
   const invoicing = orgDetails?.invoicing
   const run = invoicing

@@ -118,7 +118,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     }
   }, [organization?.id, loadOperatives])
 
-  const linked = useMemo(() => (user ? operativeRecordForUser(user, operatives) : undefined), [user, operatives])
+  const linked = useMemo(() => (user ? operativeRecordForUser(user, operatives, organization?.id) : undefined), [user, operatives, organization?.id])
   const editing = templates.find((row) => row.id === editId) || null
 
   if (!user || !canOpenHub) return null

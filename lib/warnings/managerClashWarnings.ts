@@ -8,6 +8,7 @@ import type { ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
 import {
   ORPHAN_BOOKING_LABEL,
   clashBookingPeople,
+  jobsByIdAnyCase,
   managerClashCards,
   type BookingPersonInput,
   type PayrollTimePolicyState,
@@ -70,7 +71,7 @@ export function computeManagerBookingClashWarnings(
   }
 ): ManagerBookingClashWarning[] {
   const zone = organizationZoneOr(options?.timeZone)
-  const projectsById = new Map(projects.map((p) => [p.id, p]))
+  const projectsById = jobsByIdAnyCase(projects.map((p) => [p.id, p]))
   const payrollPolicy = options?.payrollPolicy ?? DEFAULT_PAYROLL_POLICY
   const operativeBookings = options?.operativeBookings || []
   // 1.23.0: each booking's named slot under the working hours in effect on its own day.

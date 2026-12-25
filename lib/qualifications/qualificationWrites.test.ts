@@ -82,6 +82,22 @@ test('P674: the first qualifications save makes the same new row as before', () 
         }
 })
 
+test('P796: the first qualifications save for somebody of another company takes neither the pay nor the status of their account', () => {
+  const base = { id: 'u-cal', firstName: 'Cal', surname: 'Cole', email: 'cal@site.test', role: 'manager', permissions: {}, payBasis: 'day', dayRate: 180, isActive: false }
+  const newRow = (company: Partial<User>, open: string | undefined, privatePay: boolean) => {
+    const draft = operativeRecordForUser({ ...base, ...company } as unknown as User, [], open)!
+    const payload = serializeOperative({ ...draft, organizationId: 'org-1' }, { currencyCode: 'GBP' })
+    const { isActive, payBasis, dayRate, hourlyRate } = newQualificationRow({ ...draft, organizationId: 'org-1' }, payload, { organizationId: 'org-1', currencyCode: 'GBP', privatePay })
+    return [isActive, payBasis, dayRate, hourlyRate]
+  }
+  for (const company of [{ organizationId: 'org-9' }, { organizationId: 'org-1', homeOrganizationId: 'organizations/org-9' }]) {
+    assert.deepEqual(newRow(company, 'org-1', false), [true, undefined, 0, 0])
+    assert.deepEqual(newRow(company, 'org-1', true), [true, undefined, undefined, undefined])
+    assert.deepEqual(newRow(company, undefined, false), [false, 'day', 180, 0], 'no company given: as before')
+  }
+  for (const company of [{ organizationId: 'ORG-1' }, { organizationId: '' }]) assert.deepEqual(newRow(company, 'org-1', false), [false, 'day', 180, 0], 'as before')
+})
+
 test('P674: a listed row deleted elsewhere while its editor was open still goes back as it was', () => {
   for (const email of ['ann@site.test', ''])
     for (const privatePay of [false, true]) {

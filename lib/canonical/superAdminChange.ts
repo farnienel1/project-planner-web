@@ -2,6 +2,7 @@
  * Android P695 (rulebook §11): who may pass Super Admin on, and to whom. Moved from web (`lib/staff/superAdminTransfer.ts`,
  * `EditUserProfile.tsx`). What passing it on writes is `superAdminTransferWrites`.
  */
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { editUserAccess } from './userForms'
 
 /** In place of the list when nobody can be chosen. */
@@ -14,16 +15,21 @@ export type SuperAdminSuccessorRow = {
   isActive?: boolean | null
   passwordSet?: boolean | null
   permissions?: { adminAccess?: boolean | null; operativeMode?: boolean | null } | null
+  /** The company the person's account names, unless `homeOrganizationId` says it. */
+  organizationId?: unknown
+  homeOrganizationId?: unknown
 }
 
 /**
  * The people who may become Super Admin, in the order shown (by email): another administrator who has signed up, is
  * active and is not in operative mode, each email once. `roster` is the folded roster (`rosterPeople`), its rows as
- * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored.
+ * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored. 1.179.0: with
+ * `organizationId` (the open company), never somebody whose own company is another one: it would mark them there.
  */
 export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
   roster: ReadonlyArray<T> | null | undefined,
-  currentUserId: string
+  currentUserId: string,
+  options?: { organizationId?: unknown } | null
 ): T[] {
   const seen = new Set<string>()
   const rows: T[] = []
@@ -34,6 +40,7 @@ export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
     if (row.permissions?.operativeMode) continue
     if (!row.permissions?.adminAccess && row.role !== 'admin') continue
     if (row.passwordSet === false || row.isActive === false) continue
+    if (ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId })) continue
     seen.add(key)
     seen.add(row.id)
     rows.push(row)

@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingRequestClashIds, customHoursTimesError, enabledScheduleLocations, type MyScheduleClashMarker } from '@/lib/canonical'
+import { bookingRequestClashIds, customHoursTimesError, enabledScheduleLocations, jobsByIdAnyCase, type MyScheduleClashMarker } from '@/lib/canonical'
 import { addDaysInZone } from '@/lib/orgTime/zoneTime'
 import { organizationDetailsFromData } from '@/lib/settings/organizationSettings'
 import { MyScheduleClashMarkerButton } from '@/components/schedule/MyScheduleClashMarker'
@@ -332,13 +332,13 @@ export function MyScheduleSelfBookingScreen({
   const assignedOn = (day: Date): AssignedScheduleBooking[] =>
     assignedBookings.filter((b) => coversCalendarDay(b.date, day))
 
-  const projectsById = useMemo(() => {
-    const map = new Map<string, string>()
-    ;[...projects, ...smallWorks].forEach((p) => {
-      map.set(p.id, `${p.jobNumber ?? ''} ${p.siteName ?? ''}`.trim() || p.siteName || p.id)
-    })
-    return map
-  }, [projects, smallWorks])
+  const projectsById = useMemo(
+    () =>
+      jobsByIdAnyCase(
+        [...projects, ...smallWorks].map((p) => [p.id, `${p.jobNumber ?? ''} ${p.siteName ?? ''}`.trim() || p.siteName || p.id])
+      ),
+    [projects, smallWorks]
+  )
 
   const calendarRows = useMemo(
     () => ({ labour: labourBookings, managerSchedule: myBookings, jobs: [...projects, ...smallWorks] }),

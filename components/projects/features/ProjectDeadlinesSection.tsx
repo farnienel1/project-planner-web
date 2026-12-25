@@ -182,9 +182,12 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     return saved
   }
 
+  const uploadedURL = (file: File) => (uploaded.current?.file === file ? uploaded.current.url : null)
+
   /** The file's address in Storage. Trying the same file again after a save that failed does not upload it twice. */
   async function uploadedUrl(organizationId: string, file: File): Promise<string> {
-    if (uploaded.current?.file === file) return uploaded.current.url
+    const before = uploadedURL(file)
+    if (before) return before
     try {
       setBanner('Uploading the attachment…')
       const prepared = await prepareClientUpload(file, 'work')
@@ -449,6 +452,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
           people={people}
           audits={jobAudits}
           authorName={authorName}
+          uploadedURL={uploadedURL}
           onClose={() => setEditing(null)}
           onSave={commit}
         />
