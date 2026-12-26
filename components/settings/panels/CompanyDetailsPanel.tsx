@@ -34,7 +34,7 @@ import {
 } from '@/components/settings/SettingsDirty'
 import { useApplyLiveWhenClean, useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
 import { validateLogoFile } from '@/lib/orgSetup/orgSetupSettings'
-import { launchCountryOptions } from '@/lib/canonical'
+import { COMPANY_LOGO_COPY, launchCountryOptions } from '@/lib/canonical'
 import {
   PanelHeader,
   SectionLabel,
@@ -309,7 +309,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 3000)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save company details.')
+      setError(saveError instanceof Error ? saveError.message : COMPANY_LOGO_COPY.saveFailed)
     } finally {
       setSaving(false)
     }
@@ -435,13 +435,13 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
         </div>
       </SettingsCard>
 
-      <SectionLabel label="Company logo" />
+      <SectionLabel label={COMPANY_LOGO_COPY.title} />
       <SettingsCard>
         <div className="flex items-center gap-4 p-4">
           <div className="flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-xl bg-slate-100">
             {logoPreview ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={logoPreview} alt="Company logo" className="h-full w-full object-contain" />
+              <img src={logoPreview} alt={COMPANY_LOGO_COPY.title} className="h-full w-full object-contain" />
             ) : (
               <svg className="h-7 w-7 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
                 <path
@@ -465,7 +465,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
               onClick={() => fileInput.current?.click()}
               className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
             >
-              Upload logo
+              {COMPANY_LOGO_COPY.upload}
             </button>
             {logoPreview && (
               <button
@@ -483,13 +483,13 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
                 }}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
               >
-                {logoFile ? 'Clear selection' : 'Remove logo'}
+                {logoFile ? COMPANY_LOGO_COPY.clearSelection : COMPANY_LOGO_COPY.remove}
               </button>
             )}
           </div>
         </div>
         <p className="px-4 pb-4 text-xs text-slate-500">
-          JPEG, PNG or PDF up to 5 MB. Shown on Home and the Site Audit report header.
+          {COMPANY_LOGO_COPY.footer}
         </p>
       </SettingsCard>
 

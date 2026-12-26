@@ -69,6 +69,7 @@ import { pendingBookingCases } from './offlinePendingBookings.samples'
 import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 import { androidLastPagesCases } from './androidLastPages.samples'
 import { overtimeReportTimesCases } from './overtimeReportTimes.samples'
+import { androidAnswerCases } from './androidAnswers.samples'
 import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
 import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
@@ -84,6 +85,7 @@ import { formerPersonLinkCases } from './formerPersonLink.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
 import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
 import { ownReminderAndFilterCases } from './ownRemindersAndFilters.samples'
+import { memberDetailsCases } from './memberDetails.samples'
 import { ownCompanyCases } from './ownCompany.samples'
 import { timesheetSmallFaultCases } from './timesheetSmallFaults.samples'
 import { siteAuditEditCases } from './siteAuditEdit.samples'
@@ -582,6 +584,7 @@ export const CONTRACT_NO_READER: Readonly<Record<string, string>> = {
   reportChecks: '1.65.0: parseReportCheckDocument; written by the server only (report checks), never by an app.',
   deletedPeople: '1.59.0: parseFormerPersonDocument; web writes it on delete, samples follow once iOS writes it.',
   memberNames: '1.81.0: parseMemberNameDocument; web writes it (Edit user, My profile), samples follow once iOS writes it.',
+  memberDetails: 'parseMemberDetails; web writes it (Edit user and My profile in a company that is not the person\'s own), samples follow once iOS writes it.',
   memberLineManagers: '1.88.0: parseOrgLineManager; web writes it (Edit user in a company that is not the person\'s home, invite accept), samples follow once iOS writes it.',
   acceptedBookingClashes: 'Pair keys only (clashPairKey / isClashAccepted read the id); no document reader.',
   dismissedWarnings: 'Dismiss key is the document id; no document reader.',
@@ -2784,6 +2787,7 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of androidLastPagesCases()) out.push(sample as RuleCallCase)
   // 1.194.2: the overtime's own times, a saved report's check, a report before its period has ended.
   for (const sample of overtimeReportTimesCases()) out.push(sample as RuleCallCase)
+  for (const sample of androidAnswerCases()) out.push(sample as RuleCallCase)
   for (const sample of androidScreenCheckCases()) out.push(sample as RuleCallCase)
   // Android P350, P751, P774, P788.
   for (const sample of androidWaitingScreenCases()) out.push(sample as RuleCallCase)
@@ -2810,6 +2814,7 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of keepingWorkCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
+  for (const sample of memberDetailsCases()) out.push(sample as RuleCallCase)
   // The owner's list of 26 December: notices and access.
   for (const sample of noticesAndAccessCases()) out.push(sample as RuleCallCase)
   // Android P701, P702.

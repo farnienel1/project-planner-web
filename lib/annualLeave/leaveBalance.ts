@@ -6,6 +6,7 @@ import {
   canViewPersonPay,
   isPlatformOwnerEmail,
   leaveRequestCheck,
+  memberLeaveCarriesOver,
   type AnnualLeaveBalanceInput,
   type LeaveRequestCheck,
   type LeaveRequestPick,
@@ -101,6 +102,7 @@ export function userLeaveBalance(input: {
     | 'annualLeaveYearAllowance'
     | 'annualLeaveYearAllowanceKey'
     | 'employmentStartDate'
+    | 'detailsHere'
   > | null
   bookings: HolidayBooking[]
   /**
@@ -133,7 +135,7 @@ export function userLeaveBalanceInput(input: UserLeaveBalanceArgs): AnnualLeaveB
     daysPerYear: user?.annualLeaveDaysPerYear,
     startMonth: user?.annualLeaveYearStartMonth,
     endMonth: user?.annualLeaveYearEndMonth,
-    carriesOver: user?.annualLeaveCarriesOver,
+    carriesOver: memberLeaveCarriesOver({ keptHere: Boolean(user?.detailsHere), stored: user?.annualLeaveCarriesOver, companyDefault: defaults.carriesOver }),
     yearAllowance: user?.annualLeaveYearAllowance,
     yearAllowanceKey: user?.annualLeaveYearAllowanceKey,
     orgDaysPerYear: defaults.daysPerYear,

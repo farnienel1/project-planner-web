@@ -269,7 +269,7 @@ const removed = (input: Parameters<typeof userDeleteWrites>[0]) =>
     .flatMap((step) => step.writes)
     .filter((write) => write.op === 'delete')
     .map((write) => write.path.replace('organizations/org-1/', ''))
-    .filter((path) => !/^(users|memberNames|memberLineManagers)\//.test(path))
+    .filter((path) => !/^(users|memberNames|memberLineManagers|memberDetails)\//.test(path))
 const SAMS = ['bookings/b-u-sam', 'bookings/b-row-sam', 'bookings/b-row-sam-2', 'managerSiteBookings/m-u-sam', 'operatives/u-sam', 'operatives/row-sam', 'operatives/row-sam-2']
 const BARE = ['userEmails/office@site.example', 'bookings/b-row-bare', 'operatives/row-bare', 'operatives/row-jo']
 const KIMS = ['operatives/row-kim', 'operatives/old-kim', 'operatives/row-kim-2', 'bookings/b-row-kim', 'bookings/b-row-kim-2']

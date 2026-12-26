@@ -1,7 +1,7 @@
 'use client'
 
 import { postcodeInputValue } from '@/lib/maps/ukPostcode'
-import { launchCountryOptions } from '@/lib/canonical'
+import { COMPANY_LOGO_COPY, launchCountryOptions } from '@/lib/canonical'
 import { useMemo, useRef, useState } from 'react'
 import { FormInput, FormLabel, FormSelect } from '@/components/forms/FormShell'
 import { LogoCropModal } from '@/components/setup/LogoCropModal'
@@ -173,7 +173,7 @@ export function OrganisationDetailsStep({
         <div>
           <SetupStepHeader
             eyebrow="Branding"
-            title="Company logo"
+            title={COMPANY_LOGO_COPY.title}
             description="JPEG, PNG or PDF up to 5 MB. Optionally crop to trim edges — any shape is fine."
           />
           <SetupCard>
@@ -190,7 +190,7 @@ export function OrganisationDetailsStep({
               </div>
               <div className="flex-1 space-y-2">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
-                  Upload logo
+                  {COMPANY_LOGO_COPY.upload}
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -205,7 +205,7 @@ export function OrganisationDetailsStep({
                     onClick={() => handleLogoSelected(null)}
                     className="block text-sm font-semibold text-slate-500 hover:text-slate-700"
                   >
-                    Remove logo
+                    {COMPANY_LOGO_COPY.remove}
                   </button>
                 )}
                 <p className="text-xs text-slate-500">

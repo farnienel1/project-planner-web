@@ -19,6 +19,7 @@
  */
 
 import { USER_PERMISSION_FIELDS, type PermissionToggleDef, type UserPermissionField } from './userProfile'
+import { isGhostUser } from './userRosterSegment'
 
 export type PermissionLevel = 'admin' | 'manager' | 'operative'
 
@@ -579,6 +580,8 @@ export function accountTypeWritePermissions(
  */
 export const ACCOUNT_TYPE_OTHER_COMPANY_NOTE =
   "This person's profile belongs to another company. Their user type changes here only; their profile in the other company is not changed."
+/** 1.196.0: no app offers a ghost another user type; this is the refusal should one ask. */
+export const ACCOUNT_TYPE_GHOST_MESSAGE = 'A ghost has no app login, so they cannot be a manager or an administrator.'
 export const ACCOUNT_TYPE_SUPER_ADMIN_MESSAGE =
   'The Super Admin stays an administrator. Pass Super Admin to another admin first (Change Super Admin).'
 
@@ -609,7 +612,8 @@ function sameOrg(value: unknown, organizationId: string): boolean {
  * not this organisation's to rewrite; their level here is read from the membership and members entry,
  * `organizationLevelFor`) and `note` is `ACCOUNT_TYPE_OTHER_COMPANY_NOTE`. 1.191.0: the same, without the note, for an
  * account that names no company and is in `members`. Refused (`super_admin`) when a super admin would stop being an admin;
- * of those two kinds of account only this company's creator (`creatorUserId`) is one here. Only admins and super admins of the organisation may run it (security rules).
+ * of those two kinds of account only this company's creator (`creatorUserId`) is one here. 1.196.0: also refused
+ * (`invalid`, `ACCOUNT_TYPE_GHOST_MESSAGE`) for a ghost, which has no app login, to any type but operative. Only admins and super admins of the organisation may run it (security rules).
  */
 export function accountTypeChangeWrites(input: {
   person: Record<string, unknown> & { id: string }
@@ -635,6 +639,7 @@ export function accountTypeChangeWrites(input: {
   if (!person || !uid || !org || (kind !== 'admin' && kind !== 'manager' && kind !== 'operative')) {
     return { ok: false, reason: 'invalid', message: 'Choose a user type.' }
   }
+  if (kind !== 'operative' && isGhostUser({ ghost: person.ghost })) return { ok: false, reason: 'invalid', message: ACCOUNT_TYPE_GHOST_MESSAGE }
   const otherCompany =
     person.organizationId != null && String(person.organizationId).trim() !== '' && !sameOrg(person.organizationId, org)
   // 1.191.0 (the owner's list, 97): an account that names no company, on this company's own list. That list is its level

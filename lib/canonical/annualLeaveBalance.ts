@@ -10,6 +10,7 @@
 import { addDaysInZone, dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { leaveRecordDayKeys } from './leaveRequests'
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { employmentTypeOnDay, employmentTypeTransition, normalizeEmploymentType, type EmploymentTypeUser } from './userProfile'
 import { calendarInstantMs } from './storedInstants'
 
@@ -618,20 +619,28 @@ export function applyRemainingOverride(input: {
  * null: the balance then counts the whole year as before 1.40.0 (no employment filter) rather than reading a stripped
  * document as self-employed with no allowance. `payProfile` null with `payProfileRead` true means none is stored: the
  * person's document is the record.
+ *
+ * Owner decision 26 Dec (§11, §14): of somebody whose own company is another one than the open one (give both ids) only the
+ * pay profile here counts, also while `privatePay` is off: the type on the account is their own company's. With no type
+ * chosen here it is null, so this company's leave settings count the whole year.
  */
 export function annualLeaveEmploymentInput(input: {
   person: Record<string, unknown> | null | undefined
+  organizationId?: unknown
+  homeOrganizationId?: unknown
   payProfile?: { fields: Record<string, unknown> } | null
   privatePay: boolean
   payProfileRead: boolean
 }): EmploymentTypeUser | null {
-  const person = input.person ?? {}
+  const elsewhere = ownCompanyIsAnother({ organizationId: input.organizationId, homeOrganizationId: input.homeOrganizationId })
+  const person = elsewhere ? {} : input.person ?? {}
   let record: Record<string, unknown> = person
-  if (input.privatePay) {
+  if (input.privatePay || elsewhere) {
     if (!input.payProfileRead) return null
     if (input.payProfile) record = { ...person, ...input.payProfile.fields }
   }
   const str = (value: unknown) => (typeof value === 'string' && value.trim() ? value : null)
+  if (elsewhere && !str(record.employmentType)) return null
   const at = record.employmentTypeEffectiveAt
   return {
     employmentType: str(record.employmentType),

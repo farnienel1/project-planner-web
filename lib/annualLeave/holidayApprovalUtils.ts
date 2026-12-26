@@ -7,7 +7,7 @@ import {
   canDecideLeave,
   canSelfBookAnnualLeave,
   leaveApproverIds,
-  leaveDecisionQueue,
+  leaveDecisionList,
   leaveDecisionRequester,
   lineManagerIds,
   leaveSubmitLabel,
@@ -17,6 +17,7 @@ import {
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { holidayBookingDayKeys } from './holidayDayKeys'
 import { isPendingHolidayRequest } from '@/lib/stores/holidayStore'
 import { normalizeDocumentId } from '@/lib/canonical'
 
@@ -157,7 +158,7 @@ export function getPendingHolidayRequests(bookings: HolidayBooking[]): HolidayBo
   return bookings.filter(isPendingHolidayRequest)
 }
 
-/** The arguments of `leaveDecisionQueue` for this viewer (Home's Tasks count passes them to `homePendingTasks`). */
+/** The arguments of `leaveDecisionQueue` and `leaveDecisionList` for this viewer (Home's Tasks count passes them to `homePendingTasks`). */
 export function leaveDecisionInput(bookings: HolidayBooking[], user: User, users: User[]) {
   return {
     viewer: { id: user.id, role: staffAccountRole(user) },
@@ -167,6 +168,7 @@ export function leaveDecisionInput(bookings: HolidayBooking[], user: User, users
         booking,
         userId: booking.userId ?? null,
         operativeId: booking.operativeId ?? null,
+        startDayKey: holidayBookingDayKeys(booking).startDayKey,
         status: booking.status,
         cancellationRequestedAt: booking.cancellationRequestedAt ? booking.cancellationRequestedAt.getTime() : null,
         cancellationRequestedByUserId: booking.cancellationRequestedByUserId ?? null,
@@ -176,7 +178,7 @@ export function leaveDecisionInput(bookings: HolidayBooking[], user: User, users
   }
 }
 
-/** Pending leave/cancellation requests the current user should action (`leaveDecisionQueue`). */
+/** Pending leave/cancellation requests the current user should action, latest first day on top (`leaveDecisionList`). */
 export function getPendingHolidayApprovalsForUser(
   bookings: HolidayBooking[],
   user: User | null,
@@ -184,9 +186,9 @@ export function getPendingHolidayApprovalsForUser(
   operatives: Operative[]
 ): HolidayBooking[] {
   if (!user) return []
-  // `leaveDecisionQueue`: pending requests and cancellation requests this viewer may decide (`canDecideLeave`).
+  // `leaveDecisionList`: pending requests and cancellation requests this viewer may decide (`canDecideLeave`), in order.
   const input = leaveDecisionInput(bookings, user, users)
-  const queued = leaveDecisionQueue(input.viewer, input.requests, input.roster)
+  const queued = leaveDecisionList(input.viewer, input.requests, input.roster)
   return queued.map((entry) => entry.booking)
 }
 

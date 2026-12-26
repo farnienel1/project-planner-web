@@ -274,7 +274,8 @@ function renderMaterialRequest(input) {
     supplierName: '',
     userName: caller.displayName,
     userEmail: caller.email,
-    userPhone: phoneText(caller.phone || input.data.senderPhone),
+    // Outside their own company only the number this organisation has: the one an app sends is their account's.
+    userPhone: phoneText(caller.phone || (caller.phoneKeptHere ? '' : input.data.senderPhone)),
     userCompany: input.orgName,
     jobNumber: requireText(input.data.jobNumber, 80, 'jobNumber'),
     siteName: clamp(input.data.siteName, 200),

@@ -24,7 +24,7 @@ import {
   notifyLeaveChangedForPerson,
 } from '@/lib/annualLeave/notifyHolidayRequestDecision'
 import { leaveBalanceShowsEmploymentType, userLeaveBalance, userLeaveBankHolidayRange, userLeaveReportYearMonths } from '@/lib/annualLeave/leaveBalance'
-import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
+import { leaveSettingsRead, useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { addAnnualLeaveAdjustment, useAnnualLeaveAdjustments, type AnnualLeaveAdjustmentSave } from '@/lib/annualLeave/leaveAdjustments'
 import { LEAVE_NOTE_HINT, annualLeaveBalanceNotes, canAdjustAnnualLeave, canViewAnnualLeaveAdjustments, normalizeDocumentId } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -494,14 +494,14 @@ export function OperativeAnnualLeaveCalendar({
             carriedForward={balance.carriedForward}
             adjustmentDays={balance.adjustmentDays}
             notes={annualLeaveBalanceNotes(balance, { showsEmploymentType: leaveBalanceShowsEmploymentType(user, subject, users) })}
-            leaveYearStart={dayFromKey(balance.startDayKey)}
-            leaveYearEnd={dayFromKey(balance.endDayKey)}
+            leaveYearStart={leaveSettingsRead(subject) ? dayFromKey(balance.startDayKey) : null}
+            leaveYearEnd={leaveSettingsRead(subject) ? dayFromKey(balance.endDayKey) : null}
             loading={
               !leaveDefaultsLoaded || !balanceBank.loaded || !leaveEmployment.ready || (viewerMaySeeAdjustments && !adjustmentsRead.loaded && !adjustmentsRead.error)
             }
-            error={viewerMaySeeAdjustments ? adjustmentsRead.error : null}
+            error={leaveEmployment.error ?? (viewerMaySeeAdjustments ? adjustmentsRead.error : null)}
           />
-          {viewerMayAdjust && balance.hasAllowance && subject && organization?.id && user ? (
+          {viewerMayAdjust && balance.hasAllowance && subject && leaveSettingsRead(subject) && organization?.id && user ? (
             <LeaveAdjustmentForm
               // Another person or leave year is another form: a late answer never shows in it.
               key={`${subject.id}|${balance.yearKey}`}
@@ -533,7 +533,7 @@ export function OperativeAnnualLeaveCalendar({
               }}
             />
           ) : null}
-          {viewerMaySeeAdjustments ? (
+          {viewerMaySeeAdjustments && leaveSettingsRead(subject) ? (
             <LeaveAdjustmentsList adjustments={adjustments} yearKey={balance.yearKey} showAuthor hasAllowance={balance.hasAllowance} roster={users} />
           ) : null}
         </>

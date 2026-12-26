@@ -72,6 +72,15 @@ test('89: Sam, whose own company is A, passes B on: only B is written, also when
   assert.equal(fieldsOf(membership('sam'))[0].isSuperAdmin, false)
 })
 
+test('1.196.0: a ghost is made neither an administrator nor the Super Admin; nothing is written and it is said', async () => {
+  store.set('users/gus', { ...account('gus', ORG, { role: 'operative', adminAccess: false, operativeMode: true, permissions: { operativeMode: true } }), ghost: true, passwordSet: false })
+  const gus = session('gus', ORG, { ghost: true })
+  const roster = [session('ann', ORG, { isSuperAdmin: true }), gus]
+  await assert.rejects(useUserStore.getState().changeAccountType(gus, 'admin', ORG, roster), /no app login/)
+  await assert.rejects(useUserStore.getState().transferSuperAdmin(ORG, 'ann', 'gus', roster), /Could not change super admin/)
+  assert.deepEqual(written(), [])
+})
+
 test('90: the list, the profile and Edit user show whether somebody is active here, not in their own company', async () => {
   await useOrgUserStore.getState().loadUsers(ORG)
   assert.deepEqual(['sam', 'max', 'kim'].map((id) => listed(id).isActive), [true, true, true])
@@ -82,9 +91,10 @@ test('90: the list, the profile and Edit user show whether somebody is active he
   await useUserStore.getState().setUserActive('sam', false, ORG, useOrgUserStore.getState().rosterDocuments)
   assert.deepEqual(written(), [`update ${membership('sam')}`])
   assert.equal(store.get('users/sam')?.isActive, true, 'company A is as it was')
-  store.set('users/sam', { ...store.get('users/sam'), mobileNumber: '07700 900123' })
+  const seen = new FakeTimestamp(Date.UTC(2026, 5, 1))
+  store.set('users/sam', { ...store.get('users/sam'), lastSeenAt: seen, mobileNumber: '07700 900123' })
   listeners.get('users/sam')!({ id: 'sam', exists: () => true, data: () => store.get('users/sam'), metadata: { fromCache: false, hasPendingWrites: false } })
-  assert.deepEqual([listed('sam').mobileNumber, listed('sam').isActive], ['07700 900123', false], 'after a live change of the account too')
+  assert.deepEqual([listed('sam').lastSeenAt?.getTime(), listed('sam').mobileNumber, listed('sam').isActive], [Date.UTC(2026, 5, 1), undefined, false], 'after a live change of the account too')
   await useOrgUserStore.getState().loadUsers(ORG, { force: true })
   assert.equal(listed('sam').isActive, false, 'after a new load too')
   const opened = (await useUserStore.getState().getUser('sam', { payEditor: true })) as User

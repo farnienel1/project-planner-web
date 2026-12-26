@@ -7731,7 +7731,7 @@ test('1.10.0 canDeleteUser follows the users delete rule', () => {
 test('1.10.0 userDeleteWrites: account batch first, then future bookings with tombstones, roster rows, invitations', () => {
   const day = Date.parse('2026-11-03T09:00:00Z')
   const past = Date.parse('2026-10-01T09:00:00Z')
-  const steps = rb110UserDeleteWrites({
+  const [details, ...steps] = rb110UserDeleteWrites({
     orgId: 'ORG',
     user: { id: 'U1', email: 'Op@X.com', role: operative, formerUserIds: ['OLD'] },
     actorUserId: 'adm',
@@ -7759,6 +7759,8 @@ test('1.10.0 userDeleteWrites: account batch first, then future bookings with to
     'organizations/ORG/memberLineManagers/U1',
     'organizations/ORG',
   ])
+  // §11: this organisation's record of their details, before it and by itself: refused, it costs no other write.
+  assert.deepEqual(details, { step: 'account', writes: [{ op: 'delete', path: 'organizations/ORG/memberDetails/U1', optional: true }] })
   // 1.88.0: this organisation's line-manager record goes too, as an optional write, and only this organisation's.
   assert.deepEqual(steps[0].writes[5], { op: 'delete', path: 'organizations/ORG/memberLineManagers/U1', optional: true })
   assert.deepEqual(steps[0].writes[6], { op: 'update', path: 'organizations/ORG', deleteFields: ['members.U1'] })
@@ -13411,9 +13413,9 @@ test('1.31.0 userDeleteWrites: an operatives manager runs the account step one w
   assert.deepEqual(steps.map((step) => step.writes.map((write) => write.path)), [
     ['users/OP/private/taxIds'], ['users/OP/orgMemberships/ORG'], ['organizations/ORG/userEmails/op@x'], ['organizations/ORG/memberNames/OP'], ['users/OP'], ['organizations/ORG'],
   ])
-  const admin = R112.userDeleteWrites({ orgId: 'ORG', user: { id: 'OP', email: 'op@x', role }, actorUserId: 'A', platform: 'web', nowIso: '2026-11-04T10:00:00Z' })
+  const [, ...admin] = R112.userDeleteWrites({ orgId: 'ORG', user: { id: 'OP', email: 'op@x', role }, actorUserId: 'A', platform: 'web', nowIso: '2026-11-04T10:00:00Z' })
   // 1.88.0: the admin's single batch also deletes this organisation's line-manager record (an Operatives manager's plan
-  // above leaves it out: only admins may delete it).
+  // above leaves it out, and the record of their details before it: only admins may delete them).
   assert.equal(admin[0].writes.length, 7)
   assert.equal(admin[0].writes.some((write) => write.path === 'organizations/ORG/memberLineManagers/OP'), true)
 })
@@ -18184,7 +18186,7 @@ test('1.59.0 userDeleteWrites puts the former-person record in the batch that de
     ['organizations/org/operatives/op-1', 'organizations/org/deletedPeople/op-1'],
   ])
   const admin = R112.userDeleteWrites({ ...base, formerPerson })
-  const record = admin[0].writes.find((w) => w.path === 'organizations/org/deletedPeople/u1')
+  const record = admin[1].writes.find((w) => w.path === 'organizations/org/deletedPeople/u1')
   assert.ok(record && record.op === 'set' && record.optional === true)
   assert.deepEqual(record.op === 'set' && record.serverTimestampFields, ['deletedAt'])
   const ops = R112.userDeleteWrites({ ...base, formerPerson, actorManagesOperatives: true })

@@ -3,6 +3,8 @@ import { UserRole as Role } from '@/types'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { membershipPermissions } from '@/lib/orgMembership/orgRoleFlags'
 import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
+import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
+import { membershipTogglesHeld } from '@/lib/staff/rosterLevel'
 import {
   chooseSessionOrganization,
   isSuperAdminHere,
@@ -196,22 +198,6 @@ function isAdminRole(value: unknown): boolean {
   return roleToken(value).includes('admin')
 }
 
-/** Keys actually stored on a membership. A role-only stub has none. */
-function explicitPermissionKeys(record: Record<string, unknown>): Set<string> {
-  const keys = new Set<string>()
-  const nested =
-    record.permissions && typeof record.permissions === 'object'
-      ? (record.permissions as Record<string, unknown>)
-      : {}
-  for (const key of Object.keys(record)) {
-    if (typeof record[key] === 'boolean') keys.add(key)
-  }
-  for (const key of Object.keys(nested)) {
-    if (typeof nested[key] === 'boolean') keys.add(key)
-  }
-  return keys
-}
-
 /**
  * Rights for a different company come from that company's membership.
  * When this browser is in the company on the user document, that document is the profile.
@@ -224,7 +210,8 @@ export function applyDeviceOrgMembership(
   listedRole?: string | null
 ): User {
   const here = deviceOrgMembership(user, documentOrganizationId, activeOrganizationId, membership, listedRole)
-  return here === user ? user : withSuperAdminHere(here, openOrganizationCreator(here.organizationId))
+  // §11, §14: their mobile number, photo, trade, leave settings and Timesheets are this company's, never the account's.
+  return here === user ? user : withDetailsHere(withSuperAdminHere(here, openOrganizationCreator(here.organizationId)), here.organizationId)
 }
 
 function deviceOrgMembership(
@@ -282,7 +269,8 @@ function deviceOrgMembership(
   }
 
   const membershipRole = membership.role || listedRole
-  const stub = explicitPermissionKeys(membership).size === 0
+  // `accountActive` is no toggle: a role that was turned off and on again still gives all of its rights.
+  const stub = Object.keys(membershipTogglesHeld(membership)).length === 0
   // 1.191.0: a role and nothing else is the level here (`organizationLevelFor`), also for a Super Admin of their own company;
   // this company's creator stays an admin (before the creator is known, whoever its list has as an admin).
   // An account that stores this company as a path is in its own company: as before.

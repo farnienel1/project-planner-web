@@ -24,6 +24,7 @@ import { WebUpdateGate } from '@/components/client/WebUpdateGate'
 import { PasskeyReminder } from '@/components/auth/PasskeyReminder'
 import { installMemberNames } from '@/lib/staff/memberNamesLive'
 import { installMemberLineManagers } from '@/lib/staff/memberLineManagersLive'
+import { installMemberDetails } from '@/lib/staff/memberDetailsLive'
 
 export default function DashboardLayout({
   children,
@@ -39,6 +40,8 @@ export default function DashboardLayout({
   useEffect(() => installMemberNames(), [])
   // Rulebook 1.88.0 §8, §11: a visiting member's line manager in this company (their membership here).
   useEffect(() => installMemberLineManagers(), [])
+  // §11, §14: what this company keeps of a visiting member (mobile, photo, trade, leave settings, Timesheets).
+  useEffect(() => installMemberDetails(), [])
   const needsMfa =
     mfaPending ||
     isMfaGateOpen(user?.id || firebaseUser?.uid) ||

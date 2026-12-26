@@ -47,5 +47,9 @@ if (typeof canonical.orgComplianceRemindersDue !== 'function' || typeof canonica
 if (typeof canonical.organizationEraseDue !== 'function' || typeof canonical.organizationSubscriptionRenews !== 'function') {
   throw new Error('packed rulebook missing organisation erasure helpers (run npm run build:canonical)')
 }
+// Rulebook §11: the sender's phone on material emails (email/handler.js) needs the rule for people of another company.
+if (typeof canonical.detailsKeptHere !== 'function' || typeof canonical.organizationDetailsPerson !== 'function') {
+  throw new Error('packed rulebook missing member details helpers (run npm run build:canonical)')
+}
 
 module.exports = canonical

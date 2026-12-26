@@ -200,7 +200,7 @@ async function editSam(openCompany: string, change: (user: User) => User): Promi
 }
 const REFUSED = "Change this in Sam's own company."
 
-test('109: in another company a toggle, the trade or an annual leave setting is refused, and nothing is written', async () => {
+test('109: in another company a toggle, the trade or an annual leave setting is refused for a saver who is no admin there, and nothing is written', async () => {
   const edits: Record<string, (user: User) => User> = {
     Materials: (user) => ({ ...user, permissions: { ...user.permissions, materials: false } }),
     trade: (user) => ({ ...user, tradeTypePreset: 'Plumber' }),
@@ -336,17 +336,22 @@ test('P796 1: while pay is not private a day rate in his own company goes on his
   switches.setSecuritySwitchConfigForTests(null)
 })
 
-test('P796 4: the mobile number: refused for an admin elsewhere, never for the person themselves; the name still goes on', async () => {
+test('P796 4, 26 Dec: the mobile number given in another company goes on its own record of him, by an admin there or by himself', async () => {
   useAuthStore.setState({ user: admin })
   const mobile = (user: User): User => ({ ...user, mobileNumber: '07700 900123' })
-  assert.equal(await editSam('COMPANY-B', mobile), REFUSED)
-  assert.equal(writes.length, 0)
+  const here = 'organizations/COMPANY-B/memberDetails/SAM'
+  assert.equal(await editSam('COMPANY-B', mobile), 'saved')
+  assert.equal((store.get(here) as Data).mobileNumber, '07700 900123')
+  assert.deepEqual(store.get('users/SAM'), sam(), 'his account is as it was')
   assert.equal(await editSam('COMPANY-A', mobile), 'saved')
+  assert.equal((store.get('users/SAM') as Data).mobileNumber, '07700 900123')
+  assert.equal([...store.keys()].some((path) => path.includes('memberDetails')), false, 'his own company keeps no record')
   assert.equal(await editSam('COMPANY-B', (user) => ({ ...user, firstName: 'Samuel' })), 'saved')
   assert.equal((store.get('users/SAM') as Data).firstName, 'Sam', 'his account keeps its name')
   signInAs('SAM')
   assert.equal(await editSam('COMPANY-B', mobile), 'saved')
-  assert.equal((store.get('users/SAM') as Data).mobileNumber, '07700 900123')
+  assert.equal((store.get(here) as Data).mobileNumber, '07700 900123')
+  assert.equal((store.get('users/SAM') as Data).mobileNumber, undefined)
 })
 
 test('P796 2: Delete user in another company is refused with his name, and nothing goes; in his own he goes', async () => {

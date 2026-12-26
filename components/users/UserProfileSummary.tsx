@@ -11,7 +11,7 @@ import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore
 import { lastActiveText, personLastSeenAt } from '@/lib/users/lastActive'
 import { useUserStore } from '@/lib/stores/userStore'
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
-import { displayTradeType } from '@/lib/staff/staffTradeTypes'
+import { tradeTextOf } from '@/lib/staff/staffTradeTypes'
 import { canOpenEditProfile, markedSuperAdminHere, roleLabel } from '@/lib/staff/userEditPermissions'
 import { rosterStatusLabel } from '@/lib/staff/userRosterUtils'
 import { UserAvatar } from '@/components/users/UserAvatar'
@@ -41,6 +41,7 @@ import { useOrganizationCurrency, useOrganizationTimeZone } from '@/lib/stores/o
 import { normalizeEmploymentType } from '@/lib/ios-parity/enums'
 import { personQualificationRows } from '@/lib/qualifications/personQualifications'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
+import { memberDetailText } from '@/lib/canonical/memberDetails'
 
 /** `notChosen`: nobody has chosen their type here, which is known only once this company's pay for them was read. */
 function employmentLabel(value: string | undefined, notChosen: boolean, read: PayProfileReadResult | null) {
@@ -172,7 +173,7 @@ export function UserProfileSummary({
   const name = `${target.firstName} ${target.surname}`.trim() || roleLabel(target)
   const status = rosterStatusLabel(target)
   const nowIso = new Date().toISOString()
-  const tradeText = displayTradeType(target.tradeTypePreset, target.tradeTypeCustom)
+  const tradeText = tradeTextOf(target)
   const lineManagerText = lineManager?.label ?? 'Not set'
   const lineManagerNames = lineManager && lineManager.ids.length > 0 ? lineManager.ids.map((entry) => entry.name).join(', ') : lineManagerText
   const employmentText = employmentLabel(pay?.employmentType, typeNotChosen(organization?.id, { ...target, employmentType: pay?.employmentType }), payRead)
@@ -231,7 +232,7 @@ export function UserProfileSummary({
           <dl className="up-dl">
             {/* Rulebook 1.34.0: a ghost has no email, phone or login (an invited ghost shows the invitation email). */}
             {!isGhostUser(target) || target.email ? <SummaryRow label="Email" value={target.email} /> : null}
-            {!isGhostUser(target) ? <SummaryRow label="Mobile" value={target.mobileNumber || '—'} /> : null}
+            {!isGhostUser(target) ? <SummaryRow label="Mobile" value={target.detailsHere ? memberDetailText(target.mobileNumber, target.detailsHere) : target.mobileNumber || '—'} /> : null}
             {!isGhostUser(target) ? (
               <SummaryRow
                 label="Last active"

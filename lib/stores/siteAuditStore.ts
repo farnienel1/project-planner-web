@@ -55,10 +55,11 @@ import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialW
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { employmentOf, homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
+import { homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { followViewer, rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
 import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
 import { holdStaffHere, readMembershipHere, watchMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
+import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
   forgetPayProfiles,
@@ -268,10 +269,8 @@ function userForThisOrganisation(id: string, data: Record<string, unknown>, orga
   if (!prepared) return null
   const user = mapOrgUser(id, prepared)
   if (!user || !isOfAnotherCompany(organizationId, user)) return user
-  // Their pay fields are this company's; the leave balance still reads the type on the account (`accountEmployment`).
-  const here = { ...withTypeAsStored(organizationId, user, prepared), accountEmployment: employmentOf(mapOrgUser(id, data)) }
-  // 1.191.0: active here, never whether they are in their own company.
-  return withStatusHere(here, organizationId)
+  // 1.191.0: active here, never whether they are in their own company. And this company's details, none of the account's.
+  return withDetailsHere(withStatusHere(withTypeAsStored(organizationId, user, prepared), organizationId), organizationId)
 }
 
 async function fetchOrganisationRoster(
@@ -527,7 +526,7 @@ async function fetchOrganisationRoster(
         const patch = missingOrganizationIdPatch(data, organizationId, true)
         const row = userForThisOrganisation(snap.id, patch ? { ...data, ...patch } : data, organizationId, true)
         // The document as stored: an account that names no company has its level from this company's list too.
-        memberRows[index] = row ? withCompanyLevel(row, data, memberList) : row
+        memberRows[index] = row ? withDetailsHere(withCompanyLevel(row, data, memberList), organizationId) : row
       } catch (error) {
         if (memberReadFailure == null) memberReadFailure = error
         memberRows[index] = 'failed'
@@ -836,7 +835,7 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
           const data = snap.data() as Record<string, unknown>
           const row = userForThisOrganisation(snap.id, data, organizationId, true)
           // Their level here, as the full load gives it: the document's own is their level in another company.
-          const user = row && withCompanyLevel(row, data, liveMemberList(organizationId))
+          const user = row && withDetailsHere(withCompanyLevel(row, data, liveMemberList(organizationId)), organizationId)
           if (user) applyLiveRosterRows(organizationId, [user.organizationId ? user : { ...user, organizationId }])
         },
         () => undefined
@@ -1016,20 +1015,18 @@ function readStoredRoster(organizationId: string): User[] {
         return Number.isNaN(parsed.getTime()) ? undefined : parsed
       }
       return [
-        // Kept from before the pay of this company was read, or by an older version: the same rule as a row just read.
-        overlayListedUserPay(organizationId, {
+        // Kept from before the pay and details of this company were read, or by an older version: the same rule as a row
+        // just read.
+        withDetailsHere(overlayListedUserPay(organizationId, {
           ...row,
           createdAt,
           updatedAt,
           employmentTypeEffectiveAt: revive(row.employmentTypeEffectiveAt),
-          ...(row.accountEmployment
-            ? { accountEmployment: { ...row.accountEmployment, employmentTypeEffectiveAt: revive(row.accountEmployment.employmentTypeEffectiveAt) } }
-            : {}),
           lastSeenAt: revive(row.lastSeenAt),
           policyAcceptedAt: revive(row.policyAcceptedAt),
           permissions,
           role: admin && row.role === UserRole.OPERATIVE ? UserRole.ADMIN : row.role,
-        }),
+        }), organizationId),
       ]
     })
   } catch {
@@ -1240,7 +1237,9 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
   patchListedUser: (saved) => {
     // Edit user opens the account itself: somebody of another company keeps the level and the list they have here.
     const visiting = Boolean(listedRosterOrgId) && isOfAnotherCompany(listedRosterOrgId, saved)
-    const user = visiting ? withCompanyLevel(saved, { organizationId: homeOf(saved) }, liveMemberList(listedRosterOrgId)) : saved
+    const user = visiting
+      ? withDetailsHere(withCompanyLevel(saved, { organizationId: homeOf(saved) }, liveMemberList(listedRosterOrgId)), listedRosterOrgId)
+      : saved
     listedUserRevision += 1
     invalidateOrgLoad(ORG_USER_LOAD_KEY)
     const email = user.email.trim().toLowerCase()

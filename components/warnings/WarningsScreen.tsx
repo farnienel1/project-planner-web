@@ -10,6 +10,7 @@ import type { QualificationExpiryWarning, UnverifiedOperativeWarning } from '@/l
 import { leaveWarningAnnualLeaveHref, type LeaveCoverageWarning } from '@/lib/warnings/leaveCoverageWarnings'
 import {
   LEAVE_COVER_WARNING_TITLE,
+  WARNINGS_SCANNING_COPY,
   WARNING_CARD_ACTION_LABELS,
   WARNING_DISMISS_COPY,
   warningCard,
@@ -670,9 +671,9 @@ export function WarningsScreen({
         <div className="empty card pad">
           {loading ? (
             <>
-              <p className="text-[18px] font-semibold">Scanning for warnings…</p>
+              <p className="text-[18px] font-semibold">{WARNINGS_SCANNING_COPY.title}</p>
               <p className="mx-auto mt-2 max-w-md text-[14px] text-(--ink3)">
-                Keep this screen open until results appear.
+                {WARNINGS_SCANNING_COPY.body}
               </p>
             </>
           ) : (

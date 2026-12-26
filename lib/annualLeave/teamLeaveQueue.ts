@@ -30,14 +30,12 @@ export function teamLeaveBookings(bookings: HolidayBooking[], people: AnnualLeav
   return bookings.filter((b) => people.some((p) => bookingMatchesPerson(b, p)))
 }
 
-/** Pending requests and cancellation requests this viewer may decide, newest first (the Team tab's queue). */
+/** Pending requests and cancellation requests this viewer may decide, in `leaveDecisionList` order (the Team tab's queue). */
 export function teamLeaveDecisionQueue(
   teamBookings: HolidayBooking[],
   user: User | null,
   users: User[],
   operatives: Operative[]
 ): HolidayBooking[] {
-  return getPendingHolidayApprovalsForUser(teamBookings, user, users, operatives)
-    .filter((b) => isPendingHolidayRequest(b))
-    .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
+  return getPendingHolidayApprovalsForUser(teamBookings, user, users, operatives).filter((b) => isPendingHolidayRequest(b))
 }

@@ -60,11 +60,13 @@ beforeEach(() => {
   })
 })
 
-/** The mobile number on the account changes, and the live listener hears it. */
+/** The account changes, and the live listener hears it: `lastSeenAt` shows for everybody, the mobile number of their own company's people only. */
 const changesLive = (id: string) => {
-  store.set(`users/${id}`, { ...store.get(`users/${id}`), mobileNumber: '07700 900123' })
+  const seen = new FakeTimestamp(Date.UTC(2026, 5, 1))
+  store.set(`users/${id}`, { ...store.get(`users/${id}`), mobileNumber: '07700 900123', lastSeenAt: seen })
   hears(id)
-  assert.equal(listed(id).mobileNumber, '07700 900123')
+  const elsewhere = store.get(`users/${id}`)?.organizationId === 'org-a'
+  assert.deepEqual([listed(id).mobileNumber, listed(id).lastSeenAt?.getTime()], [elsewhere ? undefined : '07700 900123', Date.UTC(2026, 5, 1)])
 }
 const openCompanyDocument = (members: Data) => useOrganizationDocumentStore.setState({ organizationId: ORG, data: { creatorUserId: 'ann', members } })
 
@@ -104,7 +106,7 @@ test('the type of a person of another company is "Not set" until this company ch
   assert.deepEqual(chosen(), [false, false, true, true])
   hears('sam')
   assert.deepEqual(chosen(), [false, false, true, true], 'after a live change too')
-  assert.equal(listed('sam').accountEmployment?.employmentType, 'self_employed', 'leave still follows the account')
+  assert.equal(JSON.stringify(listed('sam')).includes('self_employed'), false, 'the type on the account is nowhere on the row')
 
   store.set(`organizations/${ORG}/payProfiles/sam`, { userId: 'sam', employmentType: 'self_employed' })
   await useOrgUserStore.getState().loadUsers(ORG, { force: true })

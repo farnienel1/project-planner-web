@@ -55,8 +55,8 @@ test('nothing goes wrong: everything goes and nothing is left to say', async () 
 
 test('the answer to every step is lost: each is looked at, the plan carries on, and the admins are told once', async () => {
   accountHidden()
-  // The account, the notice to the other admin, the booking, their row and the invitation.
-  weakSignal.lostAnswers = 5
+  // Their details, the account, the notice to the other admin, the booking, their row and the invitation.
+  weakSignal.lostAnswers = 6
   const result = await press()
   assert.equal(weakSignal.lostAnswers, 0)
   assert.deepEqual([result.gone, result.goneNow, result.left, result.formerRecordSkipped], [true, true, null, false])
@@ -96,8 +96,18 @@ test('a later step is refused: they are deleted, what is left is named, and a se
   await assert.rejects(press(), 'nothing is left to finish')
 })
 
+test('a server that does not know the record of their details yet: that alone stays behind, and the rest goes as before', async () => {
+  store.set(at('memberDetails/u-sam'), { mobileNumber: '07700 900001' })
+  store.set(at('memberNames/u-sam'), { firstName: 'Samuel', surname: 'Lee' })
+  refused.add(at('memberDetails/u-sam'))
+  const result = await press()
+  assert.deepEqual([result.gone, result.left, result.formerRecordSkipped], [true, null, false])
+  assert.deepEqual(here(), GONE)
+  assert.deepEqual([store.has(at('deletedPeople/u-sam')), store.has(at('memberNames/u-sam')), store.has(at('memberDetails/u-sam'))], [true, false, true])
+})
+
 test('the answer is lost and the server cannot be reached: not known, never failed, and a second press carries on', async () => {
-  weakSignal.lostAnswers = 2
+  weakSignal.lostAnswers = 3
   serverSays.set('users/u-sam', 'unavailable')
   const first = await press()
   assert.deepEqual([first.gone, first.goneNow, first.left?.outcome, first.left?.steps[0]], [false, false, 'unknown', 'account'])
@@ -112,7 +122,7 @@ test('an invitation nobody took up, on no list of the company: the list of peopl
   store.set(`organizations/${ORG}`, { name: 'Site Ltd', members: { 'u-admin': 'admin' } })
   store.delete(at(`userEmails/${EMAIL}`))
   accountHidden()
-  weakSignal.lostAnswers = 2
+  weakSignal.lostAnswers = 3
   const result = await press(() => {
     serverSays.set(`organizations/${ORG}`, 'permission-denied')
     serverSays.set(at(`userEmails/${EMAIL}`), 'permission-denied')

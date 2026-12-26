@@ -162,3 +162,18 @@ test('1.186.0, P812: their own claim, one of a deleted account and the rows on a
   assert.deepEqual(await samDeletes(null, 'u-gone'), everything)
   assert.deepEqual(await samDeletes(account('Kim', { email: '', name: 'Deleted user' }), 'u-kim'), everything, 'a deleted profile has no email')
 })
+
+test('what a company kept of the person goes with their account, a colleague\'s stays', async () => {
+  const record = (uid: string) => `organizations/org-1/memberDetails/${uid}`
+  await samDeletesNamedRows({ 'users/u-kim': account('Kim'), [record('u-sam')]: { mobileNumber: '1' }, [record('u-kim')]: { mobileNumber: '2' } }, 'u-kim')
+  assert.deepEqual([store.has(record('u-sam')), store.has(record('u-kim'))], [false, true])
+})
+
+test('and in every other company they were in, also when the delete is tried again after their account was emptied', async () => {
+  const theirs = 'organizations/org-2/memberDetails/u-sam'
+  const other = { 'organizations/org-2': { name: 'Other Ltd', creatorUserId: 'u-bea', members: { 'u-bea': 'admin', 'u-sam': 'operative' } }, 'users/u-bea': account('Bea', { email: 'bea@site.example', organizationId: 'org-2' }), [theirs]: { mobileNumber: '1' } }
+  await samDeletesNamedRows(other, 'u-sam')
+  assert.equal(store.has(theirs), false)
+  await samDeletesNamedRows(other, 'u-sam', { email: '', firstName: 'Deleted', surname: 'user', name: 'Deleted user' })
+  assert.deepEqual([store.has('users/u-sam'), store.has(theirs)], [false, false])
+})

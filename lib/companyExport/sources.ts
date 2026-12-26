@@ -28,7 +28,7 @@ export type ExportFile = {
 /** The CSV files, in README order. */
 export const EXPORT_FILES = {
   organisation: { file: 'organisation.csv', title: 'Organisation', description: 'The organisation document: company details, working hours, leave defaults, payment runs, warning settings and other settings. Billing is reduced to the plan status.' },
-  people: { file: 'people.csv', title: 'People', description: 'User accounts of this organisation (users where organizationId is this organisation, plus members listed on the organisation; a member whose own account belongs to another company with name and contact details only). Push tokens, confirmation tokens and tax ids are left out.' },
+  people: { file: 'people.csv', title: 'People', description: 'User accounts of this organisation (users where organizationId is this organisation, plus members listed on the organisation; a member whose own account belongs to another company with name and email only; what this company keeps of them is in member-details.csv). Push tokens, confirmation tokens and tax ids are left out.' },
   operatives: { file: 'operatives.csv', title: 'Operatives', description: 'Operative roster rows (organizations/{orgId}/operatives), including assigned qualifications.' },
   managers: { file: 'managers.csv', title: 'Managers', description: 'Manager roster rows (organizations/{orgId}/managers).' },
   subcontractors: { file: 'subcontractors.csv', title: 'Subcontractors', description: 'Subcontractor firms and their contacts.' },
@@ -42,6 +42,7 @@ export const EXPORT_FILES = {
   timesheets: { file: 'timesheets.csv', title: 'Timesheets', description: 'Timesheets (settings/timesheet_{userId}_{periodStart}, and the timesheets collection when used): lines, price work, expenses, reviews and sign-off.' },
   ratesHistory: { file: 'rates-history.csv', title: 'Rates history', description: 'Effective-dated day / hourly rate history (operativeDayRateHistory).' },
   payProfiles: { file: 'pay-profiles.csv', title: 'Pay profiles', description: 'Private pay profiles (payProfiles): pay basis, rates and employment type per person.' },
+  memberDetails: { file: 'member-details.csv', title: 'Member details', description: 'This company\'s own details of a member whose account belongs to another company (memberDetails, documentId is the user id): mobile number, trade, start date, leave settings and timesheets.' },
   operativeProfiles: { file: 'operative-profiles.csv', title: 'Operative profiles', description: 'The operativeProfiles pay and line-manager mirror.' },
   materials: { file: 'materials.csv', title: 'Materials', description: 'Job material lines and their order status.' },
   materialOrders: { file: 'material-orders.csv', title: 'Material orders', description: 'Quote and order send records (materialSendRecords).' },
@@ -127,6 +128,7 @@ const FILE_FOR_COLLECTION: Record<string, ExportFileKey> = {
   skills: 'skills',
   [PAY_RATE_HISTORY_COLLECTION]: 'ratesHistory',
   payProfiles: 'payProfiles',
+  memberDetails: 'memberDetails',
   operativeProfiles: 'operativeProfiles',
   warningResolutions: 'warningResolutions',
   acceptedBookingClashes: 'acceptedClashes',
@@ -301,16 +303,17 @@ export const EXCLUSION_NOTES: readonly string[] = [
   'Sign-in data held by Firebase Authentication (passwords, sign-in methods). The export never reads it.',
   'Uploaded files themselves (photos, certificates, RAMS, logos): files.csv lists each one with its name, kind and storage path (no download links, 1.72.0), but the binaries are not in the zip.',
   ...Object.entries(EXCLUDED_COLLECTIONS).map(([name, why]) => `${name}: ${why}.`),
-  'Other companies\' data, and each person\'s memberships of other companies. A member whose own account belongs to another company is listed with their name and contact details only (their account\'s other settings and pay belong to that company).',
+  'Other companies\' data, and each person\'s memberships of other companies. A member whose own account belongs to another company is listed with their name and email only (their account\'s other details, settings and pay belong to that company); what this company set for them is in member-details.csv and pay-profiles.csv.',
   'Invitations (they hold the secret link that accepts them) and account confirmation links.',
 ]
 
 /**
  * Rulebook 1.71.0 (data minimisation): a member anchored on this organisation (its `members` keys or creator) whose
- * own users document names ANOTHER organisation is exported with these fields only — their home profile's pay,
- * permissions, leave settings and the like belong to that other company.
+ * own users document names ANOTHER organisation is exported with these fields only — their home profile's mobile number,
+ * pay, permissions, leave settings and the like belong to that other company (the number since the owner's decision of
+ * 26 Dec); this company's own are its `memberDetails` record of them.
  */
-export const FOREIGN_USER_KEPT_FIELDS = ['firstName', 'surname', 'lastName', 'name', 'displayName', 'email', 'phone', 'mobileNumber', 'mobile', 'phoneNumber'] as const
+export const FOREIGN_USER_KEPT_FIELDS = ['firstName', 'surname', 'lastName', 'name', 'displayName', 'email'] as const
 
 /** A users document as exported: whole when it belongs to this organisation (or names none), else minimised. */
 export function exportUserDocument(

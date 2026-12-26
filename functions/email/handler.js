@@ -307,7 +307,17 @@ function createSendEmailHandler(deps) {
         memberNameSettled && memberNameSettled.status === 'fulfilled' && memberNameSettled.value
           ? canonical.parseMemberNameDocument(decoded.uid, memberNameSettled.value)
           : null
-      caller = callerProfile(decoded, memberName && user ? { ...user, firstName: memberName.firstName, surname: memberName.surname } : user)
+      // Rulebook §11 `organizationDetailsPerson`: outside their own company their phone is the one this organisation has.
+      const keptHere = Boolean(user) && canonical.detailsKeptHere({ organizationId: orgId, homeOrganizationId: user.organizationId })
+      const person = keptHere
+        ? canonical.organizationDetailsPerson({
+            organizationId: orgId,
+            person: user,
+            ...(await deps.reader.getMemberDetails(orgId, decoded.uid).then((record) => ({ record, read: 'loaded' }), () => ({ record: null, read: 'failed' }))),
+          })
+        : user
+      caller = callerProfile(decoded, memberName && person ? { ...person, firstName: memberName.firstName, surname: memberName.surname } : person)
+      caller.phoneKeptHere = keptHere
       if (!serverMode) {
         const membership = membershipRead
         const active = canonical.organizationMemberActive({ organizationId: orgId, userId: decoded.uid, organization: org, user, membership })

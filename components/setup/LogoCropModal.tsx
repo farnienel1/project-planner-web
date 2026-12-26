@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { COMPANY_LOGO_COPY } from '@/lib/canonical'
 
 const MAX_OUTPUT_EDGE = 1024
 const MAX_DISPLAY_WIDTH = 400
@@ -91,7 +92,7 @@ export function LogoCropModal({ file, onCancel, onConfirm }: LogoCropModalProps)
         if (cancelled) return
         setImageSrc(src)
       } catch {
-        if (!cancelled) setError('Could not load this file. Try a JPEG or PNG image.')
+        if (!cancelled) setError(COMPANY_LOGO_COPY.unreadable)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -112,7 +113,7 @@ export function LogoCropModal({ file, onCancel, onConfirm }: LogoCropModalProps)
       const dispH = Math.max(1, Math.round(img.height * scale))
       initCrop(img.width, img.height, dispW, dispH)
     }
-    img.onerror = () => setError('Could not load image preview.')
+    img.onerror = () => setError(COMPANY_LOGO_COPY.previewFailed)
     img.src = imageSrc
   }, [imageSrc, initCrop])
 

@@ -869,7 +869,7 @@ test("26 Dec: a person of another company signed £250: the page shows it, the l
   const signedAt = new Date('2026-09-20T17:00:00Z')
   const own = { periodStart: base.weekStart, periodEnd: base.weekEnd, operatives: [], bookings: [booking({ operativeId: 'sam' })], managerSiteBookings: [], projects: [project], smallWorks: [], payrollPolicy: DEFAULT_PAYROLL_POLICY, timeZone: 'Europe/London' }
   const sam = (dayRate: number | undefined, elsewhere = true) =>
-    user({ id: 'sam', email: 'sam@x.com', dayRate, payBasis: dayRate ? 'day' : undefined, ...(elsewhere ? { organizationId: 'org-a', accountEmployment: { employmentType: 'self_employed' } } : {}) } as never)
+    user({ id: 'sam', email: 'sam@x.com', dayRate, payBasis: dayRate ? 'day' : undefined, ...(elsewhere ? { organizationId: 'org-a', detailsHere: 'loaded' } : {}) } as never)
   const lines = (person: User) => collectTimesheetPayroll({ ...own, user: person })
   const record = draftSignedBookingRecord({ lines: lines(sam(250, false)).lineItems, bookings: own.bookings, managerSiteBookings: [], timeZone: 'Europe/London' })
   const signed = { ...emptyTimesheetDraft(), operativeSignedAt: signedAt, operativeSignedByName: 'Sam', operativeSignedBookings: record, operativeSignedBookingsAt: signedAt, operativeSignedBookingsSignedAt: signedAt }

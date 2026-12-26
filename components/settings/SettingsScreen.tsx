@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
 import { updatePassword, EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -27,9 +27,10 @@ import {
   rulebookVersionLabel,
   payePaydayBanner,
   SENSITIVE_VALUE_MAX,
-  writeMetadataFields,
 } from '@/lib/canonical'
 import { readStoredRates } from '@/lib/canonical/payRate'
+import { memberDetailText } from '@/lib/canonical/memberDetails'
+import { saveOwnDetails } from '@/lib/staff/ownDetailsSave'
 import {
   MEMBER_NAMES_COLLECTION,
   memberNameEditPlan,
@@ -132,6 +133,14 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       utrNumber: '',
     })
   )
+  // Somebody visiting: this company's record of them can come after the page opened, or be another company's next.
+  const details = user?.detailsHere
+  const [mobileOf, setMobileOf] = useState(details)
+  if (mobileOf !== details) {
+    setMobileOf(details)
+    setMobile(user?.mobileNumber || '')
+    setBaseline((previous) => JSON.stringify({ ...(JSON.parse(previous) as Record<string, string>), mobile: user?.mobileNumber || '' }))
+  }
   const currencyCode = useOrganizationCurrency()
   const timeZone = useOrganizationTimeZone()
   const [saving, setSaving] = useState(false)
@@ -216,6 +225,8 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       // Review of #442 (fail closed): before the users document has loaded its organisation is unknown, and then only
       // this company's entry is written, never the account name.
       const homeOrganizationId = useAuthStore.getState().currentUserDocument?.organizationId
+      // Their mobile number is this company's own in a company that is not theirs (`memberDetailsWrites`).
+      const companies = { userId: user.id, organizationId: organization?.id, homeOrganizationId: homeOrganizationId || user.homeOrganizationId }
       const namePlan = memberNameEditPlan({ organizationId: organization?.id, homeOrganizationId })
       if (nameChanged) {
         const nameError = memberNameValidationError({ firstName, surname })
@@ -223,14 +234,12 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
         if (!namePlan.writeEntry) throw new Error('Open the company first, then change your name there.')
       }
       if (profileChanged) {
+        const writeAccountName = namePlan.writeAccount && nameChanged
         const fields: Record<string, unknown> = {
           ...(mobileChanged ? { mobileNumber: mobile.trim() } : {}),
-          updatedAt: serverTimestamp(),
-          ...(writeMetadataFields(user.id, 'web') ?? {}),
+          ...(writeAccountName ? { firstName: firstName.trim(), surname: surname.trim() } : {}),
         }
-        const writeAccountName = namePlan.writeAccount && nameChanged
-        if (writeAccountName) Object.assign(fields, { firstName: firstName.trim(), surname: surname.trim() })
-        if (writeAccountName || mobileChanged) await updateDoc(doc(db, 'users', user.id), fields)
+        if (writeAccountName || mobileChanged) await saveOwnDetails({ ...companies, set: fields })
       }
       if (nameChanged && organization?.id && namePlan.writeEntry) {
         await setDoc(doc(db, 'organizations', organization.id, MEMBER_NAMES_COLLECTION, user.id), {
@@ -255,7 +264,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
               ...(mobileChanged ? { mobileNumber: mobile.trim() } : {}),
             },
             useOperativeStore.getState().operatives,
-            { actor: 'self' }
+            { actor: 'self', previousMobile: before.mobile }
           )
         } catch (e: unknown) {
           rowCopyError = profileSaveStepFailedText({ step: 'operativesRecord', actor: 'self', reason: e instanceof Error ? e.message : '' })
@@ -335,11 +344,13 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       )
       // The download URL carries the new object's token, so it differs from every older copy.
       // profilePhotoUpdatedAt tells other screens and iOS the photo changed.
-      await updateDoc(doc(db, 'users', user.id), {
-        profilePhotoURL: url,
-        profilePhotoUpdatedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        ...(writeMetadataFields(user.id, 'web') ?? {}),
+      // In a company that is not their own it is this company's photo of them (`memberDetailsWrites`).
+      await saveOwnDetails({
+        userId: user.id,
+        organizationId: organization.id,
+        homeOrganizationId: useAuthStore.getState().currentUserDocument?.organizationId || user.homeOrganizationId,
+        set: { profilePhotoURL: url },
+        serverTimeFields: ['profilePhotoUpdatedAt'],
       })
       const current = useAuthStore.getState().user
       if (current) useAuthStore.setState({ user: { ...current, profilePhotoURL: url, profilePhotoUpdatedAt: new Date() } })
@@ -411,7 +422,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           hint={organization?.id ? `Your name in ${orgName || 'this company'} only. Your other companies keep theirs.` : undefined}
         ><Input value={firstName} onChange={e => setFirstName(e.target.value)} /></FormField>
         <FormField label="Surname"><Input value={surname} onChange={e => setSurname(e.target.value)} /></FormField>
-        <FormField label="Mobile number"><Input value={mobile} onChange={e => setMobile(e.target.value)} type="tel" /></FormField>
+        <FormField label="Mobile number"><Input value={mobile} onChange={e => setMobile(e.target.value)} type="tel" disabled={details != null && details !== 'loaded'} placeholder={details && memberDetailText('', details)} /></FormField>
       </div>
 
       <div className="space-y-3 card pad">

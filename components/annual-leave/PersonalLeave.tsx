@@ -7,7 +7,7 @@ import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { annualLeaveBalanceNotes, holidayRequestRanges, leaveDecisionNoteText, leaveRowStatus, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
-import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
+import { leaveSettingsRead, useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/dayStatus'
@@ -61,11 +61,12 @@ export function LeaveSummary({
    * the viewer may see the person's pay (`canViewPersonPay`).
    */
   notes?: AnnualLeaveBalanceNotes | null
-  leaveYearStart: Date
-  leaveYearEnd: Date
+  /** Null while the leave settings are not read (somebody visiting, `leaveSettingsRead`): their leave year is not known. */
+  leaveYearStart: Date | null
+  leaveYearEnd: Date | null
 }) {
   const used = Math.max(0, taken + pending)
-  const ratio = hasAllowance && allowance > 0 ? Math.min(1, used / allowance) : taken > 0 ? 1 : 0
+  const ratio = !leaveYearStart ? 0 : hasAllowance && allowance > 0 ? Math.min(1, used / allowance) : taken > 0 ? 1 : 0
   const circumference = 2 * Math.PI * 28
   const over = hasAllowance && remaining != null && remaining < 0
 
@@ -80,7 +81,7 @@ export function LeaveSummary({
   return (
     <div className="rounded-2xl border border-slate-200 bg-(--card) p-4 shadow-xs">
       <p className="text-sm font-semibold text-slate-700">
-        {format(leaveYearStart, 'MMM yyyy')} – {format(leaveYearEnd, 'MMM yyyy')}
+        {leaveYearStart && leaveYearEnd ? `${format(leaveYearStart, 'MMM yyyy')} – ${format(leaveYearEnd, 'MMM yyyy')}` : '…'}
       </p>
       <div className="mt-3 flex items-center gap-4">
         <svg viewBox="0 0 72 72" className="h-16 w-16 shrink-0" aria-hidden>
@@ -238,13 +239,15 @@ export function PersonalLeave({
   // The person's own balance: they may see their own employment type (`canViewPersonPay`).
   const notes = annualLeaveBalanceNotes(balance, { showsEmploymentType: true })
   const figuresLoading = !bank.loaded || !leaveEmployment.ready || !adjustmentsRead.loaded
+  // Somebody visiting: until this company's leave settings for them are read there is no balance to go by.
+  const settingsRead = leaveSettingsRead(user)
   const carriedForward = balance.carriedForward
   const remaining = balance.remaining ?? 0
   const hasAllowance = balance.hasAllowance
   // Rulebook 1.125.0 §9 (`leavePicksSummary`): the days picked, what is left after them, and whether that is over.
   const picksSummary = leavePicksSummary({
     picks: picks.map((pick) => ({ dayKey: '', timeSlot: pick.slot })),
-    remaining: hasAllowance ? remaining : null,
+    remaining: hasAllowance && settingsRead ? remaining : null,
   })
   const selectedUnits = picksSummary.total
   // Rulebook 1.123.0 §9 (owner decision 14 Dec): the same check and words as every app — a picked day already on
@@ -369,12 +372,12 @@ export function PersonalLeave({
         carriedForward={carriedForward}
         adjustmentDays={balance.adjustmentDays}
         notes={notes}
-        leaveYearStart={leaveYear.start}
-        leaveYearEnd={leaveYear.end}
+        leaveYearStart={settingsRead ? leaveYear.start : null}
+        leaveYearEnd={settingsRead ? leaveYear.end : null}
         loading={figuresLoading}
-        error={adjustmentsRead.error}
+        error={leaveEmployment.error ?? adjustmentsRead.error}
       />
-      <LeaveAdjustmentsList adjustments={adjustments} yearKey={balance.yearKey} showAuthor={false} hasAllowance={balance.hasAllowance} />
+      {settingsRead ? <LeaveAdjustmentsList adjustments={adjustments} yearKey={balance.yearKey} showAuthor={false} hasAllowance={balance.hasAllowance} /> : null}
 
       <section className="space-y-3">
         <div>
@@ -405,7 +408,7 @@ export function PersonalLeave({
           <div className={`rounded-2xl border p-3 ${picksSummary.over ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold text-slate-800">{picksSummary.totalText} {picksSummary.unit} selected</span>
-              {hasAllowance ? (
+              {!settingsRead ? null : hasAllowance ? (
                 <span className={picksSummary.over ? 'font-semibold text-(--red)' : 'text-slate-600'}>
                   Remaining after {picksSummary.remainingAfterText}
                 </span>
@@ -413,7 +416,7 @@ export function PersonalLeave({
                 <span className="text-slate-600">Taken after {formatLeaveCount(taken + pending + selectedUnits)}</span>
               )}
             </div>
-            {requestCheck.warning ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}
+            {requestCheck.warning && settingsRead ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}
             <div className="space-y-2">
               {picks.map((pick) => (
                 <div key={pick.day.toISOString()} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-2 py-2">

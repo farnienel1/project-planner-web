@@ -307,6 +307,8 @@ export const OPERATIONAL_COLLECTION_PATHS = {
   /** 1.81.0 (§11): a person's name in this organisation (`memberNameWriteFields`). */
   memberNames: 'organizations/{orgId}/memberNames',
   memberLineManagers: 'organizations/{orgId}/memberLineManagers',
+  /** §11: the details of a person whose own company is another one (`memberDetailsWrites`). */
+  memberDetails: 'organizations/{orgId}/memberDetails',
   /** 1.83.0 (§31): insurance & accreditations, one document (`orgComplianceMergePayload`); admins only. */
   orgCompliance: 'organizations/{orgId}/orgCompliance',
   /** 1.65.0 (§25, §26): one server check per saved overtime / claims report (`reportCheckWriteFields`). */
