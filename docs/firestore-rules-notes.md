@@ -302,7 +302,7 @@ Findings from the full platform scan of 16 Nov ("Security rules" and "Uploads, n
 
 ### `orgIdsMatch`
 
-UUID / org strings may differ by case or accidental whitespace (website imports, copy/paste).
+UUID / org strings may differ by case or accidental whitespace (website imports, copy/paste). Compared as text (1.192.1): `a.trim().lower() == b.trim().lower()`; the id of a new organisation is a UUID in one letter case that is not in use in either.
 
 ### `truthyBool`
 

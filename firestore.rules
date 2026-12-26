@@ -1,10 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   function orgIdsMatch(a, b) {
-    return a is string && b is string && (
-      a.lower() == b.lower() ||
-      a.lower().matches('^\\s*' + b.lower() + '\\s*$')
-    );
+    return a is string && b is string && a.trim().lower() == b.trim().lower();
   }
 
   function truthyBool(v) {
@@ -1042,7 +1039,8 @@ service cloud.firestore {
       resource.data.creatorUserId == request.auth.uid
     );
 
-    allow create: if request.auth != null && orgCreateShape(request.resource.data);
+    allow create: if request.auth != null && orgId.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}') &&
+      !exists(/databases/(default)/documents/organizations/$(orgId.lower())) && !exists(/databases/(default)/documents/organizations/$(orgId.upper())) && orgCreateShape(request.resource.data);
     function orgCreateShape(d) {
       let b = d.get('billing', {'status': 'pending'});
       let sub = d.get('subscription', {'status': 'pending'});

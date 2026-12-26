@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.192.0
+Version: 1.192.1
 Updated: 2026-12-26
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -883,6 +883,7 @@ Deployed only from `project-planner-web/firestore.rules`. Apps hide controls too
 - **Who the caller is: Auth custom claims** (1.32.4; `authClaimsForPerson`, design `docs/rules-claims-design.md`). The rules read the caller's own role and company facts from their ID token's custom claim `pp`, not from their documents: per organisation they belong to (their users document names it, its `members` map lists them, or they created it) the role (`callerOrgRole` before billing), the `members` entry, member-and-active, home, creator, admin (users document or `members`), Super Admin, the Projects / Small works toggles and annual-leave self-booking for that organisation; and from their users document the admin-like, operative, operatives-manager, Super Admin, exists and inactive flags. Each is the 1.32.3 rule computed once from the same fields. The Cloud Function (`authClaimsOnUserWrite`, `authClaimsOnMembershipWrite`, `authClaimsOnOrganizationWrite`) recomputes them when `users/{uid}` (`AUTH_CLAIMS_USER_FIELDS`), a membership, or an organisation's `members` / `creatorUserId` changes, sets them only when they changed, and writes the marker `users/{uid}/private/authClaims` `{ v }` (read by the person, written by the server only). **Staleness:** a change reaches the rules on the person's next ID token — at once for an app that listens to the marker and refreshes (`authClaimsTokenIsStale`: web from 1.32.4, iOS from the build that ships the hand-off), otherwise within an hour. Deactivation and removal also revoke the person's refresh tokens; a token issued before the change still works until it expires (at most an hour). Without claims (none set yet) every role-decided rule refuses. Organisations that do not fit in the claims (Firebase's 1,000-byte limit; home first, then by role and id) are refused for that person. **Still read from documents** (claims cannot exist yet, or the data is not the caller's role): self-create, founder bootstrap and invite acceptance; the caller's alias ids and names; billing and deletion (`orgBillingOpen`); everything about other documents (job managers, line managers, subjects, placeholders).
 - **Organisation:** only a current admin edits `organizations/{orgId}`; billing is never written by an app; ownership (`creatorUserId`) passes only from the current Super Admin to another admin (or by the platform owner). A demoted creator cannot edit. **1.12.0:** `isSuperAdmin` (on `users/{uid}` and on a membership) changes only by that organisation's Super Admin (its creator, or a users document of it that is already super admin) or the platform owner — never on one's own document by anyone else, and a self-created profile is super admin only for the creator; an admin who is not the Super Admin never changes the role, permissions, active flag or company of the Super Admin or the creator (names and other fields stay editable).
 - **Platform owner** (1.12.0): `isPlatformOwner` is the Auth token email `info@projectplanner.us` with `email_verified == true`, never a users document's `email`.
+- **Company ids** (1.192.1): two company ids are the same when their text is, without regard to capitals or blanks around them (`orgIdsMatch`). The id of a new company is a UUID, all in capitals (iPhone) or all in small letters (website), that no company has yet in either form.
 - **Deactivated people** (1.12.0, §14): `canAccessOrganization`, `callerOrgRole`, the admin tests and co-member reads refuse a person deactivated in that organisation (their users document of that organisation `isActive: false`; for a member from another company, their membership `accountActive` false). 1.32.4: read from the auth claims (above), so it applies on the person's next token (refresh tokens are revoked). Their own users document and memberships stay readable. Known limit: an admin from another company deactivated only on their membership here keeps the members-map admin test.
 - **Identity links on users** (1.12.0): on their own document a person never changes `formerUserIds` or `sameEmailUserIds`, and changes `email` only to their signed-in Auth email; a self-created profile carries alias ids only from the invite placeholder it copies plus that placeholder's id (`inviteMigrationFormerIdWriteFields`), and none when re-created by a returning member or a founder. Admins write them (Manage Users, the admin backfill). Linking a former person, or an id in Data health, never takes an id that is somebody else's account or `operatives` entry (§11; the apps check it, the security rules cannot). Rules read the caller's alias ids only from a users document of that organisation.
 - **Company settings documents** (`settings/{id}` such as job types and trades): admins and managers. Health & safety documents stay open to the team. Deadlines (`deadlines_…`, `deadlineAssignments`): everybody who is not at operative level changes them, which is who has the button (`canManageDeadlines`; 1.183.0, fault 17); an operative reads them.
@@ -1415,6 +1416,8 @@ Android P360, P472 (`lib/canonical/toolboxTalkSigning.ts`) and P470 (`toolboxTal
 
 ## Deploy notes
 
+**1.192.1** (company ids, §16): **Firestore rules deploy needed**, by the Firebase rules deploy workflow right after the merge. No index, Storage or Functions change.
+
 **1.165.0** (Health & safety saves keep what others saved, §1): hosting only: **no Firestore rules, Storage rules, index or Functions change; no migration writes**. Nothing stored changes by itself. `minimumIosBuild` **not needed**: nothing stored has a new shape, and an older build saves as before.
 
 **1.164.0** (the owner's answers on toolbox talks and deadlines, §23, §39): hosting only: **no Firestore rules, Storage rules, index or Functions change; no migration writes**. Nothing stored changes by itself; a deadline stored with no due date is saved with none (`due: null`), as both apps already read it. `minimumIosBuild` **not needed**: display only.
@@ -1741,6 +1744,13 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.192.1 — 2026-12-26
+
+Firestore rules: company ids.
+
+- **Company ids** (§16): `orgIdsMatch` compares two ids as text, and the id of a new company is a UUID, all in capitals or all in small letters, that no company has yet in either form. Every id the apps make is of that form, so nothing changes for anybody using them. Companies that exist keep their id. No app code.
+- **Deploy:** the Firestore rules, right after the merge, by the Firebase rules deploy workflow. No index, Storage or Functions change. `minimumIosBuild`: no.
 
 ### 1.192.0 — 2026-12-26
 

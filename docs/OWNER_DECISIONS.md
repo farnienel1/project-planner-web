@@ -3184,3 +3184,9 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **37**: a job's Health & safety has one copy, the phones'. What only the website's second copy held is moved over once per job, when it is opened or saved on the website; that copy is then marked and no longer used. Nothing is deleted. | ✓ built, website; nothing to change on the phones |
 | 26 Dec | **65**: an exact repeat of a sub contractor booking is refused: same firm, job, day, slot or hours, and people. The same press again after a lost answer finds its own booking. Anything that differs is booked. | ✓ built, rulebook + website; iPhone and Android follow, and where the iPhone shows the words is asked separately |
 | 26 Dec | **To confirm, 65:** the *people* are compared, not only how many: Dave alone and Steve alone are two bookings. When some of the picked days repeat, those are left out without a word and the others are booked, as for the company's own people. | built so |
+
+## 26 Dec 2026: company ids in the Firestore rules (1.192.1)
+
+| Decision | Status |
+|---|---|
+| Owner, 26 Dec: "Publish the secruity fix" (company ids, rulebook §16): merge and publish the Firestore rules once GitHub's tests pass. | Rules 1.192.1; published by the workflow right after the merge |
