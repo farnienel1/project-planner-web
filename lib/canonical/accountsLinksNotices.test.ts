@@ -132,7 +132,7 @@ test('P776: a new mobile goes to the person only, and is refused outside their o
 
 test('P776, 1.186.0: what refuses a name or a new email', () => {
   const refused = Object.keys(IDENTITY_EDITS).map((name) => [name, edit(name).refusal]).filter(([, words]) => words)
-  const taken = 'A user with email kim@site.example already exists in this organisation.'
+  const taken = 'This email has already been used within this organisation.'
   assert.deepEqual(Object.fromEntries(refused), {
     'no email': 'Email cannot be empty.',
     'an email that is not an address': 'Enter a valid email address.',
@@ -166,7 +166,7 @@ test("P776, the other answers: the old claim, the Managers row, the other accoun
   assert.deepEqual(words, [
     'Email cannot be empty.',
     'Enter a valid email address.',
-    'A user with email kim@site.example already exists in this organisation.',
+    'This email has already been used within this organisation.',
     'A ghost has no email. Use “Give app access” to invite them.',
   ])
   assert.equal(edit('nothing changed', IDENTITY_OTHER_ANSWERS).refusal, null)

@@ -4,8 +4,10 @@
  * each page break, hairline rows, the navy total box and page numbers. Rebuilt from the saved copy
  * (`overtimeReports/{id}`). Every text is `overtimeReportRows` (header, table, a declined line's "Declined by {name}",
  * the out-of-date mark); this file only lays it out (`InvoiceFamilyPdf`). Same layout as iOS `OvertimeReportPDFLayout`.
+ * 1.194.2: with `organization` (the company's document, once read) the times are the overtime's own, before and after the
+ * working day as two rows; `outOfDate` is `overtimeReportCheck`'s answer.
  */
-import { overtimeReportRows, type OvertimeReportRowsExtras, type OvertimeReportSnapshot } from '@/lib/canonical'
+import { overtimeReportRows, type OvertimeReportRowsExtras, type OvertimeReportRowsOptions, type OvertimeReportSnapshot } from '@/lib/canonical'
 import { familyLogo, InvoiceFamilyPdf, type FamilyColumn } from '@/lib/pdf/invoiceFamilyPdf'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -15,12 +17,14 @@ const DECLINED: readonly [number, number, number] = [0.6, 0.2, 0.15]
 
 export async function buildOvertimeReportPdf(
   snapshot: Pick<OvertimeReportSnapshot, 'userName' | 'companyName' | 'rangeStart' | 'rangeEnd' | 'lines' | 'totals'> & OvertimeReportRowsExtras,
-  options?: { logoUrl?: string | null; timeZone?: string | null; generatedByName?: string | null }
+  options?: { logoUrl?: string | null } & Pick<OvertimeReportRowsOptions, 'timeZone' | 'generatedByName' | 'organization' | 'outOfDate'>
 ): Promise<Uint8Array> {
   const content = overtimeReportRows(snapshot, {
     timeZone: options?.timeZone || organizationZoneOr(),
     generatedByName: options?.generatedByName,
     nowMs: Date.now(),
+    organization: options?.organization,
+    outOfDate: options?.outOfDate,
   })
   const w = await InvoiceFamilyPdf.create({ words: content })
   const logo = await familyLogo(w.pdf, options?.logoUrl)

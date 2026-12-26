@@ -22,6 +22,10 @@ export const PAYE_PAGES_COPY = {
   savedReportsFailed: 'Saved reports could not be loaded.',
   /** A report whose server time is not back yet. */
   savedReportSaving: 'saving…',
+  /** 1.194.2: under the saved reports while `overtimeReportCheck` answers `checking`; the download waits for it. */
+  savedReportChecking: 'Checking for changes…',
+  /** 1.194.2: above the saved reports when `overtimeReportCheck` answers `unread`; the report still downloads. */
+  savedReportsUnchecked: 'We could not check whether bookings have changed since these reports were made. You can still download them.',
   waitingForApproval: 'Waiting for approval',
 } as const
 

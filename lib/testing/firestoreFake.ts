@@ -29,6 +29,8 @@ export const store = new Map<string, Data>()
 export const writes: Array<{ op: 'set' | 'merge' | 'update' | 'delete'; path: string; data: unknown }> = []
 /** The live queries asked for. */
 export const listened: Query[] = []
+/** Every live query in the order asked for, with what it hands its answers and its errors to. */
+export const listening: Array<Query & { next: (answer: unknown) => void; error?: (error: unknown) => void }> = []
 /** What the last live query of a path hands its answers to. */
 export const listeners = new Map<string, (answer: unknown) => void>()
 /** Paths whose next writes are refused (a failed settings copy). */
@@ -186,7 +188,9 @@ const firestore = {
   // Nothing arrives by itself; the test reads what was asked for, and may hand a listener its answer.
   onSnapshot: (query: Query, ...rest: unknown[]) => {
     listened.push({ path: query.path, filters: query.filters })
-    listeners.set(query.path, rest.find((entry) => typeof entry === 'function') as (answer: unknown) => void)
+    const [next, error] = rest.filter((entry) => typeof entry === 'function') as Array<(answer: unknown) => void>
+    listening.push({ path: query.path, filters: query.filters, next, error })
+    listeners.set(query.path, next)
     return () => undefined
   },
 }
@@ -228,6 +232,7 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   store.clear()
   writes.length = 0
   listened.length = 0
+  listening.length = 0
   listeners.clear()
   refused.clear()
   unreadable.clear()
