@@ -349,3 +349,24 @@ export function formerPersonLinkWriteFields(input: {
   if (!metadata) return null
   return { arrayUnion: { formerUserIds: ids }, set: { ...metadata } }
 }
+
+/** 1.196.1: how many ids one save may add to `formerUserIds`; the security rules look each one up and refuse more. */
+export const FORMER_PERSON_LINK_IDS_PER_SAVE = 5
+
+/**
+ * 1.196.1: the saves that link a former person's ids, in the order to make them: `formerPersonLinkWriteFields` in
+ * portions of at most `FORMER_PERSON_LINK_IDS_PER_SAVE` ids. Empty when there is nothing to link. Make the next one
+ * only after the one before it is accepted; when one is refused, stop and say `FORMER_PERSON_LINK_FAILED_NOTE`: what is
+ * linked by then stays, and Data health links the rest.
+ */
+export function formerPersonLinkSaves(
+  input: Parameters<typeof formerPersonLinkWriteFields>[0]
+): NonNullable<ReturnType<typeof formerPersonLinkWriteFields>>[] {
+  const write = formerPersonLinkWriteFields(input)
+  const ids = write?.arrayUnion.formerUserIds ?? []
+  const saves: NonNullable<ReturnType<typeof formerPersonLinkWriteFields>>[] = []
+  for (let from = 0; write && from < ids.length; from += FORMER_PERSON_LINK_IDS_PER_SAVE) {
+    saves.push({ arrayUnion: { formerUserIds: ids.slice(from, from + FORMER_PERSON_LINK_IDS_PER_SAVE) }, set: { ...write.set } })
+  }
+  return saves
+}

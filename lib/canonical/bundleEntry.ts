@@ -2052,6 +2052,8 @@ export {
   formerPersonLabel,
   formerPersonLinkOfferMessage,
   FORMER_PERSON_LINK_FAILED_NOTE,
+  FORMER_PERSON_LINK_IDS_PER_SAVE,
+  formerPersonLinkSaves,
   formerPersonLinkWriteFields,
   formerPersonPath,
   formerPersonRecordFields,

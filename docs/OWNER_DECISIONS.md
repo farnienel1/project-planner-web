@@ -3258,3 +3258,12 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **To ask (Android P530 a):** the iPhone's own words around the logo ("Upload logo (JPEG)", "Image or PDF, up to 5 MB. …", and nothing at all when a photo cannot be read). May it take the website's words? Recommended: yes, after launch. | with the owner; iPhone as it is |
 | 26 Dec | **To ask:** leave requests on Tasks: the iPhone puts the request asked last on top, the website the latest first day of leave. On Annual leave → Team both go by the first day. Which one everywhere? Recommended: the first day of leave. | with the owner; the shared answer is the website's |
 | 26 Dec | **To ask (Android P79):** the lines of a material order (WhatsApp, email and the list on the website) stand in no chosen order on any app: they come as the database gives them, and over 30 the WhatsApp message leaves the last ones out. Recommended: in the order they were added, the first one on top. | with the owner; not built |
+
+## 26 Dec: security rules, and one order for two accounts on one email (1.196.1)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | **What somebody does in a company needs their access there to be on.** Owner: yes. | ✓ rules 1.196.1, `tests/activeAdmin.rules.test.ts` |
+| 26 Dec | **Point 87: a login from before belongs to one person.** Owner: yes. | ✓ rules 1.196.1, `tests/linkedIds.rules.test.ts` |
+| 26 Dec | **Point 95: the website's order everywhere** for two accounts on one email. The last place with an order of its own was the list of exported timesheets. | ✓ web 1.196.1; iPhone with the update after launch |
+| 26 Dec | **Four more pages of the owner console** (Needs you, Organisation page, Audit log, Growth): "Yes, the easy four", once the Android app is on Google Play. The other four (timesheet value, revenue in full, health, emails and notifications) after launch. | planned (`docs/owner-console/PLAN.md` PRs 3, 4, 10, 8) |

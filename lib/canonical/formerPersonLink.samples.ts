@@ -1,5 +1,5 @@
 /** Contract fixtures for linking a former person's old ids (§11). Plain JSON in; the expected answers are the rulebook's. */
-import { formerPeopleForEmail, formerPersonLinkWriteFields, type FormerPersonLinkEntry } from './formerPeople'
+import { formerPeopleForEmail, formerPersonLinkSaves, formerPersonLinkWriteFields, type FormerPersonLinkEntry } from './formerPeople'
 
 const JANE = { id: 'u-jane', displayName: 'Jane Smith', email: 'jane@x.test', personIds: ['u-jane', 'op-7'] }
 const NEW_JANE = { id: 'u-new', email: 'jane@x.test' }
@@ -24,6 +24,12 @@ export function formerPersonLinkCases(): Array<{ function: string; name: string;
     const input = { person: { id: 'u-new' }, formerPeople: [JANE], roster: [NEW_JANE, SAM], actorUserId: 'u-admin', platform: 'web' as const, ...more }
     return { function: 'formerPersonLinkWriteFields', name, input: plain(input), expected: plain(formerPersonLinkWriteFields(input)) }
   }
+  // 1.196.1: at most five ids a save, in this order.
+  const saves = (name: string, count: number) => {
+    const personIds = Array.from({ length: count }, (_, i) => `old-${i + 1}`)
+    const input = { person: { id: 'u-new' }, formerPeople: count ? [{ ...JANE, id: 'old-1', personIds }] : [], roster: [NEW_JANE, SAM], operatives: [], actorUserId: 'u-admin', platform: 'web' as const }
+    return { function: 'formerPersonLinkSaves', name, input: plain(input), expected: plain(formerPersonLinkSaves(input)) }
+  }
   const offer = (name: string, operatives: FormerPersonLinkEntry[] | undefined, formerPeople = [JANE]) => {
     const input = { email: 'JANE@x.test', formerPeople, roster: [SAM], operatives }
     return { function: 'formerPeopleForEmail', name, input: plain(input), expected: plain(formerPeopleForEmail(input)) }
@@ -34,5 +40,9 @@ export function formerPersonLinkCases(): Array<{ function: string; name: string;
     link('her old account is a colleague\'s now, and so is the entry linked to it', { operatives: [{ id: 'op-7', linkedUserId: 'u-jane' }], roster: [NEW_JANE, { ...SAM, formerUserIds: ['u-jane'] }] }),
     ...ENTRIES.map(([name, operatives]) => offer(name, operatives)),
     offer('the record of an old entry alone, and the entry is somebody else\'s', [{ id: 'op-7', email: 'sam@x.test' }], [{ ...JANE, id: 'op-7', personIds: ['op-7'] }]),
+    saves('nothing to link', 0),
+    saves('five ids: one save', 5),
+    saves('six ids: two saves', 6),
+    saves('eleven ids: three saves', 11),
   ]
 }

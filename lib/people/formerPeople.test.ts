@@ -19,5 +19,5 @@ test('Add User asks both rules with the same accounts and entries, and links not
   const screen = readFileSync(new URL('../../components/users/AddUserScreen.tsx', import.meta.url), 'utf8')
   assert.match(screen, /formerPeopleForEmail\(\{ email, formerPeople, roster: formerLinkAccounts\(organization\.id\)\.roster, operatives: linkEntries \}\)/)
   assert.match(screen, /const rosterUnread = accounts\.unread \|\| linkEntries === null/)
-  assert.match(screen, /formerPersonLinkWriteFields\(\{[\s\S]{0,200}roster: accounts\.roster,\s*operatives: linkEntries,\s*rosterUnread,/)
+  assert.match(screen, /formerPersonLinkSaves\(\{[\s\S]{0,200}roster: accounts\.roster,\s*operatives: linkEntries,\s*rosterUnread,/)
 })

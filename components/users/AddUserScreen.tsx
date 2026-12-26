@@ -13,7 +13,7 @@ import {
   formerPeopleForEmail,
   formerPersonLinkOfferMessage,
   FORMER_PERSON_LINK_FAILED_NOTE,
-  formerPersonLinkWriteFields,
+  formerPersonLinkSaves,
   type FormerPerson,
   type FormerPersonLinkEntry,
 } from '@/lib/canonical/formerPeople'
@@ -606,13 +606,13 @@ export function AddUserScreen() {
 
       let formerLinkNote = ''
       if (linkFormer) {
-        // Rulebook 1.59.0 `formerPersonLinkWriteFields`: arrayUnion of the former people's ids onto the new person's
+        // Rulebook 1.59.0, 1.196.1 `formerPersonLinkSaves` (at most five ids a save): arrayUnion of the former people's ids onto the new person's
         // formerUserIds (accepting the invitation copies them onto the account). Best effort: the person is added
         // either way, and an admin can still link the ids in Data health.
         // An id a colleague goes by since is left out (1.187.0), and nothing is linked while the people are not read.
         const accounts = formerLinkAccounts(organization.id)
         const rosterUnread = accounts.unread || linkEntries === null
-        const write = formerPersonLinkWriteFields({
+        const saves = formerPersonLinkSaves({
           person: { id: result.userId },
           formerPeople: formerMatches,
           roster: accounts.roster,
@@ -622,16 +622,17 @@ export function AddUserScreen() {
           platform: 'web',
         })
         if (rosterUnread) formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
-        if (write) {
-          try {
+        try {
+          // One after the other; a refused one stops the rest, and Data health links what is left.
+          for (const write of saves) {
             await updateDoc(doc(getFirebaseDb(), 'users', result.userId), {
               formerUserIds: arrayUnion(...write.arrayUnion.formerUserIds),
               ...write.set,
               updatedAt: serverTimestamp(),
             })
-          } catch {
-            formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
           }
+        } catch {
+          formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
         }
       }
       if (result.inviteType === 'existing_user_org_add') {
