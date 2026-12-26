@@ -235,6 +235,23 @@ test('weekly report pdf downloads as a coloured PDF document', async () => {
   const bytes = await buildWeeklyReportPdf(data)
   assert.equal(String.fromCharCode(...bytes.slice(0, 5)), '%PDF-')
   assert.ok(bytes.byteLength > 1000)
+  // 1.193.0: a long name goes on over more lines of its row, and š, ž and Œ are letters of Helvetica too.
+  const { PDFDocument, PDFRawStream } = await import('pdf-lib')
+  const { inflateSync } = await import('node:zlib')
+  const words = async (report: WeeklyReportData) => {
+    const doc = await PDFDocument.load(await buildWeeklyReportPdf(report))
+    const text = doc.context.enumerateIndirectObjects().flatMap(([, object]) => (object instanceof PDFRawStream ? [Buffer.from(object.contents)] : [])).map((stream) => { try { return inflateSync(stream).toString('latin1') } catch { return '' } }).join('')
+    return [...text.matchAll(/<([0-9A-F]+)> Tj/g)].map(([, hex]) => new TextDecoder('windows-1252').decode(Buffer.from(hex, 'hex')))
+  }
+  const person = 'Žofie Maximiliana Alexandrina Featherstonehaugh Montgomery Šimková'
+  const row = { person, title: 'Extra', jobNumber: 'J-1', date: '14 Sep', details: 'Œuvre', amount: 10 }
+  const drawn = await words({ ...data, organizationName: 'Dvorák & Šimek', priceWorkRows: [row] })
+  assert.ok(drawn.includes('Dvorák & Šimek'))
+  assert.ok(drawn.join(' ').includes(person), drawn.join(' | '))
+  assert.ok(!drawn.some((line) => line.includes('...')))
+  // Half an emoji (a text cut in the middle of one) prints nothing, and the app's own minus sign is a plain one.
+  const cut = await words({ ...data, organizationName: 'Raccord \ud83d', priceWorkRows: [{ ...row, person: 'Sam \udc77 Lee', details: '6.5h × 2 − 0.5h break = 12.5h' }] })
+  assert.ok(cut.join(' ').includes('Sam  Lee') && cut.join(' ').includes('6.5h × 2 - 0.5h break = 12.5h'), cut.join(' | '))
 })
 
 test('weekly report HTML escapes price work and expenses; spreadsheet prefixes formulas', () => {

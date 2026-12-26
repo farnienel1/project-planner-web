@@ -49,6 +49,34 @@ test('the home company is known while another company is still being read, and w
   for (const open of ['A', '', null]) assert.equal(provisionalSessionUser(stored, 'A', open), stored)
 })
 
+test('1.194.0 (point 93): in another company the login from before is asked for on its own, and its refusal is no rows', () => {
+  try {
+    adoptCurrentOrganization('B', 'JO')
+    setSecuritySwitchConfigForTests({ enforcedReads: true })
+    const viewer = { role: { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true }, ids: ['JO', 'OLD'], uid: 'JO' }
+    const parts = (kind: 'bookings' | 'managerSiteBookings') => {
+      const inputs = bookingPlanInputs()
+      return bookingPlanParts(viewer, kind, [], inputs.ownBookingIds, [], 'b', null, inputs.formerLoginIds)!.map((part) => `${part.id}${part.optional ? '?' : ''}`)
+    }
+    setBookingPlanInputs([], jo('B', 'A'), rows)
+    assert.deepEqual(parts('bookings'), ['own:operativeId:JO,ROW|b', 'own:operativeId:OLD|b?'])
+    assert.deepEqual(parts('managerSiteBookings'), [])
+    // Read again once his account lists another one.
+    assert.equal(setBookingPlanInputs([], { ...jo('B', 'A'), formerUserIds: ['OLD', 'OLDER'] } as User, rows), true)
+    assert.deepEqual(parts('bookings'), ['own:operativeId:JO,ROW|b', 'own:operativeId:OLD|b?', 'own:operativeId:OLDER|b?'])
+    // At home, and with the switch off, every id is in the one query, as before.
+    setSecuritySwitchConfigForTests({})
+    assert.deepEqual(bookingPlanInputs().formerLoginIds, [])
+    setSecuritySwitchConfigForTests({ enforcedReads: true })
+    setBookingPlanInputs([], jo('A'), rows)
+    assert.deepEqual(parts('bookings'), ['own:operativeId:JO,OLD,ROW|b'])
+  } finally {
+    setSecuritySwitchConfigForTests(null)
+    setBookingPlanInputs([], null, [])
+    adoptCurrentOrganization('', '')
+  }
+})
+
 test('1.183.0: their own manager bookings are asked for beside the labour bookings, under the account and an id from before', () => {
   try {
     adoptCurrentOrganization('A', 'JO')

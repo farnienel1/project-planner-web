@@ -1,4 +1,35 @@
-# Handover — 24 Dec 2026 — READ THIS FIRST
+# Handover — 26 Dec 2026 — READ THIS FIRST
+
+> Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–26 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
+
+**The goal:** Android on the Play Store on 27 Dec, launch on 1 Jan. The website chat builds the shared rules and keeps website, iPhone and Android the same.
+
+## 1. Where things stand [Certain]
+- **Website main:** rulebook **1.193.0** once this file is merged. 1.186.0 to 1.193.0 are the owner's list of 189 smaller points (24–26 Dec): what each version did is in the rulebook's changelog, what it asks of the phones in `docs/ios-handoff/v<version>.md`.
+- **iPhone main:** the launch version. The owner tries it on a real phone (8 steps, by 29 Dec); after that he makes the build himself.
+- **iPhone after launch:** the pull requests of `claude/ios-after-launch`, `-2`, `-3` and `-4` are drafts; the last one holds all of them. **None is joined without the owner's own yes, after his phone test**, and that question names every change people will see.
+- **Android:** follows each version; its own chat builds it.
+
+## 2. In work, in this order
+1. The security rules for points 23 and 93 and for one record per person in each company (owner's yes of 26 Dec). Published only through the "Firebase rules deploy" workflow, from `main`, after the full rules bar.
+2. The website version with that record, **after** the rules. Then the owner deploys `sendEmail` by hand.
+3. The clean-up of old usage records and of deleted companies (owner's yes of 26 Dec). Its functions are deployed by the owner; both start switched off and only list what they would delete.
+4. The Privacy Policy: live only after his legal adviser has read it.
+
+## 3. How a release is made
+As in the section of 24 Dec below: worktree, rule and tests, notes for the phones, one independent review and one re-check, green checks, merge in version order. Since 26 Dec 09:47 the owner's yes covers every website version of the list of 189 once it is checked and its tests pass. It does not cover security rules other than those named above, the iPhone, or the four points still to be asked (1, 16, 87, 95).
+
+## 4. Waiting for the owner
+- The 8 steps on the phone, by 29 Dec.
+- His legal adviser on the Privacy Policy.
+- Points 1, 16, 87 and 95, and the 19 points that add or change a step on the iPhone: asked after launch, one question per difference.
+
+## 5. Not checked
+No live company data; no Safari, Firefox or printer for the PDFs of 1.193.0; nothing of the after-launch iPhone set on a real phone.
+
+---
+
+# Handover — 24 Dec 2026 (history)
 
 > Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 21–24 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { PDFFont } from 'pdf-lib'
 import { InvoiceFamilyPdf } from './invoiceFamilyPdf'
 
 async function drawnTitle(title: string, logoSize: [number, number] | null) {
-  const w = await InvoiceFamilyPdf.create()
+  const w = await InvoiceFamilyPdf.create({ words: '' })
   let logo = null
   if (logoSize) {
     // A 1 × 1 PNG reporting the logo's size (only its size matters to the layout).
@@ -35,10 +36,10 @@ test('evidence page title: wraps beside the brand row instead of being cut short
 type Drawn = { text: string; x: number; top: number; size: number; right: number }
 
 async function writer(currencyCode: string | null = null) {
-  const w = await InvoiceFamilyPdf.create({ currencyCode })
+  const w = await InvoiceFamilyPdf.create({ currencyCode, words: '' })
   const drawn: Drawn[] = []
   const original = w.page.drawText.bind(w.page)
-  w.page.drawText = ((text: string, options: { x: number; y: number; size: number; font: typeof w.font }) => {
+  w.page.drawText = ((text: string, options: { x: number; y: number; size: number; font: PDFFont }) => {
     drawn.push({ text, x: options.x, top: 842 - options.y, size: options.size, right: options.x + options.font.widthOfTextAtSize(text, options.size) })
     return original(text, options)
   }) as typeof w.page.drawText

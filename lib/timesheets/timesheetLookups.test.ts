@@ -192,6 +192,10 @@ test('timesheetLookupPlan: only the queries the viewer may run (operatives own i
   assert.deepEqual(timesheetLookupPlan({ ids, ...admin, privatePay: true }), { ids, includeDocumentPrefix: true })
   assert.deepEqual(timesheetLookupPlan({ ids, ...manager, privatePay: true }), { ids: ['U1'], includeDocumentPrefix: false })
   assert.deepEqual(timesheetLookupPlan({ ids, ...operative, privatePay: true }), { ids: ['U1'], includeDocumentPrefix: false })
+  // 1.194.0 (point 23): their own page asks every id of theirs, the document-id prefix as before.
+  for (const viewer of [manager, operative]) assert.deepEqual(timesheetLookupPlan({ ids, ...viewer, privatePay: true, own: true }), { ids, includeDocumentPrefix: false })
+  assert.deepEqual(timesheetLookupPlan({ ids, ...operative, privatePay: false, own: true }), { ids, includeDocumentPrefix: false })
+  assert.deepEqual(timesheetLookupPlan({ ids, ...admin, privatePay: true, own: true }), { ids, includeDocumentPrefix: true })
 })
 
 test('newestFirstOwnIdLast: newest pay run first; within a pay run the own-id sheet comes last and wins', () => {

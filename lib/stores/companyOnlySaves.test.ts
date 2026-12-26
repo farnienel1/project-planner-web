@@ -171,6 +171,8 @@ test('90: Deactivate here reaches their Managers entry too, and only theirs, so 
   assert.equal(listed('max').isActive, false)
   signedIn(session('ann', ORG, { isSuperAdmin: true }))
   hidden.clear()
+  // Somebody else signed in: their own list.
+  await useOrgUserStore.getState().loadUsers(ORG)
   assert.deepEqual(store.get(membership('max'))!.entriesTurnedOff, ['managers/max'])
   assert.deepEqual(await change(true), [`update ${membership('max')}`, `update organizations/${ORG}/managers/max`, `update ${membership('max')}`], 'the old Operatives entry stays off')
   assert.equal('entriesTurnedOff' in store.get(membership('max'))!, false)
@@ -182,6 +184,7 @@ test('90: Deactivate here reaches their Managers entry too, and only theirs, so 
   assert.deepEqual(written(), [`update organizations/${ORG}/managers/max`])
   // A save that leaves the status alone writes no entry; and somebody of this company is as before.
   signedIn(session('ann', ORG, { isSuperAdmin: true }))
+  await useOrgUserStore.getState().loadUsers(ORG)
   entry('managers/kim', { email: 'kim@x.test', name: 'Kim', userId: 'kim' })
   writes.length = 0
   await useUserStore.getState().syncLinkedOperative(ORG, listed('max'), [], { actor: 'staff', roster })

@@ -177,6 +177,7 @@ async function buildSiteAuditPdf(audit: SiteAudit, context: SiteAuditPdfContext)
   const photos: Record<string, { width: number; height: number } | null> = {}
   for (const item of audit.items) photos[item.id] = size(pictures.get(item.id))
   const input = siteAuditReportInput({
+    drawsAllLetters: true,
     timeZone: context.timeZone || organizationZoneOr(),
     organizationName: context.organizationName,
     job: context.job ?? null,

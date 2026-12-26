@@ -7,6 +7,7 @@
 import { or, where, type QueryConstraint } from 'firebase/firestore'
 import {
   bookingQueryPlan,
+  formerLoginReadIds,
   jobQueryPlan,
   leaveQueryPlan,
   ownReadIdsForAccount,
@@ -25,6 +26,17 @@ export function webJobAccessViewer(user: User | null | undefined): JobAccessView
   return user ? jobAccessViewer(user) : null
 }
 
+/** The signed-in user as `ownReadIdsForAccount` and `formerLoginReadIds` take them. */
+function ownReadAccount(user: User) {
+  return {
+    id: user.id,
+    email: user.email ?? null,
+    formerIds: user.formerUserIds ?? [],
+    // `organizationId` on the session user is the open company; the stored one is `homeOrganizationId` when it differs.
+    homeOrganizationId: user.homeOrganizationId || user.organizationId,
+  }
+}
+
 /** `ownReadIdsForAccount` for the signed-in user over the operatives list, in `organizationId` (the open company). */
 export function ownReadIdsFor(
   user: User | null | undefined,
@@ -33,17 +45,18 @@ export function ownReadIdsFor(
   ownReadsOnly: boolean
 ): string[] {
   if (!user) return []
-  return ownReadIdsForAccount(
-    {
-      id: user.id,
-      email: user.email ?? null,
-      formerIds: user.formerUserIds ?? [],
-      // `organizationId` on the session user is the open company; the stored one is `homeOrganizationId` when it differs.
-      homeOrganizationId: user.homeOrganizationId || user.organizationId,
-    },
-    operatives.map((row) => ({ id: row.id, email: row.email ?? '' })),
-    { organizationId, ownReadsOnly }
-  )
+  return ownReadIdsForAccount(ownReadAccount(user), operatives.map((row) => ({ id: row.id, email: row.email ?? '' })), { organizationId, ownReadsOnly })
+}
+
+/** `formerLoginReadIds` for the signed-in user: logins from before, asked for one by one in another company. */
+export function formerLoginIdsFor(
+  user: User | null | undefined,
+  operatives: ReadonlyArray<{ id: string; email?: string | null }>,
+  organizationId: string,
+  ownReadsOnly: boolean
+): string[] {
+  if (!user) return []
+  return formerLoginReadIds(ownReadAccount(user), operatives.map((row) => ({ id: row.id, email: row.email ?? '' })), { organizationId, ownReadsOnly })
 }
 
 /**
@@ -82,7 +95,8 @@ function bookingPart(query: BookingQuery, bound: QueryConstraint[], boundId: str
   const part: OrgPlanPart = { id: `${query.kind}:${query.field}:${query.values.join(',')}|${boundId}`, constraints: [filter, ...bound] }
   // 1.183.0: the website is live before the security rules that take the manager query are published. Until then its
   // refusal reads as no manager bookings, as before, and never holds up the person's other bookings or their signature.
-  return query.collection === 'managerSiteBookings' ? { ...part, optional: true } : part
+  // 1.194.0: so does the refusal of a login from before in another company (`mayBeRefused`).
+  return query.mayBeRefused || query.collection === 'managerSiteBookings' ? { ...part, optional: true } : part
 }
 
 /**
@@ -96,9 +110,10 @@ export function bookingPlanParts(
   ownBookingIds: ReadonlyArray<string>,
   bound: QueryConstraint[] = [],
   boundId = '',
-  ownManagerBookingIds: ReadonlyArray<string> | null = null
+  ownManagerBookingIds: ReadonlyArray<string> | null = null,
+  formerLoginIds: ReadonlyArray<string> = []
 ): OrgPlanPart[] | null {
-  const plan = bookingQueryPlan(viewer, visibleJobIds, { ownBookingIds, ownManagerBookingIds, enforced: enforcedReadsFor() })
+  const plan = bookingQueryPlan(viewer, visibleJobIds, { ownBookingIds, ownManagerBookingIds, formerLoginIds, enforced: enforcedReadsFor() })
   if (plan.readsEveryBooking) return null
   return plan.queries.filter((query) => query.collection === collection).map((query) => bookingPart(query, bound, boundId))
 }
@@ -109,6 +124,8 @@ let planVisibleJobIds: string[] = []
 let planOwnBookingIds: { off: string[]; on: string[] } = { off: [], on: [] }
 /** The ids their manager bookings are asked for (`ownManagerBookingIdsFor`), the same way. */
 let planOwnManagerIds: { off: string[]; on: string[] } = { off: [], on: [] }
+/** Their logins from before, asked for one by one in another company (`formerLoginIdsFor`), the same way. */
+let planFormerLoginIds: { off: string[]; on: string[] } = { off: [], on: [] }
 
 /** True when the inputs changed (the booking listeners must re-plan). */
 export function setBookingPlanInputs(
@@ -121,17 +138,20 @@ export function setBookingPlanInputs(
   const manager = (enforced: boolean) => ownManagerBookingIdsFor(user, user?.organizationId ?? '', enforced).sort()
   const next = { off: own(false), on: own(true) }
   const nextManager = { off: manager(false), on: manager(true) }
-  if (JSON.stringify([visible, next, nextManager]) === JSON.stringify([planVisibleJobIds, planOwnBookingIds, planOwnManagerIds])) return false
+  const former = (enforced: boolean) => formerLoginIdsFor(user, operatives, user?.organizationId ?? '', enforced).sort()
+  const nextFormer = { off: former(false), on: former(true) }
+  if (JSON.stringify([visible, next, nextManager, nextFormer]) === JSON.stringify([planVisibleJobIds, planOwnBookingIds, planOwnManagerIds, planFormerLoginIds])) return false
   planVisibleJobIds = visible
   planOwnBookingIds = next
   planOwnManagerIds = nextManager
+  planFormerLoginIds = nextFormer
   return true
 }
 
 /** The inputs for the switch as the rules read it now, as `bookingPlanParts` plans for it. */
-export function bookingPlanInputs(): { visibleJobIds: string[]; ownBookingIds: string[]; ownManagerBookingIds: string[] } {
+export function bookingPlanInputs(): { visibleJobIds: string[]; ownBookingIds: string[]; ownManagerBookingIds: string[]; formerLoginIds: string[] } {
   const as = enforcedReadsFor() ? 'on' : 'off'
-  return { visibleJobIds: planVisibleJobIds, ownBookingIds: planOwnBookingIds[as], ownManagerBookingIds: planOwnManagerIds[as] }
+  return { visibleJobIds: planVisibleJobIds, ownBookingIds: planOwnBookingIds[as], ownManagerBookingIds: planOwnManagerIds[as], formerLoginIds: planFormerLoginIds[as] }
 }
 
 /**

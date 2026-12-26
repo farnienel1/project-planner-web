@@ -140,6 +140,8 @@ const SWITCHES: ReadonlyArray<{ field: string; listField: string | null; label: 
   { field: OPERATIVE_OWN_LEAVE_SWITCH_FIELD, listField: OPERATIVE_OWN_LEAVE_ORGANIZATION_IDS_FIELD, label: "Operatives read only their own leave" },
   { field: DATA_CHECK_PANEL_SWITCH_FIELD, listField: DATA_CHECK_PANEL_ORGANIZATION_IDS_FIELD, label: 'Data check panel' },
   { field: 'organizationErasureEnabled', listField: null, label: 'Company eraser (deletes for real)' },
+  // functions/expiredRecords.js `EXPIRED_RECORDS_SWITCH_FIELD` (owner decision 26 Dec).
+  { field: 'expiredRecordDeletionEnabled', listField: null, label: 'Old record clean-up (deletes for real)' },
 ]
 
 export type PlatformConfigStatus = {

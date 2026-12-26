@@ -12,6 +12,8 @@ import type { TimesheetSubject } from '@/lib/timesheets/timesheetWeekUtils'
 import type { TimesheetInvoiceLine } from '@/lib/timesheets/timesheetExport'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { pdfBlob } from '@/lib/pdf/downloadPdf'
+import { loadExportModule } from '@/lib/pdf/loadExportModule'
+import { siteAuditReportText, siteAuditReportTextWidth } from '@/lib/canonical/siteAuditReport'
 
 const PAGE_W = 595
 const PAGE_H = 842
@@ -44,8 +46,6 @@ export const INVOICE_PDF_STYLE = {
   tableHeaderSize: 9.5,
   totalBoxHeight: 46,
 } as const
-
-const rgbOf = (color: readonly [number, number, number]) => fill(color[0], color[1], color[2])
 
 export type InvoicePdfContext = {
   organizationName: string
@@ -96,6 +96,8 @@ const WIN_ANSI_EXTRAS: Record<string, number> = {
   '•': 0x95,
   '–': 0x96,
   '—': 0x97,
+  // The app's own minus sign ("− 0.5h break"), which Helvetica lacks: its dash.
+  '−': 0x96,
   '˜': 0x98,
   '™': 0x99,
   'š': 0x9a,
@@ -136,7 +138,23 @@ export function timesheetInvoicePdfFileName(userName: string, generatedAt: Date 
 
 export { timesheetExportFileName as timesheetExportPdfFileName } from '@/lib/canonical/timesheetExport'
 
-export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
+/** A line Helvetica cannot draw: where it goes, in points from the bottom left of its page. */
+type OtherLine = { page: number; text: string; x: number; y: number; size: number; bold: boolean; color: [number, number, number] }
+
+/**
+ * The timesheet with every name as it is spelled (rulebook 1.193.0): "Łukasz" and "Иван Петров" are drawn by
+ * `lib/pdf/pdfLetters.ts`, loaded only then. A timesheet Helvetica can write is `buildTimesheetInvoicePdf`'s, unchanged.
+ */
+export async function buildTimesheetInvoicePdfAllLetters(input: InvoicePdfContext): Promise<Uint8Array> {
+  const others: OtherLine[] = []
+  const bytes = buildTimesheetInvoicePdf(input, others)
+  if (others.length === 0) return bytes
+  const { addPdfLetters } = await loadExportModule(() => import('@/lib/pdf/pdfLetters'))
+  return addPdfLetters(bytes, others)
+}
+
+/** `others`, when given, takes the lines Helvetica cannot draw instead of printing "?" for their letters. */
+export function buildTimesheetInvoicePdf(input: InvoicePdfContext, others?: OtherLine[]): Uint8Array {
   const timeZone = input.timeZone || organizationZoneOr()
   const generatedAt = input.generatedAt || new Date()
   const currencyCode = input.currencyCode || currentOrganizationCurrency()
@@ -166,6 +184,18 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   const pages: string[] = []
   let stream = ''
   let y = MARGIN
+  let ink: [number, number, number] = [0, 0, 0]
+  const fill = (r: number, g: number, b: number) => {
+    ink = [r, g, b]
+    return fillColor(r, g, b)
+  }
+  const rgbOf = (color: readonly [number, number, number]) => fill(color[0], color[1], color[2])
+  const text = (value: string, x: number, fromTop: number, size: number, bold = false, maxWidth?: number): string => {
+    const line = others ? siteAuditReportText(value, true) : value
+    if (!others || winAnsiCanDraw(line)) return drawText(line, x, fromTop, size, bold, maxWidth)
+    others.push({ page: pages.length, text: line, x, y: PAGE_H - fromTop, size, bold, color: ink })
+    return ''
+  }
 
   const flushPage = () => {
     pages.push(stream)
@@ -313,7 +343,7 @@ export function buildTimesheetInvoicePdf(input: InvoicePdfContext): Uint8Array {
   return assemblePdf(pages)
 }
 
-function fill(r: number, g: number, b: number): string {
+function fillColor(r: number, g: number, b: number): string {
   return `${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg\n`
 }
 
@@ -321,7 +351,7 @@ function rect(x: number, y: number, w: number, h: number, fillShape: boolean): s
   return `${n(x)} ${n(y)} ${n(w)} ${n(h)} re ${fillShape ? 'f' : 'S'}\n`
 }
 
-function text(value: string, x: number, fromTop: number, size: number, bold = false, maxWidth?: number): string {
+function drawText(value: string, x: number, fromTop: number, size: number, bold = false, maxWidth?: number): string {
   const clipped = maxWidth ? clip(value, maxWidth, size, bold) : value
   const y = PAGE_H - fromTop
   const font = bold ? '/F2' : '/F1'
@@ -333,11 +363,11 @@ function text(value: string, x: number, fromTop: number, size: number, bold = fa
  * ends at the same right edge, may start as far left as `leftLimit`, and is drawn smaller only when that is not enough.
  */
 function moneyText(value: string, x: number, width: number, fromTop: number, size: number, leftLimit: number): string {
-  if (pdfTextWidth(value, size, true) <= width) return text(value, x, fromTop, size, true)
+  if (pdfTextWidth(value, size, true) <= width) return drawText(value, x, fromTop, size, true)
   const right = x + width
   const room = Math.max(width, right - leftLimit)
   const drawn = Math.min(size, (size * room) / pdfTextWidth(value, size, true))
-  return text(value, right - pdfTextWidth(value, drawn, true), fromTop, drawn, true)
+  return drawText(value, right - pdfTextWidth(value, drawn, true), fromTop, drawn, true)
 }
 
 /** Bold text on at most `maxLines` lines, in the largest size (from `size` down, half a point at a time) that holds all of it. */
@@ -361,8 +391,9 @@ const INVOICE_DETAILS_WIDTH = 370
 /** Helvetica / Helvetica-Bold advance widths (Adobe AFM, 1/1000 em) for ASCII 32–126. */
 const HELVETICA_WIDTHS = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584]
 const HELVETICA_BOLD_WIDTHS = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]
-/** WinAnsi characters outside ASCII the invoice prints (both weights); anything else is measured as a full em. */
-const HELVETICA_EXTRA_WIDTHS: Record<string, number> = { '£': 556, '–': 556, '—': 1000, '×': 584, '…': 1000, '·': 278, '€': 556, '’': 222, '‘': 222 }
+/** WinAnsi characters outside ASCII the invoice prints (both weights); any other is measured as a full em, and a letter
+ * Helvetica lacks as the rulebook measures it. */
+const HELVETICA_EXTRA_WIDTHS: Record<string, number> = { '£': 556, '–': 556, '−': 556, '—': 1000, '×': 584, '…': 1000, '·': 278, '€': 556, '’': 222, '‘': 222 }
 
 /** The printed width in points of `value` at font `size` (Helvetica, or Helvetica-Bold), from the font's own metrics. */
 export function pdfTextWidth(value: string, size: number, bold = false): number {
@@ -370,7 +401,7 @@ export function pdfTextWidth(value: string, size: number, bold = false): number 
   let units = 0
   for (const char of String(value ?? '')) {
     const code = char.codePointAt(0) ?? 0
-    units += code >= 32 && code <= 126 ? table[code - 32] : HELVETICA_EXTRA_WIDTHS[char] ?? 1000
+    units += code >= 32 && code <= 126 ? table[code - 32] : HELVETICA_EXTRA_WIDTHS[char] ?? (winAnsiByte(char) == null ? siteAuditReportTextWidth(char, 1000, bold) : 1000)
   }
   return (units * size) / 1000
 }

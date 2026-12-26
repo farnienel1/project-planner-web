@@ -129,7 +129,8 @@ export async function POST(request: NextRequest) {
           'subscription.stripeCustomerId': { stringValue: customerId },
           updatedAt: firestoreValue(new Date()),
         },
-        ['subscription.stripeCustomerId', 'updatedAt']
+        ['subscription.stripeCustomerId', 'updatedAt'],
+        { mustExist: true }
       ).catch(() => undefined)
     }
 

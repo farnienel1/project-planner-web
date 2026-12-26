@@ -43,4 +43,9 @@ if (typeof canonical.orgComplianceRemindersDue !== 'function' || typeof canonica
   throw new Error('packed rulebook missing org compliance reminder helpers (run npm run build:canonical)')
 }
 
+// Rulebook 1.194.0: the eraser (organizationEraser.js) never erases a company that is still being charged.
+if (typeof canonical.organizationEraseDue !== 'function' || typeof canonical.organizationSubscriptionRenews !== 'function') {
+  throw new Error('packed rulebook missing organisation erasure helpers (run npm run build:canonical)')
+}
+
 module.exports = canonical

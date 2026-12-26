@@ -79,7 +79,7 @@ import {
   signatureNotes,
   timesheetExportFileName,
 } from '@/lib/timesheets/timesheetExport'
-import { buildTimesheetInvoicePdf, timesheetPdfBlob } from '@/lib/timesheets/invoicePdf'
+import { buildTimesheetInvoicePdfAllLetters, timesheetPdfBlob } from '@/lib/timesheets/invoicePdf'
 import { downloadPdf } from '@/lib/pdf/downloadPdf'
 import { timesheetDayKeysForPeriod } from '@/lib/timesheets/timesheetPayrollPolicy'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
@@ -673,7 +673,7 @@ export function TimesheetsScreen({
     })
     const taxIds = includeTaxIds ? await loadTaxIds(member.id, member).catch(() => null) : null
     const taxIdsUnread = includeTaxIds && taxIds == null
-    const pdf = buildTimesheetInvoicePdf({
+    const pdf = await buildTimesheetInvoicePdfAllLetters({
       organizationName: organization?.name || 'Organisation',
       subject: subjectForUser(member, operatives),
       weekStart: start,
@@ -1523,8 +1523,9 @@ function ExportedTimesheetsList({
               shownDocumentId: row.documentId ?? '',
               currency,
             })
-            // Re-review #342 item 1: a person whose pay is not known shows no figures (as the main row's "—").
-            const payKnown = [row.draft, ...earlier.map((version) => version.draft)].every((draft) => sheetPayStatus(draft, payStatusOf ? payStatusOf(row.user) : 'ready') === 'ready')
+            // 1.193.0 (Android, 26 Dec): these totals come from each version's own signed copy, so they wait for nobody's
+            // pay; somebody who left has none to wait for. Only a day that is on no calendar leaves them out.
+            const totalsKnown = [row.draft, ...earlier.map((version) => version.draft)].every((draft) => !draft.datesUnread)
             const downloadVersion = (documentId: string, revision: number) => {
               if (!onDownload) return
               if (documentId === (row.documentId ?? '') && revision === (row.draft.revision ?? 0)) return onDownload(row, period)
@@ -1553,8 +1554,8 @@ function ExportedTimesheetsList({
                           {version.signedAtMs != null ? (
                             <span>Signed {formatExportedStamp(new Date(version.signedAtMs), timeZone)}</span>
                           ) : null}
-                          <b>{payKnown ? version.totalText : '—'}</b>
-                          {payKnown && version.differenceText ? <span>{version.differenceText}</span> : null}
+                          <b>{totalsKnown ? version.totalText : '—'}</b>
+                          {totalsKnown && version.differenceText ? <span>{version.differenceText}</span> : null}
                           {onDownload ? (
                             <button
                               type="button"

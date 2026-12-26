@@ -19,6 +19,7 @@
  * documents unchanged, exactly as before 1.26.0. The people profile (`UserProfileSummary`) follows the same gate
  * through `readsPersonPayProfile` / `personPayRecord`.
  */
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import {
@@ -45,6 +46,7 @@ import {
   personPayProfileIds,
   type CatalogueOperativeRow,
   type PayProfileDocument,
+  type PayProfileReadPlan,
   type PaySubject,
   type PayViewer,
 } from '@/lib/canonical'
@@ -82,6 +84,26 @@ export function payPlanSubjects(
 }
 let profiles = new Map<string, PayProfileDocument>()
 let inFlight: Promise<boolean> | null = null
+/** Reads started so far, and how often the read pay was forgotten (`forgetPayProfiles`). */
+let readsStarted = 0
+let timesForgotten = 0
+
+/** The signed-in person and the people list are asked for when a read starts: they can change while it waits its turn. */
+type AsItIsNow<T> = T | (() => T)
+type PayRoster = ReadonlyArray<PaySubject & { formerUserIds?: ReadonlyArray<string> | null }>
+
+function now<T extends object | null | undefined>(value: AsItIsNow<T>): T {
+  return typeof value === 'function' ? (value as () => T)() : value
+}
+
+/** Waits until no read is under way: another one waiting may start first. */
+async function whenNoReadUnderWay(): Promise<void> {
+  let answered: Promise<boolean> | null = null
+  while (inFlight && inFlight !== answered) {
+    answered = inFlight
+    await answered.catch(() => false)
+  }
+}
 
 // Pay strip readiness. `cacheVersion` goes up whenever what is cached changes. A list laid over with the cache (the
 // roster, the operatives rows) notes the version it was parsed with; it is "settled" only when that is the current
@@ -105,6 +127,8 @@ let coveredSubjects: { organizationId: string; ids: Set<string> } = { organizati
 // while it is on. `visitorsReadFor`: the organisation whose last read was made with `privatePay` off and answered.
 let visitors: { organizationId: string; ids: Set<string> } = { organizationId: '', ids: new Set() }
 let visitorsReadFor = ''
+// Whose pay the last read asked for (`payProfileReadPlan`), answered or not: `refreshPayProfilesForViewer`.
+let askedPlan: { organizationId: string; plan: PayProfileReadPlan; roster: PayRoster; rows: unknown; privatePay: boolean } | null = null
 let stateVersion = 0
 let rosterOverlaid = { organizationId: '', version: -1 }
 let operativesOverlaid = { organizationId: '', version: -1 }
@@ -374,12 +398,14 @@ export function payProfilesRetryNeeded(organizationId: string, roster: ReadonlyA
  */
 export async function refreshPayProfilesForNewPeople(
   organizationId: string,
-  viewer: PayViewer | null | undefined,
-  roster: ReadonlyArray<PaySubject & { formerUserIds?: ReadonlyArray<string> | null }>,
+  viewerNow: AsItIsNow<PayViewer | null | undefined>,
+  rosterNow: AsItIsNow<PayRoster>,
   reader: PayProfileReader | null = firestorePayProfileReader()
 ): Promise<boolean> {
   // A read under way may cover them (or be the first one): ask once it has answered.
-  if (inFlight) await inFlight.catch(() => false)
+  if (inFlight) await whenNoReadUnderWay()
+  const viewer = now(viewerNow)
+  const roster = now(rosterNow)
   const missing = payProfileUncoveredIds(organizationId, roster).map(personKey)
   if (missing.length === 0) return false
   const plan = payProfileReadPlan(viewer, payPlanSubjects(organizationId, roster), roster as never)
@@ -387,7 +413,60 @@ export async function refreshPayProfilesForNewPeople(
     const planned = new Set(plan.ids.map(personKey))
     if (missing.every((id) => knownVisitor(organizationId, id) && !planned.has(id))) return false
   }
-  return refreshPayProfiles(organizationId, viewer, roster, reader)
+  return refreshPayProfiles(organizationId, viewerNow, rosterNow, reader)
+}
+
+/** Whose pay a read of `organizationId` asks for now: with `privatePay` off, only among the people of another company. */
+function readPlanFor(
+  organizationId: string,
+  viewer: PayViewer,
+  roster: PayRoster
+): PayProfileReadPlan {
+  const subjects = privatePayFor(organizationId)
+    ? payPlanSubjects(organizationId, roster)
+    : roster.filter((person) => isVisitor(organizationId, person as PersonHome))
+  return payProfileReadPlan(viewer, subjects, roster as never)
+}
+
+/** The same people, whatever their order. */
+function samePlan(a: PayProfileReadPlan, b: PayProfileReadPlan): boolean {
+  if (a.kind === 'all' || b.kind === 'all') return a.kind === b.kind
+  const ids = new Set(a.ids.map(personKey))
+  return ids.size === new Set(b.ids.map(personKey)).size && b.ids.every((id) => ids.has(personKey(id)))
+}
+
+/**
+ * The signed-in person changed (made an admin, or their level in this company answered after the people list): when that
+ * changes whose pay is read for them, read again. Until it answers, whoever the last read did not ask for is `loading`,
+ * never "Rate not set". Without this a new admin's Weekly report waited until Retry, a reload or a change to the people list.
+ */
+export async function refreshPayProfilesForViewer(
+  organizationId: string,
+  viewerNow: AsItIsNow<PayViewer | null | undefined>,
+  rosterNow: AsItIsNow<PayRoster>,
+  reader: PayProfileReader | null = firestorePayProfileReader()
+): Promise<boolean> {
+  const changed = (): boolean => {
+    const viewer = now(viewerNow)
+    if (!viewer || !reader || askedPlan?.organizationId !== organizationId) return false
+    const plan = readPlanFor(organizationId, viewer, now(rosterNow))
+    if (samePlan(plan, askedPlan.plan)) return false
+    if (askedPlan.plan.kind === 'documents' && coveredSubjects.organizationId === organizationId) {
+      const asked = new Set(askedPlan.plan.ids.map(personKey))
+      const now = plan.kind === 'all' ? [...coveredSubjects.ids] : plan.ids.map(personKey)
+      const added = new Set(now.filter((id) => !asked.has(id)))
+      coveredSubjects = { organizationId, ids: new Set([...coveredSubjects.ids].filter((id) => !added.has(id))) }
+      notifyStatus()
+    }
+    return true
+  }
+  if (!changed()) return false
+  // A read under way asked for the person as they were: look again once it has answered.
+  if (inFlight) {
+    await whenNoReadUnderWay()
+    if (!changed()) return false
+  }
+  return refreshPayProfiles(organizationId, viewerNow, rosterNow, reader)
 }
 
 /** Called when `payProfilesStatusFor` may have changed. Returns the unsubscribe. */
@@ -608,17 +687,22 @@ function firestorePayProfileReader(): PayProfileReader | null {
 
 export async function refreshPayProfiles(
   organizationId: string,
-  viewer: PayViewer | null | undefined,
-  roster: ReadonlyArray<PaySubject & { formerUserIds?: ReadonlyArray<string> | null }>,
+  viewerNow: AsItIsNow<PayViewer | null | undefined>,
+  rosterNow: AsItIsNow<PayRoster>,
   reader: PayProfileReader | null = firestorePayProfileReader()
 ): Promise<boolean> {
   if (!organizationId) return false
+  const startedBefore = readsStarted
+  if (inFlight) await whenNoReadUnderWay()
+  // Another company was opened while this waited: its pay is not to be replaced by this one's.
+  if (!liveResultStillCurrent(organizationId)) return false
+  const viewer = now(viewerNow)
+  const roster = now(rosterNow)
   if (!viewer) {
     // Review #342 item 4: the signed-in person is not known yet. The roster store re-runs the overlay once they are
     // (`siteAuditStore`); until then the gate stays `loading`, never `ready` on a stripped roster.
     return false
   }
-  if (inFlight) await inFlight.catch(() => false)
   const privatePay = privatePayFor(organizationId)
   // Off: only the pay of the people of another company is on this company's pay profiles, so only theirs is read.
   const visiting = privatePay ? [] : roster.filter((person) => isVisitor(organizationId, person as PersonHome))
@@ -638,10 +722,24 @@ export async function refreshPayProfiles(
     return had
   }
   if (!reader) return false
+  // Another read that waited started after this one was asked for, and asked for the same: its answer is this one's.
+  if (
+    readsStarted !== startedBefore &&
+    askedPlan?.organizationId === organizationId &&
+    askedPlan.privatePay === privatePay &&
+    askedPlan.roster === roster &&
+    askedPlan.rows === operativeRows &&
+    samePlan(askedPlan.plan, readPlanFor(organizationId, viewer, roster))
+  ) {
+    return false
+  }
+  readsStarted += 1
+  const forgottenBefore = timesForgotten
   const run = (async () => {
     // 1.27.0: the catalogue operatives too, so a manager with the Operatives toggle reads `payProfiles/{rowId}`.
     const subjects = privatePay ? payPlanSubjects(organizationId, roster) : visiting
-    const allowed = payProfileReadPlan(viewer, subjects, roster as never)
+    const allowed = readPlanFor(organizationId, viewer, roster)
+    askedPlan = { organizationId, plan: allowed, roster, rows: operativeRows, privatePay }
     const visitingIds = visiting.map((person) => String(person.id ?? '')).filter(Boolean)
     const plan: typeof allowed = privatePay
       ? allowed
@@ -701,6 +799,8 @@ export async function refreshPayProfiles(
         })
       )
     }
+    // Somebody else has signed in meanwhile: this answer is not theirs.
+    if (timesForgotten !== forgottenBefore) return false
     const failures = payProfileReadFailures(outcomes, { answeredBefore })
     const answered = new Set<string>(answeredBefore)
     for (const row of outcomes) {
@@ -748,7 +848,7 @@ export async function refreshPayProfiles(
  */
 export async function payProfilesSettled(): Promise<void> {
   await securitySwitchesReady()
-  if (inFlight) await inFlight.catch(() => false)
+  await whenNoReadUnderWay()
 }
 
 /** Tests only. */
@@ -775,6 +875,40 @@ export function setPayProfilesInFlightForTests(pending: Promise<boolean> | null)
   notifyStatus()
 }
 
+const forgottenListeners = new Set<(openOrganizationId: string) => void>()
+
+/** Called when the last person's pay is forgotten (a list with pay on it empties itself). Returns the unsubscribe. */
+export function onPayProfilesForgotten(listener: (openOrganizationId: string) => void): () => void {
+  forgottenListeners.add(listener)
+  return () => forgottenListeners.delete(listener)
+}
+
+/**
+ * Somebody else signed in, or nobody is: nothing the last person could read is kept, and nobody waits for their read.
+ * `openOrganizationId`: the company somebody has open now, empty when nobody is signed in.
+ */
+export function forgetPayProfiles(openOrganizationId = ''): void {
+  timesForgotten += 1
+  inFlight = null
+  operativeRowsOrganizationId = ''
+  operativeRows = []
+  loadedOrganizationId = ''
+  failedOrganizationId = ''
+  rosterFailedOrganizationId = ''
+  failedSubjects = { organizationId: '', ids: new Set() }
+  answeredIds = { organizationId: '', ids: new Set() }
+  coveredSubjects = { organizationId: '', ids: new Set() }
+  visitorsReadFor = ''
+  askedPlan = null
+  profiles = new Map()
+  // The lists of the last person are gone too: nothing to read again, only what the next person opens.
+  cacheVersion += 1
+  rosterOverlaid = { organizationId: '', version: -1 }
+  operativesOverlaid = { organizationId: '', version: -1 }
+  for (const listener of forgottenListeners) listener(openOrganizationId)
+  notifyStatus()
+}
+
 /** Tests only: forget every read, version and note. */
 export function resetPayProfilesForTests(): void {
   cacheOrganizationId = ''
@@ -786,6 +920,7 @@ export function resetPayProfilesForTests(): void {
   coveredSubjects = { organizationId: '', ids: new Set() }
   visitors = { organizationId: '', ids: new Set() }
   visitorsReadFor = ''
+  askedPlan = null
   profiles = new Map()
   rosterOverlaid = { organizationId: '', version: -1 }
   operativesOverlaid = { organizationId: '', version: -1 }

@@ -22,7 +22,7 @@ export async function buildOvertimeReportPdf(
     generatedByName: options?.generatedByName,
     nowMs: Date.now(),
   })
-  const w = await InvoiceFamilyPdf.create()
+  const w = await InvoiceFamilyPdf.create({ words: content })
   const logo = await familyLogo(w.pdf, options?.logoUrl)
   const columns: FamilyColumn[] = content.columns.map((title, index) => ({
     title,

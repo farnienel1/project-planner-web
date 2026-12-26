@@ -444,6 +444,12 @@ export function unsubscribeOrgCollection(key: string): void {
   settleFirstSnapshot(key, null)
 }
 
+/** As `unsubscribeOrgCollection`, and the rows held for the next subscribe go too: somebody else may be signed in then. */
+export function forgetOrgCollection(key: string): void {
+  unsubscribeOrgCollection(key)
+  for (const storedKey of [...lastDocs.keys()]) if (storedKey.startsWith(cacheKey(key, ''))) lastDocs.delete(storedKey)
+}
+
 function settleFirstSnapshot(key: string, error: unknown): void {
   const waiters = firstSnapshotWaiters.get(key)
   if (!waiters) return

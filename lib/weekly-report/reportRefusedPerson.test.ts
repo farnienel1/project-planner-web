@@ -83,7 +83,7 @@ test('the line is under the Warnings Summary on the page, the print, the Excel a
   assert.equal(weeklyReportSheetRows(report).filter((entry) => entry.cells[0] === UNKNOWN).length, 1)
   assert.equal(weeklyReportSheetRows(report).length, weeklyReportSheetRows(without).length + 1)
   assert.ok((await pdfWords(report)).includes(UNKNOWN))
-  // A cell of the PDF cuts what does not fit: many names go on to more lines, every one of them printed.
+  // Many names go on to more lines of the PDF, every one of them printed.
   const names = Array.from({ length: 12 }, (_, index) => `Person Number ${index + 1}`)
   const many = noticeFor(records, names)!
   const printed = await pdfWords(reportFor(records, many))

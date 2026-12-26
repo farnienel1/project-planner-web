@@ -1,18 +1,21 @@
 /**
  * Draws the rulebook's site audit report layout (`siteAuditReportLayout`, rulebook 1.68.0 §29) with pdf-lib. Every
- * op is drawn exactly where the layout puts it, in standard Helvetica, so the web PDF matches the iPhone's. This file
+ * op is drawn exactly where the layout puts it, in standard Helvetica (or, for a letter it lacks, in the font of
+ * `lib/pdf/pdfLetters.ts`, as wide), so the web PDF matches the iPhone's. This file
  * decides nothing about the report: no wrapping, sizing or page breaks happen here. The toolbox talk PDF
  * (`toolboxTalkPdfLayout`) has the same steps and is drawn here too.
  */
-import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFPage } from 'pdf-lib'
+import { PDFDocument, rgb, type PDFImage, type PDFPage } from 'pdf-lib'
 import type { SiteAuditReportLayout, SiteAuditReportOp } from '@/lib/canonical'
+import { pdfLetters } from '@/lib/pdf/pdfLetters'
 
 export type SiteAuditReportImage = { bytes: Uint8Array; format: 'jpg' | 'png' }
 
-function color(hex: string) {
+function parts(hex: string): [number, number, number] {
   const value = hex.replace('#', '')
-  return rgb(parseInt(value.slice(0, 2), 16) / 255, parseInt(value.slice(2, 4), 16) / 255, parseInt(value.slice(4, 6), 16) / 255)
+  return [parseInt(value.slice(0, 2), 16) / 255, parseInt(value.slice(2, 4), 16) / 255, parseInt(value.slice(4, 6), 16) / 255]
 }
+const color = (hex: string) => rgb(...parts(hex))
 
 /** Ops drawn per page, in order (the tests check every op is drawn). */
 export type SiteAuditReportDrawLog = { page: number; kind: SiteAuditReportOp['kind']; text?: string }[]
@@ -28,8 +31,7 @@ export async function renderSiteAuditReportPdf(
     pdf.setAuthor(layout.info.author)
     pdf.setSubject(layout.info.subject)
   }
-  const regular = await pdf.embedFont(StandardFonts.Helvetica)
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+  const letters = await pdfLetters(pdf, layout.pages)
   const embedded = new Map<string, PDFImage | null>()
   const imageFor = async (ref: string): Promise<PDFImage | null> => {
     if (embedded.has(ref)) return embedded.get(ref) ?? null
@@ -75,7 +77,7 @@ export async function renderSiteAuditReportPdf(
           page.drawCircle({ x: op.cx, y: H - op.cy, size: op.r, color: color(op.fill) })
           break
         case 'text':
-          page.drawText(op.text, { x: op.x, y: H - op.baseline, size: op.size, font: op.bold ? bold : regular, color: color(op.color) })
+          letters.draw(page, op.text, { x: op.x, y: H - op.baseline, size: op.size, bold: op.bold, color: parts(op.color) })
           break
         case 'image': {
           const image = await imageFor(op.ref)
@@ -90,5 +92,6 @@ export async function renderSiteAuditReportPdf(
       }
     }
   }
+  await letters.finish()
   return pdf.save()
 }

@@ -4,11 +4,11 @@
  * unit-tested against the seed fixtures. Business rules come from lib/canonical:
  * - one person per email across every organisation: `rosterPeople` (guardrail 1, never a single-id match);
  * - Active / Inactive / Pending: `rosterSegment`;
- * - deletion: `organizationDeletionState`; subscription access: `hasAccess`; the organisation id: `documentOrganizationId`.
+ * - deletion: `organizationDeletionState`, `organizationSubscriptionRenews`; subscription access: `hasAccess`; the organisation id: `documentOrganizationId`.
  * Emails leave the server masked; the full email is only used to match a search.
  */
 import { hasAccess, type OrgBillingAccessInput } from '@/lib/canonical/billingAccess'
-import { organizationDeletionState } from '@/lib/canonical/organizationDeletion'
+import { organizationDeletionState, organizationSubscriptionRenews } from '@/lib/canonical/organizationDeletion'
 import { documentOrganizationId } from '@/lib/canonical/peopleDocuments'
 import { rosterPeople } from '@/lib/canonical/scheduleSources'
 import { rosterMembersForOrganization } from '@/lib/canonical/orgRoster'
@@ -74,6 +74,8 @@ export type OwnerOrgRow = {
   /** `billing.mrrPence` as stored; null when missing or not a number (never filled in from a list price). */
   mrrPence: number | null
   cancelAtPeriodEnd: boolean
+  /** Would be charged again (rulebook `organizationSubscriptionRenews`): when scheduled for deletion, not erased until cancelled in Stripe. */
+  subscriptionRenews: boolean
   lastPaymentFailedAtMs: number | null
 }
 
@@ -99,6 +101,7 @@ export function ownerOrgRow(doc: PlainDoc, nowMs = Date.now()): OwnerOrgRow | nu
     trialEndMs: billing ? timeMs(billing.trialEnd) : null,
     mrrPence: billing && typeof billing.mrrPence === 'number' && Number.isFinite(billing.mrrPence) ? billing.mrrPence : null,
     cancelAtPeriodEnd: billing?.cancelAtPeriodEnd === true,
+    subscriptionRenews: organizationSubscriptionRenews(data),
     lastPaymentFailedAtMs: billing ? timeMs(billing.lastPaymentFailedAt) : null,
   }
 }

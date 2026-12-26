@@ -5,10 +5,11 @@
  * break, hairline rows, the navy total box and a footer with page numbers. The overtime, price work and expenses report
  * PDFs use it; it only places text the rulebook already wrote (no figure, date or label is worked out here).
  */
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import { PDFDocument, rgb, type PDFImage, type PDFPage } from 'pdf-lib'
 import { INVOICE_PDF_STYLE, pdfMoneyText, winAnsiCanDraw } from '@/lib/timesheets/invoicePdf'
 import { loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
-import { documentBrandRow, siteAuditReportPageLabel } from '@/lib/canonical'
+import { pdfLetters, type PdfLetters, type PdfMeasure } from '@/lib/pdf/pdfLetters'
+import { documentBrandRow, siteAuditGraphemes, siteAuditReportPageLabel, siteAuditReportText } from '@/lib/canonical'
 
 const S = INVOICE_PDF_STYLE
 const PAGE: [number, number] = [S.pageWidth, S.pageHeight]
@@ -16,10 +17,11 @@ const FOOTER_SPACE = 30
 
 type Color = readonly [number, number, number]
 
-/** Keeps every character the standard fonts can draw (WinAnsi: £, €, –, ’ …); anything else becomes "?". */
+/** Keeps every character the standard fonts can draw (WinAnsi: £, €, –, ’ …); half an emoji prints nothing, anything
+ * else becomes "?". */
 export function familyPdfText(value: string, currencyCode?: string | null): string {
   let out = ''
-  for (const char of String(value ?? '').replace(/[\r\t]/g, ' ')) out += char === '\n' || winAnsiCanDraw(char) ? char : '?'
+  for (const char of String(value ?? '').replace(/[\r\t]/g, ' ').replace(/\p{Cs}/gu, '')) out += char === '\n' || winAnsiCanDraw(char) ? char : '?'
   return currencyCode ? pdfMoneyText(out, currencyCode) : out
 }
 
@@ -44,16 +46,24 @@ export class InvoiceFamilyPdf {
   y = 0
   /** Pages this writer drew (appended evidence pages get no footer). */
   private readonly ownPages = new Set<PDFPage>()
+  readonly font: PdfMeasure
+  readonly bold: PdfMeasure
   private constructor(
     readonly pdf: PDFDocument,
-    readonly font: PDFFont,
-    readonly bold: PDFFont,
+    private readonly letters: PdfLetters,
     readonly currencyCode: string | null
-  ) {}
+  ) {
+    this.font = letters.regular
+    this.bold = letters.bold
+  }
 
-  static async create(options?: { currencyCode?: string | null }): Promise<InvoiceFamilyPdf> {
+  /** `words`: the data the document is made from, so a letter Helvetica lacks is drawn too (`pdfLetters`). */
+  static async create(options: { currencyCode?: string | null; words: unknown }): Promise<InvoiceFamilyPdf> {
     const pdf = await PDFDocument.create()
-    const writer = new InvoiceFamilyPdf(pdf, await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold), options?.currencyCode ?? null)
+    const words = JSON.stringify(options.words) ?? ''
+    // An amount is printed with the currency's code where Helvetica lacks its sign ("PLN 10.00"), so it asks for no font.
+    const letters = await pdfLetters(pdf, options.currencyCode ? pdfMoneyText(words, options.currencyCode) : words)
+    const writer = new InvoiceFamilyPdf(pdf, letters, options.currencyCode ?? null)
     writer.newPage()
     return writer
   }
@@ -73,7 +83,9 @@ export class InvoiceFamilyPdf {
   }
 
   safe(value: string): string {
-    return familyPdfText(value, this.currencyCode)
+    if (!this.letters.all) return familyPdfText(value, this.currencyCode)
+    const text = siteAuditReportText(value, true)
+    return this.currencyCode ? pdfMoneyText(text, this.currencyCode) : text
   }
 
   /** Draws one line of text with its baseline `size` below `top`, clipped with "…" to `maxWidth`. */
@@ -83,13 +95,14 @@ export class InvoiceFamilyPdf {
     let line = this.safe(value).replace(/\n/g, ' ')
     const maxWidth = options?.maxWidth
     if (maxWidth && font.widthOfTextAtSize(line, size) > maxWidth) {
-      while (line.length > 1 && font.widthOfTextAtSize(`${line}…`, size) > maxWidth) line = line.slice(0, -1)
-      line = `${line}…`
+      const letters = siteAuditGraphemes(line)
+      while (letters.length > 1 && font.widthOfTextAtSize(`${letters.join('')}…`, size) > maxWidth) letters.pop()
+      line = `${letters.join('')}…`
     }
     const width = font.widthOfTextAtSize(line, size)
     const left = options?.align === 'right' && maxWidth ? x + maxWidth - width : x
     const color = options?.color ?? S.navy
-    this.page.drawText(line, { x: left, y: S.pageHeight - top - size, size, font, color: rgb(color[0], color[1], color[2]) })
+    this.letters.draw(this.page, line, { x: left, y: S.pageHeight - top - size, size, bold: options?.bold, color })
   }
 
   /** Word-wrapped lines of `value` at `size` within `width`; a word wider than a line is split, never cut or run on. */
@@ -107,11 +120,13 @@ export class InvoiceFamilyPdf {
         }
         if (line) out.push(line)
         line = word
-        while (line.length > 1 && font.widthOfTextAtSize(line, size) > width) {
-          let cut = line.length - 1
-          while (cut > 1 && font.widthOfTextAtSize(line.slice(0, cut), size) > width) cut -= 1
-          out.push(line.slice(0, cut))
-          line = line.slice(cut)
+        let letters = siteAuditGraphemes(line)
+        while (letters.length > 1 && font.widthOfTextAtSize(line, size) > width) {
+          let cut = letters.length - 1
+          while (cut > 1 && font.widthOfTextAtSize(letters.slice(0, cut).join(''), size) > width) cut -= 1
+          out.push(letters.slice(0, cut).join(''))
+          letters = letters.slice(cut)
+          line = letters.join('')
         }
       }
       out.push(line)
@@ -147,8 +162,9 @@ export class InvoiceFamilyPdf {
     const brandInput = {
       right: left + this.width,
       maxWidth: Math.round(this.width / 2),
-      name: companyName,
+      name: companyName.replace(/\p{Cs}/gu, ''),
       logo: logo ? { width: logo.width, height: logo.height } : null,
+      drawsAllLetters: this.letters.all,
     }
     // The row is centred on the title's capital letters (clamped to the top margin).
     const measured = documentBrandRow({ ...brandInput, y: 0 })
@@ -158,13 +174,7 @@ export class InvoiceFamilyPdf {
       this.page.drawImage(logo, { x: brand.logo.x, y: S.pageHeight - brand.logo.y - brand.logo.h, width: brand.logo.w, height: brand.logo.h })
     }
     for (const line of brand.name.lines) {
-      this.page.drawText(this.safe(line.text), {
-        x: brand.name.x,
-        y: S.pageHeight - line.baseline,
-        size: brand.name.size,
-        font: this.bold,
-        color: rgb(S.navy[0], S.navy[1], S.navy[2]),
-      })
+      this.letters.draw(this.page, this.safe(line.text), { x: brand.name.x, y: S.pageHeight - line.baseline, size: brand.name.size, bold: true, color: S.navy })
     }
     const titleWidth = brand.width > 0 ? brand.x - left - 16 : this.width
     if (input.eyebrow) {
@@ -346,7 +356,8 @@ export class InvoiceFamilyPdf {
     })
   }
 
-  save(): Promise<Uint8Array> {
+  async save(): Promise<Uint8Array> {
+    await this.letters.finish()
     return this.pdf.save()
   }
 }

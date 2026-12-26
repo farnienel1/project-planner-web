@@ -84,6 +84,13 @@ export function firestoreValue(value: unknown): Record<string, unknown> {
   return { stringValue: String(value) }
 }
 
+/** Billing for an organisation whose document is not there: a late Stripe message about an erased company. */
+export class OrganizationMissingError extends Error {}
+
+/**
+ * Updates the organisation, never creates it: Stripe goes on writing about a yearly subscription for months after its
+ * company was erased (rulebook §20), and each write used to bring the company back as a document with billing only.
+ */
 async function patchOrganizationFields(
   token: string,
   projectId: string,
@@ -94,7 +101,7 @@ async function patchOrganizationFields(
   const path = `projects/${encodeURIComponent(projectId)}/databases/(default)/documents/organizations/${encodeURIComponent(organizationId)}`
   const url = `https://firestore.googleapis.com/v1/${path}?${fieldPaths
     .map((name) => `updateMask.fieldPaths=${encodeURIComponent(name)}`)
-    .join('&')}`
+    .join('&')}&currentDocument.exists=true`
   const response = await fetch(url, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -102,6 +109,8 @@ async function patchOrganizationFields(
   })
   if (!response.ok) {
     const text = await response.text()
+    // Only Firestore's "no document to update"; any other 404 (a wrong project or database) stays an error.
+    if (response.status === 404 && /no (document|entity) to update/i.test(text)) throw new OrganizationMissingError(organizationId)
     throw new Error(text || 'Could not write organisation billing')
   }
 }
@@ -157,19 +166,26 @@ export async function writeOrgBillingWithUserToken(
       subscription: firestoreValue(subscriptionMirrorFromBilling(billing)),
       updatedAt: firestoreValue(new Date()),
     },
-    ['billing', 'subscription', 'updatedAt']
+    ['billing', 'subscription', 'updatedAt'],
+    { mustExist: true }
   )
 }
 
-export async function writeOrgBilling(organizationId: string, rawBilling: OrgBilling, idToken?: string) {
+/** False when the organisation's document is not there: nothing is written and nothing is created. */
+export async function writeOrgBilling(organizationId: string, rawBilling: OrgBilling, idToken?: string): Promise<boolean> {
   // Every billing write carries the 1.13.0 access fields the security rules read.
   const billing = withBillingAccessFields(rawBilling)
   try {
     await writeOrgBillingWithServiceAccount(organizationId, billing)
   } catch (error) {
+    if (error instanceof OrganizationMissingError) {
+      console.warn('[stripe] billing not written, the organisation is not there (erased?)', organizationId)
+      return false
+    }
     if (!idToken) throw error
     await writeOrgBillingWithUserToken(idToken, organizationId, billing)
   }
+  return true
 }
 
 export async function adminFirestoreGet(path: string): Promise<{ fields?: Record<string, unknown> } | null> {

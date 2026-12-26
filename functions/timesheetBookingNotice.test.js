@@ -13,7 +13,7 @@ function day(key) {
   return new Date(`${key}T00:00:00Z`)
 }
 
-function storeWith({ sheets, users = {}, operatives = {}, tombstones = {} }) {
+function storeWith({ sheets, users = {}, operatives = {}, tombstones = {}, org = { countryCode: 'GB' } }) {
   const created = new Map()
   const reads = { count: 0, queries: [] }
   const read = (value) => {
@@ -23,7 +23,7 @@ function storeWith({ sheets, users = {}, operatives = {}, tombstones = {} }) {
   return {
     created,
     reads,
-    organization: async () => read({ countryCode: 'GB' }),
+    organization: async () => read(org),
     user: async (uid) => read(users[uid] ?? null),
     operative: async (_org, id) => read(operatives[id] ?? null),
     userEmailClaim: async () => read(null),
@@ -150,6 +150,17 @@ test('1.54.0: a new booking in the period is an addition; a deleted signed booki
   const store3 = storeWith({ sheets: [signedSheet()], users })
   const notice3 = createTimesheetBookingNotice({ store: store3, canonical, logger: { info() {}, error() {} } })
   assert.equal((await notice3.handle({ orgId: ORG, collection: 'bookings', bookingId: 'B9', before: null, after: booking({ date: day('2026-11-20') }) })).written, 0)
+})
+
+test('no notice when a deleted company is erased: its bookings go one by one, but nobody changed a signed timesheet', async () => {
+  const eraseAfter = Date.parse('2026-11-14T00:00:00Z')
+  const org = { countryCode: 'GB', deletion: { status: 'scheduled', eraseAfter: new Date(eraseAfter) } }
+  for (const at of [eraseAfter - 86400000, eraseAfter + 86400000]) {
+    const store = storeWith({ sheets: [signedSheet()], users, tombstones: { B1: { deletedBy: LM } }, org })
+    const notice = createTimesheetBookingNotice({ store, canonical, logger: { info() {}, error() {} }, now: () => at })
+    assert.equal((await notice.handle({ orgId: ORG, collection: 'bookings', bookingId: 'B1', before: booking(), after: null })).written, 0)
+    assert.equal(store.created.size, 0)
+  }
 })
 
 test('1.54.0 review of #337 (4): reads per write — none for a write the rule ignores, three for a usual change', async () => {

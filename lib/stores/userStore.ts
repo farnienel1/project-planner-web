@@ -44,6 +44,8 @@ import {
   personRosterRowLink,
   personRosterRowsReadPlan,
   personSignatureName,
+  COMPANY_DETAILS_UNREAD_MESSAGE,
+  SUPER_ADMIN_NOT_DEACTIVATED_MESSAGE,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
@@ -375,8 +377,6 @@ const listOf = (organizationId: string) => {
   return organizationId && open.organizationId === organizationId && open.data ? companyMemberList(organizationId, open.data) : null
 }
 
-const COMPANY_UNREAD_MESSAGE = "This company's details could not be read, so nothing was changed. Try again."
-
 /**
  * 1.191.0: who made this company and who is on its list, asked before somebody whose account is not this company's is
  * turned off or given another level: as the open document has it, else read now. Not read: refused, nothing is changed.
@@ -386,9 +386,9 @@ async function companyListNow(organizationId: string): Promise<CompanyMemberList
   if (open) return open
   const snap = await getDoc(doc(db, 'organizations', organizationId)).catch((error: unknown) => {
     console.warn('[userStore] company document not read', error)
-    throw new Error(COMPANY_UNREAD_MESSAGE)
+    throw new Error(COMPANY_DETAILS_UNREAD_MESSAGE)
   })
-  if (!snap.exists()) throw new Error(COMPANY_UNREAD_MESSAGE)
+  if (!snap.exists()) throw new Error(COMPANY_DETAILS_UNREAD_MESSAGE)
   return companyMemberList(organizationId, snap.data())
 }
 
@@ -845,7 +845,7 @@ export const useUserStore = create<UserStoreState>(() => ({
       const elsewhere = ownCompanyIsAnother({ organizationId: openId, homeOrganizationId: stored.organizationId })
       const creatorUserId = (elsewhere ? await companyListNow(openId) : listOf(openId))?.creatorUserId
       if (isSuperAdminHere({ organizationId, creatorUserId, person: { id: userId, organizationId: stored.organizationId, isSuperAdmin: stored.isSuperAdmin === true } })) {
-        throw new Error('The super admin cannot be deactivated.')
+        throw new Error(SUPER_ADMIN_NOT_DEACTIVATED_MESSAGE)
       }
     }
     const orgId = organizationId?.trim()

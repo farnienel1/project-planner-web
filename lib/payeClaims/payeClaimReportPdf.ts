@@ -5,8 +5,9 @@
  *
  * Report (1.33.0): laid out like the invoice / timesheet PDF (`InvoiceFamilyPdf`) — see `buildPayeClaimReportPdf`.
  */
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
+import { PDFDocument, type PDFImage, type PDFPage } from 'pdf-lib'
 import { familyLogo, InvoiceFamilyPdf, type FamilyCell, type FamilyColumn } from '@/lib/pdf/invoiceFamilyPdf'
+import { pdfLetters, type PdfLetters } from '@/lib/pdf/pdfLetters'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   PAYE_CLAIM_EVIDENCE_NOT_DRAWN_NOTE,
@@ -16,6 +17,7 @@ import {
   payeClaimEvidencePagesText,
   payeClaimReportRows,
   personalSiteAuditPdfRows,
+  wrapSiteAuditReportText,
   type PayeClaimEvidencePage,
   type PayeClaimReportSnapshot,
   type PersonalSiteAudit,
@@ -24,42 +26,12 @@ import {
 const A4: [number, number] = [595.28, 841.89]
 const MARGIN = 48
 
-/** Standard fonts cannot draw every character; keep the PDF readable whatever the names hold. */
-export function pdfSafe(text: string): string {
-  return String(text ?? '')
-    .replace(/[–—]/g, '-')
-    .replace(/×/g, 'x')
-    .replace(/[’‘]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/·/g, '|')
-    .replace(/€/g, 'EUR ')
-    .replace(/[^\x20-\x7E£]/g, '')
-}
-
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
-  const out: string[] = []
-  for (const paragraph of pdfSafe(text).split(/\n/)) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word
-      if (font.widthOfTextAtSize(next, size) <= width || !line) line = next
-      else {
-        out.push(line)
-        line = word
-      }
-    }
-    out.push(line)
-  }
-  return out
-}
-
 class Writer {
   page: PDFPage
   y: number
   constructor(
     readonly pdf: PDFDocument,
-    readonly font: PDFFont,
-    readonly bold: PDFFont
+    readonly letters: PdfLetters
   ) {
     this.page = pdf.addPage(A4)
     this.y = A4[1] - MARGIN
@@ -70,10 +42,9 @@ class Writer {
   }
   text(value: string, options?: { size?: number; bold?: boolean; color?: [number, number, number]; gap?: number }) {
     const size = options?.size ?? 10.5
-    const font = options?.bold ? this.bold : this.font
-    for (const line of wrap(value, font, size, A4[0] - MARGIN * 2)) {
+    for (const line of wrapSiteAuditReportText(value, size, A4[0] - MARGIN * 2, options?.bold, true)) {
       if (this.y < MARGIN + size) this.newPage()
-      this.page.drawText(line, { x: MARGIN, y: this.y, size, font, color: rgb(...(options?.color ?? [0, 0, 0])) })
+      this.letters.draw(this.page, line, { x: MARGIN, y: this.y, size, bold: options?.bold, color: options?.color ?? [0, 0, 0] })
       this.y -= size + 5
     }
     this.y -= options?.gap ?? 0
@@ -129,7 +100,8 @@ export async function buildPayeClaimReportPdf(
     nowMs: Date.now(),
   })
   const priceWork = snapshot.kind === 'priceWork'
-  const w = await InvoiceFamilyPdf.create({ currencyCode: snapshot.currency })
+  const evidencePages = payeClaimEvidencePages(snapshot)
+  const w = await InvoiceFamilyPdf.create({ currencyCode: snapshot.currency, words: [content, evidencePages] })
   const pdf = w.pdf
   const logo = await familyLogo(pdf, options.logoUrl)
   const widths = priceWork ? PRICE_WORK_WIDTHS : EXPENSE_WIDTHS
@@ -171,7 +143,7 @@ export async function buildPayeClaimReportPdf(
   ])
   w.totalBox(content.totalLabel, content.totalAmount)
 
-  const notDrawn = await drawClaimEvidencePages(w, payeClaimEvidencePages(snapshot), {
+  const notDrawn = await drawClaimEvidencePages(w, evidencePages, {
     readFile: options.readFile,
     logo,
     companyName: content.companyName,
@@ -256,7 +228,7 @@ export async function appendTimesheetEvidencePages(
   options: { readFile: (path: string) => Promise<Uint8Array>; currencyCode?: string | null; logoUrl?: string | null; footer: string }
 ): Promise<{ bytes: Uint8Array; notDrawn: number }> {
   if (pages.length === 0) return { bytes: invoiceBytes, notDrawn: 0 }
-  const w = await InvoiceFamilyPdf.create({ currencyCode: options.currencyCode })
+  const w = await InvoiceFamilyPdf.create({ currencyCode: options.currencyCode, words: [pages, options.footer] })
   const logo = await familyLogo(w.pdf, options.logoUrl)
   const notDrawn = await drawClaimEvidencePages(w, pages, { readFile: options.readFile, logo, approverLabel: PAYE_CLAIM_REPORT_CAPTIONS.agreedWith, approverOnlyWhenSet: true, startOnCurrentPage: true })
   w.footers(options.footer)
@@ -273,10 +245,8 @@ export async function buildPersonalSiteAuditPdf(
   options: { timeZone?: string | null; readFile: (path: string) => Promise<Uint8Array> }
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
-  const font = await pdf.embedFont(StandardFonts.Helvetica)
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const w = new Writer(pdf, font, bold)
   const rows = personalSiteAuditPdfRows(audit, { timeZone: options.timeZone })
+  const w = new Writer(pdf, await pdfLetters(pdf, rows))
   w.text(rows.title, { size: 18, bold: true, gap: 6 })
   for (const line of rows.lines) w.text(line, { size: 11 })
   for (const item of rows.items) {
@@ -292,5 +262,6 @@ export async function buildPersonalSiteAuditPdf(
       w.text(PAYE_CLAIM_EVIDENCE_UNREADABLE_NOTE, { size: 9, color: [0.6, 0.3, 0] })
     }
   }
+  await w.letters.finish()
   return pdf.save()
 }

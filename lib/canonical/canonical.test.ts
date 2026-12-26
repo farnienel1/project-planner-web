@@ -9300,6 +9300,28 @@ test('1.15.0 organizationDeletionState: active, scheduled (locked, due after DEL
   )
 })
 
+test('1.194.0 organizationSubscriptionRenews: charged again unless it ends at the period end or has ended', () => {
+  const renews = (billing: unknown, subscription?: unknown) => r1150Del.organizationSubscriptionRenews({ id: 'ORG', billing, subscription })
+  for (const status of ['active', 'trialing', 'past_due']) {
+    assert.equal(renews({ status }), true, status)
+    assert.equal(renews({ status, cancelAtPeriodEnd: false }), true, status)
+    assert.equal(renews({ status, cancelAtPeriodEnd: 'true' }), true, 'only the stored true counts')
+    assert.equal(renews({ status, cancelAtPeriodEnd: true }), false, status)
+  }
+  for (const status of ['canceled', 'unpaid', 'paused', 'incomplete', 'incomplete_expired', 'none', 'pending', '', null]) assert.equal(renews({ status }), false, String(status))
+  for (const org of [null, undefined, {}, { billing: null }, { billing: 'active' }]) assert.equal(r1150Del.organizationSubscriptionRenews(org), false)
+  // The older map counts only before `billing` has a Stripe status, and only with a Stripe subscription in it.
+  const older = { status: 'active', stripeSubscriptionId: 'sub_1' }
+  assert.equal(renews(undefined, older), true)
+  assert.equal(renews({ status: 'pending' }, older), true)
+  assert.equal(renews({ status: 'canceled' }, older), false)
+  assert.equal(renews({ status: 'active', cancelAtPeriodEnd: true }, older), false)
+  assert.equal(renews(undefined, { status: 'active' }), false)
+  // The date is another question: both are asked.
+  const org = { deletion: { status: 'scheduled', eraseAfter: 1000 }, billing: { status: 'active' } }
+  assert.equal(r1150Del.organizationEraseDue(org, 2000), true)
+})
+
 test('1.15.0 restore: the super admin when restoreBy is super_admin; the platform owner always', () => {
   const at = Date.UTC(2026, 10, 3)
   const org = { id: 'ORG', creatorUserId: 'SA', ...r1150Del.organizationDeletionWriteFields({ requestedBy: 'SA', requestedAtMs: at }) }
@@ -20612,7 +20634,7 @@ test('1.84.0 client error reports are in the packed rulebook (full cases in clie
   assert.equal(R112.liveCollection('clientErrors')?.scope, 'platform')
   const firestoreRules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8')
   assert.match(firestoreRules, /match \/clientErrors\/\{errorId\} \{\n\s+allow read: if isPlatformOwner\(\);\n\s+allow create: if request\.auth != null && clientErrorValid\(request\.resource\.data\);/)
-  assert.match(firestoreRules, /d\.keys\(\)\.hasOnly\(\['platform', 'source', 'kind', 'where', 'route', 'build', 'messageKey', 'messageHash',/)
+  assert.match(firestoreRules, /d\.keys\(\)\.hasOnly\(\['platform',\s*'source',\s*'kind',\s*'where',\s*'route',\s*'build',\s*'messageKey',\s*'messageHash',/)
   assert.match(firestoreRules, /hashing\.sha256\(request\.auth\.uid \+ '\|' \+ string\(d\.dayIndex\)\)\.toHexString\(\)\.lower\(\) \+ '_1\?\[0-9\]\$'/)
 })
 

@@ -15,6 +15,7 @@ export function organizationIdFromStripeObject(object: {
   ).trim()
 }
 
+/** Null when there is no organisation to write to: none named in Stripe, or its document is not there any more. */
 export async function syncSubscriptionToOrg(
   subscriptionId: string,
   extras: {
@@ -39,6 +40,6 @@ export async function syncSubscriptionToOrg(
     lastPaymentFailedAt: extras.lastPaymentFailedAt,
     trialUsed: Boolean(subscription.trial_start || subscription.trial_end),
   })
-  await writeOrgBilling(organizationId, billing, extras.idToken)
+  if (!(await writeOrgBilling(organizationId, billing, extras.idToken))) return null
   return { organizationId, billing }
 }

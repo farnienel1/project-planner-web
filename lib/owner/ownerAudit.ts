@@ -10,8 +10,9 @@ import { clientIp } from '@/lib/security/apiGuard'
  * - `requested` (with a `requestId`) is written **before** the action; if it cannot be stored the action is refused.
  * - `completed` or `failed` follows with the same `requestId`.
  * - `before` / `after` hold changed fields only, emails masked, and never a pay rate, tax id, password or token.
- * Nothing edits or deletes an entry: the live security rules have no update or delete rule for `adminAuditLog` (so
- * both are refused today). The shape check on create (OWNER_AUDIT_FIELDS, the phases, actorUid = the caller) is NOT
+ * Nothing edits or deletes an entry written here: the live security rules have no update or delete rule for
+ * `adminAuditLog` (so both are refused today). The one row that goes is not one of these: a person's own account deletion
+ * (`action: 'accountDelete'`, no `requestId`), removed after 12 months by functions/expiredRecords.js. The shape check on create (OWNER_AUDIT_FIELDS, the phases, actorUid = the caller) is NOT
  * live yet: it arrives with the PR 1 rules commit and is published by the owner.
  */
 

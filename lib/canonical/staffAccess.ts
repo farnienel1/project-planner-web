@@ -674,7 +674,15 @@ export function jobQueryPlan(
 export type BookingQuery =
   | { collection: BookingPermissionCollection; kind: 'all' }
   /** `operativeId` on `bookings`, `userId` on `managerSiteBookings`. */
-  | { collection: BookingPermissionCollection; kind: 'own'; field: 'operativeId' | 'userId'; op: 'in'; values: string[] }
+  | {
+      collection: BookingPermissionCollection
+      kind: 'own'
+      field: 'operativeId' | 'userId'
+      op: 'in'
+      values: string[]
+      /** 1.194.0: the rules may refuse this one for this person; that is an answer, "no rows", never an error. */
+      mayBeRefused?: true
+    }
 
 export type BookingQueryPlan = {
   /** True when the viewer reads every booking (whole-collection queries). */
@@ -728,12 +736,19 @@ export function readsEveryBooking(
  *     ids are the ones they had before (`ownReadIdsForAccount` with no email and no `operatives` rows, so only ids the
  *     rules take in the open company). An app gives it once the security rules of 1.183.0 are published and its own
  *     timesheet page uses `ownTimesheetManagerBookings`; without it the plan is as before.
+ *   - 1.194.0 (point 93): with `formerLoginIds` (`formerLoginReadIds`), also their own labour bookings under a login from
+ *     before in a company that is not their home company: one query per id, `mayBeRefused`.
  * `visibleJobIds` and `enforced` are accepted for older callers and no longer change the plan.
  */
 export function bookingQueryPlan(
   viewer: JobAccessViewer | null | undefined,
   visibleJobIds: ReadonlyArray<string> | null | undefined,
-  options?: { ownBookingIds?: ReadonlyArray<string> | null; ownManagerBookingIds?: ReadonlyArray<string> | null; enforced?: boolean } | null
+  options?: {
+    ownBookingIds?: ReadonlyArray<string> | null
+    ownManagerBookingIds?: ReadonlyArray<string> | null
+    formerLoginIds?: ReadonlyArray<string> | null
+    enforced?: boolean
+  } | null
 ): BookingQueryPlan {
   void visibleJobIds
   if (!viewer || !viewer.role) return { readsEveryBooking: false, queries: [] }
@@ -749,6 +764,10 @@ export function bookingQueryPlan(
   const withAccount = (more: ReadonlyArray<string>): string[] => [...new Set([uid, ...more].map((raw) => (typeof raw === 'string' ? raw.trim() : '')).filter(Boolean))]
   for (const values of chunk(withAccount(options?.ownBookingIds ?? viewer.ids ?? []), OWN_BOOKING_IDS_PER_QUERY)) {
     queries.push({ collection: 'bookings', kind: 'own', field: 'operativeId', op: 'in', values })
+  }
+  for (const id of new Set((options?.formerLoginIds ?? []).map((raw) => (typeof raw === 'string' ? raw.trim() : '')).filter(Boolean))) {
+    if (queries.some((query) => query.kind === 'own' && query.values.includes(id))) continue
+    queries.push({ collection: 'bookings', kind: 'own', field: 'operativeId', op: 'in', values: [id], mayBeRefused: true })
   }
   for (const values of options?.ownManagerBookingIds ? chunk(withAccount(options.ownManagerBookingIds), OWN_BOOKING_IDS_PER_QUERY) : []) {
     queries.push({ collection: 'managerSiteBookings', kind: 'own', field: 'userId', op: 'in', values })

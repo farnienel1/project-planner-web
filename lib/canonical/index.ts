@@ -592,7 +592,7 @@ export {
   parseManagerSiteBookingDocument,
 } from './bookings'
 
-export { bookingIdsForAccount, bookingIdsForPerson, ownReadIdsForAccount, bookingPersonKey, bookingPersonKeyOf, bookingPersonResolver, resolveBookingPerson, rosterAliasIdsFor } from './bookingPerson'
+export { bookingIdsForAccount, bookingIdsForPerson, formerLoginReadIds, ownReadIdsForAccount, bookingPersonKey, bookingPersonKeyOf, bookingPersonResolver, resolveBookingPerson, rosterAliasIdsFor } from './bookingPerson'
 // 1.44.0 §21, §11: bookings whose person id names nobody — never hidden, linked from Data health.
 export {
   LINK_BOOKING_PERSON_ACTION,
@@ -1593,7 +1593,7 @@ export {
   accountTypeSyncState,
 } from './permissionLevels'
 export type { AccountTypeChangeWrite } from './permissionLevels'
-export { isActiveHere, isSuperAdminHere, organizationLevelFor, organizationSelfManageFlags, rosterMembersForOrganization } from './orgRoster'
+export { COMPANY_DETAILS_UNREAD_MESSAGE, SUPER_ADMIN_NOT_DEACTIVATED_MESSAGE, isActiveHere, isSuperAdminHere, organizationLevelFor, organizationSelfManageFlags, rosterMembersForOrganization } from './orgRoster'
 export type { OrgRosterLevel } from './orgRoster'
 // Rulebook 1.12.0: security hardening helpers, forced app update, leave year, pay guards.
 export { isVerifiedPlatformOwner } from './passwordPolicy'
@@ -1797,6 +1797,7 @@ export {
   organizationDeletionWriteFields,
   organizationEraseDateLabel,
   organizationEraseDue,
+  organizationSubscriptionRenews,
   parseOrganizationDeletion,
 } from './organizationDeletion'
 export { canExportCompanyData, COMPANY_EXPORT_REFUSED_MESSAGE } from './companyDataExport'
