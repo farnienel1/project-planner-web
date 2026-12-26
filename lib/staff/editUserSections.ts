@@ -64,6 +64,15 @@ export function editUserAnnualLeaveSection(current: User | null, target: User | 
 }
 
 /**
+ * Point 76 (1.188.0): the Start date (it decides the allowance of a person's first leave year) is an admin's to set,
+ * their own included, as on the iPhone (`employmentStartDateRow`). Anybody else who sees the leave section reads it.
+ * This screen is what keeps it so: the security rules still take the date from a manager who may edit operatives.
+ */
+export function editUserStartDateEditable(current: User | null, target: User | null): boolean {
+  return editUserAnnualLeaveSection(current, target).editable && canUseAdminAccountTools(current)
+}
+
+/**
  * Review of #385: whether Edit user shows the VAT / UTR fields. The rulebook decides who sees them
  * (`canViewSensitiveProfile`, §12: the person themself and admins), for every level — so the Super Admin and admins
  * now get them on Edit user (they sat inside the operative / manager-only "Timesheets enabled" block). A viewer who

@@ -22,10 +22,10 @@ import {
   type VariationTracker,
 } from '@/lib/variations/variationModel'
 import {
-  assignedManagerIds,
   canEditVariationContent,
   canSeeVariationCostsFor,
   canUseVariationTracker,
+  jobNoticeManagerIds,
   variationTrackerAuthority,
 } from '@/lib/variations/variationAccess'
 import {
@@ -303,7 +303,7 @@ export function VariationTrackerScreen({
         role: ask.role,
         managesJob: ask.managesJob,
         actor,
-        notifyUserIds: variationRecipientIds(users, actor.uid, assignedManagerIds(project)),
+        notifyUserIds: variationRecipientIds(users, actor.uid, jobNoticeManagerIds(project, managers, users)),
       })
       setNumberChange(null)
       setMessage({
@@ -376,7 +376,7 @@ export function VariationTrackerScreen({
         tracker,
         actor,
         // `receivesJobNotification` for this job's managers, then `excludeActor`.
-        notifyUserIds: variationRecipientIds(users, actor.uid, assignedManagerIds(project)),
+        notifyUserIds: variationRecipientIds(users, actor.uid, jobNoticeManagerIds(project, managers, users)),
       })
       setMessage({
         text: variationRenumberSavedMessage(result.changed, result.copiesFailed.length > 0),
@@ -946,7 +946,7 @@ export function VariationTrackerScreen({
                     evidence: [],
                     actor,
                     users,
-                    managerIds: assignedManagerIds(project),
+                    managerIds: jobNoticeManagerIds(project, managers, users),
                     existingRows: rows,
                     tracker: tracker ?? undefined,
                   })

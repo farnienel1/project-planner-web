@@ -13,6 +13,7 @@
 
 import { isJobInWarningScope, jobsByIdAnyCase, type WarningScope } from './staffAccess'
 import { normalizeBookingStatus } from './bookings'
+import { jobRecordRows } from './jobRecordIds'
 import { addDaysInZone, dayKeyInZone, isoWeekdayInZone, midnightInZone, partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import {
@@ -178,10 +179,7 @@ function materialCutOffWarningRowsUnscoped(input: MaterialCutOffWarningInput): M
   for (const projectId of bookedProjectIds) {
     const project = projectsById.get(projectId)
     if (!project) continue
-    const jobId = normalizeDocumentId(projectId)
-    const lines = (input.materials || []).filter(
-      (line) => normalizeDocumentId(line.projectId) === jobId && dayKeyOf(line, timeZone) === tomorrowKey
-    )
+    const lines = jobRecordRows(input.materials, projectId).filter((line) => dayKeyOf(line, timeZone) === tomorrowKey)
     const unordered = lines.filter(
       (line) => normalizeMaterialWorkflowStatus(line.status) !== 'ordered' && !ordered.has(normalizeDocumentId(line.id))
     )

@@ -23,7 +23,7 @@ import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
 /** The inbox writer (tests pass a stub; the app always uses `saveInboxNotification`). */
-export type InboxSave = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<void>
+export type InboxSave = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<unknown>
 
 /**
  * `timesheet_pending_manager_signoff` when the owner signs: one row per `timesheetSubmittedRecipients(subject,

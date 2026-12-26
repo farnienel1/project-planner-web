@@ -45,7 +45,9 @@ import {
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
+import { jobNoticeManagerIds } from '@/lib/variations/variationAccess'
 import type { Project, User } from '@/types'
 import {
   currencySymbol,
@@ -221,7 +223,7 @@ export function useVariationEditorSave({
           evidence: [],
           actor: { uid: user.id, name: displayUser(user) },
           users,
-          managerIds: [project.managerId || '', ...(project.managerIds || [])],
+          managerIds: jobNoticeManagerIds(project, useOperativeStore.getState().managers, users),
           existingRows: rows,
           tracker: tracker ?? undefined,
         })

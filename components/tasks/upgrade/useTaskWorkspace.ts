@@ -18,7 +18,7 @@ import { tasksAssignedToUser } from '@/lib/tasks/taskUtils'
 import { taskPersonIndex } from '@/lib/tasks/taskAssigneePeople'
 import { taskFilterInputsLoaded, taskVisibilityReady } from '@/lib/tasks/taskVisibilityReady'
 import { useTaskVisibilityPhase } from '@/lib/tasks/useTaskVisibilityPhase'
-import { newTaskAssignees, taskAccess, taskAssigneeCandidates, taskOwnPerson, taskPersonKeys, taskViewerRole, visibleTasksForViewer } from '@/lib/canonical'
+import { newTaskAssignees, newTaskJobs, taskAccess, taskAssigneeCandidates, taskJobLocation, taskOwnPerson, taskPersonKeys, taskViewerRole, visibleTasksForViewer } from '@/lib/canonical'
 import type { Project, ProjectTask } from '@/types'
 
 export type TaskLocation = {
@@ -33,10 +33,7 @@ export type TaskLocation = {
 export function taskLocationOf(project: Project, kind: 'project' | 'smallWorks'): TaskLocation {
   const segment = kind === 'smallWorks' ? 'small-works' : 'projects'
   return {
-    id: project.id,
-    kind,
-    code: project.jobNumber || '',
-    name: project.siteName || project.jobNumber || 'Untitled',
+    ...taskJobLocation(project, kind),
     href: `/dashboard/${segment}/${project.id}/tasks`,
   }
 }
@@ -115,10 +112,8 @@ export function useTaskWorkspace() {
     for (const row of smallWorks) out.push(taskLocationOf(row, 'smallWorks'))
     return out
   }, [projects, smallWorks])
-  const liveLocations = useMemo(() => {
-    const live = new Set([...projects, ...smallWorks].filter((row) => row.isLive !== false).map((row) => row.id))
-    return locations.filter((row) => live.has(row.id))
-  }, [locations, projects, smallWorks])
+  /** The jobs "New task" offers (`newTaskJobs`). */
+  const liveLocations = useMemo(() => newTaskJobs({ projects, smallWorks }), [projects, smallWorks])
 
   const locationOf = (task: ProjectTask): TaskLocation | null => {
     const key = (task.projectId || '').trim().toLowerCase()

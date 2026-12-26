@@ -1,7 +1,8 @@
 /**
  * Draws the rulebook's site audit report layout (`siteAuditReportLayout`, rulebook 1.68.0 §29) with pdf-lib. Every
  * op is drawn exactly where the layout puts it, in standard Helvetica, so the web PDF matches the iPhone's. This file
- * decides nothing about the report: no wrapping, sizing or page breaks happen here.
+ * decides nothing about the report: no wrapping, sizing or page breaks happen here. The toolbox talk PDF
+ * (`toolboxTalkPdfLayout`) has the same steps and is drawn here too.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFImage, type PDFPage } from 'pdf-lib'
 import type { SiteAuditReportLayout, SiteAuditReportOp } from '@/lib/canonical'
@@ -17,11 +18,16 @@ function color(hex: string) {
 export type SiteAuditReportDrawLog = { page: number; kind: SiteAuditReportOp['kind']; text?: string }[]
 
 export async function renderSiteAuditReportPdf(
-  layout: SiteAuditReportLayout,
+  layout: Pick<SiteAuditReportLayout, 'page' | 'pages'> & { info?: { title: string; author: string; subject: string } },
   images: Readonly<Record<string, SiteAuditReportImage | undefined>>,
   log?: SiteAuditReportDrawLog
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
+  if (layout.info) {
+    pdf.setTitle(layout.info.title)
+    pdf.setAuthor(layout.info.author)
+    pdf.setSubject(layout.info.subject)
+  }
   const regular = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const embedded = new Map<string, PDFImage | null>()

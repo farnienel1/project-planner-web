@@ -15,6 +15,7 @@ import { isGhostUser } from './userRosterSegment'
 import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
 import {
+  leaveCancellationRequestKeyPart,
   lineManagerPeerNoticeKey,
   lineManagerPeerRecipients,
   NOTICE_PERSON_UNKNOWN_NAME,
@@ -170,8 +171,8 @@ export function holidayDecisionDateText(input: { startDayKey: unknown; endDayKey
 
 /**
  * P274: the inbox row a leave decision writes for the requester (the recipient is `holidayDecisionRecipients`; null
- * when there is none). Web's words and de-dupe key (`holidayDecision|{id}|{user}|{true|false}[|cancellation]`), so a
- * cancellation decision never reuses the original decision's row. Types `holiday_request_approved` /
+ * when there is none). Web's words and de-dupe key (`holidayDecision|{id}|{user}|{true|false}[|cancellation[|req{s}]]`),
+ * so a cancellation decision never reuses the original decision's row, nor the answer to an earlier request's. Types `holiday_request_approved` /
  * `holiday_request_declined`; `relatedId` the leave record.
  */
 export function holidayDecisionNotice(input: {
@@ -185,6 +186,8 @@ export function holidayDecisionNotice(input: {
   endDayKey?: unknown
   timeSlot?: unknown
   reason?: unknown
+  /** A cancellation decision: the record's `cancellationRequestedAt` (epoch ms) as decided on, so each answer is told. */
+  cancellationRequestedAtMs?: number | null
 }): { id: string; type: string; title: string; message: string; userId: string; relatedId: string } | null {
   const holidayId = text(input?.holidayId)
   const userId = text(input?.recipientUserId)
@@ -202,7 +205,7 @@ export function holidayDecisionNotice(input: {
     message = note ? `${who} declined your annual leave request${when}. ${note}` : `${who} declined your annual leave request${when}.`
   } else if (kind === 'cancellationApproved') message = `${who} accepted your request to cancel annual leave${when}.`
   else message = `${who} declined your request to cancel annual leave${when}. Your leave still stands.`
-  const key = `holidayDecision|${holidayId}|${userId}|${approved}${cancellation ? '|cancellation' : ''}`
+  const key = `holidayDecision|${holidayId}|${userId}|${approved}${cancellation ? `|cancellation${leaveCancellationRequestKeyPart(input.cancellationRequestedAtMs)}` : ''}`
   return {
     id: notificationDocumentId(key),
     type: approved ? 'holiday_request_approved' : 'holiday_request_declined',
@@ -237,6 +240,8 @@ export function leaveDecisionPeerNotices(input: {
   startDayKey: unknown
   endDayKey?: unknown
   timeSlot?: unknown
+  /** As `holidayDecisionNotice`. */
+  cancellationRequestedAtMs?: number | null
   roster: Parameters<typeof lineManagerPeerRecipients>[2]
 }): Array<{ id: string; type: string; title: string; message: string; userId: string; relatedId: string }> {
   const holidayId = text(input?.holidayId)
@@ -247,8 +252,9 @@ export function leaveDecisionPeerNotices(input: {
   const verb = kind === 'approved' || kind === 'cancellationApproved' ? 'approved' : 'declined'
   const asked = kind === 'approved' || kind === 'declined' ? 'annual leave request' : 'annual leave cancellation'
   const name = text(input.subjectName) || NOTICE_PERSON_UNKNOWN_NAME
+  const cancellationRequestedAtMs = asked === 'annual leave cancellation' ? input.cancellationRequestedAtMs : null
   return lineManagerPeerRecipients(input.subject, input.decider, input.roster).map((peerId) => ({
-    id: notificationDocumentId(lineManagerPeerNoticeKey({ actorName, actionSummary: dates, peerId, actionVerb: verb, leave: { kind, holidayId } }) ?? ''),
+    id: notificationDocumentId(lineManagerPeerNoticeKey({ actorName, actionSummary: dates, peerId, actionVerb: verb, leave: { kind, holidayId, cancellationRequestedAtMs } }) ?? ''),
     type: LINE_MANAGER_PEER_NOTICE_TYPE,
     title: LINE_MANAGER_PEER_NOTICE_TITLE,
     message: `${actorName} ${verb} ${name}'s ${asked}. ${dates}`,

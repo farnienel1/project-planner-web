@@ -122,7 +122,8 @@ interface HolidayState {
   loadBookings: (organizationId: string) => Promise<void>
   saveBooking: (organizationId: string, booking: HolidayBooking) => Promise<void>
   deleteBooking: (organizationId: string, id: string) => Promise<void>
-  requestCancellation: (organizationId: string, booking: HolidayBooking, userId: string) => Promise<void>
+  /** Returns the leave as saved, with this request's `cancellationRequestedAt`: the notice names the request by it. */
+  requestCancellation: (organizationId: string, booking: HolidayBooking, userId: string) => Promise<HolidayBooking>
   /**
    * One document per request range (`holidayRequestWriteFields`). Returns the saved bookings. The organisation's zone is
    * required: without it the rulebook stores London midnight, which is the previous day for a company west of London.
@@ -407,6 +408,7 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
       updatedAt: new Date(),
     }
     await get().saveBooking(organizationId, updated)
+    return updated
   },
 }))
 

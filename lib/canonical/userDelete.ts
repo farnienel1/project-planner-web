@@ -10,7 +10,6 @@
  * and the members-map entry), so a refusal by the security rules leaves everything as it was. Pure.
  */
 
-import { notificationDocumentId } from './bookingLeaveNotices'
 import { bookingsToRemoveOnOperativeDelete } from './bookings'
 import { BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT, bookingTombstonePath, bookingTombstoneWriteFields } from './bookingTombstones'
 import { companyActivityRecipients, type NotificationPerson } from './notificationRecipients'
@@ -113,6 +112,9 @@ export function userDeleteRefusal(
 
 /** 1.182.0: said when the company's claim on the person's email cannot be read; nothing is deleted then. */
 export const USER_DELETE_EMAIL_UNREAD_MESSAGE = 'Nothing was deleted: the email of this person could not be checked. Check your connection and try again.'
+
+/** Said when the person's Operatives or Managers rows cannot be read from the server; nothing is deleted then. */
+export const USER_DELETE_ROWS_UNREAD_MESSAGE = 'Nothing was deleted: the staff records of this person could not be read. Check your connection and try again.'
 
 /** 1.179.0: what the screen says for a refusal: `USER_DELETE_REFUSAL_MESSAGES`, with the person's first name in `other_company`. */
 export function userDeleteRefusalText(refusal: UserDeleteRefusal, firstName?: unknown): string {
@@ -284,24 +286,20 @@ export type OperativeDeletedNotice = {
   message: string
   /** §13: the deleted person's id. The row opens Manage users (`notificationDestination`). */
   relatedId: string | null
-  /** One inbox row each. `id` null: the app gives the row a new id of its own. */
-  rows: Array<{ userId: string; id: string | null }>
+  /** One inbox row each. `id` is always null: the app gives the row a new id of its own. */
+  rows: Array<{ userId: string; id: null }>
 }
 
 /**
  * P481: "Operative deleted", to the admins (`companyActivityRecipients`, never the person who deleted them), once the
- * person's account is deleted. `person` is as they were before. Null unless they were an operative.
+ * person's account is deleted: never while the delete stopped before that. `person` is as they were before. Null unless
+ * they were an operative. Every deletion is a new notice, also when somebody came back under the same login and is
+ * deleted again (owner, 26 Dec), so the app calls this once for each deletion.
  */
 export function operativeDeletedNotice(input: {
   person: { id: string; firstName?: string | null; surname?: string | null; email?: string | null; role: StaffAccountRole }
   actor: NotificationPerson
   roster: Parameters<typeof companyActivityRecipients>[1]
-  /**
-   * True is the website: every deletion is a new row. False is the iPhone: one row for each admin and deleted person, so
-   * when somebody comes back under the same login and is deleted again, an admin who was told before is not told again.
-   * With the owner.
-   */
-  newRowEachTime: boolean
 }): OperativeDeletedNotice | null {
   const person = input?.person
   const id = text(person?.id)
@@ -314,7 +312,7 @@ export function operativeDeletedNotice(input: {
     relatedId: notificationRelatedId(OPERATIVE_DELETED_NOTICE_TYPE, { userId: id }),
     rows: companyActivityRecipients(input.actor, input.roster).map((userId) => ({
       userId,
-      id: input.newRowEachTime === false ? notificationDocumentId(`operativeDeleted|${id}|${userId}`) : null,
+      id: null,
     })),
   }
 }

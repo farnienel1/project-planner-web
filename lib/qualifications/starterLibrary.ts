@@ -1,17 +1,21 @@
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDocs, setDoc, writeBatch } from 'firebase/firestore'
 import {
   captureOrganizationContext,
   missingStarterQualificationCodes,
   organizationContextStillCurrent,
 } from '@/lib/canonical'
-import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { db } from '@/lib/firebase/config'
 import {
   STARTER_QUALIFICATION_LIBRARY,
   STARTER_QUALIFICATION_LIBRARY_VERSION,
+  qualificationLibraryDelete,
   starterQualificationWrites,
 } from '@/lib/canonical/starterQualificationLibrary'
-import { loadOrganisationQualifications, qualificationLibraryFirestoreFields } from './orgQualificationStorage'
-import type { Qualification } from '@/types'
+import {
+  loadOrganisationQualificationLibrary,
+  qualificationLibraryFirestoreFields,
+  type OrganisationQualificationLibrary,
+} from './orgQualificationStorage'
 
 export { STARTER_QUALIFICATION_LIBRARY_VERSION }
 const SEED_BATCH_SIZE = 400
@@ -25,7 +29,6 @@ const SEED_BATCH_SIZE = 400
 export async function seedStarterQualificationLibrary(input: {
   organizationId: string
 }): Promise<{ seeded: number; skipped: boolean }> {
-  const db = getFirebaseDb()
   const ref = collection(db, 'organizations', input.organizationId, 'qualifications')
   const existing = await getDocs(ref)
   const missing = starterQualificationWrites({
@@ -54,12 +57,12 @@ export async function seedStarterQualificationLibrary(input: {
 export async function loadOrganisationQualificationsEnsuringStarter(
   organizationId: string,
   options?: { fromServer?: boolean }
-): Promise<Qualification[]> {
+): Promise<OrganisationQualificationLibrary> {
   const captured = captureOrganizationContext()
-  const existing = await loadOrganisationQualifications(organizationId, options)
+  const existing = await loadOrganisationQualificationLibrary(organizationId, options)
   if (!organizationContextStillCurrent(organizationId, captured)) return existing
   const missing = missingStarterQualificationCodes(
-    existing.map((row) => row.id),
+    existing.documentIds,
     STARTER_QUALIFICATION_LIBRARY.map((row) => row.code)
   )
   if (missing.length === 0) return existing
@@ -69,5 +72,13 @@ export async function loadOrganisationQualificationsEnsuringStarter(
     return existing
   }
   if (!organizationContextStillCurrent(organizationId, captured)) return existing
-  return loadOrganisationQualifications(organizationId, options)
+  return loadOrganisationQualificationLibrary(organizationId, options)
+}
+
+/** Deletes a library entry; a ready-made one leaves a mark so it stays deleted (`qualificationLibraryDelete`). */
+export async function deleteOrganisationQualification(organizationId: string, entry: { id: string; name: string }): Promise<void> {
+  const plan = qualificationLibraryDelete({ documentId: entry.id, name: entry.name, nowMs: Date.now() })
+  const ref = doc(db, 'organizations', organizationId, 'qualifications', plan.documentId)
+  if (plan.write) await setDoc(ref, qualificationLibraryFirestoreFields(plan.write))
+  else await deleteDoc(ref)
 }

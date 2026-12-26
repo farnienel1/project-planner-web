@@ -2,6 +2,7 @@
  * Android P695 (rulebook §11): who may pass Super Admin on, and to whom. Moved from web (`lib/staff/superAdminTransfer.ts`,
  * `EditUserProfile.tsx`). What passing it on writes is `superAdminTransferWrites`.
  */
+import { compareNameThenId } from './nameOrder'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { editUserAccess } from './userForms'
 
@@ -20,6 +21,8 @@ export function superAdminChangedText(person: { firstName?: unknown; surname?: u
 
 export type SuperAdminSuccessorRow = {
   id: string
+  firstName?: string | null
+  surname?: string | null
   email?: string | null
   role?: string | null
   isActive?: boolean | null
@@ -30,8 +33,17 @@ export type SuperAdminSuccessorRow = {
   homeOrganizationId?: unknown
 }
 
+type NamedPerson = { firstName?: string | null; surname?: string | null; email?: string | null }
+
+/** First name and surname, else the email. */
+const shownName = (person: NamedPerson | null | undefined): string => {
+  const spaced = (value: string) => value.replace(/\s+/g, ' ').trim()
+  return spaced(`${person?.firstName ?? ''} ${person?.surname ?? ''}`) || spaced(person?.email ?? '')
+}
+
 /**
- * The people who may become Super Admin, in the order shown (by email): another administrator who has signed up, is
+ * The people who may become Super Admin, in the order shown (1.188.0: by name, the email for somebody without one;
+ * capitals do not count, then by id): another administrator who has signed up, is
  * active and is not in operative mode, each email once. `roster` is the folded roster (`rosterPeople`), its rows as
  * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored. 1.179.0: with
  * `organizationId` (the open company), never somebody whose own company is another one: it would mark them there.
@@ -55,7 +67,23 @@ export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
     seen.add(row.id)
     rows.push(row)
   }
-  return rows.sort((a, b) => (a.email ?? '').localeCompare(b.email ?? ''))
+  return rows.sort((a, b) => compareNameThenId({ name: shownName(a), id: a.id }, { name: shownName(b), id: b.id }))
+}
+
+/**
+ * 1.188.0: asked before Super Admin is passed on, because the person who does it cannot undo it. `makeAdmin` when the
+ * same press makes the person an administrator first (Delete my account).
+ */
+export function superAdminChangeQuestion(
+  person: NamedPerson | null | undefined,
+  options?: { makeAdmin?: boolean | null } | null
+): { title: string; message: string; cancel: string; confirm: string } {
+  const name = shownName(person)
+  const message =
+    options?.makeAdmin === true
+      ? `${name || 'This person'} will become an administrator and the Super Admin. You will stay an administrator.`
+      : `${name || 'This administrator'} will become the Super Admin. You will stay an administrator. Other permission toggles stay as they are.`
+  return { title: 'Change Super Admin?', message, cancel: 'Cancel', confirm: 'Change Super Admin' }
 }
 
 /**

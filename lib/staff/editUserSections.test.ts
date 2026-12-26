@@ -8,9 +8,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import type { User } from '../../types/index.ts'
+import { editUserTradeError } from '../canonical/userForms.ts'
 import {
   editUserAnnualLeaveSection,
   editUserEmploymentTypeSection,
+  editUserStartDateEditable,
   editUserTaxIdsSectionShown,
   SUPER_ADMIN_PROFILE_READ_ONLY_NOTE,
 } from './editUserSections.ts'
@@ -84,6 +86,30 @@ test("another admin sees the Super Admin's employment type and leave read-only, 
 test('a ghost never shows an employment type (always self-employed, §11); its leave allowance stays', () => {
   assert.equal(editUserEmploymentTypeSection(superAdmin, ghost, roster).shown, false)
   assert.equal(editUserAnnualLeaveSection(superAdmin, ghost).shown, true)
+})
+
+test('point 76: only an admin sets the Start date, their own included; a manager who may edit operatives reads it', () => {
+  const operativesManager = user('mgr-2', { role: 'manager', permissions: { manager: true, operatives: true } } as never)
+  const leave = editUserAnnualLeaveSection(operativesManager, operative)
+  assert.deepEqual([leave.shown, leave.editable], [true, true], 'they do edit the leave allowance')
+  assert.equal(editUserStartDateEditable(operativesManager, operative), false)
+  for (const viewer of [admin, superAdmin]) assert.deepEqual([editUserStartDateEditable(viewer, operative), editUserStartDateEditable(viewer, viewer)], [true, true])
+  assert.equal(editUserStartDateEditable(null, operative), false)
+  const page = readFileSync(new URL('../../components/users/EditUserProfile.tsx', import.meta.url), 'utf8')
+  assert.match(page, /<\/Field>\s*(\{\/\*[^*]*\*\/\}\s*)?<Field\s*label="Start date"[\s\S]{0,400}disabled=\{!canEdit \|\| !editUserStartDateEditable\(currentUser, target\)\}/)
+})
+
+test('point 85: Edit user refuses a trade that was changed to nothing, before anything is saved', () => {
+  const page = readFileSync(new URL('../../components/users/EditUserProfile.tsx', import.meta.url), 'utf8')
+  const save = page.slice(page.indexOf('const handleSave = async'), page.indexOf('setSaving(true)', page.indexOf('const handleSave = async')))
+  assert.match(save, /editUserTradeError\(savedUser\.current, target\)\s*if \(tradeMessage\) \{\s*setError\(tradeMessage\)\s*return/)
+  const plumber = { tradeTypePreset: 'Plumber' }
+  assert.equal(editUserTradeError(plumber, { tradeTypePreset: '' }), 'Please choose a trade type. If you select Other, enter the trade name.')
+  assert.equal(editUserTradeError({}, { tradeTypePreset: '' }), null, 'somebody stored with none can still be saved')
+  assert.ok(editUserTradeError(plumber, { tradeTypePreset: 'Other', tradeTypeCustom: ' ' }))
+  const operativeForm = readFileSync(new URL('../../components/operatives/OperativeForm.tsx', import.meta.url), 'utf8')
+  assert.match(operativeForm, /const tradeMessage = editUserTradeError\(initial, form\)\s+if \(tradeMessage\)/, 'the Operatives form asks it too')
+  assert.ok(editUserTradeError(null, { tradeTypePreset: 'Other', tradeTypeCustom: '' }), 'a new operative')
 })
 
 test('nobody signed in sees nothing', () => {

@@ -17,7 +17,7 @@ import { WorkingHoursSetupSection } from '@/components/setup/WorkingHoursSetupSe
 import { validateInvoicingSettings } from '@/lib/settings/invoicingValidation'
 import { payePaydaySetupError } from '@/lib/canonical'
 import { formatCutoffTime, parseCutoffTime } from '@/lib/settings/notificationPreferences'
-import { orgSetupWorkingHoursError, type OrganisationFeaturesSetup } from '@/lib/orgSetup/orgSetupSettings'
+import { orgSetupLeaveDaysError, orgSetupWorkingHoursError, type OrganisationFeaturesSetup } from '@/lib/orgSetup/orgSetupSettings'
 
 type FeatureSubStep =
   | 'working-hours'
@@ -92,6 +92,15 @@ export function OrganisationFeaturesStep({
       if (hoursError) {
         setError(hoursError)
         if (isLast) onStepIndexChange(0)
+        return
+      }
+    }
+    // Point 136: 0 days a year, or more than 365, is refused with the message of Settings.
+    if (subStep === 'annual-leave' || isLast) {
+      const leaveError = orgSetupLeaveDaysError(value)
+      if (leaveError) {
+        setError(leaveError)
+        if (isLast) onStepIndexChange(FEATURE_STEPS.findIndex((step) => step.id === 'annual-leave'))
         return
       }
     }

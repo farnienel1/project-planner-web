@@ -43,13 +43,12 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
-  TOOLBOX_ISSUE_REFUSALS,
   healthSafetyDocumentId,
   healthSafetyDocumentIds,
   healthSafetySignatureWriteFields,
-  normalizeDocumentId,
   ramsSignatureRequest,
   ramsSignatureRows,
+  ramsSignatureWrite,
   toolboxTalkAddRecipientsRows,
   toolboxTalkIssueRows,
   toolboxTalkIssueWrite,
@@ -116,6 +115,12 @@ async function writeSignatures(ref: DocumentReference, writes: HealthSafetySigna
 }
 
 const addRecipientsOnce = keyedSingleFlight<string | null>()
+
+/**
+ * A "Send for signatures" whose save gave no answer, by its press id: when it was first tried and who it was to add.
+ * The same press tried again tells whoever of them did get on (rulebook §39, `earlierTry`).
+ */
+const unansweredRamsPresses = new Map<string, { nowMs: number; addedUserIds: string[] }>()
 
 /** `toolbox_talk_issued` rows (rulebook §13, from `toolboxTalkIssueRows`). One failed row does not stop the others. */
 async function saveToolboxTalkNotices(organizationId: string, notices: ToolboxIssueNotice[]): Promise<void> {
@@ -201,7 +206,8 @@ interface HealthSafetyState {
     audience: ToolboxTalkAudience
   ) => Promise<string | null>
   /**
-   * "Send for signatures" on a RAMS (rulebook §39, `ramsSignatureRows`): its request, or more people on the one it has.
+   * "Send for signatures" on a RAMS (rulebook §39, `ramsSignatureWrite`): its request, or more people on the
+   * one it has, and a notice to each person newly asked.
    * Resolves to why nothing was sent, or null once saved. Send the same `issueId` again on a retry.
    */
   sendRamsForSignatures: (
@@ -452,6 +458,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         recipientUserIds,
         sender: toolboxTalkSender(audience, inboxActorUserId()),
       }
+      const earlierTry = unansweredRamsPresses.get(issueId) ?? null
       const first = ramsSignatureRows(press)
       if (first.refusal) return first.message
       const change = withRamsSentForSignatures(ramsDocumentId, first, (data) =>
@@ -462,13 +469,24 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
           addedUserIds: recipientUserIds,
         })
       )
-      let message: string | null = null
-      await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
-        const id = normalizeDocumentId(ramsDocumentId)
-        const isThere = ramsSignatureRequest(all.issues, ramsDocumentId) || all.ramsDocuments.some((row) => normalizeDocumentId(row.id) === id)
-        message = isThere ? null : TOOLBOX_ISSUE_REFUSALS.missingIssue
-        return change(copy, all)
-      })
+      // Rulebook §39 (`ramsSignatureWrite`): whether it is refused, and one notice for each person newly asked. Tried
+      // again after a save whose answer was lost, nobody is left to ask: the people of the first try are still told.
+      let told: ReturnType<typeof ramsSignatureWrite> | null = null
+      const asked = new Set(earlierTry?.addedUserIds)
+      try {
+        await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+          const write = ramsSignatureWrite({ ...press, earlierTry, stored: { ...all } })
+          if (!told || write.action !== 'none') told = write
+          for (const id of write.addedUserIds ?? []) asked.add(id)
+          return change(copy, all)
+        })
+      } catch (error) {
+        if (asked.size > 0) unansweredRamsPresses.set(issueId, { nowMs: earlierTry?.nowMs ?? press.nowMs, addedUserIds: [...asked] })
+        throw error
+      }
+      unansweredRamsPresses.delete(issueId)
+      const { message, notices } = told ?? { message: null, notices: [] }
+      await saveToolboxTalkNotices(organizationId, notices)
       return message
     }),
 }))

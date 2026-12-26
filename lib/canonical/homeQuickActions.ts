@@ -62,6 +62,16 @@ export const HOME_QUICK_ACTION_TILES: ReadonlyArray<HomeQuickActionTile> = [
   { id: 'staff-invoicing', title: 'Timesheets', labelKey: null },
 ]
 
+/**
+ * A tile's words for this person (point 83): "Add user" reads "Add operative" for a manager, who may add operatives
+ * only (`canAddPeople`). Null for an id that is not a tile. `labelKey` still renames a tile that has one.
+ */
+export function homeQuickActionTitle(id: string, user: unknown): string | null {
+  const tile = HOME_QUICK_ACTION_TILES.find((row) => row.id === id)
+  if (!tile) return null
+  return id === 'staff-add-user' && known(user) && permissionLevelOf(user) !== 'admin' ? 'Add\noperative' : tile.title
+}
+
 /** Ids that are never a Home tile, even when an old saved layout holds them. */
 export const HOME_QUICK_ACTIONS_BARRED: ReadonlyArray<string> = [
   'account-reset-password',

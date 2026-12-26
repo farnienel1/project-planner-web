@@ -51,6 +51,7 @@ import {
   inviteDetailsError,
   inviteNeedsTrade,
   inviteTradeFields,
+  addUserLeaveDaysCheck,
 } from '@/lib/canonical'
 import { Modal } from '@/components/ui/overlays'
 import { addUserNameCheck } from '@/lib/users/addUserNameCheck'
@@ -75,7 +76,6 @@ import { LineManagerMultiSelect } from '@/components/users/LineManagerMultiSelec
 import { PayBasisFields, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { maySetPayOf, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
 import { ghostAccountsEnabledFor, onPlatformConfigChange } from '@/lib/access/securitySwitches'
-import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
 import {
   PanelHeader,
   SectionLabel,
@@ -434,6 +434,12 @@ export function AddUserScreen() {
       setError(typedPayMessage)
       return
     }
+    // Point 136: more than 365 days a year is refused, never cut. A person may have 0.
+    const leaveDays = addUserLeaveDaysCheck(form.annualLeaveDaysPerYear, annualLeaveDefaults)
+    if (form.annualLeaveEnabled && leaveDays.days == null) {
+      setError(leaveDays.message)
+      return
+    }
     if (ghostOn) {
       // Rulebook 1.34.0 `ghostCreateWrites` / `ghostCreateError`: names, rate above 0, line manager; trade optional.
       const ghostDraft: GhostDraft = {
@@ -445,10 +451,7 @@ export function AddUserScreen() {
             tradeTypeCustom: form.tradeTypePreset === 'Other' ? form.tradeTypeCustom.trim() || null : null,
             annualLeave: {
               enabled: form.annualLeaveEnabled,
-              daysPerYear: form.annualLeaveEnabled
-                ? parseBoundedNumber(form.annualLeaveDaysPerYear, { min: 0, max: LEAVE_DAYS_SAVE_MAX }) ??
-                  annualLeaveDefaults.daysPerYear
-                : null,
+              daysPerYear: form.annualLeaveEnabled ? leaveDays.days : null,
               startMonth: annualLeaveDefaults.startMonth,
               endMonth: annualLeaveDefaults.endMonth,
               carriesOver: annualLeaveDefaults.carriesOver,
@@ -565,10 +568,7 @@ export function AddUserScreen() {
         vatNumber: canEnterTaxIds ? form.vatNumber.trim() || undefined : undefined,
         utrNumber: canEnterTaxIds ? form.utrNumber.trim() || undefined : undefined,
         annualLeaveEnabled: form.annualLeaveEnabled,
-        annualLeaveDaysPerYear: form.annualLeaveEnabled
-          ? parseBoundedNumber(form.annualLeaveDaysPerYear, { min: 0, max: LEAVE_DAYS_SAVE_MAX }) ??
-            annualLeaveDefaults.daysPerYear
-          : undefined,
+        annualLeaveDaysPerYear: form.annualLeaveEnabled ? (leaveDays.days ?? undefined) : undefined,
         annualLeaveYearStartMonth: form.annualLeaveEnabled ? annualLeaveDefaults.startMonth : undefined,
         annualLeaveYearEndMonth: form.annualLeaveEnabled ? annualLeaveDefaults.endMonth : undefined,
         annualLeaveCarriesOver: form.annualLeaveEnabled ? annualLeaveDefaults.carriesOver : undefined,

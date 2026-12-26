@@ -1,6 +1,6 @@
 /**
- * Rulebook §11 (Android P23, item 24): the "User roles" line of Organisation settings on a phone, from the iPhone's
- * `OrganisationSettingsHubView.roleCountsSubtitle`. The website's own line counts and words differently and stays.
+ * Rulebook §11 (Android P23, item 24): the "User roles" line of Organisation settings, from the iPhone's
+ * `OrganisationSettingsHubView.roleCountsSubtitle`. 1.188.0: the website shows the same line, and one is "1 manager".
  */
 import { documentBool } from './peopleDocuments'
 import { effectivePermissions } from './permissionLevels'
@@ -11,9 +11,11 @@ export type OrganisationRoleCounts = {
   /** The manager flag on, outside operative mode, not an admin. */
   managers: number
   operatives: number
-  /** "2 admin · 3 managers · 14 ops": the same words for one and for many. */
+  /** "1 admin · 3 managers · 14 ops". */
   text: string
 }
+
+const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /**
  * `users`: the company's roster (one row a person with `rosterPeople`, then `listedRosterUsers`), as stored or as
@@ -31,5 +33,5 @@ export function organisationRoleCounts(users: ReadonlyArray<unknown> | null | un
     else if (permissions.operativeMode) operatives += 1
     else if (permissions.manager) managers += 1
   }
-  return { admins, managers, operatives, text: `${admins} admin · ${managers} managers · ${operatives} ops` }
+  return { admins, managers, operatives, text: [counted(admins, 'admin'), counted(managers, 'manager'), counted(operatives, 'op')].join(' · ') }
 }

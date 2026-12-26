@@ -107,7 +107,7 @@ export const LEAVE_DAYS_PER_YEAR_MESSAGE = 'Enter a valid annual leave allowance
 /**
  * 1.175.0 (P678): the days a year typed in Settings -> Annual leave defaults, as the website checks them. A comma reads
  * as a point ("27,5"). Blank, words, 0, less than 0 and more than `LEAVE_DAYS_PER_YEAR_MAX` are refused with one message;
- * nothing typed is never read as 25. A person's own days are `addUserLeaveDays`, not this.
+ * nothing typed is never read as 25. A person's own days, which may be 0, are `addUserLeaveDaysCheck`, not this.
  */
 export function annualLeaveDaysPerYearCheck(typed: unknown): { days: number; message: null } | { days: null; message: string } {
   const raw = typeof typed === 'number' || typeof typed === 'string' ? String(typed).replace(/,/g, '.').trim() : ''

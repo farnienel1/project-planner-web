@@ -173,6 +173,32 @@ export type TaskFilterTask = TaskSortInput & {
 
 export type TaskFilterLocation = { id: string; kind: 'project' | 'smallWorks'; code?: string | null; name?: string | null }
 
+/** A job as its reader gives it (`parseJobDocument`). */
+export type NewTaskJob = { id: string; jobNumber?: string | null; siteName?: string | null; isLive?: boolean | null }
+
+/** A job's place on a task: its number and its name ("Untitled" without either). */
+export function taskJobLocation(job: NewTaskJob, kind: 'project' | 'smallWorks'): Required<TaskFilterLocation> & { code: string; name: string } {
+  return { id: job.id, kind, code: job.jobNumber || '', name: job.siteName || job.jobNumber || 'Untitled' }
+}
+
+/**
+ * 1.188.0 (point 169): the jobs "New task" offers on the Tasks page, moved unchanged from the website: of the jobs this
+ * person's app has loaded, every one not marked as not live, the projects first, in the order given. `label` is the row:
+ * "Project · C123 Station Rd", "Small works · S9 Mill Lane".
+ */
+export function newTaskJobs(input: { projects?: ReadonlyArray<NewTaskJob> | null; smallWorks?: ReadonlyArray<NewTaskJob> | null }) {
+  const rows = [
+    ...(input?.projects ?? []).map((job) => ({ job, kind: 'project' as const })),
+    ...(input?.smallWorks ?? []).map((job) => ({ job, kind: 'smallWorks' as const })),
+  ]
+  return rows
+    .filter(({ job }) => job.isLive !== false)
+    .map(({ job, kind }) => {
+      const place = taskJobLocation(job, kind)
+      return { ...place, label: `${kind === 'smallWorks' ? 'Small works' : 'Project'} · ${[place.code, place.name].filter(Boolean).join(' ')}` }
+    })
+}
+
 /** A person key for an id (the `keys` of `taskPersonKeys`; an id not listed is its own person). */
 function personKeyOf(keys: Readonly<Record<string, string>> | null | undefined, id: unknown): string {
   const k = lower(id)

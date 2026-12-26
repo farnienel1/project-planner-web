@@ -15,7 +15,7 @@ import {
   displayOrganizationName,
 } from '@/lib/settings/organizationSettings'
 import { useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
-import { canReviewFileReports, materialCutOffClockMinutes, resolveMaterialCutOffClock } from '@/lib/canonical'
+import { canReviewFileReports, listedRosterUsers, materialCutOffClockMinutes, organisationRoleCounts, resolveMaterialCutOffClock } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { canExportCompanyData } from '@/lib/companyExport/access'
 import {
@@ -27,9 +27,7 @@ import {
   ORG_HUB_MONTHS,
   personDisplayName,
 } from '@/lib/settings/orgHubUtils'
-import { getManagerUsers, getOperativeModeUsers } from '@/lib/staff/userRosterUtils'
 import { bankHolidayRegionLabel } from '@/lib/canonical'
-import { pluralize } from '@/lib/utils/pluralize'
 import {
   ORG_COMPLIANCE_HUB_GROUP,
   ORG_COMPLIANCE_PAGE_TITLE,
@@ -123,14 +121,8 @@ export function OrganisationHubPanel({
     }
   }, [details?.creatorUserId, users, user])
 
-  const rolesSubtitle = useMemo(() => {
-    const adminCount = users.filter((entry) => entry.isSuperAdmin || entry.permissions.adminAccess).length
-    const managerCount = getManagerUsers(users, claimedEmails).filter(
-      (entry) => !entry.permissions.adminAccess && !entry.isSuperAdmin
-    ).length
-    const operativeCount = getOperativeModeUsers(users, claimedEmails).length
-    return `${pluralize(adminCount, 'admin')} · ${pluralize(managerCount, 'manager')} · ${pluralize(operativeCount, 'op', 'ops')}`
-  }, [users, claimedEmails])
+  // Point 140 (`organisationRoleCounts`): active people only, as on the phones.
+  const rolesSubtitle = useMemo(() => organisationRoleCounts(listedRosterUsers(users, claimedEmails)).text, [users, claimedEmails])
 
   const hoursSubtitle = details
     ? formatPayrollSubtitle(details.payrollTimePolicy)

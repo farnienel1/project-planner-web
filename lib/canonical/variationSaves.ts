@@ -9,6 +9,7 @@
  */
 import { normalizeDocumentId } from './scheduleSources'
 import { excludeActor, type NotificationRosterMember } from './notificationRecipients'
+import { personIdSet } from './personIds'
 import { receivesJobNotification, type StaffAccountRole } from './staffAccess'
 import { taskViewerRole } from './taskRules'
 import { storedInstantPaths } from './storedInstants'
@@ -433,22 +434,25 @@ function itemPaths(item: Row): string[] {
 type NoticePeople = {
   /** The organisation's people, each with its resolved role (or its users-document flags, read by level). */
   roster: ReadonlyArray<NotificationRosterMember | (Omit<NotificationRosterMember, 'role'> & { role?: unknown })>
-  /** The job's managers' account ids (`jobManagerUserIds`). */
+  /** The job's managers' account ids (`jobManagerUserIds`). The ids as the job stores them may be passed too. */
   jobManagerUserIds: ReadonlyArray<string>
   actorUserId: string | null | undefined
 }
 
 /**
  * Who hears about a job's variations (§13): `receivesJobNotification` — admins, and the job's own managers — and never
- * the person who made the change, under any id they go by.
+ * the person who made the change, under any id they go by. A manager the job stores under an old id of theirs
+ * (`personIdSet`), in any letter case, is its manager too.
  */
 export function variationNoticeRecipients(input: NoticePeople): string[] {
   const roster = input.roster.map((person) => {
     const role = person.role && typeof person.role === 'object' ? (person.role as StaffAccountRole) : taskViewerRole(person)
     return { ...person, role: role ?? { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: false } } as NotificationRosterMember
   })
+  const jobManagers = new Set(input.jobManagerUserIds.map((id) => text(id).toLowerCase()).filter(Boolean))
+  const managesJob = (person: NotificationRosterMember) => personIdSet(person, roster).some((id) => jobManagers.has(id.toLowerCase()))
   const ids = roster
-    .filter((person) => receivesJobNotification({ userId: person.id, role: person.role, assignedManagerUserIds: [...input.jobManagerUserIds] }))
+    .filter((person) => receivesJobNotification({ userId: person.id, role: person.role, assignedManagerUserIds: managesJob(person) ? [person.id] : [] }))
     .map((person) => text(person.id))
   return excludeActor(ids, text(input.actorUserId) || null, roster)
 }

@@ -469,7 +469,7 @@ export function toolboxTalkIssueWrite(
   const already = storedRows(stored, 'issues').find((row) => idKey(row.id) === idKey(issue.id))
   if (already) {
     // The people on the stored talk are told, not whoever was chosen this time: only they have been sent it.
-    const sentTo = Array.isArray(already.recipientUserIds) ? already.recipientUserIds.map(text).filter(Boolean) : []
+    const sentTo = recipientIdsOf(already)
     // Nor does the notice name a talk chosen since: it names the one that was sent.
     const talk =
       !input.talk || talkMatchesId(input.talk, text(already.talkId))
@@ -502,13 +502,13 @@ export function toolboxTalkIssueWrite(
 // MARK: - Send to further operatives
 
 export type ToolboxAddRecipientsInput = ToolboxJob & {
-  issue: { id: string; recipientUserIds: ReadonlyArray<string>; status: unknown } | null | undefined
+  issue: { id: string; recipientUserIds: ReadonlyArray<string>; status: unknown; ramsDocumentId?: unknown } | null | undefined
   /** This issue's stored signatures: a signature somebody already has is kept, never replaced. */
   signatures?: ReadonlyArray<{ issueId?: unknown; userId?: unknown }> | null
   addedUserIds: ReadonlyArray<string>
   /** Who is sending it; they get no notice. */
   sender: object | string | null | undefined
-  /** The talk's title as shown (`toolboxIssueTitle`). */
+  /** The title of the talk, or of the RAMS when the issue is one (`issue.ramsDocumentId`), as shown (`toolboxIssueTitle`). */
   talkTitle?: string | null
   /**
    * 1.166.0: only when an earlier try of this same press got no answer (it may be stored): `nowMs` of its first try and
@@ -555,8 +555,9 @@ export function toolboxTalkAddRecipientsRows(input: ToolboxAddRecipientsInput): 
   const added = onePerPerson(input.addedUserIds, current, input.roster)
   const roster = [...(input.roster || [])]
   const pressedAtMs = input.earlierTry?.nowMs ?? input.nowMs
+  const noticesOf = idKey(issue.ramsDocumentId) ? ramsNotices : issuedNotices
   const told = (userIds: ReadonlyArray<string>) =>
-    issuedNotices(input, input.sender, text(input.talkTitle), userIds, (userId) => `toolboxIssued|${issue.id.toUpperCase()}|${userId}|${pressedAtMs}`)
+    noticesOf(input, input.sender, text(input.talkTitle), userIds, (userId) => `toolboxIssued|${issue.id.toUpperCase()}|${userId}|${pressedAtMs}`)
   // Put on the talk by an earlier try whose answer was lost, so nobody has told them yet.
   const tried = onePerPerson(input.earlierTry?.addedUserIds ?? [], [], input.roster)
   const notOnTalk = onePerPerson(tried, current, input.roster)
@@ -595,10 +596,12 @@ export function toolboxTalkAddRecipientsWrite(
   const issue = index >= 0 ? issues[index] : null
   const rows = toolboxTalkAddRecipientsRows({
     ...input,
+    talkTitle: ramsTitle(stored, issue?.ramsDocumentId) || input.talkTitle,
     issue: issue && {
       id: text(issue.id),
-      recipientUserIds: Array.isArray(issue.recipientUserIds) ? issue.recipientUserIds.map(text).filter(Boolean) : [],
+      recipientUserIds: recipientIdsOf(issue),
       status: issue.status,
+      ramsDocumentId: issue.ramsDocumentId,
     },
     signatures: storedSignatures(stored),
   })
@@ -666,7 +669,8 @@ export function ramsSignatureRequest<T extends { ramsDocumentId?: unknown }>(iss
 type RamsSignaturePress = ToolboxJob & {
   /** The id of the request if the RAMS has none yet: made by the app, the same one again on a retry. */
   issueId: string
-  ramsDocument: { id: string }
+  /** `title`: named in the notices. `ramsSignatureWrite` reads it from the stored RAMS. */
+  ramsDocument: { id: string; title?: string | null }
   recipientUserIds: ReadonlyArray<string>
   sender: ToolboxTalkSender | null | undefined
 }
@@ -674,11 +678,12 @@ type RamsSignaturePress = ToolboxJob & {
 /**
  * The first request of a RAMS and its pending signatures, one a person (P710). Only for a press of "Send for
  * signatures": an upload saves the RAMS and asks nobody. Refused with nobody chosen, so an empty request is never
- * stored. A RAMS that has a request gets more people on it instead (`ramsSignatureRequest`).
+ * stored. A RAMS that has a request gets more people on it instead (`ramsSignatureRequest`). One notice for each person
+ * asked, never for the sender (point 69, owner 26 Dec); its id is the same on a retry.
  */
-export function ramsSignatureRows(input: RamsSignaturePress): Pick<ToolboxTalkIssueRows, 'refusal' | 'message' | 'issue' | 'signatures'> {
+export function ramsSignatureRows(input: RamsSignaturePress): Omit<ToolboxTalkIssueRows, 'talkToCopy'> {
   const asked = onePerPerson(input.recipientUserIds, [], input.roster)
-  if (asked.length === 0) return { refusal: 'noRecipients', message: TOOLBOX_ISSUE_REFUSALS.noRecipients, issue: null, signatures: [] }
+  if (asked.length === 0) return { refusal: 'noRecipients', message: TOOLBOX_ISSUE_REFUSALS.noRecipients, issue: null, signatures: [], notices: [] }
   return {
     refusal: null,
     message: null,
@@ -694,27 +699,52 @@ export function ramsSignatureRows(input: RamsSignaturePress): Pick<ToolboxTalkIs
       ramsDocumentId: input.ramsDocument.id,
     },
     signatures: pendingSignatures(input.issueId, asked),
+    notices: ramsNotices(
+      input,
+      input.sender,
+      input.ramsDocument.title,
+      toolboxTalkRecipients(asked, (input.sender ?? null) as NotificationPerson, [...(input.roster || [])] as never),
+      (userId) => `toolboxIssued|${input.issueId.toUpperCase()}|${userId}`
+    ),
   }
 }
 
 /**
  * The write of "Send for signatures" (P710). A RAMS has one request: the first press makes it, and a later one adds the
- * people it does not hold yet, so nobody is asked twice. Nobody gets a notice, as on the iPhone. `stored`: the health &
+ * people it does not hold yet, so nobody is asked twice. Whoever is newly asked gets a notice (point 69, owner 26 Dec).
+ * A press tried again after a lost answer gives the notices of its first try, with the same ids: always for the first
+ * request (`issueId` is the one stored), and for people added later when `earlierTry` is given. `stored`: the health &
  * safety document as read straight before the write, as for `toolboxTalkIssueWrite`.
  */
-export function ramsSignatureWrite(input: RamsSignaturePress & { stored: Record<string, unknown> | null | undefined }): ToolboxTalkWrite {
+export function ramsSignatureWrite(
+  input: RamsSignaturePress & Pick<ToolboxAddRecipientsInput, 'earlierTry'> & { stored: Record<string, unknown> | null | undefined }
+): ToolboxTalkWrite {
   const stored = input.stored ?? null
+  const press = { ...input, ramsDocument: { id: input.ramsDocument.id, title: ramsTitle(stored, input.ramsDocument.id) || input.ramsDocument.title } }
   const request = ramsSignatureRequest(storedRows(stored, 'issues'), input.ramsDocument.id)
-  if (request) return { ...toolboxTalkAddRecipientsWrite({ ...input, issueId: text(request.id), addedUserIds: input.recipientUserIds }), notices: [] }
+  if (request) {
+    const own = idKey(request.id) === idKey(input.issueId)
+    const added = toolboxTalkAddRecipientsWrite({
+      ...input,
+      talkTitle: press.ramsDocument.title,
+      earlierTry: own ? null : input.earlierTry,
+      issueId: text(request.id),
+      addedUserIds: input.recipientUserIds,
+    })
+    if (!own) return added
+    const sentTo = new Set(recipientIdsOf(request).map(idKey))
+    const landed = ramsSignatureRows(press).notices.filter((notice) => sentTo.has(idKey(notice.userId)))
+    return { ...added, notices: [...landed, ...added.notices] }
+  }
   const ramsKey = idKey(input.ramsDocument.id)
   if (!storedRows(stored, 'ramsDocuments').some((row) => idKey(row.id) === ramsKey)) return refusedWrite('missingIssue')
-  const rows = ramsSignatureRows(input)
+  const rows = ramsSignatureRows(press)
   if (!rows.issue) return refusedWrite(rows.refusal ?? 'noRecipients')
   return healthSafetyWrite(
     stored,
     { issues: [rows.issue, ...storedRows(stored, 'issues')], signatures: [...rows.signatures, ...storedRows(stored, 'signatures')] },
     ['issues.0.weekCommencing', 'issues.0.issuedAt'],
-    []
+    rows.notices
   )
 }
 
@@ -784,6 +814,29 @@ function issuedNotices(
     relatedId: notificationRelatedIdFor('toolbox_talk_issued', job.jobId),
     catalogue: job.jobCollection,
   }))
+}
+
+/**
+ * The notice of somebody asked to sign a RAMS (point 69, owner 26 Dec). It has the type of an issued talk, so an app
+ * that is not updated shows it, opens the job's Health & safety and follows the same switch in My notifications.
+ */
+const ramsNotices: typeof issuedNotices = (job, sender, title, userIds, dedupeKey) => {
+  const by = senderName(sender, job.roster)
+  const place = text(job.siteName) || 'a job'
+  return issuedNotices(job, sender, null, userIds, dedupeKey).map((notice) => ({
+    ...notice,
+    title: 'RAMS to sign',
+    message: `${by} asked you to sign ${text(title) || 'a RAMS'} on ${place}.`,
+  }))
+}
+
+function ramsTitle(stored: Record<string, unknown> | null, ramsDocumentId: unknown): string {
+  const key = idKey(ramsDocumentId)
+  return key ? text(storedRows(stored, 'ramsDocuments').find((row) => idKey(row.id) === key)?.title) : ''
+}
+
+function recipientIdsOf(issue: Record<string, unknown>): string[] {
+  return Array.isArray(issue.recipientUserIds) ? issue.recipientUserIds.map(text).filter(Boolean) : []
 }
 
 function weekStartMs(instantMs: number, timeZone: string): number {

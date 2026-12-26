@@ -1,7 +1,7 @@
 'use client'
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { dayKeyInOrganizationZone, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, editUserTradeError, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
 import { dateFromDayKey } from '@/lib/ios-parity/londonTime'
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -119,6 +119,12 @@ export function OperativeForm({
     }
     if (!form.tradeTypePreset.trim() && !form.tradeTypeCustom.trim()) {
       setError('Trade type is required.')
+      return
+    }
+    // Point 85 (`editUserTradeError`), as on Edit user: "Other" needs its trade name.
+    const tradeMessage = editUserTradeError(initial, form)
+    if (tradeMessage) {
+      setError(tradeMessage)
       return
     }
     if (!isPlausibleDayKey(form.startDate)) {

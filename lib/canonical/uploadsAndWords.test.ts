@@ -154,17 +154,27 @@ test('P710: the first press makes one request with one signature a person; press
   assert.deepEqual([issues[0].ramsDocumentId, issues[0].talkId, issues[0].status, issues[0].recipientUserIds], ['RAMS-2', '', 'awaiting', ['u-ann', 'u-bob']])
   assert.deepEqual(signatures(write.update), [['issue-9', 'u-ann'], ['issue-9', 'u-bob']])
   assert.deepEqual(write.timestampFields.filter((path) => path.includes('.0.')), ['issues.0.weekCommencing', 'issues.0.issuedAt'])
-  assert.deepEqual(write.notices, [], 'as on the iPhone')
-  const again = ramsSignatureWrite({ ...press, stored: { ...JOB_WITH_REQUEST, ...write.update } })
-  assert.deepEqual([again.action, again.notices], ['none', []])
+  // Point 69 (owner, 25 Dec): the people asked are told, never the sender, with a type an older app knows.
+  assert.deepEqual(write.notices.map(({ type, title, message, userId, relatedId }) => [type, title, message, userId, relatedId]), [
+    ['toolbox_talk_issued', 'RAMS to sign', 'Ann Roe asked you to sign Roof RAMS on Station Road.', 'u-bob', 'job-1'],
+  ])
+  const again = ramsSignatureWrite({ ...press, nowMs: press.nowMs + 9000, stored: { ...JOB_WITH_REQUEST, ...write.update } })
+  assert.deepEqual([again.action, again.notices], ['none', write.notices], 'the same notice, so nobody is told twice')
 })
 
 test('P710: a RAMS has one request, and later people are added to it', () => {
   const more = ramsSignatureWrite(RAMS_SIGNATURES['one more person on the same request'])
   const issues = more.update.issues as Row[]
   assert.deepEqual(issues.map((row) => [row.id, row.recipientUserIds, row.status]), [['issue-1', ['u-bob', 'u-cat', 'u-ann'], 'awaiting']])
-  assert.deepEqual([signatures(more.update), more.addedUserIds, more.notices], [[['issue-1', 'u-ann']], ['u-ann'], []])
-  assert.equal(ramsSignatureWrite(RAMS_SIGNATURES['nobody new']).action, 'none', 'Bob has it, under his old id too')
+  assert.deepEqual([signatures(more.update), more.addedUserIds, more.notices], [[['issue-1', 'u-ann']], ['u-ann'], []], 'Ann sent it to herself')
+  const none = ramsSignatureWrite(RAMS_SIGNATURES['nobody new'])
+  assert.deepEqual([none.action, none.notices], ['none', []], 'Bob has it, under his old id too')
+  // Only the new person is told, and again by the same press after a lost answer: the same id.
+  const press = { ...RAMS_SIGNATURES['one more person, sent by somebody else'], earlierTry: null }
+  const told = ramsSignatureWrite(press)
+  assert.deepEqual(told.notices.map((row) => [row.userId, row.title]), [['u-ann', 'RAMS to sign']])
+  const again = ramsSignatureWrite({ ...press, nowMs: press.nowMs + 9000, stored: { ...JOB_WITH_REQUEST, ...told.update }, earlierTry: { nowMs: press.nowMs, addedUserIds: ['u-ann'] } })
+  assert.deepEqual([again.action, again.notices], ['none', told.notices])
 })
 
 test('P710: an empty request is never stored, nor one for a RAMS that is gone', () => {

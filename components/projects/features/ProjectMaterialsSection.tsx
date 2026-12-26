@@ -18,7 +18,7 @@ import {
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
-import { isOperativeMode } from '@/lib/navigation/menuPermissions'
+import { canChangeMaterialLine } from '@/lib/materials/materialLineAccess'
 import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { MaterialsAddSheet } from '@/components/projects/materials/MaterialsAddSheet'
 import { MaterialsSendListSheet } from '@/components/projects/materials/MaterialsSendListSheet'
@@ -31,6 +31,7 @@ import {
   materialSendLineText,
   materialSizeText,
   materialStatusLabel,
+  jobRecordRows,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import type { Project, ProjectMaterialLine } from '@/types'
@@ -59,12 +60,13 @@ function shiftMaterialsWeek(weekStart: Date, selectedDate: Date, weeks: number) 
 
 function MaterialLineCard({
   line,
-  canDelete,
+  canManage,
   onDelete,
   onOpen,
 }: {
   line: ProjectMaterialLine
-  canDelete: boolean
+  /** Whether this person may open and delete the line (`canChangeMaterialLine`). */
+  canManage: boolean
   onDelete: () => void
   onOpen: () => void
 }) {
@@ -79,33 +81,41 @@ function MaterialLineCard({
   ]
     .filter(Boolean)
     .join(' · ')
+  const details = (
+    <>
+      <p className="text-sm font-semibold text-slate-900">{line.material}</p>
+      <p className="mt-0.5 text-xs text-slate-500">
+        {line.quantityText}
+        {extras ? ` · ${extras}` : ''}
+      </p>
+      {safeExternalUrl(line.websiteURL, { allowHttp: true }) ? (
+        <a
+          href={safeExternalUrl(line.websiteURL, { allowHttp: true }) ?? undefined}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => event.stopPropagation()}
+          className="mt-1 block truncate text-[11px] font-medium text-(--blue)"
+        >
+          {line.websiteURL}
+        </a>
+      ) : null}
+      {line.notes ? <p className="mt-1 text-[11px] text-slate-500">{line.notes}</p> : null}
+      <p className="mt-1 text-[10px] text-slate-400">{sentMeta}</p>
+    </>
+  )
   return (
     <FeatureCard className="p-3">
       <div className="flex items-start justify-between gap-2">
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-          <p className="text-sm font-semibold text-slate-900">{line.material}</p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {line.quantityText}
-            {extras ? ` · ${extras}` : ''}
-
-          </p>
-          {safeExternalUrl(line.websiteURL, { allowHttp: true }) ? (
-            <a
-              href={safeExternalUrl(line.websiteURL, { allowHttp: true }) ?? undefined}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(event) => event.stopPropagation()}
-              className="mt-1 block truncate text-[11px] font-medium text-(--blue)"
-            >
-              {line.websiteURL}
-            </a>
-          ) : null}
-          {line.notes ? <p className="mt-1 text-[11px] text-slate-500">{line.notes}</p> : null}
-          <p className="mt-1 text-[10px] text-slate-400">{sentMeta}</p>
-        </button>
+        {canManage ? (
+          <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+            {details}
+          </button>
+        ) : (
+          <div className="min-w-0 flex-1 text-left">{details}</div>
+        )}
         <div className="flex shrink-0 flex-col items-end gap-2">
           <StatusPill label={materialStatusLabel(line.status)} tone={materialStatusTone(line.status)} />
-          {canDelete ? (
+          {canManage ? (
             <button
               type="button"
               onClick={(event) => {
@@ -142,7 +152,6 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   const [showHistory, setShowHistory] = useState(false)
   const [historyRecordId, setHistoryRecordId] = useState<string | null>(null)
 
-  const isOperative = isOperativeMode(user)
   // Rulebook 1.15.0 `canSendMaterialOrders`: admins and managers send quotes and orders; operatives never.
   const canSend = canSendMaterialOrders(staffAccountRole(user))
   // Standard for every admin and manager, never operative mode. Not the Wholesalers toggle.
@@ -159,8 +168,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   const jobSendRecords = useMemo(
     () =>
       canViewHistory
-        ? sendRecords
-            .filter((record) => record.projectId.toLowerCase() === project.id.toLowerCase())
+        ? jobRecordRows(sendRecords, project.id)
             .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
         : [],
     [canViewHistory, sendRecords, project.id]
@@ -171,7 +179,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   }, [organizationId, loadWholesalers, canSend])
 
   const projectMaterials = useMemo(
-    () => materials.filter((m) => m.projectId.toLowerCase() === project.id.toLowerCase()),
+    () => jobRecordRows(materials, project.id),
     [materials, project.id]
   )
 
@@ -201,7 +209,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
     <MaterialLineCard
       key={line.id}
       line={line}
-      canDelete={!isOperative}
+      canManage={canChangeMaterialLine(user, line)}
       onOpen={() => setEditingLine(line)}
       onDelete={async () => {
         if (!organization?.id) return

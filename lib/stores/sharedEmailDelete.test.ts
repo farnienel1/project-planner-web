@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import type { User } from '../../types/index.ts'
-import { USER_DELETE_EMAIL_UNREAD_MESSAGE } from '../canonical/userDelete.ts'
+import { USER_DELETE_EMAIL_UNREAD_MESSAGE, USER_DELETE_ROWS_UNREAD_MESSAGE } from '../canonical/userDelete.ts'
 import { loadWithFakeFirestore, resetFirestore, signInAs, store, unreadable, writes } from '../testing/firestoreFake.ts'
 
 type Data = Record<string, unknown>
@@ -176,6 +176,16 @@ test('1.186.0, P812: nothing is deleted when the people of the company cannot be
     const before = store.size
     unreadable.add(path)
     await assert.rejects(deleteWith(), { message: USER_DELETE_EMAIL_UNREAD_MESSAGE }, path)
+    assert.deepEqual([store.size, writes.length], [before, 0], path)
+  }
+})
+
+test('point 81: nothing is deleted when the Operatives or Managers rows cannot be read', async () => {
+  for (const path of [org('operatives'), org('managers'), org('operatives/u-sam')]) {
+    company()
+    const before = store.size
+    unreadable.add(path)
+    await assert.rejects(deleteWith(), { message: USER_DELETE_ROWS_UNREAD_MESSAGE }, path)
     assert.deepEqual([store.size, writes.length], [before, 0], path)
   }
 })

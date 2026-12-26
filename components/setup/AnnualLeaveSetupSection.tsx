@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { FormInput, FormLabel, FormSelect } from '@/components/forms/FormShell'
 import {
   BANK_HOLIDAY_REGIONS,
@@ -16,7 +17,7 @@ import {
   SetupWarningNote,
 } from '@/components/setup/setupFormPrimitives'
 import type { OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
-import { LEAVE_DAYS_SAVE_MAX, parseBoundedInteger, parseBoundedNumber } from '@/lib/security/boundedValue'
+import { QUANTITY_SAVE_MAX, parseBoundedInteger, parseBoundedNumber } from '@/lib/security/boundedValue'
 
 type AnnualLeaveSetupSectionProps = {
   value: OrgAnnualLeaveDefaults
@@ -36,6 +37,9 @@ export function AnnualLeaveSetupSection({
     onChange({ ...value, ...partial })
   }
 
+  // As typed, so the box can be emptied. What cannot be used is refused on Next (`orgSetupLeaveDaysError`).
+  const [daysText, setDaysText] = useState(String(value.daysPerYear))
+
   return (
     <div className="space-y-4">
       <SetupNote>
@@ -53,10 +57,10 @@ export function AnnualLeaveSetupSection({
               type="number"
               min={0}
               max={365}
-              value={value.daysPerYear}
+              value={daysText}
               onChange={(e) => {
-                const next = parseBoundedNumber(e.target.value, { min: 0, max: LEAVE_DAYS_SAVE_MAX })
-                if (next != null) patch({ daysPerYear: next })
+                setDaysText(e.target.value)
+                patch({ daysPerYear: parseBoundedNumber(e.target.value, { min: 0, max: QUANTITY_SAVE_MAX }) ?? 0 })
               }}
             />
             <p className="mt-1 text-xs text-slate-400">

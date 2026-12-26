@@ -5,8 +5,9 @@
  */
 
 import type { User } from '@/types'
-import { HOME_QUICK_ACTION_TILES, homeQuickActionLayout, homeQuickActionOrderStorageKey } from '@/lib/canonical'
+import { HOME_QUICK_ACTION_TILES, homeQuickActionLayout, homeQuickActionOrderStorageKey, homeQuickActionTitle } from '@/lib/canonical'
 import { getNavigationLabel } from '@/lib/navigation/sharedUiLabels'
+import { withOrganizationSuperAdmin } from '@/lib/staff/activeOrganizationIdentity'
 
 export type QuickActionChip = 'blue' | 'green' | 'amber' | 'purple' | 'rose' | 'coral' | 'grey'
 
@@ -54,11 +55,12 @@ const LOOKS: Record<string, Pick<HomeQuickActionMeta, 'href' | 'chip' | 'icon'>>
   'staff-invoicing': { href: '/dashboard/timesheets', chip: 'blue', icon: 'doc' },
 }
 
-export function quickActionMeta(id: string, settings?: NavSettings): HomeQuickActionMeta | null {
+export function quickActionMeta(id: string, user: User | null | undefined, settings?: NavSettings): HomeQuickActionMeta | null {
   const tile = HOME_QUICK_ACTION_TILES.find((row) => row.id === id)
   const look = LOOKS[id]
-  if (!tile || !look) return null
-  const title = tile.labelKey ? getNavigationLabel(settings, tile.labelKey, tile.title.replace(/\n/g, ' ')) : tile.title
+  const words = homeQuickActionTitle(id, user)
+  if (!tile || !look || words == null) return null
+  const title = tile.labelKey ? getNavigationLabel(settings, tile.labelKey, words.replace(/\n/g, ' ')) : words
   return { id, title, ...look }
 }
 
@@ -71,7 +73,7 @@ export function loadSavedQuickActionOrder(uid: string, user: User): string[] {
       /* unreadable: the defaults */
     }
   }
-  return homeQuickActionLayout(saved, user)
+  return homeQuickActionLayout(saved, withOrganizationSuperAdmin(user))
 }
 
 export function saveQuickActionOrder(uid: string, ids: string[]): void {

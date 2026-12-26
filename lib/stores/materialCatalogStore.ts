@@ -13,6 +13,7 @@ import {
 import {
   MATERIAL_UNITS as CANONICAL_MATERIAL_UNITS,
   materialCatalogueItemFields,
+  materialCatalogueItemFromLine,
   materialCatalogueItemWriteFields,
   materialCatalogueImportPlan,
   parseMaterialCatalogueDocument,
@@ -68,12 +69,17 @@ function materialPayload(item: CatalogueItemInput): Record<string, unknown> {
   })
 }
 
+type LineForCatalogue = Parameters<typeof materialCatalogueItemFromLine>[0]['line']
+type CataloguePerson = { id: string; name: string; role: Parameters<typeof materialCatalogueItemFromLine>[0]['viewer'] }
+
 interface MaterialCatalogState {
   items: MaterialCatalogItem[]
   loading: boolean
   error: string | null
   loadItems: (organizationId: string) => Promise<void>
   saveItem: (organizationId: string, item: Omit<MaterialCatalogItem, 'createdAt'> & { createdAt?: Date }) => Promise<void>
+  /** A material typed on a job joins the catalogue when the rulebook says so (`materialCatalogueItemFromLine`). */
+  addItemFromLine: (organizationId: string, line: LineForCatalogue, person: CataloguePerson) => Promise<void>
   deleteItem: (organizationId: string, id: string) => Promise<void>
   /** Make the catalogue equal an uploaded file. Returns the message when nothing could be changed, else null. */
   importCsvRows: (
@@ -126,6 +132,28 @@ export const useMaterialCatalogStore = create<MaterialCatalogState>((set, get) =
     if (!mapped) return
     const next = [...items.filter((entry) => entry.id !== id), mapped].sort((a, b) => a.name.localeCompare(b.name))
     set({ items: next })
+  },
+
+  addItemFromLine: async (organizationId, line, person) => {
+    // The people who may not keep the catalogue, and a line picked from it, cost no read.
+    const input = { line, viewer: person.role, newId: newUuid(), nowMs: Date.now(), createdByUserId: person.id, createdByName: person.name }
+    if (!materialCatalogueItemFromLine({ ...input, catalogue: [] })) return
+    // A catalogue that cannot be read throws here, so the same item is never added twice.
+    const snapshot = await getDocsFromServer(collection(db, 'organizations', organizationId, 'materialCatalogue'))
+    const catalogue = snapshot.docs
+      .map((entry) => mapMaterialCatalogItem(entry.id, entry.data() as Record<string, unknown>))
+      .filter((item): item is MaterialCatalogItem => item !== null)
+    const item = materialCatalogueItemFromLine({ ...input, catalogue })
+    if (!item) return
+    const payload = { ...item.set }
+    for (const field of item.timestampFields) payload[field] = Timestamp.fromMillis(payload[field] as number)
+    // The open catalogue is live, so the new item appears there by itself.
+    await savePartialDocument(
+      doc(db, 'organizations', organizationId, 'materialCatalogue', item.documentId),
+      payload,
+      materialCatalogueItemWriteFields,
+      { userId: person.id }
+    )
   },
 
   deleteItem: async (organizationId, id) => {

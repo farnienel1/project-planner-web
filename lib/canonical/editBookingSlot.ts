@@ -7,7 +7,7 @@
  * 23 Dec): nor by saving it — a save whose hours were not changed keeps the stored slot, times and break exactly.
  */
 import { allowedTimeSlotsOnDay, customHoursPrefillForDays, type BookingSlotChoice } from './bookingSlots'
-import { formatClockMinutes, slotInterval } from './engine'
+import { formatClockMinutes, namedSlotKind, slotInterval } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
 import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 
@@ -163,7 +163,8 @@ export function editSlotHoursChanged(input: EditSlotSaveInput): boolean {
  *   own word for the slot; Evening and Overtime have none on the manager schedule and go there as the chip on screen.
  * - A named slot whose break alone was changed: the stored slot and times, and the new break. Only a Full day screen
  *   that shows its own break choice can remove it (`fullDayBreakRemoved`); switched on under Custom, it stays off.
- * - Custom: the clock times and the "No unpaid break" choice on screen (`times`).
+ * - Custom: the clock times and the "No unpaid break" choice on screen (`times`). 1.188.0: an Evening or Overtime
+ *   stored with its times shows as Custom; when only its break was changed it keeps its word and times.
  * - The same named slot after the times on screen were changed: no clock times; the break as stored unless it was
  *   changed too.
  * - Another named slot: no clock times, and `isBreakRemoved` false (a named half never takes the break, §4.3) unless it
@@ -198,10 +199,24 @@ export function editSlotSave(input: EditSlotSaveInput): {
       hoursChanged: changed,
     }
   }
+  const evening = stored != null && ['EVENING', 'OVERTIME'].includes(namedSlotKind(stored.timeSlot))
+  if (stored && chip === 'CUSTOM' && evening && !moved && !change.chip && !change.times) {
+    // Point 145: an Evening or Overtime with its times, only the break changed: it keeps its word.
+    return { timeSlot: storedSlotWord(stored), workStartTime: stored.workStartTime || null, workEndTime: stored.workEndTime || null, isBreakRemoved: times.isBreakRemoved, hoursChanged: true }
+  }
   if (chip === 'CUSTOM') {
     return { timeSlot: word, workStartTime: times.workStartTime, workEndTime: times.workEndTime, isBreakRemoved: times.isBreakRemoved, hoursChanged: changed }
   }
   return { timeSlot: word, workStartTime: null, workEndTime: null, isBreakRemoved: breakRemoved, hoursChanged: changed }
+}
+
+/**
+ * The hours the lunch warning (`customHoursBreakWarning`) is asked about on an Edit booking screen: `hours` is what
+ * `editSlotSave` answered, `chip` and `hoursChanged` as there. Hours changed under Custom are custom hours to it, also when only the break of an Evening or
+ * Overtime was changed and the save keeps that word. Hours nobody changed are asked about as stored: an Evening never warns.
+ */
+export function editSlotBreakWarningHours<T extends { timeSlot: string }>(input: { chip: EditSlotChoice; hoursChanged: boolean; hours: T }): T {
+  return input.hoursChanged && input.chip === 'CUSTOM' ? { ...input.hours, timeSlot: editSlotWord('CUSTOM', 'bookings') } : input.hours
 }
 
 /**

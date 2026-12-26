@@ -24,22 +24,21 @@ import { SegmentedControl, Field, Input } from '@/components/ui/controls'
 import { QualificationLibraryBrowser } from './QualificationLibraryBrowser'
 import { OperativeQualificationsEditor } from './OperativeQualificationsEditor'
 import {
-  deleteOrganisationQualification,
-  loadOrganisationQualifications,
+  loadOrganisationQualificationLibrary,
   mergeQualificationTemplates,
   assignedQualificationTemplates,
   restoreOrganisationQualificationsFromAssignments,
   saveOrganisationQualification,
 } from '@/lib/qualifications/orgQualificationStorage'
-import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
-import { fileReportAllowed, qualificationNameCheck } from '@/lib/canonical'
+import { deleteOrganisationQualification, loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
+import { fileReportAllowed, permissionLevelOf, qualificationNameCheck } from '@/lib/canonical'
 import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
 
 type Tab = 'organisation' | 'mine'
 
 export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) {
   const { user, organization } = useAuthStore()
-  const { operatives, loadOperatives, patchOperativeQualifications } = useOperativeStore()
+  const { operatives, operativesLoadedOrgId, loadOperatives, patchOperativeQualifications } = useOperativeStore()
   const canManageOrg = canManageOrganisationQualifications(user)
   const canOpenHub = canAccessQualificationsHub(user) || canViewMyQualifications(user)
   const [tab, setTab] = useState<Tab>(initialTab || (canManageOrg ? 'organisation' : 'mine'))
@@ -81,12 +80,12 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       ])
       if (cancelled) return
       const assigned = assignedQualificationTemplates(useOperativeStore.getState().operatives)
-      const merged = mergeQualificationTemplates(existing, assigned)
+      const merged = mergeQualificationTemplates(existing.rows, assigned, existing.removed)
       if (cancelled) return
       setTemplates(merged)
       setLoading(false)
       try {
-        const rows = await restoreOrganisationQualificationsFromAssignments(
+        const { rows } = await restoreOrganisationQualificationsFromAssignments(
           orgId,
           useOperativeStore.getState().operatives,
           existing
@@ -120,9 +119,15 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   }, [organization?.id, loadOperatives])
 
   const rosterDocuments = useRosterDocuments(organization?.id)
+  const rowPlan = useMemo(
+    () => (user ? qualificationRowPlanForUser(user, operatives, rosterDocuments, permissionLevelOf(user)) : null),
+    [user, operatives, rosterDocuments]
+  )
+  // Point 139: an operative with no row is told at the start, once the list is known, not refused at Save.
+  const askAdmin = rowPlan?.decision === 'create' && rowPlan.message != null && operativesLoadedOrgId === organization?.id
   const linked = useMemo(
-    () => (user ? operativeRecordForUser(user, operatives, organization?.id, rosterDocuments) : undefined),
-    [user, operatives, organization?.id, rosterDocuments]
+    () => (user && !askAdmin ? operativeRecordForUser(user, operatives, organization?.id, rosterDocuments) : undefined),
+    [user, askAdmin, operatives, organization?.id, rosterDocuments]
   )
   const editing = templates.find((row) => row.id === editId) || null
 
@@ -130,7 +135,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
   const reloadTemplates = async () => {
     if (!organization?.id) return
-    setTemplates(await loadOrganisationQualifications(organization.id))
+    setTemplates((await loadOrganisationQualificationLibrary(organization.id)).rows)
   }
 
   const handleCreate = async (event: FormEvent) => {
@@ -197,7 +202,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     setSaving(true)
     setError(null)
     try {
-      await deleteOrganisationQualification(organization.id, editing.id)
+      await deleteOrganisationQualification(organization.id, editing)
       setEditId(null)
       await reloadTemplates()
     } catch (err: unknown) {
@@ -315,7 +320,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       ) : (
         <OperativeQualificationsEditor
           linked={linked}
-          notLinkedMessage={linked ? null : qualificationRowPlanForUser(user, operatives, rosterDocuments).message}
+          notLinkedMessage={linked ? null : rowPlan?.message}
           templates={templates}
           saving={saving}
           onSave={async (next, baseline) => {

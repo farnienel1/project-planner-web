@@ -279,7 +279,7 @@ export type ToolboxSignerLists = {
   assigned: ToolboxSignerRow[]
   /** What the person can sign now. */
   openCount: number
-  /** The iPhone's banner and tab badge: every unsigned row of the person's, a scheduled talk's included. */
+  /** The banner and tab badge: `openCount` (1.188.0: a talk that is not published yet is left out). */
   bannerCount: number
   bannerText: string
 }
@@ -347,8 +347,7 @@ export function toolboxTalksToSign(input: {
   }
   const weekKeys = [...new Set(entries.map((entry) => entry.week).filter(Boolean))].sort().reverse()
   const weekDayKey = text(input.weekDayKey) || weekKeys[0] || null
-  // Issues, not rows: one talk sent to two of my ids is one to sign.
-  const bannerCount = [...byIssue.values()].filter((rows) => rows.some(isMine) && !rows.some((row) => isMine(row) && isSigned(row))).length
+  const openCount = entries.filter((entry) => entry.row.canSign).length
   return {
     weeks: weekKeys.map((dayKey) => ({ dayKey, label: englishDayKeyText(dayKey, 'dayShortMonthYear') })),
     weekDayKey,
@@ -361,9 +360,9 @@ export function toolboxTalksToSign(input: {
       .map((entry, index) => ({ ...entry, index }))
       .sort((a, b) => b.issuedAt - a.issuedAt || a.index - b.index)
       .map((entry) => entry.row),
-    openCount: entries.filter((entry) => entry.row.canSign).length,
-    bannerCount,
-    bannerText: bannerCount > 0 ? `${bannerCount} toolbox talk${bannerCount === 1 ? '' : 's'} to sign` : '',
+    openCount,
+    bannerCount: openCount,
+    bannerText: openCount > 0 ? `${openCount} toolbox talk${openCount === 1 ? '' : 's'} to sign` : '',
   }
 }
 

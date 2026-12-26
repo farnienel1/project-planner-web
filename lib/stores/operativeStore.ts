@@ -49,7 +49,7 @@ import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitc
 import { confirmQualificationWrite } from '@/lib/qualifications/certificateUpload'
 import { newQualificationRow } from '@/lib/qualifications/newQualificationRow'
 import { operativeQualificationPatch } from '@/lib/qualifications/qualificationPatch'
-import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROWS_NOT_LOADED_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, personSignatureName } from '@/lib/canonical'
+import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROWS_NOT_LOADED_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, parseRemovedQualification, personSignatureName } from '@/lib/canonical'
 import { asTimestamp } from '@/lib/ios-parity/firestoreCodec'
 import {
   noteOperativeRows,
@@ -259,7 +259,8 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     try {
       await subscribeOrgCollectionLoaded('operativeStore:qualifications', organizationId, 'qualifications', (docs, meta) => {
         if (!liveResultStillCurrent(organizationId)) return
-        const qualifications = docs.map((entry) => {
+        // 1.188.0: the mark of a deleted ready-made entry is no entry.
+        const qualifications = docs.filter((entry) => !parseRemovedQualification(entry.id, entry.data as Record<string, unknown>)).map((entry) => {
           const data = entry.data as Record<string, any>
           return {
             id: entry.id,

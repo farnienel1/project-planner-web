@@ -102,8 +102,9 @@ test('P664: web writes the same rows under the same ids as before, in every mont
               const old = before(input, timeZone)
               assert.equal(old.length, 2)
               const expected = await Promise.all(old.map(async ({ dedupeKey, ...row }) => ({
-                  // 1.178.0: the decision and the holiday are part of the id; everything else is as before.
-                  id: await syntheticUuidFromKey(`${dedupeKey}|${kind}|${String(row.relatedId).toLowerCase()}`),
+                  // 1.178.0: the decision and the holiday are part of the id; everything else is as before. 1.188.0: also the
+                  // second the cancellation was asked, when the record holds it, so each request has its own notice.
+                  id: await syntheticUuidFromKey(`${dedupeKey}|${kind}|${String(row.relatedId).toLowerCase()}${'cancellationRequestedAt' in over ? '|req0' : ''}`),
                   ...row,
                 })))
               assert.deepEqual(buildLeaveDecisionPeerNotifications(input), expected)

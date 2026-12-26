@@ -106,8 +106,8 @@ function newest(audits: ReadonlyArray<SiteAuditStatsRow>, field: 'dateMs' | 'cre
 }
 
 /**
- * The figures above a list of audits. Which photo count a screen shows still differs between the apps (J-Q2), so both
- * are given. "Last submitted" is `lastByCreated` on every screen; the relative or dated wording is the app's.
+ * The figures above a list of audits. "Photos" is `photoCount` (1.188.0) and "Last submitted" is `lastByCreated` on
+ * every screen; the relative or dated wording is the app's.
  */
 export function siteAuditListStats(
   audits: ReadonlyArray<SiteAuditStatsRow> | null | undefined,

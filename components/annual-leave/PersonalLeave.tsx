@@ -173,7 +173,7 @@ export function PersonalLeave({
   /** One document per request range (`holidayRequestRanges` → `holidayRequestWriteFields`). */
   createRequests: (orgId: string, requests: HolidayRequestCreate[], timeZone: string) => Promise<HolidayBooking[]>
   deleteBooking?: (orgId: string, id: string) => Promise<void>
-  requestCancellation?: (orgId: string, booking: HolidayBooking, userId: string) => Promise<void>
+  requestCancellation?: (orgId: string, booking: HolidayBooking, userId: string) => Promise<HolidayBooking>
 }) {
   const timeZone = useOrganizationTimeZone()
   const rosterUsers = useOrgUserStore((state) => state.users)
@@ -529,14 +529,14 @@ export function PersonalLeave({
                             confirmLabel: 'Request cancellation',
                             run: async () => {
                               if (!organization?.id || !user) return
-                              await requestCancellation(organization.id, booking, user.id)
+                              const asked = await requestCancellation(organization.id, booking, user.id)
                               // `holiday_request_submitted` (cancellation) to `holidayRequestRecipients`.
                               const store = useOrgUserStore.getState()
                               if (store.users.length === 0) await store.loadUsers(organization.id).catch(() => undefined)
                               const users = useOrgUserStore.getState().users
                               afterPrimaryWrite('notifyHolidayRequestSubmitted', leaveNoticeRequesterName(organization.id, user, users).then((requesterName) => notifyHolidayRequestSubmitted({
                                 organizationId: organization.id,
-                                booking,
+                                booking: asked,
                                 requester: user,
                                 requesterName,
                                 users,

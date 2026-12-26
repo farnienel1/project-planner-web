@@ -109,7 +109,8 @@ export const IDENTITY_EDITS: Record<string, PersonIdentityInput> = {
   'the email of an account with the same name, whether it signed in not given': { ...toKims, sameEmailAccounts: [{ ...kimNamed, firstName: 'sam', surname: 'LEE', passwordSet: undefined }] },
   'the email of an account that names this one as its old one': { ...toKims, sameEmailAccounts: [{ ...kimNamed, formerUserIds: ['U-SAM'] }] },
   'a new email that could not be checked': { ...toKims, sameEmailAccounts: [], emailClaimUserId: undefined, emailUnread: true },
-  'a new name, the email not checked': { ...identity, next: { ...SAM, firstName: 'Samuel' }, sameEmailAccounts: [], emailUnread: true },
+  // 1.188.0: only the rows with an id or the full name of Sam; Kim's (5, 7) and the ones that name nobody stay.
+  'a new name, the email not checked': { ...identity, next: { ...SAM, firstName: 'Samuel' }, sameEmailAccounts: [], staffRows: onSams.staffRows, emailUnread: true },
   'a new name on an email that is also a colleague\'s, who the claim names': { ...onSams, next: { ...SAM, firstName: 'Samuel' }, emailClaimUserId: 'u-kim' },
   'a new name on an email that is also a colleague\'s, the claim their own': { ...onSams, next: { ...SAM, firstName: 'Samuel' }, emailClaimUserId: 'u-sam' },
   'a new name, the claim an old id a colleague on the email took over': {

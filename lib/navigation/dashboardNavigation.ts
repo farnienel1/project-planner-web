@@ -1,4 +1,5 @@
 import type { Organization, User } from '@/types'
+import { withOrganizationSuperAdmin } from '@/lib/staff/activeOrganizationIdentity'
 import { getNavigationLabel } from '@/lib/navigation/sharedUiLabels'
 import { canOpenWeeklyReport, navigationPages, type NavigationPageKey } from '@/lib/canonical'
 import {
@@ -375,7 +376,7 @@ function canSeeNavItem(
   item: DashboardNavItem,
   user: User,
   orgUsers: User[] = [],
-  pages: ReadonlySet<NavigationPageKey> = new Set(navigationPages(user))
+  pages: ReadonlySet<NavigationPageKey> = new Set(navigationPages(withOrganizationSuperAdmin(user)))
 ): boolean {
   if (user.isSuperAdmin && item.id === 'dashboard_my_qualifications') return false
   const page = NAVIGATION_PAGE_BY_ITEM[item.id]
@@ -452,7 +453,7 @@ export function getDashboardNavItems(
   organization: Organization | null,
   orgUsers: User[] = []
 ): DashboardNavItem[] {
-  const pages = new Set(navigationPages(user))
+  const pages = new Set(navigationPages(withOrganizationSuperAdmin(user)))
   return withLabels(
     ALL_NAV_ITEMS.filter((item) => canSeeNavItem(item, user, orgUsers, pages)),
     organization,

@@ -77,10 +77,12 @@ test('P23 item 24: the counts are the iPhone’s, from the stored people or as r
   const managers = users.filter((user) => !user.permissions.adminAccess && user.permissions.manager && !user.permissions.operativeMode).length
   const ops = users.filter((user) => user.permissions.operativeMode).length
   assert.ok(admins && managers && ops)
-  const expected = { admins, managers, operatives: ops, text: `${admins} admin · ${managers} managers · ${ops} ops` }
+  const expected = { admins, managers, operatives: ops, text: `${admins} admins · ${managers} managers · ${ops} ops` }
   assert.deepEqual(organisationRoleCounts(stored), expected)
   assert.deepEqual(organisationRoleCounts(read), expected)
-  assert.equal(organisationRoleCounts(null).text, '0 admin · 0 managers · 0 ops')
+  assert.equal(organisationRoleCounts(null).text, '0 admins · 0 managers · 0 ops')
+  // Point 140: one is not "1 managers".
+  assert.equal(organisationRoleCounts([{ id: 'a', role: 'admin' }, { id: 'm', manager: true }, { id: 'o', operativeMode: true }, { id: 'x', role: 'admin', isActive: false }]).text, '1 admin · 1 manager · 1 op')
 })
 
 test('P679: the ids are the iPhone’s, worked out here from the Swift line by line', () => {
@@ -139,6 +141,7 @@ test('P679: the fields are the iPhone’s, one row per notice and account', () =
     },
     timestampFields: ['createdAt'],
     createOnly: true,
+    ifTaken: null,
   })
   assert.deepEqual([rows[1].set.type, rows[1].set.title, rows[1].set.createdAt], ['deadline_due', due.title, due.fireAtMs])
   // Nobody caused it: never an `actorUserId`.
@@ -280,7 +283,7 @@ test('the packed script answers every sample the same', () => {
   runInContext(readFileSync(new URL('./dist/canonical-business.js', import.meta.url), 'utf8'), createContext(sandbox))
   const bundle = sandbox.ProjectPlannerCanonical as Record<string, unknown>
   const cases = androidLastPagesCases()
-  assert.equal(new Set(cases.map((entry) => entry.function)).size, 11)
+  assert.equal(new Set(cases.map((entry) => entry.function)).size, 12)
   for (const entry of cases) {
     const result = (bundle[entry.function] as (...args: unknown[]) => unknown)(...(entry.args ?? [entry.input]))
     assert.deepEqual(JSON.parse(JSON.stringify(result ?? null)), entry.expected, `${entry.function}: ${entry.name}`)

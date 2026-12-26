@@ -48,8 +48,8 @@ test('P360: a person is asked to sign issued talks and RAMS under any id they go
     ['rams', 'awaiting', true], ['this-week', 'awaiting', true], ['last-week', 'overdue', true], ['signed', 'signed', false],
   ])
   assert.equal(list.openCount, 3)
-  // The iPhone's banner also counts the scheduled talk and the row whose issue is gone (owner question, 23 Dec).
-  assert.deepEqual([list.bannerCount, list.bannerText], [5, '5 toolbox talks to sign'])
+  // Point 135: not the scheduled talk, nor the row whose talk is gone (5 before).
+  assert.deepEqual([list.bannerCount, list.bannerText], [3, '3 toolbox talks to sign'])
 })
 
 test('P360: a chosen week, the signed row’s name from its file, and nothing for someone not on the job', () => {

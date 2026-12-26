@@ -12,8 +12,7 @@
 
 import { englishDayKeyText } from './englishText'
 import { isGhostUser } from './ghostOperatives'
-import { bookingNoticeJobText, leaveRequesterName, notificationDocumentId } from './bookingLeaveNotices'
-import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
+import { bookingNoticePlaceText, leaveRequesterName, notificationDocumentId } from './bookingLeaveNotices'
 import { rosterMemberIsOperativeLevel } from './leaveRequests'
 import {
   noticePersonName,
@@ -285,11 +284,7 @@ export function bookingCancelledNotices(
   const whose = own ? 'their booking' : person.name ? `${person.name}'s booking` : 'a booking'
 
   const jobId = text(input.job?.id)
-  const place = text(booking.locationType)
-  const onJob = jobId !== '' || !place || place === 'project' || place === 'small_work'
-  const where = onJob
-    ? bookingNoticeJobText(input.job)
-    : managerSiteBookingDisplayTitle({ locationType: place, customLocationName: booking.customLocationName }, new Map())
+  const where = bookingNoticePlaceText(input.job, booking)
   const message = `${actorName} has cancelled ${whose} for ${where} on ${englishDayKeyText(dayKey, 'dayShortMonthYear')}.`
 
   return recipients.map((recipientUserId) => ({

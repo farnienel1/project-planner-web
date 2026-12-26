@@ -212,7 +212,7 @@ export function launchJCases(): LaunchJCase[] {
     staff('u-man', 'man@x.test', { role: 'manager', permissions: { adminAccess: false, operativeMode: false } }),
     staff('u-op', 'op@x.test', { role: 'operative', permissions: { adminAccess: false, operativeMode: true } }),
   ]
-  add('superAdminSuccessors', 'other administrators, by email', [roster, 'u-me'], superAdminSuccessors)
+  add('superAdminSuccessors', 'other administrators, without a name by email', [roster, 'u-me'], superAdminSuccessors)
   add('superAdminSuccessors', 'nobody', [[roster[0], roster[5]], 'u-me'], superAdminSuccessors)
   const change = (name: string, args: unknown[]) => add('canChangeSuperAdmin', name, args, canChangeSuperAdmin)
   change('the Super Admin on their own page', [roster[0], roster[0], { creatorUserId: 'u-me' }])

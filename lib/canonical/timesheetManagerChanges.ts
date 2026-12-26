@@ -115,6 +115,8 @@ export type TimesheetTotalsShown = {
   extrasLabel: string
   extras: number
   extrasWas: number | null
+  /** Whether the row shows (1.188.0): when anything was submitted, also after all of it was declined ("£24.00" struck, "£0.00"). */
+  extrasShown: boolean
   /** `TIMESHEET_ADJUSTED_TOTAL_NOTE` when the total differs from what was submitted, else null. */
   note: string | null
 }
@@ -129,6 +131,7 @@ export function timesheetTotalsShown<L extends TimesheetTotalsLine>(input: Times
     extrasLabel: managerHasSigned ? TIMESHEET_APPROVED_EXTRAS_TOTAL_LABEL : TIMESHEET_EXTRAS_TOTAL_LABEL,
     extras: totals.extras,
     extrasWas: managerHasSigned && Math.abs(totals.extras - totals.submittedExtras) >= HALF_A_PENNY ? totals.submittedExtras : null,
+    extrasShown: totals.extras > 0 || totals.submittedExtras > 0,
     note: managerHasSigned && moved != null && Math.abs(moved) >= HALF_A_PENNY ? TIMESHEET_ADJUSTED_TOTAL_NOTE : null,
   }
 }

@@ -6,8 +6,10 @@
 import {
   dayOvertimeIncludedText,
   deadlineReminderRowPlan,
+  deadlineReminderRowsToDelete,
   fileReportAllowed,
   healthSafetyDocumentSearch,
+  notificationDocumentId,
   organisationRoleCounts,
   overtimeLineDetailText,
   overtimeRequestLineText,
@@ -62,6 +64,39 @@ export const DEADLINE_ROW_INPUT = {
   ],
   catalogue: [{ id: 'OP-JO', email: 'jo@x.test' }],
 }
+
+/** The day it was due before: 15 December, as `created` in its history says. */
+const WAS_DUE = { dueDayKey: '2026-12-15', dueMs: Date.UTC(2026, 11, 15) }
+const MOVED = { ...DEADLINE_ROW_INPUT.deadline, history: [{ type: 'created', dueMs: WAS_DUE.dueMs }] }
+const BEFORE = { ...DEADLINE_ROW_INPUT.deadline, ...WAS_DUE }
+const DEADLINE_MOVES = [
+  ['a new deadline', { previous: null }],
+  ['saved, not moved', { previous: DEADLINE_ROW_INPUT.deadline }],
+  ['this save moved it', { deadline: MOVED, previous: BEFORE }],
+  ['this save moved it, and nothing says when it was first due', { previous: BEFORE }],
+  ['moved before, not by this save', { deadline: MOVED, previous: MOVED }],
+  ['moved before, and somebody joins it', { deadline: MOVED, previous: { ...MOVED, assigneeUserIds: ['u-Jo'] } }],
+  ['moved back to its first day', { deadline: { ...DEADLINE_ROW_INPUT.deadline, originalDueMs: Date.UTC(2026, 11, 18) }, previous: BEFORE }],
+] as const
+
+const standing = (type: 'deadline_reminder' | 'deadline_due', day: number, dated?: number, userId = 'u-Jo') => ({
+  id: notificationDocumentId(`${type === 'deadline_due' ? 'deadlineDue' : 'deadlineReminder'}|${DEADLINE_ROW_INPUT.deadline.id.toUpperCase()}|${userId}${dated ? `|2026-12-${dated}` : ''}`),
+  type,
+  userId,
+  createdAtMs: Date.UTC(2026, 11, day, 8),
+})
+/** The rows that stand when an admin saves the deadline, due on 18 December now, at noon on 10 December. */
+const DEADLINE_ROWS_STANDING = [
+  ['none', { stored: [] }],
+  ['the right ones', { stored: [standing('deadline_reminder', 17), standing('deadline_due', 18)] }],
+  ['those of the day it was due before', { deadline: MOVED, stored: [standing('deadline_due', 15), standing('deadline_due', 15, undefined, 'AbC123xyz')] }],
+  ['that one, and the new day’s by somebody else', { deadline: MOVED, stored: [standing('deadline_due', 15), standing('deadline_due', 18, 18)] }],
+  ['one that was shown', { deadline: MOVED, stored: [standing('deadline_due', 9)] }],
+  ['one that was shown, and the new day’s', { deadline: MOVED, stored: [standing('deadline_due', 9), standing('deadline_due', 18, 18)] }],
+  ['the reminder is switched off', { deadline: { ...DEADLINE_ROW_INPUT.deadline, reminderDaysBefore: null }, stored: [standing('deadline_reminder', 17), standing('deadline_due', 18)] }],
+  ['finished', { deadline: { ...MOVED, status: 'complete' }, stored: [standing('deadline_due', 9), standing('deadline_due', 18, 18)] }],
+  ['one of somebody who is not on it, and another notice', { stored: [standing('deadline_due', 15, undefined, 'u-other'), { ...standing('deadline_due', 15), type: 'deadline_assigned' }] }],
+] as const
 
 export const HS_RAMS = [
   { id: 'R-1', title: 'Hot works', trade: 'Plumbing', version: 1, status: 'active', fileName: 'weld.pdf' },
@@ -144,7 +179,7 @@ export function androidLastPagesCases(): Case[] {
     { id: 'm', role: 'manager', manager: true }, { id: 'm2', permissions: { manager: true } }, { id: 'none', manager: false, role: '' },
     { id: 'o', operativeMode: true, manager: true }, { id: 'o2', role: 'operative' }, { id: 'off', adminAccess: true, isActive: false },
   ]], organisationRoleCounts)
-  call('organisationRoleCounts', 'one manager, no plural change', [[{ id: 'm', manager: true }]], organisationRoleCounts)
+  call('organisationRoleCounts', 'one manager', [[{ id: 'm', manager: true }]], organisationRoleCounts)
   call('organisationRoleCounts', 'nobody', [[]], organisationRoleCounts)
 
   const { deadline } = DEADLINE_ROW_INPUT
@@ -156,7 +191,15 @@ export function androidLastPagesCases(): Case[] {
     ['nobody assigned', { deadline: { ...deadline, assigneeUserIds: [] } }],
     ['only somebody who has left', { deadline: { ...deadline, assigneeUserIds: ['u-gone'] } }],
     ['no job name, another zone', { jobName: '', timeZone: 'America/New_York' }],
+    ['on the due day: the reminder’s day is over', { nowMs: Date.UTC(2026, 11, 18, 12) }],
+    ['the day after', { nowMs: Date.UTC(2026, 11, 19, 12) }],
+    ...DEADLINE_MOVES,
   ] as const) call('deadlineReminderRowPlan', name, [{ ...DEADLINE_ROW_INPUT, ...over }], deadlineReminderRowPlan)
+  for (const [name, over] of DEADLINE_ROWS_STANDING) {
+    const input = { ...DEADLINE_ROW_INPUT, nowMs: Date.UTC(2026, 11, 10, 12), ...over }
+    call('deadlineReminderRowsToDelete', name, [input], deadlineReminderRowsToDelete)
+    call('deadlineReminderRowPlan', `an admin, ${name}`, [input], deadlineReminderRowPlan)
+  }
 
   for (const search of ['', '  ', ' HOT ', 'plumb', 'SUPERSEDED', 'weld', 'site wide', 'zzz']) call('healthSafetyDocumentSearch', `RAMS: "${search}"`, [{ kind: 'rams', documents: HS_RAMS, search }], healthSafetyDocumentSearch)
   for (const search of ['', 'coshh', 'electrical', 'site_wide', ' Site Wide', 'glue.pdf', 'zzz']) call('healthSafetyDocumentSearch', `other: "${search}"`, [{ kind: 'other', documents: HS_OTHER, search }], healthSafetyDocumentSearch)

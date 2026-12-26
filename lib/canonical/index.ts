@@ -1459,6 +1459,7 @@ export {
   deleteUserQuestion,
   emailClaimGoesWithPerson,
   USER_DELETE_EMAIL_UNREAD_MESSAGE,
+  USER_DELETE_ROWS_UNREAD_MESSAGE,
   operativeDeletedNotice,
   personEmailQueryValues,
   personRosterRowBelongs,
@@ -2923,6 +2924,8 @@ export {
   taskSearch,
   taskVisibility,
   visibleTasksForViewer,
+  newTaskJobs,
+  taskJobLocation,
 } from './taskViewing'
 export type {
   TaskAssigneeCandidates,
@@ -3459,6 +3462,7 @@ export {
   homeQuickActionEligible,
   homeQuickActionLayout,
   homeQuickActionRemovable,
+  homeQuickActionTitle,
   operativesManagerWritesAccepted,
 } from './homeQuickActions'
 export {
@@ -3523,6 +3527,7 @@ export {
   editUserTradeError,
   addUserDefaultLineManagers,
   addUserLeaveDays,
+  addUserLeaveDaysCheck,
   editUserAccess,
   inviteDetailsError,
   inviteEmailValid,
@@ -3727,6 +3732,11 @@ export * from './deadlineReminderRows'
 export * from './healthSafetyDocumentSearch'
 export * from './healthSafetyUploads'
 export * from './storedFileTarget'
+
+// 1.188.0: the ids a job's material lines and orders may be filed under.
+export * from './jobRecordIds'
+// 1.188.0 (P471): the toolbox talk PDF, page by page.
+export * from './toolboxTalkPdfLayout'
 
 // 1.186.0: a save whose answer was lost: a new document, and the steps of deleting a person.
 export * from './lostAnswer'

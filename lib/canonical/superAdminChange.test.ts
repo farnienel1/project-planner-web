@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, canChangeSuperAdmin, editUserAccess, superAdminSuccessors, type SuperAdminSuccessorRow } from './index'
+import { SUPER_ADMIN_SUCCESSOR_EMPTY, canChangeSuperAdmin, editUserAccess, superAdminChangeQuestion, superAdminSuccessors, type SuperAdminSuccessorRow } from './index'
 
 // P695: who may pass Super Admin on, and to whom, as web decided it (`superAdminTransfer.ts`, `EditUserProfile.tsx`).
 
@@ -30,7 +30,10 @@ function before(users: readonly Row[], currentUserId: string): Row[] {
   return rows.sort((a, b) => a.email.localeCompare(b.email))
 }
 
-test('P695: the same people as web’s own code, in the same order', () => {
+/** 1.188.0: the order is by name now, so only who is listed is compared. */
+const byId = (rows: readonly Row[]) => rows.map((row) => `${row.id} ${row.email}`).sort()
+
+test('P695: the same people as web’s own code', () => {
   const pick = <T>(values: readonly T[], seed: number, step: number): T => values[Math.floor(seed / step) % values.length]
   const people: Row[] = []
   for (let n = 0; n < 384; n += 1) {
@@ -48,7 +51,7 @@ test('P695: the same people as web’s own code, in the same order', () => {
     const roster = people.slice(start, start + 9)
     for (const me of ['me', 'u-1', '']) {
       const rows = superAdminSuccessors(roster, me)
-      assert.deepEqual(rows, before(roster, me))
+      assert.deepEqual(byId(rows), byId(before(roster, me)))
       listed += rows.length
     }
   }
@@ -65,6 +68,23 @@ test('P695: another active, signed up administrator; nobody gives the sentence',
   assert.deepEqual([superAdminSuccessors([admin('me')], 'me'), superAdminSuccessors(null, 'me')], [[], []])
   assert.deepEqual(superAdminSuccessors([{ id: 'x', role: 'admin' }], 'me').map((row) => row.id), ['x'])
   assert.equal(SUPER_ADMIN_SUCCESSOR_EMPTY, 'You need another administrator first.')
+})
+
+test('point 129: by name as the iPhone, not by email; the email stands in for somebody without a name', () => {
+  const admin = (id: string, firstName: string, surname: string, email: string): SuperAdminSuccessorRow => ({ id, firstName, surname, email, role: 'admin', isActive: true, passwordSet: true })
+  const roster = [admin('1', 'Zoe', 'Gray', 'a@x.test'), admin('2', 'adam', 'Hill', 'z@x.test'), admin('3', '', '', 'bob@x.test'), admin('5', 'Adam', 'Hill', 'y@x.test')]
+  assert.deepEqual(superAdminSuccessors(roster, 'me').map((row) => row.id), ['2', '5', '3', '1'])
+})
+
+test('point 130: the question before Super Admin is passed on', () => {
+  assert.deepEqual(superAdminChangeQuestion({ firstName: 'Ann', surname: 'Hill', email: 'ann@x.test' }), {
+    title: 'Change Super Admin?',
+    message: 'Ann Hill will become the Super Admin. You will stay an administrator. Other permission toggles stay as they are.',
+    cancel: 'Cancel',
+    confirm: 'Change Super Admin',
+  })
+  assert.equal(superAdminChangeQuestion({ email: 'ann@x.test' }, { makeAdmin: true }).message, 'ann@x.test will become an administrator and the Super Admin. You will stay an administrator.')
+  assert.match(superAdminChangeQuestion(null).message, /^This administrator will/)
 })
 
 test('P695: the button shows to the same people as web’s own code', () => {

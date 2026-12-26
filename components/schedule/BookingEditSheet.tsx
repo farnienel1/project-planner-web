@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { allReplacedBookings, useBookingConflictGate, type BookingSlotConflictCheck } from '@/components/scheduling/BookingConflictRows'
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
 import type { Booking } from '@/types'
-import { customHoursTimesError } from '@/lib/canonical'
+import { customHoursTimesError, editSlotBreakWarningHours } from '@/lib/canonical'
 import type { ScheduleSlotChoice } from '@/lib/scheduling/scheduleUtils'
 import { sheetSlotChoiceFromRaw, sheetSlotOptions, sheetSlotSave } from '@/lib/daily-overview/bookingSheetSlot'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
@@ -116,7 +116,7 @@ export function BookingEditSheet({
     }
     // 1.13.0 lunch warning (`customHoursBreakWarning`), as the Daily Overview sheet: never for an Evening or Overtime
     // booking nobody changed, which is not saved as custom hours.
-    if (!confirmCustomHoursBreak(payroll, booking.date, hours.shown)) return
+    if (!confirmCustomHoursBreak(payroll, booking.date, editSlotBreakWarningHours({ chip: slot, hoursChanged: hours.hoursChanged, hours: hours.shown }))) return
     // 1.16.0 (§5): tick to book anyway, or ✕ to drop the day — dropping the only day saves nothing.
     // An edit asks only when it moves the booking's time (a notes-only save of a booking already on leave does not).
     const slotChanged =

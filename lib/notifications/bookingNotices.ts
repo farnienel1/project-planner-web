@@ -9,16 +9,22 @@
  * each other on the same job by the same booker are gathered, then split into one notice per person.
  */
 import { jobKind } from '@/lib/canonical/staffAccess'
-import { BOOKING_CREATED_NOTICE_TYPE, bookingCreatedNotices, dayKeyInOrganizationZone } from '@/lib/canonical'
+import { BOOKING_CREATED_NOTICE_TYPE, bookingBookedByText, bookingCreatedNotices, dayKeyInOrganizationZone } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { Booking, Project, User } from '@/types'
 
 /** How long after the last booking of a save its notice waits for more bookings of the same save. */
 export const BOOKING_NOTICE_GATHER_MS = 2500
 
+/** What the notice reads of a new booking; `place` for a manager's booking that is not on a job. */
+type NewBooking = Pick<Booking, 'organizationId' | 'projectId' | 'operativeId' | 'date' | 'bookedBy'> & {
+  place?: Pick<ManagerSiteBooking, 'locationType' | 'customLocationName'>
+}
+
 type NoticeInput = {
-  booking: Booking
+  booking: NewBooking
   job: Project | null | undefined
   actor: User | null
   users: ReadonlyArray<User>
@@ -32,7 +38,21 @@ const pending = new Map<string, Pending>()
 
 function gatherKey(input: NoticeInput): string {
   const b = input.booking
-  return [b.organizationId || '', String(b.projectId || '').toLowerCase(), b.bookedBy || ''].join('|')
+  const place = b.projectId ? '' : `${b.place?.locationType ?? ''} ${b.place?.customLocationName ?? ''}`.toLowerCase()
+  return [b.organizationId || '', String(b.projectId || '').toLowerCase(), place, b.bookedBy || ''].join('|')
+}
+
+/** Point 66: a manager's booking (`managerSiteBookings`) as the notice reads it. */
+export function managerBookingForNotice(booking: ManagerSiteBooking, actor: User | null): NewBooking {
+  const onJob = booking.locationType === 'project' || booking.locationType === 'small_work'
+  return {
+    organizationId: booking.organizationId,
+    projectId: onJob ? String(booking.locationId ?? '').trim() : '',
+    operativeId: booking.userId,
+    date: booking.date,
+    bookedBy: bookingBookedByText(actor),
+    ...(onJob ? {} : { place: { locationType: booking.locationType, customLocationName: booking.customLocationName } }),
+  }
 }
 
 /**
@@ -55,6 +75,7 @@ export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>):
     operatives: first.operatives.map((row) => ({ id: row.id, email: row.email ?? null })),
     bookedBy: first.booking.bookedBy || '',
     job: first.job ? { id: first.job.id, jobNumber: first.job.jobNumber, siteName: first.job.siteName } : { id: first.booking.projectId },
+    place: first.booking.place ?? null,
   })
   await Promise.all(
     notices.map((notice) =>
@@ -65,7 +86,7 @@ export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>):
         title: notice.title,
         message: notice.message,
         userId: notice.recipientUserId,
-        relatedId: first.booking.projectId,
+        relatedId: first.booking.projectId || null,
         dayKey: notice.dayKey,
         catalogue: first.job ? jobKind(first.job, first.job.collection) : null,
       }).catch(() => undefined)

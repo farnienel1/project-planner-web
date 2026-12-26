@@ -65,7 +65,9 @@
       "smallWorks",
       "operatives",
       "annualLeave",
+      "managers",
       "wholesalers",
+      "subContractors",
       "settings",
       "help"
     ]

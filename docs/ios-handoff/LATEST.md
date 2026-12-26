@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.187.0
+# iOS follow-on — rulebook 1.188.0
 
 Generated 2026-12-26 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.186.0 → 1.187.0
-Packed hash: 19f2eb1e05fa8e1e4f1fee49fb803ee1fa2e9a5d4cebf7ff0632f4fbb558811c
-Rulebook sha256: f9d1284f2a0b7a269b3caca2886e606db18d801f97a8ee9e1a188c813b61ab06
+Rulebook version: 1.187.0 → 1.188.0
+Packed hash: 07978cc0525f78c73ee2ef7d780dd3a60c4b58676a8bbc9844b1916162aaa3a9
+Rulebook sha256: 470514c1205e127654cef1b16415512ea0e7196aca7dfae5e97829982e48253b
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,97 +19,127 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 57faf3f0af0df7870db40267d9763f2100ad9fa17ef20adf15127c584fa9c0a1
+Contract sha256: da674228c9bdad7f53490eaf618910afef9ab6cfc5cdec1fa51c9d0a98604249
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: BOOKING_ADMINS_AND_MANAGERS_ONLY_MESSAGE, BOOKING_JOB_NOT_MANAGED_MESSAGE, DEADLINE_GENERAL_TRADE, FORMER_PERSON_LINK_FAILED_NOTE, MATERIAL_NO_DATE_TEXT, PROFILE_PHOTO_SPEC, SITE_AUDIT_PDF_PHOTO_SPEC, SUPER_ADMIN_CHANGE_SUBTITLE, TIMESHEET_UTR_BLANK_MESSAGE, bookingShiftLabel, deadlineFormTrades, onlineReplaceFailureMessage, orgComplianceShareLinksHeading, qualificationShownCode, sensitiveProfileBoxesShown, siteAuditPdfPhotosNotice, siteAuditPhotoAnswer, subcontractorDayPeopleText, subcontractorWeekRow, superAdminChangedText, variationLabourTwinWarning
+Exports added: QUALIFICATION_ROW_ASK_ADMIN_MESSAGE, TOOLBOX_TALK_PDF_PAGE, USER_DELETE_ROWS_UNREAD_MESSAGE, addUserLeaveDaysCheck, deadlineReminderRowsToDelete, editSlotBreakWarningHours, homeQuickActionTitle, jobRecordIds, jobRecordRows, newTaskJobs, parseRemovedQualification, payeRangeButtonLabel, qualificationLibraryDelete, qualificationWasRemoved, superAdminChangeQuestion, taskJobLocation, toolboxTalkPdfLayout, toolboxTalkPdfSignatureRef
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/androidLastPages.samples.ts, lib/canonical/androidLastPages.test.ts, lib/canonical/androidLastRules.test.ts, lib/canonical/bookingSaveText.ts, lib/canonical/bookingTimes.test.ts, lib/canonical/bookingTimes.ts, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/claimEvidence.ts, lib/canonical/clashCardEntries.test.ts, lib/canonical/clashCardEntries.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/deadline-list-samples.json, lib/canonical/deadlineFormOverNewer.ts, lib/canonical/deadlineList.samples.ts, lib/canonical/deadlineList.test.ts, lib/canonical/deadlineList.ts, lib/canonical/deadlineWrites.ts, lib/canonical/deadlinesAndTasks.samples.ts, lib/canonical/fileReports.ts, lib/canonical/formerPeople.ts, lib/canonical/index.ts, lib/canonical/materialLines.ts, lib/canonical/orgComplianceShareLinks.ts, lib/canonical/orgSession.ts, lib/canonical/ownCompany.samples.ts, lib/canonical/ownCompany.test.ts, lib/canonical/peopleDocuments.ts, lib/canonical/peopleFilesAudits.samples.ts, lib/canonical/peopleFilesAudits.test.ts, lib/canonical/peopleSearch.ts, lib/canonical/profilePhoto.ts, lib/canonical/qualificationLibrary.samples.ts, lib/canonical/qualificationLibrary.test.ts, lib/canonical/sensitiveProfile.ts, lib/canonical/siteAuditLists.ts, lib/canonical/siteAuditPhotos.ts, lib/canonical/subcontractorBookingPeople.ts, lib/canonical/superAdminChange.ts, lib/canonical/taskViewing.ts, lib/canonical/timesheetClarity.ts, lib/canonical/userForms.ts, lib/canonical/variations.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/accountsLinksNotices.samples.ts, lib/canonical/accountsLinksNotices.test.ts, lib/canonical/androidLastPages.samples.ts, lib/canonical/androidLastPages.test.ts, lib/canonical/androidSignOffAndDelete.samples.ts, lib/canonical/androidSignOffAndDelete.test.ts, lib/canonical/androidWaitingScreens.test.ts, lib/canonical/annualLeaveBalance.ts, lib/canonical/bookingCancelledNotice.ts, lib/canonical/bookingLeaveNotices.ts, lib/canonical/bundleEntry.ts, lib/canonical/clashCardEntries.ts, lib/canonical/clashRows.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/deadlineReminderRows.ts, lib/canonical/editBookingSlot.ts, lib/canonical/homeQuickActions.ts, lib/canonical/index.ts, lib/canonical/jobRecordIds.ts, lib/canonical/jobSpellingsAndOwnSheet.test.ts, lib/canonical/launchJ.samples.ts, lib/canonical/leaveDecisionPeerNotices.test.ts, lib/canonical/leaveDecisions.ts, lib/canonical/listsAndWords.samples.ts, lib/canonical/listsAndWords.test.ts, lib/canonical/materialCutOffWarnings.ts, lib/canonical/navigation-pages-samples.json, lib/canonical/navigationPages.ts, lib/canonical/noticesAndAccess.samples.ts, lib/canonical/noticesAndAccess.test.ts, lib/canonical/notificationRecipients.ts, lib/canonical/organisationRoleCounts.ts, lib/canonical/payePages.ts, lib/canonical/peopleSearch.ts, lib/canonical/personIdentity.ts, lib/canonical/personIdentityUnread.test.ts, lib/canonical/qualificationLibrary.ts, lib/canonical/siteAuditLists.ts, lib/canonical/staffAccess.ts, lib/canonical/starterQualificationLibrary.ts, lib/canonical/superAdminChange.test.ts, lib/canonical/superAdminChange.ts, lib/canonical/taskViewing.ts, lib/canonical/timesheetManagerChanges.ts, lib/canonical/timesheetOwnerSign.test.ts, lib/canonical/toolboxTalkIssuing.ts, lib/canonical/toolboxTalkPdfLayout.ts, lib/canonical/toolboxTalkSigning.test.ts, lib/canonical/toolboxTalkSigning.ts, lib/canonical/uploadsAndWords.samples.ts, lib/canonical/uploadsAndWords.test.ts, lib/canonical/userDelete.ts, lib/canonical/userForms.ts, lib/canonical/variationSaves.ts
 Done when:
-- [ ] Packed hash in iOS equals 19f2eb1e05fa8e1e4f1fee49fb803ee1fa2e9a5d4cebf7ff0632f4fbb558811c
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 f9d1284f2a0b7a269b3caca2886e606db18d801f97a8ee9e1a188c813b61ab06)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.187.0)
+- [ ] Packed hash in iOS equals 07978cc0525f78c73ee2ef7d780dd3a60c4b58676a8bbc9844b1916162aaa3a9
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 470514c1205e127654cef1b16415512ea0e7196aca7dfae5e97829982e48253b)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.188.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.187.0
+## What changed in 1.188.0
 
-Twenty-five of the owner's smaller faults (list of 26 Dec): people and files, days and lists. No signed timesheet, no pay figure and no stored booking changes. Nothing to deploy; no migration.
+Thirty of the smaller faults of the owner's list of 26 Dec: notices and who sees what; lists, search and buttons. A name saved while the email could not be checked no longer reaches a colleague's row.
 
-- An email is changed only in the person's own company (`homeCompanyEditRefusal`). A person's page shows no VAT and UTR boxes in another company: new `sensitiveProfileBoxesShown`; `editUserAccess` answers the same. Timesheets, invoices and exports are as before.
-- New: `onlineReplaceFailureMessage`, `BOOKING_JOB_NOT_MANAGED_MESSAGE`, `BOOKING_ADMINS_AND_MANAGERS_ONLY_MESSAGE`, `qualificationShownCode`, `SUPER_ADMIN_CHANGE_SUBTITLE`, `superAdminChangedText`, `TIMESHEET_UTR_BLANK_MESSAGE`, `orgComplianceShareLinksHeading`, `variationLabourTwinWarning`, `PROFILE_PHOTO_SPEC`, `SITE_AUDIT_PDF_PHOTO_SPEC`, `siteAuditPhotoAnswer`.
-- Moved from the website, one new input (`device`): `siteAuditPdfPhotosNotice`. It and `siteAuditPhotosNotLoadedText` now read right in the middle of the sentence and for one photo: "the photo … is shown as a grey box".
-- Changed answers: `parseQualificationDocument` (no made up code), `fileReportAllowed` (one's own certificate yes, `uploading` no), `PROFILE_PHOTO_PHONE_REDRAW.maxLongEdge` 2560 → 512.
-- A Full day without times on a Saturday is measured with Saturday's own hours on the clash card (`clashCardEntry`). The "Clash cards" golden file is recorded again: only Saturday cards changed.
-- `materialDraftSend` opens the nearest day with a draft, only its drafts ticked. `MATERIAL_NO_DATE_TEXT` for lines with no day. `materialCatalogueCounts` counts a brand once whatever its capitals.
-- Deadlines: trades ignore capitals (`deadlineTradeOptions`, `filterDeadlines`, `groupDeadlines`, `sortDeadlines`, `deadlineList`, new `tradeValue`); new `deadlineFormTrades`, `DEADLINE_GENERAL_TRADE`; `deadlineFormSave` keeps a deadline without a due date.
-- `bookingShiftLabel` is in the bundle.
-- Website: one people search (`peopleSearch`), "Last submitted" by when it was made, "Last order" for orders only, one row per firm on a job's week, job addresses looked up in the company's country, task filters remembered per company, proof photos stamped with the company's time.
-- **Linking a former person never brings in a colleague's records** (§11): `formerPersonLinkWriteFields` takes `roster` and leaves out an id somebody else goes by since; `rosterUnread` links nothing; new `FORMER_PERSON_LINK_FAILED_NOTE` (the website's words). Found by the Android review.
+- **Notices.** A manager booked by somebody else is told (66). Deadline reminders are made on the website too, and a moved deadline is reminded on its new day (67). People asked to sign a RAMS are told, when somebody presses "Send for signatures" (69). A job's manager stored under an old login is told about a new variation (78). Every request to cancel leave, and every answer, is told (80). Every deleted operative is told, and a delete stops when the person's staff records cannot be read (81). "Quick add client" on the website tells the other admins (82).
+- **Access.** The company's founder gets every page (73). On the website: only admins set a start date (76); an operative is offered only the material lines they added (77); a manager who adds operatives only sees "Add operative" (83); a material an admin types on a job joins the catalogue (84); Edit user and the Operatives form refuse an empty trade, "Other" without a name included (85).
+- **New:** `homeQuickActionTitle`, `USER_DELETE_ROWS_UNREAD_MESSAGE`, `deadlineReminderRowsToDelete`. **Changed input:** `deadlineReminderRowPlan` (`nowMs`, `previous`, `stored`; each row also says `ifTaken`); `bookingCreatedNotice` and `bookingCreatedNotices` (`place`); `holidayRequestNotice`, `holidayDecisionNotice`, `leaveDecisionPeerNotices` (`cancellationRequestedAtMs`); `lineManagerPeerNoticeKey` (`leave.cancellationRequestedAtMs`); `ramsSignatureWrite` (`earlierTry`); `ramsSignatureRows` (`ramsDocument.title`, answers `notices`); `toolboxTalkAddRecipientsRows` (`issue.ramsDocumentId`); `jobManagerUserIds` (`formerUserIds`). `operativeDeletedNotice` loses `newRowEachTime`, and its row ids are null. All new inputs are optional.
+- Change Super Admin lists people by name and asks first (`superAdminSuccessors`, `superAdminChangeQuestion`); also in Delete account.
+- A deleted ready-made qualification stays deleted (`qualificationLibraryDelete`, `parseRemovedQualification`, `qualificationWasRemoved`).
+- The toolbox talk banner no longer counts talks that are not published (`toolboxTalksToSign`: `bannerCount`, `bannerText`). `openCount` is as it was.
+- Days of leave a year: more than 365 is refused everywhere with one message (`addUserLeaveDaysCheck`, `annualLeaveDaysPerYearCheck`); the guided set-up also refuses 0, as Settings does. A person may have 0.
+- "Photos" on a job's site audits counts items with a photo.
+- Old material lines and orders of a job with an unusual id show on the website (`jobRecordIds`, `jobRecordRows`).
+- My Qualifications tells an operative with no staff entry at the start (`qualificationRowPlan`).
+- User roles counts active people and says "1 manager" (`organisationRoleCounts`).
+- Sign in shows every problem at once.
+- A clash says the real times (`clashTimeText`, `operativeClashRows`, `managerClashRows`, `clashCardEntry`).
+- An Evening keeps its word when only its break is changed (`editSlotSave`); the lunch warning is asked as before (`editSlotBreakWarningHours`).
+- The material cut-off warning counts the lines an old iPhone filed under another id of the job (`materialCutOffWarningRows` with `jobRecordRows`).
+- The price work and expenses row stays when all of it was declined (`timesheetTotalsShown.extrasShown`).
+- The custom range's button names its page (`payeRangeButtonLabel`).
+- One toolbox talk PDF for every app (`toolboxTalkPdfLayout`, `toolboxTalkPdfSignatureRef`).
+- The rate filter finds exactly what was typed, and Pending has no idle filters (`peopleFilter`, `PEOPLE_FILTER_SHEETS.*.pendingFields`; phones only).
+- The jobs "New task" offers are a shared rule (`newTaskJobs`, `taskJobLocation`).
+- A name saved while the email could not be checked goes only to the Operatives and Managers rows with an id or the full name of that person, so a colleague on the same address is never renamed (`personIdentityWrites` with `emailUnread`; found by the Android review).
 
-## iOS work for 1.187.0
+Deploy: nothing (no Firestore or Storage rules, index or Cloud Function). `minimumIosBuild`: not needed.
 
-Twenty-five of the owner's smaller faults (list of 26 Dec): people and files, days and lists. No signed timesheet, no pay figure and no stored booking changes. Nothing to deploy; no migration.
+## iOS work for 1.188.0
+
+Thirty of the smaller faults of the owner's list of 26 Dec: notices and who sees what; lists, search and buttons. A name saved while the email could not be checked no longer reaches a colleague's row.
 
 For the first iPhone update after launch, unless a line says that the sync alone brings it.
 
-**iPhone, part f**
+**iPhone, part c**
 
-1. **Change Super Admin**, the words only: subtitle and sentence (`ManageUsersView.swift` 4022, 4161) from `SUPER_ADMIN_CHANGE_SUBTITLE` and `superAdminChangedText`; same words.
-2. **Email**: where an admin changes somebody's email, ask `otherCompanyEditRefusal(of:changedFields: ["email"])` before the first write, `isSelf` for one's own.
-3. **VAT and UTR**: on a person's page only (`ManageUsersView.swift` 2383) ask `sensitiveProfileBoxesShown` with `organizationId` (the open company) and `homeOrganizationId` (`storedOrganizationId`); leave both rows out when `ownCompanyIsAnother` and it is not one's own page, instead of "Held by admin". `UserStore.canViewSensitiveProfile(of:)` and `InvoicingView.swift` (5832, 10181, 10272) stay as they are.
-4. **Replace** (`FirebaseBackend.swift` 8573 to 8596, `Rulebook+BookingReplace.swift` 188 to 195, `Rulebook+JobAccess.swift` 714 to 737): the sentences are now in the script, `onlineReplaceFailureMessage`. Same words; nothing people see changes. The iPhone may keep asking before it writes.
-5. **Qualification library**: nothing to do; the code is null after the sync (`QualificationsManagementView.swift` 351, `QualificationLibraryBrowser.swift` 64).
-6. **Words now in the script, same as today**: `TIMESHEET_UTR_BLANK_MESSAGE` (`InvoicingView.swift` 10197), `orgComplianceShareLinksHeading` (`InsuranceAccreditationsView.swift` 283), `variationLabourTwinWarning` (`VariationEditorSheet.swift` 812 to 830).
-7. **Report a problem**: `fileReportAllowed` with `uploading: item.isPending` (`VariationDetailView.swift` 382); own certificates stay (`OperativeQualificationsEditorView.swift` 499).
-8. **Audit photos that are gone** (164): classify each failed download with `siteAuditPhotoAnswer` (object-not-found is 404, a refusal 403, no signal null; `drawable: false` when `UIImage` cannot read it) and show `siteAuditPdfPhotosNotice(..., device: 'phone')` in `SiteAuditPDFBuilder.swift` 199; delete the sentence built in Swift there (208). The words changed a little for one photo and after "but": "the photo … is shown as a grey box", "all 6 photos … are shown as grey boxes"; `SiteAuditPhotoLoadTests.swift` (14 to 18) expects the old ones.
-9. **Photo sizes** (165): the profile photo upload (`FirebaseBackend.swift` near 3446, 3689) takes `PROFILE_PHOTO_PHONE_REDRAW` (512) in place of `StorageUploadPolicy.photoMaxPixelDimension`; personal audit photos (`PersonalSiteAuditViews.swift`) go through `SiteAuditMediaProcessor` with `SITE_AUDIT_PHOTO_SPEC` and the date stamp, drawn straight from the camera's picture (no 1200 first, never enlarged); both PDFs use `SITE_AUDIT_PDF_PHOTO_SPEC` (now 720 for a job, 1600 for a personal one, `PayeClaimsViews.swift` 1396).
+Nothing was changed on the iPhone. For later, after the sync:
+
+1. **66.** After `FirebaseBackend.saveManagerSiteBooking` (`FirebaseBackend.swift` ~9116) write `bookingCreatedNotices` with `place`. Never for one's own booking; a move onto a job sends what it sends today. `notifyBookedUsers` (~546) words its own notice; use the rulebook's rows.
+2. **69.** `ProjectHealthSafetyView.issueRams` must write the `notices` of `ramsSignatureWrite` as given (id, title, message), not through `notifyToolboxTalkIssued` (`NotificationService.swift` ~905 to 962). Pass `earlierTry` in `RulebookToolboxChange.ramsSignatures` (`Rulebook+ToolboxTalks.swift` ~81).
+3. **73.** Pass `organizationSuperAdmin` where it is missing. A founder without the mark then also gets Managers and Sub contractors.
+4. **78.** `notifyTaskCreated` (`NotificationService.swift` ~1025) asks for `permissions.operativeMode`; use `taskCreatedNotices`. Pass `formerUserIds` in the accounts of `jobManagerUserIds` for notices only, never where a job is saved.
+5. **80.** The refusal already has the time of the request in its id. The request (`holidayCancellation|{id}|{approver}`, ~1192) and the rows to the other line managers do not: pass `cancellationRequestedAtMs`.
+6. **81.** `notifyOperativeDeleted` (~685) has the fixed key `operativeDeleted|{userId}`: give each row a new id, and send it only once the account is gone (`UserStore.swift` ~3094). Stop the delete with `USER_DELETE_ROWS_UNREAD_MESSAGE` when the Operatives or Managers rows cannot be read.
+7. **83.** Already so (`HomeView.swift` ~1072); it can call `homeQuickActionTitle`.
+8. **85, free trial.** `OrganizationTrialPolicy.loginBlockMessage` (`OrganizationMembershipSupport.swift` ~152) sends no `membershipsComplete`. Send false when the list of companies was not read in full; then only a locked company is refused.
+9. **85, two Operatives records.** `WorkAccess.signedInOperative` (`WorkAccess.swift` ~115) takes the first row with the email, even one that is switched off. Take the active one first, as the website does.
+10. **67.** `syncDeadlineInboxNotifications` (`NotificationService.swift` ~1124): make the rows with `deadlineReminderRowPlan` and `nowMs`. After a save by an admin first read the rows by `relatedId`, delete those of `deadlineReminderRowsToDelete`, wait for the answer and give the rest as `stored`. After a save by anybody else give `previous`, and use `ifTaken` when the row under `id` is refused. When Deadlines is only opened, give neither: then it does what it does today.
+11. **Found while reading 77, not one of the points.** `saveMaterial` (`FirebaseBackend.swift` ~10605) fills in the owner before it checks whether the owner is missing, so an operative's own older line is never claimed and the edit is likely refused. Move the claim before that.
+
+**What an older iPhone shows (no new notice type anywhere):**
+
+| Point | Type | An older iPhone |
+|---|---|---|
+| 66 | `booking_created` | shows it as "You've Been Booked" with our words, opens the plan |
+| 67 | `deadline_reminder`, `deadline_due` | its own rows, with the same ids, so never twice, also after an admin moved the deadline on the website. After an admin moved it on an older iPhone the old day stays, as today, until an admin saves it on the website |
+| 69 | `toolbox_talk_issued` | shows "RAMS to sign" with our words, opens the job's Health & safety, follows the "Toolbox talk issued" switch |
+| 78 | `variation` | as today |
+| 80 | `holiday_request_submitted`, `holiday_request_declined`, `holiday_request_approved`, `line_manager_peer_update` | as today, one for each request |
+| 81 | `operative_deleted` | as today |
+| 82 | `client_created` | as today |
+
+**Android, part c**
+
+- **69:** `ramsSignatureWrite(...)` answers `notices` (`{ id, userId, type, title, message, … }`), type `toolbox_talk_issued`. Save each once by its id. Give `earlierTry` when a press is tried again.
+- **67:** for an admin: `deadlineReminderRowsToDelete({ …, nowMs, stored })` → ids to delete, `stored` being `[{ id, type, userId, createdAtMs }]` of the notices with this `relatedId`; then `deadlineReminderRowPlan({ …, nowMs, stored })` with what is left. For anybody else: `deadlineReminderRowPlan({ …, nowMs, previous })`; each row has `ifTaken: { id, path } | null`, to use when a row stands under `id`. Never in one batch with the delete.
+- **78:** `jobManagerUserIds(job, managers, accounts)` reads `formerUserIds` on an account. For notices only: never give them when the result is saved as `managerUserIds`.
+- **80:** pass `cancellationRequestedAtMs` (the record's `cancellationRequestedAt`, epoch ms) to `holidayDecisionNotice`, `holidayRequestNotice` and `leaveDecisionPeerNotices`.
+- **81:** `operativeDeletedNotice` answers `id: null` always. Make a new id for each row; call it once for each deletion, after the account is gone.
+- **66:** `bookingCreatedNotices` with `place: { locationType, customLocationName }` and `job: null` for a manager off a job.
+- **73:** pass `organizationSuperAdmin` in `navigationPages`; the Super Admin gets all ten pages.
+- **77, 84, 85:** `canManageMaterialLine` (with the claim of §28), `materialCatalogueItemFromLine`, `editUserTradeError`: unchanged.
+- **83:** `homeQuickActionTitle(id, user)` → string or null. The words hold a line break ("Add\noperative"), as the tile's own do.
+
+**iPhone, part e**
+
+1. 131: `FirebaseBackend.deleteQualification` (about line 4477) → write `qualificationLibraryDelete` (null: delete, as now). Until then an entry deleted on the iPhone still comes back.
+2. 135: the banner follows with the sync. The Tracking number (`ProjectHealthSafetyView.swift` about 1033, `ToolboxRecipients.stillToSign`, `toolboxRowsStillToSign`) → `toolboxTalkAwaitingCount`.
+3. 136: `AnnualLeavePolicy.clampDaysPerYear` (366), `AddUserView.swift:1036`, `ManageUsersView.swift:2028` → `addUserLeaveDaysCheck`; company leave settings → `annualLeaveDaysPerYearCheck`. More than 365 is refused with the message. A 0 typed for a person: wait for the owner's answer (the iPhone stores the company's days today; the check answers 0).
+4. 137: `SiteMapPlacement.swift:73 coordinatesFromText` and `OrgSitesMapView.swift:870 SiteMapCoordinate.fromText` split on a comma only → `coordinatesFromAddressText`. `SiteAuditDesignSystem.swift:410` photo figure → `siteAuditListStats.photoCount`.
+5. 140: `OrganisationSettingsHubView.swift:66 roleCountsSubtitle` → `organisationRoleCounts(...).text`.
+6. 144: `WarningModels.swift:114 treatsAsAllDay` → build the cards with `operativeClashCards` and `managerClashCards`, so a manager's 08:00 to 12:00 is not "All day".
+7. 146: `InvoicingView.swift:3766` already right; read `extrasShown`.
+8. 148: show `PAYRUN_SNAPSHOT_SHEET_UNREAD_NOTE` on the Payrun Snapshot under the person's name (`payrunSnapshotChanges`); the button words are already right (`OvertimeViews.swift:598`, `PayeClaimsViews.swift:276`).
+9. 151: `HSTalkPDFBuilder` and `HSSignedTalkPDFBuilder` (`ProjectHealthSafetyView.swift:3771`, `:4045`) → `toolboxTalkPdfLayout`, drawn by `SiteAuditPDFBuilder`'s own drawing. Give the job's number as `projectLabel` (it prints part of the job's id today).
+10. 116: the filter of Operatives → `peopleFilter`, `PEOPLE_FILTER_SHEETS.operatives.pendingFields` on Pending.
+11. 169: "New task" on the Tasks page → `newTaskJobs`.
+12. 129, 130: already by name and asked first; read `superAdminSuccessors` and `superAdminChangeQuestion` for the words (the message is the iPhone's own).
+
+**Android, part e**
+
+- `personIdentityWrites` with `emailUnread: true`: same inputs; the save may go on again, only the person's own rows take the name.
+- 135: `openCount` answers exactly as before, use it now. `bannerCount` and `bannerText` changed to the same number.
+- 129: give `firstName` and `surname` in the rows of `superAdminSuccessors`.
+- 131: `starterQualificationWrites` needs no change: give it every document id, the marks too. Delete with `qualificationLibraryDelete`. `missingStarterQualificationCodes` is not made: the mark is the record.
+- 136: `addUserLeaveDaysCheck` refuses more than 365 and less than 0 only; a person may have 0 (the website stores it; the iPhone's rule `addUserLeaveDays` gives the company's days: with the owner); `addUserLeaveDays` is unchanged until Android has moved.
+- 138: ask for material lines and orders with `jobRecordIds`, keep them with `jobRecordRows`. The cut-off warning does so itself.
+- 145: ask `customHoursBreakWarning` about `editSlotBreakWarningHours`.
+- 140: `organisationRoleCounts(...).text` has the word for one ("1 admin · 1 manager · 1 op").
+- 116: `pendingFields`, exact rates. 151: `toolboxTalkPdfLayout`, same steps as the site audit report. 169: `newTaskJobs`.
 
 `minimumIosBuild` not needed.
 
-**Android, part f**
-
-- 163: `fileReportAllowed` says yes for one's own certificate, no with `uploading: true`.
-- 165: `PROFILE_PHOTO_PHONE_REDRAW` is 512 px; `SITE_AUDIT_PHOTO_SPEC` with `siteAuditPhotoStampText` also for personal audits; `SITE_AUDIT_PDF_PHOTO_SPEC` for both PDFs.
-- P130 f: `siteAuditPhotoAnswer` and `siteAuditPdfPhotosNotice` with `device: 'phone'`. Its words and those of `siteAuditPhotosNotLoadedText` changed a little for one photo: "the photo … is shown as a grey box".
-- 91: `editUserAccess` with `organizationId`, or `sensitiveProfileBoxesShown`, for the boxes on a person's page only; the timesheet export keeps `canViewSensitiveProfile`. 92: ask `homeCompanyEditRefusal` with `email`.
-- 152, 156, 157, 159, 162: the words above.
-
-**iPhone, part d**
-
-1. 101: Edit deadline shows an empty due box for a deadline without one and saves without a date (`deadlineFormSave` takes `dueDayKey` null or "").
-2. 106: a proof photo taken with the camera is stamped with `claimEvidencePhotoStampText(at: capturedAt)` in the company's zone, drawn as `StorageUploadPolicy.stampedClaimPhoto`; delete `addTimestampWatermark` / `watermarkText` in `ProjectDetailView.swift` (~6185 to 6225, the phone's own clock).
-3. 109: lines whose `dayKey` is null go under "No date" (`MATERIAL_NO_DATE_TEXT`) below the days, not on today, and saving one writes no day.
-4. 120: search wholesalers with `wholesalerMatches` (finds a contact's phone), positions `SUBCONTRACTOR_CONTACT_POSITIONS`, trades `subcontractorTrades`.
-5. 123: do not pass `statusLine` to `deadlineReopened`; offer `deadlineFormTrades(current)`.
-6. 124: use `deadlineTradeOptions` / `deadlineList` and show `tradeValue` as the chosen trade.
-7. 125: `pruneTaskFilters` at every change once loaded, `creators` over every task the person can see, `personKeys` as today. Filters are per company already.
-8. 133: "Draft ready to send" goes to `dayKey` and ticks only `lineIds`.
-9. 160: `bookingShiftLabel(timeSlot)` for an overtime booking with no times: text or null in, text out, "FULL DAY" gives "Full day".
-10. Already so, nothing to do: 103, 104, 115, 126. 102 comes with the rulebook.
-
-**Android, part d**
-
-- 101: `deadlineFormSave` accepts `dueDayKey` null or "" for a stored deadline without a due date. A new deadline still needs one.
-- 106: use `claimEvidencePhotoStampText(atMs, timeZone)`, the same text as `siteAuditPhotoStampText`. No new function.
-- 120: `materialCatalogueCounts` counts a brand once whatever its capitals. Same input and output.
-- 124: `deadlineTradeOptions`, `filterDeadlines`, `groupDeadlines`, `sortDeadlines` and `deadlineList` ignore capitals. New output field `tradeValue` of `deadlineList`. New `deadlineFormTrades(current)` → string[].
-- **125: the answers of `pruneTaskFilters` with `personKeys` do not change. Android may use them now.**
-- 133: `materialDraftSend` keeps `{ show, dayKey, lineIds }`; `dayKey` is now the nearest day with a draft.
-- 109: `MATERIAL_NO_DATE_TEXT`.
-- 160: `bookingShiftLabel(timeSlot)` is in the bundle.
-
-**Every phone: linking a former person when adding a user**
-
-Give `formerPersonLinkWriteFields` the whole `roster` (every account of the company, unfolded) and `rosterUnread: true` when it was not read whole from the server; nothing back with `rosterUnread` means: say `FORMER_PERSON_LINK_FAILED_NOTE`. Without a roster the function cannot leave out a colleague's id.
-
-**Every phone: small parts.** A camera photo of a task leaves out `added` of `claimEvidencePhotoStampText` (that is the website's, which cannot tell when a photo was taken). `subcontractorWeekRow` and `subcontractorDayPeopleText` (one row per firm on a job's week) are in the script; the phones show one row already.
-
 ## New rulebook sections
 
-- 1.187.0 — 2026-12-26
+- 1.188.0 — 2026-12-26
 
 ## Workflow for the iOS agent
 
