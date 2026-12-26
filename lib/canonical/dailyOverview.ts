@@ -1205,3 +1205,19 @@ function unbookedLabourRowsOnDayFor(input: {
     holidays: input.holidays.map((holiday) => ({ ...holidayRecordLabourInput(holiday, zone), approved: true })),
   })
 }
+
+/**
+ * Whether Daily Overview and Home may name who is unbooked and count them (Android P817 b; the website's own rule, moved
+ * here). Unbooked is "in neither booking list", so a list that is still loading and still empty would name everybody. On
+ * Daily Overview the bookings that have come show meanwhile; Home waits for every list it needs.
+ */
+export function dailyOverviewMayPublish(input: {
+  bookingsLoading: boolean
+  bookingCount: number
+  managerLoading: boolean
+  managerBookingCount: number
+}): boolean {
+  const operativeStillEmpty = input.bookingsLoading && input.bookingCount === 0
+  const managerStillEmpty = input.managerLoading && input.managerBookingCount === 0
+  return !operativeStillEmpty && !managerStillEmpty
+}

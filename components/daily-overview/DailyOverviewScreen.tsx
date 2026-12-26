@@ -24,6 +24,7 @@ import { canOpenJobScheduling, canViewDailyOverview } from '@/lib/permissions'
 import { dateFromDayKey, dayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
 import { formatWarningHours } from '@/lib/warnings/clashIntervals'
 import {
+  dailyOverviewMayPublish,
   dailyOverviewStandardHoursLabel,
   formatClockMinutes,
   LEAVE_COVER_WARNING_TITLE,
@@ -35,7 +36,6 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import {
-  dailyOverviewMayPublish,
   initialsFrom,
   shiftOverviewDay,
   type OverviewPersonRow,

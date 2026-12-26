@@ -113,7 +113,7 @@ import { organizationDetailsFromData } from '@/lib/settings/organizationSettings
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
-import { dailyOverviewMayPublish, overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
+import { overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
 import { bookLabourList } from '@/lib/book-labour/bookLabourList'
 import { dateFromDayKey } from '@/lib/ios-parity/londonTime'
 import { warningBankHolidayRange } from '@/lib/warnings/warningLookahead'
@@ -124,7 +124,7 @@ import { teamLeaveBookings, teamLeaveDecisionQueue, teamLeavePeople, teamLeaveTa
 import { getPendingHolidayApprovalsForUser, leaveDecisionInput, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getOperativeModeUsers, matchesRosterSegment } from '@/lib/staff/userRosterUtils'
 import { countUsersForTab, type ManageUsersTab } from '@/lib/staff/manageUsersUtils'
-import { payePaydayBanner } from '@/lib/canonical'
+import { dailyOverviewMayPublish, payePaydayBanner } from '@/lib/canonical'
 
 /** The stat-strip icon for a hero metric (the tile's look only; values and links are the hero's). */
 function metricTileKind(id: HomeOverviewMetricID): HomeStatTile['kind'] {

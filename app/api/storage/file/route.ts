@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { APP_CHECK_HEADER } from '@/lib/canonical/appCheck'
 import { enforceRateLimit, jsonError } from '@/lib/security/apiGuard'
 import { storageFilePathAllowed } from '@/lib/firebase/storageFilePath'
 
@@ -27,8 +28,8 @@ export async function GET(request: NextRequest) {
   if (!bucket) return jsonError('File storage is not configured.', 503)
 
   const headers: Record<string, string> = { Authorization: `Firebase ${idToken}` }
-  const appCheck = (request.headers.get('x-firebase-appcheck') || '').trim()
-  if (appCheck) headers['X-Firebase-AppCheck'] = appCheck
+  const appCheck = (request.headers.get(APP_CHECK_HEADER) || '').trim()
+  if (appCheck) headers[APP_CHECK_HEADER] = appCheck
 
   let upstream: Response
   try {
