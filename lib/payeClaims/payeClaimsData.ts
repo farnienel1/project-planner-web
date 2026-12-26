@@ -71,6 +71,7 @@ import {
   type TimesheetEntriesDocument,
 } from '@/lib/canonical'
 import { auth, db, storage } from '@/lib/firebase/config'
+import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
 import { uploadFile } from '@/lib/firebase/storageUtils'
 import { fileExtension } from '@/lib/security/uploadLimits'
 import { timesheetClaimSheetsFromDocs, type TimesheetClaimSheet } from '@/lib/payeClaims/timesheetClaimSheets'
@@ -365,7 +366,7 @@ export async function discardPersonalAuditPhotos(paths: ReadonlyArray<string>): 
   await Promise.all(paths.map((path) => deleteObject(ref(storage, path)).catch(() => undefined)))
 }
 
-/** Generate price work / expenses report: saves the frozen copy (written once) and returns it with its id. */
+/** Generate price work / expenses report: saves the frozen copy (written once, `saveOwnReport`) and returns it with its id. */
 export async function savePayeClaimReport(input: {
   organizationId: string
   kind: PayeClaimKind
@@ -378,12 +379,13 @@ export async function savePayeClaimReport(input: {
   items: ReadonlyArray<PriceWorkItem | ExpenseItem>
 }): Promise<PayeClaimReportSnapshot & { id: string }> {
   const snapshot = payeClaimReportSnapshot({ ...input, generatedBy: uid() })
-  const created = await addDoc(collection(db, 'organizations', input.organizationId, PAYE_CLAIM_REPORTS_COLLECTION), {
-    ...snapshot,
-    generatedAt: serverTimestamp(),
-    ...metadata(),
+  const id = await saveOwnReport({
+    organizationId: input.organizationId,
+    collectionName: PAYE_CLAIM_REPORTS_COLLECTION,
+    snapshot,
+    extra: { generatedAt: serverTimestamp(), ...metadata() },
   })
-  return { ...snapshot, id: created.id }
+  return { ...snapshot, id }
 }
 
 /**

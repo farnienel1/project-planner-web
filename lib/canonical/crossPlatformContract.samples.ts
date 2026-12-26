@@ -72,6 +72,7 @@ import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
 import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
 import { accountsLinksNoticesCases } from './accountsLinksNotices.samples'
+import { lostAnswerCases } from './lostAnswer.samples'
 import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
@@ -2041,6 +2042,10 @@ export function ruleCallCases(): RuleCallCase[] {
     ['annual leave', { leaveFailed: true }],
     ['the bank holidays', { bankHolidaysFailed: true }],
     ["one person's own record", { payFailedNames: ['Jo Lee'] }],
+    ['company settings', { settingsFailed: true }],
+    ['the operatives list', { operativesFailed: true }],
+    ['sub contractor names', { subcontractorsFailed: true }],
+    ['bookings, settings, operatives, sub contractors and leave, in that order', { bookingsFailed: true, settingsFailed: true, operativesFailed: true, subcontractorsFailed: true, leaveFailed: true }],
     ['every list, and people whose record or timesheets failed', { bookingsFailed: true, leaveFailed: true, bankHolidaysFailed: true, payRateHistoryFailed: true, clashApprovalsFailed: true, payFailedNames: ['Jo Lee', 'Al Lee'], timesheetsFailedNames: ['Jo Lee', ''] }],
   ] as Array<[string, Record<string, unknown>]>) call1123('reportReadsCheck', name, partial, rule1124.reportReadsCheck)
   for (const status of [200, 204, 404, 400, 429, 500, null]) call1123('bankHolidayServiceAnswer', `HTTP ${status}`, status, rule1124.bankHolidayServiceAnswer)
@@ -2774,6 +2779,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of accountsLinksNoticesCases()) out.push(sample as RuleCallCase)
   // Android P110 (words), P111 (e), P709, P710.
   for (const sample of uploadsAndWordsCases()) out.push(sample as RuleCallCase)
+  // 1.186.0: a save whose answer was lost.
+  for (const sample of lostAnswerCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
   // Android P701, P702.

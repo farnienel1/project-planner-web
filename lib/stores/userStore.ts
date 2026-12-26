@@ -3,11 +3,12 @@
 import { create } from 'zustand'
 import { addPayProfileWrite } from '@/lib/pay/payProfileService'
 import { payEditorRecord, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
-import { collection, deleteField, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import type { Operative, User } from '@/types'
 import { auth, db } from '@/lib/firebase/config'
-import { formerPersonNeededFor, isPermissionDenied } from '@/lib/people/formerPeople'
+import { formerPersonNeededFor } from '@/lib/people/formerPeople'
+import { resumeUserDelete, runUserDelete, type UserDeleteResult } from '@/lib/staff/userDeleteRun'
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
 import {
@@ -46,7 +47,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, userEmailClaimPath, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
+import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity, notifyOperativeDeleted } from '@/lib/notifications/companyActivity'
@@ -57,11 +58,16 @@ import {
   personIdentityWrites,
   type PersonIdentity,
   type PersonIdentityInput,
+  type UserDeleteRow,
   ORG_LINE_MANAGER_HOME_UNKNOWN_MESSAGE,
   MEMBER_LINE_MANAGERS_COLLECTION,
   memberLineManagerWriteFields,
   orgLineManagerEditTarget,
 } from '@/lib/canonical'
+import { newEmailRefusal, type CompanyAccount } from '@/lib/canonical'
+import { normalizeEmailText } from '@/lib/canonical/emailChange'
+import { readCompanyAccounts, storedPersonName } from '@/lib/staff/companyAccounts'
+import { accountNameOf } from '@/lib/staff/memberNameOverlay'
 import { currentMemberNames, overlayMemberName } from '@/lib/staff/memberNamesLive'
 import { webWriterManagesOperative } from '@/lib/staff/memberNameOverlay'
 
@@ -114,13 +120,15 @@ interface UserStoreState {
   ) => Promise<void>
   /**
    * Resolves with `formerRecordSkipped` true when a former-person record (rulebook 1.59.0) was refused and the delete
-   * went ahead without it — the screen tells the person (review of #370, L1).
+   * went ahead without it — the screen tells the person (review of #370, L1). `left`: what is not finished, for the
+   * screen to say; calling it again carries on (`runUserDelete`). Rejects only when the person is still there.
+   * `onEmail` is for `removeFromManagedJobs`.
    */
   deleteUser: (
     userId: string,
     /** `onQueued` is called just before the first batch is handed to Firestore (`whenQueued`, review of #371). */
     opts?: { organizationId?: string; email?: string; roster?: ReadonlyArray<User>; onQueued?: () => void }
-  ) => Promise<{ formerRecordSkipped: boolean }>
+  ) => Promise<UserDeleteResult>
   /** Manage Users / Edit User: an admin's reset for this person (`POST /api/users/send-password-reset`). */
   sendPasswordReset: (user: Pick<User, 'id'>, organizationId?: string) => Promise<void>
   applyAccountType: (user: User, accountType: 'operative' | 'manager' | 'admin') => User
@@ -166,38 +174,44 @@ interface UserStoreState {
     person: User,
     change: PersonAccessChange,
     organizationId: string,
-    roster: ReadonlyArray<User>
+    roster: ReadonlyArray<User>,
+    /** After a delete: as `deleteUser` found it, so somebody else on the same email keeps their jobs (1.186.0). */
+    onEmail?: AccountsOnEmail
   ) => Promise<number>
 }
+
+/** The company's accounts and whose its claim on the person's email was (`readCompanyAccounts`). */
+export type AccountsOnEmail = { accounts: CompanyAccount[]; emailClaimUserId: string | null }
 
 /** What a name, email or mobile edit reads of a person (`personIdentityWrites`). */
 const identityOf = ({ firstName, surname, email, mobileNumber }: User): PersonIdentity => ({ firstName, surname, email, mobileNumber })
 
 /**
- * The person's other users documents with the same email in THIS organisation (rulebook §11). The query names the
- * organisation: a users query on email alone can never be allowed by the rules for another person. Another company's
- * document is never rewritten. A refused read is logged and leaves the list empty (the profile still saves).
+ * Who in this organisation has the email the person has after the save, and whose its claim is (rulebook §11, 1.186.0).
+ * For a new email everybody is read; for the one they have, the accounts on it. The person's own document and another
+ * company's are left out. A failed read is `emailUnread`: a new email is refused then, any other save goes on.
  */
-async function sameEmailAccounts(user: User, organizationId: string, previousEmail: string | undefined): Promise<PersonIdentityInput['sameEmailAccounts']> {
+async function accountsOnNewEmail(
+  user: User,
+  organizationId: string,
+  emailBefore: string | undefined
+): Promise<Pick<PersonIdentityInput, 'sameEmailAccounts' | 'emailClaimUserId' | 'emailUnread'>> {
   const org = organizationId.trim()
-  if (!org) return []
-  const emails = [user.email, previousEmail || '']
-    .map((value) => value.trim().toLowerCase())
-    .filter((value, index, all) => value.includes('@') && all.indexOf(value) === index)
-  const accounts = new Map<string, PersonIdentityInput['sameEmailAccounts'][number]>()
-  for (const email of emails) {
-    try {
-      const snapshot = await getDocs(
-        query(collection(db, 'users'), where('organizationId', '==', org), where('email', '==', email), limit(10))
-      )
-      for (const entry of snapshot.docs) {
-        if (entry.id !== user.id) accounts.set(entry.id, { id: entry.id, email, passwordSet: entry.data().passwordSet === true })
-      }
-    } catch (error) {
-      console.warn('[userStore] same-email users read skipped', error)
-    }
+  const email = normalizeEmailText(user.email)
+  if (!org || !email) return { sameEmailAccounts: [], emailClaimUserId: null }
+  try {
+    const { accounts, emailClaimUserId } = await readCompanyAccounts(org, email, { everybody: email !== normalizeEmailText(emailBefore), personId: user.id })
+    return { sameEmailAccounts: accounts.filter((row) => row.id !== user.id && normalizeEmailText(row.email) === email), emailClaimUserId }
+  } catch (error) {
+    console.warn('[userStore] accounts on the email not read', error)
+    return { sameEmailAccounts: [], emailUnread: true }
   }
-  return [...accounts.values()]
+}
+
+/** Why the signed-in person's new sign-in email is refused, asked before its confirmation is sent (`newEmailRefusal`). */
+export async function ownNewEmailRefusal(user: User, organizationId: string, before: User): Promise<string | null> {
+  const found = await accountsOnNewEmail(user, organizationId, before.email)
+  return newEmailRefusal({ person: { ...user, accountName: accountNameOf(before) }, before: identityOf(before), next: identityOf(user), ...found })
 }
 
 /**
@@ -233,7 +247,11 @@ async function staffRows(organizationId: string): Promise<PersonIdentityInput['s
   for (const name of ['operatives', 'managers'] as const) {
     try {
       const snapshot = await getDocs(collection(db, 'organizations', organizationId, name))
-      for (const entry of snapshot.docs) rows.push({ collection: name, id: entry.id, email: String(entry.data().email || '') })
+      for (const entry of snapshot.docs) {
+        const data = entry.data()
+        const { email, linkedUserId, userId, uid } = data
+        rows.push({ collection: name, id: entry.id, email: String(email || ''), linkedUserId, userId, uid, ...storedPersonName(data) })
+      }
     } catch (error) {
       console.warn(`[userStore] ${name} read skipped`, error)
     }
@@ -290,7 +308,7 @@ const roleFields = {
   'permissions.adminAccess': true,
 } as const
 
-const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, organizationId, previousEmail, options) => {
+const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, organizationId, _previousEmail, options) => {
   const full = buildSaveUserPayload(user)
   delete full.organizationId
   // Always a partial update (rulebook §1, §11, `userProfileWriteFields`): against the copy the editor
@@ -363,10 +381,13 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
     homeOrganizationId = null
   }
   // Who the name, the email and the mobile go to besides this document, and what refuses them (`personIdentityWrites`).
-  const [accounts, rows] = await Promise.all([sameEmailAccounts(user, orgId, previousEmail), orgId ? staffRows(orgId) : []])
+  const [onEmail, rows] = await Promise.all([
+    accountsOnNewEmail(user, orgId, (editorBaseline ?? baseline)?.email),
+    orgId ? staffRows(orgId) : [],
+  ])
   const identity = personIdentityWrites({
     organizationId: orgId,
-    person: { id: user.id, formerUserIds: user.formerUserIds, ghost: user.ghost },
+    person: { id: user.id, formerUserIds: user.formerUserIds, ghost: user.ghost, accountName: baseline && accountNameOf(baseline) },
     homeOrganizationId,
     openedHomeOrganizationId: baseline?.homeOrganizationId || baseline?.organizationId,
     opened: editorBaseline && identityOf(editorBaseline),
@@ -379,7 +400,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
       managesOperative: webWriterManagesOperative(saver, user),
       platform: 'web',
     },
-    sameEmailAccounts: accounts,
+    ...onEmail,
     staffRows: rows,
     nowMs: Date.now(),
   })
@@ -666,6 +687,9 @@ export const useUserStore = create<UserStoreState>(() => ({
 
 
   deleteUser: async (userId, opts) => {
+    // Pressed again after a delete that did not get to its end: the same plan is finished, never a new one.
+    const resumed = await resumeUserDelete(opts?.organizationId, userId, opts?.onQueued)
+    if (resumed) return resumed
     // Rulebook 1.10.0 §11 (`canDeleteUser`, `userDeleteWrites`): gate first, then one plan in order. The first
     // batch deletes users/{uid} with the documents only it guards, so a refusal changes nothing.
     const existing = await getDoc(doc(db, 'users', userId))
@@ -694,17 +718,25 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!orgId) throw new Error('Organisation not loaded.')
 
     const personIds = [userId, ...parseFormerUserIds(stored)]
+    // P812: who else in the company has this email, and whose its claim is, read now. As the other reads of this plan: when
+    // it cannot be read, nothing is deleted.
+    const onEmail: AccountsOnEmail | null = email
+      ? await readCompanyAccounts(orgId, email, { everybody: true, personId: userId }).catch((error: unknown) => {
+          console.warn('[userStore] accounts on the email not read', error)
+          throw new Error(USER_DELETE_EMAIL_UNREAD_MESSAGE)
+        })
+      : null
     // Data health 2 Dec (rows left behind): the person's rows are read by every stored spelling of their email, by their
     // own ids and by account link (`personRosterRowsReadPlan`); those that are theirs are kept (`personRosterRowBelongs`).
     const rowReads = personRosterRowsReadPlan({ ids: personIds, emails: [opts?.email, String(stored.email || ''), email] })
     const rowsFor = async (collectionName: 'operatives' | 'managers') => {
       const base = collection(db, 'organizations', orgId, collectionName)
       const reads = rowReads.queries.map(({ field, op, values }) => getDocs(query(base, where(field, op, values))))
-      const found = new Map<string, { id: string; email: string; userId: string; data: Record<string, unknown> }>()
+      const found = new Map<string, UserDeleteRow & { data: Record<string, unknown> }>()
       const add = (id: string, data: Record<string, unknown>) => {
         const row = { id, data }
-        if (found.has(id) || !personRosterRowBelongs(row, { ids: personIds, email })) return
-        found.set(id, { id, email: String(data.email || ''), userId: personRosterRowLink(row), data })
+        if (found.has(id) || !personRosterRowBelongs(row, { ids: personIds, email, ...onEmail })) return
+        found.set(id, { id, email: String(data.email || ''), userId: personRosterRowLink(row), ...storedPersonName(data), data })
       }
       for (const snap of await Promise.all(reads.map((read) => read.catch(() => null)))) {
         for (const row of snap?.docs ?? []) add(row.id, row.data() as Record<string, unknown>)
@@ -775,15 +807,6 @@ export const useUserStore = create<UserStoreState>(() => ({
       for (const row of snap?.docs ?? []) invitationRows.set(row.id, { id: row.id, email: String(row.data().email || '') })
     }
     const invitations = Array.from(invitationRows.values())
-    // P812: whose the company's claim on this email is. Two people can share an address, and it stays with the one it names.
-    const claimPath = userEmailClaimPath(orgId, email)
-    // As the other reads of this plan: when it cannot be read, nothing is deleted.
-    const claim = claimPath
-      ? await getDoc(doc(db, claimPath)).catch(() => {
-          throw new Error(USER_DELETE_EMAIL_UNREAD_MESSAGE)
-        })
-      : null
-    const emailClaimUserId = claim ? parseUserEmailClaim(claim.data()) : null
     const orgData = useOrganizationDocumentStore.getState().data
     const orgMembers = orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null
     // Rulebook 1.59.0 §11: keep a former-person record when they have bookings, leave, pay history or timesheets, so
@@ -804,7 +827,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     // leaves it out and they are told (`formerRecordSkipped`); an admin can link the id later in Data health.
     const adminDelete = !actorManagesOperatives
     const placeholder = stored.passwordSet !== true
-    let formerRecordSkipped = keepFormer && !adminDelete && (placeholder || operativeRows.length + managerRows.length > 0)
+    const formerRecordSkipped = keepFormer && !adminDelete && (placeholder || operativeRows.length + managerRows.length > 0)
     const formerPerson = keepFormer && (adminDelete || !placeholder)
       ? formerPersonRecordFields({
           person: {
@@ -850,11 +873,17 @@ export const useUserStore = create<UserStoreState>(() => ({
       // 1.31.0: remove `members.{uid}` only when it is listed (an operatives manager may remove only a listed entry).
       listedInMembers: orgMembers ? Object.prototype.hasOwnProperty.call(orgMembers, userId) : true,
       orgId,
-      user: { id: userId, email, role: staffAccountRole(target), formerUserIds: parseFormerUserIds(stored), ghost: stored.ghost === true },
+      user: {
+        id: userId,
+        email,
+        role: staffAccountRole(target),
+        formerUserIds: parseFormerUserIds(stored),
+        ghost: stored.ghost === true,
+        passwordSet: stored.passwordSet === true,
+      },
       actorUserId: auth?.currentUser?.uid || actor?.id || '',
       platform: 'web',
-      emailClaimUserId,
-      accountIds: opts?.roster?.map((row) => row.id),
+      ...onEmail,
       bookings,
       managerSiteBookings,
       operativeRows,
@@ -865,56 +894,32 @@ export const useUserStore = create<UserStoreState>(() => ({
       nowIso: new Date().toISOString(),
       tz: organizationTimeZone(orgData && typeof orgData.countryCode === 'string' ? orgData.countryCode : null),
     })
-    const commitStep = async (writes: (typeof steps)[number]['writes']) => {
-      const batch = writeBatch(db)
-      for (const write of writes) {
-        const ref = doc(db, write.path)
-        if (write.op === 'delete') batch.delete(ref)
-        else if (write.op === 'update') {
-          batch.update(ref, Object.fromEntries(write.deleteFields.map((key) => [key, deleteField()])))
-        } else {
-          batch.set(ref, {
-            ...write.fields,
-            ...Object.fromEntries(write.serverTimestampFields.map((key) => [key, serverTimestamp()])),
-          })
-        }
-      }
-      await batch.commit()
-    }
-    opts?.onQueued?.()
-    for (const step of steps) {
-      try {
-        await commitStep(step.writes)
-      } catch (error) {
-        // Rulebook 1.59.0: the former-person record is optional — security rules older than 1.59.0 refuse it, and
-        // the delete must still happen. The same batch runs again without it.
-        // 1.82.0: the person's `memberNames` entry delete is optional the same way (older rules refuse it for an
-        // Operatives manager).
-        const isOptional = (write: (typeof step.writes)[number]) => (write.op === 'set' || write.op === 'delete') && write.optional === true
-        const optional = step.writes.filter(isOptional)
-        if (optional.length === 0 || !isPermissionDenied(error)) throw error
-        if (optional.some((write) => write.op === 'set')) {
-          console.warn('[userStore] former-person record skipped', error)
-          formerRecordSkipped = true
-        } else console.warn('[userStore] organisation name entry not removed', error)
-        const rest = step.writes.filter((write) => !isOptional(write))
-        if (rest.length > 0) await commitStep(rest)
-      }
-    }
-    // Rulebook 1.31.0 §13: the admins hear that an operative was deleted, never the actor (`operativeDeletedNotice`,
-    // 1.178.0). Best effort — the delete is done.
-    if (target) {
-      void notifyOperativeDeleted({
+    // Each step is looked at on the server when it is refused, and what did not finish is kept for a second press.
+    return runUserDelete(
+      {
         organizationId: orgId,
-        person: { id: userId, firstName: target.firstName, surname: target.surname, email, role: staffAccountRole(target) },
-        actor,
-        users: opts?.roster ?? [],
-      }).catch((error) => console.warn('[userStore] operative_deleted notice skipped', error))
-    }
-    return { formerRecordSkipped }
+        userId,
+        accountOrganizationId: stored.organizationId,
+        steps,
+        formerRecordSkipped,
+        onEmail: onEmail ?? undefined,
+        // Rulebook 1.31.0 §13: the admins hear that an operative was deleted, never the actor (`operativeDeletedNotice`,
+        // 1.178.0). Best effort — the delete is done.
+        onGone: () => {
+          if (!target) return
+          void notifyOperativeDeleted({
+            organizationId: orgId,
+            person: { id: userId, firstName: target.firstName, surname: target.surname, email, role: staffAccountRole(target) },
+            actor,
+            users: opts?.roster ?? [],
+          }).catch((error) => console.warn('[userStore] operative_deleted notice skipped', error))
+        },
+      },
+      opts?.onQueued
+    )
   },
 
-  removeFromManagedJobs: async (person, change, organizationId, roster) => {
+  removeFromManagedJobs: async (person, change, organizationId, roster, onEmail) => {
     const org = organizationId.trim()
     if (!org) return 0
     const [projects, smallWorks, managers] = await Promise.all([
@@ -941,11 +946,18 @@ export const useUserStore = create<UserStoreState>(() => ({
     // their email) off each job; the job stays, with no manager when none is left.
     const writes = jobManagerRemovalWrites({
       organizationId: org,
-      person: { id: person.id, email: person.email, role: person.role, ...person.permissions },
+      person: { id: person.id, email: person.email, role: person.role, formerUserIds: person.formerUserIds ?? [], ...person.permissions },
       change,
       jobs,
       roster: roster.map((row) => ({ id: row.id, email: row.email, isActive: row.isActive, formerUserIds: row.formerUserIds ?? [] })),
-      managers: managers?.docs.map((row) => ({ id: row.id, email: String(row.data().email || '') })) ?? [],
+      managers:
+        managers?.docs.map((row) => ({
+          id: row.id,
+          email: String(row.data().email || ''),
+          userId: personRosterRowLink({ id: row.id, data: row.data() }),
+          ...storedPersonName(row.data()),
+        })) ?? [],
+      ...onEmail,
     })
     if (writes.length === 0) return 0
     const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}

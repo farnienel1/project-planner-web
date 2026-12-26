@@ -10,7 +10,6 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
   type Timestamp,
 } from 'firebase/firestore'
@@ -22,7 +21,7 @@ import {
   type FileReportInput,
   type FileReportStatus,
 } from '@/lib/canonical'
-import { newUppercaseUuid } from '@/lib/ios-parity/uuid'
+import { saveNewRecord } from '@/lib/firebase/newRecordWrite'
 
 export type FileReportRow = {
   id: string
@@ -38,14 +37,20 @@ export type FileReportRow = {
   reviewedByUserId: string | null
 }
 
-export async function submitFileReport(input: FileReportInput): Promise<void> {
+/**
+ * Sends one report. The same report pressed again before its answer was shown is the same document (`saveNewRecord`).
+ * `unknown`: no answer yet, or none this person may see (only admins read these reports): `FILE_REPORT_UNKNOWN_MESSAGE`.
+ */
+export async function submitFileReport(input: FileReportInput): Promise<'sent' | 'notSent' | 'unknown'> {
   const result = fileReportWriteFields(input)
   if (!result.ok) throw new Error(`file report refused: ${result.error}`)
-  const reportId = newUppercaseUuid()
-  await setDoc(doc(db, fileReportCollectionPath(input.organizationId), reportId), {
-    ...result.fields,
-    createdAt: serverTimestamp(),
+  const { outcome } = await saveNewRecord({
+    form: JSON.stringify(result.fields),
+    collectionPath: fileReportCollectionPath(input.organizationId),
+    sent: result.fields,
+    extra: { createdAt: serverTimestamp() },
   })
+  return outcome === 'unknown' ? 'unknown' : outcome === 'notSaved' ? 'notSent' : 'sent'
 }
 
 function timestampMs(value: unknown): number | null {
