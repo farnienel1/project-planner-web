@@ -148,12 +148,37 @@ export function ScheduleOperativeForm({
       }).length > 0,
     [project, user, operatives, managers]
   )
+  // Rulebook 1.32.0 §25 (decision A): one overtime rate for the custom-hours days, pre-filled with the organisation's;
+  // stored per booking only when changed from that day's organisation rate (`overtimeMultiplierCreateFields`).
+  const { data: orgDocument } = useOrganizationDocument()
+  const [customRate, setCustomRate] = useState<number | null>(null)
+  const firstCustomSlot = slotsList.find((slot) => slot.slot === 'CUSTOM') ?? null
+  const rateFieldsFor = (slot: (typeof slotsList)[number]) => {
+    if (slot.slot !== 'CUSTOM') return {}
+    const key = calendarDayKey(slot.date)
+    const organizationMultiplier = organizationOvertimeMultiplier(orgDocument ?? {}, key, timeZone)
+    return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
+  }
+
+  // What this page saved before a refusal stopped it (rulebook §37, 1.199.0): that booking, with these hours, this break
+  // and this rate, stops no second press. Anything else on the day does, so a changed request asks about the person again.
+  const [savedHere, setSavedHere] = useState<ReadonlySet<string>>(() => new Set())
+  const savedKey = (personId: string, slot: (typeof slotsList)[number]) => {
+    const { timeSlot, workStartTime, workEndTime } = slotToFirestore(slot)
+    const isBreakRemoved = slot.slot === 'CUSTOM' && slot.isBreakRemoved === true
+    return JSON.stringify([personId, calendarDayKey(slot.date), timeSlot, workStartTime, workEndTime, isBreakRemoved, rateFieldsFor(slot)])
+  }
+  const noteSaved = (person: DraftBookingPerson, slot: (typeof slotsList)[number]) =>
+    setSavedHere((held) => new Set(held).add(savedKey(person.personId, slot)))
+  const savedDaysHere = new Set(
+    draftPeople.flatMap((person) =>
+      slotsList.filter((slot) => savedHere.has(savedKey(person.personId, slot))).map((slot) => `${person.personId}|${calendarDayKey(slot.date)}`)
+    )
+  )
+  const savedDaysKey = [...savedDaysHere].sort().join(',')
+  const savedPeople = new Set([...savedHere].map((key) => String((JSON.parse(key) as unknown[])[0])))
   // Rulebook 1.60.0 §5 (owner request 17 Nov 2026): with more than one person, anyone already booked on a selected
   // day is named and must be removed; they are booked separately (one person keeps the ✓ / ✕ / Replace rows).
-  // What this page saved before a refusal stopped it: those days stop no second press (rulebook §37, 1.199.0).
-  const [savedHere, setSavedHere] = useState<ReadonlySet<string>>(() => new Set())
-  const noteSaved = (person: DraftBookingPerson, date: Date) =>
-    setSavedHere((held) => new Set(held).add(`${person.personId}|${calendarDayKey(date)}`))
   const multiBlocks = useMemo(
     () =>
       webMultiPersonBookingBlocks({
@@ -169,9 +194,10 @@ export function ScheduleOperativeForm({
         users,
         operatives,
         timeZone,
-        savedHere,
+        savedHere: savedDaysHere,
       }),
-    [draftPeople, slotsList, bookings, managerSiteBookings, users, operatives, timeZone, savedHere]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `savedDaysKey` is what `savedDaysHere` holds
+    [draftPeople, slotsList, bookings, managerSiteBookings, users, operatives, timeZone, savedDaysKey]
   )
   const multiBlocked = multiBlocks.length > 0
   const canConfirm = allDraftPeopleResolved(draftPeople) && slotsList.length > 0 && jobBookable && !multiBlocked
@@ -222,7 +248,10 @@ export function ScheduleOperativeForm({
     if (draftPeople.length > 0) {
       setDraftPeople((prev) =>
         prev
-          .map((draft) => carryDayDecisions(draft, rebuildDraftPerson(draft, slots)))
+          .map((draft) => {
+            const rebuilt = rebuildDraftPerson(draft, slots)
+            return savedPeople.has(draft.personId) ? rebuilt : carryDayDecisions(draft, rebuilt)
+          })
           .filter(draftPersonStillListed)
       )
     }
@@ -230,7 +259,10 @@ export function ScheduleOperativeForm({
 
   // New dates (or times), leave arriving after people were picked (1.16.0) or new working hours re-list the
   // picked people's days; no dates left sends the wizard back to the dates step.
-  const slotsKey = slotsList.map((s) => `${slotKey(s.date)}:${s.slot}:${s.workStartTime}:${s.workEndTime}`).join('|')
+  // The break and the rate count too: with another one, whoever this page has saved already is asked about again.
+  const slotsKey = slotsList
+    .map((s) => [slotKey(s.date), s.slot, s.workStartTime, s.workEndTime, s.isBreakRemoved === true, JSON.stringify(rateFieldsFor(s))].join(':'))
+    .join('|')
   const holidaysKey = holidays.map((h) => `${h.id}:${h.status}`).join('|')
   const [draftsBuiltFor, setDraftsBuiltFor] = useState<{
     slotsKey: string
@@ -284,18 +316,6 @@ export function ScheduleOperativeForm({
       }
       return prev.map((row) => (row.personId === updated.personId ? updated : row))
     })
-  }
-
-  // Rulebook 1.32.0 §25 (decision A): one overtime rate for the custom-hours days, pre-filled with the organisation's;
-  // stored per booking only when changed from that day's organisation rate (`overtimeMultiplierCreateFields`).
-  const { data: orgDocument } = useOrganizationDocument()
-  const [customRate, setCustomRate] = useState<number | null>(null)
-  const firstCustomSlot = slotsList.find((slot) => slot.slot === 'CUSTOM') ?? null
-  const rateFieldsFor = (slot: (typeof slotsList)[number]) => {
-    if (slot.slot !== 'CUSTOM') return {}
-    const key = calendarDayKey(slot.date)
-    const organizationMultiplier = organizationOvertimeMultiplier(orgDocument ?? {}, key, timeZone)
-    return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
   }
 
   const [groups] = useState(bookingGroups)
@@ -377,7 +397,7 @@ export function ScheduleOperativeForm({
               organizationId: organization.id,
             }, { replaces })
             groups.saved(person.personId)
-            noteSaved(person, slot.date)
+            noteSaved(person, slot)
             markReplaced(replaces, alreadyReplaced)
             savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           } else {
@@ -403,7 +423,7 @@ export function ScheduleOperativeForm({
               ...rateFieldsFor(slot),
               ...breakFieldsFor(slot),
             }, { replaces })
-            noteSaved(person, slot.date)
+            noteSaved(person, slot)
             markReplaced(replaces, alreadyReplaced)
             savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           }

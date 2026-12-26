@@ -36,3 +36,15 @@ test('Several people booked together: a refusal keeps the page open and names th
   assert.match(save, /const people = activeParty\.filter\(\(person\) => .*!savedHere\.has\(savedKey\(person\)\)\)/)
   assert.equal(save.match(/savedHere\.add\(savedKey\(person\)\)/g)?.length, 2, 'a labour and a manager booking')
 })
+
+test("The job's schedule form: only the very booking it saved is left out at the next press", () => {
+  const form = source('components/projects/scheduling/ScheduleOperativeForm.tsx')
+  // The booking, not only the day: with other hours, another break or another rate the person is asked about again.
+  assert.match(form, /JSON\.stringify\(\[personId, calendarDayKey\(slot\.date\), timeSlot, workStartTime, workEndTime, isBreakRemoved, rateFieldsFor\(slot\)\]\)/)
+  assert.equal(form.match(/noteSaved\(person, slot\)/g)?.length, 2, 'a labour and a manager booking')
+  assert.match(form, /savedHere: savedDaysHere,/)
+  const listed = form.slice(form.indexOf('const slotsKey = slotsList'), form.indexOf('const holidaysKey'))
+  assert.match(listed, /s\.isBreakRemoved === true, JSON\.stringify\(rateFieldsFor\(s\)\)/, 'the break and the rate re-list the people')
+  // A ✓ given before the save does not count for a changed request.
+  assert.match(form, /savedPeople\.has\(draft\.personId\) \? rebuilt : carryDayDecisions\(draft, rebuilt\)/)
+})
