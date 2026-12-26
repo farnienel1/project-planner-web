@@ -726,13 +726,14 @@ export function TimesheetPeriodPage({
     change: bookingChange,
   })
   // Rulebook 1.43.0 §8: the person adds price work or expenses only until their line manager signs (a self-signed
-  // sheet stays open; adding asks them to sign again).
+  // sheet stays open, and adding asks them to sign again, until it is exported: 1.197.0).
   const extrasAllowed = timesheetOwnerCanAddExtras(draft, { selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   // Rulebook 1.54.0 §8: after the line manager signed, until exported, the person adds late extras instead; they pay
   // only once the line manager approves them. The signed entries never change.
   const lateAllowed = timesheetOwnerCanAddLateExtras(draft, { selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   const lateExtras = draft.lateExtras ?? []
-  // Rulebook 1.45.0 §8 (`canEditTimesheetEntry`): the owner edits or deletes their own entries until the line manager signs.
+  // Rulebook 1.45.0 §8 (`canEditTimesheetEntry`): the owner edits or deletes their own entries until the line manager signs
+  // (a self-signed sheet: until it is exported).
   const entryAccess = canEditTimesheetEntry(draft, { viewerIsOwner: mode === 'mine', selfSigned: userTimesheetSelfSigned(subjectUser, users) })
   // Rulebook 1.22.0 (§8): every figure below is `timesheetTotals` — the invoice rows summed — never an app sum.
   const sheetDays = subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : null

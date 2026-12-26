@@ -203,7 +203,7 @@ test('P796 7: nobody whose own company is another one may be chosen as Super Adm
     }))
     const me = pick(['u0', 'u1', 'nobody'])
     const now = superAdminSuccessors(roster, me, { organizationId: 'B' })
-    assert.deepEqual(now, superAdminSuccessors(roster.filter((row) => !IN_A(row.organizationId)), me))
+    assert.deepEqual(now, superAdminSuccessors(roster.filter((row) => row.id === me || !IN_A(row.organizationId)), me))
     assert.equal(now.some((row) => IN_A(row.organizationId)), false)
   }
 })

@@ -734,7 +734,7 @@ export function EditUserProfile({
   const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser)
   const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId, organizationId: organization?.id })
   // 1.179.0: nobody whose own company is another one is offered.
-  const superAdminChoices = mayChangeSuperAdmin && currentUser ? superAdminSuccessors(users, currentUser.id, { organizationId: organization?.id }) : []
+  const superAdminChoices = mayChangeSuperAdmin && currentUser ? superAdminSuccessors([...users, ...rosterDocs], currentUser.id, { organizationId: organization?.id }) : []
   const transferChoice = superAdminChoices.find((person) => person.id === transferChoiceId) ?? null
   const transferQuestion = transferChoice ? superAdminChangeQuestion(transferChoice) : null
   const canAdminTools = canUseAdminAccountTools(currentUser)

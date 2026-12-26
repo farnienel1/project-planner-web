@@ -305,13 +305,17 @@ export type SuperAdminTransferWrite =
  *      self-approval they had and are never left without an approver; with a line manager their stored toggles are
  *      kept (normal approval).
  * Same-email users documents of this organisation get the same flags. Refused (null) when `to` is `from` or missing, and
- * (1.196.0) when the row of `to` is a ghost: it has no app login, so nobody could sign in as the Super Admin.
+ * (1.196.0) when the row of `to` is a ghost: it has no app login, so nobody could sign in as the Super Admin. 1.197.0
+ * (Android P950): also when the row of `to` says that their account names no company (`accountNamesNoCompany: true`,
+ * given by an app that has read it): the security rules let no admin write such an account, so all of it would fail.
  *
  * The owner's list, 89: only this company changes. The account (`users/{uid}`) of anybody whose own company is another one
  * (`ownCompanyIsAnother`: `homeOrganizationId`, else the row's stored `organizationId`) is never written, because its
  * flags are that company's; their membership here is. The mark on it does not count here either (`isSuperAdminHere`), so
- * nobody but this company's own Super Admins and its creator is made an admin by it. An account that names no company is
- * written as before.
+ * nobody but this company's own Super Admins and its creator is made an admin by it. 1.197.0: nor is an account
+ * that names no company (`accountNamesNoCompany: true`) written: the previous creator's, or a second one on the email of `to`. Only the
+ * one who passes it on (`from`) writes their own. Where a row does not say which company the account names, it is written
+ * as before.
  */
 export function superAdminTransferWrites(input: {
   organizationId: string
@@ -319,7 +323,7 @@ export function superAdminTransferWrites(input: {
   toUserId: string
   previousCreatorUserId?: string | null
   /** Every users document of the organisation (unfolded), with the line-manager fields. */
-  roster: ReadonlyArray<LineManagerRosterPerson & { organizationId?: unknown; homeOrganizationId?: unknown; isSuperAdmin?: boolean | null; ghost?: unknown }>
+  roster: ReadonlyArray<LineManagerRosterPerson & { organizationId?: unknown; homeOrganizationId?: unknown; accountNamesNoCompany?: unknown; isSuperAdmin?: boolean | null; ghost?: unknown }>
 }): SuperAdminTransferWrite[] | null {
   const org = text(input?.organizationId)
   const from = text(input?.fromUserId)
@@ -327,7 +331,7 @@ export function superAdminTransferWrites(input: {
   if (!org || !to || idKey(to) === idKey(from) || org.includes('/') || to.includes('/')) return null
   const rows = (input.roster || []).filter((row) => row && text(row.id))
   const toRow = rows.find((row) => idKey(row.id) === idKey(to))
-  if (isGhostUser(toRow)) return null
+  if (isGhostUser(toRow) || toRow?.accountNamesNoCompany === true) return null
   const toKeys = new Set(personIdSet(toRow ?? { id: to }, rows).map(idKey))
   const writes: SuperAdminTransferWrite[] = [
     { path: `organizations/${org}`, kind: 'organization', fields: { creatorUserId: to, [`members.${to}`]: 'admin' } },
@@ -343,13 +347,15 @@ export function superAdminTransferWrites(input: {
     'permissions.timesheetSelfSign': true,
   }
   const inOrg = (row: { organizationId?: unknown }) => sameOrg(row.organizationId, org)
-  const elsewhere = (id: string) => {
+  /** Their own company is another one, or (1.197.0) their account names none: only the person themselves may write that. */
+  const accountLeftAlone = (id: string) => {
     const row = rows.find((candidate) => idKey(candidate.id) === idKey(id))
+    if (row?.accountNamesNoCompany === true && idKey(id) !== idKey(from)) return true
     return ownCompanyIsAnother({ organizationId: org, homeOrganizationId: row?.homeOrganizationId || row?.organizationId })
   }
-  if (!elsewhere(to)) writes.push({ path: `users/${to}`, kind: 'userProfile', fields: { ...promote } })
+  if (!accountLeftAlone(to)) writes.push({ path: `users/${to}`, kind: 'userProfile', fields: { ...promote } })
   for (const row of rows) {
-    if (idKey(row.id) !== idKey(to) && toKeys.has(idKey(row.id)) && inOrg(row) && !elsewhere(row.id) && idKey(row.email) === idKey(toRow?.email)) {
+    if (idKey(row.id) !== idKey(to) && toKeys.has(idKey(row.id)) && inOrg(row) && !accountLeftAlone(row.id) && idKey(row.email) === idKey(toRow?.email)) {
       writes.push({ path: `users/${text(row.id)}`, kind: 'userProfile', fields: { ...promote, isSuperAdmin: false } })
     }
   }
@@ -363,7 +369,7 @@ export function superAdminTransferWrites(input: {
   if (from) demote.set(idKey(from), rows.find((row) => idKey(row.id) === idKey(from)) ?? null)
   const creator = text(input.previousCreatorUserId)
   if (creator) demote.set(idKey(creator), rows.find((row) => idKey(row.id) === idKey(creator)) ?? null)
-  for (const row of rows) if (storedPermissionFlag(row, 'isSuperAdmin') === true && inOrg(row) && !elsewhere(row.id)) demote.set(idKey(row.id), row)
+  for (const row of rows) if (storedPermissionFlag(row, 'isSuperAdmin') === true && inOrg(row) && !accountLeftAlone(row.id)) demote.set(idKey(row.id), row)
   for (const key of toKeys) demote.delete(key)
   for (const [key, row] of demote) {
     const id = text(row?.id) || (idKey(from) === key ? from : creator)
@@ -378,7 +384,7 @@ export function superAdminTransferWrites(input: {
         'permissions.timesheetSelfSign': true,
       })
     }
-    if (!elsewhere(id)) writes.push({ path: `users/${id}`, kind: 'userProfile', fields })
+    if (!accountLeftAlone(id)) writes.push({ path: `users/${id}`, kind: 'userProfile', fields })
     const membership: Record<string, unknown> = { role: 'admin', isSuperAdmin: false, 'permissions.adminAccess': true }
     if (needsSelfApproval) Object.assign(membership, { 'permissions.annualLeaveSelfBook': true, 'permissions.timesheetSelfSign': true })
     writes.push({ path: `users/${id}/orgMemberships/${org}`, kind: 'membership', fields: membership })

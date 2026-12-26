@@ -21,6 +21,9 @@ Owner rules for security work (19 Nov, `docs/agent-rules/owner-working-style.md`
 | 17 Nov | Secret scan of all three repos: credentials committed in history (an M365 mailbox password, an M365 app password, two Resend API keys, a SendGrid API key). The old `project-planner-email-backend` repo held the mailbox password. | Vulnerable | Mailbox password changed and sign-ins checked by the owner; old repo made private and confirmed unused. **Owner to revoke:** the M365 app password, both Resend keys and the SendGrid key. History is not rewritten (owner rule). | partly done; revoke pending |
 | 17 Nov | The web page gate trusted the MFA pass alone, with no server-side session. | Hardening | Firebase session cookie bound to the same uid (#359) | fixed |
 | 17 Nov | Mass-assignment audit: server routes spread request bodies; several rules were denylists; reports were saved from the device unchecked; `isOrganizationSuperAdmin` had a blank fallback. | Vulnerable | Server allowlist and stored names (#391, rulebook 1.65.x); rules 1.64.0 allowlists (#392, published 18 Nov); server report checks (decision B); iOS writes changed fields only (iOS #263) | fixed, published |
+| 26 Dec | A new company's id was not checked for its form, and ids were not compared as text everywhere. | Vulnerable | Rules 1.194.1 (#635) | fixed, published 26 Dec |
+| 26 Dec | What an admin or a manager does in a company did not ask everywhere whether their own access to it is on. | Vulnerable | Rules 1.196.1 (#638) | fixed, published |
+| 26 Dec | An account's list of logins from before took ids that belong to somebody else. | Vulnerable | Rules 1.196.1 (#638), 1.197.0 | fixed, published |
 
 ## Open
 

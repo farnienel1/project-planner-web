@@ -177,6 +177,12 @@ export interface User {
    * `isOrganizationSuperAdmin` (its creator, or a super admin users document of it).
    */
   homeOrganizationId?: string;
+  /**
+   * Rulebook 1.197.0 (P950): true when `users/{uid}` was read and names no company; `organizationId` is then the open
+   * company, filled in. Never stored. Who may become Super Admin reads it (`superAdminSuccessors`,
+   * `superAdminPromotable`, `superAdminTransferWrites`).
+   */
+  accountNamesNoCompany?: true;
   mobileNumber?: string;
   permissions: UserPermissions;
   /**

@@ -33,7 +33,18 @@ function before(users: readonly Row[], currentUserId: string): Row[] {
 /** 1.188.0: the order is by name now, so only who is listed is compared. */
 const byId = (rows: readonly Row[]) => rows.map((row) => `${row.id} ${row.email}`).sort()
 
-test('P695: the same people as web’s own code', () => {
+/** A people list: every email and every id once, the signed-in person's own row first (`rosterPeople`). */
+const listOf = (rows: readonly Row[], me: string): Row[] => {
+  const seen = new Set<string>()
+  return [...rows.filter((row) => row.id === me), ...rows].filter((row) => {
+    const key = row.email.trim().toLowerCase() || `id:${row.id}`
+    if (!row.id || seen.has(key) || seen.has(row.id)) return false
+    seen.add(key).add(row.id)
+    return true
+  })
+}
+
+test('P695: the same people as web’s own code, for a people list (every email once)', () => {
   const pick = <T>(values: readonly T[], seed: number, step: number): T => values[Math.floor(seed / step) % values.length]
   const people: Row[] = []
   for (let n = 0; n < 384; n += 1) {
@@ -48,8 +59,8 @@ test('P695: the same people as web’s own code', () => {
   }
   let listed = 0
   for (let start = 0; start < people.length; start += 1) {
-    const roster = people.slice(start, start + 9)
     for (const me of ['me', 'u-1', '']) {
+      const roster = listOf(people.slice(start, start + 9), me)
       const rows = superAdminSuccessors(roster, me)
       assert.deepEqual(byId(rows), byId(before(roster, me)))
       listed += rows.length

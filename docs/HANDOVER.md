@@ -1,31 +1,34 @@
-# Handover — 26 Dec 2026 — READ THIS FIRST
+# Handover — 26 Dec 2026, evening — READ THIS FIRST
 
 > Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–26 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
 
 **The goal:** Android on the Play Store on 27 Dec, launch on 1 Jan. The website chat builds the shared rules and keeps website, iPhone and Android the same.
 
 ## 1. Where things stand [Certain]
-- **Website main:** rulebook **1.193.0** once this file is merged. 1.186.0 to 1.193.0 are the owner's list of 189 smaller points (24–26 Dec): what each version did is in the rulebook's changelog, what it asks of the phones in `docs/ios-handoff/v<version>.md`.
-- **iPhone main:** the launch version. The owner tries it on a real phone (8 steps, by 29 Dec); after that he makes the build himself.
-- **iPhone after launch:** the pull requests of `claude/ios-after-launch`, `-2`, `-3` and `-4` are drafts; the last one holds all of them. **None is joined without the owner's own yes, after his phone test**, and that question names every change people will see.
-- **Android:** follows each version; its own chat builds it.
+- **Website main:** rulebook **1.197.0** once this file is merged. With it, every point of the owner's list of 189 that needed the website, the shared rules or the security rules is done. What each version did is in the rulebook's changelog, what it asks of the phones in `docs/ios-handoff/v<version>.md`.
+- **Security rules live:** 1.196.1 (26 Dec, 20:19). 1.197.0 adds one line and is published right after its merge.
+- **iPhone main:** the present launch version (rulebook 1.190.0). It stays as it is as the fallback.
+- **iPhone launch candidate:** the owner decided on 26 Dec that the 23 points that change a step or a button go into the app that launches. It is built on the last of the `claude/ios-after-launch` drafts (which holds all of them) and takes the newest rulebook. **It is not joined without the owner's own yes**, and that question names every change people will see. After it he tests it once on his phone and makes the build himself, by 29 Dec.
+- **Android:** follows each version; its own chat builds it. All three apps are to launch on the same rulebook version.
 
 ## 2. In work, in this order
-1. The security rules for points 23 and 93 and for one record per person in each company (owner's yes of 26 Dec). Published only through the "Firebase rules deploy" workflow, from `main`, after the full rules bar.
-2. The website version with that record, **after** the rules. Then the owner deploys `sendEmail` by hand.
-3. The clean-up of old usage records and of deleted companies (owner's yes of 26 Dec). Its functions are deployed by the owner; both start switched off and only list what they would delete.
-4. The Privacy Policy: live only after his legal adviser has read it.
+1. 1.197.0 and its security rule: merge, publish through the "Firebase rules deploy" workflow, tell Android.
+2. The iPhone launch candidate: Mac tests, independent review, the owner's yes, his phone test.
+3. Once the Android app is on Google Play: four easy pages of the owner console (`docs/owner-console/PLAN.md` PRs 3, 4, 10, 8).
 
 ## 3. How a release is made
-As in the section of 24 Dec below: worktree, rule and tests, notes for the phones, one independent review and one re-check, green checks, merge in version order. Since 26 Dec 09:47 the owner's yes covers every website version of the list of 189 once it is checked and its tests pass. It does not cover security rules other than those named above, the iPhone, or the four points still to be asked (1, 16, 87, 95).
+As in the section of 24 Dec below: worktree, rule and tests, notes for the phones, one independent review and one re-check, green checks, merge in version order. Since 26 Dec 09:47 the owner's yes covers every website version of the list of 189 once it is checked and its tests pass. It does not cover the iPhone, a Storage rule, or security rules other than those he named.
+
+Rules changes: `tests/fullDocuments.rules.test.ts` (people with every field filled in, private pay on) has to pass; short made-up people do not show the limit of 1,000 steps a request.
 
 ## 4. Waiting for the owner
-- The 8 steps on the phone, by 29 Dec.
+- His yes to joining the iPhone launch candidate, then his phone test, by 29 Dec.
+- The Functions he deploys by hand, only while the company eraser is off on the Status page.
 - His legal adviser on the Privacy Policy.
-- Points 1, 16, 87 and 95, and the 19 points that add or change a step on the iPhone: asked after launch, one question per difference.
+- The rows marked "To ask" in `docs/OWNER_DECISIONS.md` of 26 Dec: one question per difference.
 
 ## 5. Not checked
-No live company data; no Safari, Firefox or printer for the PDFs of 1.193.0; nothing of the after-launch iPhone set on a real phone.
+No live company data; no Safari, Firefox or printer for the PDFs of 1.193.0; nothing of the iPhone launch candidate on a real phone.
 
 ---
 

@@ -1761,6 +1761,20 @@ export function ruleCallCases(): RuleCallCase[] {
   }
   call1125('timesheetSignaturesFrozen', 'exported', [{ ...signedOff490, exportedAt: 1796200000000 }], rule1124.timesheetSignaturesFrozen)
   call1125('timesheetSignaturesFrozen', 'a time left by an invoice', [{ ...signedOff490, exportedAt: 1796200000000, invoiceGeneratedAt: 1796199980000 }], rule1124.timesheetSignaturesFrozen)
+  // 1.197.0 (point 53): a self-signed sheet closes once it is exported.
+  for (const [name, sheet, selfSigned] of [
+    ['self-signed, not signed yet', sheet490, true],
+    ['self-signed and signed', signed490, true],
+    ['self-signed and exported', { ...signed490, exportedAt: 1796200000000 }, true],
+    ['signed by the person and exported, a line manager since', { ...signed490, exportedAt: 1796200000000 }, false],
+    ['self-signed, a time left by an invoice', { ...signed490, exportedAt: null, exportedAtStored: true }, true],
+    ['self-signed, a revision', { ...signed490, exportedAt: 1796200000000, revision: 1 }, true],
+    ['a line manager signed', signedOff490, false],
+    ['a line manager signed, exported', { ...signedOff490, exportedAt: 1796200000000 }, false],
+  ] as const) {
+    call1125('timesheetOwnerCanAddExtras', name, [sheet, { selfSigned }], rule1124.timesheetOwnerCanAddExtras as never)
+    call1125('canEditTimesheetEntry', name, [sheet, { viewerIsOwner: true, selfSigned }], rule1124.canEditTimesheetEntry as never)
+  }
   for (const [name, input] of [
     ['a plain save of a signed-off sheet', { sheet: signedOff490, action: 'save', bookingsReopened: false, selfSigned: false }],
     ['the first counter-signature', { sheet: { ...signedOff490, weeklyReportOverride: null }, action: 'counterSign', bookingsReopened: false, selfSigned: false }],

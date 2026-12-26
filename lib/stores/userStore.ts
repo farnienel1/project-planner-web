@@ -686,7 +686,10 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
   // Rulebook 1.30.3: the roster screens hold one document per email (the fold), so a same-email duplicate was never
   // in `roster` and kept the old level — after admin → manager → admin the two documents disagreed and the fold could
   // show the stale one. Read this organisation's documents on the email so `accountTypeChangeWrites` updates them all.
-  const rows = new Map(roster.map((row) => [row.id, { id: row.id, email: row.email, organizationId: row.organizationId }]))
+  type Row = { id: string; email: string; organizationId?: string; accountNamesNoCompany?: boolean | null }
+  const rows = new Map<string, Row>(
+    roster.map((row) => [row.id, { id: row.id, email: row.email, organizationId: row.organizationId, accountNamesNoCompany: row.accountNamesNoCompany }])
+  )
   const email = user.email.trim().toLowerCase()
   if (email.includes('@')) {
     try {
@@ -707,7 +710,7 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
   const list = !home || ownCompanyIsAnother({ organizationId, homeOrganizationId: home }) ? await companyListNow(organizationId) : null
   const members =
     list?.members ?? (orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null)
-  const buildPlan = (rosterRows: Array<{ id: string; email: string; organizationId?: string }>) =>
+  const buildPlan = (rosterRows: Row[]) =>
     accountTypeChangeWrites({
       person,
       kind: accountType,
@@ -855,7 +858,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!fallback) return named(parseOrgUser(snap.id, data))
     const user = named(parseOrgUser(snap.id, { ...data, organizationId: fallback }))
     // An account that names no company: their level is the one on this company's own list, as on the people list.
-    return user && atListedLevel(user, stored, fallback)
+    return user && { ...atListedLevel(user, stored, fallback), accountNamesNoCompany: true }
   },
 
   saveUser: async (user, organizationId, previousEmail, options) => {
@@ -885,6 +888,7 @@ export const useUserStore = create<UserStoreState>(() => ({
         email: row.email,
         organizationId: row.organizationId,
         homeOrganizationId: row.homeOrganizationId,
+        accountNamesNoCompany: row.accountNamesNoCompany,
         isActive: row.isActive,
         role: row.role,
         isSuperAdmin: row.isSuperAdmin,
@@ -896,7 +900,7 @@ export const useUserStore = create<UserStoreState>(() => ({
         permissions: row.permissions as unknown as Record<string, unknown>,
       })),
     })
-    // Refused (1.196.0: a ghost has no login): never shown as passed on.
+    // Refused (1.196.0: a ghost has no login; 1.197.0: an account that names no company): never shown as passed on.
     if (!writes) throw new Error('Could not change super admin.')
     const batch = writeBatch(db)
     const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}

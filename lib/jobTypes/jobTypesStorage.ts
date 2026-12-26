@@ -9,7 +9,7 @@
  * plus Decarbonisation (a custom type this organisation already used) are always re-seeded
  * if missing.
  */
-import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, type Unsubscribe } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, getDocsFromServer, serverTimestamp, setDoc, updateDoc, type Unsubscribe } from 'firebase/firestore'
 import { watchOrgDocument } from '@/lib/firebase/watchOrgQuery'
 import { auth, db } from '@/lib/firebase/config'
 import {
@@ -120,13 +120,32 @@ function rememberJobTypes(organizationId: string, names: string[]): void {
   jobTypesMemory.set(organizationId, [...names])
 }
 
-const recoveredJobTypesOrgs = new Set<string>()
+/**
+ * The job type names still on the organisation's jobs (`jobTypesRecoveredFromJobs`). `loadedWork`: the stored projects
+ * and small works documents the listeners already hold for this organisation (`loadedJobDocuments`), never parsed rows.
+ * When given (and not empty) they are used instead of re-downloading both collections.
+ */
+export async function jobTypesOnJobs(organizationId: string, loadedWork?: ReadonlyArray<StoredJobDocument>): Promise<string[]> {
+  return jobTypesRecoveredFromJobs(loadedWork && loadedWork.length > 0 ? loadedWork : await loadStoredJobDocuments(organizationId))
+}
 
 /**
- * `loadedWork`: the stored projects and small works documents the listeners already hold for this organisation
- * (`loadedJobDocuments`), never parsed rows. When given (and not empty) they are used instead of re-downloading both
- * collections.
+ * The same, before a delete: from the jobs held, else read from the server now. Throws when either collection cannot be
+ * read, so a job type a job still has is never taken for one nobody has.
  */
+export async function jobTypesOnJobsForDelete(organizationId: string, held: ReadonlyArray<StoredJobDocument>): Promise<string[]> {
+  if (held.length > 0) return jobTypesRecoveredFromJobs(held)
+  if (!db) throw new Error('no database')
+  const [projects, smallWorks] = await Promise.all([
+    getDocsFromServer(collection(db, 'organizations', organizationId, 'projects')),
+    getDocsFromServer(collection(db, 'organizations', organizationId, 'smallWorks')),
+  ])
+  return jobTypesRecoveredFromJobs([...projects.docs, ...smallWorks.docs].map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> })))
+}
+
+const recoveredJobTypesOrgs = new Set<string>()
+
+/** The names to show: stored, on a job (`jobTypesOnJobs`), or a default. */
 export async function recoverJobTypesFromWork(
   organizationId: string,
   loadedWork?: ReadonlyArray<StoredJobDocument>
@@ -136,9 +155,7 @@ export async function recoverJobTypesFromWork(
   }
   recoveredJobTypesOrgs.add(organizationId)
   const stored = await loadJobTypes(organizationId)
-  const documents = loadedWork && loadedWork.length > 0 ? loadedWork : await loadStoredJobDocuments(organizationId)
-  const recovered = jobTypesRecoveredFromJobs(documents)
-  const merged = mergeJobTypeCatalogues(stored, recovered)
+  const merged = mergeJobTypeCatalogues(stored, await jobTypesOnJobs(organizationId, loadedWork))
   // Rulebook 1.9.0 §1 "Never re-save what you didn't change": the recovered names are shown, never written on load.
   // They are saved when a manager saves the job type list (a user action).
   const names = merged.length > 0 ? merged : [...RESTORED_JOB_TYPES]

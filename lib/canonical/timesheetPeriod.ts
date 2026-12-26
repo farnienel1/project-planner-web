@@ -296,6 +296,17 @@ export function resolveTimesheetExportedAtMs(data: Record<string, unknown>): num
 }
 
 /**
+ * Exported, so no signature on the sheet moves again: `resolveTimesheetExportedAtMs`, the test the security rules' freeze
+ * uses (1.54.1). An `exportedAt` an older web build left within a minute of `invoiceGeneratedAt` is not an export: give the
+ * stored sheet as it is, or the time already read that way (`exportedAt` / `exportedAtMs` null). `exportedAtStored` alone
+ * says only that something is stored there, so it is not asked.
+ */
+export const timesheetSignaturesFrozen = (sheet: Record<string, unknown> | null | undefined): boolean =>
+  sheet != null &&
+  (resolveTimesheetExportedAtMs(sheet) != null ||
+    resolveTimesheetExportedAtMs({ exportedAt: sheet.exportedAtMs, invoiceGeneratedAt: sheet.invoiceGeneratedAt }) != null)
+
+/**
  * Rulebook 1.71.0 (owner decision 23 Nov, issue 22A): whether a reviewer is offered the line actions (✓ approve,
  * ✕ decline, ⚙ edit hours) on a timesheet — on its labour lines, price work, expenses and late extras. Never once
  * the sheet is exported (`resolveTimesheetExportedAtMs`, the test the security rules' lock-all uses, 1.54.1): an

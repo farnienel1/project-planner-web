@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseBoundedNumber } from '../security/boundedValue'
 import {
+  JOB_TYPES_ON_JOBS,
   JOB_TYPES_SHOWN,
   LEAVE_DAYS_TYPED,
   OVERTIME_REQUESTS,
@@ -14,7 +15,9 @@ import {
   OFFLINE_REPLACE_WHILE_SENDING_MESSAGE,
   annualLeaveDaysPerYearCheck,
   annualLeaveDefaultsWriteFields,
+  jobTypeDeleteRefusal,
   jobTypeNameRefusal,
+  mergeJobTypeCatalogues,
   overtimePendingRequests,
 } from './index'
 
@@ -48,6 +51,20 @@ test('P655: a name already shown is refused with the words both apps use', () =>
   assert.equal(jobTypeNameRefusal('Fit out', JOB_TYPES_SHOWN), null)
   for (const empty of ['', '  ', null, undefined]) assert.equal(jobTypeNameRefusal(empty, JOB_TYPES_SHOWN), 'Job type name cannot be empty')
   assert.equal(jobTypeNameRefusal('Fit out', null), null)
+})
+
+test('point 132: a job type that would come back is not deleted, in the words the iPhone has', () => {
+  const standard = 'This is a standard job type. It always stays in the list.'
+  const onAJob = 'A project or small works job still has this job type. Give that job another job type first, then delete this one.'
+  // A standard one, spelled either way, also when a job has it too.
+  assert.deepEqual(jobTypeDeleteRefusal('CAT A', JOB_TYPES_ON_JOBS), { reason: 'standard', title: '"CAT A" was not deleted', message: standard })
+  assert.deepEqual(jobTypeDeleteRefusal('small_works', []), { reason: 'standard', title: '"small_works" was not deleted', message: standard })
+  assert.deepEqual(jobTypeDeleteRefusal('HERITAGE', JOB_TYPES_ON_JOBS), { reason: 'onAJob', title: '"HERITAGE" was not deleted', message: onAJob })
+  for (const free of [['Heritage', []], ['Heritage', null], ['Fit out', JOB_TYPES_ON_JOBS], ['', JOB_TYPES_ON_JOBS], [null, null]] as const) assert.equal(jobTypeDeleteRefusal(free[0], free[1]), null)
+  // Refused exactly when the list puts the name back.
+  for (const name of [...JOB_TYPES_SHOWN, 'Decarbonization', 'Fit out', 'heritage'])
+    for (const jobs of [[], JOB_TYPES_ON_JOBS, ['fit out']])
+      assert.equal(jobTypeDeleteRefusal(name, jobs) !== null, mergeJobTypeCatalogues([], [...jobs]).length === mergeJobTypeCatalogues([name], [...jobs]).length, `${name} / ${jobs}`)
 })
 
 test('P97: requests still waiting, newest first; with a range, only those that share a day with it', () => {

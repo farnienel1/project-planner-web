@@ -82,6 +82,36 @@ export const HANDOVER_ROSTER = [
   person('bob-again', 'Bobby', { email: ' BOB@x.test ' }),
   person('me-again', 'Ada', { email: 'ME@x.test' }),
 ]
+/** 1.197.0 (P950): two whose account was read and names no company, then three of whom the app only does not know it. */
+export const NO_COMPANY_ROSTER = [
+  person('me', 'Ada', adminLevel),
+  person('ann', 'Ann', adminLevel),
+  person('nia', 'Nia', { ...adminLevel, accountNamesNoCompany: true }),
+  person('nat', 'Nat', { organizationId: null, accountNamesNoCompany: true }),
+  person('una', 'Una', { ...adminLevel, organizationId: null }),
+  person('uma', 'Uma', { organizationId: '', homeOrganizationId: null, accountNamesNoCompany: null }),
+  person('uri', 'Uri', { accountNamesNoCompany: false }),
+]
+/** 1.197.0: the people list first, then every other account. Ann and Zoe are off on the account the list keeps. */
+export const EVERY_ACCOUNT_ROSTER = [
+  person('ann', 'Ann', { ...adminLevel, isActive: false }),
+  person('ben', 'Ben', { ...adminLevel, accountNamesNoCompany: true }),
+  person('me', 'Ada', adminLevel),
+  person('zoe', 'Zoe', { isActive: false }),
+  person('ann-copy', 'Ann', { ...adminLevel, email: 'Ann@x.test' }),
+  person('ben-2', 'Ben', { ...adminLevel, email: 'ben@x.test' }),
+  person('me-2', 'Ada', { ...adminLevel, email: 'me@x.test' }),
+  person('zoe-copy', 'Zoe', { email: 'zoe@x.test' }),
+  person('uma', 'Uma'),
+]
+/** Ann gets it from "me". Accounts that name no company: who made the company before, Ann's second one, a marked operative. */
+export const NO_COMPANY_LEFT_ALONE = [
+  person('me', 'Ada', { ...adminLevel, isSuperAdmin: true }),
+  person('ann', 'Ann', adminLevel),
+  person('ann-2', 'Ann', { ...adminLevel, email: 'ANN@x.test', accountNamesNoCompany: true }),
+  person('old', 'Olga', { ...adminLevel, isSuperAdmin: true, accountNamesNoCompany: true }),
+  person('mark', 'Mark', { isSuperAdmin: true, accountNamesNoCompany: true }),
+]
 export const HANDOVER = { organizationId: 'ORG', fromUserId: 'me', previousCreatorUserId: 'me', roster: HANDOVER_ROSTER }
 
 export function androidAnswerCases(): Case[] {
@@ -114,7 +144,24 @@ export function androidAnswerCases(): Case[] {
   call('superAdminPromotable', 'only ghosts left', [HANDOVER_ROSTER.filter((row) => row.id === 'me' || 'ghost' in row), 'me', { organizationId: 'ORG' }], superAdminPromotable as never)
   call('superAdminSuccessors', '1.196.0: never a ghost', [HANDOVER_ROSTER, 'me', { organizationId: 'ORG' }], superAdminSuccessors as never)
   call('superAdminTransferWrites', '1.196.0: refused for a ghost', [{ ...HANDOVER, toUserId: 'GHOST' }], superAdminTransferWrites as never)
+  for (const [fn, run] of [['superAdminSuccessors', superAdminSuccessors], ['superAdminPromotable', superAdminPromotable]] as const) {
+    call(fn, '1.197.0: nobody whose account names no company, anybody of whom that is not known', [NO_COMPANY_ROSTER, 'me', { organizationId: 'ORG' }], run as never)
+    call(fn, '1.197.0: the same, no company given', [NO_COMPANY_ROSTER, 'me'], run as never)
+  }
+  for (const [fn, run] of [['superAdminSuccessors', superAdminSuccessors], ['superAdminPromotable', superAdminPromotable]] as const) {
+    call(fn, '1.197.0: of several accounts on one email the first of this company decides', [EVERY_ACCOUNT_ROSTER, 'me', { organizationId: 'ORG' }], run as never)
+  }
+  for (const [name, toUserId] of [['refused for an account that names no company', 'NIA'], ['as before while that is not known', 'una']] as const) {
+    call('superAdminTransferWrites', `1.197.0: ${name}`, [{ ...HANDOVER, toUserId, roster: NO_COMPANY_ROSTER }], superAdminTransferWrites as never)
+  }
+  const toAnn = { ...HANDOVER, toUserId: 'ann', previousCreatorUserId: 'old' }
+  const mineToo = NO_COMPANY_LEFT_ALONE.map((row) => (row.id === 'me' ? { ...row, accountNamesNoCompany: true } : row))
+  call('superAdminTransferWrites', '1.197.0: accounts that name no company are left alone', [{ ...toAnn, roster: NO_COMPANY_LEFT_ALONE }], superAdminTransferWrites as never)
+  call('superAdminTransferWrites', '1.197.0: but the one who passes it on writes their own', [{ ...toAnn, roster: mineToo }], superAdminTransferWrites as never)
   for (const kind of ['admin', 'operative'] as const) {
+    call('accountTypeChangeWrites', `1.197.0: a second account that names no company, to ${kind}`, [
+      { person: NO_COMPANY_LEFT_ALONE[1], kind, organizationId: 'ORG', roster: NO_COMPANY_LEFT_ALONE, members: { ann: 'admin', 'ann-2': 'admin' } },
+    ], accountTypeChangeWrites as never)
     call('accountTypeChangeWrites', `1.196.0: a ghost, to ${kind}`, [{ person: HANDOVER_ROSTER[4], kind, organizationId: 'ORG' }], accountTypeChangeWrites as never)
   }
   return out
