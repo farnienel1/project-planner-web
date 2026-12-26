@@ -1039,7 +1039,7 @@ export { PAY_HISTORY_NOT_LOADED_MESSAGE, payRateChangeWrites } from './payRate'
 export { jobDeleteBookingRemovals } from './bookings'
 export { CROSS_PLATFORM_CONTRACT_READERS, crossPlatformContractReaderNames, readCrossPlatformSample } from './crossPlatformContract'
 export { notificationRelatedIdFor } from './recordsDocuments'
-export { jobTypeNameRefusal, jobTypesChangeWriteFields } from './operationsDocuments'
+export { jobTypeDeleteRefusal, jobTypeNameRefusal, jobTypesChangeWriteFields } from './operationsDocuments'
 export { IDEMPOTENT_MIGRATION_WRITES } from './liveSources'
 
 // Rulebook 1.10.0 (hunt C): invoice rows, payroll line reviews, invite accept plan, timesheet participants, pay maths.

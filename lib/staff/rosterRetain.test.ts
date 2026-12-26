@@ -6,7 +6,6 @@ import {
   failedReadConfirmsMissing,
   markRowsRemoved,
   mergeRetainedRoster,
-  missingOrganizationIdPatch,
   retainLoadedRows,
   retainParsedRows,
   retainScopedRows,
@@ -190,13 +189,6 @@ test('a linked user whose document names another organisation stays on this rost
   const other = user({ id: 'sam', email: 'sam@site.com', firstName: 'Sam', organizationId: 'other-co' })
   const merged = mergeRetainedRoster([local, other], [local])
   assert.deepEqual(merged.map((row) => row.id).sort(), ['admin', 'sam'])
-})
-
-test('a missing organizationId is written only for a members-map id', () => {
-  assert.deepEqual(missingOrganizationIdPatch({ email: 'sam@site.com' }, 'org', true), { organizationId: 'org' })
-  assert.equal(missingOrganizationIdPatch({ organizationId: 'other-co' }, 'org', true), null)
-  assert.equal(missingOrganizationIdPatch({ email: 'sam@site.com' }, 'org', false), null)
-  assert.equal(missingOrganizationIdPatch({ organisationId: 'org' }, 'org', true), null)
 })
 
 test('an inactive account stays inactive', () => {

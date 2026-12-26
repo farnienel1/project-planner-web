@@ -32,6 +32,11 @@ export type SuperAdminSuccessorRow = {
   /** The company the person's account names, unless `homeOrganizationId` says it. */
   organizationId?: unknown
   homeOrganizationId?: unknown
+  /**
+   * 1.197.0 (Android P950): true when the app has read `users/{uid}` and it names no company (`documentOrganizationId` of
+   * its `organizationId` is null). Left out while that is not known: a company missing here says nothing by itself.
+   */
+  accountNamesNoCompany?: unknown
   /** 1.196.0: a ghost operative has no app login (`isGhostUser`). */
   ghost?: RosterSegmentProfile['ghost']
 }
@@ -44,6 +49,14 @@ const shownName = (person: NamedPerson | null | undefined): string => {
   return spaced(`${person?.firstName ?? ''} ${person?.surname ?? ''}`) || spaced(person?.email ?? '')
 }
 
+/**
+ * With the open company given: somebody whose own company is another one, or (1.197.0) whose account is known to name
+ * none. The security rules let an admin write only an account that names their company.
+ */
+const notOfThisCompany = (row: SuperAdminSuccessorRow, organizationId: unknown): boolean =>
+  ownCompanyIsAnother({ organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId }) ||
+  (row.accountNamesNoCompany === true && typeof organizationId === 'string' && organizationId.trim() !== '')
+
 /** One person by their email, or by their id without one. */
 const personKeyOf = (row: SuperAdminSuccessorRow): string => (row.email ?? '').trim().toLowerCase() || `id:${row.id}`
 
@@ -53,28 +66,33 @@ const byShownName = (a: SuperAdminSuccessorRow, b: SuperAdminSuccessorRow): numb
 /**
  * The people who may become Super Admin, in the order shown (1.188.0: by name, the email for somebody without one;
  * capitals do not count, then by id): another administrator who has signed up, is
- * active and is not in operative mode, each email once. `roster` is the folded roster (`rosterPeople`), its rows as
- * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored. 1.179.0: with
+ * active and is not in operative mode, each email once. `roster` is the people list (`rosterPeople`) and after it, since
+ * 1.197.0, every other account, rows as `parseUserDocument` reads them (a stray operative-mode flag on an administrator is
+ * already ignored). Of several accounts on one email the first that is of this company decides, so the one the people list
+ * keeps: an older copy is never offered in its place. 1.179.0: with
  * `organizationId` (the open company), never somebody whose own company is another one: it would mark them there.
- * 1.196.0: never a ghost, whatever its flags say: nobody can sign in as one.
+ * 1.196.0: never a ghost, whatever its flags say: nobody can sign in as one. 1.197.0: nor, with `organizationId`, somebody
+ * whose account names no company (`accountNamesNoCompany: true`): the security rules would refuse the change.
  */
 export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
   roster: ReadonlyArray<T> | null | undefined,
   currentUserId: string,
   options?: { organizationId?: unknown } | null
 ): T[] {
-  const seen = new Set<string>()
+  // 1.197.0: nor the signed-in person's own second account: the apps give the unfolded roster.
+  const own = (roster ?? []).find((row) => row?.id === currentUserId)
+  const seen = new Set<string>(own ? [personKeyOf(own)] : [])
   const rows: T[] = []
   for (const row of roster ?? []) {
     if (!row?.id || row.id === currentUserId) continue
     const key = personKeyOf(row)
     if (seen.has(key) || seen.has(row.id)) continue
+    if (notOfThisCompany(row, options?.organizationId)) continue
+    seen.add(key)
+    seen.add(row.id)
     if (isGhostUser(row) || row.permissions?.operativeMode) continue
     if (!row.permissions?.adminAccess && row.role !== 'admin') continue
     if (row.passwordSet === false || row.isActive === false) continue
-    if (ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId })) continue
-    seen.add(key)
-    seen.add(row.id)
     rows.push(row)
   }
   return rows.sort(byShownName)
@@ -85,7 +103,7 @@ export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
  * the super admin" in Delete my account), in the order of `superAdminSuccessors`: active and signed up
  * (`rosterSegment`), each email once. Never a ghost (no app login, so nobody could sign in as the Super Admin), nobody
  * `superAdminSuccessors` already lists, not the signed-in person, and with `organizationId` nobody whose own company is
- * another one. The same `roster` as there.
+ * another one and nobody whose account names none (1.197.0). The same `roster` as there.
  */
 export function superAdminPromotable<T extends SuperAdminSuccessorRow & RosterSegmentProfile>(
   roster: ReadonlyArray<T> | null | undefined,
@@ -99,10 +117,10 @@ export function superAdminPromotable<T extends SuperAdminSuccessorRow & RosterSe
   for (const row of people) {
     const key = personKeyOf(row)
     if (row.id === currentUserId || seen.has(key) || seen.has(row.id)) continue
-    if (isGhostUser(row) || rosterSegment(row) !== 'active') continue
-    if (ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId })) continue
+    if (notOfThisCompany(row, options?.organizationId)) continue
     seen.add(key)
     seen.add(row.id)
+    if (isGhostUser(row) || rosterSegment(row) !== 'active') continue
     rows.push(row)
   }
   return rows.sort(byShownName)

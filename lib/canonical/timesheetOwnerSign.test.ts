@@ -192,6 +192,36 @@ test('an export time an invoice left does not stop a signature or a change of en
   assert.equal(R.timesheetOwnerCanAddLateExtras(exported, { selfSigned: false }).allowed, false)
 })
 
+test('1.197.0 (point 53): once a self-signed sheet is exported its price work and expenses are closed, with the reason', () => {
+  const answer = (sheet: Record<string, unknown> | null, selfSigned = true) => {
+    const add = R.timesheetOwnerCanAddExtras(sheet, { selfSigned })
+    // Add, edit and delete (and the evidence in the same form) always have the one answer.
+    assert.deepEqual(R.canEditTimesheetEntry(sheet, { viewerIsOwner: true, selfSigned }), add)
+    return add
+  }
+  const closed = { allowed: false, message: R.TIMESHEET_EXPORTED_EXTRAS_MESSAGE }
+  const open_ = { allowed: true, message: null }
+  const signed = { ...open, ...person }
+  // As stored, as each app holds the time, and with a line manager's signature from before.
+  for (const exported of [{ exportedAt: NOW }, { exportedAt: new Date(NOW) }, { exportedAtMs: NOW }, { exportedAt: { seconds: NOW / 1000 } }, { exportedAt: NOW, ...signedOff }]) {
+    assert.deepEqual(answer({ ...signed, ...exported }), closed, JSON.stringify(exported))
+    // What the page offers is what the save takes.
+    assert.equal(R.timesheetSavePlan(input({ stored: { ...signed, ...exported, exportedAt: NOW }, next: withFuel(signed), subjectHasLineManager: false })).refusal, closed.message)
+  }
+  // As before: signed but not exported, not signed, no sheet yet, and a time an invoice left (no export: the save takes it).
+  for (const sheet of [signed, open, null, { ...signed, exportedAt: LM, invoiceGeneratedAt: LM - 30_000 }, { ...signed, exportedAt: null, exportedAtStored: true }]) assert.deepEqual(answer(sheet), open_)
+  // Exported while they signed it themselves, and a line manager since: the save refuses it too. Not exported: open.
+  assert.deepEqual(answer({ ...signed, exportedAt: NOW }, false), closed)
+  assert.equal(R.timesheetSavePlan(input({ stored: { ...signed, exportedAt: NOW }, next: withFuel(signed), subjectHasLineManager: true })).refusal, closed.message)
+  assert.deepEqual(answer(signed, false), open_)
+  // As before: a revision, a sheet a line manager signs, and late extras.
+  assert.equal(answer({ ...signed, exportedAt: NOW, revision: 1 }).message, R.TIMESHEET_REVISION_EXTRAS_MESSAGE)
+  const managed = { ...signed, ...signedOff, exportedAt: NOW }
+  assert.equal(answer(managed, false).message, R.TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE)
+  assert.deepEqual(R.timesheetOwnerCanAddLateExtras(managed, { selfSigned: false }), closed)
+  assert.deepEqual(R.timesheetOwnerCanAddLateExtras({ ...signed, exportedAt: NOW }, { selfSigned: true }), { allowed: false, message: null })
+})
+
 const unsigned = Object.fromEntries(Object.keys(person).map((key) => [key, null]))
 
 test('a sheet read by timesheetLoadedSheet: signing or changing an entry saves, also beside a leftover export time', () => {

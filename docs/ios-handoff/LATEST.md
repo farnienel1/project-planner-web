@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.196.1
+# iOS follow-on — rulebook 1.197.0
 
 Generated 2026-12-26 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.196.0 → 1.196.1
-Packed hash: da85cd27695935d53e2b66b578db5c40919e0a6110acb783e5fd18440cdfb393
-Rulebook sha256: bb1d6b30e5270197bbe66523864921f98a0588c44ff74c502013131e21a4fbc5
+Rulebook version: 1.196.1 → 1.197.0
+Packed hash: cb114464a3426992eebeb7f78504784299c23cbd6d9574ea830afd700ec6feb1
+Rulebook sha256: 46e9fb91939265c04a778bf98713585051fa91c4f0e448dfee1f27a18112ff7a
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -19,50 +19,67 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
   web lib/canonical/parity-fixture.json             → iOS ProjectPlannerTests/CanonicalParityFixture.json
   web lib/canonical/cross-platform-contract.json    → iOS ProjectPlannerTests/CrossPlatformContract.json
   web lib/canonical/data-parity-fixture.json        → iOS ProjectPlannerTests/DataParityFixture.json
-Contract sha256: 810d071eb936cfa0a7dfc1c1349ba68ec7005731235fcdd038c2cba640cf7043
+Contract sha256: f68377a75576ffeeb3dce90da04c943788ead79273b0ed4dbbbfd7afde7f57a6
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: FORMER_PERSON_LINK_IDS_PER_SAVE, formerPersonLinkSaves
+Exports added: jobTypeDeleteRefusal
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/bundleEntry.ts, lib/canonical/canonical.test.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.test.ts, lib/canonical/formerPeople.ts, lib/canonical/formerPersonLink.samples.ts, lib/canonical/index.ts
+Web files that changed the rules: docs/RULEBOOK.md, firestore.rules, lib/canonical/androidAnswers.samples.ts, lib/canonical/androidAnswers.test.ts, lib/canonical/androidScreenChecks.samples.ts, lib/canonical/androidScreenChecks.test.ts, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/crossPlatformContract.test.ts, lib/canonical/index.ts, lib/canonical/operationsDocuments.ts, lib/canonical/ownCompany.test.ts, lib/canonical/peopleAccess.ts, lib/canonical/permissionLevels.ts, lib/canonical/superAdminChange.test.ts, lib/canonical/superAdminChange.ts, lib/canonical/timesheetEntryEvidence.ts, lib/canonical/timesheetOwnerSign.test.ts, lib/canonical/timesheetOwnerSign.ts, lib/canonical/timesheetPeriod.ts, lib/canonical/timesheetSnapshot.ts
 Done when:
-- [ ] Packed hash in iOS equals da85cd27695935d53e2b66b578db5c40919e0a6110acb783e5fd18440cdfb393
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 bb1d6b30e5270197bbe66523864921f98a0588c44ff74c502013131e21a4fbc5)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.196.1)
+- [ ] Packed hash in iOS equals cb114464a3426992eebeb7f78504784299c23cbd6d9574ea830afd700ec6feb1
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 46e9fb91939265c04a778bf98713585051fa91c4f0e448dfee1f27a18112ff7a)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.197.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.196.1
+## What changed in 1.197.0
 
-Security rules, and one order everywhere for a person with two accounts on one email.
+Two of the owner's points on every app, Super Admin only to an account that can take it, and one security rule.
 
-- Firestore rules: what an admin or a manager does in a company needs an access to it that is on, and a membership is made only under the exact id of a company (§16). Rules deploy needed; no index, Storage or Functions change; nothing for iPhone or Android to do as long as they write the company's id as it is stored.
-- Firestore rules: an account's list of logins from before takes only ids that belong to nobody else (§16). Rules deploy needed; no index, Storage or Functions change; linking a former person in Add user goes in several saves, see below.
-- Firestore rules: an admin's save of a person with a full record is no longer refused for its length (Edit user, Change user type, a pending person). Only the order of two questions changed; no answer did.
-- **Exported timesheets** (§8): one person with two accounts on one email is listed under the account the people list keeps (`rosterPeople`), no longer by an order of its own. Web `exportedSheetOwnerResolver`.
-- **Linking a former person's old records** (§11): new `formerPersonLinkSaves`, the write of `formerPersonLinkWriteFields` in saves of at most five ids (`FORMER_PERSON_LINK_IDS_PER_SAVE`), because the rules above take only a few ids a save. Web `AddUserScreen.tsx`; Android and the iPhone take it in place of the single save.
-- Contract: four cases for `formerPersonLinkSaves`; no existing case changes. Tests: `tests/activeAdmin.rules.test.ts`, `tests/linkedIds.rules.test.ts`, `lib/timesheets/timesheetLookups.test.ts`, `canonical.test.ts`.
+- **A timesheet you sign yourself is closed once it is exported** (§8, point 53): price work and expenses, with their evidence, can no longer be added, edited or deleted. The page says "This timesheet has been exported — add it to your next timesheet." beside the grey buttons; before, the form opened and the save was refused. Signed but not exported stays open. `timesheetOwnerCanAddExtras`, `canEditTimesheetEntry`.
+- **Why a job type is not deleted** (§1, point 132): new `jobTypeDeleteRefusal`. A standard job type, or one a job still has, is no longer taken off and then back again without a word.
+- **Super Admin is not offered to somebody whose account names no company** (§11, Android P950). Somebody who is only on a company's own list was offered in both lists, and the change then failed: the security rules let an admin write only an account that names their company. With `organizationId`, `superAdminSuccessors` and `superAdminPromotable` leave them out, and `superAdminTransferWrites` answers null for them, as for a ghost. New on a roster row: `accountNamesNoCompany`, true only when the app has read `users/{uid}` and found no company on it; without it everything is as before. Such an account of the previous creator, or a second one on the new Super Admin's email, no longer makes the change fail: it is left alone. The signed-in person's own second account is not offered either, and of several accounts on one email the first of this company decides, the people list first. `accountTypeChangeWrites` no longer writes a second account that names no company. Web `siteAuditStore.ts`, `userStore.ts`, `DeleteAccountDialog.tsx`, `EditUserProfile.tsx`.
+- Firestore rules: an account's list of logins from before does not take an account somebody has signed up with (§16). Rules deploy needed; no index, Storage or Functions change; nothing for iPhone or Android to do.
+- Contract: cases for `timesheetOwnerCanAddExtras`, `canEditTimesheetEntry`, `jobTypeDeleteRefusal`, `superAdminSuccessors`, `superAdminPromotable`, `superAdminTransferWrites`, `accountTypeChangeWrites`. Tests: `tests/linkedIds.rules.test.ts`, `tests/fullDocuments.rules.test.ts` (new: people with every field filled in).
 
-## iOS work for 1.196.1
+## iOS work for 1.197.0
 
-Firestore rules for people whose access to a company is off and for the list of logins from before; one new shared function; one order for a person with two accounts on one email.
+Points 53 and 132 on every app, Super Admin only to an account that can take it, one security rule.
 
-**Take the packed script, the contract file and the rulebook with the next sync, as usual.**
+**Take the packed script, the contract file and the rulebook with the next sync, as usual.** For the iPhone app that launches (owner, 26 Dec), not for an update after it.
 
-**Linking a former person in Add user** (§11): call `formerPersonLinkSaves(input)` in place of `formerPersonLinkWriteFields`. Same input; it answers a list of the same writes with at most five ids each (`FORMER_PERSON_LINK_IDS_PER_SAVE`), empty when there is nothing to link. Make them one after the other, the next only after the one before is accepted. When one is refused, stop and show `FORMER_PERSON_LINK_FAILED_NOTE`: what is linked by then stays, and Data health links the rest. The old function is unchanged.
+**iPhone**
 
-**Exported timesheets** (§8): one person with two accounts on one email is listed under the account the people list keeps (`rosterPeople`). iPhone: `PersonTimesheetLookup.exportedOwnerResolver`. Android has no order of its own there.
+1. Point 132: `Core/Rulebook+OperationsDocuments.swift` `jobTypeStays` calls `jobTypeDeleteRefusal(name, onJobs)` (`onJobs`: `jobTypesRecoveredFromJobs`) and shows its `title` and `message`; its own two sentences (`JobTypeStays.message`) go. Ask `Delete "X"?` first, then say why, as the website does.
+2. Point 53: nothing to change on the page. `TimesheetOwnerChange.exportedLock` can go once `timesheetOwnerCanAddExtras` and `canEditTimesheetEntry` are given `exportedAt` and `invoiceGeneratedAt` as stored.
+3. Change Super Admin and Delete my account: as under "The lists for Super Admin".
 
-**Firestore rules** (§16). Nothing changes for somebody whose access is on. An admin or a manager whose access to a company is off (`accountActive: false` on the membership, or `isActive: false` on the account in their own company) is refused there like somebody without that role. For the apps:
-- a refused read shows the usual words for no access; a refused write leaves the queue, it is not tried again for ever;
-- a membership is made only under the company's id exactly as it is stored, letter for letter;
-- a person whose access is off does not take their own membership away; an admin of that company does.
+**Android**
+
+1. Point 53: give `timesheetOwnerCanAddExtras` and `canEditTimesheetEntry` the sheet with `exportedAt` and `invoiceGeneratedAt` as stored. Grey buttons with `message` beside them, no "Edit" or "Delete" when not allowed.
+2. Point 132: ask `Delete "X"?`, then `jobTypeDeleteRefusal(name, jobTypesRecoveredFromJobs(jobs))`; when it answers, show `title` and `message` with "OK" and delete nothing.
+3. P950: as under "The lists for Super Admin".
+
+**The lists for Super Admin** (both apps): give `superAdminSuccessors` and `superAdminPromotable` the people list (`rosterPeople`) and AFTER it every other account of the company, never in the order the database gives: of several accounts on one email the first of this company decides. `superAdminTransferWrites` and `accountTypeChangeWrites` get every account once. All rows with `accountNamesNoCompany`.
+
+**When the jobs cannot be read** (point 132): delete nothing and show `OFFLINE_ONLINE_ONLY_MESSAGE`.
+
+**`accountNamesNoCompany` on a roster row** (both apps): true when the stored `users/{uid}` was read, exists, and `documentOrganizationId(organizationId)` of the value as stored is null (before the open company is filled in for the screen). Leave it out in every other case: not read, read refused, an older copy that did not keep it. Work it out again on every read. When `superAdminTransferWrites` is null, say the change was not made and write nothing.
+
+**Answers changed on purpose**
+
+- `timesheetOwnerCanAddExtras(sheet, { selfSigned: true })` and `canEditTimesheetEntry(sheet, { viewerIsOwner: true, selfSigned: true })` on an exported sheet: `{ allowed: false, message }` with "This timesheet has been exported — add it to your next timesheet." (was allowed). A time an old invoice left within a minute of `invoiceGeneratedAt` is no export. With `selfSigned: false` too, when no line manager has signed it (somebody who signed it themselves and has a line manager since); after a line manager's signature the answer is as before.
+- `superAdminSuccessors`, `superAdminPromotable`: of several accounts on one email the first that is of this company decides, also when it cannot take over (before: the first that could). The people list alone, one row per email, gives the answers of before. `superAdminSuccessors`: another account on the signed-in person's own email is left out.
+- `accountTypeChangeWrites` with `accountNamesNoCompany: true` on a second account: no write to it, only its entry on `members`. With `accountNamesNoCompany: true` on a row (new, optional): left out of both lists, null from `superAdminTransferWrites`, no write to such an account.
+- New: `jobTypeDeleteRefusal`. No new field inside an existing answer.
+
+**Firestore rules** (§16): an account's list of logins from before does not take an account somebody has signed up with. The apps never offer one.
 
 ## New rulebook sections
 
-- 1.196.1 — 2026-12-26
+- 1.197.0 — 2026-12-26
 
 ## Workflow for the iOS agent
 

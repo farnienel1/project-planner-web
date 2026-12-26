@@ -1,10 +1,10 @@
 /**
  * Contract fixtures for four small rules the last Android pages needed (P60, P97, P655, P678): the days of leave a year
- * a company types, a job type typed twice, and a person's overtime requests still waiting. (P60 is two sentences, tested
+ * a company types, a job type typed twice or deleted (1.197.0), and a person's overtime requests still waiting. (P60 is two sentences, tested
  * in `androidScreenChecks.test.ts`.) Plain JSON in; the expected answers are the rulebook's.
  */
 import { annualLeaveDaysPerYearCheck } from './annualLeaveBalance'
-import { jobTypeNameRefusal } from './operationsDocuments'
+import { jobTypeDeleteRefusal, jobTypeNameRefusal } from './operationsDocuments'
 import { overtimePendingRequests } from './payeOvertime'
 
 /** What somebody can type in "Days per year". */
@@ -14,6 +14,9 @@ export const LEAVE_DAYS_TYPED: ReadonlyArray<unknown> = [
 
 export const JOB_TYPES_SHOWN = ['CAT A', 'CAT B', 'Heritage', 'Maintenance']
 export const JOB_TYPES_TYPED: ReadonlyArray<string | null> = ['Heritage', '  CAT A ', 'cat a', 'Fit out', '', '   ', null]
+/** Point 132: deleting a job type, with the names still on the jobs. */
+export const JOB_TYPES_ON_JOBS = ['CAT A', 'Heritage']
+export const JOB_TYPES_DELETED: ReadonlyArray<string | null> = ['CAT A', 'small_works', 'Decarbonisation', 'Heritage', 'HERITAGE', 'Fit out', '', null]
 
 const request = (id: string, status: string, rangeStart: string, rangeEnd: string, createdAtMs: number | null) => ({ id, userId: 'u-1', status, rangeStart, rangeEnd, createdAtMs })
 export const OVERTIME_REQUESTS = [
@@ -36,6 +39,8 @@ export function androidScreenCheckCases() {
 
   for (const typed of LEAVE_DAYS_TYPED) push('annualLeaveDaysPerYearCheck', `typed ${JSON.stringify(typed)}`, [typed], annualLeaveDaysPerYearCheck as never)
   for (const typed of JOB_TYPES_TYPED) push('jobTypeNameRefusal', `typed ${JSON.stringify(typed)}`, [typed, JOB_TYPES_SHOWN], jobTypeNameRefusal as never)
+  for (const name of JOB_TYPES_DELETED) push('jobTypeDeleteRefusal', `delete ${JSON.stringify(name)}`, [name, JOB_TYPES_ON_JOBS], jobTypeDeleteRefusal as never)
+  push('jobTypeDeleteRefusal', 'no job has it', ['Heritage', []], jobTypeDeleteRefusal as never)
   for (const range of OVERTIME_RANGES) push('overtimePendingRequests', range ? `${range.start} to ${range.end}` : 'every range', range ? [OVERTIME_REQUESTS, range] : [OVERTIME_REQUESTS], overtimePendingRequests as never)
   return out
 }

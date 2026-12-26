@@ -87,21 +87,6 @@ export function rosterParseRecord(
 }
 
 /**
- * organizationId on the user document is the company they last opened.
- * Write it only when it is missing and this organisation's members map lists them.
- */
-export function missingOrganizationIdPatch(
-  data: Record<string, unknown>,
-  organizationId: string,
-  onMembersMap: boolean
-): { organizationId: string } | null {
-  if (!onMembersMap || !organizationId) return null
-  const named = textField(data.organizationId) || textField(data.organisationId) || textField(data.orgId)
-  if (named) return null
-  return { organizationId }
-}
-
-/**
  * The organisation user query can come back as only the signed-in admin.
  * Keep everyone already on screen, and add anyone this load did find.
  * A different organizationId is not a missing person.

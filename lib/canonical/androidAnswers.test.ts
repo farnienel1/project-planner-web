@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as R from './index'
-import { HANDOVER, HANDOVER_ROSTER, LEAVE_REQUESTS, LEAVE_ROSTER, LOGO_BOXES, WAIT_NOTES } from './androidAnswers.samples'
+import { HANDOVER, HANDOVER_ROSTER, LEAVE_REQUESTS, LEAVE_ROSTER, LOGO_BOXES, NO_COMPANY_LEFT_ALONE, NO_COMPANY_ROSTER, WAIT_NOTES } from './androidAnswers.samples'
 
 const answers = <I, O>(cases: ReadonlyArray<readonly [string, I]>, ask: (input: I) => O) => Object.fromEntries(cases.map(([name, input]) => [name, ask(input)]))
 const ids = (rows: ReadonlyArray<{ id: string }>) => rows.map((row) => row.id)
@@ -65,6 +65,60 @@ test('the approver’s leave list: the queue, latest first day on top', () => {
   assert.deepEqual(ids(R.leaveDecisionQueue(boss, LEAVE_REQUESTS, LEAVE_ROSTER as never)), ['early', 'late', 'cancel', 'no day', 'late too'])
   assert.equal(LEAVE_REQUESTS[0].id, 'early')
   assert.deepEqual(R.leaveDecisionList(null, null, null), [])
+})
+
+test('P950: Super Admin is not offered to, nor passed on to, somebody whose account names no company', () => {
+  const here = { organizationId: 'ORG' }
+  const both = (options?: { organizationId?: unknown }, roster = NO_COMPANY_ROSTER) =>
+    [ids(R.superAdminSuccessors(roster as never, 'me', options)), ids(R.superAdminPromotable(roster as never, 'me', options))]
+  // Una, Uma and Uri: the app does not know that the account names none, or says it does name one. They stay.
+  assert.deepEqual(both(here), [['ann', 'una'], ['uma', 'uri']])
+  // An app that does not say it (before 1.197.0), or gives no company: as before.
+  assert.deepEqual(both(here, NO_COMPANY_ROSTER.map((row) => ({ ...row, accountNamesNoCompany: undefined }))), [['ann', 'nia', 'una'], ['nat', 'uma', 'uri']])
+  for (const options of [undefined, {}, { organizationId: null }, { organizationId: ' ' }]) assert.deepEqual(both(options), [['ann', 'nia', 'una'], ['nat', 'uma', 'uri']])
+
+  const pass = (toUserId: string) => R.superAdminTransferWrites({ ...HANDOVER, roster: NO_COMPANY_ROSTER, toUserId } as never)
+  for (const toUserId of ['nia', 'NIA', 'nat']) assert.equal(pass(toUserId), null, toUserId)
+  for (const toUserId of ['ann', 'una', 'uma', 'uri', 'not-on-the-list']) assert.ok(pass(toUserId)!.some((write) => write.path === `users/${toUserId}`), toUserId)
+})
+
+test('P950: passing it on leaves every other account that names no company alone, so the change is not refused', () => {
+  const paths = (roster: object[]) =>
+    R.superAdminTransferWrites({ ...HANDOVER, toUserId: 'ann', previousCreatorUserId: 'old', roster } as never)!.map((write) => write.path)
+  // Olga stays an admin through her membership here; Mark, an operative on this company's list, is made nothing by the mark on his account.
+  assert.deepEqual(paths(NO_COMPANY_LEFT_ALONE), [
+    'organizations/ORG', 'users/ann', 'users/ann/orgMemberships/ORG', 'users/me', 'users/me/orgMemberships/ORG', 'users/old/orgMemberships/ORG',
+  ])
+  // The one who passes it on writes their own account, also when it names no company.
+  const mineToo = NO_COMPANY_LEFT_ALONE.map((row) => (row.id === 'me' ? { ...row, accountNamesNoCompany: true } : row))
+  assert.deepEqual(paths(mineToo), paths(NO_COMPANY_LEFT_ALONE))
+  // Not said by the app: as before.
+  const unsaid = NO_COMPANY_LEFT_ALONE.map((row) => ({ ...row, accountNamesNoCompany: undefined }))
+  for (const path of ['users/ann-2', 'users/old', 'users/mark', 'users/mark/orgMemberships/ORG']) assert.ok(paths(unsaid).includes(path), path)
+})
+
+test('1.197.0 of several accounts on one email the first of this company decides, and never the signed-in person again', () => {
+  const admin = { role: 'admin', permissions: { adminAccess: true }, passwordSet: true, isActive: true }
+  const me = { id: 'me', email: 'me@x.test', organizationId: 'ORG', ...admin }
+  const at = (id: string, email: string, over = {}) => ({ id, email, organizationId: 'ORG', ...admin, ...over })
+  const lists = (...roster: unknown[]) => [R.superAdminSuccessors, R.superAdminPromotable].map((list) => ids(list(roster as never, 'me', { organizationId: 'ORG' })))
+  // The people list keeps an account that names no company: the person's good account is offered.
+  assert.deepEqual(lists(at('old', 'ann@x.test', { accountNamesNoCompany: true }), me, at('ann', ' ANN@x.test'), at('me-2', 'Me@x.test')), [['ann'], []])
+  // The kept account first: an older copy is never offered in its place, also when the kept one cannot take over.
+  assert.deepEqual(lists(at('new', 'ann@x.test'), me, at('copy', 'ann@x.test'), at('new', 'ann@x.test')), [['new'], []])
+  assert.deepEqual(lists(at('new', 'ann@x.test', { isActive: false }), me, at('copy', 'ann@x.test')), [[], []])
+  const member = { role: 'operative', permissions: {} }
+  assert.deepEqual(lists(at('new', 'ann@x.test', { ...member, isActive: false }), me, at('copy', 'ann@x.test', member)), [[], []])
+})
+
+test('1.197.0 a change of user type leaves a second account alone that names no company, and keeps its entry here', () => {
+  const person = { id: 'ann', email: 'ann@x.test', organizationId: 'ORG', role: 'operative' }
+  const roster = [{ id: 'old', email: 'ann@x.test', organizationId: 'ORG', accountNamesNoCompany: true }, { id: 'two', email: 'Ann@x.test', organizationId: 'ORG' }]
+  const plan = R.accountTypeChangeWrites({ person, kind: 'admin', organizationId: 'ORG', roster, members: { old: 'operative' } })
+  assert.equal(plan.ok, true)
+  if (!plan.ok) return
+  assert.deepEqual(plan.writes.filter((write) => write.kind === 'userProfile').map((write) => write.path), ['users/ann', 'users/two'])
+  assert.deepEqual(plan.writes.find((write) => write.kind === 'organizationMember'), { path: 'organizations/ORG', kind: 'organizationMember', fields: { 'members.ann': 'admin', 'members.old': 'admin' } })
 })
 
 test('Super Admin is never offered to, nor passed on to, a ghost', () => {

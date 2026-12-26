@@ -1531,6 +1531,29 @@ export function jobTypeNameRefusal(typed: string | null | undefined, shown: Read
   return (shown || []).includes(name) ? 'This job type already exists' : null
 }
 
+/**
+ * 1.197.0 (point 132, owner 26 Dec): why a job type is not deleted, or null when it can be. A name that
+ * `mergeJobTypeCatalogues` puts back whatever is stored would only come back: a standard one always, any other while a job
+ * has it (`onJobs`: `jobTypesRecoveredFromJobs` of the jobs as they are now). The app shows `title` and `message`, and
+ * deletes nothing.
+ */
+export function jobTypeDeleteRefusal(
+  name: string | null | undefined,
+  onJobs: ReadonlyArray<string> | null | undefined
+): { reason: 'standard' | 'onAJob'; title: string; message: string } | null {
+  const key = canonicalJobTypeName(name).toLowerCase()
+  if (!key) return null
+  const comesBack = (jobs: ReadonlyArray<string>) => mergeJobTypeCatalogues([], jobs).some((kept) => kept.toLowerCase() === key)
+  const title = `"${String(name).trim()}" was not deleted`
+  if (comesBack([])) return { reason: 'standard', title, message: 'This is a standard job type. It always stays in the list.' }
+  if (!comesBack(onJobs || [])) return null
+  return {
+    reason: 'onAJob',
+    title,
+    message: 'A project or small works job still has this job type. Give that job another job type first, then delete this one.',
+  }
+}
+
 // MARK: - settings/tradeTypeInventory
 
 export const TRADE_TYPE_INVENTORY_DOCUMENT_ID = 'tradeTypeInventory'

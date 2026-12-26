@@ -604,7 +604,8 @@ function sameOrg(value: unknown, organizationId: string): boolean {
  *      `accountTypeWritePermissions(kind, person, permissions)` — every stored toggle kept (1.15.0), the screen's
  *      values only for toggles the new level can change; `isSuperAdmin` false unless the person stays an admin — only
  *      when that document's `organizationId` is this organisation;
- *   2. every same-email users document whose `organizationId` is this organisation, the same fields;
+ *   2. every same-email users document whose `organizationId` is this organisation, the same fields (1.197.0: not one whose
+ *      row says `accountNamesNoCompany: true`);
  *   3. `organizations/{orgId}` `members.{uid}` = the role — always;
  *   4. `users/{uid}/orgMemberships/{orgId}` role and nested permissions (`orgMembershipWriteFields` shape; an admin
  *      write, created when missing) — always.
@@ -686,8 +687,10 @@ export function accountTypeChangeWrites(input: {
       const id = typeof row?.id === 'string' ? row.id.trim() : ''
       if (!id || id === uid) continue
       if (String(row.email ?? '').trim().toLowerCase() !== email) continue
-      if (!sameOrg(row.organizationId, org)) continue
-      writes.push({ path: `users/${id}`, kind: 'userProfile', fields: { ...levelOnly } })
+      // 1.197.0: a second account that names no company is not written (the security rules refuse it), only its entry here.
+      const namesNone = row.accountNamesNoCompany === true
+      if (!namesNone && !sameOrg(row.organizationId, org)) continue
+      if (!namesNone) writes.push({ path: `users/${id}`, kind: 'userProfile', fields: { ...levelOnly } })
       // 1.31.0 (audit finding 3): a same-email document already listed in `members` gets the same role, so the roster
       // never shows a half-applied type for the document the email fold keeps. Never adds a new members entry.
       const listedKey = members ? Object.keys(members).find((key) => key.trim().toLowerCase() === id.toLowerCase()) : undefined

@@ -14,17 +14,19 @@
  *    change price work or expenses (the security rules refuse it). Adding them used to clear only the person's own
  *    signature and leave the sheet half signed; the screens now say so and offer nothing. 1.54.0 (owner decision 16 Nov):
  *    after that, until the sheet is exported, the person adds "late extras" instead (`timesheetOwnerCanAddLateExtras`,
- *    `timesheetLateExtras.ts`) — never the signed entries — and they pay only once a reviewer approves them.
+ *    `timesheetLateExtras.ts`) — never the signed entries — and they pay only once a reviewer approves them. 1.197.0:
+ *    a self-signed sheet closes once it is exported.
  */
 
 import { documentInstantMs } from './peopleDocuments'
+import { timesheetSignaturesFrozen } from './timesheetPeriod'
 
 export const TIMESHEET_SNAPSHOT_LOADING_MESSAGE = 'Loading bookings…'
 export const TIMESHEET_SNAPSHOT_FAILED_MESSAGE =
   'Could not load the bookings for this timesheet, so it cannot be signed yet. Check your connection and try again.'
 export const TIMESHEET_PAY_INPUTS_LOADING_MESSAGE = 'Loading pay settings and rate history…'
 export const TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE = 'This timesheet is signed off — add it to your next timesheet.'
-/** 1.54.0: shown instead of the late-extras add controls once the sheet is exported. */
+/** 1.54.0: shown instead of the late-extras add controls once the sheet is exported; 1.197.0: on a self-signed sheet too. */
 export const TIMESHEET_EXPORTED_EXTRAS_MESSAGE = 'This timesheet has been exported — add it to your next timesheet.'
 /**
  * Rulebook 1.55.0 §8 (review of #344): a revision of an exported timesheet carries the entries exactly as exported; the
@@ -171,7 +173,9 @@ export function timesheetExportedFieldSet(value: unknown): boolean {
  * Rulebook 1.43.0 §8: whether the person may add price work or expenses to their own sheet. Not once their line
  * manager has signed it (`managerSignedAt`, or the older `approvedAt` — the fields the security rules test); then
  * `message` is `TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE` and the screen offers no add control and clears no signature. A
- * self-signed sheet (`selfSigned`: no line manager signs it) stays open: adding asks the person to sign it again.
+ * self-signed sheet (`selfSigned`: no line manager signs it) stays open, adding asks the person to sign it again, until
+ * it is exported (1.197.0, owner 26 Dec; also when the person has been given a line manager since; `timesheetSignaturesFrozen`, the test the save and the security rules use, so a
+ * time an invoice left is no export): then `message` is `TIMESHEET_EXPORTED_EXTRAS_MESSAGE`.
  * 1.54.0: after the line manager has signed, `timesheetOwnerCanAddLateExtras` decides the late-extras control.
  */
 export function timesheetOwnerCanAddExtras(
@@ -179,10 +183,11 @@ export function timesheetOwnerCanAddExtras(
   options: { selfSigned?: boolean | null } = {}
 ): { allowed: boolean; message: string | null } {
   if (timesheetSheetIsRevision(sheet)) return { allowed: false, message: TIMESHEET_REVISION_EXTRAS_MESSAGE }
-  if (options.selfSigned === true) return { allowed: true, message: null }
-  if (present(sheet?.managerSignedAt) || present(sheet?.approvedAt)) {
+  if (options.selfSigned !== true && (present(sheet?.managerSignedAt) || present(sheet?.approvedAt))) {
     return { allowed: false, message: TIMESHEET_SIGNED_OFF_EXTRAS_MESSAGE }
   }
+  // Also for somebody who signed it themselves and has a line manager since.
+  if (timesheetSignaturesFrozen(sheet as Record<string, unknown> | null | undefined)) return { allowed: false, message: TIMESHEET_EXPORTED_EXTRAS_MESSAGE }
   return { allowed: true, message: null }
 }
 

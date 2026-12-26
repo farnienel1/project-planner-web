@@ -27,7 +27,6 @@ import { aliasIdsForRoster, dedupeUsersByEmail } from '@/lib/staff/userRosterUti
 import {
   failedReadConfirmsMissing,
   mergeRetainedRoster,
-  missingOrganizationIdPatch,
   retainScopedRows,
   rosterParseRecord,
   rosterWithoutUser,
@@ -50,7 +49,7 @@ import {
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { mergeStoredRows, organizationIdsMatch, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem, type PayViewer } from '@/lib/canonical'
+import { documentOrganizationId, mergeStoredRows, organizationIdsMatch, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem, type PayViewer } from '@/lib/canonical'
 import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
@@ -268,6 +267,8 @@ function userForThisOrganisation(id: string, data: Record<string, unknown>, orga
   const prepared = rosterParseRecord(overlayRosterPay(organizationId, id, data), organizationId, { allowNamedOrg })
   if (!prepared) return null
   const user = mapOrgUser(id, prepared)
+  // 1.197.0 (P950): the open company is filled in above, so an account that names none says so itself.
+  if (user && !documentOrganizationId(data.organizationId)) user.accountNamesNoCompany = true
   if (!user || !isOfAnotherCompany(organizationId, user)) return user
   // 1.191.0: active here, never whether they are in their own company. And this company's details, none of the account's.
   return withDetailsHere(withStatusHere(withTypeAsStored(organizationId, user, prepared), organizationId), organizationId)
@@ -523,8 +524,7 @@ async function fetchOrganisationRoster(
           return
         }
         const data = snap.data() as Record<string, unknown>
-        const patch = missingOrganizationIdPatch(data, organizationId, true)
-        const row = userForThisOrganisation(snap.id, patch ? { ...data, ...patch } : data, organizationId, true)
+        const row = userForThisOrganisation(snap.id, data, organizationId, true)
         // The document as stored: an account that names no company has its level from this company's list too.
         memberRows[index] = row ? withDetailsHere(withCompanyLevel(row, data, memberList), organizationId) : row
       } catch (error) {

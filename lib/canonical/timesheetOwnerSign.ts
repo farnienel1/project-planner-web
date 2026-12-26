@@ -21,11 +21,13 @@ import { statusFieldsOf } from './timesheetPayrollLines'
 import { normalizeDocumentId } from './scheduleSources'
 import {
   isTimesheetFullySigned,
-  resolveTimesheetExportedAtMs,
   timesheetRequiresManagerCounterSign,
+  timesheetSignaturesFrozen,
   timesheetTimestampMs,
 } from './timesheetPeriod'
 import { timesheetOwnerCanAddExtras, timesheetSheetIsRevision, type TimesheetExtrasSheet } from './timesheetSnapshot'
+
+export { timesheetSignaturesFrozen }
 
 type Sheet = Record<string, unknown>
 
@@ -70,17 +72,6 @@ export const timesheetPersonSigned = (sheet: Record<string, unknown> | null | un
 /** The line manager has signed: `managerSignedAt`, or the older `approvedAt`, as the security rules read it. */
 export const timesheetLineManagerSigned = (sheet: Record<string, unknown> | null | undefined): boolean =>
   at(sheet, 'managerSignedAt') != null || at(sheet, 'approvedAt') != null
-
-/**
- * Exported, so no signature on the sheet moves again: `resolveTimesheetExportedAtMs`, the test the security rules' freeze
- * uses (1.54.1). An `exportedAt` an older web build left within a minute of `invoiceGeneratedAt` is not an export: give the
- * stored sheet as it is, or the time already read that way (`exportedAt` / `exportedAtMs` null). `exportedAtStored` alone
- * says only that something is stored there, so it is not asked.
- */
-export const timesheetSignaturesFrozen = (sheet: Record<string, unknown> | null | undefined): boolean =>
-  sheet != null &&
-  (resolveTimesheetExportedAtMs(sheet) != null ||
-    resolveTimesheetExportedAtMs({ exportedAt: sheet.exportedAtMs, invoiceGeneratedAt: sheet.invoiceGeneratedAt }) != null)
 
 /**
  * A self-signed person's own signature completes the sheet, so a line manager's signature left on it (they had one when

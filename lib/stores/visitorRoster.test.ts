@@ -14,7 +14,7 @@ const { useOperativeStore } = loadWithFakeFirestore<typeof import('./operativeSt
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
 const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
 const { useUserStore } = loadWithFakeFirestore<typeof import('./userStore.ts')>('../stores/userStore.ts')
-const { permissionLevelOf } = loadWithFakeFirestore<typeof import('../canonical/index.ts')>('../canonical/index.ts')
+const { permissionLevelOf, superAdminPromotable, superAdminSuccessors } = loadWithFakeFirestore<typeof import('../canonical/index.ts')>('../canonical/index.ts')
 const switches = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
 const { whenPayProfilesSettled, payProfilesStatusForPerson, refreshPayProfiles, refreshPayProfilesForNewPeople } = loadWithFakeFirestore<typeof import('../pay/payProfileOverlay.ts')>('../pay/payProfileOverlay.ts')
 const { followSecuritySwitches } = loadWithFakeFirestore<typeof import('../access/readPlanSync.ts')>('../access/readPlanSync.ts')
@@ -79,6 +79,36 @@ test('a live change never turns an operative here into the manager they are in t
   openCompanyDocument({ sam: 'manager' })
   hears('sam')
   assert.equal(levelOf('sam'), 'manager')
+})
+
+test('P950: Super Admin is not offered to somebody whose account names no company, and nothing is written when asked', async () => {
+  // Ola is not on this company's list: an Operatives entry brings her in. Her account names no company either.
+  store.set('users/ola', account('ola', null))
+  store.set(`organizations/${ORG}/operatives/row-1`, { userId: 'ola', email: 'ola@x.test', name: 'Ola', isActive: true })
+  store.set(`organizations/${ORG}`, { ...store.get(`organizations/${ORG}`), members: { ann: 'admin', nia: 'admin', cat: 'admin', kim: 'manager' } })
+  store.set('users/cat', account('cat', ORG, { role: 'admin', adminAccess: true, permissions: { adminAccess: true } }))
+  await useOrgUserStore.getState().loadUsers(ORG)
+  const offered = () => {
+    const { users } = useOrgUserStore.getState()
+    return [superAdminSuccessors(users, 'ann', { organizationId: ORG }), superAdminPromotable(users, 'ann', { organizationId: ORG })].map((rows) => rows.map((row) => row.id))
+  }
+  assert.deepEqual([levelOf('nia'), listed('nia').organizationId, Boolean(listed('ola'))], ['admin', ORG, true])
+  assert.deepEqual(offered(), [['cat'], ['kim']])
+  hears('nia')
+  assert.deepEqual(offered(), [['cat'], ['kim']], 'after a live change too')
+  assert.deepEqual(await Promise.all(['nia', 'cat'].map(async (id) => (await useUserStore.getState().getUser(id))?.accountNamesNoCompany)), [true, undefined])
+
+  const passOn = (id: string) => useUserStore.getState().transferSuperAdmin(ORG, 'ann', id, useOrgUserStore.getState().rosterDocuments)
+  writes.length = 0
+  await assert.rejects(passOn('nia'), /Could not change super admin/)
+  assert.deepEqual(writes, [])
+
+  // Her account names this company from now on: offered at once, and it can be passed on to her.
+  store.set('users/nia', account('nia', ORG, { role: 'admin', adminAccess: true, permissions: { adminAccess: true } }))
+  hears('nia')
+  assert.deepEqual(offered(), [['cat', 'nia'], ['kim']])
+  await passOn('nia')
+  assert.equal(store.get(`organizations/${ORG}`)?.creatorUserId, 'nia')
 })
 
 test("point 97: an account that names no company has the level on this company's own list", async () => {

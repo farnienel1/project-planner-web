@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   canonicalJobTypeName,
   coerceJobTypeList,
   collectionJobTypeForName,
+  jobTypesOnJobsForDelete,
   mergeJobTypeCatalogues,
   scheduleWorkKindLabel,
 } from './jobTypesStorage.ts'
-import { jobTypeNameRefusal, jobTypesRecoveredFromJobs } from '../canonical/operationsDocuments.ts'
+import { jobTypeDeleteRefusal, jobTypeNameRefusal, jobTypesRecoveredFromJobs } from '../canonical/operationsDocuments.ts'
 import { jobTypeDisplay } from '../canonical/worksCards.ts'
 
 const stored = (...jobs: Array<Record<string, unknown>>) => jobs.map((data, index) => ({ id: `J${index}`, data }))
@@ -17,6 +19,17 @@ test('jobTypeNameRefusal matches iOS empty and exact-duplicate rules', () => {
   assert.equal(jobTypeNameRefusal('CAT A', ['CAT A']), 'This job type already exists')
   assert.equal(jobTypeNameRefusal('cat a', ['CAT A']), null)
   assert.equal(jobTypeNameRefusal('CAT B', ['CAT A']), null)
+})
+
+test('point 132: the page asks first, then says why a job type stays, and deletes nothing', async () => {
+  const held = stored({ jobType: 'CAT A', customJobType: 'Heritage' })
+  assert.equal(jobTypeDeleteRefusal('Heritage', await jobTypesOnJobsForDelete('ORG', held))?.reason, 'onAJob')
+  assert.equal(jobTypeDeleteRefusal('Fit out', await jobTypesOnJobsForDelete('ORG', held)), null)
+  const page = readFileSync('components/job-types/JobTypesScreen.tsx', 'utf8')
+  const run = page.slice(page.indexOf('const handleRemove'), page.indexOf('if (!user || !canManage) return null'))
+  assert.match(run, /window\.confirm\([\s\S]*await jobTypesOnJobsForDelete\(orgId, held\)\.catch\(\(\) => null\)[\s\S]*organization\?\.id !== orgId\) return\s+if \(!onJobs\) return setError\(OFFLINE_ONLINE_ONLY_MESSAGE\)\s+const refusal = jobTypeDeleteRefusal\(jobType, onJobs\)\s+if \(refusal\) \{\s+window\.alert\(`\$\{refusal\.title\}\\n\\n\$\{refusal\.message\}`\)\s+return\s+\}\s+await persist\(/)
+  // Jobs that cannot be read are no "no jobs": nothing held and no answer from the server throws.
+  await assert.rejects(jobTypesOnJobsForDelete('ORG', []))
 })
 
 test('schedule and card labels follow iOS custom type, not the stored CAT A enum', () => {

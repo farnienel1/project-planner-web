@@ -72,6 +72,16 @@ test('89: Sam, whose own company is A, passes B on: only B is written, also when
   assert.equal(fieldsOf(membership('sam'))[0].isSuperAdmin, false)
 })
 
+test('P950: who made the company before has an account that names no company: it is left alone, and the change is made', async () => {
+  store.set(`organizations/${ORG}`, { creatorUserId: 'nia', members: { ...MEMBERS, nia: 'admin' } })
+  await useOrgUserStore.getState().loadUsers(ORG)
+  const before = JSON.stringify(store.get('users/nia'))
+  await useUserStore.getState().transferSuperAdmin(ORG, 'ann', 'kim', useOrgUserStore.getState().rosterDocuments)
+  assert.deepEqual(written().sort(), [`update organizations/${ORG}`, 'update users/ann', 'update users/kim', ...['ann', 'kim', 'nia'].map((id) => `merge ${membership(id)}`)].sort())
+  assert.equal(JSON.stringify(store.get('users/nia')), before)
+  assert.deepEqual([fieldsOf(membership('nia'))[0].isSuperAdmin, store.get(`organizations/${ORG}`)?.creatorUserId], [false, 'kim'])
+})
+
 test('1.196.0: a ghost is made neither an administrator nor the Super Admin; nothing is written and it is said', async () => {
   store.set('users/gus', { ...account('gus', ORG, { role: 'operative', adminAccess: false, operativeMode: true, permissions: { operativeMode: true } }), ghost: true, passwordSet: false })
   const gus = session('gus', ORG, { ghost: true })

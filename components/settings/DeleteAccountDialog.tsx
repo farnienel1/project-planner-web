@@ -11,7 +11,7 @@ import { ACCOUNT_DELETE_CONFIRMATION, ACCOUNT_DELETE_COPY } from '@/lib/account/
 import { ACCOUNT_DELETE_ROW_ID } from '@/lib/auth/mfa/mfaConstants'
 import { requestAccountDelete, type AccountDeleteOrg } from '@/lib/account/requestAccountDelete'
 import { ACCOUNT_HANDOVER_REQUIRED_MESSAGE, organizationDeleteConfirmationError } from '@/lib/canonical/organizationDeletion'
-import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
 import type { User } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -209,6 +209,9 @@ function DeleteAccountConfirmDialog({
 function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | null; onClose: () => void }) {
   const { user, organization } = useAuthStore()
   const { users, loadUsers } = useOrgUserStore()
+  const roster = useRosterDocuments(organization?.id)
+  /** The people list first, then every other account (rulebook §11, `superAdminSuccessors`). */
+  const candidates = [...users, ...roster]
   const { transferSuperAdmin, changeAccountType } = useUserStore()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -222,18 +225,18 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
     if (org && sameOrg && organization?.id) void loadUsers(organization.id)
   }, [org, sameOrg, organization?.id, loadUsers])
 
-  // 1.179.0: nobody whose own company is another one, in either list.
+  // 1.179.0: nobody whose own company is another one, in either list. 1.197.0: nobody whose account names none.
   const openCompany = { organizationId: organization?.id }
-  const admins = user ? superAdminSuccessors(users, user.id, openCompany) : []
-  const members = user ? superAdminPromotable(users, user.id, openCompany) : []
+  const admins = user ? superAdminSuccessors(candidates, user.id, openCompany) : []
+  const members = user ? superAdminPromotable(candidates, user.id, openCompany) : []
 
   const handOver = async (target: User, promote: boolean) => {
     if (!user || !organization) return
     setBusy(true)
     setError('')
     try {
-      if (promote) await changeAccountType(target, 'admin', organization.id, users)
-      await transferSuperAdmin(organization.id, user.id, target.id, users)
+      if (promote) await changeAccountType(target, 'admin', organization.id, roster)
+      await transferSuperAdmin(organization.id, user.id, target.id, roster)
       setDone(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not hand over super admin.')

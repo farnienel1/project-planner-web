@@ -9,11 +9,13 @@ import { useRouter } from 'next/navigation'
 import { FolderIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canManageJobTypes } from '@/lib/permissions'
-import { jobTypeNameRefusal } from '@/lib/canonical'
+import { jobTypeDeleteRefusal, jobTypeNameRefusal, OFFLINE_ONLINE_ONLY_MESSAGE } from '@/lib/canonical'
+import { loadedJobDocuments, useProjectStore } from '@/lib/stores/projectStore'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { runOrgLoad } from '@/lib/stores/orgLoadCache'
 import {
+  jobTypesOnJobsForDelete,
   loadJobTypes,
   mergeJobTypeCatalogues,
   peekCachedJobTypes,
@@ -132,7 +134,23 @@ export function JobTypesScreen() {
   }
 
   const handleRemove = async (jobType: string) => {
-    if (!window.confirm(`Delete "${jobType}"?`)) return
+    if (!organization?.id || !window.confirm(`Delete "${jobType}"?`)) return
+    // Rulebook 1.197.0 (`jobTypeDeleteRefusal`): one that would only come back is not deleted, and the page says why.
+    const orgId = organization.id
+    const { projectsLoadedOrgId, smallWorksLoadedOrgId } = useProjectStore.getState()
+    const held = projectsLoadedOrgId === orgId && smallWorksLoadedOrgId === orgId ? loadedJobDocuments(orgId) : []
+    setSaving(true)
+    setError(null)
+    const onJobs = await jobTypesOnJobsForDelete(orgId, held).catch(() => null)
+    setSaving(false)
+    // The jobs could not be read, or another company was opened meanwhile: nothing is deleted.
+    if (useAuthStore.getState().organization?.id !== orgId) return
+    if (!onJobs) return setError(OFFLINE_ONLINE_ONLY_MESSAGE)
+    const refusal = jobTypeDeleteRefusal(jobType, onJobs)
+    if (refusal) {
+      window.alert(`${refusal.title}\n\n${refusal.message}`)
+      return
+    }
     await persist({ remove: [jobType] }, jobTypes.filter((item) => item !== jobType))
   }
 

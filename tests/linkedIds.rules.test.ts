@@ -1,7 +1,7 @@
 /**
  * Rulebook 1.196.1 (§16): the logins from before that an account lists (`users/{uid}.formerUserIds`, `sameEmailUserIds`).
  * An admin adds an id to them when it is a login from before:
- *   - it has no account document, or an anonymised one, or one with the same email as the person;
+ *   - it has no account document, or an anonymised one, or one with the same email that nobody has signed up with;
  *   - what is in the lists already stays, whatever else is saved;
  *   - accepting an invitation, Add user, Data health and a second record on one email work as before.
  * Emulator only (own project id).
@@ -81,6 +81,26 @@ test('the id of somebody who has an account is not added to the lists of somebod
     await refused(updateDoc(user(db, 'hop'), { formerUserIds: arrayUnion('hal') }))
     for (const list of LISTS) await refused(setDoc(user(db, `new-${by}`), { email: 'new@li.test', organizationId: C, ...PLACE, [list]: ['mia'] }))
     await refused(setDoc(user(db, `new-${by}`), { email: 'new@li.test', organizationId: C, ...PLACE, formerUserIds: { mia: true } }))
+  }
+})
+
+test('an account somebody signed up with is not added, whichever email the two have', async () => {
+  // A colleague, somebody of another company, and an account from before `passwordSet` was written.
+  await raw((db) => setDoc(user(db, 'early'), { email: 'early@li.test', organizationId: C, isActive: true, firstName: 'early', surname: 'X', ...OP }))
+  for (const by of ['ann', 'ivy']) {
+    const db = await as(by)
+    for (const list of LISTS) for (const id of ['mia', 'far', 'early']) {
+      const email = `${id}@li.test`
+      // The email in the same save, on its own or among logins from before.
+      for (const ids of [[id], ['x1', id], ['x1', 'x2', 'x3', 'x4', id]]) await refused(updateDoc(user(db, 'hal'), signed(by, { email, [list]: arrayUnion(...ids) })))
+      await refused(updateDoc(user(db, 'hal'), { email: email.toUpperCase(), [list]: [id] }))
+      // The email first, the id after.
+      await allowed(updateDoc(user(db, 'hal'), signed(by, { email })))
+      await refused(updateDoc(user(db, 'hal'), signed(by, { [list]: arrayUnion(id) })))
+      await refused(updateDoc(user(db, 'hal'), signed(by, { email: 'hal@li.test', [list]: arrayUnion(id) })))
+      // The email back alone, and a login from before with it.
+      await allowed(updateDoc(user(db, 'hal'), signed(by, { email: 'hal@li.test', [list]: arrayUnion('x1') })))
+    }
   }
 })
 

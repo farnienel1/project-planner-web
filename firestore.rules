@@ -441,7 +441,7 @@ service cloud.firestore {
   function idFree(id) {
     let u = get(userPath(id));
     return u == null || (u.data.get('email', '') in ['', null] ? u.data.get('ghost', false) != true :
-      u.data.email.lower() == request.resource.data.email.lower());
+      u.data.get('passwordSet', true) == false && u.data.email.lower() == request.resource.data.email.lower());
   }
   function selfCreateAliasesWithin(next, source, placeholderId) {
     return idListsTyped(next) &&
