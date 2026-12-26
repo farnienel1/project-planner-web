@@ -51,16 +51,20 @@ export function timesheetDocsForPerson(ids: ReadonlyArray<string>, docs: Readonl
  * on for the organisation (`securitySwitchOn(config, orgId, 'privatePay')`) only admins may query a person's other ids
  * or the document-id prefix; a manager or line manager is refused both, so they ask the person's current id only.
  * Returns the ids to ask (`ids[0]`, the person's current id, first) and whether to ask the document-id prefix.
+ * 1.194.0 (point 23): on the person's own page (`own`) every id of theirs is asked whoever they are: the rules answer a
+ * login from before that no longer exists, and `personTimesheetDocs` skips an id they refuse.
  */
 export function timesheetLookupPlan(input: {
   ids: ReadonlyArray<string>
   viewerIsOperative: boolean
   viewerIsAdmin: boolean
   privatePay: boolean
+  /** The ids are the viewer's own (My Timesheets). */
+  own?: boolean
 }): { ids: string[]; includeDocumentPrefix: boolean } {
   const ids = input.ids.map((id) => id.trim()).filter(Boolean)
   const extended = !input.viewerIsOperative && (input.viewerIsAdmin || !input.privatePay)
-  return extended ? { ids, includeDocumentPrefix: true } : { ids: ids.slice(0, 1), includeDocumentPrefix: false }
+  return extended ? { ids, includeDocumentPrefix: true } : { ids: input.own ? ids : ids.slice(0, 1), includeDocumentPrefix: false }
 }
 
 export type PersonTimesheetQueries = {

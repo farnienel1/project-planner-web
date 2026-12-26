@@ -116,6 +116,11 @@ export function invalidateOrgLoad(key: string): void {
   entry.orgId = null
 }
 
+/** As `invalidateOrgLoad`, and nobody joins a load still running: it was asked for by somebody who has signed out. */
+export function forgetOrgLoad(key: string): void {
+  entries.delete(key)
+}
+
 /**
  * A warm load cache means "this tab already applied the snapshot", not "the store
  * still has it". After a refresh of the store module the cache can still be warm

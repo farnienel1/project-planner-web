@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { PDFDocument } from 'pdf-lib'
 import { parseExpenseDocument, payeClaimReportSnapshot } from '@/lib/canonical'
-import { buildPayeClaimReportPdf, buildPersonalSiteAuditPdf, pdfSafe } from '@/lib/payeClaims/payeClaimReportPdf'
+import { buildPayeClaimReportPdf, buildPersonalSiteAuditPdf } from '@/lib/payeClaims/payeClaimReportPdf'
 
 // 1×1 PNG.
 const DIR = 'organizations/org/payeClaims/sam/sam_'
@@ -42,13 +42,16 @@ test('expenses report: summary, one page per image, a PDF attachment appended, o
   // Summary + 4 evidence heading pages + 2 appended pages.
   assert.equal(doc.getPageCount(), 7)
   assert.equal(notDrawn, 2)
+  // 1.193.0: half an emoji in a name, a title or a file's name never stops the report.
+  const cut = { ...snapshot, userName: 'Sam \ud83d', items: snapshot.items.map((item) => ({ ...item, title: 'Fuel \udc77' })) }
+  const made = await buildPayeClaimReportPdf(cut, { readFile: async () => PNG })
+  assert.ok((await PDFDocument.load(made.bytes)).getPageCount() >= 1)
 })
 
-test('personal site audit copy and safe text', async () => {
+test('personal site audit copy', async () => {
   const bytes = await buildPersonalSiteAuditPdf(
     { id: 'A1', ownerUserId: 'sam', jobNumber: 'J-1', jobName: 'Wall', type: 'General', customTitle: '', date: '2026-11-04', authorName: 'Sam', createdAtMs: null, items: [{ id: 'i', title: 'Crack', location: '', comments: '', assignee: '', annotations: '', imagePath: 'p.png', takenAtMs: null }] },
     { readFile: async () => PNG }
   )
   assert.ok((await PDFDocument.load(bytes)).getPageCount() >= 1)
-  assert.equal(pdfSafe('A – B × 2 · €5 ’'), "A - B x 2 | EUR 5 '")
 })

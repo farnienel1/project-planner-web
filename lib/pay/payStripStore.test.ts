@@ -5,6 +5,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cachedPayProfileFor,
+  forgetPayProfiles,
   noteOperativeRows,
   notePayOperativesOverlaid,
   payProfilesStatusForCatalogueOperative,
@@ -12,10 +14,13 @@ import {
   notePayRosterOverlaid,
   payProfileCacheVersion,
   payProfileFailedSubjectIds,
+  payProfilesSettled,
   payProfilesStatusFor,
   payProfilesStatusForPerson,
   personPayStatus,
   refreshPayProfiles,
+  refreshPayProfilesForNewPeople,
+  refreshPayProfilesForViewer,
   resetPayProfilesForTests,
   type PayProfileReader,
 } from './payProfileOverlay.ts'
@@ -27,7 +32,7 @@ import {
   setSecuritySwitchesUnreadForTests,
   whenSecuritySwitchesLoaded,
 } from '../access/securitySwitches.ts'
-import { payProfileReadPlan } from '../canonical/index.ts'
+import { adoptCurrentOrganization, payProfileReadPlan, resetOrganizationContextForTests } from '../canonical/index.ts'
 
 const ORG = 'org-store'
 
@@ -440,4 +445,125 @@ test('16 Nov scan: a catalogue operative is priced only once its row is in the p
   setSecuritySwitchConfigForTests({ privatePayOrganizationIds: ['org-other'] })
   assert.equal(payProfilesStatusForCatalogueOperative(ORG, 'row9'), 'ready')
   setSecuritySwitchConfigForTests(null)
+})
+
+test('reads waiting behind a slow one ask for the person and the list as they are when they start, and only one of them reads', async () => {
+  resetPayProfilesForTests()
+  on()
+  const visitor = { id: 'vis', email: 'vis@other.test', role: 'operative', operativeMode: true, isActive: true, passwordSet: true, organizationId: 'org-other' }
+  let people = [...roster, visitor]
+  let viewer: object = lineManager
+  let release = () => {}
+  const slow = new Promise<void>((resolve) => (release = resolve))
+  let whole = 0
+  const counting: PayProfileReader = {
+    readCollection: async () => {
+      whole += 1
+      return [{ id: 'vis', data: { dayRate: 200 } }]
+    },
+    readDocument: async (_org, id) => {
+      await slow
+      return { id, data: { dayRate: 200 } }
+    },
+  }
+  const ask = () => refreshPayProfiles(ORG, () => viewer as never, () => people as never, counting)
+  const reads = [ask(), ask(), ask(), ask()]
+  viewer = admin
+  people = [...people, admin]
+  release()
+  await Promise.all(reads)
+  notePayRosterOverlaid(ORG, payProfileCacheVersion())
+  assert.deepEqual([payProfilesStatusForPerson(ORG, visitor), payProfilesStatusForPerson(ORG, admin), whole], ['ready', 'ready', 1])
+  // Asked for again later (after a save, say), it does read.
+  await ask()
+  assert.equal(whole, 2)
+})
+
+test('whatever changes while reads wait their turn, the last one is for the person and the list as they end up', async () => {
+  on()
+  // The same order of events every time: a fixed seed.
+  let seed = 20261226
+  const below = (count: number): number => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return Math.floor((seed / 2 ** 32) * count)
+  }
+  const turns = async (count: number) => {
+    for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+  }
+  const visitorOf = (id: string, managers: string[]) => ({ id, email: `${id}@other.test`, role: 'operative', operativeMode: true, isActive: true, passwordSet: true, organizationId: 'org-other', homeOrganizationId: 'org-other', assignedManagerUserIds: managers })
+  const everybody = [reportA, reportB, visitorOf('v1', ['lm']), visitorOf('v2', []), visitorOf('v3', ['lm'])]
+  const levels = [lineManager, { ...lineManager, role: 'admin', adminAccess: true }]
+  const slow: PayProfileReader = {
+    readCollection: async () => {
+      await turns(below(6))
+      return everybody.map((person) => ({ id: person.id, data: { dayRate: 200 } }))
+    },
+    readDocument: async (_org, id) => {
+      await turns(below(6))
+      return { id, data: { dayRate: 200 } }
+    },
+  }
+  const wrong: string[] = []
+  for (let run = 0; run < 400; run += 1) {
+    resetPayProfilesForTests()
+    let viewer = levels[below(2)]
+    let people = [lineManager, ...everybody.filter(() => below(2) === 0)]
+    const viewerNow = () => viewer as never
+    const peopleNow = () => people as never
+    const reads = [refreshPayProfiles(ORG, viewerNow, peopleNow, slow)]
+    for (let step = 0; step < 8; step += 1) {
+      const event = below(4)
+      if (event === 0) reads.push(refreshPayProfiles(ORG, viewerNow, peopleNow, slow))
+      if (event === 1) {
+        viewer = levels[below(2)]
+        reads.push(refreshPayProfilesForViewer(ORG, viewerNow, peopleNow, slow))
+      }
+      if (event > 1) {
+        people = [lineManager, ...everybody.filter(() => below(3) > 0)]
+        reads.push(refreshPayProfilesForNewPeople(ORG, viewerNow, peopleNow, slow))
+      }
+      await turns(below(4))
+    }
+    await Promise.all(reads)
+    notePayRosterOverlaid(ORG, payProfileCacheVersion())
+    const plan = payProfileReadPlan(viewer as never, people as never, people as never)
+    for (const person of people) {
+      const theirs = plan.kind === 'all' || plan.ids.includes(person.id)
+      if (theirs && payProfilesStatusForPerson(ORG, person) !== 'ready') wrong.push(`${run}: ${person.id} stays loading`)
+      if (!theirs && cachedPayProfileFor(ORG, person)) wrong.push(`${run}: ${person.id} is still known`)
+    }
+  }
+  assert.deepEqual(wrong, [])
+})
+
+test('a read that never answers holds up nobody who signs in after it', async () => {
+  resetPayProfilesForTests()
+  on()
+  const never: PayProfileReader = { readCollection: () => new Promise(() => {}), readDocument: () => new Promise(() => {}) }
+  void refreshPayProfiles(ORG, admin as never, roster as never, never)
+  forgetPayProfiles()
+  const read = refreshPayProfiles(ORG, lineManager as never, roster as never, reader({})).then(() => 'read')
+  assert.equal(await Promise.race([read, new Promise((resolve) => setTimeout(() => resolve('waits'), 200))]), 'read')
+  await payProfilesSettled()
+  notePayRosterOverlaid(ORG, payProfileCacheVersion())
+  assert.equal(payProfilesStatusForPerson(ORG, reportA), 'ready')
+})
+
+test('a pay read that waited while another company was opened leaves the pay of that company alone', async () => {
+  resetPayProfilesForTests()
+  setSecuritySwitchConfigForTests({ privatePayOrganizationIds: [ORG, 'org-next'] })
+  adoptCurrentOrganization('org-next')
+  try {
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    const next = refreshPayProfiles('org-next', admin as never, roster as never, { ...reader({}), readCollection: async () => (await slow, [{ id: 'a', data: { dayRate: 200 } }]) })
+    // Asked for by something of the company before, which had not finished.
+    const waiting = refreshPayProfiles(ORG, admin as never, roster as never, reader({}))
+    answer()
+    assert.deepEqual([await next, await waiting], [true, false])
+    notePayRosterOverlaid('org-next', payProfileCacheVersion())
+    assert.equal(payProfilesStatusForPerson('org-next', reportA), 'ready')
+  } finally {
+    resetOrganizationContextForTests()
+  }
 })

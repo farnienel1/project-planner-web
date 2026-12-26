@@ -28,8 +28,8 @@ import { WRITE_CONFIRM_TIMEOUT_MS } from '@/lib/works/watchWrite'
 export type NewSubcontractorBookingDay = Omit<SubcontractorBookingCreateInput, 'id' | 'createdAtMs'>
 
 type DayAnswer = { outcome: NewRecordOutcome; error?: unknown }
-/** A picked day of a press: its booking's id, and the write once it was sent. */
-type OpenDay = { id: string; write?: Promise<DayAnswer> }
+/** A picked day of a press: its booking's id, the write once it was sent, and whether that write is over. */
+type OpenDay = { id: string; write?: Promise<DayAnswer>; over?: boolean }
 
 const openDays = new Map<string, OpenDay>()
 const DAY_MS = 86_400_000
@@ -55,14 +55,21 @@ export async function saveSubcontractorBookings(input: {
   // A day either side: a booking stored at another zone's midnight still counts on its own day.
   const instants = press.map(({ day }) => day.dateMs)
   const path = ['organizations', organizationId, 'subcontractorBookings'] as const
-  const stored = await withTimeout(
-    getDocsFromServer(
-      query(
-        collection(firestore, ...path),
-        where('date', '>=', Timestamp.fromMillis(Math.min(...instants) - DAY_MS)),
-        where('date', '<', Timestamp.fromMillis(Math.max(...instants) + 2 * DAY_MS))
-      )
-    ),
+  const sentBefore = press.filter(({ open }) => open.write).map(({ open }) => open)
+  const tried = sentBefore.map(({ id }) => id)
+  const [stored, ...ownCopies] = await withTimeout(
+    Promise.all([
+      getDocsFromServer(
+        query(
+          collection(firestore, ...path),
+          where('date', '>=', Timestamp.fromMillis(Math.min(...instants) - DAY_MS)),
+          where('date', '<', Timestamp.fromMillis(Math.max(...instants) + 2 * DAY_MS))
+        )
+      ),
+      // 1.193.0: what an earlier try of this press sent is asked for by its id too. A colleague may have moved it to another
+      // day since: it is saved, and is never written back over their change.
+      ...tried.map((id) => serverCopyOf(() => getDocFromServer(doc(firestore, ...path, id)))),
+    ]),
     timeoutMs,
     'subcontractor-bookings-read'
   ).catch((error) => {
@@ -71,9 +78,22 @@ export async function saveSubcontractorBookings(input: {
     throw new Error(press.some(({ open }) => open.write) ? SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE : OFFLINE_ONLINE_ONLY_MESSAGE)
   })
 
+  if (ownCopies.some((copy) => copy.state === 'unreached')) throw new Error(SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE)
+
+  // 1.194.0: an earlier try is over and its booking is not there: refused, or saved and deleted since. A deleted booking's
+  // id is never used again (§1), so this press makes a new booking.
+  sentBefore.forEach((open, index) => {
+    if (!open.over || ownCopies[index].state === 'found') return
+    open.id = newUppercaseUuid()
+    open.write = undefined
+  })
+
   const plan = subcontractorBookingSavePlan({
     requests: press.map(({ open, day }) => ({ ...day, id: open.id, dayKey: dayKeyInZone(new Date(day.dateMs), timeZone) })),
-    existing: stored.docs.flatMap((row) => parseSubcontractorBookingDocument(row.id, row.data() as Record<string, unknown>, { timeZone }) ?? []),
+    existing: [
+      ...stored.docs.flatMap((row) => parseSubcontractorBookingDocument(row.id, row.data() as Record<string, unknown>, { timeZone }) ?? []),
+      ...tried.filter((_, index) => ownCopies[index].state === 'found').map((id) => ({ id, subcontractorId: null, projectId: null, dayKey: '', timeSlot: null })),
+    ],
   })
   if (plan.message) {
     forget(press)
@@ -81,7 +101,10 @@ export async function saveSubcontractorBookings(input: {
   }
 
   const send = ({ open, day }: (typeof press)[number]): Promise<DayAnswer> => {
-    open.write = createSubcontractorBooking(firestore, organizationId, { ...day, id: open.id }, { userId }).then(
+    // 1.194.0: still on its way from an earlier try: never sent a second time, its own answer is waited for.
+    if (open.write) return open.write
+    open.over = false
+    const write = createSubcontractorBooking(firestore, organizationId, { ...day, id: open.id }, { userId }).then(
       () => ({ outcome: 'saved' as const }),
       async (error) => ({
         // It is there, whatever a colleague changed on it since: it was saved.
@@ -89,7 +112,12 @@ export async function saveSubcontractorBookings(input: {
         error,
       })
     )
-    return open.write
+    open.write = write
+    const over = () => {
+      if (open.write === write) open.over = true
+    }
+    void write.then(over, over)
+    return write
   }
   /** Its own booking, but only this device has it so far: the write is still on its way. */
   const onItsWay = new Set(stored.docs.filter((row) => row.metadata?.hasPendingWrites).map((row) => row.id))

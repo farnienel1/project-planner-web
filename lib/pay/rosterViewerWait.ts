@@ -29,6 +29,27 @@ export function rerunWhenViewerArrives(input: {
   })
 }
 
+let following = false
+
+/**
+ * Calls `changed` whenever the signed-in person changes, once for the whole browser tab: their level in the open company
+ * can answer after the people list, and an admin here reads everybody's pay (`refreshPayProfilesForViewer`). Calls `left`
+ * instead when they signed out, or somebody else is signed in now.
+ */
+export function followViewer(authStore: ViewerStore, changed: () => void, left: () => void): void {
+  if (following) return
+  following = true
+  const idOf = (user: unknown) => (user as { id?: unknown } | null)?.id
+  let viewer = authStore.getState().user
+  authStore.subscribe((state) => {
+    if (state.user === viewer) return
+    const before = viewer
+    viewer = state.user
+    if (before && idOf(before) !== idOf(viewer)) left()
+    else if (viewer) changed()
+  })
+}
+
 /** Tests only. */
 export function resetViewerWaitsForTests(): void {
   waiting.clear()

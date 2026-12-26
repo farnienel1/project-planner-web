@@ -61,7 +61,7 @@ export type CommandCentreMetricKey = keyof typeof COMMAND_CENTRE_METRICS
 
 /** The rules behind each "needs attention" reason (shown in the list's ⓘ). */
 export const ATTENTION_REASON_DEFINITIONS = {
-  scheduled: 'Scheduled for deletion (organizations/{id}.deletion, rulebook organizationDeletionState): the days left before it is erased.',
+  scheduled: 'Scheduled for deletion (organizations/{id}.deletion, rulebook organizationDeletionState): the days left before it is erased. "Still renewing": its subscription would be charged again (rulebook organizationSubscriptionRenews), so it is not erased until you cancel that in Stripe.',
   paymentFailed: 'billing.status is past_due or unpaid. "In grace" while the apps are still open (rulebook hasAccess, 7 days after the failed payment).',
   lapsed: 'Any other billing status that closes the apps (rulebook hasAccess is false): canceled, incomplete, paused and so on.',
   trialEnding: 'billing.status is trialing and billing.trialEnd is in the next 7 days (or has already passed while the status still says trialing).',

@@ -119,6 +119,85 @@ test('point 151: one toolbox talk PDF: the same steps for every app, times in th
   assert.deepEqual(JSON.parse(JSON.stringify(long)), long)
 })
 
+test('1.193.0: a name on the toolbox talk PDF is never cut, and an app that draws every letter loses none', () => {
+  type Text = Extract<R.SiteAuditReportOp, { kind: 'text' }>
+  const texts = (page: R.SiteAuditReportPage) => page.ops.filter((op): op is Text => op.kind === 'text')
+  /** The name column's lines of the whole document, joined as they are read. */
+  const nameColumn = (layout: R.ToolboxTalkPdfLayout) => layout.pages.flatMap((page) => texts(page).filter((op) => op.x === 34 && op.size === 10 && op.bold))
+  const talk = { id: 'T1', referenceCode: 'TBT-1', title: 'Ladders', purpose: 'Read this.', keyPoints: ['Check it.'], version: 1 }
+  const layoutOf = (names: string[], more: Partial<R.ToolboxTalkPdfInput> = {}) =>
+    R.toolboxTalkPdfLayout({
+      talk,
+      signatures: names.map((_, index) => ({ id: `s${index}`, userId: `u${index}`, status: 'pending' })),
+      users: names.map((firstName, index) => ({ id: `u${index}`, firstName, surname: '', tradeTypePreset: 'Electrician' })),
+      timeZone: 'Europe/London',
+      drawsAllLetters: true,
+      ...more,
+    })
+
+  // 26 letters: two lines, one row 12 points taller; the text of the next row starts under it.
+  const long = nameColumn(layoutOf(['Muhammad Abdul Rahman Khan', 'Pat Lee']))
+  assert.deepEqual(long.map((op) => op.text), ['Muhammad Abdul', 'Rahman Khan', 'Pat Lee'])
+  assert.deepEqual([long[1].baseline - long[0].baseline, long[2].baseline - long[0].baseline], [12, 44])
+  // One word of 40 letters is broken where the column ends, and nothing is added or lost.
+  const word = 'Wolfeschlegelsteinhausenbergerdorffwelch'
+  assert.equal(word.length, 40)
+  const broken = nameColumn(layoutOf([word])).map((op) => op.text)
+  assert.ok(broken.length > 1 && broken.join('') === word)
+  for (const line of broken) assert.ok(R.siteAuditReportTextWidth(line, 10, true) <= 595 * 0.26, line)
+
+  // Every script, whole: also from right to left, and an emoji is never taken apart.
+  const names = ['Иван Петров', 'Γιώργος Παπαδόπουλος', 'Łukasz Wiśniewski', 'Ștefan Ionuț', 'Nguyễn Thị Ánh Tuyết', 'Sam 👷🏽‍♂️ Hill', 'محمد عبد الرحمن', 'משה כהן', '王小明', `${'👨‍👩‍👧'.repeat(20)}`]
+  for (const name of names) {
+    const lines = nameColumn(layoutOf([name])).map((op) => op.text)
+    assert.equal(lines.join(name.includes(' ') ? ' ' : ''), name.normalize('NFC'), name)
+    for (const line of lines) assert.ok(!line.includes('?') && !line.includes('…') && !/^[\u200d\ufe0f]|\u200d$/.test(line), line)
+  }
+  // Without the input a letter Helvetica lacks is replaced as before: the letters differ, never the length of the list.
+  const before = nameColumn(layoutOf(names.slice(0, 3), { drawsAllLetters: undefined })).map((op) => op.text)
+  assert.deepEqual(before, ['???? ??????', '??????? ????????????', 'Lukasz Wisniewski'].flatMap((name) => R.wrapSiteAuditReportText(name, 10, 543 * 0.26 - 14, true)))
+
+  // Typed words: ≤ and ✓ stay, a title of any length is whole, and no label is dropped for want of room.
+  const trades = Array.from({ length: 14 }, (_, index) => `Trade number ${index}`)
+  const typed = layoutOf(['Pat Lee'], { talk: { ...talk, title: `Loads ≤ 25 kg ✓ ${'and more '.repeat(30)}`, trades }, projectLabel: 'C123 Station Road Extension Phase Two' })
+  const all = typed.pages.flatMap(texts)
+  assert.ok(all[5].text.startsWith('Loads ≤ 25 kg ✓'))
+  assert.equal(all.filter((op) => op.size === 22).map((op) => op.text).join(' ').split('more').length - 1, 30)
+  for (const word of [...trades.map((trade) => trade.split(' ')[2]), 'v1', 'Approved', 'Extension', 'Phase', 'Two']) assert.ok(all.some((op) => op.text.includes(word)), word)
+
+  // A grown row that does not fit starts the next page, whole and under the table's heading; nothing is over the footer.
+  const three = 'Maximiliana Alexandrina Featherstonehaugh Montgomery'
+  for (let count = 1; count <= 24; count += 1) {
+    const layout = layoutOf(Array.from({ length: count }, () => three))
+    const pages = layout.pages.map((page) => texts(page).filter((op) => op.x === 34 && op.size === 10 && op.bold))
+    assert.equal(pages.flat().length, count * 3)
+    for (const page of pages) assert.equal(page.length % 3, 0, 'a row is never split')
+    for (const page of layout.pages) for (const op of texts(page)) if (!op.text.startsWith('Generated')) assert.ok(op.baseline <= 842 - 40, op.text)
+  }
+  // A name longer than a page runs on over the next one.
+  const endless = Array.from({ length: 400 }, (_, index) => `Name${index}`).join(' ')
+  const run = layoutOf([endless])
+  assert.ok(run.pages.length > 1)
+  assert.equal(nameColumn(run).map((op) => op.text).join(' '), endless)
+  for (const page of run.pages) for (const op of texts(page)) if (!op.text.startsWith('Generated')) assert.ok(op.baseline <= 842 - 40, op.text)
+})
+
+test('1.193.0: the site audit report draws every letter too, when the app can', () => {
+  const audit = { projectJobNumber: 'C1', projectName: 'Дом Łódź', type: 'Safety ≤ 2 m', authorName: '👷🏽 Łukasz Żółć', dateMs: Date.parse('2026-07-01T10:00:00Z'), items: [{ id: 'i', title: 'Tick ✓', comments: 'Комментарий', assignee: 'محمد علي' }] }
+  const words = (drawsAllLetters?: boolean) =>
+    R.siteAuditReportTextLines(R.siteAuditReportLayout(R.siteAuditReportInput({ audit, organizationName: 'Żółw Компания', timeZone: 'Europe/London', drawsAllLetters }))).flat()
+  const all = words(true)
+  for (const text of ['ŻК', 'Żółw Компания', 'C1 Дом Łódź', 'Safety ≤ 2 m audit', '👷🏽 Łukasz Żółć', '👷🏽. Łukasz Żółć', 'Tick ✓', 'Комментарий', 'محمد علي']) assert.ok(all.includes(text), text)
+  assert.ok(!all.some((text) => text.includes('?')))
+  assert.ok(words().includes('? Lukasz Zólc') || words().includes('? Lukasz Zolc'))
+  assert.equal(words().length, all.length)
+  // Half an emoji is no letter in any font: it prints nothing; a whole one, and the letters around it, stay. (Not a
+  // contract sample: a phone's text cannot hold one.)
+  assert.equal(R.siteAuditReportText('Łukasz \ud83d Lee\udc77 👷🏽', true), 'Łukasz  Lee 👷🏽')
+  assert.equal(R.siteAuditReportText('Sam \ud83d Lee'), 'Sam ? Lee')
+  assert.equal(R.documentBrandInitials('\ud83d Żółw', true), 'Ż')
+})
+
 test('point 169: "New task" offers every live job, the projects first, as the website did', () => {
   const projects = [{ id: 'P1', jobNumber: 'C123', siteName: 'Station Rd', isLive: true }, { id: 'P2', jobNumber: 'C9', isLive: false }, { id: 'P3', jobNumber: 'C7', siteName: '' }]
   assert.deepEqual(R.newTaskJobs({ projects, smallWorks: [{ id: 'S1', siteName: 'Mill Lane' }, { id: 'S2' }] }), [

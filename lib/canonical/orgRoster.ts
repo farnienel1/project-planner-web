@@ -94,6 +94,11 @@ type PersonHere = Record<string, unknown> & { organizationId?: unknown; homeOrga
 const elsewhere = (organizationId: unknown, person: PersonHere | null | undefined): boolean =>
   ownCompanyIsAnother({ organizationId, homeOrganizationId: person?.homeOrganizationId || person?.organizationId })
 
+/** 1.193.0: Deactivate on the Super Admin (`isSuperAdminHere`): refused with these words. */
+export const SUPER_ADMIN_NOT_DEACTIVATED_MESSAGE = 'The Super Admin cannot be deactivated.'
+/** 1.193.0: who made this company and who is on its list could not be read before a change of status or level: refused. */
+export const COMPANY_DETAILS_UNREAD_MESSAGE = "This company's details could not be read, so nothing was changed. Try again."
+
 /**
  * 1.191.0 (§11, the owner's list, 89): whether a person is Super Admin of the open company. Its creator is. The mark on an
  * account (`isSuperAdminAccount`) is the one of the person's own company, so somebody whose own company is another one

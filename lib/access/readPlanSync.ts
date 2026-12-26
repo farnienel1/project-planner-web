@@ -3,6 +3,7 @@
  * their operatives rows change and their job documents when their own bookings change. Loaded lazily by the stores so
  * they never import each other. 1.33.0: admins and every manager read whole collections and never re-plan here.
  */
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { setBookingPlanInputs, webJobAccessViewer } from '@/lib/access/readPlan'
 import { onSecuritySwitchChange } from '@/lib/access/securitySwitches'
 import { readsEveryBooking } from '@/lib/canonical'
@@ -84,8 +85,14 @@ async function rereadPay(): Promise<void> {
   ])
   const organizationId = useOrgUserStore.getState().rosterLoadedOrgId
   if (!organizationId) return
-  await refreshPayProfiles(organizationId, useAuthStore.getState().user as never, useOrgUserStore.getState().users as never)
+  // The company or the person may change while a step is waited for: the rest is theirs to ask for.
+  const person = useAuthStore.getState().user?.id
+  const stillOpen = () => useAuthStore.getState().user?.id === person && useOrgUserStore.getState().rosterLoadedOrgId === organizationId && liveResultStillCurrent(organizationId)
+  if (!stillOpen()) return
+  await refreshPayProfiles(organizationId, () => useAuthStore.getState().user as never, () => useOrgUserStore.getState().users as never)
+  if (!stillOpen()) return
   await useOrgUserStore.getState().loadUsers(organizationId, { force: true })
+  if (!stillOpen()) return
   unsubscribeOrgCollection('operativeStore:operatives')
   await useOperativeStore.getState().loadOperatives(organizationId, { force: true })
 }

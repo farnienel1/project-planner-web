@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server'
 import { apiObject, apiText, readApiBody } from '@/lib/security/apiBody'
-import { bearerToken, firestoreGet, firestorePatch, restFieldsToPlain, stringField } from '@/lib/owner/firestoreRest'
+import { FirestoreChangedMeanwhileError, bearerToken, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { enforceRateLimit, isFirebaseUser, jsonError } from '@/lib/security/apiGuard'
 import { parseOrganizationId } from '@/lib/security/requireOrgAccess'
 import { requireOwner } from '@/lib/owner/requireOwner'
 import { clearOwnerDirectoryCache } from '@/lib/owner/directoryServer'
 import { OWNER_AUDIT_UNAVAILABLE_MESSAGE, beginOwnerAudit, type OwnerAuditRun } from '@/lib/owner/ownerAudit'
 import { ORGANIZATION_RESTORED_MESSAGE, canRestoreOrganization } from '@/lib/canonical/organizationDeletion'
-import { resumeSubscription } from '@/lib/organizationDeletion/server'
+import { OrganizationBeingErasedError, restoreOrganizationDocument, resumeSubscription } from '@/lib/organizationDeletion/server'
 
 export const runtime = 'nodejs'
 
@@ -16,7 +16,8 @@ export const runtime = 'nodejs'
  * `restoreBy: 'platform_owner'`, so only the platform owner may restore it — and the owner never sees the locked
  * screen that carries the super admin's Restore. This owner-only route removes `deletion` with the owner's token (the
  * security rules let the platform owner write the organisation document), resumes the subscription when it is still
- * in its period, and writes an audit row. Nothing is restored after `erased`.
+ * in its period, and writes an audit row. Nothing is restored from the moment the daily eraser begins
+ * (`restoreOrganizationDocument`).
  */
 export async function POST(request: NextRequest) {
   const limited = enforceRateLimit(request, 'owner-restore-org', 10, 10 * 60 * 1000)
@@ -47,15 +48,11 @@ export async function POST(request: NextRequest) {
     return jsonError(OWNER_AUDIT_UNAVAILABLE_MESSAGE, 502)
   }
   try {
-    await firestorePatch(
-      token,
-      `organizations/${organizationId}`,
-      { updatedBy: stringField(owner.uid), updatedFrom: stringField('web') },
-      ['deletion', 'updatedBy', 'updatedFrom']
-    )
+    await restoreOrganizationDocument(token, organizationId, owner.uid)
   } catch (error) {
     console.error('[owner/restore-organisation]', error)
     await audit.fail(error)
+    if (error instanceof OrganizationBeingErasedError || error instanceof FirestoreChangedMeanwhileError) return jsonError(error.message, 409)
     return jsonError('Could not restore the organisation.', 502)
   }
   clearOwnerDirectoryCache()

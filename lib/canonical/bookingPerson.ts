@@ -134,6 +134,21 @@ export function ownReadIdsForAccount(
 }
 
 /**
+ * 1.194.0 (point 93): the logins from before that `ownReadIdsForAccount` leaves out in the open company, in stored order.
+ * The security rules take one of them there when that company invited it and the present login to the same email address
+ * and nobody goes by it any more; the app cannot tell which, so each is asked for on its own (`formerLoginIds` of
+ * `bookingQueryPlan`) and a refused one is no rows. Empty at home and while reads are not the person's own.
+ */
+export function formerLoginReadIds(
+  account: BookingPersonAccount & { homeOrganizationId: unknown },
+  operatives: readonly BookingPersonOperative[],
+  options: { organizationId: unknown; ownReadsOnly: boolean }
+): string[] {
+  const asked = new Set(ownReadIdsForAccount(account, operatives, options).map(idKey))
+  return bookingIdsForAccount({ id: account.id, formerIds: account.formerIds }, []).filter((id) => !asked.has(idKey(id)))
+}
+
+/**
  * The lookups `resolveBookingPerson` makes. Each returns the FIRST row in the given order that matches (as
  * `Array.find` does), so the scanning and the indexed versions below give the same answer.
  */

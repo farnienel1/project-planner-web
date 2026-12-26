@@ -63,6 +63,7 @@ export async function buildToolboxTalkPdf(input: ToolboxTalkPdfInput): Promise<U
     users: input.users,
     projectLabel: input.projectLabel,
     timeZone: organizationZoneOr(input.timeZone),
+    drawsAllLetters: true,
   })
   return renderSiteAuditReportPdf(layout, images)
 }

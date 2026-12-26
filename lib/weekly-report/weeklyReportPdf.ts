@@ -1,36 +1,44 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, rgb, type PDFPage } from 'pdf-lib'
 import { formatReportPeriodLabel } from '@/lib/weekly-report/invoicingPeriodUtils'
-import { currencySymbol } from '@/lib/canonical'
+import { currencySymbol, siteAuditGraphemes, siteAuditReportText, wrapSiteAuditReportText } from '@/lib/canonical'
+import { pdfLetters, type PdfLetters } from '@/lib/pdf/pdfLetters'
 import { WEEKLY_REPORT_BRAND, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
+
+type Ink = [number, number, number]
 
 const PAGE_W = 842
 const PAGE_H = 595
 const MARGIN = 28
 const NAVY = rgb(0.059, 0.153, 0.267)
 const BLUE = rgb(0.114, 0.306, 0.847)
-const WHITE = rgb(1, 1, 1)
-const INK = rgb(0.08, 0.11, 0.16)
-const GREEN = rgb(0.08, 0.33, 0.18)
+const WHITE: Ink = [1, 1, 1]
+const INK: Ink = [0.08, 0.11, 0.16]
+const GREEN: Ink = [0.08, 0.33, 0.18]
 const ROW = rgb(0.973, 0.98, 0.988)
 const LINE = rgb(0.86, 0.89, 0.93)
 
+/** Plain quotes, dashes and marks; every letter stays (it is drawn by `pdfLetters`). */
 function pdfText(value: string): string {
-  return value
+  const plain = value
     .replace(/\u2018|\u2019/g, "'")
     .replace(/\u201C|\u201D/g, '"')
-    .replace(/\u2013|\u2014/g, '-')
+    .replace(/\u2013|\u2014|\u2212/g, '-')
     .replace(/\u2026/g, '...')
     .replace(/\u2713/g, 'OK')
-    .replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF\u20AC]/g, '')
+  return siteAuditReportText(plain, true).replace(/\n/g, ' ')
 }
 
 type Draw = {
   doc: PDFDocument
   page: PDFPage
   y: number
-  font: PDFFont
-  bold: PDFFont
+  letters: PdfLetters
+}
+
+/** One line of text with its baseline at `y`. */
+function put(draw: Draw, text: string, x: number, y: number, size: number, bold: boolean, color: Ink): void {
+  draw.letters.draw(draw.page, text, { x, y, size, bold, color })
 }
 
 function addPage(draw: Draw): void {
@@ -52,39 +60,32 @@ function section(draw: Draw, title: string): void {
     height: 18,
     color: BLUE,
   })
-  draw.page.drawText(pdfText(title), {
-    x: MARGIN + 8,
-    y: draw.y,
-    size: 10,
-    font: draw.bold,
-    color: WHITE,
-  })
+  put(draw, pdfText(title), MARGIN + 8, draw.y, 10, true, WHITE)
   draw.y -= 16
 }
 
-function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
+/** A column's heading (our own words), shortened when its column is too narrow for it. */
+function fitText(letters: PdfLetters, text: string, size: number, maxWidth: number): string {
   const clean = pdfText(text)
-  if (font.widthOfTextAtSize(clean, size) <= maxWidth) return clean
-  let clipped = clean
-  while (clipped.length > 1 && font.widthOfTextAtSize(`${clipped}...`, size) > maxWidth) {
-    clipped = clipped.slice(0, -1)
-  }
-  return clipped ? `${clipped}...` : ''
+  if (letters.bold.widthOfTextAtSize(clean, size) <= maxWidth) return clean
+  const clipped = siteAuditGraphemes(clean)
+  while (clipped.length > 1 && letters.bold.widthOfTextAtSize(`${clipped.join('')}...`, size) > maxWidth) clipped.pop()
+  return clipped.length > 0 ? `${clipped.join('')}...` : ''
 }
 
-/** A note on as many lines as it needs: a cell cuts what does not fit, and a note names people. One that fits is one line. */
-function noteLines(text: string, font: PDFFont): string[] {
-  const lines: string[] = []
-  for (const word of text.split(' ')) {
-    const longer = lines.length > 0 ? `${lines[lines.length - 1]} ${word}` : word
-    if (lines.length === 0 || font.widthOfTextAtSize(pdfText(longer), 8) > PAGE_W - MARGIN * 2 - 6) lines.push(word)
-    else lines[lines.length - 1] = longer
-  }
-  return lines
+/** A cell or note on as many lines as it needs: a name is never cut. One that fits is one line. */
+function cellLines(letters: PdfLetters, text: string, bold: boolean, maxWidth: number): string[] {
+  const clean = pdfText(text)
+  const fits = (bold ? letters.bold : letters.regular).widthOfTextAtSize(clean, 8) <= maxWidth
+  return fits ? [clean] : wrapSiteAuditReportText(clean, 8, maxWidth, bold, true)
 }
+
+/** Each further line of a cell makes its row this much taller; a row of more lines runs on as another row. */
+const CELL_LINE = 9.5
+const ROW_MAX_LINES = 40
 
 const AMBER = rgb(0.996, 0.953, 0.78)
-const AMBER_INK = rgb(0.57, 0.25, 0.05)
+const AMBER_INK: Ink = [0.57, 0.25, 0.05]
 
 function table(draw: Draw, headers: string[], rows: string[][], options: { weights?: number[]; tones?: ReadonlyArray<string | null> } = {}): void {
   const width = PAGE_W - MARGIN * 2
@@ -105,13 +106,7 @@ function table(draw: Draw, headers: string[], rows: string[][], options: { weigh
       color: NAVY,
     })
     headers.forEach((header, index) => {
-      draw.page.drawText(fitText(header, draw.bold, 7, textWidthOf(index)), {
-        x: xs[index] + 3,
-        y: draw.y - 7,
-        size: 7,
-        font: draw.bold,
-        color: WHITE,
-      })
+      put(draw, fitText(draw.letters, header, 7, textWidthOf(index)), xs[index] + 3, draw.y - 7, 7, true, WHITE)
     })
     draw.y -= rowHeight
   }
@@ -125,42 +120,43 @@ function table(draw: Draw, headers: string[], rows: string[][], options: { weigh
       return
     }
     stripe += 1
-    if (draw.y - rowHeight < MARGIN) {
-      addPage(draw)
-      paintHeader()
-    }
     const tone = options.tones?.[rowIndex] ?? null
     const total = tone === 'total' || (!options.tones && row.some((cell) => /total/i.test(cell)))
     const warn = tone === 'warn'
-    if (stripe % 2 === 0 || total || warn) {
-      draw.page.drawRectangle({
-        x: MARGIN,
-        y: draw.y - rowHeight + 4,
-        width,
-        height: rowHeight,
-        color: warn ? AMBER : total ? rgb(0.9, 0.97, 0.93) : ROW,
-      })
-    }
-    row.forEach((cell, index) => {
+    const cells = row.map((cell, index) => {
       // A check line spans the row from its cell (it is the only text on the row).
       const spans = warn || tone === 'good' ? row.slice(index + 1).every((rest) => rest === '') : false
-      const room = spans ? PAGE_W - MARGIN - xs[index] - 6 : textWidthOf(index)
-      const clipped = fitText(cell, total || warn ? draw.bold : draw.font, 8, room)
-      draw.page.drawText(clipped, {
-        x: xs[index] + 3,
-        y: draw.y - 7,
-        size: 8,
-        font: total || warn ? draw.bold : draw.font,
-        color: warn ? AMBER_INK : total || tone === 'good' ? GREEN : INK,
+      return cellLines(draw.letters, cell, total || warn, spans ? PAGE_W - MARGIN - xs[index] - 6 : textWidthOf(index))
+    })
+    const count = Math.max(...cells.map((lines) => lines.length))
+    for (let from = 0; from < count; from += ROW_MAX_LINES) {
+      const height = rowHeight + (Math.min(count - from, ROW_MAX_LINES) - 1) * CELL_LINE
+      if (draw.y - height < MARGIN) {
+        addPage(draw)
+        paintHeader()
+      }
+      if (stripe % 2 === 0 || total || warn) {
+        draw.page.drawRectangle({
+          x: MARGIN,
+          y: draw.y - height + 4,
+          width,
+          height,
+          color: warn ? AMBER : total ? rgb(0.9, 0.97, 0.93) : ROW,
+        })
+      }
+      cells.forEach((lines, index) => {
+        lines.slice(from, from + ROW_MAX_LINES).forEach((line, at) => {
+          put(draw, line, xs[index] + 3, draw.y - 7 - at * CELL_LINE, 8, total || warn, warn ? AMBER_INK : total || tone === 'good' ? GREEN : INK)
+        })
       })
-    })
-    draw.page.drawLine({
-      start: { x: MARGIN, y: draw.y - rowHeight + 4 },
-      end: { x: PAGE_W - MARGIN, y: draw.y - rowHeight + 4 },
-      thickness: 0.4,
-      color: LINE,
-    })
-    draw.y -= rowHeight
+      draw.page.drawLine({
+        start: { x: MARGIN, y: draw.y - height + 4 },
+        end: { x: PAGE_W - MARGIN, y: draw.y - height + 4 },
+        thickness: 0.4,
+        color: LINE,
+      })
+      draw.y -= height
+    }
   })
 }
 
@@ -170,53 +166,35 @@ export async function buildWeeklyReportPdf(data: WeeklyReportData): Promise<Uint
   // Organisation money (`formatMoney`) as Helvetica can draw it : an undrawable symbol becomes the code.
   const pdfCell = (cell: string) => (drawable || !symbol ? cell : cell.split(symbol).join(`${String(data.currencyCode).toUpperCase()} `))
   const doc = await PDFDocument.create()
-  const font = await doc.embedFont(StandardFonts.Helvetica)
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+  const periodLabel = formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end)
+  const generatedLabel = weeklyReportGeneratedLabel(data)
+  // Rulebook 1.51.0 (Q4f): the same sections and rows as the screen, the HTML and the Excel file.
+  const sections = weeklyReportSections(data).map((part) => ({ ...part, rows: part.rows.map((row) => row.map(pdfCell)) }))
+  const words = pdfText(JSON.stringify([sections, data.organizationName, data.invoicingPeriodLabel, periodLabel, generatedLabel]))
   const draw: Draw = {
     doc,
     page: doc.addPage([PAGE_W, PAGE_H]),
     y: PAGE_H - MARGIN,
-    font,
-    bold,
+    letters: await pdfLetters(doc, words),
   }
 
-  const periodLabel = formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end)
-  const generatedLabel = weeklyReportGeneratedLabel(data)
   draw.page.drawRectangle({ x: 0, y: PAGE_H - 78, width: PAGE_W, height: 78, color: NAVY })
-  draw.page.drawText(WEEKLY_REPORT_BRAND, { x: MARGIN, y: PAGE_H - 22, size: 8, font: bold, color: rgb(0.58, 0.77, 0.99) })
-  draw.page.drawText(pdfText(data.organizationName || 'Weekly report'), {
-    x: MARGIN,
-    y: PAGE_H - 40,
-    size: 16,
-    font: bold,
-    color: WHITE,
-  })
-  draw.page.drawText('WEEKLY REPORT', { x: MARGIN, y: PAGE_H - 56, size: 9, font: bold, color: rgb(0.75, 0.86, 0.99) })
-  draw.page.drawText(pdfText(`Period: ${periodLabel}    Invoicing period: ${data.invoicingPeriodLabel}`), {
-    x: MARGIN,
-    y: PAGE_H - 70,
-    size: 8,
-    font,
-    color: WHITE,
-  })
+  put(draw, WEEKLY_REPORT_BRAND, MARGIN, PAGE_H - 22, 8, true, [0.58, 0.77, 0.99])
+  put(draw, pdfText(data.organizationName || 'Weekly report'), MARGIN, PAGE_H - 40, 16, true, WHITE)
+  put(draw, 'WEEKLY REPORT', MARGIN, PAGE_H - 56, 9, true, [0.75, 0.86, 0.99])
+  put(draw, pdfText(`Period: ${periodLabel}    Invoicing period: ${data.invoicingPeriodLabel}`), MARGIN, PAGE_H - 70, 8, false, WHITE)
   draw.y = PAGE_H - 96
-  draw.page.drawText(pdfText(`Generated ${generatedLabel}`), {
-    x: MARGIN,
-    y: draw.y,
-    size: 8,
-    font,
-    color: INK,
-  })
+  put(draw, pdfText(`Generated ${generatedLabel}`), MARGIN, draw.y, 8, false, INK)
   draw.y -= 8
 
-  // Rulebook 1.51.0 (Q4f): the same sections and rows as the screen, the HTML and the Excel file.
-  for (const part of weeklyReportSections(data)) {
+  for (const part of sections) {
     section(draw, part.title)
     const rows = part.rows.length ? part.rows : [[part.empty, ...part.headers.slice(1).map(() => '')]]
-    table(draw, part.headers, rows.map((row) => row.map(pdfCell)), { weights: part.weights, tones: part.rows.length ? part.tones : undefined })
-    if (part.note) table(draw, [''], noteLines(part.note, font).map((line) => [line]))
+    table(draw, part.headers, rows, { weights: part.weights, tones: part.rows.length ? part.tones : undefined })
+    if (part.note) table(draw, [''], cellLines(draw.letters, part.note, false, PAGE_W - MARGIN * 2 - 6).map((line) => [line]))
   }
 
+  await draw.letters.finish()
   return doc.save()
 }
 

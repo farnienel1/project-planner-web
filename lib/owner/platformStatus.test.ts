@@ -55,6 +55,7 @@ test('platformConfig/app: minimum builds and switches read like securitySwitchOn
     privatePayOrganizationIds: ['o1', 'o2', ''],
     ghostAccountsOrganizationIds: ['o3'],
     organizationErasureEnabled: false,
+    expiredRecordDeletionEnabled: true,
   })
   assert.equal(status.minimumIosBuild, 10)
   assert.equal(status.minimumAndroidBuild, 7)
@@ -65,6 +66,7 @@ test('platformConfig/app: minimum builds and switches read like securitySwitchOn
   assert.equal(byField.ghostAccounts, 'On for 1 organisation')
   assert.equal(byField.operativeOwnLeave, 'Off')
   assert.equal(byField.organizationErasureEnabled, 'Off')
+  assert.equal(byField.expiredRecordDeletionEnabled, 'On everywhere')
   const empty = platformConfigStatus(null)
   assert.equal(empty.minimumIosBuild, null)
   assert.equal(empty.minimumAndroidBuild, null)

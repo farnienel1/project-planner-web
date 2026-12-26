@@ -2322,10 +2322,10 @@ From the Android chat's priority list of 17 Dec (P68 a, P71, P222–P231, P255, 
 | 21 Dec | **P145: the Processors page names Android** on Firebase, push (FCM only), App Check (Play Integrity) and WhatsApp; not on map or postcode services. | done web; **wording owner-approved 23 Dec** |
 | 23 Dec | Judgement call: the Privacy Policy is unchanged. It names no app platform (iPhone and web are not named either) and points to the Processors page, so the legal pack version stays 1.1. | to confirm |
 | 23 Dec | Judgement call: a footer link, "Delete your account", under Legal on every public page. | to confirm |
-| 23 Dec | **Question:** after a deletion the server keeps the email address (`adminJobs`) and the IP address (`adminAuditLog`) with no end date. The new page says so. Keep as is, or set an end date (a code change)? | question |
+| 23 Dec | **Question:** after a deletion the server keeps the email address (`adminJobs`) and the IP address (`adminAuditLog`) with no end date. The new page says so. Keep as is, or set an end date (a code change)? | answered 26 Dec: 12 months (1.194.0) |
 | 23 Dec | **Question:** "after which its data is erased" is true only while `platformConfig/app.organizationErasureEnabled` is on (rulebook §20; off = dry run). The sentence is already in the Privacy Policy. Confirm the switch is on before launch. | question |
 | 23 Dec | The App Check row also names iOS (App Attest), which the iPhone app already uses. | done web; wording owner-approved 23 Dec |
-| 23 Dec | **Question:** the Privacy Policy says usage events and sessions are kept for 13 months, but no code that removes them was found in this repository. Is it set up elsewhere? | question |
+| 23 Dec | **Question:** the Privacy Policy says usage events and sessions are kept for 13 months, but no code that removes them was found in this repository. Is it set up elsewhere? | answered 26 Dec: built (1.194.0) |
 | 23 Dec | **Question:** an account deletion removes at most 300 notifications and 300 usage sessions, and unlinks at most 6,000 usage events. The page says some can remain. Fix the code so all go? | question |
 | 23 Dec | **Pay: a declined item given a new amount pays the amount typed.** £40.00 declined, then changed to £25.00, pays £25.00, on every app (owner: "yes pay £25"). Answers the 22 Dec P233 bug row. | done web + rulebook (1.145.0, `timesheetEntryAmountEdit`); iOS open (hand-off v1.145.0) |
 | 23 Dec | Judgement calls in 1.145.0: (1) typing the original £40.00 after a decline approves the item, so it pays £40.00; (2) after a decline an amount a penny away (£40.01) is paid as typed, although the general 1p question is still open; (3) items already saved the old way are not changed: they keep paying the original amount, and the rulebook (§8) says how to recognise them. | done, owner to confirm; the 1p question in (2): answered 26 Dec, one penny is a change everywhere (1.190.0) |
@@ -3173,7 +3173,7 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | The supplier page is brought up to date. | done web (1.192.0) |
 | 26 Dec | The iPhone's privacy file names everything the app collects. | done iOS (#389) |
 | 26 Dec | Photos of every format are stored without the place they were taken, on every app. | done web (1.192.0); Android in work; iPhone to check |
-| 26 Dec | Usage data is kept 13 months, the record of a deleted account 12 months. | in work; the owner deploys the clean-up and switches it on |
+| 26 Dec | Usage data is kept 13 months, the record of a deleted account 12 months. | ✓ built (1.194.0); the owner deploys the clean-up and switches it on |
 | 26 Dec | No app asks for health data; the leave notes carry a short hint not to write medical details there. | done web (1.192.0); iPhone and Android follow |
 | 26 Dec | The Privacy Policy names the private items and an age of 16 or over. It goes live only after the owner's legal adviser has read it. | words in work |
 
@@ -3184,3 +3184,26 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **37**: a job's Health & safety has one copy, the phones'. What only the website's second copy held is moved over once per job, when it is opened or saved on the website; that copy is then marked and no longer used. Nothing is deleted. | ✓ built, website; nothing to change on the phones |
 | 26 Dec | **65**: an exact repeat of a sub contractor booking is refused: same firm, job, day, slot or hours, and people. The same press again after a lost answer finds its own booking. Anything that differs is booked. | ✓ built, rulebook + website; iPhone and Android follow, and where the iPhone shows the words is asked separately |
 | 26 Dec | **To confirm, 65:** the *people* are compared, not only how many: Dave alone and Steve alone are two bookings. When some of the picked days repeat, those are left out without a word and the others are booked, as for the company's own people. | built so |
+
+## 26 Dec: names and letters on every PDF (1.193.0)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | From "Polish it all!": on a document somebody signs or is paid by, a name is never cut and no letter is replaced or left out. | ✓ built, website; the phones after their sync |
+| 26 Dec | **To ask:** a company name longer than two lines beside a logo still ends "…" (decision of 8 Dec); a third line? | open |
+| 26 Dec | **To ask:** the website's Weekly report rows now grow for a long name; shall the iPhone's grow too? | open |
+
+## 26 Dec: deleted companies and old records (1.194.0)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | Usage events and sessions are deleted after 13 months, the record of a deleted account after 12 months, and deleted companies really are erased (owner: yes). | ✓ built; both switches off until the owner turns them on after reading the log |
+| 26 Dec | **To confirm:** once the erasure of a company has begun, nobody can restore it, not even the platform owner. Until that moment a restore works as before, also after day 30. | built so |
+| 26 Dec | **To confirm:** somebody whose own company was erased before, and who belongs to no other one, goes with the last company they were in. Nobody with a live company, a membership or a company that is being set up. | built so |
+| 26 Dec | **To confirm:** a company whose subscription would be charged again is not erased until it is cancelled in Stripe. The owner console says so. | built so |
+| 26 Dec | **To confirm:** the record of a deleted account is two entries, one with the email address and one with the IP address; both go after 12 months. A deletion that never finished is kept, because the next try needs its email address. | built so |
+| 26 Dec | **To confirm:** with a company also go its requests to change a sign-in email, its account confirmations and its insurance share links. The log of opened links stays (24 Nov, 2 years). | built so |
+| 26 Dec | **To confirm:** the clean-up also deletes a company's member details of somebody whose account is gone, under the same switch. | built so |
+| 26 Dec | **Sam opens his own timesheets saved under a login that was deleted since**, with private pay on, on My Timesheets and in the timesheet itself. Not when somebody goes by that login, and never a colleague's. Owner: "Go with all recomendations", and yes to the security rule change. | ✓ web (1.194.0); the security rules follow in their own version; phones follow |
+| 26 Dec | **In a second company Sam sees his own bookings under a login from before**, so his timesheet there is complete. The proof is that company's own record: it invited both logins to the same email address. His first company's word alone is not enough. Same two answers of the owner. | ✓ web (1.194.0); the security rules follow in their own version; phones follow |
+| 26 Dec | **To confirm:** when the second company holds no invitation for one of the two logins (joined before invitations were linked, or removed there), nothing changes for that person: the days stay with the office. | built so |

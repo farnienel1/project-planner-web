@@ -10,8 +10,8 @@
  *     `organizationDeletedMessage` and the super admin (when `restoreBy` is `super_admin`) also sees Restore
  *     (`canRestoreOrganization`). Restore removes `deletion` and resumes the subscription when it is still in its
  *     period.
- *   - After `eraseAfter` a daily server job erases it (`organizationEraseDue`): organisation subcollections, the
- *     organisation document, its Storage files, memberships and email claims; users documents whose only
+ *   - After `eraseAfter` a daily server job erases it (`organizationEraseDue`), unless its subscription still renews
+ *     (`organizationSubscriptionRenews`): organisation subcollections, the organisation document, its Storage files, memberships and email claims; users documents whose only
  *     organisation it was are anonymised and deleted; an audit row `erasedOrganizations/{orgId}`
  *     (`erasedOrganizationAuditFields`: `erasedAt`, `name`; no personal data) is written.
  *   - "Delete my account" (`accountDeletionPath`): a super admin with other active members hands super admin to
@@ -136,6 +136,21 @@ export function organizationDeletionState(org: unknown, now: number = Date.now()
 export function organizationEraseDue(org: unknown, now: number = Date.now()): boolean {
   const state = organizationDeletionState(org, now)
   return state.state === 'scheduled' && state.due
+}
+
+const RENEWING_STATUSES = new Set(['active', 'trialing', 'past_due'])
+
+/**
+ * Rulebook 1.194.0 §20: true while the stored subscription would be charged again: Stripe's status is active, trialing
+ * or past_due and nothing ends it at the end of the period. Such an organisation is not erased, however long ago it was
+ * deleted, until the subscription is cancelled in Stripe. Without a Stripe status in `billing` yet, the older
+ * `subscription` map counts when it names a Stripe subscription.
+ */
+export function organizationSubscriptionRenews(org: unknown): boolean {
+  const billing = record(record(org).billing)
+  const older = record(record(org).subscription)
+  const plan = !['', 'none', 'pending'].includes(text(billing.status)) ? billing : text(older.stripeSubscriptionId) ? older : {}
+  return RENEWING_STATUSES.has(text(plan.status)) && plan.cancelAtPeriodEnd !== true
 }
 
 /** The erase day as shown to people ("3 January 2027"), in the organisation zone. */

@@ -162,6 +162,9 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
     if (rawSame(before, after)) return { written: 0, reason: 'no change the rule reads' }
     const org = await store.organization(orgId)
     if (!org) return { written: 0, reason: 'organisation missing' }
+    // A deleted organisation is locked for everybody. When it is erased (§20) its bookings go one by one, and a person
+    // kept for another company would be told that their signed timesheet has changed.
+    if (canonical.organizationDeletionState(org, now()).state !== 'active') return { written: 0, reason: 'organisation scheduled for deletion' }
     const timeZone = canonical.organizationTimeZone(org.countryCode)
     const beforeDoc = bookingDocument(canonical, collection, bookingId, before, timeZone)
     const afterDoc = bookingDocument(canonical, collection, bookingId, after, timeZone)

@@ -171,7 +171,7 @@ import {
 } from '@/lib/timesheets/timesheetDraft'
 import { buildTimesheetInvoiceHtml, printTimesheetInvoice } from '@/lib/timesheets/invoiceGenerator'
 import {
-  buildTimesheetInvoicePdf,
+  buildTimesheetInvoicePdfAllLetters,
   timesheetInvoicePdfFileName,
 } from '@/lib/timesheets/invoicePdf'
 import {
@@ -239,7 +239,7 @@ import { useOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { ClaimEvidencePicker, EvidenceLinks, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
 import { deleteOwnClaimFiles, discardClaimEvidence, storedFileBytes } from '@/lib/payeClaims/payeClaimsData'
-import { loadExportModule } from '@/lib/pdf/loadExportModule'
+import { PDF_LOAD_FAILED_MESSAGE, loadExportModule } from '@/lib/pdf/loadExportModule'
 
 // Rulebook 1.45.0: the evidence pages after the invoice (pdf-lib loads only when an invoice has evidence).
 const appendTimesheetEvidencePages: typeof import('@/lib/payeClaims/payeClaimReportPdf').appendTimesheetEvidencePages = (...args) =>
@@ -1864,7 +1864,7 @@ export function TimesheetPeriodPage({
   }
 
   // Download only — iOS Generate Invoice does not set exportedAt. Email and export does.
-  const runInvoiceGeneration = (taxIds: { utrNumber?: string; vatNumber?: string } = invoiceTaxIds) => {
+  const runInvoiceGeneration = async (taxIds: { utrNumber?: string; vatNumber?: string } = invoiceTaxIds) => {
     if (!organization || !fullyApproved || !payInputs.ready || snapshotBeingRebuilt) return
     const subject = subjectForUser(subjectUser, operatives)
     const lines = invoiceLinesForTimesheet({
@@ -1918,7 +1918,7 @@ export function TimesheetPeriodPage({
       invoiceNumber: revisionCopy.invoiceNumber,
       revisionNote: revisionCopy.note,
     })
-    const pdf = buildTimesheetInvoicePdf({
+    const pdf = await buildTimesheetInvoicePdfAllLetters({
       organizationName: organization.name || 'Organisation',
       subject,
       weekStart: periodStart,
@@ -1932,7 +1932,9 @@ export function TimesheetPeriodPage({
       currencyCode: currency,
       invoiceNumber: revisionCopy.invoiceNumber,
       revisionNote: revisionCopy.note,
-    })
+    }).catch(() => null)
+    setError((shown) => (!pdf ? PDF_LOAD_FAILED_MESSAGE : shown === PDF_LOAD_FAILED_MESSAGE ? null : shown))
+    if (!pdf) return
     setInvoiceHtml(html)
     setInvoicePdf(pdf)
     setInvoiceEvidenceNote(null)
@@ -1999,7 +2001,7 @@ export function TimesheetPeriodPage({
     } else {
       setInvoiceTaxIds({})
     }
-    runInvoiceGeneration(taxIds)
+    await runInvoiceGeneration(taxIds)
   }
 
   const setLineDecision = (lineId: string, decision: TimesheetManagerDecision, revisedAmount?: number | null) => {
@@ -2893,7 +2895,7 @@ export function TimesheetPeriodPage({
                 variant="green"
                 onClick={() => {
                   setUtrWarningOpen(false)
-                  runInvoiceGeneration()
+                  void runInvoiceGeneration()
                 }}
               >
                 Accept

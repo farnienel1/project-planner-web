@@ -70,6 +70,64 @@ test('65: no answer within the wait: pressed again when the signal is back, ther
   assert.deepEqual([days(), booked().map((booking) => booking.timeSlot).sort()], [[2, 3], ['AM', 'FULL DAY']])
 })
 
+test('1.193.0: the answer is lost and a colleague moves the booking to another day: the same press again leaves it there', async () => {
+  const real = globalThis.crypto.randomUUID
+  const id = '11111111-2222-4333-8444-555555555555'
+  globalThis.crypto.randomUUID = () => id
+  weakSignal.lostAnswers = 1
+  serverSays.set(`${BOOKINGS}/${id}`, 'unavailable')
+  assert.equal(await press([day(3)]), SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE)
+  globalThis.crypto.randomUUID = real
+  const path = `${BOOKINGS}/${id}`
+  store.set(path, { ...store.get(path)!, date: new FakeTimestamp(midnight(20)) })
+  writes.length = 0
+  // Its own copy cannot be read yet: nothing is written over it.
+  assert.equal(await press([day(3)]), SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE)
+  serverSays.clear()
+  assert.equal(await press([day(3)]), null, 'its own booking, moved: saved')
+  assert.deepEqual([days(), writes], [[20], []])
+})
+
+/** A press whose answer does not come within the wait; `release` lets the write through. */
+const pressWithoutAnswer = async (days: Day[]) => {
+  let release = () => undefined as void
+  weakSignal.held = new Promise((resolve) => { release = resolve })
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = ((run: () => void, ms?: number) => real(run, ms === 15_000 ? 1 : ms)) as typeof setTimeout
+  try {
+    assert.equal(await press(days), SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE)
+  } finally {
+    globalThis.setTimeout = real
+  }
+  return async () => {
+    release()
+    weakSignal.held = null
+    await settle()
+  }
+}
+
+test('1.194.0: saved after the wait and deleted by a colleague: the same press again makes a new booking, never the deleted id', async () => {
+  const release = await pressWithoutAnswer([day(2)])
+  await release()
+  const [path] = [...store.keys()].filter((key) => key.startsWith(`${BOOKINGS}/`))
+  store.delete(path)
+  // The rules refuse a booking whose id was deleted.
+  refused.add(path)
+  assert.equal(await press([day(2)]), null)
+  assert.deepEqual([days(), store.has(path)], [[2], false])
+  refused.delete(path)
+})
+
+test('1.194.0: a write still on its way that the read does not show is not sent again by the next press', async () => {
+  const release = await pressWithoutAnswer([day(2)])
+  const sent = writes.length
+  const again = press([day(2)])
+  await settle()
+  await release()
+  assert.equal(await again, null)
+  assert.deepEqual([days(), writes.length - sent <= 1], [[2], true])
+})
+
 test('65: an exact repeat is refused before anything is written, for anybody; what differs is booked', async () => {
   const custom = { timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00' }
   const dave = { bookedContactIds: ['C-1'], bookedOperativeNames: ['Dave'] }

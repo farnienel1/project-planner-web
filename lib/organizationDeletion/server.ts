@@ -4,12 +4,13 @@
  * them.
  */
 import { adminGoogleAccessToken } from '@/lib/owner/identityToolkitAdmin'
-import { restFieldsToPlain } from '@/lib/owner/firestoreRest'
+import { firestoreCommitUpdates, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { firestoreValue } from '@/lib/stripe/writeOrgBilling'
 import { getStripe } from '@/lib/stripe/stripe'
 import { sendProjectPlannerEmail } from '@/lib/email/resendClient'
 import { buildOrganizationDeletionEmailHtml, organizationDeletionEmailSubject } from '@/lib/email/organizationDeletionEmail'
 import {
+  ERASED_ORGANIZATIONS_COLLECTION,
   organizationDeletionState,
   organizationDeletionWriteFields,
   organizationEraseDateLabel,
@@ -49,6 +50,39 @@ async function adminPatchOrganization(organizationId: string, plain: Record<stri
   url.searchParams.set('currentDocument.exists', 'true')
   const response = await fetch(url, { method: 'PATCH', headers: session.headers, body: JSON.stringify({ fields: encoded.mapValue?.fields || {} }) })
   if (!response.ok) throw new Error((await response.text()).slice(0, 300) || 'Could not update the organisation.')
+}
+
+export class OrganizationBeingErasedError extends Error {
+  constructor() {
+    super('The time to restore this organisation is over and it is being erased. It can no longer be restored.')
+    this.name = 'OrganizationBeingErasedError'
+  }
+}
+
+/** The daily eraser has begun on it, or has finished (functions/organizationEraser.js `claimOrganization`). */
+export async function organizationErasureBegun(organizationId: string): Promise<boolean> {
+  const session = await adminSession()
+  const response = await fetch(`${session.root}/${ERASED_ORGANIZATIONS_COLLECTION}/${encodeURIComponent(organizationId)}`, {
+    headers: session.headers,
+    cache: 'no-store',
+  })
+  if (response.status === 404) return false
+  if (!response.ok) throw new Error((await response.text()).slice(0, 300) || 'Could not read the erasure record.')
+  const row = restFieldsToPlain(((await response.json()) as { fields?: Record<string, unknown> }).fields)
+  return row.status === 'erasing' || row.status === 'erased'
+}
+
+/**
+ * Removes `deletion` with the caller's own token (the security rules decide), whole or not at all: the organisation is
+ * read first, the eraser's record second, and the write is refused when the organisation is no longer as read. The
+ * eraser writes its record and changes the organisation in one step before its first delete, so an erasure that has
+ * begun shows in one of the two. An organisation that is gone is never created again.
+ */
+export async function restoreOrganizationDocument(idToken: string, organizationId: string, actorUid: string): Promise<void> {
+  const path = `organizations/${organizationId}`
+  const orgDoc = await firestoreGet(idToken, path)
+  if (!orgDoc?.updateTime || (await organizationErasureBegun(organizationId))) throw new OrganizationBeingErasedError()
+  await firestoreCommitUpdates(idToken, [{ path, set: {}, remove: ['deletion'], updateTime: orgDoc.updateTime }], actorUid)
 }
 
 function subscriptionIdOf(org: Record<string, unknown>): string {

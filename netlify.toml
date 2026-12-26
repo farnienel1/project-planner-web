@@ -44,3 +44,9 @@
     Permissions-Policy = "camera=(), microphone=(), geolocation=(self), payment=(self), usb=()"
     X-Permitted-Cross-Domain-Policies = "none"
     Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+
+# The PDF fonts (rulebook 1.193.0): kept by the browser for a week. Files in public/ are sent without next.config.js.
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"

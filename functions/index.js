@@ -42,7 +42,8 @@ const { getAuth } = require('firebase-admin/auth')
 const { getAppCheck } = require('firebase-admin/app-check')
 const { getStorage } = require('firebase-admin/storage')
 const { onSchedule } = require('firebase-functions/v2/scheduler')
-const { createAdminEraserStore, eraseDueOrganizations } = require('./organizationEraser')
+const { createAdminEraserStore, erasureSummary, eraseDueOrganizations } = require('./organizationEraser')
+const { createAdminExpiredRecordsStore, deleteExpiredRecords } = require('./expiredRecords')
 const { createSendEmailHandler, resendBatchSender, resendSender } = require('./email/handler')
 const { createFirestoreReader } = require('./email/firestoreReader')
 const { consumeRateLimit } = require('./email/rateLimit')
@@ -315,9 +316,24 @@ exports.eraseDeletedOrganizations = onSchedule(
       store: createAdminEraserStore(db),
       deleteStoragePrefix: (prefix) => getStorage().bucket().deleteFiles({ prefix, force: true }),
       deleteAuthUser: (uid) => getAuth().deleteUser(uid),
+      authEmail: async (uid) => (await getAuth().getUser(uid)).email,
       logger,
     })
-    logger.info('eraseDeletedOrganizations', { erased: report.map((row) => row.orgId) })
+    logger.info('eraseDeletedOrganizations', erasureSummary(report))
+  }
+)
+
+/**
+ * Owner decision 26 Dec (Privacy Policy "7. Retention"): once a day, delete usage events and sessions older than 13
+ * calendar months and the record of a deleted account older than 12. See expiredRecords.js for the fixed list, what is
+ * left out and the kill switch `platformConfig/app.expiredRecordDeletionEnabled` (missing or false = a dry run that
+ * only logs counts).
+ * Deploy: `firebase deploy --only functions:inbox-push:deleteExpiredRecords --project project-planner-f986c`
+ */
+exports.deleteExpiredRecords = onSchedule(
+  { schedule: 'every day 04:11', timeZone: 'Europe/London', region: 'us-central1', timeoutSeconds: 540, memory: '512MiB', maxInstances: 1 },
+  async () => {
+    await deleteExpiredRecords({ store: createAdminExpiredRecordsStore(getFirestore()), logger })
   }
 )
 

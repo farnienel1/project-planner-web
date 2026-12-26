@@ -2,7 +2,7 @@
  * Cross-platform contract cases for P718 (the inbox read), P727 (a person's own ids in another company) and P676 (the
  * whole leave allowance). `ruleCallCases` adds them; iOS and Android run each through the packed script.
  */
-import { annualLeaveBalance, bookingQueryPlan, leaveQueryPlan, notificationInboxQueryPlan, ownReadIdsForAccount, ownTimesheetManagerBookings } from '.'
+import { annualLeaveBalance, bookingQueryPlan, formerLoginReadIds, leaveQueryPlan, notificationInboxQueryPlan, ownReadIdsForAccount, ownTimesheetManagerBookings } from '.'
 
 type Case = { function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }
 
@@ -36,6 +36,10 @@ export function readsAndSettingsCases(): Case[] {
       // 1.183.0: with their own manager bookings (no email and no rows: the rules answer none through those).
       const managerIds = ownReadIdsForAccount({ ...account, email: '' }, [], options)
       call('bookingQueryPlan', `${name}, switch ${ownReadsOnly ? 'on' : 'off'}, own manager bookings too`, [viewer, [], { ownBookingIds: ids, ownManagerBookingIds: managerIds, enforced: ownReadsOnly }], bookingQueryPlan)
+      // 1.194.0: logins from before in another company, one query each.
+      call('formerLoginReadIds', `${name}, switch ${ownReadsOnly ? 'on' : 'off'}`, [account, P727_ROWS_B, options], formerLoginReadIds)
+      const formerLoginIds = formerLoginReadIds(account, P727_ROWS_B, options)
+      call('bookingQueryPlan', `${name}, switch ${ownReadsOnly ? 'on' : 'off'}, logins from before too`, [viewer, [], { ownBookingIds: ids, ownManagerBookingIds: managerIds, formerLoginIds, enforced: ownReadsOnly }], bookingQueryPlan)
       call('leaveQueryPlan', `${name}, switch ${ownReadsOnly ? 'on' : 'off'}`, [viewer, { ownIds: ids, email: 'jo@x.test', operativeOwnLeave: ownReadsOnly }], leaveQueryPlan)
     }
 

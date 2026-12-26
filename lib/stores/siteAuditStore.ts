@@ -17,6 +17,7 @@ import {
 import { isRetryableAuthLoadError } from '@/lib/auth/authBoot'
 import { isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
 import { db } from '@/lib/firebase/config'
+import { getFirebaseAuth } from '@/lib/firebase/ensureFirebase'
 import { subscribeOrgCollectionLoaded } from '@/lib/firebase/subscribeOrgCollection'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { readOrganizationDocument } from '@/lib/firebase/orgDocumentCache'
@@ -42,32 +43,34 @@ import {
 import {
   isOrgLoadInFlight,
   optionsForUnappliedOrg,
+  forgetOrgLoad,
   OrgLoadNotCached,
   runOrgLoad,
   invalidateOrgLoad,
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem } from '@/lib/canonical'
+import { mergeStoredRows, organizationIdsMatch, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem, type PayViewer } from '@/lib/canonical'
 import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { employmentOf, homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
-import { rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
+import { followViewer, rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
 import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
 import { holdStaffHere, readMembershipHere, watchMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
+  forgetPayProfiles,
   notePayRosterLoadFailed,
   notePayRosterOverlaid,
   onPayProfileCacheChange,
   overlayListedUserPay,
   overlayRosterPay,
   payProfileCacheVersion,
-  payProfileUncoveredIds,
   refreshPayProfiles,
   refreshPayProfilesForNewPeople,
+  refreshPayProfilesForViewer,
 } from '@/lib/pay/payProfileOverlay'
 
 /** `siteAudits/{id}` through the rulebook reader `parseSiteAuditDocument` (rulebook 1.8.0). */
@@ -741,14 +744,13 @@ function applyLiveRosterRows(organizationId: string, rows: User[]): void {
     userIdAliases: { ...state.userIdAliases, ...aliasIdsForRoster(users) },
   })
   // Re-review #342 item 2: a person the last pay read did not plan for (added since) has unknown pay — read for them.
-  // A change re-reads the roster through the cache-change listener; until the read answers they read `loading`.
-  if (payProfileUncoveredIds(organizationId, sorted).length > 0) {
-    void import('@/lib/stores/authStore')
-      .then(({ useAuthStore }) =>
-        refreshPayProfilesForNewPeople(organizationId, useAuthStore.getState().user as never, useOrgUserStore.getState().users as never)
-      )
-      .catch(() => undefined)
-  }
+  // A change re-reads the roster through the cache-change listener; until the read answers they read `loading`. Asked
+  // for each time: whether somebody is missing is known only once a read under way has answered.
+  void import('@/lib/stores/authStore')
+    .then(({ useAuthStore }) =>
+      refreshPayProfilesForNewPeople(organizationId, () => payViewerOf(organizationId, useAuthStore), () => useOrgUserStore.getState().users as never)
+    )
+    .catch(() => undefined)
 }
 
 /** This company's list of its people: the live document while it is open, else the last full load's. */
@@ -898,11 +900,18 @@ interface OrgUserState {
 let listedUserRevision = 0
 let listedRosterOrgId = ''
 let rosterLoadGeneration = 0
+/** How often the list was forgotten (`forgetRoster`): a load asked for before that never reads or answers after it. */
+let timesRosterForgotten = 0
 const ORG_USER_LOAD_KEY = 'orgUserStore:users'
 // Pay strip: the pay-profile cache version the listed roster was parsed with, and the version a re-read was last
 // started for (one re-read per cache change).
 let rosterParsedVersion = { organizationId: '', version: -1 }
 let rosterRereadForVersion = -1
+
+/** The signed-in person as a pay read of `organizationId` starts; nobody once another company's people are listed. */
+function payViewerOf(organizationId: string, authStore: { getState: () => { user: User | null } }): PayViewer | null {
+  return listedRosterOrgId === organizationId ? (authStore.getState().user as never) : null
+}
 
 /** Reads the roster again so every row is laid over with the pay-profile cache as it is now (once per cache version). */
 function rereadRosterForPay(organizationId: string): Promise<void> | undefined {
@@ -921,14 +930,74 @@ onPayProfileCacheChange((organizationId) => {
   void rereadRosterForPay(organizationId)
 })
 
-function rosterStorageKey(organizationId: string): string {
-  return `pp.roster:${organizationId}`
+const ROSTER_STORAGE_PREFIX = 'pp.roster'
+
+/**
+ * The stored list is the signed-in person's own: it holds the pay they may see. One stored without a person
+ * (`pp.roster:{organisation}`, before 1.193.0) is never read. Null while nobody is signed in.
+ */
+function rosterStorageKey(organizationId: string): string | null {
+  const uid = getFirebaseAuth()?.currentUser?.uid
+  return uid ? `${ROSTER_STORAGE_PREFIX}:${uid}:${organizationId}` : null
+}
+
+/**
+ * Signed out, or somebody else is signed in: the people list and the pay on it go, in memory and in this tab's storage.
+ * `openOrganizationId`: the company somebody has open now (they took the last person's place from another tab: the
+ * screens stay, so nothing else would ask for its list again).
+ */
+function forgetRoster(openOrganizationId: string): void {
+  stopLiveRoster()
+  timesRosterForgotten += 1
+  rosterLoadGeneration += 1
+  listedRosterOrgId = ''
+  rosterParsedVersion = { organizationId: '', version: -1 }
+  forgetOrgLoad(ORG_USER_LOAD_KEY)
+  forgetPayProfiles(openOrganizationId)
+  useOrgUserStore.setState({
+    users: [],
+    loading: false,
+    rosterLoadedOrgId: null,
+    rosterServerOrgId: null,
+    claimedEmails: null,
+    userIdAliases: {},
+    rosterDocuments: [],
+    rosterDocumentsOrgId: null,
+  })
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.startsWith(ROSTER_STORAGE_PREFIX)) sessionStorage.removeItem(key)
+  } catch {
+    /* No storage, or it is blocked: nothing was stored. */
+  }
+  if (openOrganizationId) void useOrgUserStore.getState().loadUsers(openOrganizationId).catch(() => undefined)
+}
+
+/** From the first list on: who is signed in decides whose pay is read, and nothing of theirs is kept for the next person. */
+function followSignedInPerson(): void {
+  void import('@/lib/stores/authStore')
+    .then(({ useAuthStore }) =>
+      followViewer(
+        useAuthStore as never,
+        // Made an admin, or their level here answered after the list. Never asked for the people of another company.
+        () => {
+          const listed = listedRosterOrgId
+          const viewer = () => (organizationIdsMatch(useAuthStore.getState().user?.organizationId, listed) ? payViewerOf(listed, useAuthStore) : null)
+          void refreshPayProfilesForViewer(listed, viewer, () => useOrgUserStore.getState().users as never).catch(() => undefined)
+        },
+        () => {
+          const { user, organization } = useAuthStore.getState()
+          forgetRoster(user && organizationIdsMatch(user.organizationId, organization?.id) ? organization?.id || '' : '')
+        }
+      )
+    )
+    .catch(() => undefined)
 }
 
 function readStoredRoster(organizationId: string): User[] {
   if (typeof sessionStorage === 'undefined') return []
   try {
-    const raw = sessionStorage.getItem(rosterStorageKey(organizationId))
+    const key = rosterStorageKey(organizationId)
+    const raw = key ? sessionStorage.getItem(key) : null
     if (!raw) return []
     const rows = JSON.parse(raw) as User[]
     if (!Array.isArray(rows)) return []
@@ -975,7 +1044,8 @@ function writeStoredRoster(organizationId: string, users: User[]): void {
       // An empty read must not wipe the last roster. The next visit still has people to show.
       return
     }
-    sessionStorage.setItem(rosterStorageKey(organizationId), JSON.stringify(users))
+    const key = rosterStorageKey(organizationId)
+    if (key) sessionStorage.setItem(key, JSON.stringify(users))
   } catch {
     /* The in-memory roster still stands when storage is full or blocked. */
   }
@@ -993,7 +1063,9 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
   rosterDocumentsOrgId: null,
 
   loadUsers: async (organizationId, options?: { force?: boolean }) => {
+    followSignedInPerson()
     const revisionAtStart = listedUserRevision
+    const forgottenAtStart = timesRosterForgotten
     // The org-load cache can still be warm after the in-memory roster was cleared.
     // Put the last roster back before that skip, or Warnings scans nobody and shows
     // "No active warnings".
@@ -1032,6 +1104,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
       ORG_USER_LOAD_KEY,
       organizationId,
       async (attempt) => {
+        if (forgottenAtStart !== timesRosterForgotten) throw new OrgLoadNotCached()
         const generation = ++rosterLoadGeneration
         // Pay strip: the pay-profile cache version this read is parsed with (`overlayRosterPay`).
         const versionAtFetch = payProfileCacheVersion()
@@ -1095,8 +1168,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
               })
               // 1.189.0: the list as it stands in the store, so this company's own line managers
               // (`memberLineManagers`, laid over there) decide whose pay is read, never those of the other company.
-              const planned = listedRosterOrgId === organizationId ? get().users : users
-              return refreshPayProfiles(organizationId, useAuthStore.getState().user as never, planned as never)
+              return refreshPayProfiles(organizationId, () => payViewerOf(organizationId, useAuthStore), () => get().users as never)
             })
             .then(() => {
               if (listedRosterOrgId !== organizationId || generation !== rosterLoadGeneration) return undefined

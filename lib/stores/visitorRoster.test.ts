@@ -6,18 +6,21 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import type { Booking, Project, User } from '../../types/index.ts'
-import { FakeTimestamp, listeners, loadWithFakeFirestore, resetFirestore, signInAs, store } from '../testing/firestoreFake.ts'
+import { FakeTimestamp, listeners, loadWithFakeFirestore, refused, resetFirestore, signInAs, store, writes } from '../testing/firestoreFake.ts'
 
 type Data = Record<string, unknown>
 const { useOrgUserStore } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
+const { useOperativeStore } = loadWithFakeFirestore<typeof import('./operativeStore.ts')>('../stores/operativeStore.ts')
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
 const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
 const { useUserStore } = loadWithFakeFirestore<typeof import('./userStore.ts')>('../stores/userStore.ts')
 const { permissionLevelOf } = loadWithFakeFirestore<typeof import('../canonical/index.ts')>('../canonical/index.ts')
 const switches = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
-const { whenPayProfilesSettled, payProfilesStatusForPerson, refreshPayProfilesForNewPeople } = loadWithFakeFirestore<typeof import('../pay/payProfileOverlay.ts')>('../pay/payProfileOverlay.ts')
+const { whenPayProfilesSettled, payProfilesStatusForPerson, refreshPayProfiles, refreshPayProfilesForNewPeople } = loadWithFakeFirestore<typeof import('../pay/payProfileOverlay.ts')>('../pay/payProfileOverlay.ts')
+const { followSecuritySwitches } = loadWithFakeFirestore<typeof import('../access/readPlanSync.ts')>('../access/readPlanSync.ts')
 const { installMemberLineManagers } = loadWithFakeFirestore<typeof import('../staff/memberLineManagersLive.ts')>('../staff/memberLineManagersLive.ts')
 const { rateHistoryPlanKey } = loadWithFakeFirestore<typeof import('../timesheets/dayRateHistoryStorage.ts')>('../timesheets/dayRateHistoryStorage.ts')
+const { deliverTimesheetRemindersForViewer } = loadWithFakeFirestore<typeof import('../timesheets/deliverTimesheetSubmissionReminders.ts')>('../timesheets/deliverTimesheetSubmissionReminders.ts')
 const { typeNotChosen } = loadWithFakeFirestore<typeof import('../pay/organizationPayUser.ts')>('../pay/organizationPayUser.ts')
 const { collectTimesheetPayroll, timesheetHoursRateLine } = loadWithFakeFirestore<typeof import('../timesheets/timesheetPayrollCollector.ts')>('../timesheets/timesheetPayrollCollector.ts')
 
@@ -40,6 +43,8 @@ beforeEach(() => {
   round += 1
   ORG = `org-b${round}`
   ;(globalThis as Data).window = globalThis
+  // The person of the test before has signed out: with somebody signed in, the list of the open company loads by itself.
+  useAuthStore.setState({ user: null, organization: null })
   signInAs('ann')
   switches.setSecuritySwitchConfigForTests({ privatePay: false })
   useAuthStore.setState({ user: { ...ANN, organizationId: ORG }, organization: { id: ORG, name: 'B' } as never })
@@ -185,3 +190,290 @@ for (const privatePay of [false, true]) {
     assert.equal(again, false)
   })
 }
+
+for (const privatePay of [false, true]) {
+  test(`somebody who turns out to be an admin here after the first pay read gets everybody's pay without Retry (private pay ${privatePay ? 'on' : 'off'})`, async () => {
+    switches.setSecuritySwitchConfigForTests({ privatePay })
+    // Their account says manager in their own company; this company's list, which answers later, says admin.
+    store.set('users/dee', account('dee', 'org-a', { permissions: { manager: true } }))
+    store.set(`organizations/${ORG}`, { creatorUserId: 'ann', members: { ann: 'admin', dee: 'admin', sam: 'operative', max: 'manager' } })
+    store.set(`organizations/${ORG}/payProfiles/sam`, { userId: 'sam', payBasis: 'day', dayRate: 200 })
+    if (privatePay) {
+      store.set(`organizations/${ORG}/payProfiles/kim`, { userId: 'kim', payBasis: 'day', dayRate: 180 })
+      store.set('users/kim', account('kim', ORG, { payBasis: null, dayRate: null }))
+    }
+    signInAs('dee')
+    const dee = { ...ANN, id: 'dee', email: 'dee@x.test', role: 'manager', isSuperAdmin: false, organizationId: ORG, homeOrganizationId: 'org-a', permissions: { manager: true } }
+    useAuthStore.setState({ user: dee as never, organization: { id: ORG, name: 'B' } as never })
+    await useOrgUserStore.getState().loadUsers(ORG)
+    await whenPayProfilesSettled(ORG, 3000)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    assert.deepEqual([payProfilesStatusForPerson(ORG, listed('sam')), listed('sam').dayRate], ['loading', undefined])
+
+    useAuthStore.setState({ user: { ...dee, role: 'admin', permissions: { adminAccess: true } } as never })
+    const known = (id: string, rate: number) => payProfilesStatusForPerson(ORG, listed(id)) === 'ready' && listed(id).dayRate === rate
+    // Never ready on a record without its pay.
+    for (const [id, rate] of [['sam', 200], ['kim', 180]] as const) assert.equal(payProfilesStatusForPerson(ORG, listed(id)) === 'ready' && listed(id).dayRate !== rate, false, id)
+    await until(() => known('sam', 200) && known('kim', 180))
+    assert.equal(useAuthStore.getState().user?.id, 'dee')
+  })
+}
+
+test('somebody who is an admin in their own company and a manager here: the refused read of everybody is asked again for their own people', async () => {
+  switches.setSecuritySwitchConfigForTests({ privatePay: true })
+  store.set('users/dee', account('dee', 'org-a', { role: 'admin', permissions: { adminAccess: true } }))
+  store.set('users/kim', account('kim', ORG, { assignedManagerUserIds: ['dee'], payBasis: null, dayRate: null }))
+  store.set(`organizations/${ORG}`, { creatorUserId: 'ann', members: { ann: 'admin', dee: 'manager', sam: 'operative' } })
+  store.set(`organizations/${ORG}/payProfiles/kim`, { userId: 'kim', payBasis: 'day', dayRate: 180 })
+  signInAs('dee')
+  const dee = { ...ANN, id: 'dee', email: 'dee@x.test', role: 'admin', isSuperAdmin: false, organizationId: ORG, homeOrganizationId: 'org-a', permissions: { adminAccess: true } }
+  useAuthStore.setState({ user: dee as never, organization: { id: ORG, name: 'B' } as never })
+  refused.add(`organizations/${ORG}/payProfiles`)
+  await useOrgUserStore.getState().loadUsers(ORG)
+  await until(() => payProfilesStatusForPerson(ORG, listed('kim')) === 'failed')
+  useAuthStore.setState({ user: { ...dee, role: 'manager', permissions: { manager: true } } as never })
+  await until(() => payProfilesStatusForPerson(ORG, listed('kim')) === 'ready' && listed('kim').dayRate === 180)
+})
+
+const someTime = () => new Promise((resolve) => setTimeout(resolve, 60))
+/** A pay read of `organizationId` that is under way until `answer` is called. */
+const slowRead = (organizationId: string, viewer: unknown) => {
+  let answer = () => {}
+  const slow = new Promise<void>((resolve) => (answer = resolve))
+  const read = async (id: string) => {
+    await slow
+    const data = store.get(`organizations/${organizationId}/payProfiles/${id}`)
+    return data ? { id, data } : null
+  }
+  const readCollection = async () => (await Promise.all(['sam', 'kim'].map(read))).flatMap((row) => (row ? [row] : []))
+  const done = refreshPayProfiles(organizationId, viewer as never, useOrgUserStore.getState().users as never, { readCollection, readDocument: (_org, id) => read(id) })
+  return { answer, done }
+}
+/** Somebody whose level here is `manager` so far, with this company's rate for Sam, whom they do not manage. */
+const visitingManager = () => {
+  switches.setSecuritySwitchConfigForTests({ privatePay: true })
+  store.set('users/dee', account('dee', 'org-a', { permissions: { manager: true } }))
+  store.set(`organizations/${ORG}`, { creatorUserId: 'ann', members: { ann: 'admin', dee: 'admin', sam: 'operative' } })
+  store.set(`organizations/${ORG}/payProfiles/sam`, { userId: 'sam', payBasis: 'day', dayRate: 200 })
+  signInAs('dee')
+  const manager = { ...ANN, id: 'dee', email: 'dee@x.test', role: 'manager', isSuperAdmin: false, organizationId: ORG, homeOrganizationId: 'org-a', permissions: { manager: true } }
+  useAuthStore.setState({ user: manager as never, organization: { id: ORG, name: 'B' } as never })
+  return { manager, admin: { ...manager, role: 'admin', permissions: { adminAccess: true } } }
+}
+
+test('a first pay read that waited behind another company is made for the person as they are by then', async () => {
+  const { manager, admin } = visitingManager()
+  const other = slowRead('org-other', manager)
+  await useOrgUserStore.getState().loadUsers(ORG)
+  await someTime()
+  useAuthStore.setState({ user: admin as never })
+  other.answer()
+  await until(() => payProfilesStatusForPerson(ORG, listed('sam')) === 'ready' && listed('sam').dayRate === 200)
+})
+
+test('an admin for a moment only, during one read: "Rate not set" is not claimed of somebody whose pay they may not see', async () => {
+  const { manager, admin } = visitingManager()
+  store.delete(`organizations/${ORG}/payProfiles/sam`)
+  await useOrgUserStore.getState().loadUsers(ORG)
+  await whenPayProfilesSettled(ORG, 3000)
+  await someTime()
+  const own = slowRead(ORG, manager)
+  useAuthStore.setState({ user: admin as never })
+  useAuthStore.setState({ user: { ...manager } as never })
+  own.answer()
+  await own.done
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  assert.deepEqual([payProfilesStatusForPerson(ORG, listed('sam')), listed('sam').dayRate], ['loading', undefined])
+})
+
+test('the reminders of a new admin wait for the pay read that is under way', async () => {
+  const { manager, admin } = visitingManager()
+  await useOrgUserStore.getState().loadUsers(ORG)
+  assert.equal(await whenPayProfilesSettled(ORG, 3000), 'ready')
+  await someTime()
+  const people = useOrgUserStore.getState().users
+  const read = slowRead(ORG, admin)
+  useAuthStore.setState({ user: admin as never })
+  let sent = false
+  const sending = deliverTimesheetRemindersForViewer(ORG, people).then(() => (sent = true))
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  assert.equal(sent, false)
+  read.answer()
+  await sending
+  assert.equal(listed('sam').dayRate, 200, 'sent from the list with the pay on it')
+  assert.equal(manager.id, 'dee')
+})
+
+test('the next person in the same tab never gets the people list, or the pay on it, of the last one', async () => {
+  const tab = Object.create({
+    getItem(this: Data, key: string) { return this[key] ?? null },
+    setItem(this: Data, key: string, value: string) { this[key] = value },
+    removeItem(this: Data, key: string) { delete this[key] },
+  }) as Data & Storage
+  ;(globalThis as Data).sessionStorage = tab
+  try {
+    const lists = () => Object.keys(tab).filter((key) => key.startsWith('pp.roster'))
+    const lee = { ...ANN, id: 'lee', email: 'lee@x.test', role: 'manager', isSuperAdmin: false, organizationId: ORG, permissions: { manager: true } }
+    await useOrgUserStore.getState().loadUsers(ORG)
+    await someTime()
+    assert.equal(listed('kim').dayRate, 180)
+    const [annsKey] = lists()
+    const annsList = String(tab[annsKey])
+    assert.match(annsList, /180/)
+
+    // Signed out: gone from the tab and from the screen's list.
+    useAuthStore.setState({ user: null, organization: null })
+    assert.deepEqual([lists(), useOrgUserStore.getState().users], [[], []])
+
+    // The tab closed without signing out, and a list stored before it was kept per person: neither is Lee's.
+    tab[annsKey] = annsList
+    tab[`pp.roster:${ORG}`] = annsList
+    signInAs('lee')
+    useAuthStore.setState({ user: lee as never, organization: { id: ORG, name: 'B' } as never })
+    let loading = useOrgUserStore.getState().loadUsers(ORG)
+    assert.deepEqual(useOrgUserStore.getState().users, [])
+    await loading
+    await someTime()
+
+    // Somebody else signed in with no sign-out seen.
+    signInAs('ann')
+    useAuthStore.setState({ user: { ...ANN, organizationId: ORG } })
+    assert.deepEqual(useOrgUserStore.getState().users, [])
+    // Their own list is still there at once after a reload of the page.
+    tab[annsKey] = annsList
+    loading = useOrgUserStore.getState().loadUsers(ORG)
+    assert.equal(listed('kim').dayRate, 180)
+    await loading
+  } finally {
+    delete (globalThis as Data).sessionStorage
+  }
+})
+
+const leeHere = () => ({ ...ANN, id: 'lee', email: 'lee@x.test', role: 'manager', isSuperAdmin: false, organizationId: ORG, permissions: { manager: true } })
+const ids = () => useOrgUserStore.getState().users.map((row) => row.id)
+
+test('somebody else takes the place of the signed-in person from another tab, in the same company: the lists fill again by themselves', async () => {
+  await useOrgUserStore.getState().loadUsers(ORG)
+  const rows = `organizations/${ORG}/operatives`
+  const operativesHeard = async () => {
+    await until(() => listeners.has(rows))
+    const docs = [{ id: 'row-1', data: () => ({ firstName: 'Oz', lastName: 'Tull', email: 'oz@x.test', isActive: true, payBasis: 'day', dayRate: 190 }), metadata: { hasPendingWrites: false } }]
+    listeners.get(rows)!({ docs, docChanges: () => docs, metadata: { fromCache: false, hasPendingWrites: false } })
+    listeners.delete(rows)
+  }
+  const rates = () => useOperativeStore.getState().operatives.map((row) => row.dayRate)
+  const loading = useOperativeStore.getState().loadOperatives(ORG)
+  await operativesHeard()
+  await loading
+  assert.deepEqual([ids().includes('kim'), rates()], [true, [190]])
+
+  signInAs('lee')
+  useAuthStore.setState({ user: leeHere() as never, organization: { id: ORG, name: 'B' } as never })
+  assert.deepEqual([ids(), rates()], [[], []], 'nothing of the last person')
+  await until(() => ids().includes('kim'))
+  await operativesHeard()
+  assert.deepEqual(rates(), [190])
+
+  // Signed out: gone, and nothing is held for whoever opens the list next.
+  useAuthStore.setState({ user: null, organization: null })
+  assert.deepEqual([ids(), rates()], [[], []])
+  const next = useOperativeStore.getState().loadOperatives(ORG)
+  assert.deepEqual(rates(), [])
+  await operativesHeard()
+  await next
+  assert.deepEqual(rates(), [190])
+})
+
+test('the person changes twice in one moment, before the lists have started to listen: they still fill again', async () => {
+  await useOrgUserStore.getState().loadUsers(ORG)
+  const paths = [`organizations/${ORG}/operatives`, `organizations/${ORG}/managers`]
+  const load = [useOperativeStore.getState().loadOperatives(ORG), useOperativeStore.getState().loadManagers(ORG)]
+  const heard = async () => {
+    for (const path of paths) {
+      await until(() => listeners.has(path))
+      const docs = [{ id: 'row-1', data: () => ({ firstName: 'Oz', lastName: 'Tull', name: 'Oz Tull', email: 'oz@x.test', isActive: true, payBasis: 'day', dayRate: 190 }), metadata: { hasPendingWrites: false } }]
+      listeners.get(path)!({ docs, docChanges: () => docs, metadata: { fromCache: false, hasPendingWrites: false } })
+      listeners.delete(path)
+    }
+  }
+  await heard()
+  await Promise.all(load)
+  const takeOver = (id: string, user: unknown) => {
+    signInAs(id)
+    useAuthStore.setState({ user: user as never, organization: { id: ORG, name: 'B' } as never })
+  }
+  takeOver('lee', leeHere())
+  takeOver('ann', { ...ANN, organizationId: ORG })
+  assert.deepEqual(useOperativeStore.getState().operatives, [])
+  await heard()
+  await until(() => useOperativeStore.getState().operatives.length === 1 && useOperativeStore.getState().allManagerRows.length === 1)
+  useAuthStore.setState({ user: null, organization: null })
+})
+
+test('private pay is switched while somebody signs out, at any moment: nothing of the company they left comes back', async () => {
+  followSecuritySwitches()
+  for (let turns = 0; turns < 40; turns += 1) {
+    signInAs('ann')
+    useAuthStore.setState({ user: { ...ANN, organizationId: ORG }, organization: { id: ORG, name: 'B' } as never })
+    await useOrgUserStore.getState().loadUsers(ORG)
+    await until(() => ids().includes('kim'))
+    switches.setSecuritySwitchConfigForTests({ privatePay: turns % 2 === 0 })
+    for (let turn = 0; turn < turns; turn += 1) await Promise.resolve()
+    useAuthStore.setState({ user: null, organization: null })
+    listeners.clear()
+    await someTime()
+    assert.deepEqual([ids(), useOperativeStore.getState().operatives.length, [...listeners.keys()]], [[], 0, []], `signed out after ${turns} turns`)
+  }
+})
+
+test('a sign-out at any moment while the list loads: whoever signs in next without a page reload has their list', async () => {
+  for (let turns = 0; turns < 60; turns += 1) {
+    signInAs('ann')
+    useAuthStore.setState({ user: { ...ANN, organizationId: ORG }, organization: { id: ORG, name: 'B' } as never })
+    const before = useOrgUserStore.getState().loadUsers(ORG)
+    for (let turn = 0; turn < turns; turn += 1) await Promise.resolve()
+    useAuthStore.setState({ user: null, organization: null })
+    signInAs('lee')
+    useAuthStore.setState({ user: leeHere() as never, organization: { id: ORG, name: 'B' } as never })
+    await useOrgUserStore.getState().loadUsers(ORG)
+    await before
+    assert.equal(ids().includes('kim'), true, `signed out after ${turns} turns`)
+    await until(() => !useOrgUserStore.getState().loading)
+    useAuthStore.setState({ user: null, organization: null })
+  }
+})
+
+test('somebody added while the first pay read is under way has their pay once it is known', async () => {
+  switches.setSecuritySwitchConfigForTests({ privatePay: true })
+  const other = slowRead('org-other', ANN)
+  await useOrgUserStore.getState().loadUsers(ORG)
+  const first = slowRead(ORG, ANN)
+  other.answer()
+  await someTime()
+  store.set(`organizations/${ORG}/payProfiles/new`, { userId: 'new', payBasis: 'day', dayRate: 170 })
+  const doc = { id: 'new', data: () => account('new', ORG, { payBasis: null, dayRate: null }) }
+  listeners.get('users')!({ docChanges: () => [{ type: 'added', doc }], docs: [doc], metadata: { fromCache: false, hasPendingWrites: false } })
+  assert.equal(ids().includes('new'), true)
+  await someTime()
+  first.answer()
+  store.set('users/new', account('new', ORG, { payBasis: null, dayRate: null }))
+  await until(() => payProfilesStatusForPerson(ORG, listed('new')) === 'ready' && listed('new').dayRate === 170)
+})
+
+test("a pay read that never answers: a new admin's own reminder still goes, and nobody else's", async () => {
+  const { admin } = visitingManager()
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format(new Date()).toLowerCase()
+  store.set(`organizations/${ORG}`, { ...store.get(`organizations/${ORG}`), invoicing: { paymentRunMode: 'recurring_timeframe', recurringPaymentDay: today } })
+  store.set(`organizations/${ORG}/payProfiles/dee`, { userId: 'dee', employmentType: 'self_employed', payBasis: 'day', dayRate: 220 })
+  await useOrgUserStore.getState().loadUsers(ORG)
+  assert.equal(await whenPayProfilesSettled(ORG, 3000), 'ready')
+  await someTime()
+  slowRead(ORG, admin)
+  useAuthStore.setState({ user: admin as never, currentUserDocument: store.get('users/dee') as never })
+  const sent = await Promise.race([
+    deliverTimesheetRemindersForViewer(ORG, useOrgUserStore.getState().users, 100),
+    new Promise((resolve) => setTimeout(() => resolve('waits'), 2000)),
+  ])
+  assert.equal(sent, 1)
+  assert.deepEqual(writes.filter(({ path }) => path.includes('/notifications/')).map(({ data }) => data.userId), ['dee'])
+})

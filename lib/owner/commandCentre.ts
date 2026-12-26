@@ -157,6 +157,8 @@ export function attentionReasons(org: OwnerOrgRow, latestSeenMs: number | null, 
   if (org.deletion === 'erased') return []
   if (org.deletion === 'scheduled') {
     // A company scheduled for deletion is listed for that alone: its subscription stopping is part of the deletion.
+    // Unless that failed: then it is not erased until the owner has cancelled it in Stripe.
+    if (org.subscriptionRenews) return [{ kind: 'scheduled', label: 'Scheduled for deletion · still renewing, cancel it in Stripe' }]
     const days = org.eraseAfterMs == null ? null : Math.max(0, Math.ceil((org.eraseAfterMs - nowMs) / DAY_MS))
     return [{ kind: 'scheduled', label: days == null ? 'Scheduled for deletion' : `Scheduled for deletion · erased in ${daysText(days)}` }]
   }

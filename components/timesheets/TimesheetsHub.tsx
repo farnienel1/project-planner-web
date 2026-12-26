@@ -737,8 +737,8 @@ function MineTimesheetsList({
     `${periodStartKey(period.start, timeZone)}|${dayKey(period.end, timeZone)}`
   // Guardrail 1: the person's past sheets under every id they go by (`personIdSet`: a former invite id, a second users
   // document on their email) and sheets stored without `userId` whose document id names them; the own id first.
-  // Final review of #386: only the queries this viewer's rules allow (`timesheetLookupPlan`): an operative asks their own
-  // id only; while `privatePay` is on so does everyone but an admin (as iOS).
+  // Final review of #386: only the queries this viewer's rules allow (`timesheetLookupPlan`); an id the rules refuse is
+  // skipped (`personTimesheetDocs`).
   const subjectIsOperative = isOperativeMode(subject)
   const subjectIsAdmin = hasAdminAccess(subject)
   const subjectIds = useMemo(() => timesheetMemberIds(subject, users), [subject, users])
@@ -761,6 +761,8 @@ function MineTimesheetsList({
       viewerIsOperative: subjectIsOperative,
       viewerIsAdmin: subjectIsAdmin,
       privatePay: lookupPrivatePay,
+      // Rulebook 1.194.0 (point 23): the viewer's own list, so also a login they had before that is gone.
+      own: true,
     })
     listPersonTimesheetStates(organizationId, plan.ids, 400, 'latest', plan.includeDocumentPrefix)
       .then(async (rows) => {

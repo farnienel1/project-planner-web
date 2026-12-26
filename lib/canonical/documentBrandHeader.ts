@@ -18,7 +18,7 @@
  * Pure geometry in points from the top-left, with the Helvetica widths the site audit report already uses
  * (`siteAuditReportTextWidth`), so pdf-lib and UIKit place the row in the same spot.
  */
-import { siteAuditReportFitLine, siteAuditReportText, siteAuditReportTextWidth, wrapSiteAuditReportText } from './siteAuditReport'
+import { siteAuditGraphemes, siteAuditReportFitLine, siteAuditReportText, siteAuditReportTextWidth, wrapSiteAuditReportText } from './siteAuditReport'
 
 export const DOCUMENT_BRAND_HEADER = Object.freeze({
   /** The tallest the logo is drawn, in points (its tile's padding, where a document draws one, is outside this). */
@@ -59,6 +59,8 @@ export type DocumentBrandRowInput = {
   /** Name size and line height when a document needs another size. */
   nameSize?: number
   nameLineHeight?: number
+  /** Rulebook 1.193.0: true when the app can draw every letter, so none is replaced (`siteAuditReportText`). */
+  drawsAllLetters?: boolean
 }
 
 export type DocumentBrandBox = { x: number; y: number; w: number; h: number }
@@ -103,15 +105,16 @@ export function documentBrandLogoSize(logo: { width: number; height: number } | 
 }
 
 /** The initials badge's letters: the first letter of the first two words of the company name. */
-export function documentBrandInitials(name: unknown): string {
+export function documentBrandInitials(name: unknown, drawsAllLetters = false): string {
   return siteAuditReportText(
     String(name ?? '')
       .trim()
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
-      .map((part) => part.charAt(0).toUpperCase())
-      .join('')
+      .map((part) => (siteAuditGraphemes(part)[0] ?? '').toUpperCase())
+      .join(''),
+    drawsAllLetters
   )
 }
 
@@ -121,6 +124,7 @@ export function documentBrandRow(input: DocumentBrandRowInput): DocumentBrandRow
   const pad = Math.max(0, Number(input.logoPadding) || 0)
   const size = Number(input.nameSize) > 0 ? Number(input.nameSize) : H.nameSize
   const lineHeight = Number(input.nameLineHeight) > 0 ? Number(input.nameLineHeight) : H.nameLineHeight
+  const allLetters = input.drawsAllLetters === true
   const name = String(input.name ?? '').replace(/\s+/g, ' ').trim()
   const logoSize = documentBrandLogoSize(input.logo)
   const badgeSide = !logoSize && input.initialsBadge ? H.logoMaxHeight : 0
@@ -128,7 +132,7 @@ export function documentBrandRow(input: DocumentBrandRowInput): DocumentBrandRow
   const slotH = logoSize ? logoSize.h + pad * 2 : badgeSide
   const gap = slotW > 0 && name ? H.gap : 0
   const nameMax = Math.max(1, Number(input.maxWidth) - slotW - gap)
-  let lines = name ? wrapSiteAuditReportText(name, size, nameMax, true) : []
+  let lines = name ? wrapSiteAuditReportText(name, size, nameMax, true, allLetters) : []
   let nameRest: string[] = []
   if (lines.length > H.nameMaxLines) {
     if (input.nameOverflow === 'continue') {
@@ -137,7 +141,7 @@ export function documentBrandRow(input: DocumentBrandRowInput): DocumentBrandRow
     } else {
       const kept = lines.slice(0, H.nameMaxLines - 1)
       const rest = lines.slice(H.nameMaxLines - 1).join(' ')
-      lines = [...kept, siteAuditReportFitLine(rest, size, nameMax, true)]
+      lines = [...kept, siteAuditReportFitLine(rest, size, nameMax, true, allLetters)]
     }
   }
   const nameW = lines.reduce((widest, line) => Math.max(widest, siteAuditReportTextWidth(line, size, true)), 0)
@@ -153,7 +157,7 @@ export function documentBrandRow(input: DocumentBrandRowInput): DocumentBrandRow
   const logo = logoSize ? { x: round(x + pad), y: round(slotY + pad), w: logoSize.w, h: logoSize.h } : null
   let badge: DocumentBrandRow['badge'] = null
   if (!logoSize && badgeSide > 0) {
-    const initials = documentBrandInitials(name)
+    const initials = documentBrandInitials(name, allLetters)
     const badgeSize = 18
     badge = {
       x,

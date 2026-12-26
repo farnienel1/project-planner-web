@@ -9,6 +9,7 @@ import { jobRecordIds, jobRecordRows } from './jobRecordIds'
 import { payeRangeButtonLabel } from './payePages'
 import { parseRemovedQualification, qualificationRowPlan, qualificationWasRemoved } from './qualificationLibrary'
 import { qualificationLibraryDelete } from './starterQualificationLibrary'
+import { siteAuditReportText, wrapSiteAuditReportText } from './siteAuditReport'
 import { superAdminChangeQuestion, superAdminSuccessors } from './superAdminChange'
 import { newTaskJobs, taskJobLocation } from './taskViewing'
 import { toolboxTalkPdfLayout, toolboxTalkPdfSignatureRef, type ToolboxTalkPdfInput } from './toolboxTalkPdfLayout'
@@ -24,6 +25,33 @@ const TALK: ToolboxTalkPdfInput = {
   users: [{ id: 'U-1', firstName: 'Pat', surname: 'Lee', tradeTypePreset: 'Scaffolder' }, { id: 'u-2', firstName: '', surname: '', email: 'jo@example.test' }],
   projectLabel: 'C123',
   timeZone: 'Europe/London',
+}
+
+/** Names of every kind on one toolbox talk (1.193.0): long ones take more lines, and no letter is lost. */
+const NAMES: ReadonlyArray<readonly [string, string]> = [
+  ['Muhammad Abdul', 'Rahman Khan'],
+  ['Wolfeschlegelsteinhausenbergerdorffwelche', ''],
+  ['Иван', 'Петров'],
+  ['Γιώργος', 'Παπαδόπουλος'],
+  ['Łukasz', 'Wiśniewski'],
+  ['Ștefan', 'Ionuț'],
+  ['Nguyễn', 'Thị Ánh Tuyết'],
+  ['Sam 👷🏽‍♂️', 'Hill'],
+  ['محمد', 'عبد الرحمن'],
+  ['משה', 'כהן'],
+]
+const NAMED_TALK: ToolboxTalkPdfInput = {
+  ...TALK,
+  talk: { ...TALK.talk, title: 'Lifting ≤ 25 kg ✓' },
+  signatures: NAMES.map((_, index) => ({ id: `s${index}`, userId: `u-${index}`, status: 'pending' })),
+  users: NAMES.map(([firstName, surname], index) => ({ id: `u-${index}`, firstName, surname, tradeTypePreset: 'Electrician' })),
+  projectLabel: 'C123 Station Road Extension',
+}
+/** Seven people with a name of three lines: the last grown row that does not fit starts the next page. */
+const GROWN_TALK: ToolboxTalkPdfInput = {
+  ...NAMED_TALK,
+  signatures: NAMED_TALK.signatures!.slice(0, 8),
+  users: NAMED_TALK.users!.map((user) => ({ ...user, firstName: 'Maximiliana Alexandrina', surname: 'Featherstonehaugh Montgomery' })),
 }
 
 export function listsAndWordsCases() {
@@ -78,5 +106,13 @@ export function listsAndWordsCases() {
   add('toolboxTalkPdfSignatureRef', 'a signature', toolboxTalkPdfSignatureRef, 's1')
   add('toolboxTalkPdfLayout', 'sent to two people, one signed', toolboxTalkPdfLayout, TALK)
   add('toolboxTalkPdfLayout', 'from the library', toolboxTalkPdfLayout, { talk: { id: 'T2', title: '', isGeneral: true } })
+  add('toolboxTalkPdfLayout', 'names of every kind, an app that draws every letter', toolboxTalkPdfLayout, { ...NAMED_TALK, drawsAllLetters: true })
+  add('toolboxTalkPdfLayout', 'names of every kind, an app that does not say so', toolboxTalkPdfLayout, NAMED_TALK)
+  add('toolboxTalkPdfLayout', 'a grown row starts the next page', toolboxTalkPdfLayout, GROWN_TALK)
+  for (const [firstName, surname] of NAMES) {
+    const name = `${firstName} ${surname}`.trim()
+    add('siteAuditReportText', `${name}, every letter drawn`, siteAuditReportText, name, true)
+    add('wrapSiteAuditReportText', `${name}, every letter drawn`, wrapSiteAuditReportText, name, 10, 127, true, true)
+  }
   return out
 }

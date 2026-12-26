@@ -501,6 +501,7 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'materialDraftSend',
     'notificationInboxQueryPlan',
     'ownReadIdsForAccount',
+    'formerLoginReadIds',
     'annualLeaveBalance',
     'dayOvertimeIncludedText',
     'organisationRoleCounts',

@@ -11,6 +11,7 @@ import {
   timesheetParticipant,
   timesheetSubmissionNoticeDedupKey,
 } from '@/lib/canonical'
+import { withTimeoutFallback } from '@/lib/client/withTimeout'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { organizationTimeZone } from '@/lib/canonical'
 import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
@@ -24,7 +25,7 @@ const deliveredThisSession = new Set<string>()
  * the listed roster; while `privatePay` is off it is used as given (as before). While it is on, an admin waits for the
  * pay laid over the roster and uses the store's roster then; anyone else sends only their own, from their own pay.
  */
-export async function deliverTimesheetRemindersForViewer(organizationId: string, roster: User[]): Promise<number> {
+export async function deliverTimesheetRemindersForViewer(organizationId: string, roster: User[], payWaitMs = 20_000): Promise<number> {
   const orgId = String(organizationId || '').trim()
   if (!orgId) return 0
   const [{ privatePayFor, whenSecuritySwitchesLoaded }, overlay, { resolveOwnPayUser }, { useAuthStore }, { useOrgUserStore }] =
@@ -46,7 +47,10 @@ export async function deliverTimesheetRemindersForViewer(organizationId: string,
   if (!privatePay && !roster.some((row) => isOfAnotherCompany(orgId, row))) return deliverDueTimesheetSubmissionReminders(orgId, roster)
   const viewer = useAuthStore.getState().user
   const viewerReadsEveryPay = payProfileReadPlan(viewer as never, []).kind === 'all'
-  const payProfiles = viewerReadsEveryPay ? await overlay.whenPayProfilesSettled(orgId) : 'loading'
+  // A read under way (they were just made an admin) is waited for: the status still speaks of the read before it. One
+  // that does not answer in time leaves only their own reminder, as when the status does not.
+  const readAnswered = viewerReadsEveryPay && (await withTimeoutFallback(overlay.payProfilesSettled().then(() => true), payWaitMs, false))
+  const payProfiles = readAnswered ? await overlay.whenPayProfilesSettled(orgId, payWaitMs) : 'loading'
   const own = await resolveOwnPayUser()
   const audience = timesheetReminderAudience({
     organizationId: orgId,

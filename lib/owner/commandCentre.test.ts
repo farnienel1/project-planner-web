@@ -117,6 +117,7 @@ function org(fields: Partial<OwnerOrgRow>): OwnerOrgRow {
     trialEndMs: null,
     mrrPence: null,
     cancelAtPeriodEnd: false,
+    subscriptionRenews: false,
     lastPaymentFailedAtMs: null,
     ...fields,
   }
@@ -164,6 +165,12 @@ test('attention: quiet after 14 days, not for a new organisation; trial ended; c
     attentionReasons(org({ deletion: 'scheduled', eraseAfterMs: SEED_NOW_MS + 1.5 * DAY, billingStatus: 'canceled', lapsed: true }), null, SEED_NOW_MS).map((r) => r.kind),
     ['scheduled']
   )
+  // Its cancellation in Stripe failed: the eraser leaves it alone until the owner has cancelled it, so the list says that.
+  assert.deepEqual(attentionReasons(org({ deletion: 'scheduled', eraseAfterMs: SEED_NOW_MS - DAY, billingStatus: 'active', subscriptionRenews: true }), null, SEED_NOW_MS), [
+    { kind: 'scheduled', label: 'Scheduled for deletion · still renewing, cancel it in Stripe' },
+  ])
+  const renews = (billing: Record<string, unknown>) => ownerOrgRows([{ id: 'x', data: { name: 'X', deletion: { status: 'scheduled' }, billing } }], SEED_NOW_MS)[0].subscriptionRenews
+  assert.deepEqual([renews({ status: 'active' }), renews({ status: 'active', cancelAtPeriodEnd: true }), renews({ status: 'canceled' })], [true, false, false])
 })
 
 test('owner actions: one line per request (its latest step), reveals left out, entries without a requestId kept', () => {

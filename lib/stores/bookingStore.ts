@@ -65,7 +65,9 @@ function subscribeBookingsFor(
     inputs.visibleJobIds,
     inputs.ownBookingIds,
     options.constraints,
-    options.queryId
+    options.queryId,
+    null,
+    inputs.formerLoginIds
   )
   if (parts === null) {
     unsubscribeOrgPlan(key)

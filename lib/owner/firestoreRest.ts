@@ -23,9 +23,13 @@ export async function firestorePatch(
   idToken: string,
   path: string,
   fields: Record<string, unknown>,
-  fieldPaths: string[]
+  fieldPaths: string[],
+  /** `mustExist`: refused when the document is not there; without it Firestore creates one. */
+  options: { mustExist?: boolean } = {}
 ) {
-  const url = `${docUrl(path)}?${fieldPaths.map((name) => `updateMask.fieldPaths=${encodeURIComponent(name)}`).join('&')}`
+  const url = `${docUrl(path)}?${fieldPaths.map((name) => `updateMask.fieldPaths=${encodeURIComponent(name)}`).join('&')}${
+    options.mustExist ? '&currentDocument.exists=true' : ''
+  }`
   const response = await fetch(url, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },

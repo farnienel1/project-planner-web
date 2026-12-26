@@ -24,7 +24,7 @@ import { managerRowWriteFields, operativeRowWriteFields, parseSkillDocument } fr
 import { sharedDocumentPayWrite } from '@/lib/canonical/payProfile'
 import type { Operative, Manager, Skill, Qualification } from '@/types'
 import { filterRealManagers, isPlaceholderManager } from '@/lib/staff/managerRosterUtils'
-import { forgetOrgCollectionDoc, subscribeOrgCollectionLoaded } from '@/lib/firebase/subscribeOrgCollection'
+import { forgetOrgCollection, forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollectionLoaded } from '@/lib/firebase/subscribeOrgCollection'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { applyExclusiveRateFields } from '@/lib/firebase/userPayload'
 import { parseManager, parseOperative, serializeManager, serializeOperative } from '@/lib/ios-parity/converters'
@@ -55,6 +55,7 @@ import {
   noteOperativeRows,
   notePayOperativesOverlaid,
   onPayProfileCacheChange,
+  onPayProfilesForgotten,
   overlayRosterPay,
   payEditorRecord,
   payProfileCacheVersion,
@@ -108,7 +109,7 @@ async function refreshCatalogueOperativePay(organizationId: string): Promise<voi
       import('@/lib/stores/siteAuditStore'),
     ])
     // A change re-reads the rows through the cache-change listener below.
-    await refreshPayProfiles(organizationId, useAuthStore.getState().user as never, useOrgUserStore.getState().users as never)
+    await refreshPayProfiles(organizationId, () => useAuthStore.getState().user as never, () => useOrgUserStore.getState().users as never)
   } catch {
     // A refused or failed read keeps the rows as read (rulebook 1.26.0).
   }
@@ -129,6 +130,32 @@ onPayProfileCacheChange((organizationId) => {
       return useOperativeStore.getState().loadOperatives(organizationId, { force: true })
     })
     .catch(() => undefined)
+})
+
+// The Operatives and Managers rows hold pay too: they go with the person who could read it. Somebody else who has the
+// same company open now (from another tab: the screens stay) gets them read again.
+let operativesAskedOrgId = ''
+let managersAskedOrgId = ''
+onPayProfilesForgotten((openOrganizationId) => {
+  const operativesAsked = operativesAskedOrgId === openOrganizationId
+  const managersAsked = managersAskedOrgId === openOrganizationId
+  operativesAskedOrgId = ''
+  managersAskedOrgId = ''
+  forgetOrgCollection(OPERATIVES_KEY)
+  forgetOrgCollection(MANAGERS_KEY)
+  operativesOrgId = ''
+  managersOrgId = ''
+  useOperativeStore.setState({
+    operatives: [],
+    managers: [],
+    placeholderManagerCount: 0,
+    allManagerRows: [],
+    operativesLoadedOrgId: null,
+    managersLoadedOrgId: null,
+  })
+  if (!openOrganizationId) return
+  if (operativesAsked) void useOperativeStore.getState().loadOperatives(openOrganizationId).catch(() => undefined)
+  if (managersAsked) void useOperativeStore.getState().loadManagers(openOrganizationId).catch(() => undefined)
 })
 
 /**
@@ -168,6 +195,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
   loadOperatives: async (organizationId: string, _options?: { force?: boolean }) => {
     void _options
     if (!organizationId) return
+    operativesAskedOrgId = organizationId
     if (get().operatives.length === 0 || operativesOrgId !== organizationId) set({ loading: true, error: null })
     else set({ error: null })
     try {
@@ -201,6 +229,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
 
   loadManagers: async (organizationId: string) => {
     if (!organizationId) return
+    managersAskedOrgId = organizationId
     try {
       await subscribeOrgCollectionLoaded(MANAGERS_KEY, organizationId, 'managers', (docs, meta) => {
         if (!liveResultStillCurrent(organizationId)) return

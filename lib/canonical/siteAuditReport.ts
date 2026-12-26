@@ -15,7 +15,7 @@
  * is the y of its baseline; web draws at `pageHeight - baseline`, iOS at `baseline - font.ascender`.
  */
 import { DOCUMENT_BRAND_HEADER, documentBrandRow } from './documentBrandHeader'
-import { HELVETICA_BOLD_WIDTHS, HELVETICA_WIDTHS } from './siteAuditReportFont'
+import { HELVETICA_BOLD_MORE_WIDTHS, HELVETICA_BOLD_WIDTHS, HELVETICA_MORE_WIDTHS, HELVETICA_WIDTHS } from './siteAuditReportFont'
 import { partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { SITE_AUDIT_REPORT_FIXTURE_INPUTS } from './siteAuditReportFixtureInputs'
@@ -153,11 +153,16 @@ const EXTRA_LATIN: Readonly<Record<string, string>> = { ł: 'l', Ł: 'L', đ: 'd
  * tone is dropped when what is left can be drawn (©️ → ©); a compatibility form is written out (ﬁ → fi, full-width
  * letters → ASCII); an accented letter loses its accent; anything else is one "?" (❤️ → ?, 👨‍👩‍👧 → ?). A lone
  * zero-width space, word joiner or byte order mark prints nothing (it is invisible). No visible character is dropped.
+ *
+ * `drawsAllLetters` (rulebook 1.193.0): the app has a font for every letter, so nothing is replaced. "Łukasz",
+ * "Иван Петров", "≤" and "✓" are printed as typed; only a line break, tab or space of another kind is made plain. Half
+ * an emoji (a text cut in the middle of one) is no letter in any font and prints nothing.
  */
-export function siteAuditReportText(value: unknown): string {
+export function siteAuditReportText(value: unknown, drawsAllLetters = false): string {
   const table = widthTable(false)
   const drawable = (text: string) => text.length > 0 && Array.from(text).every((c) => table.has(c.codePointAt(0) ?? 0))
-  const source = String(value ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+  const typed = String(value ?? '').normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
+  const source = drawsAllLetters ? typed.replace(/\p{Cs}/gu, '') : typed
   let out = ''
   for (const cluster of siteAuditGraphemes(source)) {
     if (cluster === '\n') {
@@ -177,6 +182,10 @@ export function siteAuditReportText(value: unknown): string {
       .filter((c) => !isInvisible(c.codePointAt(0) ?? 0))
       .join('')
     if (!visible) continue
+    if (drawsAllLetters) {
+      out += /^[\p{Z}\p{Cc}]$/u.test(visible) ? ' ' : cluster
+      continue
+    }
     if (drawable(visible)) {
       out += visible
       continue
@@ -203,10 +212,10 @@ export function siteAuditReportText(value: unknown): string {
 
 /** One line of report text that must stay one line (the running footer): ends with "…" when it is wider. The full
  * text is printed in the body; only this repeat is shortened. */
-export function siteAuditReportFitLine(value: unknown, size: number, maxWidth: number, bold = false): string {
-  const text = siteAuditReportText(value).replace(/\n/g, ' ')
+export function siteAuditReportFitLine(value: unknown, size: number, maxWidth: number, bold = false, drawsAllLetters = false): string {
+  const text = siteAuditReportText(value, drawsAllLetters).replace(/\n/g, ' ')
   if (siteAuditReportTextWidth(text, size, bold) <= maxWidth + 0.01) return text
-  const chars = Array.from(text)
+  const chars = siteAuditGraphemes(text)
   while (chars.length > 0 && siteAuditReportTextWidth(chars.join('') + '…', size, bold) > maxWidth + 0.01) chars.pop()
   return chars.join('').trimEnd() + '…'
 }
@@ -215,8 +224,25 @@ export function siteAuditReportFitLine(value: unknown, size: number, maxWidth: n
 export function siteAuditReportTextWidth(text: string, size: number, bold = false): number {
   const table = widthTable(bold)
   let units = 0
-  for (const ch of Array.from(text)) units += table.get(ch.codePointAt(0) ?? 0) ?? 556
+  for (const ch of Array.from(text)) units += table.get(ch.codePointAt(0) ?? 0) ?? otherLetterWidth(ch, bold)
   return (units * size) / 1000
+}
+
+let moreRegularWidths: Map<number, number> | null = null
+let moreBoldWidths: Map<number, number> | null = null
+/**
+ * A letter standard Helvetica does not have (rulebook 1.193.0, only met with `drawsAllLetters`). Greek, Cyrillic and
+ * the other letters of the website's own font have their real width; an accented letter is as wide as the plain one;
+ * a picture letter (emoji, Chinese …) is a full square. The rest is measured a little wide, so it never runs into
+ * the next column.
+ */
+function otherLetterWidth(ch: string, bold: boolean): number {
+  const code = ch.codePointAt(0) ?? 0
+  if (isInvisible(code) || /^[\p{Mn}\p{Cf}]$/u.test(ch)) return 0
+  const more = bold ? (moreBoldWidths ??= parseWidths(HELVETICA_BOLD_MORE_WIDTHS)) : (moreRegularWidths ??= parseWidths(HELVETICA_MORE_WIDTHS))
+  const known = more.get(code) ?? widthTable(bold).get(ch.normalize('NFD').codePointAt(0) ?? 0)
+  if (known !== undefined) return known
+  return /^[\p{L}\p{N}]$/u.test(ch) && !(code >= 0x2e80 && code <= 0xd7ff) && code < 0xf900 ? 700 : 1000
 }
 
 /**
@@ -224,8 +250,8 @@ export function siteAuditReportTextWidth(text: string, size: number, bold = fals
  * and blank line kept. Never returns fewer characters than it was given (spaces at a wrap point are the only thing
  * not printed). An empty text is one empty line.
  */
-export function wrapSiteAuditReportText(value: unknown, size: number, maxWidth: number, bold = false): string[] {
-  const text = siteAuditReportText(value)
+export function wrapSiteAuditReportText(value: unknown, size: number, maxWidth: number, bold = false, drawsAllLetters = false): string[] {
+  const text = siteAuditReportText(value, drawsAllLetters)
   const fits = (line: string) => siteAuditReportTextWidth(line, size, bold) <= maxWidth + 0.01
   const lines: string[] = []
   for (const paragraph of text.split('\n')) {
@@ -243,9 +269,9 @@ export function wrapSiteAuditReportText(value: unknown, size: number, maxWidth: 
         line = word
         continue
       }
-      // A word or URL longer than the line: break it by character.
+      // A word or URL longer than the line: break it by character (never between a letter and its accent).
       let piece = ''
-      for (const ch of Array.from(word)) {
+      for (const ch of siteAuditGraphemes(word)) {
         if (piece && !fits(piece + ch)) {
           lines.push(piece)
           piece = ch
@@ -335,6 +361,8 @@ export type SiteAuditReportInput = {
   siteAddress?: string | null
   logo?: { width: number; height: number } | null
   timeZone?: string | null
+  /** Rulebook 1.193.0: true when the app can draw every letter, so none is replaced (`siteAuditReportText`). */
+  drawsAllLetters?: boolean
 }
 
 export type SiteAuditReportLayout = {
@@ -365,7 +393,8 @@ export function siteAuditReferenceCode(audit: { projectJobNumber?: unknown; crea
 /** "A. Name" from "Ann Name" (first initial, then the rest of the name). */
 export function siteAuditAuthorSignature(name: unknown): string {
   const parts = str(name).split(/\s+/).filter(Boolean)
-  if (parts.length >= 2) return `${parts[0].charAt(0)}. ${parts.slice(1).join(' ')}`
+  // By whole character: half of an emoji is not a letter.
+  if (parts.length >= 2) return `${siteAuditGraphemes(parts[0])[0]}. ${parts.slice(1).join(' ')}`
   return str(name)
 }
 
@@ -448,6 +477,8 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   const W = SITE_AUDIT_REPORT_PAGE.width
   const C = SITE_AUDIT_REPORT_COLORS
   const contentW = W - MARGIN * 2
+  const allLetters = input.drawsAllLetters === true
+  const wrap = (value: unknown, size: number, maxWidth: number, bold = false) => wrapSiteAuditReportText(value, size, maxWidth, bold, allLetters)
   const reference = siteAuditReferenceCode(audit)
   const jobNumber = str(audit.projectJobNumber)
   const type = str(audit.type) || 'General'
@@ -481,15 +512,16 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
     logo: input.logo,
     logoPadding: SITE_AUDIT_REPORT_LOGO_PADDING,
     initialsBadge: true,
+    drawsAllLetters: allLetters,
   })
   const headerTextW = contentW
   const subtitle = `${jobNumber} · ${str(input.siteAddress) || str(audit.projectName)}`
   type HeadLine = { text: string; size: number; lh: number; bold: boolean; color: string; gap: number }
   const leftLines: HeadLine[] = []
-  wrapSiteAuditReportText(type, 22, headerTextW, true).forEach((text, i) => leftLines.push({ text, size: 22, lh: 26, bold: true, color: C.white, gap: i === 0 ? 2 : 0 }))
-  wrapSiteAuditReportText(subtitle, 12, headerTextW).forEach((text, i) => leftLines.push({ text, size: 12, lh: 15, bold: false, color: C.whiteSoft, gap: i === 0 ? 4 : 0 }))
+  wrap(type, 22, headerTextW, true).forEach((text, i) => leftLines.push({ text, size: 22, lh: 26, bold: true, color: C.white, gap: i === 0 ? 2 : 0 }))
+  wrap(subtitle, 12, headerTextW).forEach((text, i) => leftLines.push({ text, size: 12, lh: 15, bold: false, color: C.whiteSoft, gap: i === 0 ? 4 : 0 }))
   if (str(audit.customTitle)) {
-    wrapSiteAuditReportText(str(audit.customTitle), 10.5, headerTextW).forEach((text) => leftLines.push({ text, size: 10.5, lh: 13, bold: false, color: C.whiteSoft, gap: 0 }))
+    wrap(str(audit.customTitle), 10.5, headerTextW).forEach((text) => leftLines.push({ text, size: 10.5, lh: 13, bold: false, color: C.whiteSoft, gap: 0 }))
   }
   const linesTop = 24 + brand.height + 10
   const leftHeight = linesTop + leftLines.reduce((sum, line) => sum + line.gap + line.lh, 0) + 20
@@ -555,7 +587,7 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   }
   b.y += 24
   for (let row = 0; row < 3; row += 1) {
-    const cells = [0, 1].map((col) => wrapSiteAuditReportText(pairs[row * 2 + col][1], 12, colW))
+    const cells = [0, 1].map((col) => wrap(pairs[row * 2 + col][1], 12, colW))
     if (row > 0) b.y += 18
     if (b.y + 14 + 15 > BODY_BOTTOM) breakBand(b.y)
     ;[0, 1].forEach((col) => textOps(b.ops, [pairs[row * 2 + col][0].toUpperCase()], MARGIN + col * (colW + 18), b.y, 8, 11, true, C.muted))
@@ -582,7 +614,7 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   b.y += 36
 
   // Items.
-  audit.items.forEach((item, index) => layoutItem(b, item, index + 1, contentW, zone))
+  audit.items.forEach((item, index) => layoutItem(b, item, index + 1, contentW, zone, wrap))
 
   // Signature block (needs 96 points; a long author name flows onto the next page).
   if (b.y + 96 > BODY_BOTTOM) b.newPage()
@@ -593,7 +625,7 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   textOps(b.ops, ['CLIENT ACKNOWLEDGEMENT'], MARGIN + half + 24, sy + 12, 8, 11, true, C.muted)
   const signaturePage = b.pages.length
   b.y = sy + 28
-  for (const line of wrapSiteAuditReportText(siteAuditAuthorSignature(audit.authorName), 16, half)) flowLine(b, line, MARGIN, 16, 20, false, C.navy2)
+  for (const line of wrap(siteAuditAuthorSignature(audit.authorName), 16, half)) flowLine(b, line, MARGIN, 16, 20, false, C.navy2)
   let lineY = b.pages.length === signaturePage ? Math.max(b.y + 4, sy + 60) : b.y + 4
   if (lineY + 4 + 12 > BODY_BOTTOM) {
     b.newPage()
@@ -603,14 +635,14 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
   b.ops.push({ kind: 'line', x1: round(MARGIN + half + 24), y1: round(lineY), x2: MARGIN + contentW, y2: round(lineY), color: C.ink, width: 1 })
   textOps(b.ops, ['Signed & dated'], MARGIN + half + 24, lineY + 4, 9, 12, false, C.muted)
   b.y = lineY + 4
-  for (const line of wrapSiteAuditReportText(`${str(audit.authorName)} · ${dateText(audit.dateMs, zone)}`, 9, half)) flowLine(b, line, MARGIN, 9, 12, false, C.muted)
+  for (const line of wrap(`${str(audit.authorName)} · ${dateText(audit.dateMs, zone)}`, 9, half)) flowLine(b, line, MARGIN, 9, 12, false, C.muted)
 
   // Footers, now that the page count is known (owner bug: "Page 2 of 2" on a 3-page report).
   const total = b.pages.length
   // The footer repeats the reference (printed in full in the details grid) and the company name (which, since 1.115.0,
   // the header also ends "…" after two lines), so it is one line each, shortened with "…" when it would not fit.
-  const footerOrg = siteAuditReportFitLine(orgName, 9, contentW * 0.55, true)
-  const refText = siteAuditReportFitLine(reference, 8, contentW * 0.4)
+  const footerOrg = siteAuditReportFitLine(orgName, 9, contentW * 0.55, true, allLetters)
+  const refText = siteAuditReportFitLine(reference, 8, contentW * 0.4, false, allLetters)
   for (const page of b.pages) {
     page.ops.push({ kind: 'line', x1: 0, y1: FOOTER_TOP, x2: W, y2: FOOTER_TOP, color: C.border, width: 1 })
     textOps(page.ops, [footerOrg], MARGIN, FOOTER_TOP + 10, 9, 12, true, C.ink)
@@ -635,7 +667,14 @@ export function siteAuditReportLayout(input: SiteAuditReportInput): SiteAuditRep
 
 type DetailLine = { text: string; size: number; bold: boolean; color: string; height: number; gapBefore: number; separator: boolean }
 
-function layoutItem(b: Builder, item: SiteAuditReportItemInput, number: number, contentW: number, zone: string): void {
+function layoutItem(
+  b: Builder,
+  item: SiteAuditReportItemInput,
+  number: number,
+  contentW: number,
+  zone: string,
+  wrap: (value: unknown, size: number, maxWidth: number, bold?: boolean) => string[]
+): void {
   const C = SITE_AUDIT_REPORT_COLORS
   const x = MARGIN
   const photo = siteAuditReportPhotoBox(item.photo)
@@ -646,7 +685,7 @@ function layoutItem(b: Builder, item: SiteAuditReportItemInput, number: number, 
   const takenW = siteAuditReportTextWidth(siteAuditReportText(taken), 9)
   const titleW = contentW - 44 - pad - takenW - 10
   const title = str(item.title) || 'Untitled item'
-  const allTitleLines = wrapSiteAuditReportText(title, 12, titleW, true)
+  const allTitleLines = wrap(title, 12, titleW, true)
   const titleLines = allTitleLines.slice(0, ITEM_TITLE_HEADER_LINES)
   const headerH = Math.max(36, 12 + titleLines.length * 15)
 
@@ -654,14 +693,14 @@ function layoutItem(b: Builder, item: SiteAuditReportItemInput, number: number, 
   // A title longer than the header continues as the first lines of the card body (each line re-wrapped to the body
   // width, never joined, so no character is added or lost).
   for (const rest of allTitleLines.slice(ITEM_TITLE_HEADER_LINES)) {
-    for (const line of wrapSiteAuditReportText(rest, 12, detailW, true)) {
+    for (const line of wrap(rest, 12, detailW, true)) {
       lines.push({ text: line, size: 12, bold: true, color: C.ink, height: 15, gapBefore: 0, separator: false })
     }
   }
   const titleRest = lines.length
   siteAuditReportItemFields(item).forEach((field, fieldIndex) => {
     lines.push({ text: field.label.toUpperCase(), size: 8, bold: true, color: C.muted, height: 12, gapBefore: fieldIndex === 0 ? (titleRest > 0 ? 8 : 0) : 8, separator: fieldIndex > 0 || titleRest > 0 })
-    for (const line of wrapSiteAuditReportText(field.value, 10.5, detailW)) {
+    for (const line of wrap(field.value, 10.5, detailW)) {
       lines.push({ text: line, size: 10.5, bold: false, color: field.muted ? C.muted : C.ink, height: 14, gapBefore: 0, separator: false })
     }
   })
@@ -770,9 +809,11 @@ export function siteAuditReportInput(args: {
   photos?: Readonly<Record<string, { width: number; height: number } | null | undefined>> | null
   logo?: { width: number; height: number } | null
   timeZone?: string | null
+  drawsAllLetters?: boolean
 }): SiteAuditReportInput {
   const { audit } = args
   return {
+    ...(args.drawsAllLetters === true ? { drawsAllLetters: true } : {}),
     timeZone: args.timeZone ?? null,
     organizationName: str(args.organizationName) || null,
     clientName: str(args.job?.clientName) || null,

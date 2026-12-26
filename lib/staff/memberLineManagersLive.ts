@@ -99,7 +99,7 @@ function applyToRoster() {
   if (!changed) return
   useOrgUserStore.setState({ users: next })
   // This company's line managers decide whose pay the signed-in person may read: read the pay of whoever that adds.
-  if (live) void refreshPayProfilesForNewPeople(org, useAuthStore.getState().user as never, next as never).catch(() => undefined)
+  if (live) void refreshPayProfilesForNewPeople(org, () => useAuthStore.getState().user as never, () => useOrgUserStore.getState().users as never).catch(() => undefined)
 }
 
 function applyToSignedInUser() {
