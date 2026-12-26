@@ -68,6 +68,7 @@ import { readsAndSettingsCases } from './readsAndSettings.samples'
 import { pendingBookingCases } from './offlinePendingBookings.samples'
 import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 import { androidLastPagesCases } from './androidLastPages.samples'
+import { overtimeReportTimesCases } from './overtimeReportTimes.samples'
 import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
 import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
@@ -2781,6 +2782,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of timesheetEntryRowsCases()) out.push(sample as RuleCallCase)
   // Android P688, P23 item 24, P679, P748, P61, P78, P80, P775, P769.
   for (const sample of androidLastPagesCases()) out.push(sample as RuleCallCase)
+  // 1.194.2: the overtime's own times, a saved report's check, a report before its period has ended.
+  for (const sample of overtimeReportTimesCases()) out.push(sample as RuleCallCase)
   for (const sample of androidScreenCheckCases()) out.push(sample as RuleCallCase)
   // Android P350, P751, P774, P788.
   for (const sample of androidWaitingScreenCases()) out.push(sample as RuleCallCase)

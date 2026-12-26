@@ -208,11 +208,16 @@ export function payrollOutsideClockHours(result: Pick<PayrollHoursResult, 'segme
   let brk = 0
   for (const row of result?.segments ?? []) {
     if (row.kind === 'standardWindow') continue
-    const b = row.unpaidBreakHours ?? 0
-    clock += row.baseHours + (b > 0 && row.multiplier > 0 ? b / row.multiplier : 0)
-    brk += b
+    clock += segmentClockHours(row)
+    brk += row.unpaidBreakHours ?? 0
   }
   return { outsideClockHours: clock, outsideBreakHours: brk }
+}
+
+/** The clock hours of one row at the multiplier, before its unpaid break came off as plain hours (1.20.3). */
+function segmentClockHours(row: PayrollHoursSegment): number {
+  const b = row.unpaidBreakHours ?? 0
+  return row.baseHours + (b > 0 && row.multiplier > 0 ? b / row.multiplier : 0)
 }
 
 function roundHundredths(value: number): number {
@@ -227,14 +232,20 @@ export function plainHoursText(hours: number): string {
  * Rulebook 1.20.3 §8: the one text for hours at a multiplier, on every pay screen and export (timesheet lines,
  * weekly report, invoices, Daily Overview): the clock hours × the multiplier, then any unpaid break as plain hours —
  * "6.5h × 2 − 0.5h break = 12.5h", or "6.5h × 2 = 13h" with no break. Never the back-calculated base hours
- * ("6.25h × 2"). Pass `payrollMultipliedHours(result)` (or the same three figures summed over lines).
+ * ("6.25h × 2"). Pass `payrollMultipliedHours(result)` (or the same three figures summed over lines). `paidHours`
+ * (1.194.2) prints a figure already rounded elsewhere: the last part of a booking's overtime (`payrollOvertimeParts`).
  */
-export function multipliedHoursText(input: { clockHours: number; multiplier: number; breakHours?: number | null }): string {
+export function multipliedHoursText(input: {
+  clockHours: number
+  multiplier: number
+  breakHours?: number | null
+  paidHours?: number | null
+}): string {
   const clock = Math.max(0, Number(input.clockHours) || 0)
   const n = Number(input.multiplier) > 0 ? Number(input.multiplier) : 1
   const brk = Math.max(0, Number(input.breakHours) || 0)
   const multiplied = `${plainHoursText(clock)} × ${roundHundredths(n)}`
-  const total = plainHoursText(Math.max(0, clock * n - brk))
+  const total = plainHoursText(input.paidHours ?? Math.max(0, clock * n - brk))
   return roundHundredths(brk) > 0 ? `${multiplied} − ${plainHoursText(brk)} break = ${total}` : `${multiplied} = ${total}`
 }
 
@@ -310,6 +321,18 @@ function clockStartMinutes(row: PayrollHoursSegment): number {
   return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER
 }
 
+/** The rows of a booking that have a clock range, earliest first, each with its range ("16:00–19:00"). */
+function clockRangeRows(result: Pick<PayrollHoursResult, 'segments'> | null | undefined): Array<{ row: PayrollHoursSegment; start: string; end: string; range: string }> {
+  return [...(result?.segments ?? [])]
+    .sort((a, b) => clockStartMinutes(a) - clockStartMinutes(b))
+    .map((row) => {
+      const start = String(row.clockStart ?? '').trim()
+      const end = String(row.clockEnd ?? '').trim()
+      return { row, start, end, range: `${start}–${end}` }
+    })
+    .filter(({ start, end }) => start && end && start !== end)
+}
+
 /**
  * Rulebook 1.43.0 §8 (owner rule, 14 Nov): the clock times of a booking's standard and overtime parts, from the pay
  * rule's own segments (`payrollHoursResult`), so a timesheet's standard line shows the standard-window times and its
@@ -321,16 +344,69 @@ function clockStartMinutes(row: PayrollHoursSegment): number {
 export function payrollLineClockRanges(result: Pick<PayrollHoursResult, 'segments'> | null | undefined): PayrollLineClockRanges {
   const standard: string[] = []
   const overtime: string[] = []
-  const rows = [...(result?.segments ?? [])].sort((a, b) => clockStartMinutes(a) - clockStartMinutes(b))
-  for (const row of rows) {
-    const start = String(row.clockStart ?? '').trim()
-    const end = String(row.clockEnd ?? '').trim()
-    if (!start || !end || start === end) continue
-    const range = `${start}–${end}`
+  for (const { row, range } of clockRangeRows(result)) {
     const target = row.kind === 'standardWindow' ? standard : overtime
     if (!target.includes(range)) target.push(range)
   }
   return { standard, overtime, standardText: standard.join(' + '), overtimeText: overtime.join(' + ') }
+}
+
+/** One part of a booking's overtime: before the working day, after it, or a whole every-hour day. Hours to 2 decimals. */
+export type PayrollOvertimePart = {
+  /** "06:15". */
+  start: string
+  /** "07:00"; "00:00" when the booking ends at midnight. */
+  end: string
+  /** Clock hours at the multiplier, before any unpaid break. */
+  clockHours: number
+  /** The unpaid break worked in this part, taken off as plain hours. */
+  breakHours: number
+  /** clock × multiplier − break; the parts add up to the booking's own rounded figure. */
+  overtimeHours: number
+  /** "0.75h × 1.5 = 1.13h" (`multipliedHoursText`). */
+  text: string
+}
+
+/**
+ * Rulebook 1.194.2 §25 (owner, 26 Dec): the parts of a booking's hours at a multiplier, earliest first, each with its own
+ * times and hours — working day 07:00–16:00, booked 06:15–20:00 → 06:15–07:00 (0.75h × 1.5) and 16:00–20:00 (4h × 1.5).
+ * From the pay rule's own segments, so the times are `payrollLineClockRanges(result).overtime`, but a booking that ends
+ * at midnight ends "00:00" here, where a timesheet line keeps the "23:59" it was signed with. Each part's hours are
+ * rounded as the booking's are and the last part takes the rest, so they add up to the booking's figure
+ * (0.25h and 0.75h at × 1.5: 0.38 and 1.12, together 1.5). Empty when the booking has no overtime or no clock times.
+ * Display only: no pay figure is worked out from it.
+ */
+export function payrollOvertimeParts(
+  result: Pick<PayrollHoursResult, 'segments' | 'outsideMultiplier'> | null | undefined
+): PayrollOvertimePart[] {
+  const whole = payrollMultipliedHours(result)
+  if (!whole) return []
+  const parts: Array<{ range: string; start: string; end: string; clockHours: number; breakHours: number }> = []
+  for (const { row, start, end: rowEnd, range } of clockRangeRows(result)) {
+    if (row.kind === 'standardWindow') continue
+    // A row writes midnight as "23:59" (`segment`); its hours tell it from a booking that ends at 23:59.
+    const toMidnight = rowEnd === '23:59' && Math.round(clockStartMinutes(row) + segmentClockHours(row) * 60) === 24 * 60
+    const end = toMidnight ? '00:00' : rowEnd
+    const same = parts.find((part) => part.range === range)
+    if (same) {
+      same.clockHours += segmentClockHours(row)
+      same.breakHours += row.unpaidBreakHours ?? 0
+    } else parts.push({ range, start, end, clockHours: segmentClockHours(row), breakHours: row.unpaidBreakHours ?? 0 })
+  }
+  let left = roundHundredths(whole.paidHours)
+  return parts.map((part, index) => {
+    const own = multipliedHoursParts({ ...part, multiplier: whole.multiplier })
+    const overtimeHours = index === parts.length - 1 ? left : roundHundredths(own.paidHours)
+    left = roundHundredths(left - overtimeHours)
+    return {
+      start: part.start,
+      end: part.end,
+      clockHours: roundHundredths(own.clockHours),
+      breakHours: roundHundredths(own.breakHours),
+      overtimeHours,
+      text: multipliedHoursText({ ...own, paidHours: overtimeHours }),
+    }
+  })
 }
 
 /**

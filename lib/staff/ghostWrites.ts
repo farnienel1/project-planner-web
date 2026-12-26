@@ -8,6 +8,7 @@ import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import {
+  EMAIL_ALREADY_USED_MESSAGE,
   GHOST_CREATE_REFUSED_MESSAGE,
   GHOST_UPGRADE_REFUSAL_MESSAGES,
   canCreateGhost,
@@ -86,7 +87,7 @@ export async function giveGhostAppAccess(input: {
   const emailLower = input.email.trim().toLowerCase()
   const claim = await loadInviteClaimState(input.organizationId, emailLower)
   const decision = resolveInviteEmailClaim({ inviteEmail: emailLower, existingUsers: claim.existingUsers, emailPointer: claim.emailPointer })
-  if (decision.action === 'block') throw new Error(`A user with email ${emailLower} already exists in this organisation.`)
+  if (decision.action === 'block') throw new Error(EMAIL_ALREADY_USED_MESSAGE)
   const invitationId = newUuid()
   const plan = ghostUpgradeWrites({
     viewer: input.viewer as never,

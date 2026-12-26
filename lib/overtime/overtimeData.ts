@@ -15,6 +15,8 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Query,
+  type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore'
 import {
@@ -48,6 +50,8 @@ import {
   type OvertimeDecision,
   type OvertimeLine,
   type OvertimeOrganization,
+  type OvertimeReadState,
+  type OvertimeReportReads,
   type OvertimeReportSnapshot,
   type OvertimeRequestLine,
   type OvertimeRequestRecord,
@@ -57,6 +61,7 @@ import {
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
+import { isMetadataOnlySnapshot } from '@/lib/firebase/orgCollectionMerge'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { notifyBookingDocumentCancelled } from '@/lib/notifications/bookingCancelledNotices'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -127,20 +132,44 @@ export function overtimeBookingInputs(input: {
   return [...labour, ...manager]
 }
 
+/**
+ * One listener: its rows whenever they change, and (`onRead`) how far it has come. Rows out of this tab's own memory may
+ * be only some of them: they are given, but only the server's own answer counts as read (`overtimeReportCheck`).
+ */
+function listenRows(
+  source: Query,
+  onRows: (rows: QueryDocumentSnapshot[]) => void,
+  onRead?: (state: OvertimeReadState) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  let delivered = false
+  return onSnapshot(
+    source,
+    { includeMetadataChanges: true },
+    (snap) => {
+      const metadataOnly = isMetadataOnlySnapshot({ documentChangeCount: snap.docChanges().length, deliveredBefore: delivered })
+      delivered = true
+      if (!metadataOnly) onRows(snap.docs)
+      if (!snap.metadata.fromCache) onRead?.('read')
+    },
+    (error) => {
+      onRead?.('failed')
+      onError?.(error)
+    }
+  )
+}
+
 /** Live overtime requests: one person's (`userId`), or every request (admins only, `userId` null). */
 export function listenOvertimeRequests(
   organizationId: string,
   userId: string | null,
   onChange: (rows: OvertimeRequestRecord[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  onRead?: (state: OvertimeReadState) => void
 ): Unsubscribe {
   const ref = collection(db, 'organizations', organizationId, 'overtimeRequests')
   const q = userId ? query(ref, where('userId', '==', userId)) : ref
-  return onSnapshot(
-    q,
-    (snap) => onChange(snap.docs.map((row) => parseOvertimeRequestDocument(row.id, row.data()))),
-    (error) => onError?.(error)
-  )
+  return listenRows(q, (rows) => onChange(rows.map((row) => parseOvertimeRequestDocument(row.id, row.data()))), onRead, onError)
 }
 
 /** Live approved lines of one person. */
@@ -148,14 +177,11 @@ export function listenOvertimeReviews(
   organizationId: string,
   userId: string,
   onChange: (rows: OvertimeReviewRecord[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  onRead?: (state: OvertimeReadState) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, 'overtimeReviews'), where('userId', '==', userId))
-  return onSnapshot(
-    q,
-    (snap) => onChange(snap.docs.map((row) => parseOvertimeReviewDocument(row.id, row.data()))),
-    (error) => onError?.(error)
-  )
+  return listenRows(q, (rows) => onChange(rows.map((row) => parseOvertimeReviewDocument(row.id, row.data()))), onRead, onError)
 }
 
 /** Saved reports of one person (newest first). */
@@ -537,6 +563,7 @@ export async function saveOvertimeReport(input: {
  * one query per id, as the read rules require) and their manager site bookings (`userId ==`). Mapped through the
  * rulebook readers; job number and name from `jobs`. `isOperative`: the manager site bookings are from when they were a
  * manager, and the security rules may refuse them (before 1.183.0 is published): a refused read counts as none.
+ * `onReads` (1.194.2): how far the bookings and the manager site bookings have come, each over all of their ids.
  */
 export function listenPersonOvertimeBookings(input: {
   organizationId: string
@@ -547,9 +574,20 @@ export function listenPersonOvertimeBookings(input: {
   jobs: ReadonlyArray<Project>
   onChange: (rows: OvertimeBookingInput[]) => void
   onError?: (error: Error) => void
+  onReads?: (reads: Pick<OvertimeReportReads, 'bookings' | 'managerSiteBookings'>) => void
 }): Unsubscribe {
   const job = jobLookup(input.jobs, [])
   const parts = new Map<string, OvertimeBookingInput[]>()
+  const labourIds = Array.from(new Set(input.operativeIds.filter(Boolean)))
+  const managerIds = Array.from(new Set(input.userIds.filter(Boolean)))
+  const states = {
+    bookings: new Map<string, OvertimeReadState>(labourIds.map((id) => [id, 'reading'])),
+    managerSiteBookings: new Map<string, OvertimeReadState>(managerIds.map((id) => [id, 'reading'])),
+  }
+  const together = (list: Map<string, OvertimeReadState>): OvertimeReadState => {
+    const all = [...list.values()]
+    return all.includes('failed') ? 'failed' : all.includes('reading') ? 'reading' : 'read'
+  }
   const emit = () => {
     const seen = new Set<string>()
     const out: OvertimeBookingInput[] = []
@@ -565,30 +603,48 @@ export function listenPersonOvertimeBookings(input: {
     input.onChange(out)
   }
   const unsubs: Unsubscribe[] = []
-  const listen = (key: string, collectionName: 'bookings' | 'managerSiteBookings', field: string, value: string) => {
+  const listen = (collectionName: 'bookings' | 'managerSiteBookings', field: string, value: string) => {
+    const key = `${collectionName}:${value}`
+    let offCalendar = false
+    const say = (state: OvertimeReadState) => {
+      states[collectionName].set(value, offCalendar ? 'failed' : state)
+      input.onReads?.({ bookings: together(states.bookings), managerSiteBookings: together(states.managerSiteBookings) })
+    }
     unsubs.push(
-      onSnapshot(
+      listenRows(
         query(collection(db, 'organizations', input.organizationId, collectionName), where(field, '==', value)),
-        (snap) => {
+        (rows) => {
           // The screen adds these up and reports them: one whose day is on no calendar is said, never left out.
-          if (snap.docs.some((row) => recordDatesOffCalendar(collectionName, row.data()))) return input.onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
+          offCalendar = rows.some((row) => recordDatesOffCalendar(collectionName, row.data()))
+          if (offCalendar) {
+            say('failed')
+            return input.onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
+          }
           parts.set(
             key,
-            snap.docs
+            rows
               .map((row) => bookingInputFromDoc(collectionName, row.id, row.data() as Record<string, unknown>, input.timeZone))
               .filter((row): row is OvertimeBookingInput => row != null)
           )
           emit()
         },
+        (state) => {
+          if (state === 'read') say('read')
+        },
         (error) => {
-          if (!(input.isOperative && collectionName === 'managerSiteBookings' && error.code === 'permission-denied')) return input.onError?.(error)
+          const refused = (error as { code?: string }).code === 'permission-denied'
+          if (!(input.isOperative && collectionName === 'managerSiteBookings' && refused)) {
+            say('failed')
+            return input.onError?.(error)
+          }
           parts.set(key, [])
           emit()
+          say('read')
         }
       )
     )
   }
-  for (const id of Array.from(new Set(input.operativeIds.filter(Boolean)))) listen(`b:${id}`, 'bookings', 'operativeId', id)
-  for (const id of Array.from(new Set(input.userIds.filter(Boolean)))) listen(`m:${id}`, 'managerSiteBookings', 'userId', id)
+  for (const id of labourIds) listen('bookings', 'operativeId', id)
+  for (const id of managerIds) listen('managerSiteBookings', 'userId', id)
   return () => unsubs.forEach((stop) => stop())
 }

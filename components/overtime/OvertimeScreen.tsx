@@ -27,7 +27,6 @@ import {
   BOOKING_TIME_STEP_MINUTES,
   overtimeEditableUntil,
   overtimeLineOutcomeLabel,
-  overtimePersonIds,
   payePaydayBanner,
   OVERTIME_BOOKING_UNREADABLE_MESSAGE,
   OVERTIME_NOT_THEIR_BOOKING_MESSAGE,
@@ -43,9 +42,10 @@ import {
   overtimeLineChoice,
   overtimeLineDetailText,
   overtimeNotificationRange,
+  overtimePartLines,
   overtimePendingRequests,
-  overtimeReportOutOfDate,
   overtimeRequestLineText,
+  overtimeRequestPartLines,
   overtimeReturnReady,
   overtimeSubmitLines,
   overtimeSubmitReady,
@@ -75,8 +75,6 @@ import {
   payePayrunPeriod,
   payeOvertimeLines,
   payePayrunLabel,
-  parseOvertimeReportDocument,
-  personIdSet,
   type OvertimeBookingInput,
   type OvertimeButtonLook,
   type OvertimeChoice,
@@ -88,9 +86,9 @@ import {
   payePayrunPaidText,
   payeRangeText,
   savedReportTimeText,
+  type OvertimeReportCheck,
   type OvertimeRequestLine,
   type OvertimeRequestRecord,
-  type OvertimeReviewRecord,
   EMPLOYMENT_TYPE_NOT_SET_LABEL,
 } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -106,14 +104,13 @@ import {
   OvertimeApprovalRefused,
   applyDirectOvertime,
   returnOvertimeRequest,
-  listenOvertimeReports,
   listenOvertimeRequests,
-  listenOvertimeReviews,
-  listenPersonOvertimeBookings,
   saveOvertimeReport,
   sendOvertimeRequest,
   withdrawOvertimeRequest,
 } from '@/lib/overtime/overtimeData'
+import { earlyReportQuestion, overtimeReportGenerator, type EarlyReportQuestion } from '@/lib/overtime/reportGenerate'
+import { usePersonOvertime, type PersonOvertimeInput, type SavedReport } from '@/components/overtime/usePersonOvertime'
 import { Modal } from '@/components/ui'
 import { CustomRangeForm, ListTile, NavBar, OVERTIME_PATH, Tile, isPaye, orgLogo, overtimeHref, personName, selfEmployedText } from '@/components/overtime/overtimeUi'
 import { BriefcaseIcon, ChevronRightIcon, ClockIcon, MagnifyingGlassIcon, ReceiptPercentIcon, UserGroupIcon } from '@heroicons/react/24/solid'
@@ -375,7 +372,17 @@ export function OvertimeScreen() {
             </div>
           </Card>
         ) : null}
-        <SavedReports organizationId={organization.id} subject={subject} logoUrl={orgLogo(orgDoc)} timeZone={timeZone} />
+        <SavedReports
+          organizationId={organization.id}
+          orgDoc={orgDoc}
+          orgLoaded={orgLoaded}
+          timeZone={timeZone}
+          logoUrl={orgLogo(orgDoc)}
+          subject={subject}
+          users={users}
+          operatives={operatives}
+          jobs={[...projects, ...smallWorks]}
+        />
       </PageShell>
     )
   }
@@ -410,6 +417,7 @@ export function OvertimeScreen() {
         companyName={String(orgDoc?.name ?? organization.name ?? '')}
         logoUrl={orgLogo(orgDoc)}
         orgDoc={orgDoc}
+        orgLoaded={orgLoaded}
         timeZone={timeZone}
         todayKey={todayKey}
         viewerUser={user}
@@ -568,25 +576,36 @@ function UsersList({
   )
 }
 
-function SavedReports({ organizationId, subject, logoUrl, timeZone }: { organizationId: string; subject: User; logoUrl: string | null; timeZone: string }) {
-  const [reports, setReports] = useState<Array<ReturnType<typeof parseOvertimeReportDocument>>>([])
-  const [error, setError] = useState<string | null>(null)
+/** "24 Nov 2026, 14:05 · Download PDF"; while the bookings are being read the download waits ("Checking for changes…"). */
+function savedReportLine(report: SavedReport, check: OvertimeReportCheck, timeZone: string): string {
+  const made = savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving
+  return `${made} · ${check === 'checking' ? PAYE_PAGES_COPY.savedReportChecking : 'Download PDF'}`
+}
+
+function OutOfDatePill({ check }: { check: OvertimeReportCheck }) {
+  return check === 'outOfDate' ? <span className="pill" data-hue="warn">{OVERTIME_REPORT_OUT_OF_DATE_LABEL}</span> : null
+}
+
+function SavedReports(props: PersonOvertimeInput) {
+  const { reports, reportsFailed, checkReport, reportPdfOptions } = usePersonOvertime(props)
   const [pdfError, setPdfError] = useState<string | null>(null)
-  useEffect(() => listenOvertimeReports(organizationId, subject.id, setReports, (e) => setError(e.message)), [organizationId, subject.id])
-  if (error) return <Note tone="red">{PAYE_PAGES_COPY.savedReportsFailed}</Note>
+  if (reportsFailed) return <Note tone="red">{PAYE_PAGES_COPY.savedReportsFailed}</Note>
   if (reports.length === 0) return null
+  const rows = reports.map((report) => ({ report, check: checkReport(report) }))
   return (
     <Card title={PAYE_PAGES_COPY.savedOvertimeReports} count={reports.length}>
+      {rows.some((row) => row.check === 'unread') ? <Note tone="amber">{PAYE_PAGES_COPY.savedReportsUnchecked}</Note> : null}
       {pdfError ? <p role="alert" className="banner" data-hue="warn">{pdfError}</p> : null}
       <div className="pu-list">
-      {reports.map((report) => (
+      {rows.map(({ report, check }) => (
         <button
           key={report.id}
           type="button"
           className="pu-item"
+          disabled={check === 'checking'}
           onClick={() => {
             setPdfError(null)
-            void buildOvertimeReportPdf(report, { logoUrl })
+            void buildOvertimeReportPdf(report, reportPdfOptions(report))
               .then((bytes) => downloadPdf(bytes, `overtime-${report.rangeStart}-${report.rangeEnd}.pdf`))
               .catch(() => setPdfError(OVERTIME_PDF_FAILED_MESSAGE))
           }}
@@ -594,9 +613,10 @@ function SavedReports({ organizationId, subject, logoUrl, timeZone }: { organiza
           <span className="grow">
             <b>
               {payeRangeText({ start: report.rangeStart, end: report.rangeEnd })}
-            </b>
+            </b>{' '}
+            <OutOfDatePill check={check} />
             <span className="pu-sub">
-              {report.totals.overtimeHours}h overtime · {savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF
+              {report.totals.overtimeHours}h overtime · {savedReportLine(report, check, props.timeZone)}
             </span>
           </span>
         </button>
@@ -605,8 +625,6 @@ function SavedReports({ organizationId, subject, logoUrl, timeZone }: { organiza
     </Card>
   )
 }
-
-type SavedReport = ReturnType<typeof parseOvertimeReportDocument>
 
 function lookClass(look: OvertimeButtonLook, hue: 'green' | 'red' | 'blue'): CSSProperties {
   if (look === 'filled') return { background: `var(--${hue}, ${hue === 'green' ? '#16a34a' : hue === 'red' ? '#dc2626' : '#2563eb'})`, color: '#fff' }
@@ -670,42 +688,22 @@ function stateHue(state: OvertimeLine['state']): string {
   return 'blue'
 }
 
-function OvertimeLines(props: {
-  organizationId: string
+function OvertimeLines(props: PersonOvertimeInput & {
   companyName: string
-  logoUrl: string | null
-  orgDoc: Record<string, unknown> | null
-  timeZone: string
   todayKey: string
   viewerUser: User
-  subject: User
   mode: 'mine' | 'review'
   range: { start: string; end: string }
-  users: User[]
-  operatives: ReturnType<typeof useOperativeStore.getState>['operatives']
   managers: ReturnType<typeof useOperativeStore.getState>['managers']
-  jobs: Project[]
 }) {
   const { organizationId, orgDoc, timeZone, subject, users, range } = props
   const organization = useMemo(() => orgDoc ?? {}, [orgDoc])
-  const roster = useMemo(() => rulebookRoster(users), [users])
-  const subjectPerson = useMemo(() => rulebookPerson(subject, users), [subject, users])
-  const userIds = useMemo(() => personIdSet(subjectPerson, roster), [subjectPerson, roster])
-  // Rulebook 1.32.0 `overtimePersonIds`: every id the person goes by, plus every operatives row on their email (not one).
-  const operativeIds = useMemo(
-    () => overtimePersonIds({ person: subjectPerson, roster, operatives: props.operatives }),
-    [subjectPerson, roster, props.operatives]
-  )
+  const { roster, subjectPerson, operativeIds, bookings, reviews, requests, reports, loadError, checkReport, reportPdfOptions } = usePersonOvertime(props)
   // Rulebook 1.32.0 (option 2): ✓ ✕ ⚙ up to the end of the current PAYE payrun.
   const editableUntilKey = useMemo(() => overtimeEditableUntil(orgDoc ?? {}, props.todayKey), [orgDoc, props.todayKey])
   const hasLineManager = useMemo(() => hasActiveLineManager(subjectPerson as never, roster as never), [subjectPerson, roster])
   const names = useMemo(() => Object.fromEntries(users.map((row) => [row.id, personName(row)])), [users])
   const jobRows = useMemo(() => props.jobs.map((job) => ({ id: job.id, jobNumber: job.jobNumber, jobName: job.siteName })), [props.jobs])
-  const [bookings, setBookings] = useState<OvertimeBookingInput[]>([])
-  const [reviews, setReviews] = useState<OvertimeReviewRecord[]>([])
-  const [requests, setRequests] = useState<OvertimeRequestRecord[]>([])
-  const [reports, setReports] = useState<SavedReport[]>([])
-  const [loadError, setLoadError] = useState<string | null>(null)
   // Rulebook 1.33.0 (Q-A7): the person's ✓ ✕ ⚙ before sending, and the decider's before returning, stay on this screen.
   const [choices, setChoices] = useState<Record<string, OvertimeChoice>>({})
   const [deciderChoices, setDeciderChoices] = useState<Record<string, OvertimeChoice>>({})
@@ -713,29 +711,12 @@ function OvertimeLines(props: {
   const [message, setMessage] = useState<string | null>(null)
   const [cog, setCog] = useState<{ booking: OvertimeBookingInput; target: 'choice' | 'direct' | 'decision'; requestLine?: OvertimeRequestLine } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ summary: string; run: () => void } | null>(null)
-
-  const onError = (e: Error) => setLoadError(e.message)
-  const idsKey = operativeIds.join('|')
-  const subjectIsOperative = subjectPerson.operativeMode === true && subjectPerson.isAdmin !== true
-  useEffect(
-    () =>
-      listenPersonOvertimeBookings({
-        organizationId,
-        operativeIds,
-        // An operative's manager site bookings are from when they were a manager (rulebook 1.183.0).
-        userIds,
-        isOperative: subjectIsOperative,
-        timeZone,
-        jobs: props.jobs,
-        onChange: setBookings,
-        onError,
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [organizationId, idsKey, subjectIsOperative, timeZone, props.jobs.length]
-  )
-  useEffect(() => listenOvertimeReviews(organizationId, subject.id, setReviews, onError), [organizationId, subject.id])
-  useEffect(() => listenOvertimeRequests(organizationId, subject.id, setRequests, onError), [organizationId, subject.id])
-  useEffect(() => listenOvertimeReports(organizationId, subject.id, setReports, () => setReports([])), [organizationId, subject.id])
+  // 1.194.2: "This period hasn't ended yet" (`overtimeReportEarlyWarning`), before a report made while its range runs.
+  const [generator] = useState(overtimeReportGenerator)
+  const [asked, setAsked] = useState<EarlyReportQuestion | null>(null)
+  const reportAbout = `${subject.id}/${range.start}/${range.end}`
+  // Left open past midnight, "Current PAYE payrun" can become the next one: the question about the old one closes.
+  const early = earlyReportQuestion(asked, reportAbout)
 
   const lines = useMemo(
     () => payeOvertimeLines({ personIds: operativeIds, bookings, organization, timeZone, range, reviews, requests, names, jobs: jobRows }),
@@ -837,7 +818,7 @@ function OvertimeLines(props: {
   const generateReport = () =>
     run(async () => {
       const saved = await saveOvertimeReport({ organizationId, person: subject, companyName: props.companyName, rangeStart: range.start, rangeEnd: range.end, lines })
-      const bytes = await buildOvertimeReportPdf(saved, { logoUrl: props.logoUrl })
+      const bytes = await buildOvertimeReportPdf(saved, reportPdfOptions(saved))
       downloadPdf(bytes, `overtime-${range.start}-${range.end}.pdf`)
       setMessage('Report saved and downloaded. Send it to payroll yourself.')
       feedback('timesheetSaved')
@@ -864,6 +845,9 @@ function OvertimeLines(props: {
                 <div className="pu-sub">
                   {overtimeLineDetailText(line, namedSlotLabel(line.timeSlot))}
                 </div>
+                {overtimePartLines(line.figures).map((part) => (
+                  <div key={part} className="small" style={{ textDecoration: view?.figureStruck || struck ? 'line-through' : 'none' }}>{part}</div>
+                ))}
               </div>
               <div style={{ textAlign: 'right' }}>
                 {line.figures ? (
@@ -967,7 +951,7 @@ function OvertimeLines(props: {
               className="pu-btn primary"
               style={generate.ready ? { background: 'var(--green, #16a34a)' } : undefined}
               disabled={busy || !generate.ready}
-              onClick={() => void generateReport()}
+              onClick={() => setAsked(generator.press({ about: reportAbout, rangeEnd: range.end, todayKey: dayKeyInZone(new Date(), timeZone) }, generateReport))}
             >
               {OVERTIME_GENERATE_REPORT_LABEL}
             </button>
@@ -986,24 +970,26 @@ function OvertimeLines(props: {
       {rangeReports.length > 0 ? (
         <div className="stack" style={{ gap: 8 }}>
           <p className="pu-label">{PAYE_PAGES_COPY.savedReportsForRange}</p>
+          {rangeReports.some((report) => checkReport(report) === 'unread') ? <Note tone="amber">{PAYE_PAGES_COPY.savedReportsUnchecked}</Note> : null}
           {rangeReports.map((report) => {
-            const outOfDate = overtimeReportOutOfDate({ report, lines })
+            const check = checkReport(report)
             return (
               <button
                 key={report.id}
                 type="button"
                 className="pu-card pu-pad pu-clickcard"
                 style={{ border: 0, textAlign: 'left' }}
+                disabled={check === 'checking'}
                 onClick={() => {
                   setMessage(null)
-                  void buildOvertimeReportPdf(report, { logoUrl: props.logoUrl })
+                  void buildOvertimeReportPdf(report, reportPdfOptions(report))
                     .then((bytes) => downloadPdf(bytes, `overtime-${report.rangeStart}-${report.rangeEnd}.pdf`))
                     .catch(() => setMessage(OVERTIME_PDF_FAILED_MESSAGE))
                 }}
               >
                 <b>{report.totals.overtimeHours}h overtime</b>{' '}
-                {outOfDate ? <span className="pill" data-hue="warn">{OVERTIME_REPORT_OUT_OF_DATE_LABEL}</span> : null}
-                <div className="pu-sub">{savedReportTimeText({ generatedAtMs: report.generatedAtMs, timeZone }) || PAYE_PAGES_COPY.savedReportSaving} · Download PDF</div>
+                <OutOfDatePill check={check} />
+                <div className="pu-sub">{savedReportLine(report, check, timeZone)}</div>
               </button>
             )
           })}
@@ -1030,6 +1016,33 @@ function OvertimeLines(props: {
             }
           }}
         />
+      ) : null}
+      {early ? (
+        <Modal
+          open
+          title={early.title}
+          onClose={() => setAsked(null)}
+          footer={
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="pu-btn" onClick={() => setAsked(null)}>
+                {early.cancel}
+              </button>
+              <button
+                type="button"
+                className="pu-btn primary"
+                disabled={busy || !generate.ready}
+                onClick={() => {
+                  setAsked(null)
+                  void generator.anyway(generateReport)
+                }}
+              >
+                {early.confirm}
+              </button>
+            </div>
+          }
+        >
+          <p>{early.message}</p>
+        </Modal>
       ) : null}
       {confirmDelete ? (
         <Modal
@@ -1115,6 +1128,7 @@ function RequestReview(props: {
               {!booking ? <span className="pu-muted"> · {OVERTIME_BOOKING_UNREADABLE_MESSAGE}</span> : null}
               {booking && !theirs ? <span className="pu-muted"> · {OVERTIME_NOT_THEIR_BOOKING_MESSAGE}</span> : null}
               {stale && theirs ? <span className="pill" data-hue="warn" style={{ marginLeft: 6 }}>{overtimeLineOutcomeLabel('stale')}</span> : null}
+              {theirs ? overtimeRequestPartLines({ line, booking, organization: props.organization, timeZone: props.timeZone }).map((part) => <div key={part}>{part}</div>) : null}
             </div>
             {props.canDecide && booking && theirs && view ? (
               <ChoiceButtons

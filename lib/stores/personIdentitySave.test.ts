@@ -83,7 +83,7 @@ test('a changed email never renames a colleague who has the old address too', as
 // 1.186.0 (owner 26 Dec): within one company an email belongs to one user.
 
 const KIM = 'kim@site.example'
-const TAKEN = `A user with email ${KIM} already exists in this organisation.`
+const TAKEN = 'This email has already been used within this organisation.'
 const UNREAD = 'Nothing was saved: the new email could not be checked. Check your connection and try again.'
 const kim = (over: Data = {}) => person({ firstName: 'Kim', email: KIM, ...over })
 /** Sam takes Kim's address, with a new name too: refused, nothing of it may be written. */

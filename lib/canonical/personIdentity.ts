@@ -41,6 +41,12 @@ export type PersonIdentityRule = {
   emailChecks: boolean
 }
 
+/**
+ * 1.194.2 (§11, owner 26 Dec): the one sentence for an email somebody in the company already has: Add user, a ghost's app
+ * access, Edit user and a person's own new sign-in email. The same email in another company is fine.
+ */
+export const EMAIL_ALREADY_USED_MESSAGE = 'This email has already been used within this organisation.'
+
 export const PERSON_IDENTITY_MESSAGES = {
   noCompany: 'Open the company first, then change the name there.',
   /** With `emailChecks`. The first and the third are the iPhone's words. */
@@ -48,7 +54,7 @@ export const PERSON_IDENTITY_MESSAGES = {
   emailInvalid: SELF_EMAIL_INVALID_MESSAGE,
   ghost: 'A ghost has no email. Use “Give app access” to invite them.',
   /** As Add user says it. */
-  emailTaken: (email: string) => `A user with email ${email} already exists in this organisation.`,
+  emailTaken: EMAIL_ALREADY_USED_MESSAGE,
   /** 1.186.0: who has the new address could not be read (`emailUnread`). */
   emailUnread: 'Nothing was saved: the new email could not be checked. Check your connection and try again.',
 } as const
@@ -241,7 +247,7 @@ export function newEmailRefusal(
   const taken = input.sameEmailAccounts.some(
     (row) => normalizeEmailText(row.email) === email && !sameByOldId(input.person, row) && !invitationGivesWay(row)
   )
-  if (taken) return PERSON_IDENTITY_MESSAGES.emailTaken(email)
+  if (taken) return PERSON_IDENTITY_MESSAGES.emailTaken
   return input.emailUnread === true ? PERSON_IDENTITY_MESSAGES.emailUnread : null
 }
 

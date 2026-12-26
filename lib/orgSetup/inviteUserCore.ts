@@ -1,7 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { normalizeLineManagerIds, permissionsToFirestoreMap } from '@/lib/firebase/userPayload'
-import { invitePlaceholderUserCreateFields, payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
+import { EMAIL_ALREADY_USED_MESSAGE, invitePlaceholderUserCreateFields, payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { invitationCreateFields } from '@/lib/canonical/createDocuments'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -174,7 +174,7 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
     emailPointer: claim.emailPointer,
   })
   if (decision.action === 'block') {
-    throw new Error(`A user with email ${emailLower} already exists in this organisation.`)
+    throw new Error(EMAIL_ALREADY_USED_MESSAGE)
   }
 
   const userId = decision.reuseUserId || newUuid()

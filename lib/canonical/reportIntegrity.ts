@@ -31,6 +31,7 @@ import { formatClockMinutes, parseClockMinutes } from './engine'
 import { formatPaymentRunDay } from './paymentRuns'
 import {
   OVERTIME_LINE_STATE_LABELS,
+  bookingFromFingerprint,
   overtimeBookingFingerprint,
   overtimeForBooking,
   parseOvertimeReportDocument,
@@ -169,28 +170,6 @@ function headerProblems(report: { userName?: unknown; companyName?: unknown }, c
 
 const ZERO_STATES = new Set(['returnedDeclined', 'deleted'])
 const ZERO_DECISIONS = new Set(['declined', 'deleted', 'cancelled'])
-
-/**
- * The booking a fingerprint (`dayKey|slot|start|end|rate|nb|status`, `overtimeBookingFingerprint`) describes, so a line
- * whose booking changed or was deleted after the report is still priced from the booking as reviewed — never from the
- * report's own clock hours or multiplier. Null when the fingerprint is blank or has no day.
- */
-function bookingFromFingerprint(id: string, fingerprint: string): OvertimeBookingInput | null {
-  const parts = text(fingerprint).split('|')
-  if (parts.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) return null
-  const rate = parts[4] === '' ? null : Number(parts[4])
-  return {
-    id,
-    personId: '',
-    dayKey: parts[0],
-    timeSlot: parts[1] || null,
-    workStartTime: parts[2] || null,
-    workEndTime: parts[3] || null,
-    otMultiplierOverride: rate != null && Number.isFinite(rate) && rate > 0 ? rate : null,
-    isBreakRemoved: parts[5] === 'nb',
-    status: parts[6] || null,
-  }
-}
 
 /**
  * Checks a saved overtime report against its reviews and the bookings they describe.

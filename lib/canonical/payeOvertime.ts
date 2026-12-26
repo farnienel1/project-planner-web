@@ -30,7 +30,7 @@
 import { formatClockMinutes, parseClockMinutes } from './engine'
 import { normalizeBookingStatus, normalizeBookingTimeSlot } from './bookings'
 import { overtimeFingerprintsMatch } from './bookingFingerprint'
-import { isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
+import { isPlainCalendarDay, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
 import { hasActiveLineManager, isAdminOutsideOperativeMode, isSuperAdminAccount, lineManagerIds, type LeaveSelfBookUser } from './leaveRequests'
 import { bookingIdsForAccount } from './bookingPerson'
 import { bookingTombstoneWriteFields, type BookingTombstoneWriteFields } from './bookingTombstones'
@@ -39,7 +39,14 @@ import { excludeActor, noticePersonName, notificationRecipientAccountId, type No
 import type { NotificationCreateInput } from './recordsDocuments'
 import { notificationDocumentId } from './bookingLeaveNotices'
 import { formatPaymentRunDay } from './paymentRuns'
-import { payrollDayWindows, payrollHoursResult, payrollMultipliedHours, payrollOutsideMultiplier } from './payrollHours'
+import {
+  payrollDayWindows,
+  payrollHoursResult,
+  payrollMultipliedHours,
+  payrollOutsideMultiplier,
+  payrollOvertimeParts,
+  type PayrollOvertimePart,
+} from './payrollHours'
 import { effectivePayrollTimePolicy } from './payrollPolicySchedule'
 import { idKey, idText, personIdSet, rosterMemberActive } from './personIds'
 import { canWriteBooking, type BookingPermissionInput, type JobAccessViewer, type JobManagerFields, type JobManagerRosterRow } from './staffAccess'
@@ -277,6 +284,29 @@ export function overtimeBookingFingerprint(booking: OvertimeBookingInput | null 
   ].join('|')
 }
 
+/**
+ * 1.65.0, shared since 1.194.2 (`overtimeReportIntegrity`, `overtimeReportRows`): the booking a fingerprint
+ * (`dayKey|slot|start|end|rate|nb|status`, `overtimeBookingFingerprint`) describes, so a line whose booking changed or
+ * was deleted after the report is still priced from the booking as reviewed — never from the report's own clock hours
+ * or multiplier. Null when the fingerprint is blank or has no day.
+ */
+export function bookingFromFingerprint(id: string, fingerprint: string): OvertimeBookingInput | null {
+  const parts = text(fingerprint).split('|')
+  if (parts.length < 7 || !/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) return null
+  const rate = parts[4] === '' ? null : Number(parts[4])
+  return {
+    id,
+    personId: '',
+    dayKey: parts[0],
+    timeSlot: parts[1] || null,
+    workStartTime: parts[2] || null,
+    workEndTime: parts[3] || null,
+    otMultiplierOverride: rate != null && Number.isFinite(rate) && rate > 0 ? rate : null,
+    isBreakRemoved: parts[5] === 'nb',
+    status: parts[6] || null,
+  }
+}
+
 /** True when a stored fingerprint no longer matches the booking (or the booking is gone). */
 export function overtimeLineIsStale(storedFingerprint: string | null | undefined, booking: OvertimeBookingInput | null | undefined): boolean {
   if (!booking) return true
@@ -294,6 +324,11 @@ export type OvertimeFigures = {
   overtimeHours: number
   /** "1h × 1.5 = 1.5h". */
   text: string
+  /**
+   * 1.194.2: the overtime itself, with its own times — one part before the working day and one after it, or the whole
+   * booking on an every-hour day (`payrollOvertimeParts`). Their hours add up to `overtimeHours`.
+   */
+  parts: PayrollOvertimePart[]
   /** The working day (weekday) or set window (weekend) the overtime is outside of, "07:30–16:00"; null on an every-hour day. */
   dayWindow: string | null
   organizationMultiplier: number
@@ -338,6 +373,7 @@ export function overtimeForBooking(input: {
     breakHours: round2(multiplied.breakHours),
     overtimeHours: round2(multiplied.paidHours),
     text: multiplied.text,
+    parts: payrollOvertimeParts(result),
     dayWindow: window ? `${formatClockMinutes(window.start)}–${formatClockMinutes(window.end)}` : null,
     organizationMultiplier: payrollOutsideMultiplier({}, isoWeekdayOfDayKey(booking.dayKey, zone), policy),
     customMultiplier: multiplierOf(booking.otMultiplierOverride),
@@ -589,22 +625,41 @@ export type OvertimeLine = {
   sentLine: OvertimeRequestLine | null
 }
 
+/** The overtime times of a booking, "06:15–07:00 + 16:00–20:00", as on a timesheet's overtime line; '' without parts. */
+function overtimePartTimes(figures: { parts?: ReadonlyArray<Pick<PayrollOvertimePart, 'start' | 'end'>> | null } | null | undefined): string {
+  return (figures?.parts ?? []).map((part) => `${part.start}–${part.end}`).join(' + ')
+}
+
 /**
- * §25 (Android P769): the line under a job on the Overtime page, "Tue 4 Nov · 07:30–18:00 (asked 07:30–17:00) · day
- * 07:30–16:00": the day, the booking's times, the times asked for in a waiting change and the working day. `slotText` is
- * shown for a booking with no times: the website words the slot (`bookingShiftLabel`), the iPhone gives it as stored.
+ * 1.194.2 §25 (owner, 26 Dec: "it shows 2 line items"): the parts of a booking with overtime both before and after its
+ * working day, one line each: "06:15–07:00 · 0.75h × 1.5 = 1.13h", "16:00–20:00 · 4h × 1.5 = 6h". Empty for a booking with
+ * one part, whose times are in `overtimeLineDetailText` and whose hours are the total beside it.
+ */
+export function overtimePartLines(figures: { parts?: ReadonlyArray<Pick<PayrollOvertimePart, 'start' | 'end' | 'text'>> | null } | null | undefined): string[] {
+  const parts = figures?.parts ?? []
+  return parts.length > 1 ? parts.map((part) => `${part.start}–${part.end} · ${part.text}`) : []
+}
+
+/**
+ * §25 (Android P769): the line under a job on the Overtime page. 1.194.2 (owner, 26 Dec): the overtime's own times first,
+ * then the booking's, "Fri 6 Nov · overtime 06:15–07:00 + 16:00–20:00 · booked 06:15–20:00 (asked 07:00–20:00) · day
+ * 07:00–16:00": the day, the overtime, the booking, the times asked for in a waiting change and the working day. A line
+ * with no figures (removed or cancelled), or figures without `parts`, reads as before: "Tue 4 Nov · 07:30–18:00 · day
+ * 07:30–16:00". `slotText` is shown for a booking with no times (`bookingShiftLabel`).
  */
 export function overtimeLineDetailText(
   line: Pick<OvertimeLine, 'dayLabel' | 'start' | 'end'> & {
     requestLine?: Pick<OvertimeRequestLine, 'action' | 'proposedStart' | 'proposedEnd'> | null
-    figures?: Pick<OvertimeFigures, 'dayWindow'> | null
+    figures?: (Pick<OvertimeFigures, 'dayWindow'> & { parts?: ReadonlyArray<Pick<PayrollOvertimePart, 'start' | 'end'>> | null }) | null
   },
   slotText: string
 ): string {
   const asked = line.requestLine
   const askedText = asked?.action === 'edit' && asked.proposedStart ? ` (asked ${asked.proposedStart}–${asked.proposedEnd})` : ''
   const dayText = line.figures?.dayWindow ? ` · day ${line.figures.dayWindow}` : ''
-  return `${line.dayLabel} · ${line.start && line.end ? `${line.start}–${line.end}` : slotText}${askedText}${dayText}`
+  const overtime = overtimePartTimes(line.figures)
+  const booked = line.start && line.end ? `${line.start}–${line.end}` : slotText
+  return `${line.dayLabel} · ${overtime ? `overtime ${overtime} · booked ${booked}` : booked}${askedText}${dayText}`
 }
 
 /**
@@ -621,6 +676,26 @@ export function overtimeRequestLineText(
   if (line.action === 'edit') return `Changed to ${times}${line.proposedMultiplier ? ` at ×${line.proposedMultiplier}` : ''}: ${change}`
   if (line.action === 'strike') return `Not worked — trim to ${times}: ${change}`
   return `Confirmed as booked: ${hoursText(line.overtimeHoursBefore)}`
+}
+
+/**
+ * 1.194.2 §25: `overtimePartLines` of a request line as its line manager reads it: the overtime the booking has when they
+ * agree, so the lines add up to the figure `overtimeRequestLineText` ends with. Empty when that is one part or none, when
+ * the booking is to be removed, and when the booking or the working hours changed since it was sent.
+ */
+export function overtimeRequestPartLines(input: {
+  line: OvertimeRequestLine
+  booking: OvertimeBookingInput | null | undefined
+  organization: OvertimeOrganization
+  timeZone?: string | null
+}): string[] {
+  const { line, booking } = input
+  if (!booking || line.cancel || !overtimeFingerprintsMatch(line.fingerprint, overtimeBookingFingerprint(booking))) return []
+  const times = { start: text(line.proposedStart), end: text(line.proposedEnd) }
+  const change: OvertimeBookingChange | null =
+    line.action === 'edit' ? { kind: 'edit', ...times, multiplier: line.proposedMultiplier } : line.action === 'strike' ? { kind: 'trim', ...times } : null
+  const figures = overtimeForBooking({ booking: change ? overtimeBookingAfter(booking, change) : booking, organization: input.organization, timeZone: input.timeZone, minMinutes: 0 })
+  return figures && round2(figures.overtimeHours) === round2(line.overtimeHoursAfter) ? overtimePartLines(figures) : []
 }
 
 function newestPending(requests: ReadonlyArray<OvertimeRequestRecord>, bookingId: string): { request: OvertimeRequestRecord; line: OvertimeRequestLine } | null {
@@ -2118,6 +2193,83 @@ export function overtimeReportOutOfDate(input: {
   return false
 }
 
+/** How far one of the lists behind a saved report's check has come: still being read, read, or it could not be read. */
+export type OvertimeReadState = 'reading' | 'read' | 'failed'
+
+/**
+ * 1.194.2: what must have been read before a saved report can be called out of date or up to date: the organisation
+ * document (the working hours), the two lists that tell every id the person goes by (the users and the operatives rows of
+ * the company, from the server), their bookings and manager site bookings under every one of those ids, and the overtime
+ * requests and reviews filed under the person's own id.
+ */
+export type OvertimeReportReads = {
+  workingHours: OvertimeReadState
+  people: OvertimeReadState
+  bookings: OvertimeReadState
+  managerSiteBookings: OvertimeReadState
+  requests: OvertimeReadState
+  reviews: OvertimeReadState
+}
+
+/** `checking`: something is still being read. `unread`: something could not be read, so nobody can say. */
+export type OvertimeReportCheck = 'outOfDate' | 'upToDate' | 'checking' | 'unread'
+
+/**
+ * 1.194.2 (owner, 26 Dec): whether a saved report still matches the bookings, the one answer for every list of saved
+ * reports and for the note on the PDF. The person's live lines are worked out for the report's **own** range
+ * (`rangeStart`–`rangeEnd`) and compared by `overtimeReportOutOfDate`, but only once all of `reads` have come: a list
+ * that is empty because it is not here yet would read as "out of date". A stored mark needs no reading.
+ */
+export function overtimeReportCheck(input: {
+  report: Pick<OvertimeReportSnapshot, 'lines' | 'rangeStart' | 'rangeEnd'> & { outOfDate?: boolean | null; outOfDateAtMs?: number | null }
+  reads: OvertimeReportReads
+  /** `overtimePersonIds`: every id the person goes by. */
+  personIds: ReadonlyArray<string>
+  bookings: ReadonlyArray<OvertimeBookingInput>
+  reviews: ReadonlyArray<OvertimeReviewRecord>
+  requests: ReadonlyArray<OvertimeRequestRecord>
+  organization: OvertimeOrganization
+  timeZone?: string | null
+}): OvertimeReportCheck {
+  const { report, reads } = input
+  if (overtimeReportIsOutOfDate(report)) return 'outOfDate'
+  const states = [reads?.workingHours, reads?.people, reads?.bookings, reads?.managerSiteBookings, reads?.requests, reads?.reviews]
+  const range = { start: dayKeyOrEmpty(report.rangeStart), end: dayKeyOrEmpty(report.rangeEnd) }
+  if (states.includes('failed') || !range.start || !range.end) return 'unread'
+  if (states.some((state) => state !== 'read')) return 'checking'
+  const lines = payeOvertimeLines({
+    personIds: input.personIds,
+    bookings: input.bookings,
+    organization: input.organization,
+    timeZone: input.timeZone,
+    range,
+    reviews: input.reviews,
+    requests: input.requests,
+  })
+  return overtimeReportOutOfDate({ report, lines }) ? 'outOfDate' : 'upToDate'
+}
+
+export type OvertimeReportEarlyWarning = { title: string; message: string; confirm: string; cancel: string }
+
+/**
+ * 1.194.2 (owner, 26 Dec: "Add the warning"): what to ask before an overtime report is made while its period is still
+ * running; null once the range's last day has passed, or when a date cannot be read. The last day itself still asks: that
+ * evening's overtime may not be worked yet. A warning, never a block (a payrun can be paid on its last day): Generate is
+ * green as before (`overtimeGenerateReady`), and nothing is saved until `confirm` is pressed. `todayKey` is the
+ * organisation's day, never the device's.
+ */
+export function overtimeReportEarlyWarning(input: { rangeEnd: string | null | undefined; todayKey: string | null | undefined }): OvertimeReportEarlyWarning | null {
+  const end = text(input.rangeEnd)
+  const today = text(input.todayKey)
+  if (!isPlainCalendarDay(end) || !isPlainCalendarDay(today) || today > end) return null
+  return {
+    title: "This period hasn't ended yet",
+    message: `It runs to ${formatPaymentRunDay(end)}. Overtime worked or changed after now won't be in this report.`,
+    confirm: 'Generate anyway',
+    cancel: 'Cancel',
+  }
+}
+
 /**
  * One person's saved overtime reports, newest first (P276): by `generatedAtMs`; reports without one yet (just saved)
  * go last, and reports of the same moment keep the order given.
@@ -2186,24 +2338,32 @@ export function parseOvertimeReportDocument(
  * the table (`columns` and `table`: day, job, start–finish, overtime per line), `totalLabel` / `totalValue`,
  * `emptyMessage`, `footer` and the out-of-date mark. A line the line manager declined (1.33.0 Return, still ✕ at
  * Generate) is listed at 0h with "Declined by {name}". Field names match iOS `OvertimeReportPDFLayout`.
+ *
+ * 1.194.2 (owner, 26 Dec): with `organization` a row's `time` is the overtime's own start and finish, and a booking with
+ * overtime before and after the working day is two rows (`overtimeReportLineParts`), each with its own hours. A line whose
+ * parts cannot be checked against its saved hours stays one row, "Booked 07:00–20:00", so nobody takes it for overtime
+ * times: every 0h line (declined, removed), and one whose working hours were put right since. Without `organization`: one row per line with the booking's times, as before. The totals and the saved copy never change.
  */
 export function overtimeReportRows(
   snapshot: Pick<OvertimeReportSnapshot, 'userName' | 'companyName' | 'rangeStart' | 'rangeEnd' | 'lines' | 'totals'> & OvertimeReportRowsExtras,
   options?: OvertimeReportRowsOptions | null
 ): OvertimeReportRowsResult {
-  const table: OvertimeReportTableRow[] = snapshot.lines.map((raw) => {
+  const table: OvertimeReportTableRow[] = snapshot.lines.flatMap((raw) => {
     const line = raw as OvertimeReportLine & OvertimeReportLineExtras
     const declinedBy = overtimeReportLineDeclinedBy(line)
     const declined = declinedBy != null
-    return {
+    const parts = options?.organization != null ? overtimeReportLineParts(line, options.organization, options.timeZone) : null
+    const booked = line.start && line.end ? `${line.start}–${line.end}` : ''
+    const row = {
       bookingId: text(line.bookingId),
       day: text(line.dayLabel) || (line.dayKey ? formatPaymentRunDay(line.dayKey) : ''),
       job: [text(line.jobNumber), text(line.jobName)].filter(Boolean).join(' '),
-      time: line.start && line.end ? `${line.start}–${line.end}` : '',
+      time: booked && options?.organization != null ? `${OVERTIME_REPORT_BOOKED_PREFIX} ${booked}` : booked,
       overtime: declined ? hoursText(0) : text(line.text),
       note: declined ? (declinedBy ? `${OVERTIME_REPORT_DECLINED_PREFIX} ${declinedBy}` : OVERTIME_REPORT_DECLINED_PREFIX.replace(/ by$/, '')) : '',
       declined,
     }
+    return parts ? parts.map((part) => ({ ...row, time: `${part.start}–${part.end}`, overtime: part.text })) : [row]
   })
   const rows = table.map((row) => [row.day, row.job, row.time, row.overtime, row.note].filter(Boolean).join(' · '))
   const totalValue = hoursText(snapshot.totals.overtimeHours)
@@ -2217,7 +2377,7 @@ export function overtimeReportRows(
     userName: snapshot.userName,
     generatedByName: options?.generatedByName,
   })
-  const outOfDate = overtimeReportIsOutOfDate(snapshot)
+  const outOfDate = options?.outOfDate === true || overtimeReportIsOutOfDate(snapshot)
   return {
     title: `${OVERTIME_REPORT_TITLE} · ${text(snapshot.userName)}`,
     subtitle: period,
@@ -2241,9 +2401,44 @@ export function overtimeReportRows(
 
 // 1.33.0 report helpers (kept beside `overtimeReportRows`).
 
+/**
+ * 1.194.2: the overtime parts of a saved line, worked out again from the booking its fingerprint describes (a line saved
+ * before 1.33.0 has none: its start, finish and multiplier) under the working hours in effect that day. Null when there are
+ * no clock times, or when they do not give the clock hours, multiplier and overtime hours the line was saved with: the
+ * working hours were put right since, or the line was saved at 0h. A report does not hold the working hours it was made
+ * with: when others give the very same figures (day 07:00–16:00 put right to 07:30–16:30, booked 06:15–20:00, 4.75h both
+ * ways), the times are today's, 06:15–07:30 and 16:30–20:00.
+ */
+function overtimeReportLineParts(
+  line: OvertimeReportLine & OvertimeReportLineExtras,
+  organization: OvertimeOrganization,
+  timeZone?: string | null
+): PayrollOvertimePart[] | null {
+  const booking = text(line.fingerprint)
+    ? bookingFromFingerprint(line.bookingId, text(line.fingerprint))
+    : line.start && line.end
+      ? {
+          id: line.bookingId,
+          personId: '',
+          dayKey: line.dayKey,
+          timeSlot: 'CUSTOM_HOURS',
+          workStartTime: line.start,
+          workEndTime: line.end,
+          otMultiplierOverride: line.multiplier,
+        }
+      : null
+  const figures = booking ? overtimeForBooking({ booking, organization, timeZone }) : null
+  if (!figures || figures.parts.length === 0) return null
+  const same = (a: number, b: number) => round2(a) === round2(b)
+  const asSaved = same(figures.multiplier, line.multiplier) && same(figures.clockHours, line.clockHours) && same(figures.overtimeHours, line.overtimeHours)
+  return asSaved ? figures.parts : null
+}
+
 export const OVERTIME_REPORT_TITLE = 'Overtime report'
 export const OVERTIME_REPORT_COLUMNS: ReadonlyArray<string> = ['Day', 'Job', 'Start–Finish', 'Overtime']
 export const OVERTIME_REPORT_DECLINED_PREFIX = 'Declined by'
+/** 1.194.2: in front of a booking's whole times where the overtime's own cannot be checked: "Booked 07:00–20:00". */
+export const OVERTIME_REPORT_BOOKED_PREFIX = 'Booked'
 export const OVERTIME_REPORT_OUT_OF_DATE_NOTE =
   'Out of date: a booking changed after this report was generated. Generate a replacement report.'
 
@@ -2270,15 +2465,24 @@ export type OvertimeReportRowsOptions = {
   generatedByName?: string | null
   /** The time to show while the saved `generatedAt` is not back yet. */
   nowMs?: number | null
+  /**
+   * 1.194.2: the organisation document (its working hours), once it has been read: the rows then show the overtime's own
+   * times, before and after the working day as two rows. Null or missing: one row per line with the booking's times.
+   */
+  organization?: OvertimeOrganization | null
+  /** 1.194.2: what `overtimeReportCheck` answered `outOfDate` for this report; the PDF then carries `outOfDateNote`. */
+  outOfDate?: boolean | null
 }
 
+/** One printed row. 1.194.2: two rows of one booking (before and after the working day) carry the same `bookingId`. */
 export type OvertimeReportTableRow = {
   bookingId: string
   /** "Wed 4 Nov". */
   day: string
   /** "J-1042 Riverside Flats". */
   job: string
-  /** "06:30–14:00", or "" when the saved line has no times. */
+  /** With `organization` the overtime's own times, "06:30–07:30" ("Booked 06:30–14:00" when they cannot be checked); without
+   * it the booking's, "06:30–14:00". "" when the saved line has no times. */
   time: string
   /** "1h × 1.5 = 1.5h"; "0h" on a declined line. */
   overtime: string

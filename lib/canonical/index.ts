@@ -689,9 +689,10 @@ export {
   multipliedHoursParts,
   parseMultipliedHoursText,
   payrollLineClockRanges,
+  payrollOvertimeParts,
   timesheetLineClockText,
 } from './payrollHours'
-export type { PayrollHoursBooking, PayrollHoursInput, PayrollHoursResult, PayrollHoursSegment, PayrollLineClockRanges } from './payrollHours'
+export type { PayrollHoursBooking, PayrollHoursInput, PayrollHoursResult, PayrollHoursSegment, PayrollLineClockRanges, PayrollOvertimePart } from './payrollHours'
 
 export {
   WARNING_RESOLUTION_STATUSES,
