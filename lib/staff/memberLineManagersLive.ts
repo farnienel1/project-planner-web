@@ -14,11 +14,15 @@
  * that is removed puts the users document's fields back, a later record starts from the users document (never from the
  * previous record), and a row another overlay (names) copied keeps working; a row whose fields no longer match what
  * was shown (a fresh roster read) is taken as the users document.
+ *
+ * Rulebook 1.189.0 §8: whose pay the signed-in person may read is asked with these line managers
+ * (`payProfileReadPlan`), so when they arrive the pay of whoever they add is read (`refreshPayProfilesForNewPeople`).
  */
 import { useSyncExternalStore } from 'react'
 import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { MEMBER_LINE_MANAGERS_COLLECTION, withOrganizationLineManager } from '@/lib/canonical'
+import { refreshPayProfilesForNewPeople } from '@/lib/pay/payProfileOverlay'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import type { User } from '@/types'
@@ -51,7 +55,8 @@ function fieldsOf(user: LineManagerBase): LineManagerBase {
 
 function baseOf(user: User): User {
   const entry = applied.get(user.id.toLowerCase())
-  return entry && sameFields(user, entry.shown) ? { ...user, ...entry.base } : user
+  // Nothing to put back when both say the same: the same object, or the list would be set again and again.
+  return entry && sameFields(user, entry.shown) && !sameFields(user, entry.base) ? { ...user, ...entry.base } : user
 }
 
 function sameFields(a: LineManagerBase, b: LineManagerBase): boolean {
@@ -91,7 +96,10 @@ function applyToRoster() {
     if (row !== user) changed = true
     return row
   })
-  if (changed) useOrgUserStore.setState({ users: next })
+  if (!changed) return
+  useOrgUserStore.setState({ users: next })
+  // This company's line managers decide whose pay the signed-in person may read: read the pay of whoever that adds.
+  if (live) void refreshPayProfilesForNewPeople(org, useAuthStore.getState().user as never, next as never).catch(() => undefined)
 }
 
 function applyToSignedInUser() {

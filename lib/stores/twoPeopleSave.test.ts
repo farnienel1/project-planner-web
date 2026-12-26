@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import type { ProjectTask, Subcontractor, User, Wholesaler } from '../../types/index.ts'
-import { FakeTimestamp, loadWithFakeFirestore, resetFirestore, signInAs, store, trouble, writes } from '../testing/firestoreFake.ts'
-import { TASK_COPY } from '../canonical/index.ts'
+import { FakeTimestamp, hidden, loadWithFakeFirestore, resetFirestore, signInAs, store, trouble, unreadable, writes } from '../testing/firestoreFake.ts'
+import { PAY_NOT_READ_MESSAGE, TASK_COPY } from '../canonical/index.ts'
+import { editUserEmploymentTypeSection } from '../staff/editUserSections.ts'
 
 type Data = Record<string, unknown>
 const { useTaskStore } = loadWithFakeFirestore<typeof import('./taskStore.ts')>('../stores/taskStore.ts')
@@ -212,13 +213,106 @@ const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>(
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
 const admin = { id: 'u-actor', email: 'ann@x.test', firstName: 'Ann', surname: 'Roe', role: 'admin', isSuperAdmin: true, isActive: true, permissions: { adminAccess: true }, formerUserIds: [] } as unknown as User
 
-test('P796 1: while pay is not private a day rate is changed in his own company only', async () => {
+test('26 Dec: the rate and type company B gives him go on its own pay profile, with private pay on or off, and never onto his account', async () => {
+  useAuthStore.setState({ user: admin })
+  const rate = (user: User): User => ({ ...user, payBasis: 'day', dayRate: 200, employmentType: 'paye' })
+  for (const privatePay of [false, true]) {
+    switches.setSecuritySwitchConfigForTests({ privatePay })
+    assert.equal(await editSam('COMPANY-B', rate), 'saved', String(privatePay))
+    assert.deepEqual(store.get('users/SAM'), sam())
+    const { payBasis, dayRate, employmentType } = store.get('organizations/COMPANY-B/payProfiles/SAM') as Data
+    assert.deepEqual([payBasis, dayRate, employmentType], ['day', 200, 'paye'])
+    assert.equal(writes.some((write) => write.path.startsWith('organizations/COMPANY-A')), false)
+  }
+})
+
+test('26 Dec: his type here is written only when somebody chose it, self-employed too, and never by itself with a rate', async () => {
+  useAuthStore.setState({ user: admin })
+  useOrganizationDocumentStore.setState({ organizationId: 'COMPANY-B', data: null })
+  const hisPayHere = async (change: (user: User) => User, stored?: Data) => {
+    resetFirestore({ 'users/SAM': { ...sam(), dayRate: 250 }, ...(stored ? { 'organizations/COMPANY-B/payProfiles/SAM': stored } : {}) })
+    const opened = (await useUserStore.getState().getUser('SAM', { payEditor: true })) as User
+    await useUserStore.getState().saveUser(change(opened), 'COMPANY-B', opened.email, { baseline: opened })
+    assert.deepEqual(store.get('users/SAM'), { ...sam(), dayRate: 250 })
+    const { dayRate, employmentType } = (store.get('organizations/COMPANY-B/payProfiles/SAM') ?? {}) as Data
+    return [opened.employmentType, dayRate, employmentType]
+  }
+  const own = useAuthStore.getState().organization
+  useAuthStore.setState({ organization: { id: 'COMPANY-B', name: 'B' } as never })
+  for (const privatePay of [false, true]) {
+    switches.setSecuritySwitchConfigForTests({ privatePay })
+    assert.deepEqual(await hisPayHere((user) => ({ ...user, employmentType: 'self_employed' })), [undefined, undefined, 'self_employed'])
+    assert.deepEqual(await hisPayHere((user) => ({ ...user, employmentType: 'paye' })), [undefined, undefined, 'paye'])
+    // The Operatives page saves a rate only: no type is made up.
+    assert.deepEqual(await hisPayHere((user) => ({ ...user, payBasis: 'day', dayRate: 200 })), [undefined, 200, undefined])
+    assert.deepEqual(await hisPayHere((user) => ({ ...user, dayRate: 220 }), { userId: 'SAM', payBasis: 'day', dayRate: 200, employmentType: 'self_employed' }), ['self_employed', 220, 'self_employed'])
+  }
+  useAuthStore.setState({ organization: own })
+  useOrganizationDocumentStore.setState({ organizationId: '', data: null })
+})
+
+test('26 Dec: while his pay here cannot be read Edit user does not open, and nothing is saved over a PAYE stored here', async () => {
+  useAuthStore.setState({ user: admin })
+  useOrganizationDocumentStore.setState({ organizationId: 'COMPANY-B', data: null })
+  const own = useAuthStore.getState().organization
+  useAuthStore.setState({ organization: { id: 'COMPANY-B', name: 'B' } as never })
+  const path = 'organizations/COMPANY-B/payProfiles/SAM'
+  for (const privatePay of [false, true]) {
+    switches.setSecuritySwitchConfigForTests({ privatePay })
+    resetFirestore({ 'users/SAM': sam(), [path]: { employmentType: 'paye' } })
+    const { getUser, saveUser } = useUserStore.getState()
+    const opened = (await getUser('SAM', { payEditor: true })) as User
+    assert.equal(opened.employmentType, 'paye')
+    unreadable.add(path)
+    await assert.rejects(getUser('SAM', { payEditor: true }), { message: PAY_NOT_READ_MESSAGE })
+    // A save that has to read his pay here itself (no copy an editor opened).
+    await assert.rejects(saveUser({ ...opened, payBasis: 'day', dayRate: 200, employmentType: 'self_employed' }, 'COMPANY-B', opened.email), { message: PAY_NOT_READ_MESSAGE })
+    assert.deepEqual([writes.length, store.get(path)], [0, { employmentType: 'paye' }])
+    unreadable.delete(path)
+    assert.equal(((await getUser('SAM', { payEditor: true })) as User).employmentType, 'paye')
+  }
+  useAuthStore.setState({ organization: own })
+})
+
+test('26 Dec: an Operatives manager who may not read his pay here is not told "Not set", and saves no pay of his', async () => {
+  const lee = { ...admin, id: 'lee', role: 'manager', isSuperAdmin: false, organizationId: 'COMPANY-B', permissions: { manager: true, operatives: true } } as unknown as User
+  const own = useAuthStore.getState()
+  useOrganizationDocumentStore.setState({ organizationId: 'COMPANY-B', data: null })
+  useAuthStore.setState({ user: lee, organization: { id: 'COMPANY-B', name: 'B' } as never })
+  signInAs('lee')
+  const path = 'organizations/COMPANY-B/payProfiles/SAM'
+  const mirror = 'organizations/COMPANY-B/operativeProfiles/SAM'
+  const stored = { payBasis: 'day', dayRate: 200, employmentType: 'paye' }
+  for (const privatePay of [false, true]) {
+    switches.setSecuritySwitchConfigForTests({ privatePay })
+    resetFirestore({ 'users/SAM': { ...sam(), dayRate: 250, payBasis: 'day' }, [path]: stored, [mirror]: { userId: 'SAM', dayRate: 200 } })
+    const { getUser, saveUser } = useUserStore.getState()
+    hidden.add(path).add(mirror)
+    const opened = (await getUser('SAM', { payEditor: true })) as User
+    assert.deepEqual([opened.payRefused, opened.dayRate, opened.employmentType], [true, undefined, undefined])
+    assert.equal(editUserEmploymentTypeSection({ ...lee, role: 'admin', permissions: { adminAccess: true } } as unknown as User, opened, []).shown, false)
+    // The rest of the form is saved, a rate that came with it is not: neither with the opened copy nor without one.
+    const typed = { ...opened, firstName: 'Samuel', payBasis: 'day', dayRate: 210, employmentType: 'self_employed' } as User
+    const payHistoryRows = [{ id: 'H-1', fields: { userId: 'SAM', dayRate: 210 } }]
+    for (const options of [{ baseline: opened, payHistoryRows }, { payHistoryRows }]) {
+      writes.length = 0
+      await saveUser(typed, 'COMPANY-B', opened.email, options)
+      assert.deepEqual(writes.filter((write) => /payProfiles|RateHistory|operativeProfiles|^users/.test(write.path)), [])
+    }
+    assert.equal((store.get('organizations/COMPANY-B/memberNames/SAM') as Data).firstName, 'Samuel')
+    // Nothing stored here is still "Not set".
+    hidden.clear()
+    store.delete(path)
+    assert.equal(((await getUser('SAM', { payEditor: true })) as User).payRefused, undefined)
+  }
+  useAuthStore.setState(own)
+})
+
+test('P796 1: while pay is not private a day rate in his own company goes on his account, as before', async () => {
   // Nobody signed in to the store: the pay profile is not written, so only the account is looked at.
   useAuthStore.setState({ user: null })
   const rate = (user: User): User => ({ ...user, payBasis: 'day', dayRate: 250 })
   switches.setSecuritySwitchConfigForTests({ privatePay: false })
-  assert.equal(await editSam('COMPANY-B', rate), REFUSED)
-  assert.deepEqual([writes.length, store.get('users/SAM')], [0, sam()], 'nothing written, not here either')
   assert.equal(await editSam('COMPANY-A', rate), 'saved')
   assert.equal((store.get('users/SAM') as Data).dayRate, 250)
   switches.setSecuritySwitchConfigForTests({ privatePay: true })

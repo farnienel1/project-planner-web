@@ -66,7 +66,7 @@ import { exportReadySheet, type ExportSheetLeftOut } from '@/lib/timesheets/expo
 import { exportedTimesheetRosterGroups, subjectForUser, timesheetRosterGroups, userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
 import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, payRunListStartDayKey, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
-import { periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
+import { payrollAsSigned, periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import {
   invoiceLinesForTimesheet,
   invoiceLinesTotal,
@@ -622,7 +622,7 @@ export function TimesheetsScreen({
     /** Rulebook 1.55.0: the version's stored document id (its REV number, invoice number and difference). */
     documentId?: string | null
   ) => {
-    const payroll = collectTimesheetPayroll({
+    const live = collectTimesheetPayroll({
       user: member,
       bookings,
       managerSiteBookings,
@@ -640,6 +640,8 @@ export function TimesheetsScreen({
       scheduleOptions,
       aliasUserIds: userIdsSharingEmail(member, users),
     })
+    // An older export with no signed copy keeps what was signed too.
+    const payroll = payrollAsSigned(live, agreed, null)
     const lines = invoiceLinesForTimesheet({
       payroll,
       draft: agreed,

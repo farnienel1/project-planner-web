@@ -456,6 +456,29 @@ export function payForHours(input: {
 /** Shown by Add User and Edit User (both apps) when `payRateRequiredError` refuses a save. */
 export const PAY_RATE_REQUIRED_MESSAGE = 'Set a day rate or hourly rate — self-employed people are paid from it.'
 
+/** §8 (owner, 26 Dec): what every page shows in place of PAYE or Self-employed while `employmentTypeNotChosen`. */
+export const EMPLOYMENT_TYPE_NOT_SET_LABEL = 'Not set'
+
+/** Shown by Edit User when `payRateRequiredError` refuses a rate for somebody whose type here is not chosen. */
+export const EMPLOYMENT_TYPE_REQUIRED_MESSAGE = 'Choose PAYE or self-employed. The rate is saved together with it.'
+
+/**
+ * §8 (owner, 26 Dec): what this company pays somebody whose own company is another one could not be read (no connection,
+ * a timeout). Shown where a pay editor would open, and when a save needs that pay: the read is never taken for "no rate"
+ * or "Not set", so nothing is saved over what is stored. A document that is not there is no such failure.
+ */
+export const PAY_NOT_READ_MESSAGE = "This person's pay here could not be read. Check your connection and try again."
+
+/**
+ * §8 (owner, 26 Dec): nobody has chosen an employment type for this person in this company: their own company is another
+ * one and this company stores none. `employmentType` is the answer of `organizationPayPerson` or
+ * `payEditorStartingValues` as it stands, once this company's pay for them has been read. For the page only: every
+ * calculation goes on reading a missing type as self-employed. Always false for anybody whose own company is this one.
+ */
+export function employmentTypeNotChosen(input: { organizationId: unknown; homeOrganizationId: unknown; employmentType: unknown }): boolean {
+  return ownCompanyIsAnother(input) && String(input.employmentType ?? '').trim() === ''
+}
+
 export type PayRateRequiredInput = {
   employmentType?: unknown
   payBasis?: unknown
@@ -470,11 +493,17 @@ function positiveRate(value: unknown): boolean {
   return Number.isFinite(amount) && amount > 0
 }
 
+function samePay(a: PayRateRequiredInput, b: PayRateRequiredInput): boolean {
+  return (['payBasis', 'dayRate', 'hourlyRate'] as const).every((key) => (a[key] ?? null) === (b[key] ?? null))
+}
+
 function samePayAndType(a: PayRateRequiredInput, b: PayRateRequiredInput): boolean {
-  return (
-    normalizeEmploymentType(a.employmentType) === normalizeEmploymentType(b.employmentType) &&
-    (['payBasis', 'dayRate', 'hourlyRate'] as const).every((key) => (a[key] ?? null) === (b[key] ?? null))
-  )
+  return normalizeEmploymentType(a.employmentType) === normalizeEmploymentType(b.employmentType) && samePay(a, b)
+}
+
+/** Any amount typed or stored, 0 included. */
+function rateGiven(person: PayRateRequiredInput): boolean {
+  return [person.dayRate, person.hourlyRate].some((value) => String(value ?? '').trim() !== '')
 }
 
 /**
@@ -487,7 +516,9 @@ function samePayAndType(a: PayRateRequiredInput, b: PayRateRequiredInput): boole
  * (`canChangePersonPay`); the security rules do not enforce it (older app builds still save without a rate).
  * `visitor` (1.181.0): somebody whose own company is another one can have no rate here (`payEditorStartingValues` leaves
  * the other company's out). `opened` is the person as the form opened them: while their type, basis and rate are still
- * that, the save is about something else and is not refused.
+ * that, the save is about something else and is not refused. While nobody has chosen their type here
+ * (`employmentTypeNotChosen` of `opened`), a type may be saved without a rate, and a new rate without a type is refused
+ * with `EMPLOYMENT_TYPE_REQUIRED_MESSAGE`: pass both types as stored, a missing one blank.
  */
 export function payRateRequiredError(
   input: PayRateRequiredInput | null | undefined,
@@ -495,7 +526,12 @@ export function payRateRequiredError(
 ): string | null {
   const person = input || {}
   if (normalizeEmploymentType(person.employmentType) !== 'self_employed') return null
-  if (visitor?.opened && ownCompanyIsAnother(visitor) && samePayAndType(person, visitor.opened)) return null
+  const opened = visitor?.opened && ownCompanyIsAnother(visitor) ? visitor.opened : null
+  if (opened && samePayAndType(person, opened)) return null
+  if (opened && employmentTypeNotChosen({ ...visitor!, employmentType: opened.employmentType })) {
+    if (!rateGiven(person) && !rateGiven(opened)) return null
+    if (rateGiven(person) && employmentTypeNotChosen({ ...visitor!, employmentType: person.employmentType })) return EMPLOYMENT_TYPE_REQUIRED_MESSAGE
+  }
   const basis = person.payBasis === 'hourly' || person.payBasis === 'day' ? person.payBasis : null
   const ok =
     basis === 'hourly'

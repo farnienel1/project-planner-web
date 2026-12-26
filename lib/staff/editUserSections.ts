@@ -48,7 +48,8 @@ export function editUserEmploymentTypeSection(
   target: User | null,
   roster: ReadonlyArray<User> | null | undefined
 ): EditUserSection {
-  if (!current || !target || isGhostUser(target)) return HIDDEN
+  // `payRefused`: what this company pays them is not this viewer's to see, so no "Not set" either.
+  if (!current || !target || isGhostUser(target) || target.payRefused) return HIDDEN
   const editable = canEditTargetUser(current, target)
   const shown = editable || canViewPersonPay(current as never, target as never, (roster ?? []) as never)
   if (!shown) return HIDDEN

@@ -12,6 +12,7 @@ import {
   type SignedTimesheetChangeDetails,
   timesheetChangesWithLateExtras,
   timesheetLateExtrasSummary,
+  timesheetLinesAsSigned,
   timesheetSnapshotMoneyRowsCurrent,
   timesheetSnapshotNeedsRebuild,
   type SignedTimesheetBooking,
@@ -25,7 +26,7 @@ import {
 import type { Booking, Operative, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
-import { collectTimesheetPayroll, rulebookPayrollLinesInput, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
+import { collectTimesheetPayroll, rulebookPayrollLinesInput, type TimesheetPayrollLineItem, type TimesheetPayrollSummary } from '@/lib/timesheets/timesheetPayrollCollector'
 import { signedTimesheetChangeForPeriod } from '@/lib/canonical/timesheetPayrollLines'
 import { userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
 import { userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
@@ -72,7 +73,24 @@ export function signedTimesheetLiveLines(lines: ReadonlyArray<TimesheetPayrollLi
     scheduleOptionPlace: line.scheduleOptionPlace === true,
     // Rulebook 1.97.0: what the line pays now (the person's record keeps it per booking; a pay change sends it back).
     amount: line.amount,
+    ...(line.payNotCompared ? { payNotCompared: true } : {}),
   }))
+}
+
+/**
+ * Rulebook 1.189.0 §8 (`timesheetLinesAsSigned`): the sheet's labour as it is shown, totalled and signed off. A person of
+ * another company keeps the amounts their sheet was signed with; everybody else's `payroll` is returned as it is.
+ */
+export function payrollAsSigned(
+  payroll: TimesheetPayrollSummary,
+  draft: TimesheetDraft,
+  change: Pick<SignedTimesheetBookingChanges, 'waitingFor'> | null
+): TimesheetPayrollSummary {
+  const lineItems = timesheetLinesAsSigned({ lines: payroll.lineItems, sheet: signedTimesheetSheetFromDraft(draft), change })
+  if (lineItems === payroll.lineItems) return payroll
+  const sum = (overtime: boolean) => lineItems.reduce((total, line) => (line.isOvertimeLine === overtime ? total + line.amount : total), 0)
+  const [baseAmount, overtimeAmount] = [sum(false), sum(true)]
+  return { ...payroll, lineItems: [...lineItems], baseAmount, overtimeAmount, workAmount: baseAmount + overtimeAmount }
 }
 
 const documentCache = new WeakMap<object, WeakMap<object, Map<string, SignedTimesheetBookingDocument[]>>>()

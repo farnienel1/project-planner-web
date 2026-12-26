@@ -20,7 +20,7 @@ import { timesheetInvoiceRows } from './reportPay'
 import { TIMESHEET_DOCUMENT_NUMBER_LABEL, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOCUMENT_TOTAL_LABEL } from './timesheetClarity'
 import { paymentRunPeriodText } from './timesheetExportDelivery'
 import { timesheetLineDisplay, timesheetLineDisplayOrder } from './timesheetLineDisplay'
-import { isClockSpanLabel, signedTimesheetLineDetails, timesheetLabourDetails, type TimesheetPayLineInput } from './timesheetPayLineText'
+import { TIMESHEET_RATE_NOT_SET_TEXT, isClockSpanLabel, signedTimesheetLineDetails, timesheetLabourDetails, type TimesheetPayLineInput } from './timesheetPayLineText'
 import { personRateHistoryIds } from './timesheetPayrollLines'
 import {
   TIMESHEET_REVISION_DIFFERENCE_UNKNOWN,
@@ -324,7 +324,7 @@ export const TIMESHEET_DOCUMENT_PERIOD_LABEL = 'TIMESHEET PERIOD'
 export const TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL = 'PAYMENT RUN'
 export const TIMESHEET_DOCUMENT_EMPTY_MESSAGE = 'No work entries were found for this timesheet period.'
 export const TIMESHEET_DOCUMENT_NOTES_TITLE = 'Rate change notes'
-export const TIMESHEET_DOCUMENT_NO_RATE_TEXT = 'Rate not set'
+export const TIMESHEET_DOCUMENT_NO_RATE_TEXT = TIMESHEET_RATE_NOT_SET_TEXT
 
 export type TimesheetDocumentMeta = { label: string; value: string }
 

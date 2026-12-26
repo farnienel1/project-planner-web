@@ -16,6 +16,7 @@ import {
 import { readPayProfile } from '@/lib/pay/payProfileService'
 import { ownPayReadAfter, ownPayState, readOwnPayProfile, type OwnPayRead, type OwnPayState } from '@/lib/pay/ownPayRecord'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
 import type { User } from '@/types'
 
 let entry: { key: string; read: OwnPayRead | null; promise: Promise<OwnPayRead> | null } = { key: '', read: null, promise: null }
@@ -100,7 +101,7 @@ export function useOwnPayUser(): OwnPayState {
       if (cancelled) return undefined
       // The switches were read since this render: render again with them.
       if (!switchesKnown && securitySwitchesLoaded()) notify()
-      if (!privatePayFor(organizationId)) return undefined
+      if (!privatePayFor(organizationId) && !isOfAnotherCompany(organizationId, user)) return undefined
       return ensureOwnPayRead(organizationId, user)
     })
     return () => {
@@ -116,6 +117,7 @@ export function useOwnPayUser(): OwnPayState {
         switchesLoaded: securitySwitchesLoaded(),
         switchesFailed: securitySwitchesTimedOut(),
         privatePay,
+        organizationId,
         read: organizationId && user ? currentRead(organizationId, user) : null,
       }),
     // `tick`: the read or the switches changed.
@@ -131,12 +133,13 @@ export async function resolveOwnPayUser(): Promise<OwnPayState> {
   const organizationId = organization?.id ?? null
   if (!user || !organizationId) return { user: null, status: 'loading', overlaid: false }
   const privatePay = privatePayFor(organizationId)
-  const read = privatePay ? await ensureOwnPayRead(organizationId, user) : null
+  const read = privatePay || isOfAnotherCompany(organizationId, user) ? await ensureOwnPayRead(organizationId, user) : null
   return ownPayState({
     user,
     rawDocument: currentUserDocument,
     switchesLoaded: securitySwitchesLoaded(),
     privatePay,
+    organizationId,
     read,
   })
 }

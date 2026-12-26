@@ -130,6 +130,14 @@ function rateHistoryPlanFor(organizationId: string): RateHistoryQueryPlan {
   })
 }
 
+/**
+ * Whose history a read now asks for, as text: a screen that read it once reads again when this changes (rulebook
+ * 1.189.0: this company's line managers arrive after the people list, and add whoever the signed-in person reviews).
+ */
+export function rateHistoryPlanKey(organizationId: string | null | undefined): string {
+  return organizationId ? JSON.stringify(rateHistoryPlanFor(organizationId)) : ''
+}
+
 /** The per-person queries of a `people` plan: `userId ==` per person, `operativeId ==` + `userId == ''` per catalogue row. */
 function planQueries(plan: Extract<RateHistoryQueryPlan, { kind: 'people' }>): Array<{ key: string; constraints: QueryConstraint[] }> {
   return [

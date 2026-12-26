@@ -89,7 +89,7 @@ import {
   updatePayeClaim,
 } from '@/lib/payeClaims/payeClaimsData'
 import { ClaimEvidencePicker, EvidenceLinks, placeholderEvidence, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
-import { CustomRangeForm, ListTile, NavBar, Tile, isPaye, orgLogo, overtimeHref, personName } from '@/components/overtime/overtimeUi'
+import { CustomRangeForm, ListTile, NavBar, Tile, isPaye, orgLogo, overtimeHref, personName, selfEmployedText } from '@/components/overtime/overtimeUi'
 import { Card, EmptyState, Note, PageShell } from '@/components/ui/page'
 import type { User } from '@/types'
 
@@ -149,7 +149,7 @@ export function PayeClaimsSection(props: Props) {
         <NavBar
           title={title}
           back={props.sectionBack}
-          subtitle={selfEmployed ? `${personName(subject)} is self-employed: these are the entries on their timesheets, read-only.` : undefined}
+          subtitle={selfEmployed ? `${selfEmployedText(props.organizationId, subject)}: these are the entries on their timesheets, read-only.` : undefined}
         >
           <Note tone="dark">{!props.orgLoaded ? 'Loading…' : current ? payePayrunLabel(current) : PAYE_PAYDAY_NOT_SET_MESSAGE}</Note>
         </NavBar>

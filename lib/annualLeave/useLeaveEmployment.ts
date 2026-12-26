@@ -27,6 +27,8 @@ type LeaveEmploymentPerson = {
   employmentType?: unknown
   employmentTypeTransitionFrom?: unknown
   employmentTypeEffectiveAt?: unknown
+  /** Somebody whose own company is another one: the type on their account, which their leave still follows. */
+  accountEmployment?: Record<string, unknown>
 }
 
 export type LeaveEmploymentState = { employment: EmploymentTypeUser | null; ready: boolean }
@@ -49,7 +51,7 @@ export async function loadLeaveEmployment(
   organizationId: string | null | undefined,
   person: LeaveEmploymentPerson
 ): Promise<EmploymentTypeUser | null> {
-  const record = person as unknown as Record<string, unknown>
+  const record = { ...person, ...person.accountEmployment } as Record<string, unknown>
   if (!organizationId) return annualLeaveEmploymentInput({ person: record, privatePay: false, payProfileRead: true })
   await securitySwitchesReady()
   const privatePay = privatePayFor(organizationId)
@@ -76,6 +78,7 @@ export function useLeaveEmployment(
         person.employmentType ?? null,
         person.employmentTypeTransitionFrom ?? null,
         String(person.employmentTypeEffectiveAt ?? ''),
+        person.accountEmployment ?? null,
       ])
     : ''
   useEffect(() => {

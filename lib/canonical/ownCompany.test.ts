@@ -1,17 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { ADMINS, COMPANIES, MISSING_RATES, OTHER_COMPANY_PAY, OWN_COMPANY_COPIES, OWN_COMPANY_DELETES, OWN_COMPANY_EDITS, OWN_COMPANY_ENTRIES, PAID_AT_A } from './ownCompany.samples'
+import { ADMINS, COMPANIES, MISSING_RATES, OTHER_COMPANY_PAY, OWN_COMPANY_COPIES, OWN_COMPANY_DELETES, OWN_COMPANY_EDITS, OWN_COMPANY_ENTRIES, PAID_AT_A, PAY_KEPT_HERE, RATE_NOTES, RATE_OF_B, RATE_WITH_TYPE, SIGNED_AT_B, TYPES_HERE, counterSignedAtB, ratedLater, sheetAtB, signedAtB } from './ownCompany.samples'
+import { timesheetHoursRateLine } from './timesheetPayLineText'
 import {
+  EMPLOYMENT_TYPE_REQUIRED_MESSAGE,
   PAY_PROFILE_FIELDS,
+  PAY_RATE_REQUIRED_MESSAGE,
+  employmentTypeNotChosen,
+  payRateRequiredError,
   USER_DELETE_REFUSAL_MESSAGES,
   canDeleteUser,
   homeCompanyEditRefusal,
   linkedRosterRowProfileFields,
+  organizationPayPerson,
   organizationUsersMissingPayRate,
+  overlayPayProfile,
   ownCompanyIsAnother,
   payEditorStartingValues,
+  payKeptInCompanyProfile,
   qualificationRowCreateDocument,
+  signedTimesheetBookingRecord,
+  signedTimesheetChangeForPeriod,
   superAdminSuccessors,
+  timesheetLinesAsSigned,
+  timesheetPayrollLines,
+  timesheetRateMissingNote,
+  timesheetSignedLiveLines,
+  timesheetSignedSnapshot,
   userDeleteRefusal,
   userDeleteRefusalText,
   type UserDeleteRefusal,
@@ -197,25 +212,201 @@ test('P811: a company never starts from, or shows, the rate somebody has at anot
     'another company, a record of 200, privatePay on': 200,
     'another company, a record with the employment type only, privatePay on': null,
     'another company, no record here, privatePay off': null,
-    'another company, a record of 200, privatePay off': null,
+    'another company, a record of 200, privatePay off': 200,
     'another company, a record with the employment type only, privatePay off': null,
+    'PAYE at another company, no record here': null,
     'their own company, privatePay on': 250,
     'their own company in another letter case, privatePay off': 250,
     'an account that names no company': 250,
     'the open company not given, as before': 250,
   })
-  // The employment type stays as read until this company stores one.
-  assert.equal(start('another company, no record here, privatePay off').employmentType, 'self_employed')
-  assert.equal(start('another company, a record with the employment type only, privatePay on').employmentType, 'paye')
+  // Nor their employment type: only one this company stores counts (owner, 26 Dec).
+  for (const name of ['another company, no record here, privatePay off', 'another company, no record here, privatePay on', 'PAYE at another company, no record here']) assert.equal(start(name).employmentType, null, name)
+  for (const on of ['on', 'off']) assert.equal(start(`another company, a record with the employment type only, privatePay ${on}`).employmentType, 'paye')
   assert.ok(!JSON.stringify(start('another company, no record here, privatePay off')).includes('250'))
   assert.equal(start('their own company in another letter case, privatePay off').record, PAID_AT_A)
 })
 
-test('P811: who has no rate here: a rate at another company is none, and with private pay off it is not asked for', () => {
+test('P811: who has no rate here: a rate at another company is none', () => {
   assert.deepEqual(answers(MISSING_RATES, organizationUsersMissingPayRate), {
-    "privatePay off: Sam's rate is changed at A only, so he is not listed": ['BEN'],
+    'privatePay off, an app that does not read pay profiles then: Sam is not listed': ['BEN'],
+    'privatePay off, his pay here read: Sam has none here': ['SAM', 'BEN'],
+    'privatePay off, his pay here read: B gave Sam a rate': ['BEN'],
     'privatePay on: Sam has a rate at A and none here': ['SAM', 'BEN'],
     'privatePay on: B gave Sam a rate': ['BEN'],
     'in A, where the rate is': [],
   })
+})
+
+test('26 Dec: pay is kept on the pay profile for everybody while privatePay is on, and always for a person of another company', () => {
+  assert.deepEqual(answers(PAY_KEPT_HERE, payKeptInCompanyProfile), {
+    'another company, privatePay off': true,
+    'another company, privatePay on': true,
+    'their own company, privatePay off': false,
+    'their own company, privatePay on': true,
+    'an account that names no company, privatePay off': false,
+  })
+})
+
+test('26 Dec: anybody whose own company is this one, or not known, starts from the pay they had before; so does a person B gave its own pay', () => {
+  const before = (person: Record<string, unknown>, profile: ReturnType<typeof record> | null, privatePay: boolean) => (privatePay && profile ? overlayPayProfile(person, profile) : person)
+  const record = (fields: Record<string, unknown>) => ({ subjectId: 'SAM', fields })
+  let [here, visiting] = [0, 0]
+  for (let n = 0; n < 20000; n += 1) {
+    const home = pick(HOMES)
+    const pay = () => ({ payBasis: pick(['day', 'hourly', undefined, null]), dayRate: pick([250, 0, '250', undefined, null]), hourlyRate: pick([21, undefined]), employmentType: pick(['paye', 'self_employed', undefined]) })
+    const person: Record<string, unknown> = { id: 'SAM', firstName: 'Sam', organizationId: home, ...pay() }
+    const profile = pick([null, record({}), record(pay()), record({ dayRate: 200 })])
+    const privatePay = next(2) === 0
+    const now = payEditorStartingValues(person, profile, { privatePay, organizationId: 'B' })
+    if (!IN_A(home)) {
+      here += 1
+      assert.deepEqual(now.record, before(person, profile, privatePay))
+      if (!(privatePay && profile)) assert.equal(now.record, person)
+      continue
+    }
+    if (!profile || !('payBasis' in profile.fields)) continue
+    visiting += 1
+    // B stores the whole pay of theirs: exactly what it was with privatePay on, and now also with it off.
+    const { pay: paid, employmentType } = payEditorStartingValues(before(person, profile, true), null, null)
+    assert.deepEqual([now.pay, now.employmentType], [paid, employmentType])
+  }
+  assert.ok(here > 5000 && visiting > 500)
+})
+
+test("26 Dec: the lines of a person of another company with no rate here have none; the days are not priced with A's £250", () => {
+  const { lines, baseAmount } = timesheetPayrollLines(sheetAtB())
+  assert.deepEqual([lines.length, baseAmount, lines.map((line) => [line.hasRate, line.amount])], [2, 0, [[false, 0], [false, 0]]])
+  assert.deepEqual(lines.map((line) => timesheetHoursRateLine(line, 'GBP')), ['1.00 day · Rate not set', '1.00 day · Rate not set'])
+  // Anybody else with no rate reads as before.
+  assert.equal(timesheetHoursRateLine(timesheetPayrollLines({ ...sheetAtB(), otherCompanyPerson: null }).lines[0], 'GBP'), '1.00 day = £0.00')
+  assert.equal(timesheetPayrollLines(sheetAtB({ history: [RATE_OF_B] })).baseAmount, 400)
+  assert.equal(timesheetPayrollLines({ ...sheetAtB({ person: PAID_AT_A }), otherCompanyPerson: null }).baseAmount, 500)
+  // Said only of a person of another company: everybody else's lines hold the same keys as before.
+  assert.equal(/payNotCompared|rateMissing/.test(JSON.stringify(timesheetPayrollLines({ ...sheetAtB(), otherCompanyPerson: false }))), false)
+})
+
+test('26 Dec: what a person of another company signed is what is shown and signed off, until the sheet is back with them or the booking changes', () => {
+  type Sheet = Parameters<typeof timesheetLinesAsSigned>[0]['sheet']
+  const shown = (sheet: object | null, live = sheetAtB(), change: { waitingFor: 'person' | 'lineManager' | null } | null = null) => {
+    const { lines } = timesheetPayrollLines(live)
+    const now = timesheetLinesAsSigned({ lines, sheet: sheet as Sheet, change })
+    return { lines, now, amounts: now.map((line) => line.amount), text: now.map((line) => timesheetHoursRateLine(line, 'GBP')) }
+  }
+  const at250 = ['1.00 day × £250.00/day = £250.00', '1.00 day × £250.00/day = £250.00']
+  for (const sheet of [signedAtB(PAID_AT_A), counterSignedAtB(PAID_AT_A)]) {
+    for (const live of [sheetAtB(), ratedLater()]) {
+      assert.deepEqual([shown(sheet, live).amounts, shown(sheet, live).text], [[250, 250], at250])
+      assert.equal(timesheetRateMissingNote(shown(sheet, live).now), null)
+    }
+    // Back with Sam, or a rate of B's own on the days: today's figures.
+    assert.deepEqual(shown(sheet, ratedLater(), { waitingFor: 'person' }).amounts, [200, 200])
+    assert.deepEqual(shown(sheet, sheetAtB({ history: [RATE_OF_B] })).amounts, [200, 200])
+    assert.deepEqual(shown(sheet, sheetAtB(), { waitingFor: 'lineManager' }).amounts, [250, 250])
+  }
+  // Nothing to keep: not signed, signed with no rate, or a person of this company (the same lines, not a copy).
+  const unsigned = { ...counterSignedAtB(PAID_AT_A), operativeSignedAt: null, managerSignedAt: null }
+  for (const { lines, now } of [shown(null), shown({}), shown(unsigned), shown(signedAtB()), shown(counterSignedAtB()), shown(signedAtB(PAID_AT_A), { ...sheetAtB(), otherCompanyPerson: false })]) assert.equal(now, lines)
+
+  // Only the booking whose times changed is priced as today.
+  const longer = sheetAtB()
+  longer.bookings = longer.bookings.map((row, at) => (at === 0 ? { ...row, timeSlot: 'CUSTOM', workStartTime: '07:30', workEndTime: '12:30' } : row))
+  assert.deepEqual(shown(signedAtB(PAID_AT_A), longer).amounts, [0, 250])
+  assert.deepEqual(shown(counterSignedAtB(PAID_AT_A), longer).amounts, [0, 250])
+
+  // A day with overtime: both lines add up to what was signed, to the penny, at any rate.
+  for (const dayRate of [250, 187.33, 199.99]) {
+    const late = (over: object = {}) => ({ ...sheetAtB(over), bookings: [{ ...sheetAtB().bookings[0], timeSlot: 'CUSTOM', workStartTime: '07:30', workEndTime: '18:20' }] })
+    const signed = timesheetPayrollLines({ ...late({ person: { ...PAID_AT_A, dayRate } }), otherCompanyPerson: null }).lines
+    const record = signedTimesheetBookingRecord(timesheetSignedLiveLines(signed))
+    const now = shown({ ...signedAtB(PAID_AT_A), operativeSignedBookings: record }, late())
+    assert.deepEqual(now.text, signed.map((line) => timesheetHoursRateLine(line, 'GBP')))
+    assert.equal(signed.length, 2)
+  }
+  // What the line manager signs off is what Sam signed.
+  const { lines, now } = shown(signedAtB(PAID_AT_A), ratedLater())
+  const saved = (rows: typeof lines) => {
+    const sheet = { ...signedAtB(PAID_AT_A), managerSignedAt: '2026-12-13T09:00:00.000Z', managerSignedByName: 'Lee Fox', managerSignedByUserId: 'LEE' }
+    const copy = timesheetSignedSnapshot({ sheet, lines: rows, approver: null, person: { id: 'SAM', name: 'Sam Lee' }, approvedAtMs: 1, selfSigned: false, policyState: sheetAtB().policyState, timeZone: 'Europe/London' })
+    return copy!.signedCopy.lines.map((line) => [line.amount, line.days])
+  }
+  assert.deepEqual([saved(now), saved(lines)], [[[250, 1], [250, 1]], [[200, 1], [200, 1]]])
+})
+
+test("26 Dec: a sheet signed while A's rate was read is never sent back for it; a rate B sets after the signature sends it back, as for anybody", () => {
+  const reopened = answers(SIGNED_AT_B, (input) => {
+    const change = signedTimesheetChangeForPeriod(input)
+    return [change?.payChangedBookingIds?.length ?? 0, change?.waitingFor ?? null]
+  })
+  assert.deepEqual(reopened, {
+    "signed while A's £250 was read, no rate here: not sent back": [0, null],
+    'signed with no rate, still none': [0, null],
+    'signed with no rate, then B sets one: back with Sam': [2, 'person'],
+    'signed with no rate, then B sets one dated after the days: back with Sam': [2, 'person'],
+    'signed off with no rate, then B sets one: back with the line manager': [2, 'lineManager'],
+    "signed at A's £250, then B sets £200 dated after the days: not sent back": [0, null],
+    "signed off at A's £250, then B sets £200 dated after the days: not sent back": [0, null],
+  })
+  // B clears a rate it had set: that is B's own change, so the sheet goes back.
+  const cleared = { ...RATE_OF_B, id: 'H-2', dayRate: null, payBasis: null, effectiveAt: '2026-12-08T00:00:00.000Z' }
+  const signed = { ...signedAtB(PAID_AT_A), operativeSignedBookings: signedAtB({ ...PAID_AT_A, dayRate: 200 }).operativeSignedBookings }
+  const input = { sheet: signed as never, liveLoaded: true, payLoaded: true, selfSigned: false }
+  assert.deepEqual(signedTimesheetChangeForPeriod({ ...sheetAtB({ history: [RATE_OF_B, cleared] }), ...input })?.payChangedBookingIds, ['BK-8'])
+  // In their own company nothing is left out: a rate that went still sends the sheet back.
+  assert.equal(signedTimesheetChangeForPeriod({ ...sheetAtB(), ...input, otherCompanyPerson: false })?.payChangedBookingIds?.length, 2)
+})
+
+test('26 Dec: before a signature the page says how many days have no rate', () => {
+  assert.deepEqual(answers(RATE_NOTES, timesheetRateMissingNote), {
+    'one day, its overtime line too': 'Rate not set for 1 day, so the total does not include it.',
+    'two days': 'Rate not set for 2 days, so the total does not include them.',
+    'every day has a rate': null,
+    'no lines': null,
+  })
+  assert.equal(timesheetRateMissingNote(timesheetPayrollLines(sheetAtB()).lines), 'Rate not set for 2 days, so the total does not include them.')
+  // A PAYE day has no rate by rule, and anybody whose own company is this one reads what they did before.
+  assert.equal(timesheetRateMissingNote(timesheetPayrollLines(sheetAtB({ person: { ...PAID_AT_A, dayRate: null, payBasis: null, employmentType: 'paye' } })).lines), null)
+  assert.equal(timesheetRateMissingNote(timesheetPayrollLines({ ...sheetAtB(), otherCompanyPerson: null }).lines), null)
+  assert.equal(timesheetRateMissingNote(null), null)
+  assert.equal(organizationPayPerson({ organizationId: 'B', person: PAID_AT_A }).dayRate, undefined)
+})
+
+test('26 Dec: a type nobody has chosen here is said to be so, and only for a person of another company', () => {
+  assert.deepEqual(answers(TYPES_HERE, employmentTypeNotChosen), {
+    'another company, none stored here': true,
+    'another company, a blank one': true,
+    'another company, self-employed here': false,
+    'another company, PAYE here': false,
+    'their own company, none stored': false,
+    'an account that names no company, none stored': false,
+  })
+  // As the pay functions answer it: A's type never counts as chosen here, one on this company's pay profile does.
+  const typeOf = (fields: Record<string, unknown>) => payEditorStartingValues(PAID_AT_A, { subjectId: 'SAM', fields }, { organizationId: 'B' }).employmentType
+  assert.deepEqual([typeOf({ dayRate: 200 }), typeOf({ employmentType: 'paye' })].map((employmentType) => employmentTypeNotChosen({ organizationId: 'B', homeOrganizationId: 'A', employmentType })), [true, false])
+})
+
+test('26 Dec: the first rate of a person of another company is saved with a type somebody chose; a type may be saved alone', () => {
+  assert.deepEqual(answers(RATE_WITH_TYPE, (args) => payRateRequiredError(...args)), {
+    'a rate, no type chosen': EMPLOYMENT_TYPE_REQUIRED_MESSAGE,
+    'a rate of 0, no type chosen': EMPLOYMENT_TYPE_REQUIRED_MESSAGE,
+    'a rate and self-employed': null,
+    'a rate and PAYE': null,
+    'self-employed, no rate': null,
+    'self-employed, a rate typed and taken out again': null,
+    'PAYE, no rate': null,
+    'neither, only the name changed': null,
+    'a rate stored here without a type, only the name changed': null,
+    'a rate stored here without a type, changed': EMPLOYMENT_TYPE_REQUIRED_MESSAGE,
+    'a rate stored here without a type, taken out': PAY_RATE_REQUIRED_MESSAGE,
+    'a type stored here, its rate taken out': PAY_RATE_REQUIRED_MESSAGE,
+    'their own company, self-employed, no rate': PAY_RATE_REQUIRED_MESSAGE,
+    'their own company, a rate and no type': null,
+  })
+  // Anybody whose own company is this one, or not known: the same answer whatever the form opened with.
+  for (let n = 0; n < 5000; n += 1) {
+    const pay = () => ({ payBasis: pick(['day', 'hourly', undefined]), dayRate: pick([200, 0, undefined]), hourlyRate: pick([21, undefined]), employmentType: pick(['paye', 'self_employed', undefined]) })
+    const home = pick(HOMES.filter((value) => !IN_A(value)))
+    const person = pay()
+    assert.equal(payRateRequiredError(person, { organizationId: 'B', homeOrganizationId: home, opened: pay() }), payRateRequiredError(person))
+  }
 })

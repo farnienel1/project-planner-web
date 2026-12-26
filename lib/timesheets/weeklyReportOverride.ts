@@ -11,6 +11,7 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import type { MyScheduleOptions, OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { DEFAULT_MY_SCHEDULE, DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
 import { userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
+import { payrollAsSigned } from '@/lib/timesheets/timesheetBookingChanges'
 import { draftStoredExported } from '@/lib/timesheets/timesheetAdjustments'
 import { bookingIdFromLineId } from '@/lib/timesheets/payrollLineBookingLookup'
 import { collectTimesheetPayroll, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
@@ -127,7 +128,8 @@ export function applyWeeklyReportOverride(input: WeeklyReportOverrideInput): Tim
     bookingsReopened: input.signing?.bookingsReopened === true,
     selfSigned,
   })
-  const lines = step.collectLines ? payrollSummaryFor(input).lineItems : []
+  // 1.189.0: what a person of another company signed is what is signed off (`payrollAsSigned`), never today's rate here.
+  const lines = step.collectLines ? payrollAsSigned(payrollSummaryFor(input), input.draft, null).lineItems : []
   const snapshot = timesheetSignedSnapshot({
     sheet: input.draft as unknown as Record<string, unknown>,
     lines: lines.map((line) => rulebookLineFromItem(line, input.managerSiteBookings)),

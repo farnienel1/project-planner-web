@@ -2,7 +2,8 @@
 
 import { create } from 'zustand'
 import { addPayProfileWrite } from '@/lib/pay/payProfileService'
-import { payEditorRecord, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
+import { employmentOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
+import { payEditorRead, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
 import { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import type { Operative, User } from '@/types'
@@ -43,12 +44,13 @@ import {
   personSignatureName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
+import { companyMemberList, withCompanyLevel } from '@/lib/staff/rosterLevel'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
 import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
-import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, sharedDocumentPayWrite } from '@/lib/canonical'
+import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, payKeptInCompanyProfile, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity, notifyOperativeDeleted } from '@/lib/notifications/companyActivity'
@@ -323,7 +325,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
     if (stored.exists()) {
       // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the pay half of the baseline is the pay profile while
       // `privatePay` is on (where the pay is saved), the users document while it is off.
-      const data = await payEditorRecord(
+      const { record: data, payRefused } = await payEditorRead(
         organizationId?.trim() || user.organizationId,
         stored.id,
         stored.data() as Record<string, unknown>
@@ -333,6 +335,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
         organizationId: (typeof data.organizationId === 'string' && data.organizationId.trim()) || user.organizationId,
         email: (typeof data.email === 'string' && data.email.trim()) || user.email,
       })
+      if (baseline) baseline = withTypeAsStored(organizationId, payRefused ? { ...baseline, payRefused } : baseline, data)
     }
   }
   let payload = full
@@ -351,19 +354,6 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   const metadata = writeMetadataFields(saverId, 'web')
   if (metadata && (saverId === user.id || saverIsAdmin)) Object.assign(payload, metadata)
   const orgId = organizationId?.trim() || user.organizationId
-  const historyRows = options?.payHistoryRows ?? []
-  // Rulebook 1.13.0 (Q1): someone who may change this person's pay also writes the changed pay fields to their
-  // private pay profile (organizations/{orgId}/payProfiles/{uid}), in the same batch.
-  const payWriter = canChangePersonPay(
-    {
-      userId: saverId,
-      isAdmin: saverIsAdmin || Boolean(saver?.role === 'admin' && !saver?.permissions.operativeMode),
-      isManager: Boolean(saver && (saver.permissions.manager || saver.role === 'manager')),
-      hasOperativesAccess: Boolean(saver?.permissions.operatives),
-      isOperativeMode: Boolean(saver?.permissions.operativeMode),
-    },
-    { userId: user.id, isOperative: Boolean(user.permissions.operativeMode || user.role === 'operative') }
-  )
   // Rulebook 1.31.0 §11 (audit finding 8): ONE batch — the profile, its pay history and pay profile, the email
   // claim, the same-email copies' names, the linked operatives / managers rows' names and the operativeProfiles
   // mirror land together or not at all. Before 1.31.0 only the first three were batched and the rest followed one by
@@ -430,19 +420,38 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   }
   // The toggles, trade and annual leave settings are still one per person (`homeCompanyEditRefusal`): outside their home
   // company the whole save is refused. When the read above failed, the company on the copy the editor loaded decides.
-  // 1.179.0: so are the pay while `privatePay` is off here, and the mobile number unless it is the person's own save.
+  // 1.179.0: so is the mobile number unless it is the person's own save. Their pay here is this company's own, on its pay
+  // profile with `privatePay` on or off (`payKeptInCompanyProfile`), and never goes onto their account.
   await securitySwitchesReady()
-  const privatePay = orgId ? privatePayFor(orgId) : false
+  const home = homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId)
+  const privatePay = orgId ? payKeptInCompanyProfile({ organizationId: orgId, homeOrganizationId: home, privatePay: privatePayFor(orgId) }) : false
+  // Rulebook 1.13.0 (Q1): someone who may change this person's pay also writes the changed pay fields to their
+  // private pay profile (organizations/{orgId}/payProfiles/{uid}), in the same batch. 1.189.0: of somebody of another
+  // company only an admin may, and only when their pay here was read: any other save leaves all of it as it is.
+  const otherCompanyPerson = ownCompanyIsAnother({ organizationId: orgId, homeOrganizationId: home })
+  const payWriter =
+    baseline?.payRefused !== true &&
+    canChangePersonPay(
+      {
+        userId: saverId,
+        isAdmin: saverIsAdmin || Boolean(saver?.role === 'admin' && !saver?.permissions.operativeMode),
+        isManager: Boolean(saver && (saver.permissions.manager || saver.role === 'manager')),
+        hasOperativesAccess: Boolean(saver?.permissions.operatives),
+        isOperativeMode: Boolean(saver?.permissions.operativeMode),
+      },
+      { userId: user.id, isOperative: Boolean(user.permissions.operativeMode || user.role === 'operative'), otherCompanyPerson }
+    )
+  const historyRows = otherCompanyPerson && !payWriter ? [] : options?.payHistoryRows ?? []
   const homeRefusal = homeCompanyEditRefusal({
     organizationId: orgId,
-    homeOrganizationId: homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId),
+    homeOrganizationId: home,
     changedFields: Object.keys(payload),
     firstName: user.firstName,
     privatePay,
     isSelf: saverId === user.id,
   })
   if (homeRefusal) throw new Error(homeRefusal)
-  // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on for this organisation, the users document takes
+  // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with the pay kept on the pay profile, the users document takes
   // no pay value (the rules refuse it); pay goes to the pay profile and the rate history in the same batch.
   const accountPayload = sharedDocumentPayWrite(payload, { privatePay })
   // Outside the person's home company the users document is not this company's to write: with nothing left for it
@@ -555,7 +564,7 @@ export const useUserStore = create<UserStoreState>(() => ({
   getUser: async (userId, options) => {
     // The pay editor's own pay profile is read alongside the users document, not after it. It is used only when the
     // users document exists and the organisation open after that read is still the one it was started for;
-    // otherwise `payEditorRecord` reads as before (same reads, same result).
+    // otherwise `payEditorRead` reads as before (same reads, same result).
     const provisionalOrgId = useAuthStore.getState().organization?.id || ''
     const loadProfile = options?.payEditor ? startPayEditorProfileRead(provisionalOrgId, userId) : undefined
     const snap = await getDoc(doc(db, 'users', userId))
@@ -567,13 +576,27 @@ export const useUserStore = create<UserStoreState>(() => ({
     const openOrgId = useAuthStore.getState().organization?.id || ''
     // Rulebook 1.26.1 §8 (`payEditorStartingValues`): a pay editor's copy has the pay profile laid over only while
     // `privatePay` is on for the open organisation; off (and for every other caller) `stored` is used unchanged.
-    const data = options?.payEditor ? await payEditorRecord(openOrgId || orgOnDoc, snap.id, stored, loadProfile) : stored
+    const { record: data, payRefused } = options?.payEditor
+      ? await payEditorRead(openOrgId || orgOnDoc, snap.id, stored, loadProfile)
+      : { record: stored, payRefused: false }
     // Rulebook 1.81.0 §11: the person's name in the open organisation (`memberNameFor`); none → the users document's.
     const named = (user: User | null) => overlayMemberName(user, currentMemberNames(openOrgId))
-    if (orgOnDoc) return named(parseOrgUser(snap.id, { ...data, organizationId: orgOnDoc }))
+    if (orgOnDoc) {
+      const user = named(parseOrgUser(snap.id, { ...data, organizationId: orgOnDoc }))
+      // Their pay fields are this company's; the leave balance still reads the type on the account.
+      if (!options?.payEditor || !user || !isOfAnotherCompany(openOrgId, user)) return user
+      return {
+        ...withTypeAsStored(openOrgId, user, data),
+        accountEmployment: employmentOf(parseOrgUser(snap.id, stored)),
+        ...(payRefused ? { payRefused } : {}),
+      }
+    }
     const fallback = openOrgId || useAuthStore.getState().user?.organizationId || ''
     if (!fallback) return named(parseOrgUser(snap.id, data))
-    return named(parseOrgUser(snap.id, { ...data, organizationId: fallback }))
+    const user = named(parseOrgUser(snap.id, { ...data, organizationId: fallback }))
+    // An account that names no company: their level is the one on this company's own list, as on the people list.
+    const open = useOrganizationDocumentStore.getState()
+    return user && open.organizationId === fallback && open.data ? withCompanyLevel(user, stored, companyMemberList(fallback, open.data)) : user
   },
 
   saveUser: async (user, organizationId, previousEmail, options) => {

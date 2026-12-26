@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRightIcon } from '@heroicons/react/24/solid'
 import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange, payeRangeButtonLabel, personSignatureName } from '@/lib/canonical'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { ActionCard, Card, IconTile, PageBand, PuButton, type PuTileTone } from '@/components/ui/page'
 import type { User } from '@/types'
 
@@ -21,6 +22,11 @@ export function overtimeHref(params: Record<string, string | null | undefined>):
 
 export function personName(user: User | null | undefined): string {
   return personSignatureName(user) || 'Unknown person'
+}
+
+/** "Sam Lee is self-employed", or "Sam Lee's employment type is not set" while nobody has chosen one here. */
+export function selfEmployedText(organizationId: string | null | undefined, user: User): string {
+  return typeNotChosen(organizationId, user) ? `${personName(user)}'s employment type is not set` : `${personName(user)} is self-employed`
 }
 
 export function isPaye(user: User | null | undefined): boolean {

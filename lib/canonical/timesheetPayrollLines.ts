@@ -25,7 +25,7 @@ import { isPlaceholderOperativeRow } from './operativeQualifications'
 import { weekdayPaidHours, type OrgPayrollTimePolicy } from './organizationSettings'
 import { overlayPayProfile, type PayProfileDocument } from './payProfile'
 import { overtimeBookingFingerprint } from './payeOvertime'
-import { orgDayHours, payForHours as payForHoursContract, payRateOnDay, type PayRateOnDay } from './payRate'
+import { livePayRate, orgDayHours, payForHours as payForHoursContract, payRateOnDay, type PayRateOnDay, type PayRateOnDayInput } from './payRate'
 import { payrollLineClockRanges, payrollMultipliedHours } from './payrollHours'
 import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { timesheetDaysForPerson } from './peopleDocuments'
@@ -301,6 +301,12 @@ export type TimesheetPayrollLinesInput = {
   /** Rulebook 1.26.0: the person's private pay profile, laid over `person` (`overlayPayProfile`) when given. */
   payProfile?: PayProfileDocument | null
   /**
+   * §8 (owner, 26 Dec): true when the person's own company is another one (`ownCompanyIsAnother`). `person` then holds
+   * only the pay this company gives them (`organizationPayPerson`), and a line whose rate no pay change of this company
+   * set says so (`payNotCompared`), so what was signed while the other company's rate was read stands.
+   */
+  otherCompanyPerson?: boolean | null
+  /**
    * Every users id of the person's email (`userIdsSharingEmail`: same-email accounts, the person's own id included).
    * Missing: worked out from `roster`; with neither, none.
    */
@@ -346,6 +352,10 @@ export type TimesheetPayrollLine = {
   isPayeDay: boolean
   isOvertimeLine: boolean
   hasRate: boolean
+  /** Only on a person of another company (`otherCompanyPerson`): they have no rate here on the day ("Rate not set"). */
+  rateMissing?: true
+  /** Only on a person of another company too: an amount signed above 0 is not compared with this one and stands (`timesheetLinesAsSigned`). */
+  payNotCompared?: true
   /** `op-{bookingId}` (labour) or `mgr-{bookingId}` (manager site booking). */
   bookingId?: string
   bookingStartTime?: string
@@ -406,6 +416,13 @@ function aliasIdsOf(input: Pick<TimesheetPayrollLinesInput, 'person' | 'aliasUse
   if (input.aliasUserIds) return [...input.aliasUserIds]
   if (input.roster) return sameEmailIds(input.person, input.roster)
   return []
+}
+
+/** Whether a pay change of this company (a rate history row, a cleared rate included) decides the rate on the day. */
+function payRowCoversDay(input: PayRateOnDayInput): boolean {
+  const live = livePayRate(input.user, input.operative)
+  const user = { ...input.user, employmentType: 'self_employed', employmentTypeTransitionFrom: null, payBasis: live.payBasis ?? 'day', dayRate: 1, hourlyRate: 1 }
+  return payRateOnDay({ ...input, user }).source !== 'profile'
 }
 
 function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayrollLines, 'calculationFailed'> {
@@ -491,7 +508,7 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
     const normalHours = Math.max(0, hours.standardHours)
     const otMultiplier = hours.outsideMultiplier
     const rateOperative = operative || linked || matched[0]
-    const rate = payRateOnDay({
+    const rateInput: PayRateOnDayInput = {
       user: person as never,
       operative: (rateOperative ?? null) as never,
       // Rulebook 1.10.0 (H4): the whole history; `payRateOnDay` matches every id of the person (`personIdSet`).
@@ -502,9 +519,15 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
       operativeIds: [rateOperative?.id, ...rateHistoryOperativeIds].filter((id): id is string => Boolean(id)),
       dayKey: lineDayKey,
       timeZone: zone,
-    })
+    }
+    const rate = payRateOnDay(rateInput)
     const resolved = resolvedFromCanonical(rate)
     const hasRate = resolved.basis === 'dayRate' ? resolved.dayRate != null : resolved.hourlyRate != null
+    const isPaye = employmentTypeOnDay(person as never, date, zone) === 'paye'
+    const elsewhere =
+      input.otherCompanyPerson === true
+        ? { ...(hasRate || isPaye ? {} : { rateMissing: true as const }), ...(payRowCoversDay(rateInput) ? {} : { payNotCompared: true as const }) }
+        : {}
     // 1.20.3: hours at the multiplier as clock hours, with any unpaid break as plain hours (display only).
     const multiplied = payrollMultipliedHours(hours)
     // 1.43.0 (`payrollLineClockRanges`): the standard-window times on the standard line, the overtime times on the
@@ -524,7 +547,6 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
     shiftCount += 1
     totalHours += paidHours
     overtimeHours += multiplied ? multiplied.clockHours : otHours
-    const isPaye = employmentTypeOnDay(person as never, date, zone) === 'paye'
     const lineBookingId = `${idPrefix}-${bookingId}`
     const bookingFingerprint = overtimeBookingFingerprint({
       id: bookingId,
@@ -563,6 +585,7 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
       isPayeDay: isPaye,
       isOvertimeLine: false,
       hasRate,
+      ...elsewhere,
       bookingId: lineBookingId,
       ...bookingTimes,
       ...override,
@@ -597,6 +620,7 @@ function runPayrollLines(input: TimesheetPayrollLinesInput): Omit<TimesheetPayro
         isPayeDay: isPaye,
         isOvertimeLine: true,
         hasRate,
+        ...elsewhere,
         bookingId: lineBookingId,
         ...bookingTimes,
         ...override,
@@ -773,6 +797,7 @@ export function timesheetSignedLiveLines(lines: ReadonlyArray<TimesheetPayrollLi
     scheduleOptionPlace: line.scheduleOptionPlace === true,
     // Rulebook 1.97.0: what the line pays now (a pay change before the counter-signature sends it back).
     amount: line.amount,
+    ...(line.payNotCompared ? { payNotCompared: true } : {}),
   }))
 }
 

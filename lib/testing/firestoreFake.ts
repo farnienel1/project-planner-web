@@ -28,6 +28,8 @@ export const store = new Map<string, Data>()
 export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data: unknown }> = []
 /** The live queries asked for. */
 export const listened: Query[] = []
+/** What the last live query of a path hands its answers to. */
+export const listeners = new Map<string, (answer: unknown) => void>()
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
 /** Paths whose document, or whose whole collection from the server, cannot be read (no connection). */
@@ -177,9 +179,10 @@ const firestore = {
       }),
     }
   },
-  // Nothing arrives; the test reads what was asked for.
-  onSnapshot: (query: Query) => {
+  // Nothing arrives by itself; the test reads what was asked for, and may hand a listener its answer.
+  onSnapshot: (query: Query, ...rest: unknown[]) => {
     listened.push({ path: query.path, filters: query.filters })
+    listeners.set(query.path, rest.find((entry) => typeof entry === 'function') as (answer: unknown) => void)
     return () => undefined
   },
 }
@@ -193,6 +196,8 @@ export function loadWithFakeFirestore<T>(path: string): T {
   loader._load = function (request: string, ...rest: unknown[]) {
     if (request === 'firebase/firestore') return firestore
     if (request.replace(/\.tsx?$/, '').endsWith('lib/firebase/config')) return config
+    // The other way web's own modules ask for the database.
+    if (request.replace(/\.tsx?$/, '').endsWith('lib/firebase/ensureFirebase')) return { ...(real.call(this, request, ...rest) as object), getFirebaseDb: () => config.db }
     return real.call(this, request, ...rest)
   }
   try {
@@ -207,6 +212,7 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   store.clear()
   writes.length = 0
   listened.length = 0
+  listeners.clear()
   refused.clear()
   unreadable.clear()
   hidden.clear()

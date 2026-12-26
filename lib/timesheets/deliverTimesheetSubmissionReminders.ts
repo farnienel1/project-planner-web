@@ -13,6 +13,7 @@ import {
 } from '@/lib/canonical'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { organizationTimeZone } from '@/lib/canonical'
+import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
 import { timesheetReminderAudience } from '@/lib/timesheets/timesheetReminderAudience'
 import type { User } from '@/types'
 
@@ -42,12 +43,13 @@ export async function deliverTimesheetRemindersForViewer(organizationId: string,
   const openOrganizationId = useAuthStore.getState().organization?.id
   if (openOrganizationId && openOrganizationId !== orgId) return 0
   const privatePay = privatePayFor(orgId)
-  if (!privatePay) return deliverDueTimesheetSubmissionReminders(orgId, roster)
+  if (!privatePay && !roster.some((row) => isOfAnotherCompany(orgId, row))) return deliverDueTimesheetSubmissionReminders(orgId, roster)
   const viewer = useAuthStore.getState().user
   const viewerReadsEveryPay = payProfileReadPlan(viewer as never, []).kind === 'all'
   const payProfiles = viewerReadsEveryPay ? await overlay.whenPayProfilesSettled(orgId) : 'loading'
   const own = await resolveOwnPayUser()
   const audience = timesheetReminderAudience({
+    organizationId: orgId,
     privatePay,
     viewerReadsEveryPay,
     payProfiles,

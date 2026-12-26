@@ -4,6 +4,8 @@ import type { Booking, Operative, Project, User } from '../../types/index.ts'
 import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
 import { emptyTimesheetDraft } from './timesheetDraft.ts'
 import { applyWeeklyReportOverride } from './weeklyReportOverride.ts'
+import { draftBookingChanges, draftForFiguresWithRebuild, draftSignedBookingRecord, payrollAsSigned } from './timesheetBookingChanges.ts'
+import { draftTimesheetTotals } from './timesheetAdjustments.ts'
 import { weeklyReportOverrideFromFirestore, weeklyReportOverrideToFirestore } from './timesheetStorage.ts'
 import { invoiceLinesForTimesheet } from './timesheetExport.ts'
 import { buildWeeklyReportData } from '../weekly-report/weeklyReportData.ts'
@@ -861,4 +863,31 @@ test('1.67.0 S1: signing stores the real day rate and divisor; amounts are the s
   const otIndex = stored.lines.findIndex((row) => row.isOvertime)
   assert.match(withRate[otIndex].details, new RegExp(`${ot.paidHours}h × 1\\.5 = .* × £25\\.00/h = `), withRate[otIndex].details)
   assert.match(withoutRate[otIndex].details, /days? × £300\.00\/day/, withoutRate[otIndex].details)
+})
+
+test("26 Dec: a person of another company signed £250: the page shows it, the line manager signs it off, and the rows add up to the signed total", () => {
+  const signedAt = new Date('2026-09-20T17:00:00Z')
+  const own = { periodStart: base.weekStart, periodEnd: base.weekEnd, operatives: [], bookings: [booking({ operativeId: 'sam' })], managerSiteBookings: [], projects: [project], smallWorks: [], payrollPolicy: DEFAULT_PAYROLL_POLICY, timeZone: 'Europe/London' }
+  const sam = (dayRate: number | undefined, elsewhere = true) =>
+    user({ id: 'sam', email: 'sam@x.com', dayRate, payBasis: dayRate ? 'day' : undefined, ...(elsewhere ? { organizationId: 'org-a', accountEmployment: { employmentType: 'self_employed' } } : {}) } as never)
+  const lines = (person: User) => collectTimesheetPayroll({ ...own, user: person })
+  const record = draftSignedBookingRecord({ lines: lines(sam(250, false)).lineItems, bookings: own.bookings, managerSiteBookings: [], timeZone: 'Europe/London' })
+  const signed = { ...emptyTimesheetDraft(), operativeSignedAt: signedAt, operativeSignedByName: 'Sam', operativeSignedBookings: record, operativeSignedBookingsAt: signedAt, operativeSignedBookingsSignedAt: signedAt }
+  for (const rateHere of [undefined, 200]) {
+    const person = sam(rateHere)
+    const change = (draft: typeof signed) => draftBookingChanges({ draft, lines: lines(person).lineItems, bookings: own.bookings, managerSiteBookings: [], timeZone: 'Europe/London', liveLoaded: true, payLoaded: true, selfSigned: false })
+    const page = (draft: typeof signed) => {
+      const payroll = payrollAsSigned(lines(person), draft, change(draft))
+      const figures = draftForFiguresWithRebuild(draft, change(draft), payroll.lineItems).draft
+      return [payroll.workAmount, payroll.lineItems.map((line) => line.amount), draftTimesheetTotals({ lines: payroll.lineItems, draft: figures, decided: true, timesheetDays: null, timeZone: 'Europe/London' }).total]
+    }
+    assert.deepEqual([lines(person).workAmount, page(signed)], [rateHere ?? 0, [250, [250], 250]])
+    const signedOff = applyWeeklyReportOverride({
+      ...base, ...own, user: person, signing: { action: 'counterSign', bookingsReopened: false },
+      draft: { ...signed, managerSignedAt: new Date('2026-09-21T09:00:00Z'), managerSignedByName: 'Lee', managerSignedByUserId: 'mgr' },
+    }) as typeof signed
+    assert.deepEqual(signedOff.weeklyReportOverride?.lines.map((line) => line.amount), [250])
+    assert.deepEqual([page(signedOff), change(signedOff).reopened], [[250, [250], 250], false])
+    assert.deepEqual(page({ ...signedOff, exportedAt: new Date('2026-09-22T09:00:00Z') }), [250, [250], 250])
+  }
 })

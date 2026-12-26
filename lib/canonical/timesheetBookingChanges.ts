@@ -34,6 +34,7 @@
 
 import { overtimeFingerprintKey } from './bookingFingerprint'
 import { overtimeBookingFingerprint } from './payeOvertime'
+import { payForHours } from './payRate'
 import { documentInstantMs } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
 import { timesheetPayChangeMarker } from './timesheetPayChangeMarker'
@@ -134,6 +135,13 @@ export type SignedTimesheetLine = {
   scheduleOptionPlace?: unknown
   /** Rulebook 1.97.0: the line's live amount (money); summed per booking into `amountPence`. */
   amount?: unknown
+  /**
+   * A live line only (`timesheetPayrollLines` with `otherCompanyPerson`): the person's own company is another one and no
+   * pay change of this company covers the day. The booking's pay is then not compared with an amount above 0 that was
+   * signed, which may hold the other company's rate: a signed sheet keeps its figures (`timesheetLinesAsSigned`).
+   * Signed at 0 (no rate here then) it is compared, so a rate this company sets sends the sheet back, as for anybody.
+   */
+  payNotCompared?: unknown
 }
 
 /**
@@ -918,8 +926,8 @@ function linePence(line: SignedTimesheetLine): number | null {
   return typeof line.amount === 'number' && Number.isFinite(line.amount) ? Math.round(line.amount * 100) : null
 }
 
-/** Live amount per booking key, in pennies; null when a line of that booking carries no amount. */
-function liveAmounts(lines: ReadonlyArray<SignedTimesheetLine | null | undefined>): Map<string, number | null> {
+/** Amount per booking key, in pennies; null when a line of it carries none. */
+function bookingAmounts(lines: ReadonlyArray<SignedTimesheetLine | null | undefined>): Map<string, number | null> {
   const out = new Map<string, number | null>()
   for (const line of lines) {
     if (!line || line.isLeave === true || line.isPayeDay === true) continue
@@ -930,6 +938,149 @@ function liveAmounts(lines: ReadonlyArray<SignedTimesheetLine | null | undefined
     out.set(key, held === undefined ? pence : held == null || pence == null ? null : held + pence)
   }
   return out
+}
+
+/**
+ * The live amount of a booking to compare with the `signedPence` of it, or null when there is nothing to compare: a
+ * line carries no amount, or what was signed above 0 may hold another company's rate (`payNotCompared`).
+ */
+function liveAmountsToCompare(lines: ReadonlyArray<SignedTimesheetLine | null | undefined>): (key: string, signedPence: number) => number | null {
+  const amounts = bookingAmounts(lines)
+  const kept = new Set(lines.filter((line) => line?.payNotCompared === true).map((line) => signedTimesheetLineBookingKey(line)))
+  return (key, signedPence) => (signedPence !== 0 && kept.has(key) ? null : amounts.get(key) ?? null)
+}
+
+/** The current person's record (`operativeSignedBookings`): it belongs to the latest signature only, else null. */
+function currentSignedRecord(sheet: SignedTimesheetSheet, operativeSignedMs: number | null): Side | null {
+  // An older app may have signed again without writing one: `operativeSignedBookingsSignedAt` equals
+  // `operativeSignedAt`; a record without it is current when written (server time) no earlier than shortly before the
+  // signature.
+  const recordAtMs = realMs(sheet.operativeSignedBookingsAt)
+  const recordSignedAtMs = realMs(sheet.operativeSignedBookingsSignedAt)
+  const current =
+    operativeSignedMs != null &&
+    (recordSignedAtMs != null
+      ? Math.abs(operativeSignedMs - recordSignedAtMs) <= RECORD_SIGNED_AT_MATCH_MS
+      : recordAtMs != null && operativeSignedMs <= recordAtMs + RECORD_SIGNATURE_TOLERANCE_MS)
+  return current ? recordSide(sheet.operativeSignedBookings) : null
+}
+
+/** A labour line as `timesheetLinesAsSigned` reads and prices it (`timesheetPayrollLines`, or an app's own copy of one). */
+export type SignedPayLine = SignedTimesheetLine & {
+  amount: number
+  paidHours: number
+  payrollBasis: string
+  dayRate: number
+  hourlyRate?: number | null
+  /** What a day rate is divided by on this line. */
+  standardDayHours?: number | null
+  otMultiplier?: number | null
+  otBaseRate?: number
+  isOvertimeLine?: boolean
+  hasRate?: boolean
+  rateMissing?: true
+}
+
+type SignedPay = { pence: number; fingerprint: string; hours: number | null }
+
+/** What was signed per booking, in pennies: the signed copy's own lines while it stands, else the person's record. */
+function signedPayOf(sheet: SignedTimesheetSheet): Map<string, SignedPay> {
+  const out = new Map<string, SignedPay>()
+  const signedMs = realMs(sheet.operativeSignedAt) ?? realMs(sheet.operativeSignedAtMs)
+  // A signature taken off again (an entry added since) leaves nothing signed, whatever copy is still stored.
+  if (signedMs == null && realMs(sheet.managerSignedAt) == null && realMs(sheet.approvedAt) == null) return out
+  const record = currentSignedRecord(sheet, signedMs)
+  for (const [key, row] of record ?? []) if (row.amountPence != null) out.set(key, { pence: row.amountPence, fingerprint: row.fingerprint, hours: null })
+  const override = sheet.weeklyReportOverride && typeof sheet.weeklyReportOverride === 'object' ? sheet.weeklyReportOverride : null
+  const copiedMs = realMs(override?.approvedAt) ?? realMs(sheet.managerSignedAt)
+  // A copy from before the person's latest signature is not what was signed last.
+  if (!override || (signedMs != null && (copiedMs == null || copiedMs < signedMs - RECORD_SIGNED_AT_MATCH_MS))) return out
+  const lines = (Array.isArray(override.lines) ? override.lines : []).filter((line): line is SignedTimesheetLine => Boolean(line))
+  // A line the reviewer edited or declined holds their amount, not the booking's own pay: the person's record stands.
+  const reviewed = new Set(
+    lines
+      .filter((line) => text(line.reviewPartOf) || ['edited', 'declined'].includes(text((line as { decision?: unknown }).decision)))
+      .map((line) => signedTimesheetLineBookingKey(line))
+  )
+  const fingerprints = groupLines(lines).byKey
+  for (const [key, pence] of bookingAmounts(lines)) {
+    if (pence == null || reviewed.has(key)) continue
+    const hours = lines.reduce((sum, line) => sum + (signedTimesheetLineBookingKey(line) === key ? Number((line as { paidHours?: unknown }).paidHours) || 0 : 0), 0)
+    out.set(key, { pence, fingerprint: fingerprints.get(key)?.fingerprint || record?.get(key)?.fingerprint || '', hours })
+  }
+  return out
+}
+
+/** `lines` (one booking's) priced so that they add up to `pence`, or null when they have no hours to price. */
+function linesPricedAt<T extends SignedPayLine>(lines: ReadonlyArray<T>, pence: number): T[] | null {
+  const hourly = lines[0].payrollBasis === 'hourly'
+  const amountAt = (line: T, rate: number) =>
+    payForHours({
+      payBasis: hourly ? 'hourly' : 'day',
+      dayRate: rate,
+      hourlyRate: rate,
+      paidHours: line.paidHours,
+      standardDayHours: Number(line.standardDayHours),
+      otMultiplier: line.isOvertimeLine === true ? Number(line.otMultiplier) || 1 : 1,
+    })
+  const MILLION = 1_000_000
+  const units = lines.reduce((sum, line) => sum + amountAt(line, MILLION), 0) / MILLION
+  if (!(units > 0)) return null
+  const rate = Math.round(pence / units) / 100
+  const paid = lines.map((line) => Math.round(amountAt(line, rate) * 100))
+  // The pennies a rounded rate leaves over go on the last line that has hours.
+  const last = paid.reduce((found, value, at) => (value > 0 ? at : found), 0)
+  paid[last] += pence - paid.reduce((sum, value) => sum + value, 0)
+  return lines.map((line, at) => {
+    const { rateMissing: _rateMissing, ...rest } = line
+    void _rateMissing
+    const overtime = line.isOvertimeLine === true
+    const own = rate * (overtime ? Number(line.otMultiplier) || 1 : 1)
+    return {
+      ...rest,
+      amount: paid[at] / 100,
+      hasRate: true,
+      ...(hourly ? { hourlyRate: own } : { dayRate: own, ...(overtime ? { otBaseRate: rate } : {}) }),
+    } as unknown as T
+  })
+}
+
+/**
+ * Rulebook 1.189.0 §8 (owner, 26 Dec): a signed timesheet keeps the figures it was signed with. On a person of another
+ * company, a booking that no pay change of this company covers (`payNotCompared`) and that was signed above 0 is shown,
+ * totalled and signed off at the amount it was signed at, never at today's rate here or at none: `lines` with those
+ * bookings priced so that they add up to it. Not while the sheet is back with the person (`change.waitingFor`), not for
+ * a booking whose times changed since, and never a line of anybody else (then the same `lines` are returned).
+ * What was signed: the signed copy's line while it stands and no reviewer changed it, else `operativeSignedBookings`.
+ *
+ * Every app: `timesheetPayrollLines`, then the change (`signedTimesheetBookingChanges`, asked with those lines), then
+ * this. Its answer is what the page shows and totals, and what `timesheetSignedSnapshot` is given at the counter-signature.
+ */
+export function timesheetLinesAsSigned<T extends SignedPayLine>(input: {
+  lines: ReadonlyArray<T>
+  sheet: SignedTimesheetSheet | null | undefined
+  change?: { waitingFor?: SignedTimesheetWaitingFor | null } | null
+}): ReadonlyArray<T> {
+  const { lines, sheet } = input
+  if (!sheet || input.change?.waitingFor === 'person' || !lines.some((line) => line.payNotCompared === true)) return lines
+  const byKey = new Map<string, T[]>()
+  for (const line of lines) {
+    const key = line.payNotCompared === true && line.isPayeDay !== true ? signedTimesheetLineBookingKey(line) : ''
+    if (key) byKey.set(key, [...(byKey.get(key) ?? []), line])
+  }
+  const priced = new Map<T, T>()
+  for (const [key, signed] of signedPayOf(sheet)) {
+    const own = byKey.get(key)
+    if (!own || signed.pence <= 0) continue
+    const fingerprint = own.map((line) => text(line.bookingFingerprint)).find(Boolean) ?? ''
+    const same =
+      signed.fingerprint && fingerprint
+        ? sameBooking(signed.fingerprint, fingerprint)
+        : signed.hours != null && Math.abs(own.reduce((sum, line) => sum + (Number(line.paidHours) || 0), 0) - signed.hours) < 0.01
+    const now = same ? linesPricedAt(own, signed.pence) : null
+    if (now) own.forEach((line, at) => priced.set(line, now[at]))
+  }
+  return priced.size === 0 ? lines : lines.map((line) => priced.get(line) ?? line)
 }
 
 /**
@@ -1111,17 +1262,9 @@ function bookingChangesBeforeMarker(input: {
     const snapshotPairs = restorePairsOf(currentReviewerEdits(sheet.reviewerBookingEdits, operativeSignedMs))
     if (!repairable && !(grouped.byKey.size === 0 && grouped.keyless > 0)) snapshotDiff = diffSides(grouped.byKey, live, documents, snapshotAddedAfter, null, snapshotPairs)
   }
-  // The record belongs to the latest signature only (an older app may have signed again without writing one):
-  // `operativeSignedBookingsSignedAt` equals `operativeSignedAt`; a record without it is current when written (server
-  // time) no earlier than shortly before the signature.
+  // The record belongs to the latest signature only (`currentSignedRecord`).
   const recordAtMs = realMs(sheet.operativeSignedBookingsAt)
-  const recordSignedAtMs = realMs(sheet.operativeSignedBookingsSignedAt)
-  const recordCurrent =
-    operativeSignedMs != null &&
-    (recordSignedAtMs != null
-      ? Math.abs(operativeSignedMs - recordSignedAtMs) <= RECORD_SIGNED_AT_MATCH_MS
-      : recordAtMs != null && operativeSignedMs <= recordAtMs + RECORD_SIGNATURE_TOLERANCE_MS)
-  const record = recordCurrent ? recordSide(sheet.operativeSignedBookings) : null
+  const record = currentSignedRecord(sheet, operativeSignedMs)
   // Additions against the server time of the record (else, while it is pending, the device time of the signature),
   // less the addition window.
   const recordReferenceMs = recordAtMs ?? operativeSignedMs
@@ -1181,12 +1324,12 @@ function bookingChangesBeforeMarker(input: {
   const managerSignedMs = realMs(sheet.managerSignedAt) ?? realMs(sheet.approvedAt)
   const counterSigned = managerSignedMs != null && operativeSignedMs != null && managerSignedMs >= operativeSignedMs
   if (input.payLoaded === true && record && !exported && input.selfSigned !== true && !counterSigned) {
-    const amounts = liveAmounts(input.liveLines ?? [])
+    const liveAmount = liveAmountsToCompare(input.liveLines ?? [])
     const already = new Set([...(personDiff?.changed ?? []), ...(personDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
     const skipped = timesheetPayCompareSkippedBookingKeys(sheet, input.liveLines)
     for (const [key, row] of record) {
       if (row.amountPence == null || !live.has(key) || skipped.has(key)) continue
-      const now = amounts.get(key)
+      const now = liveAmount(key, row.amountPence)
       note(row.fingerprint, now == null ? 'unknown' : Math.abs(now - row.amountPence) < 1 ? 'equal' : 'differs')
       if (now == null || Math.abs(now - row.amountPence) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChanged.push(row.bookingId)
@@ -1215,12 +1358,12 @@ function bookingChangesBeforeMarker(input: {
       const held = signedPence.get(key)
       signedPence.set(key, held === undefined ? pence : held == null || pence == null ? null : held + pence)
     }
-    const amounts = liveAmounts(input.liveLines ?? [])
+    const liveAmount = liveAmountsToCompare(input.liveLines ?? [])
     const already = new Set([...(snapshotDiff?.changed ?? []), ...(snapshotDiff?.removed ?? [])].map((id) => normalizeDocumentId(id)))
     for (const [key, row] of record) {
       if (row.amountPence == null || !live.has(key) || reviewed.has(key)) continue
       const signedNow = signedPence.get(key)
-      const now = amounts.get(key)
+      const now = signedNow == null ? null : liveAmount(key, signedNow)
       note(row.fingerprint, signedNow == null || now == null ? 'unknown' : Math.abs(now - signedNow) < 1 ? 'equal' : 'differs')
       if (signedNow == null || now == null || Math.abs(now - signedNow) < 1 || already.has(normalizeDocumentId(row.bookingId))) continue
       payChangedSigned.push(row.bookingId)

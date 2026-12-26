@@ -83,6 +83,7 @@ import {
 import {
   emptyDayRateHistory,
   loadOperativeDayRateHistoryOrNull,
+  rateHistoryPlanKey,
   type OperativeDayRateHistoryCollection,
 } from '@/lib/timesheets/dayRateHistoryStorage'
 import {
@@ -278,15 +279,19 @@ export function TimesheetsHub() {
   const recentRuns = useMemo(() => recentPayRuns(invoicing, new Date(), timeZone, HUB_CHANGE_SCAN_RUNS), [invoicing, timeZone])
   const hubScanFromDayKey = useMemo(() => payRunsStartDayKey(recentRuns, timeZone), [recentRuns, timeZone])
 
-  // A new booking window (or Retry) starts the pay-history load again (render-time reset, not an effect).
-  const historyKey = { organizationId: organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt }
+  // Whose history is read follows the people list and this company's line managers: read again when that changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const historyPlan = useMemo(() => rateHistoryPlanKey(organization?.id), [organization?.id, user, users, operatives, payProfilesStatus])
+  // A new booking window, other people to read (or Retry) starts the pay-history load again (render-time reset, not an effect).
+  const historyKey = { organizationId: organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt, historyPlan }
   const [prevHistoryKey, setPrevHistoryKey] = useState(historyKey)
   if (
     prevHistoryKey.organizationId !== historyKey.organizationId ||
     prevHistoryKey.needsNestedCatalogue !== historyKey.needsNestedCatalogue ||
     prevHistoryKey.surface !== historyKey.surface ||
     prevHistoryKey.hubScanFromDayKey !== historyKey.hubScanFromDayKey ||
-    prevHistoryKey.inputsAttempt !== historyKey.inputsAttempt
+    prevHistoryKey.inputsAttempt !== historyKey.inputsAttempt ||
+    prevHistoryKey.historyPlan !== historyKey.historyPlan
   ) {
     setPrevHistoryKey(historyKey)
     if (historyKey.organizationId && historyKey.needsNestedCatalogue) setHistoryLoad('loading')
@@ -294,13 +299,28 @@ export function TimesheetsHub() {
 
   useEffect(() => {
     if (!organization?.id || !needsNestedCatalogue) return
-    let cancelled = false
     const bookingWindow = surface == null ? { fromDayKey: hubScanFromDayKey } : { fullHistory: true }
     loadBookings(organization.id, bookingWindow)
     loadManagerSiteBookings(organization.id, bookingWindow)
     loadOperatives(organization.id)
     loadProjects(organization.id)
     loadSmallWorks(organization.id)
+  }, [
+    organization?.id,
+    needsNestedCatalogue,
+    surface,
+    hubScanFromDayKey,
+    inputsAttempt,
+    loadBookings,
+    loadManagerSiteBookings,
+    loadOperatives,
+    loadProjects,
+    loadSmallWorks,
+  ])
+
+  useEffect(() => {
+    if (!organization?.id || !needsNestedCatalogue) return
+    let cancelled = false
     loadOperativeDayRateHistoryOrNull(organization.id)
       .then((rows) => {
         if (cancelled) return
@@ -317,18 +337,7 @@ export function TimesheetsHub() {
     return () => {
       cancelled = true
     }
-  }, [
-    organization?.id,
-    needsNestedCatalogue,
-    surface,
-    hubScanFromDayKey,
-    inputsAttempt,
-    loadBookings,
-    loadManagerSiteBookings,
-    loadOperatives,
-    loadProjects,
-    loadSmallWorks,
-  ])
+  }, [organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt, historyPlan])
 
   const runCopy = useMemo(() => currentPaymentRunCopy(invoicing, new Date(), timeZone), [invoicing, timeZone])
   // The User timesheets tile's own counts (loaded by the tile as before), repeated display-only in the band.
