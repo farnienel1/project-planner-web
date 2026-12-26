@@ -10,9 +10,11 @@ import {
   mergeQualificationCertificateUrls,
   qualificationCertificateUrl,
 } from '@/lib/canonical/operativeQualifications'
-import { QUALIFICATION_CERT_MAX_BYTES, uploadLimitError } from '@/lib/security/uploadLimits'
+import { QUALIFICATION_CERT_MAX_BYTES, uploadPickError } from '@/lib/security/uploadLimits'
 import { uploadAcceptAttribute, uploadAllowedHint } from '@/lib/canonical/uploadPolicy'
 import { withTimeout } from '@/lib/client/withTimeout'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
 
 export { QUALIFICATION_CERT_MAX_BYTES }
 
@@ -39,8 +41,9 @@ export const QUALIFICATION_CERT_HINT = uploadAllowedHint('qualification_certific
 
 type NamedFile = { name: string; type?: string; size: number }
 
+/** When picked: a photo's size is judged after it is made smaller (`prepareClientUpload`, in the upload), a PDF's now. */
 export function qualificationCertificateFileError(file: NamedFile): string | null {
-  return uploadLimitError(file, 'certificate')
+  return uploadPickError(file, 'certificate')
 }
 
 export function mergeCertificateUrls(
@@ -157,19 +160,16 @@ export async function persistQualificationsThenCertificates<T extends NamedFile>
   return { certificateUrls }
 }
 
-export function localDateInputValue(date?: Date | null): string {
+/** An expiry's day in the company's zone (the open company's when none is given), as the date input shows it. */
+export function localDateInputValue(date?: Date | null, timeZone?: string): string {
   if (!date || Number.isNaN(date.getTime())) return ''
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return dayKeyInZone(date, organizationZoneOr(timeZone))
 }
 
-export function dateFromLocalInputValue(value: string): Date | undefined {
-  if (!value) return undefined
-  const [year, month, day] = value.split('-').map(Number)
-  if (!year || !month || !day) return undefined
-  return new Date(year, month - 1, day)
+/** The day picked, stored as that day's midnight in the company's zone, as the iPhone stores it. */
+export function dateFromLocalInputValue(value: string, timeZone?: string): Date | undefined {
+  const date = value ? dateFromDayKeyInZone(value, organizationZoneOr(timeZone)) : null
+  return date && !Number.isNaN(date.getTime()) ? date : undefined
 }
 
 export function formatCertificateSaveError(err: unknown): string {

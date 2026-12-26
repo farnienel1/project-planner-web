@@ -4,6 +4,13 @@ export const SUPPORT_EMAIL = 'info@projectplanner.us'
 export const APP_STORE_URL = 'https://apps.apple.com/app/project-planner'
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=us.projectplanner.android'
 
+export type AppStore = 'ios' | 'android'
+/**
+ * Whether the app can be downloaded yet (owner, 26 Dec). Until then its store badge, "now on Android" and "Download the
+ * app" are hidden. Set a store to `true` on the day its app is out: nothing else has to change.
+ */
+export const APP_OUT: Readonly<Record<AppStore, boolean>> = { ios: false, android: false }
+
 export const COMPANY = {
   legalName: 'Projectplanner Systems Ltd',
   number: '17237456',
@@ -293,7 +300,7 @@ export const SUPPORT_FAQ: [string, string][] = [
   ],
   [
     'How do my operatives get access?',
-    'Add them from Manage Users. They get an email invite, download the app on iPhone or Android, and sign in with that email.',
+    'Add them from Manage Users. They get an email invite and sign in with that email, in the app or on the web.',
   ],
   [
     'I forgot my password',

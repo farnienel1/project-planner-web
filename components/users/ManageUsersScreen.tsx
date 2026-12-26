@@ -337,9 +337,9 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
   const missingLineManager = useMemo(
     () =>
       isAdminViewer
-        ? usersWithoutRequiredLineManager(users).filter((user) => matchesRosterSegment(user, 'active'))
+        ? usersWithoutRequiredLineManager(users, claimedEmails)
         : [],
-    [isAdminViewer, users]
+    [isAdminViewer, users, claimedEmails]
   )
 
   // Rulebook 1.14.0 `usersMissingPayRate`, 1.184.0 of this company only (`organizationUsersMissingPayRate`): active self-employed people saved before the pay-rate rule with no rate.

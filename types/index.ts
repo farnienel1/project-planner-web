@@ -581,6 +581,8 @@ export interface HSToolboxSignature {
   status: string
   readConfirmed: boolean
   signatureImageBase64?: string
+  /** The document holding the picture when it is not in the row itself (`healthSafetySignaturePicture`). */
+  signatureImageId?: string
   signedAt?: Date
   reminderSentAt?: Date
 }

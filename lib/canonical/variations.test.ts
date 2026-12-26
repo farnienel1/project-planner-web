@@ -8,6 +8,7 @@ import {
   parseVariationMaterialQuantity,
   variationCustomLineError,
   variationDateText,
+  variationEditFields,
   variationEvidenceAddWriteFields,
   variationExportFileName,
   variationExportRows,
@@ -23,6 +24,8 @@ import {
   variationRenumberPlan,
   variationEvidenceKeys,
   variationLineTotal,
+  variationLogEntryFields,
+  variationSaveRow,
   VARIATION_ORDER_LOCKED_MESSAGE,
   VARIATION_PINNED_MESSAGE,
   variationSubcontractorLineError,
@@ -121,6 +124,60 @@ test('a partial update leaves the new lists alone unless they changed, and write
   assert.deepEqual(variationWriteFields(stored, older).remove, [])
   const added = variationWriteFields(stored, { ...stored, customLines: [...stored.customLines, { id: 'c2', name: 'Paint', quantity: 1, cost: 20 }] })
   assert.deepEqual(Object.keys(added.set), ['customLines'])
+})
+
+test('1.198.0: a changed line list is laid over the stored one; its totals follow it', () => {
+  const line = (id: string, trade: string, hours: number, extra: object = {}) => ({ id, trade, hours, ...extra })
+  const opened = {
+    ...stored,
+    labour: [line('L1', 'Electrician', 8, { operatives: 2, hoursEach: 4 }), line('L2', 'Plumber', 3), line('L3', 'Labourer', 1)],
+    materials: [{ id: 'M1', name: 'Cable', quantity: '100m' }],
+    customLines: [{ id: 'C1', name: 'Skip', description: '', quantity: 1, cost: 200 }],
+    subcontractorLines: [],
+  }
+  // Since then somebody else added L4, C2 and S1, changed L2 and took L3 off; a field no app knows stays on its line.
+  const now = {
+    ...opened,
+    heading: 'Theirs',
+    labour: [{ ...opened.labour[0], note: 'kept' }, line('L2', 'Plumber', 5), line('L4', 'Roofer', 6)],
+    customLines: [...opened.customLines, { id: 'C2', name: 'Scaffold', description: '', quantity: 1, cost: 90 }],
+    subcontractorLines: [{ id: 'S1', name: 'Lifts Ltd', quantity: 1, cost: 40 }],
+  }
+  const mine = {
+    ...opened,
+    // L1 changed (typed without a crew), L5 added, L2 and L3 left alone.
+    labour: [line('l1', 'Electrician', 9), opened.labour[1], opened.labour[2], line('L5', 'Painter', 7)],
+    customLines: [],
+  }
+  const write = variationWriteFields(opened, mine, now)
+  assert.deepEqual(write.set, {
+    labour: [{ id: 'L1', trade: 'Electrician', hours: 9, note: 'kept' }, line('L2', 'Plumber', 5), line('L4', 'Roofer', 6), line('L5', 'Painter', 7)],
+    totalLabourHours: 27,
+    customLines: [now.customLines[1]],
+  })
+  // A line both changed is the last one's, that line only.
+  const both = variationWriteFields(opened, { ...opened, labour: [opened.labour[0], line('L2', 'Plumber', 4), opened.labour[2]] }, now)
+  assert.deepEqual(both.set.labour, [now.labour[0], line('L2', 'Plumber', 4), now.labour[2]])
+  assert.equal(both.set.totalLabourHours, 18)
+  // Without the stored variation the answer is as it always was.
+  assert.deepEqual(variationWriteFields(opened, mine).set.labour, mine.labour)
+})
+
+test('1.198.0: lines stored without an id are known by their place, and keep that id once written', () => {
+  const old = { ...stored, labour: [{ trade: 'Electrician', hours: 8 }, { trade: 'Plumber', hours: 2 }], materials: [{ name: 'Cable', quantity: '1' }], customLines: [], subcontractorLines: [] }
+  const opened = variationSaveRow('V1', old, { nowMs: 1 })!
+  const ids = opened.labour.map((row) => row.id)
+  // The first line taken off here; a third added elsewhere, still without an id.
+  const now = { ...old, labour: [...old.labour, { trade: 'Roofer', hours: 5 }] }
+  const write = variationEditFields(opened, { ...opened, labour: [opened.labour[1]] }, now)
+  const lines = write.set.labour as Array<Record<string, unknown>>
+  assert.deepEqual(lines.map((row) => [row.trade, row.hours]), [['Plumber', 2], ['Roofer', 5]])
+  assert.equal(lines[0].id, ids[1])
+  assert.equal(lines[1].id, variationSaveRow('V1', now, { nowMs: 1 })!.labour[2].id)
+  assert.equal(write.set.totalLabourHours, 7)
+  assert.equal('materials' in write.set, false)
+  // The log entry says the same.
+  assert.deepEqual(variationLogEntryFields(opened, { ...opened, labour: [opened.labour[1]] }, now).fields, { id: 'V1', ...write.set })
 })
 
 test('custom and subcontractor line checks', () => {

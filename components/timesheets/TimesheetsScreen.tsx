@@ -52,6 +52,7 @@ import {
 } from '@/lib/canonical'
 import { isOperativeMode, staffAccountRole } from '@/lib/permissions'
 import { loadTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
+import { useLiveTimesheetList } from '@/components/timesheets/useLiveTimesheetList'
 import { useSnapshotAutoRepair } from '@/lib/timesheets/useSnapshotAutoRepair'
 import type { RepairSheet } from '@/lib/timesheets/snapshotAutoRepair'
 import {
@@ -310,48 +311,60 @@ export function TimesheetsScreen({
   }, [user, openOrganizationId, rosterDocuments, rosterDocumentsOrgId, users])
 
   const reloadOrganizationId = organization?.id
+  // The list follows what other people sign, sign off and export while it is open (RULEBOOK §2); not during an export here.
+  const { changes, load: loadLive } = useLiveTimesheetList(reloadOrganizationId, exporting)
   const reload = useCallback(async () => {
     if (!reloadOrganizationId) return
     const generation = ++reloadGeneration.current
     const stale = () => generation !== reloadGeneration.current
+    const { read, shown } = loadLive()
     const userIds = roster.map((row) => row.id)
+    // The loading sign is for a list that is not on screen yet; a change elsewhere never puts it back.
+    const listKey = `${reloadOrganizationId}|${teamTab}`
+    const first = paintedListKey.current !== listKey
+    paintedListKey.current = listKey
+    const failed = () => {
+      paintedListKey.current = ''
+      setLoadError(TIMESHEETS_LOAD_FAILED_MESSAGE)
+    }
     if (teamTab === 'exported') {
       if (userIds.length === 0 && !hasAdminAccess(user)) {
+        paintedListKey.current = ''
         setExportedRows([])
         setRecordsLoading(false)
         return
       }
-      setRecordsLoading(true)
+      if (first) setRecordsLoading(true)
       setLoadError(null)
       // Wait for the former-person records (admins) so the rows load once with their names.
       if (!formerPeopleReady) return
       try {
         // 17 Nov follow-up (guardrail 3): sheets under any id a listed person goes by; admins also see a sheet whose
         // person is nobody in the organisation, as "Unknown person · …", never dropped.
-        setExportedRows(
-          await loadExportedTimesheetHistory({
-            organizationId: reloadOrganizationId,
-            users: roster,
-            roster: users,
-            includeUnresolved: hasAdminAccess(user),
-            // Review of #386 (S5): "Unknown person" rows only once the roster has loaded.
-            rosterLoaded: rosterLoadedHere && users.length > 0,
-            viewerIsOperative: isOperativeMode(user),
-            viewerIsAdmin: hasAdminAccess(user),
-            formerPeople: hasAdminAccess(user) ? formerPeopleRef.current : [],
-          })
-        )
+        const loaded = await loadExportedTimesheetHistory({
+          organizationId: reloadOrganizationId,
+          users: roster,
+          roster: users,
+          includeUnresolved: hasAdminAccess(user),
+          // Review of #386 (S5): "Unknown person" rows only once the roster has loaded.
+          rosterLoaded: rosterLoadedHere && users.length > 0,
+          viewerIsOperative: isOperativeMode(user),
+          viewerIsAdmin: hasAdminAccess(user),
+          formerPeople: hasAdminAccess(user) ? formerPeopleRef.current : [],
+          read,
+        })
+        if (stale()) return
+        setExportedRows(loaded)
+        shown()
       } catch {
-        setLoadError(TIMESHEETS_LOAD_FAILED_MESSAGE)
+        if (!stale()) failed()
       } finally {
-        setRecordsLoading(false)
+        if (!stale()) setRecordsLoading(false)
       }
       return
     }
 
-    const listKey = `${reloadOrganizationId}|${teamTab}`
-    if (paintedListKey.current !== listKey) {
-      paintedListKey.current = listKey
+    if (first) {
       setQueueSheets([])
       setRecordsLoading(true)
     }
@@ -370,22 +383,24 @@ export function TimesheetsScreen({
         recentRunStartDayKeys: hasAdminAccess(user)
           ? recentPayRuns(invoicing, new Date(), timeZone, RECENT_PAY_RUN_COUNT).map((run) => periodStartKey(run.start, timeZone))
           : undefined,
+        read,
       })
       if (stale()) return
       setQueueSheets(loaded)
+      shown()
     } catch {
-      if (!stale()) setLoadError(TIMESHEETS_LOAD_FAILED_MESSAGE)
+      if (!stale()) failed()
     } finally {
       if (!stale()) setRecordsLoading(false)
     }
-  }, [reloadOrganizationId, roster, user, users, timeZone, teamTab, invoicing, rosterLoadedHere, formerPeopleReady])
+  }, [reloadOrganizationId, roster, user, users, timeZone, teamTab, invoicing, rosterLoadedHere, formerPeopleReady, loadLive])
 
   // Reloads when its inputs change and when the roster's `loading` flag flips (as before, when `loading` sat in the
   // callback's list).
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- `reload` is the shared list fetch (also Retry and auto-repair); it marks the list loading before its first await
     void reload()
-  }, [reload, loading])
+  }, [reload, loading, changes])
 
   // Rulebook 1.32.0 §8: the export never includes the exporter's own sheet; say so when theirs is signed and waiting.
   const [ownSheet, setOwnSheet] = useState<{ signed: boolean; exported: boolean; draft: TimesheetDraft } | null>(null)
@@ -466,7 +481,7 @@ export function TimesheetsScreen({
           }),
     // The catalogue is read as it is when this runs; re-run when the bookings or pay inputs change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [queueSheets, teamTab, user, users, invoicing, timeZone, bookings, managerSiteBookings, bookingsReady, queueChangeFromDayKey]
+    [queueSheets, teamTab, user, users, invoicing, timeZone, bookings, managerSiteBookings, bookingsReady, history, payrollPolicyState, queueChangeFromDayKey]
   )
   const visible = useMemo<TimesheetQueueRow[]>(
     () => queueRows.filter((row) => row.bucket === teamTab),

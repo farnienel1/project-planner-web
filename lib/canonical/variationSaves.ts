@@ -215,22 +215,32 @@ export function variationCopyDocumentIds(input: { variationId: string; parentId:
 /**
  * An edit (§1, "never re-save what you didn't change"): `variationWriteFields` between the copy the editor opened
  * (`base`) and the edited copy, so a renumber, a status or a file someone else saved since is never written back from a
- * stale screen. `updatedAt` is not in it: the caller stamps the write.
+ * stale screen. `updatedAt` is not in it: the caller stamps the write. `stored` (1.198.0): the variation's document as it
+ * is stored now, read in the transaction that writes this; a changed line list is then laid over the stored one
+ * (`variationWriteFields`). The same fields go on the variation and on both its copies, so the three stay equal.
  */
-export function variationEditFields(base: VariationSaveRow, next: VariationSaveRow): DocumentWriteFields & { timestampFields: string[] } {
+export function variationEditFields(
+  base: VariationSaveRow,
+  next: VariationSaveRow,
+  stored?: Record<string, unknown> | null
+): DocumentWriteFields & { timestampFields: string[] } {
   const plain = (row: VariationSaveRow) => {
     const { fields } = variationFields(row)
     delete fields.updatedAt
     return fields
   }
-  const write = variationWriteFields(plain(base), plain(next))
+  const write = variationWriteFields(plain(base), plain(next), stored)
   return { ...write, timestampFields: variationFields(next).timestampFields.filter((path) => path.split('.')[0] in write.set) }
 }
 
 /** The settings-log entry of a save: the whole variation for a new one, else its id and the fields the edit changed. */
-export function variationLogEntryFields(base: VariationSaveRow | null | undefined, next: VariationSaveRow): VariationSaveFields {
+export function variationLogEntryFields(
+  base: VariationSaveRow | null | undefined,
+  next: VariationSaveRow,
+  stored?: Record<string, unknown> | null
+): VariationSaveFields {
   if (!base) return variationFields(next)
-  const write = variationEditFields(base, next)
+  const write = variationEditFields(base, next, stored)
   return { fields: { id: next.id, ...write.set }, timestampFields: write.timestampFields }
 }
 

@@ -11,9 +11,11 @@
 
 import {
   HEALTH_SAFETY_ARRAY_FIELDS,
+  HEALTH_SAFETY_PAGE_FULL_MESSAGE,
   healthSafetyDocumentWriteFields,
   healthSafetyIssueStatus,
   healthSafetySignatureKey,
+  healthSafetySignatureRemovalWrites,
   newCompanyToolboxTalk,
   newOtherHealthSafetyDocument,
   newRamsDocument,
@@ -21,6 +23,7 @@ import {
   normalizeHSIssueStatus,
   normalizeHSSignatureStatus,
   ramsSignatureRequest,
+  toolboxTalkTakeBackRefusal,
   type NewHealthSafetyRow,
   type ToolboxAddRecipientsRows,
   type ToolboxTalkIssueRows,
@@ -120,8 +123,9 @@ function signaturesMoved(stored: StoredHealthSafety, second: HSProjectSafetyData
     const other = given.get(signatureKeyOf(row))
     if (!other) return row
     if (!isSigned(row)) return { ...other, id: row.id, issueId: row.issueId, userId: row.userId, reminderSentAt: row.reminderSentAt }
-    if ((row.signatureImageBase64 || !other.signatureImageBase64) && (row.signedAt || !other.signedAt)) return row
-    return { ...row, signatureImageBase64: row.signatureImageBase64 || other.signatureImageBase64, signedAt: row.signedAt ?? other.signedAt }
+    const hasPicture = row.signatureImageBase64 || row.signatureImageId
+    if ((hasPicture || !other.signatureImageBase64) && (row.signedAt || !other.signedAt)) return row
+    return { ...row, ...(hasPicture ? {} : { signatureImageBase64: other.signatureImageBase64 }), signedAt: row.signedAt ?? other.signedAt }
   })
   const held = new Set(phones.signatures.map(signatureKeyOf))
   const comesOver = (row: HSToolboxSignature) => {
@@ -246,6 +250,59 @@ function copyWrite(stored: StoredDocument, before: HSProjectSafetyData, after: H
   return healthSafetyDocumentWriteFields(stored, rows, { removedIds, keepStoredRows: true })
 }
 
+// MARK: - Taking a talk back
+
+export type TakeBackWrite = {
+  set: Row
+  /** `['signatureRecords', key]` entries to delete, each by its field path. */
+  removeFieldPaths: Array<[string, string]>
+  /** Picture documents of the removed signatures, under `organizations/{orgId}/`. */
+  deletePaths: string[]
+}
+
+/** What one stored copy loses with a talk, or with one person of it; null when it holds nothing of it. */
+function takenOutOf(stored: StoredDocument, issueId: string, userId?: string): TakeBackWrite | null {
+  if (!stored) return null
+  const issue = (Array.isArray(stored.issues) ? (stored.issues as (Row | null)[]) : []).find((row) => sameId(row?.id, issueId))
+  const people = Array.isArray(issue?.recipientUserIds) ? issue.recipientUserIds : []
+  const { set } = userId
+    ? healthSafetyDocumentWriteFields(
+        stored,
+        { issues: issue && people.some((id) => sameId(id, userId)) ? [{ id: issue.id, recipientUserIds: people.filter((id) => !sameId(id, userId)) }] : [] },
+        { keepStoredRows: true }
+      )
+    : healthSafetyDocumentWriteFields(stored, { issues: [] }, { removedIds: { issues: [issueId] }, keepStoredRows: true })
+  const removal = healthSafetySignatureRemovalWrites(stored, [{ issueId, userId }])
+  if (Object.keys(set).length === 0 && !removal) return null
+  return {
+    set: { ...set, ...(removal?.signatures ? { signatures: removal.signatures } : {}) },
+    removeFieldPaths: removal?.removeFieldPaths ?? [],
+    deletePaths: removal?.deletePaths ?? [],
+  }
+}
+
+/**
+ * A talk taken back, or one person off a scheduled one (rulebook §39 `toolboxTalkTakeBackRefusal`): what each of `stored`
+ * loses, in the same order. Every copy that holds the talk loses it, or the next reader would bring it back.
+ */
+export function planTakeBack(stored: StoredHealthSafety, projectId: string, what: { issueId: string; userId?: string; nowMs: number }) {
+  const { issueId, userId, nowMs } = what
+  const shown = healthSafetyAsStored(stored, projectId)
+  const issue = issueIn(shown, issueId)
+  // Removed by somebody else meanwhile: nothing to refuse.
+  const refusal =
+    issue && toolboxTalkTakeBackRefusal({ issue: { id: issue.id, publishAtMs: issue.publishAt?.getTime() ?? null }, signatures: shown.signatures, nowMs, userId })
+  if (refusal) return { refusal, writes: [], data: shown }
+  const data: HSProjectSafetyData = {
+    ...shown,
+    issues: userId
+      ? shown.issues.map((row) => (row === issue ? { ...row, recipientUserIds: row.recipientUserIds.filter((id) => !sameId(id, userId)) } : row))
+      : shown.issues.filter((row) => row !== issue),
+    signatures: shown.signatures.filter((row) => !(sameId(row.issueId, issueId) && (!userId || sameId(row.userId, userId)))),
+  }
+  return { refusal: null, writes: stored.map((copy) => takenOutOf(copy, issueId, userId)), data }
+}
+
 /**
  * Thrown inside a transaction that has nothing to write. Committing it would still be refused when somebody wrote
  * meanwhile, so many people signing at once would be told that a signature already stored was not saved.
@@ -257,22 +314,37 @@ export class NothingToSave extends Error {
 }
 
 /** Not saved because there is no connection, or because others kept writing the same job: tried again. */
-const TRY_AGAIN = new Set(['unavailable', 'aborted', 'failed-precondition'])
+const TRY_AGAIN: ReadonlySet<string> = new Set(['unavailable', 'aborted', 'failed-precondition'])
+/** Only because others kept writing: for a removal, which is never made later than the person pressed it. */
+export const OTHERS_WRITING: ReadonlySet<string> = new Set(['aborted', 'failed-precondition'])
 
 /**
  * Runs the transaction of a save until it is answered. A plain write waited for the connection to come back, and a
  * transaction fails at once, so this waits. Any other failure is given to the caller.
  */
-export async function untilSaved(transaction: () => Promise<HSProjectSafetyData>, pauseMs = 2000): Promise<HSProjectSafetyData> {
+export async function untilSaved(
+  transaction: () => Promise<HSProjectSafetyData>,
+  pauseMs = 2000,
+  tryAgain = TRY_AGAIN
+): Promise<HSProjectSafetyData> {
   for (;;) {
     try {
       return await transaction()
     } catch (error) {
       if (error instanceof NothingToSave) return error.data
-      if (!TRY_AGAIN.has(String((error as { code?: unknown } | null)?.code))) throw error
+      if (!tryAgain.has(String((error as { code?: unknown } | null)?.code))) throw error
       await new Promise((resolve) => setTimeout(resolve, pauseMs))
     }
   }
+}
+
+/**
+ * A refusal because the document would be over 1 MiB, in the rulebook's words (§1); any other error as it is. The code
+ * alone does not say it: a field Firestore cannot store is `invalid-argument` too.
+ */
+export function pageFullError(error: unknown): unknown {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown }
+  return code === 'invalid-argument' && /\bbytes\b/.test(String(message)) ? Object.assign(new Error(HEALTH_SAFETY_PAGE_FULL_MESSAGE), { code }) : error
 }
 
 // MARK: - The changes

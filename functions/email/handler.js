@@ -31,12 +31,14 @@ const { RecipientError, resolveRecipients } = require('./recipients')
 const { AUTH_LIMITS, AUTH_RATE_KEY, SERVER_LIMITS, USER_LIMITS } = require('./rateLimit')
 const {
   RequestIdError,
+  claimedRecipientNames,
   parseRequestId,
   replayResponse,
   requestContentHash,
   requestDedupeKey,
   requestRecipients,
   sentRecordFields,
+  storedRecipientNames,
 } = require('./requestDedupe')
 const { SERVER_TEMPLATES, TEMPLATES, TemplateDataError } = require('./templates')
 const { clamp, isValidEmail, normalizeEmail, sanitizeDisplayName } = require('./text')
@@ -187,7 +189,7 @@ function serverHeaders(raw) {
  * @param {(token: string) => Promise<{ uid: string, email?: string, name?: string }>} deps.verifyIdToken  revocation checked
  * @param {(token: string) => Promise<unknown>} deps.verifyAppCheck  throws when the token is not valid
  * @param {object} deps.reader  getOrganization(orgId), getUser(uid), getMembership(uid, orgId), getInvitation(id),
- *                              usersByEmail(email), listWholesalers(orgId)
+ *                              usersByEmail(email, orgId, memberIds), listWholesalers(orgId)
  * @param {(key: string, count: number, limits: object) => Promise<object>} deps.consumeRateLimit
  * @param {(message: object) => Promise<{ id?: string }>} deps.sendMessage  one Resend message
  * @param {() => string} deps.serverKey  EMAIL_SERVER_KEY ('' when not set: server mode is then refused)
@@ -369,14 +371,16 @@ function createSendEmailHandler(deps) {
     // level checks above. A request that names itself with `requestId` claims its key now; a repeat (an iPhone
     // replaying a queued order after a crash or a timeout) gets the first answer back without sending again, without
     // counting the rate limit and without re-running the checks below that can change between sends (job number,
-    // wholesaler contacts) — nothing new is sent. A claim is released whenever nothing was sent. Without `requestId`
+    // wholesaler contacts) — nothing new is sent. A first claim is released whenever nothing was sent. Without `requestId`
     // nothing changes (older builds).
     const requestId = parseRequestId(body.requestId)
     const keyRecipients = requestRecipients(body.to)
     let dedupeKey = ''
-    // With a request id, messages are rendered at the claim's time (kept across a takeover), so every send of one
-    // request is the same payload under the same Resend key.
+    // With a request id, messages are rendered at the claim's time and with its names (both kept across a takeover), so
+    // every send of one request is the same payload under the same Resend key.
     let renderAtMs = null
+    let recipientNames = data.recipientNames
+    let takenOver = false
     if (requestId && deps.requestDedupe) {
       dedupeKey = requestDedupeKey({
         callerKey: rateKey,
@@ -392,23 +396,29 @@ function createSendEmailHandler(deps) {
         template: templateName,
         jobId: data.jobId,
         recipientCount: keyRecipients.length,
+        recipientNames: storedRecipientNames(recipientNames, keyRecipients),
       }, now().getTime())
       if (claim.action === 'replay') {
         logger.info('sendEmail: repeated request, not sent again', { template: templateName, orgId: orgId || null })
         return replayResponse(claim.record, { keyRecipients, ccFor, from })
       }
       if (claim.action === 'claim' && Number.isFinite(Number(claim.renderAtMs))) renderAtMs = Number(claim.renderAtMs)
+      if (claim.action === 'claim' && claim.recipientNames !== undefined) {
+        takenOver = true
+        recipientNames = claimedRecipientNames(claim.recipientNames, keyRecipients)
+      }
       if (claim.action === 'inProgress') {
         throw new HttpError(409, 'This email is already being sent. Wait a minute, then check your sent items.', {
           inProgress: true,
         })
       }
     }
-    // A claim is released when nothing was sent, so a retry sends; a failed release is only logged.
+    // A claim is released when nothing was sent, so a retry sends; a failed release is only logged. A claim taken over
+    // from a call that died is kept instead (`reopen`): that call may have sent, so a retry must send the same text.
     const releaseClaim = async () => {
       if (!dedupeKey) return
       try {
-        await deps.requestDedupe.release(dedupeKey)
+        await (takenOver ? deps.requestDedupe.reopen(dedupeKey) : deps.requestDedupe.release(dedupeKey))
       } catch (error) {
         logger.error('sendEmail: could not release a request claim', { error: String(error && error.message) })
       }
@@ -455,7 +465,7 @@ function createSendEmailHandler(deps) {
       const resolved = await resolveRecipients(template, body.to, {
         orgId,
         org,
-        data,
+        data: { ...data, recipientNames },
         caller: caller || {},
         reader,
       })

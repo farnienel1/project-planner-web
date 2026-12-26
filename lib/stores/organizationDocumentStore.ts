@@ -14,6 +14,8 @@ import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
 import { organizationIdsMatch, withSuperAdminHere } from '@/lib/orgMembership/webActiveOrg'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { organizationAccessFields } from '@/lib/stripe/billing'
+import type { Organization } from '@/types'
 import { setActiveOrganizationTimeZone } from '@/lib/orgTime/activeOrganizationZone'
 import { setActiveOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
 
@@ -30,6 +32,13 @@ export const useOrganizationDocumentStore = create<OrganizationDocumentState>(()
   loaded: false,
   error: null,
 }))
+
+/** The open company with the subscription and the deletion of its document; the same object when neither changed. */
+export function withAccessOf(organization: Organization, data: Record<string, unknown>): Organization {
+  const { billing, deletion } = organizationAccessFields(data)
+  const same = JSON.stringify([billing, deletion]) === JSON.stringify([organization.billing, organization.deletion ?? null])
+  return same ? organization : { ...organization, billing, deletion }
+}
 
 let unsubscribe: Unsubscribe | null = null
 let listeningTo = ''
@@ -57,6 +66,15 @@ function startListening(organizationId: string) {
         const user = withSuperAdminHere(state.user, creatorUserId)
         return user === state.user ? state : { user }
       })
+      // §19, §20: the lock of a lapsed or deleted company follows the live document. This browser's own copy may be from
+      // before the last renewal, so only the server's answer counts.
+      if (data && !snap.metadata.fromCache) {
+        useAuthStore.setState((state) => {
+          if (!state.organization || !organizationIdsMatch(state.organization.id, organizationId)) return state
+          const organization = withAccessOf(state.organization, data)
+          return organization === state.organization ? state : { organization }
+        })
+      }
       useOrganizationDocumentStore.setState({
         organizationId,
         data,

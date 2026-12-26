@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
+import { useLiveOrganizationDetails } from '@/lib/settings/useLiveOrganizationDetails'
 import {
   BANK_HOLIDAY_DEFAULT_REGION,
+  BankHolidayYearsError,
   NO_BANK_HOLIDAYS,
   bankHolidayRequestKey,
   orgBankHolidaysLoaded,
@@ -24,9 +26,14 @@ import {
  */
 export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: { years?: ReadonlyArray<number>; onlyYears?: ReadonlyArray<number> }) {
   const organizationId = useAuthStore((state) => state.organization?.id)
-  const [region, setRegion] = useState(BANK_HOLIDAY_DEFAULT_REGION)
-  const [regionResolved, setRegionResolved] = useState(false)
-  const [regionFailed, setRegionFailed] = useState(false)
+  const [readRegion, setRegion] = useState(BANK_HOLIDAY_DEFAULT_REGION)
+  const [regionRead, setRegionResolved] = useState(false)
+  const [regionReadFailed, setRegionFailed] = useState(false)
+  // The live settings, so a region changed elsewhere counts here at once; what is read once stands in until then.
+  const live = useLiveOrganizationDetails(organizationId)
+  const region = live ? live.bankHolidayRegionId || live.countryCode || BANK_HOLIDAY_DEFAULT_REGION : readRegion
+  const regionResolved = Boolean(live) || regionRead
+  const regionFailed = !live && regionReadFailed
   const [holidays, setHolidays] = useState<BankHoliday[]>(NO_BANK_HOLIDAYS)
   const [loadedKey, setLoadedKey] = useState<string | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
@@ -92,10 +99,11 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
           setFailedKey(null)
         }
       })
-      .catch(() => {
-        // A failed fetch is known: loaded, with no holidays (`failed` says so), so screens do not wait forever.
+      .catch((error: unknown) => {
+        // A failed fetch is known: loaded, with the years that did load (`failed` says so), so screens do not wait forever.
         if (!cancelled) {
-          setHolidays(NO_BANK_HOLIDAYS)
+          const loadedYears = error instanceof BankHolidayYearsError ? error.holidays : NO_BANK_HOLIDAYS
+          setHolidays(loadedYears.length > 0 ? loadedYears : NO_BANK_HOLIDAYS)
           setFailedKey(key)
         }
       })
@@ -139,7 +147,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
   return {
     region,
     loaded,
-    /** True when the region or this request's fetch failed: `loaded`, but these are not the company's bank holidays. */
+    /** True when the region or this request's fetch failed: `loaded`, but these are not all the company's bank holidays. */
     failed,
     retry,
     holidays: loaded ? holidays : NO_BANK_HOLIDAYS,

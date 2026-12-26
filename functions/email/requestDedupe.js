@@ -19,16 +19,21 @@
  * States: `pending` while the first call is sending, `sent` once it answered. A `pending` claim younger than
  * `PENDING_STALE_MS` makes a second call wait (409 `inProgress`); an older one belongs to a call that died before it
  * finished (the function times out after 60 s) and is taken over. A claim is released (deleted) when nothing was sent
- * — refused by a later check, rate limited or every message refused — so a retry sends.
+ * — refused by a later check, rate limited or every message refused — so a retry sends. Only a first claim: when a
+ * takeover is refused, the call that died before it may have sent, so its claim stays with its time and names, free to
+ * be taken over at once (`reopen`), and the next try still sends the same text under the same key.
  *
  * A record holds counts and ids only (organisation, uid, template, job id, recipient count, Resend message ids and the
  * positions of failed recipients in the request's own `to` list) — never an email address, CC or From name. A
- * replay rebuilds the answer from the request (`replayResponse`). Only the Admin SDK touches the collection: the
+ * replay rebuilds the answer from the request (`replayResponse`). While it is `pending` a claim also keeps the names the
+ * request gave its recipients (`recipientNames`, each beside its position, not its address), because a takeover must
+ * render the first call's text; they are cleared once the request is sent. Only the Admin SDK touches the collection: the
  * security rules have no match for it (top-level, like `emailRateLimits`), so apps can neither read nor clear it. Each
  * record carries `expireAt` (30 days) for an optional Firestore TTL policy; nothing depends on it.
  */
 
 const crypto = require('crypto')
+const { requestedNames } = require('./recipients')
 
 const REQUEST_DEDUPE_COLLECTION = 'emailRequestSends'
 /** A claim still `pending` after this long belongs to a call that died; the function itself times out after 60 s. */
@@ -73,13 +78,34 @@ function stableStringify(value) {
   return JSON.stringify(value === undefined ? null : value)
 }
 
-/** SHA-256 of the content a message is rendered from: the template data and each attachment's name and bytes. */
+/**
+ * SHA-256 of the content a message is rendered from: the template data and each attachment's name and bytes. Not
+ * `recipientNames` (how each address is greeted): an order queued by a build without it and replayed by one with it is
+ * the same order, and must not be sent twice. Its text is the first claim's (`storedRecipientNames`).
+ */
 function requestContentHash({ data, attachments }) {
+  const { recipientNames: _greetings, ...content } = data || {}
+  void _greetings
   const files = (Array.isArray(attachments) ? attachments : []).map((row) => ({
     filename: row && typeof row.filename === 'string' ? row.filename : '',
     content: crypto.createHash('sha256').update(String((row && row.content) || '')).digest('hex'),
   }))
-  return crypto.createHash('sha256').update(stableStringify({ data: data || {}, files })).digest('hex')
+  return crypto.createHash('sha256').update(stableStringify({ data: content, files })).digest('hex')
+}
+
+/**
+ * `data.recipientNames` as a claim keeps it: `[{ i, name }]`, `i` the address's position in `keyRecipients`, the names
+ * cleaned as they are rendered. Null when the request sent none.
+ */
+function storedRecipientNames(value, keyRecipients) {
+  const names = requestedNames(value, keyRecipients)
+  return names && [...names].map(([email, name]) => ({ i: keyRecipients.indexOf(email), name }))
+}
+
+/** The claim's names in the request's own shape (`{ "<address>": "<name>" }`); null when the first call sent none. */
+function claimedRecipientNames(stored, keyRecipients) {
+  if (!Array.isArray(stored)) return null
+  return Object.fromEntries(stored.filter((row) => row && keyRecipients[row.i]).map((row) => [keyRecipients[row.i], row.name]))
 }
 
 function requestDedupeKey({ callerKey, orgId, template, requestId, recipients, contentHash }) {
@@ -96,8 +122,9 @@ function requestDedupeKey({ callerKey, orgId, template, requestId, recipients, c
 
 /**
  * Pure step: what a call does given the stored record.
- * @returns {{ action: 'claim', renderAtMs: number } | { action: 'replay', record: object } | { action: 'inProgress' }}
- *   `renderAtMs` is the time the messages are rendered with (the first claim's, kept on a takeover).
+ * @returns {{ action: 'claim', renderAtMs: number, recipientNames?: Array | null } | { action: 'replay', record: object } | { action: 'inProgress' }}
+ *   `renderAtMs` is the time the messages are rendered with (the first claim's, kept on a takeover); `recipientNames`
+ *   is only there on a takeover: the first claim's names, null when it had none.
  */
 function requestDedupeDecision(stored, nowMs) {
   if (!stored || typeof stored !== 'object') return { action: 'claim', renderAtMs: nowMs }
@@ -107,11 +134,11 @@ function requestDedupeDecision(stored, nowMs) {
     return { action: 'inProgress' }
   }
   // Taking over a claim whose call died (or whose batch was not confirmed): the messages are rendered at the first
-  // claim's time, so the re-send is byte-for-byte the same and Resend answers it from its idempotency key instead of
-  // refusing a "different payload" for the same key.
+  // claim's time and with its names, whatever this call sends, so the re-send is byte-for-byte the same and Resend
+  // answers it from its idempotency key instead of refusing a "different payload" for the same key.
   const firstRender = Number(stored.renderAtMs)
   const renderAtMs = Number.isFinite(firstRender) ? firstRender : Number.isFinite(claimedAtMs) ? claimedAtMs : nowMs
-  return { action: 'claim', renderAtMs }
+  return { action: 'claim', renderAtMs, recipientNames: Array.isArray(stored.recipientNames) ? stored.recipientNames : null }
 }
 
 /**
@@ -128,6 +155,7 @@ function sentRecordFields({ results, failed, keyRecipients }, nowMs) {
     failedCount: failed.length,
     failedPositions: failed.map(position),
     messages: results.map((row) => ({ i: position(row.to), id: row.id || null })),
+    recipientNames: null, // only a takeover needs them
   }
 }
 
@@ -153,8 +181,11 @@ function replayResponse(record, { keyRecipients, ccFor, from }) {
   }
 }
 
-/** The record written when a call claims a key (no message contents; ids only). */
-function pendingRecord({ orgId, uid, template, jobId, recipientCount }, nowMs, renderAtMs = nowMs) {
+/**
+ * The record written when a call claims a key: ids, and the names to greet by (`storedRecipientNames`). A takeover
+ * passes the first claim's `renderAtMs` and `recipientNames`, which are kept as they were.
+ */
+function pendingRecord({ orgId, uid, template, jobId, recipientCount, recipientNames }, nowMs, renderAtMs = nowMs, claimedNames = recipientNames) {
   return {
     status: 'pending',
     claimedAtMs: nowMs,
@@ -165,10 +196,16 @@ function pendingRecord({ orgId, uid, template, jobId, recipientCount }, nowMs, r
     template: template || null,
     jobId: typeof jobId === 'string' && jobId.trim() ? jobId.trim() : null,
     recipientCount: Number(recipientCount) || 0,
+    recipientNames: claimedNames || null,
   }
 }
 
-/** Admin SDK store: claim (transaction), complete, release. */
+/** Written on the claim of a refused takeover: old enough to be taken over at once; `renderAtMs` and the names stay. */
+function reopenedFields() {
+  return { claimedAtMs: 0 }
+}
+
+/** Admin SDK store: claim (transaction), complete, release (a refused first claim), reopen (a refused takeover). */
 function createAdminRequestDedupe(db) {
   const ref = (key) => db.collection(REQUEST_DEDUPE_COLLECTION).doc(key)
   return {
@@ -176,7 +213,7 @@ function createAdminRequestDedupe(db) {
       return db.runTransaction(async (tx) => {
         const snap = await tx.get(ref(key))
         const decision = requestDedupeDecision(snap.exists ? snap.data() : null, nowMs)
-        if (decision.action === 'claim') tx.set(ref(key), pendingRecord(details, nowMs, decision.renderAtMs))
+        if (decision.action === 'claim') tx.set(ref(key), pendingRecord(details, nowMs, decision.renderAtMs, decision.recipientNames))
         return decision
       })
     },
@@ -186,6 +223,9 @@ function createAdminRequestDedupe(db) {
     async release(key) {
       await ref(key).delete()
     },
+    async reopen(key) {
+      await ref(key).set(reopenedFields(), { merge: true })
+    },
   }
 }
 
@@ -193,9 +233,11 @@ module.exports = {
   PENDING_STALE_MS,
   REQUEST_DEDUPE_COLLECTION,
   RequestIdError,
+  claimedRecipientNames,
   createAdminRequestDedupe,
   parseRequestId,
   pendingRecord,
+  reopenedFields,
   replayResponse,
   requestContentHash,
   requestDedupeDecision,
@@ -203,4 +245,5 @@ module.exports = {
   requestRecipients,
   sentRecordFields,
   stableStringify,
+  storedRecipientNames,
 }

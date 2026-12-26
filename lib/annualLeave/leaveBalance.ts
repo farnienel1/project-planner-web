@@ -6,6 +6,7 @@ import {
   canViewPersonPay,
   isPlatformOwnerEmail,
   leaveRequestCheck,
+  leaveSlotIncreaseCheck,
   memberLeaveCarriesOver,
   type AnnualLeaveBalanceInput,
   type LeaveRequestCheck,
@@ -17,10 +18,11 @@ import {
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import type { HolidayBooking, User } from '@/types'
+import type { HolidayBooking, HolidayTimeSlot, User } from '@/types'
 import type { OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
 import { DEFAULT_ANNUAL_LEAVE } from '@/lib/settings/organizationSettings'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
+import { homeOf } from '@/lib/pay/organizationPayUser'
 
 /** Day keys in the organisation business zone (rulebook §1), never London unless that is the organisation's zone. */
 export function holidayToLeaveDay(booking: HolidayBooking, timeZone?: string | null): LeaveDayRecord {
@@ -163,6 +165,20 @@ export function userLeaveRequestCheck(input: UserLeaveBalanceArgs & { picks: Rea
   return leaveRequestCheck({ picks: input.picks, records: bookings ?? [], balance })
 }
 
+/**
+ * Rulebook 1.124.0 §9: `leaveSlotIncreaseCheck` for changing one of the person's own records between full day and half
+ * day, with exactly the balance inputs the screen's figures use. Null when it fits, else the words that refuse it.
+ */
+export function userLeaveSlotChangeCheck(input: UserLeaveBalanceArgs & { booking: HolidayBooking; newTimeSlot: HolidayTimeSlot }): string | null {
+  const { onDayKey: _onDayKey, bookings, ...balance } = userLeaveBalanceInput(input)
+  return leaveSlotIncreaseCheck({
+    record: holidayToLeaveDay(input.booking, input.timeZone),
+    newTimeSlot: input.newTimeSlot,
+    records: bookings ?? [],
+    balance,
+  })
+}
+
 export function remainingOverrideFromBalance(
   remaining: number,
   balance: AnnualLeaveBalance
@@ -186,5 +202,8 @@ export function leaveBalanceShowsEmploymentType(
   users: ReadonlyArray<User>
 ): boolean {
   if (!viewer || !subject) return false
-  return canViewPersonPay({ ...viewer, isPlatformOwner: isPlatformOwnerEmail(viewer.email) } as never, subject as never, users as never)
+  return canViewPersonPay({ ...viewer, isPlatformOwner: isPlatformOwnerEmail(viewer.email) } as never, subject as never, users as never, {
+    organizationId: viewer.organizationId,
+    viewerHomeOrganizationId: homeOf(viewer),
+  })
 }

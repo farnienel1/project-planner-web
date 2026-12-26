@@ -2,7 +2,7 @@
 import { bookingGroupIdForSave, deadlineFormKept, leaveDecisionState, sensitiveProfileChangeFields, settingsWithMyChanges, timesheetNotSavedMessage, timesheetRowsSaved } from '.'
 import { evidenceOf, work } from './timesheetEntryRows.samples'
 import { keptChangeDecision, waitingChangesKeptText, waitingChangesPlan } from './keptChanges'
-import { offlineSyncResultRows } from './offlineSyncResults'
+import { offlineBookingRefusedReason, offlineSyncResultRows } from './offlineSyncResults'
 import { newInvitationMessage, resendInvitationPlan } from './resendInvitation'
 
 type Case = { function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }
@@ -125,6 +125,12 @@ const kept: Call[] = [
 ]
 const notSynced: Call[] = [
   ['a change that waited too long, one for a company they left', ['waitedTooLong', 'leftCompany'].map((reason) => ({ id: reason, kind: 'edit', reason, attempted: { dayKey: '2026-11-24', place: 'Station Road', startTime: '07:00', endTime: '16:00' }, atMs: NOW }))],
+  ['a new booking the server refused, and one removed elsewhere (1.198.0)', ['permission', 'missing'].map((reason) => ({ id: reason, kind: 'create', reason, organizationId: 'ORG', live: null, attempted: { dayKey: '2026-11-24', place: 'Station Road', startTime: '07:00', endTime: '16:00' }, atMs: NOW }))],
+]
+const refusedBookings: Call[] = [
+  ['the company does not know this person any more', { member: false }],
+  ['made and then removed elsewhere', { member: true, tombstoned: true }],
+  ['neither could be read', { member: null, tombstoned: null }],
 ]
 const counts: Call[] = [['none', 0], ['one', 1], ['three', 3]]
 
@@ -142,6 +148,7 @@ export function keepingWorkCases(): Case[] {
     ...run('waitingChangesPlan', waitingChangesPlan, waitingPlans),
     ...run('waitingChangesKeptText', waitingChangesKeptText, counts),
     ...run('offlineSyncResultRows', offlineSyncResultRows, notSynced),
+    ...run('offlineBookingRefusedReason', offlineBookingRefusedReason, refusedBookings),
     ...run('keptChangeDecision', keptChangeDecision, kept),
     ...run('resendInvitationPlan', resendInvitationPlan, resends),
     ...run('newInvitationMessage', newInvitationMessage, invitationOutcomes),

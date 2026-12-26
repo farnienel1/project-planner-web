@@ -49,15 +49,15 @@ import {
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { documentOrganizationId, mergeStoredRows, organizationIdsMatch, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem, type PayViewer } from '@/lib/canonical'
+import { documentOrganizationId, mergeStoredRows, organizationIdsMatch, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditListOrder, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem, type PayViewer } from '@/lib/canonical'
 import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { followViewer, rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
-import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
-import { holdStaffHere, readMembershipHere, watchMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
+import { companyListNeedsRoster, companyMemberList, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { holdStaffHere, readMembershipHere, watchMembershipHere, withLevelHere, withStatusHere } from '@/lib/staff/statusHere'
 import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
@@ -113,6 +113,8 @@ export type SaveSiteAuditInput = {
   customTitle?: string
   authorName: string
   date: Date
+  /** When it was submitted; its photos may have been uploading since. Now when left out. */
+  createdAt?: Date
   createdByUserId: string
   visibleToOperatives: boolean
   items: (Omit<SiteAuditItem, 'id' | 'createdAt'> & { id?: string; createdAt?: Date })[]
@@ -137,6 +139,12 @@ interface SiteAuditState {
 }
 
 let siteAuditOrgId = ''
+
+/** The order of every list and picker of a job's audits (`siteAuditListOrder`, rulebook §29): they take it from here. */
+function inListOrder(audits: readonly SiteAudit[]): SiteAudit[] {
+  const rows = audits.map((audit) => ({ audit, id: audit.id, dateMs: audit.date.getTime(), createdAtMs: audit.createdAt.getTime() }))
+  return siteAuditListOrder(rows, organizationZoneOr()).map((row) => row.audit)
+}
 
 /** An item of a changed audit with its times as they are stored. */
 function itemWithStoredTimes(item: SiteAuditEditPhotoItem): SiteAuditEditPhotoItem {
@@ -185,7 +193,7 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
       customTitle: input.customTitle?.trim() || '',
       authorName: input.authorName,
       date: Timestamp.fromDate(input.date),
-      createdAt: Timestamp.fromDate(now),
+      createdAt: Timestamp.fromDate(input.createdAt ?? now),
       createdByUserId: input.createdByUserId,
       visibleToOperatives: input.visibleToOperatives,
       items,
@@ -195,7 +203,7 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
     const mapped = mapSiteAudit(auditId, { ...payload, createdAt: storedCreatedAt ?? payload.createdAt })
     // Another company opened while the photos uploaded: the audit is saved, and stays out of that company's list.
     if (mapped && liveResultStillCurrent(organizationId)) {
-      set({ audits: [mapped, ...get().audits.filter((a) => a.id !== auditId)] })
+      set({ audits: inListOrder([mapped, ...get().audits.filter((a) => a.id !== auditId)]) })
     }
     return auditId
   },
@@ -225,7 +233,9 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
       { userId: inboxActorUserId() || user.id, missing: 'refuse', atomic: true }
     )
     const mapped = after ? mapSiteAudit(auditId, after) : null
-    if (mapped && liveResultStillCurrent(organizationId)) set({ audits: get().audits.map((audit) => (audit.id === auditId ? mapped : audit)) })
+    if (mapped && liveResultStillCurrent(organizationId)) {
+      set({ audits: inListOrder(get().audits.map((audit) => (audit.id === auditId ? mapped : audit))) })
+    }
     return dropped
   },
 
@@ -240,9 +250,8 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
         const mapped = docs
           .map((entry) => mapSiteAudit(entry.id, entry.data))
           .filter((item): item is SiteAudit => item !== null)
-          .sort((a, b) => b.date.getTime() - a.date.getTime())
         const previous = siteAuditOrgId === organizationId ? get().audits : []
-        const audits = retainScopedRows(`siteAudits:${organizationId}`, previous, mapped, meta)
+        const audits = inListOrder(retainScopedRows(`siteAudits:${organizationId}`, previous, mapped, meta))
         siteAuditOrgId = organizationId
         set({ audits, loading: false })
       })
@@ -336,7 +345,7 @@ async function fetchOrganisationRoster(
         organizationId,
         allowNamedOrg
       )
-      return user
+      return user && withLevelHere(user, data, organizationId, memberList)
     } catch {
       return null
     }
@@ -526,7 +535,7 @@ async function fetchOrganisationRoster(
         const data = snap.data() as Record<string, unknown>
         const row = userForThisOrganisation(snap.id, data, organizationId, true)
         // The document as stored: an account that names no company has its level from this company's list too.
-        memberRows[index] = row ? withDetailsHere(withCompanyLevel(row, data, memberList), organizationId) : row
+        memberRows[index] = row ? withDetailsHere(withLevelHere(row, data, organizationId, memberList), organizationId) : row
       } catch (error) {
         if (memberReadFailure == null) memberReadFailure = error
         memberRows[index] = 'failed'
@@ -769,6 +778,18 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
   liveFallbackKey = fallbackKey
   const stillLive = () => liveRosterOrgId === organizationId
 
+  // The live query below never returns somebody whose account names another company, or none: their level is on this
+  // company's own list, and the document that holds it is live already.
+  let listSeen = liveMemberList(organizationId)
+  liveRosterUnsubs.push(
+    useOrganizationDocumentStore.subscribe((open) => {
+      if (!stillLive() || open.organizationId !== organizationId || !open.data) return
+      const before = listSeen
+      listSeen = companyMemberList(organizationId, open.data)
+      if (before && companyListNeedsRoster(before, listSeen, liveRosterQueryIds ?? new Set())) scheduleLiveRosterReload(organizationId)
+    })
+  )
+
   liveRosterUnsubs.push(
     onSnapshot(
       query(collection(db, 'users'), where('organizationId', '==', organizationId)),
@@ -821,8 +842,8 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
         if (!stillLive()) return
         const { rosterDocuments, users } = useOrgUserStore.getState()
         const row = rosterDocuments.find((user) => user.id === id) ?? users.find((user) => user.id === id)
-        const here = row && withStatusHere(row, organizationId)
-        if (here && here !== row) applyLiveRosterRows(organizationId, [here])
+        // Their status, level and switches here are all on it (Timesheet self-sign: whose finished sheet waits for nobody).
+        if (row) applyLiveRosterRows(organizationId, [withLevelHere(withStatusHere(row, organizationId), { organizationId: homeOf(row) }, organizationId, liveMemberList(organizationId))])
       }),
       onSnapshot(
         doc(db, 'users', id),
@@ -835,7 +856,7 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
           const data = snap.data() as Record<string, unknown>
           const row = userForThisOrganisation(snap.id, data, organizationId, true)
           // Their level here, as the full load gives it: the document's own is their level in another company.
-          const user = row && withDetailsHere(withCompanyLevel(row, data, liveMemberList(organizationId)), organizationId)
+          const user = row && withDetailsHere(withLevelHere(row, data, organizationId, liveMemberList(organizationId)), organizationId)
           if (user) applyLiveRosterRows(organizationId, [user.organizationId ? user : { ...user, organizationId }])
         },
         () => undefined
@@ -1238,7 +1259,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
     // Edit user opens the account itself: somebody of another company keeps the level and the list they have here.
     const visiting = Boolean(listedRosterOrgId) && isOfAnotherCompany(listedRosterOrgId, saved)
     const user = visiting
-      ? withDetailsHere(withCompanyLevel(saved, { organizationId: homeOf(saved) }, liveMemberList(listedRosterOrgId)), listedRosterOrgId)
+      ? withDetailsHere(withLevelHere(saved, { organizationId: homeOf(saved) }, listedRosterOrgId, liveMemberList(listedRosterOrgId)), listedRosterOrgId)
       : saved
     listedUserRevision += 1
     invalidateOrgLoad(ORG_USER_LOAD_KEY)

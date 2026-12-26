@@ -14,7 +14,7 @@ import {
   parseMaterialLineDocument,
   parseMaterialSendRecordDocument,
 } from '@/lib/canonical'
-import { savePartialDocument } from '@/lib/firebase/partialWrite'
+import { documentAfterWrite, MissingDocumentError, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { db } from '@/lib/firebase/config'
@@ -147,7 +147,8 @@ interface MaterialProjectState {
     projectId: string,
     options?: { includeSendRecords?: boolean }
   ) => () => void
-  saveMaterialLine: (organizationId: string, line: SaveMaterialLineInput) => Promise<void>
+  /** `opened`: the line as the form opened it; only what differs from it is saved. Null for a new line. */
+  saveMaterialLine: (organizationId: string, line: SaveMaterialLineInput, opened?: ProjectMaterialLine | null) => Promise<void>
   deleteMaterialLine: (organizationId: string, materialId: string) => Promise<void>
   saveSendRecord: (organizationId: string, record: MaterialSendRecord) => Promise<void>
   updateMaterialWorkflowStatuses: (
@@ -371,70 +372,76 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     }
   },
 
-  saveMaterialLine: async (organizationId, line) => {
+  saveMaterialLine: async (organizationId, line, opened) => {
     const id = line.id || newUuid()
-    const existing = get().materials.find((row) => row.id === id)
+    const existing = opened ?? get().materials.find((row) => row.id === id)
     const zone = organizationZoneOr()
     const dayKey = line.dayKey || existing?.dayKey || dayKeyInZone(line.date, zone)
     // A stored line with no day (`dayKey` null, listed under "No date") is saved without one: `line.date` is no day of it.
     const noDay = Boolean(existing) && !line.dayKey && !existing?.dayKey
     // Rulebook 1.8.0 §1: the stored shape is `materialLineFields` (organisation-zone midnight `date` plus `dayKey`),
     // saved as a partial update of the changed fields (`materialLineWriteFields`); owner fields are create-only.
-    const fields = materialLineFields(
-      {
-        id,
-        // A stored line keeps the job id it has (§1 "Job keys").
-        projectId: existing && jobRecordRows([existing], line.projectId).length > 0 ? existing.projectId : line.projectId,
-        quantity: line.quantity,
-        orderUnit: line.orderUnit,
-        contentAmount: line.contentAmount ?? null,
-        contentMeasure: line.contentMeasure ?? null,
-        material: line.material,
-        dayKey,
-        status: line.status,
-        addedBy: line.addedBy.trim(),
-        addedByUserId: line.addedByUserId,
-        addedAt: existing ? undefined : Timestamp.now(),
-        catalogueItemId: line.catalogueItemId ?? null,
-        brand: line.brand ?? null,
-        productCode: line.productCode ?? null,
-        category: line.category ?? null,
-        notes: line.notes ?? null,
-        size: line.size ?? null,
-        websiteURL: line.websiteURL ?? null,
-
-      },
-      zone
-    )
-    const dateMs = typeof fields.date === 'number' ? fields.date : dateFromDayKeyInZone(dayKey, zone).getTime()
-    const payload: Record<string, unknown> = { ...fields, date: Timestamp.fromMillis(dateMs) }
-    if (!existing) payload.createdAt = Timestamp.now()
-    if (noDay) {
-      delete payload.date
-      delete payload.dayKey
+    const payloadOf = (values: SaveMaterialLineInput | ProjectMaterialLine): Record<string, unknown> => {
+      const fields = materialLineFields(
+        {
+          id,
+          // A stored line keeps the job id it has (§1 "Job keys").
+          projectId: existing && jobRecordRows([existing], line.projectId).length > 0 ? existing.projectId : line.projectId,
+          quantity: values.quantity,
+          orderUnit: values.orderUnit,
+          contentAmount: values.contentAmount ?? null,
+          contentMeasure: values.contentMeasure ?? null,
+          material: values.material,
+          dayKey,
+          status: values.status,
+          addedBy: line.addedBy.trim(),
+          addedByUserId: line.addedByUserId,
+          addedAt: line.id ? undefined : Timestamp.now(),
+          catalogueItemId: values.catalogueItemId ?? null,
+          brand: values.brand ?? null,
+          productCode: values.productCode ?? null,
+          category: values.category ?? null,
+          notes: values.notes ?? null,
+          size: values.size ?? null,
+          websiteURL: values.websiteURL ?? null,
+        },
+        zone
+      )
+      const dateMs = typeof fields.date === 'number' ? fields.date : dateFromDayKeyInZone(dayKey, zone).getTime()
+      const payload: Record<string, unknown> = { ...fields, date: Timestamp.fromMillis(dateMs) }
+      if (!line.id) payload.createdAt = Timestamp.now()
+      if (noDay) {
+        delete payload.date
+        delete payload.dayKey
+      }
+      return payload
     }
+    const openedPayload = opened ? payloadOf(opened) : null
+    let saved: Record<string, unknown> = {}
 
     try {
       const ref = doc(db, 'organizations', organizationId, 'materials', id)
       // §28: the security rules take the claim only on its own, with nothing beside it, and then the edit.
-      if (line.claimFirst) await updateDoc(ref, { addedByUserId: line.addedByUserId })
+      if (line.claimFirst) {
+        await updateDoc(ref, { addedByUserId: line.addedByUserId }).catch((error: unknown) => {
+          throw (error as { code?: unknown } | null)?.code === 'not-found' ? new MissingDocumentError(ref.path) : error
+        })
+      }
       await savePartialDocument(
         ref,
-        payload,
-        materialLineWriteFields,
-        { userId: line.addedByUserId }
+        payloadOf(line),
+        (before, next) => {
+          // What a colleague changed since the form opened is not in the write, and shows on the screen at once.
+          const write = materialLineWriteFields(before && openedPayload ? openedPayload : before, next)
+          saved = documentAfterWrite(before, write)
+          return write
+        },
+        // A line deleted meanwhile is refused, never made again (rulebook 1.9.0).
+        { userId: line.addedByUserId, missing: line.id ? 'refuse' : 'create', atomic: true }
       )
-      const mapped = mapMaterialLine(id, payload)
+      const mapped = mapMaterialLine(id, saved)
       if (!mapped) return
-      const saved: ProjectMaterialLine = existing
-        ? {
-            ...mapped,
-            addedByUserId: line.claimFirst ? line.addedByUserId : existing.addedByUserId,
-            lastSentAt: existing.lastSentAt,
-            lastSentRequestType: existing.lastSentRequestType,
-          }
-        : mapped
-      set({ materials: [...get().materials.filter((m) => m.id !== id), saved], error: null })
+      set({ materials: [...get().materials.filter((m) => m.id !== id), mapped], error: null })
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to save material'
       set({ error: message })

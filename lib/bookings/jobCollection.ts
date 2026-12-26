@@ -6,6 +6,29 @@ import { doc, getDoc } from 'firebase/firestore'
 import { jobCollectionForJobId, type BookingJobCollection } from '@/lib/canonical/bookings'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 
+/**
+ * The kind of a job by its stored documents. Both kinds are looked at: an id stored as a project AND as a small work
+ * gets no kind (`jobCollectionForJobId` answers null), never a guess. `exists` throws for a document this account may
+ * not read; that spelling or kind is passed over.
+ */
+export async function storedJobCollection(
+  id: string,
+  exists: (kind: BookingJobCollection, spelling: string) => Promise<boolean>
+): Promise<BookingJobCollection | null> {
+  const holds = async (kind: BookingJobCollection): Promise<string[]> => {
+    for (const spelling of [...new Set([id, id.toUpperCase(), id.toLowerCase()])]) {
+      try {
+        if (await exists(kind, spelling)) return [spelling]
+      } catch {
+        // Not readable by this account: try the next spelling.
+      }
+    }
+    return []
+  }
+  const [projects, smallWorks] = await Promise.all([holds('projects'), holds('smallWorks')])
+  return jobCollectionForJobId(id, { projects, smallWorks })
+}
+
 export async function resolveBookingJobCollection(
   organizationId: string,
   jobId: string | null | undefined
@@ -20,14 +43,7 @@ export async function resolveBookingJobCollection(
   })
   if (loaded) return loaded
   const db = getFirebaseDb()
-  for (const kind of ['projects', 'smallWorks'] as const) {
-    for (const spelling of [...new Set([id, id.toUpperCase(), id.toLowerCase()])]) {
-      try {
-        if ((await getDoc(doc(db, 'organizations', organizationId, kind, spelling))).exists()) return kind
-      } catch {
-        // Not readable by this account: try the next spelling / kind.
-      }
-    }
-  }
-  return null
+  return storedJobCollection(id, async (kind, spelling) =>
+    (await getDoc(doc(db, 'organizations', organizationId, kind, spelling))).exists()
+  )
 }

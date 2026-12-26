@@ -30,7 +30,7 @@ export const writes: Array<{ op: 'set' | 'merge' | 'update' | 'delete'; path: st
 /** The live queries asked for. */
 export const listened: Query[] = []
 /** Every live query in the order asked for, with what it hands its answers and its errors to. */
-export const listening: Array<Query & { next: (answer: unknown) => void; error?: (error: unknown) => void }> = []
+export const listening: Array<Query & { next: (answer: unknown) => void; error?: (error: unknown) => void; stopped: boolean }> = []
 /** What the last live query of a path hands its answers to. */
 export const listeners = new Map<string, (answer: unknown) => void>()
 /** How the last listener on a path is told the server refused it. */
@@ -41,6 +41,8 @@ export const refused = new Set<string>()
 export const unreadable = new Set<string>()
 /** Paths whose document the rules let nobody read. */
 export const hidden = new Set<string>()
+/** Collections whose rule reads the stored document (`resource.data`): a read of a document that is not there is refused. */
+export const missingRefused = new Set<string>()
 /** Paths whose document is at Firestore's size limit: a write that makes it longer is refused. */
 export const atSizeLimit = new Set<string>()
 /**
@@ -78,14 +80,20 @@ const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 const refOf = (path: string): Ref => ({ path, id: path.split('/').pop() as string })
 const snap = (path: string) => {
   const data = store.get(path)
-  return { id: refOf(path).id, ref: refOf(path), exists: () => data !== undefined, data: () => (data ? { ...data } : undefined) }
+  return { id: refOf(path).id, ref: refOf(path), exists: () => data !== undefined, data: () => (data ? { ...data } : undefined), metadata: { fromCache: false, hasPendingWrites: false } }
 }
 function readDocument(ref: Ref) {
   if (unreadable.has(ref.path)) throw new Error(`no connection ${ref.path}`)
   if (hidden.has(ref.path)) throw Object.assign(new Error(`hidden ${ref.path}`), { code: 'permission-denied' })
+  return ruled(ref)
+}
+function ruled(ref: Ref) {
+  if (!store.has(ref.path) && missingRefused.has(ref.path.slice(0, ref.path.lastIndexOf('/')))) throw fails('permission-denied')
   return snap(ref.path)
 }
 const isDelete = (value: unknown) => (value as { _methodName?: string } | null)?._methodName === 'deleteField'
+/** What `arrayUnion` holds, or null for any other value. */
+const unionRows = (value: unknown) => ((value as { _methodName?: string } | null)?._methodName === 'arrayUnion' ? (value as { rows: unknown[] }).rows : null)
 const outgrows = (path: string, data: Data) =>
   atSizeLimit.has(path) && JSON.stringify({ ...store.get(path), ...data }).length > JSON.stringify(store.get(path) ?? {}).length
 const sizeError = () => Object.assign(new Error('maximum entity size is 1048572 bytes'), { code: 'invalid-argument' })
@@ -95,8 +103,11 @@ function write(op: 'set' | 'merge' | 'update', path: string, data: Data) {
   if (op === 'update' && !store.has(path)) throw new Error(`missing ${path}`)
   writes.push({ op, path, data: plain(data) })
   const next: Data = op === 'set' ? {} : { ...(store.get(path) ?? {}) }
-  for (const [key, value] of Object.entries(data)) {
+  for (const [key, given] of Object.entries(data)) {
     const [map, field] = key.split('.')
+    const union = unionRows(given)
+    const held = Array.isArray(next[key]) ? (next[key] as unknown[]) : []
+    const value = union ? [...held, ...union.filter((row) => !held.includes(row))] : given
     // As Firestore: a dotted name in an update is one field of a map.
     if (!isDelete(value) && op === 'update' && field && key.split('.').length === 2) next[map] = { ...(next[map] as Data | undefined), [field]: value }
     else if (!isDelete(value)) next[key] = value
@@ -110,6 +121,7 @@ const firestore = {
   Timestamp: FakeTimestamp,
   deleteField: () => sentinel('deleteField'),
   serverTimestamp: () => sentinel('serverTimestamp'),
+  arrayUnion: (...rows: unknown[]) => ({ ...sentinel('arrayUnion'), rows }),
   doc: (first: unknown, ...parts: string[]) => refOf([...((first as Ref).path ? [(first as Ref).path] : []), ...parts].join('/')),
   collection: (_db: unknown, ...parts: string[]): Query => ({ path: parts.join('/'), filters: [] }),
   where: (field: string, op: string, value: unknown): Filter => [field, op, value],
@@ -134,7 +146,9 @@ const firestore = {
         return !field || (op === 'in' ? (value as unknown[]).includes(stored) : stored === value)
       }))
       .map(snap),
+    metadata: { fromCache: false, hasPendingWrites: false },
   }),
+  queryEqual: (a: Query, b: Query) => JSON.stringify(a) === JSON.stringify(b),
   setDoc: (ref: Ref, data: Data, options?: { merge?: boolean }) => sent(() => write(options?.merge ? 'merge' : 'set', ref.path, data)),
   updateDoc: async (ref: Ref, data: Data) => write('update', ref.path, data),
   deleteDoc: async (ref: Ref) => void store.delete(ref.path),
@@ -145,7 +159,7 @@ const firestore = {
       const result = await body({
         get: async (ref: Ref) => {
           if (staged.length > 0) throw new Error('A transaction reads everything before it writes.')
-          return snap(ref.path)
+          return ruled(ref)
         },
         set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
         update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
@@ -193,10 +207,13 @@ const firestore = {
   onSnapshot: (query: Query, ...rest: unknown[]) => {
     listened.push({ path: query.path, filters: query.filters })
     const [next, error] = rest.filter((entry) => typeof entry === 'function') as Array<(answer: unknown) => void>
-    listening.push({ path: query.path, filters: query.filters, next, error })
+    const entry = { path: query.path, filters: query.filters, next, error, stopped: false }
+    listening.push(entry)
     listeners.set(query.path, next)
     if (error) listenerRefusals.set(query.path, error as (error: Error) => void)
-    return () => undefined
+    return () => {
+      entry.stopped = true
+    }
   },
 }
 
@@ -243,6 +260,7 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   refused.clear()
   unreadable.clear()
   hidden.clear()
+  missingRefused.clear()
   atSizeLimit.clear()
   trouble.meanwhile.length = 0
   trouble.lostAnswers = 0

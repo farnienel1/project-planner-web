@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import localFont from 'next/font/local'
-import { compactCanvasPng, signaturePngSrc } from '@/lib/signature/signatureImage'
+import { signaturePng, signaturePngSrc } from '@/lib/signature/signatureImage'
 
 const signatureFont = localFont({
   src: [{ path: '../../fonts/GreatVibes-latin-400.woff2', weight: '400', style: 'normal' }],
@@ -10,6 +10,10 @@ const signatureFont = localFont({
 })
 
 type Point = { x: number; y: number }
+
+/** The colour the signature is written in, on a clear background (the box itself is white). */
+const INK = [17, 24, 39] as const
+const INK_STYLE = `rgb(${INK.join(', ')})`
 
 export function SignaturePad({
   value: _existingPng,
@@ -43,14 +47,13 @@ export function SignaturePad({
       canvas.height = Math.round(height * ratio)
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, width, height)
+    ctx.clearRect(0, 0, width, height)
 
     const name = nameRef.current.trim()
     if (name) {
       const family = signatureFont.style.fontFamily || 'cursive'
       let size = Math.min(54, Math.max(28, height * 0.42))
-      ctx.fillStyle = '#111827'
+      ctx.fillStyle = INK_STYLE
       ctx.textBaseline = 'middle'
       ctx.textAlign = 'center'
       ctx.font = `${size}px ${family}`
@@ -65,7 +68,7 @@ export function SignaturePad({
     ctx.lineWidth = 2.2
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.strokeStyle = '#111827'
+    ctx.strokeStyle = INK_STYLE
     for (const stroke of strokesRef.current) {
       if (stroke.length === 0) continue
       ctx.beginPath()
@@ -83,7 +86,7 @@ export function SignaturePad({
       onChange(null)
       return
     }
-    onChange(compactCanvasPng(canvas))
+    onChange(signaturePng(canvas, INK))
   }, [onChange])
 
   const redrawAndExport = useCallback(() => {

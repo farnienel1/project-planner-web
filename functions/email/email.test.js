@@ -228,6 +228,40 @@ test('recipients: member templates reach active members of this organisation onl
   await assert.rejects(recipients('leave_cancelled', ['nobody@example.com']), /not an active member/)
 })
 
+test('recipients: an email stored with capitals is found for a member whose own company is another one, never for a stranger', async () => {
+  const { createFirestoreReader } = require('./firestoreReader')
+  const users = {
+    own: { email: 'Own@Example.com', organizationId: ORG },
+    visitor: { email: 'Vic@Example.com', firstName: 'Vic', organizationId: 'other-org' },
+    caller: { email: 'Cal@Example.com', organizationId: 'other-org' },
+    away: { email: 'Away@Example.com', organizationId: 'other-org' },
+    stranger: { email: 'Stranger@Example.com', organizationId: 'other-org' },
+  }
+  const memberships = { visitor: { role: 'manager', accountActive: true }, caller: { role: 'manager', accountActive: true }, away: { role: 'operative', accountActive: false } }
+  const snap = (id, data) => ({ id, exists: Boolean(data), data: () => data })
+  const doc = (path) => ({ path, get: async () => snap(path.split('/').pop(), memberships[path.split('/')[1]]) })
+  const db = {
+    doc,
+    getAll: async (...refs) => refs.map((ref) => snap(ref.path.split('/').pop(), users[ref.path.split('/').pop()])),
+    collection: () => ({
+      doc: (id) => doc(`users/${id}`),
+      where: (field, op, value) => ({
+        limit: () => ({ get: async () => { const docs = Object.keys(users).filter((id) => users[id][field] === value).map((id) => snap(id, users[id])); return { docs, empty: docs.length === 0 } } }),
+      }),
+    }),
+  }
+  const org = { creatorUserId: 'boss', members: { own: 'operative', visitor: 'manager', away: 'operative', 'bad/id': 'operative' } }
+  const to = (template, email, caller) => resolveRecipients(TEMPLATES[template], [email], { orgId: ORG, org, data: {}, caller, reader: createFirestoreReader(db) })
+  const manager = { uid: 'boss', email: 'boss@example.com' }
+  assert.equal((await to('leave_cancelled', 'own@example.com', manager))[0].userId, 'own')
+  const rows = await to('leave_cancelled', 'vic@example.com', manager)
+  assert.deepEqual([rows[0].userId, rows[0].email, rows[0].user.firstName], ['visitor', 'vic@example.com', 'Vic'])
+  await assert.rejects(to('leave_cancelled', 'away@example.com', manager), /not an active member/)
+  await assert.rejects(to('leave_cancelled', 'stranger@example.com', manager), /not an active member/)
+  // The signed-in person's own export, also when they are a member through their membership document alone.
+  assert.equal((await to('timesheet_export', 'cal@example.com', { uid: 'caller', email: 'cal@example.com' }))[0].userId, 'caller')
+})
+
 test("1.54.1 recipients: a timesheet export goes to the caller's own sign-in email only", async () => {
   const rows = await recipients('timesheet_export', ['Manager@Example.com'])
   assert.equal(rows.length, 1)
@@ -630,6 +664,33 @@ test('app caller envelope: a spoofed fromName, cc, replyTo or sender in the body
   assert.ok(!JSON.stringify(sent[0]).includes('PayPal'))
 })
 
+test('material_request: with recipientNames each address is greeted by its own name; without it exactly as before', async () => {
+  const to = ['wendy@pipes.example', 'One@Shop.example', 'two@shop.example']
+  const greetings = async (data, over = {}) => {
+    const { handler, sent } = makeHandler()
+    const res = await call(handler, { headers: auth('M'), body: { ...iosMaterialBody(data), to, ...over } })
+    assert.equal(res.code, 200, JSON.stringify(res.payload))
+    return { sent, hi: Object.fromEntries(sent.map((message) => [message.to[0], /Hi ([^,]*),/.exec(message.html)[1]])) }
+  }
+  // An app that sends no names: the first contact's name for everybody, as today.
+  const today = { 'wendy@pipes.example': 'Wendy', 'one@shop.example': 'Wendy', 'two@shop.example': 'Wendy' }
+  for (const none of [undefined, null, 'Bob', ['Bob']]) assert.deepEqual((await greetings({ recipientNames: none })).hi, today)
+  // Its own name for each; a saved contact not named in the request keeps the stored one, a typed address "there".
+  const named = await greetings({ recipientNames: { 'one@shop.example': 'Bob Brown', 'new@evil.example': 'Eve' } })
+  assert.deepEqual(named.hi, { 'wendy@pipes.example': 'Wendy', 'one@shop.example': 'Bob', 'two@shop.example': 'there' })
+  assert.ok(!JSON.stringify(named.sent).includes('evil.example'), 'a name never adds a recipient')
+  assert.deepEqual((await greetings({ recipientNames: {} })).hi, { ...today, 'one@shop.example': 'there', 'two@shop.example': 'there' })
+  // The name the sender picked wins over the stored one; the key's spaces and capitals do not matter.
+  assert.equal((await greetings({ recipientNames: { ' Wendy@Pipes.example ': 'Wes' } })).hi['wendy@pipes.example'], 'Wes')
+  // Cleaned and cut; anything that is not text is no name.
+  const odd = await greetings({ sendAsPlainText: true, recipientNames: { 'one@shop.example': `Bob\r\n<b>${'x'.repeat(200)}`, 'two@shop.example': { name: 'Eve' } } })
+  assert.equal(odd.hi['one@shop.example'], `Bob &lt;b&gt;${'x'.repeat(112)}`)
+  assert.equal(odd.hi['two@shop.example'], 'there')
+  // The sender's own "Copy:" keeps the first supplier's name.
+  const copy = await greetings({ fromCaller: undefined, ccCaller: undefined, recipientNames: { 'one@shop.example': 'Bob' } }, { to: ['one@shop.example', 'manager@example.com'] })
+  assert.deepEqual(copy.hi, { 'one@shop.example': 'Bob', 'manager@example.com': 'Bob' })
+})
+
 test("app caller envelope: the sender's own address in `to` is dropped when they are CC'd (no separate Copy: email)", async () => {
   const { handler, sent, rateCalls } = makeHandler()
   const res = await call(handler, {
@@ -812,11 +873,13 @@ const {
   createAdminRequestDedupe,
   parseRequestId,
   pendingRecord,
+  reopenedFields,
   replayResponse,
   requestContentHash,
   requestDedupeDecision,
   requestDedupeKey,
   sentRecordFields,
+  storedRecipientNames,
 } = require('./requestDedupe')
 const { RESEND_IDEMPOTENCY_HEADER } = require('./handler')
 
@@ -830,7 +893,7 @@ function memoryDedupe() {
     async claim(key, details, nowMs) {
       calls.push(['claim', key])
       const decision = requestDedupeDecision(docs.get(key) || null, nowMs)
-      if (decision.action === 'claim') docs.set(key, pendingRecord(details, nowMs, decision.renderAtMs))
+      if (decision.action === 'claim') docs.set(key, pendingRecord(details, nowMs, decision.renderAtMs, decision.recipientNames))
       return decision
     },
     async complete(key, fields) {
@@ -840,6 +903,10 @@ function memoryDedupe() {
     async release(key) {
       calls.push(['release', key])
       docs.delete(key)
+    },
+    async reopen(key) {
+      calls.push(['reopen', key])
+      docs.set(key, { ...docs.get(key), ...reopenedFields() })
     },
   }
 }
@@ -854,6 +921,12 @@ const keyFor = (body, callerKey = 'M') =>
     recipients: body.to,
     contentHash: requestContentHash({ data: body.data, attachments: body.attachments }),
   })
+
+test('request id: an order queued without recipientNames and replayed with it is the same request', () => {
+  const body = { ...iosMaterialBody(), requestId: REQ }
+  assert.equal(keyFor({ ...body, data: { ...body.data, recipientNames: { 'wendy@pipes.example': 'Wes' } } }), keyFor(body))
+  assert.notEqual(keyFor({ ...body, data: { ...body.data, jobNumber: 'J-201' } }), keyFor(body))
+})
 
 test('request id: absent is "", a UUID in any case is kept, anything else is a 400', () => {
   assert.equal(parseRequestId(undefined), '')
@@ -894,13 +967,14 @@ test('request id: decision — none claims, sent replays, a fresh pending waits,
   assert.deepEqual(requestDedupeDecision({ status: 'pending', claimedAtMs: t - PENDING_STALE_MS }, t), {
     action: 'claim',
     renderAtMs: t - PENDING_STALE_MS,
+    recipientNames: null,
   })
   assert.deepEqual(
     requestDedupeDecision({ status: 'pending', claimedAtMs: t - PENDING_STALE_MS, renderAtMs: t - 2 * PENDING_STALE_MS }, t),
-    { action: 'claim', renderAtMs: t - 2 * PENDING_STALE_MS },
+    { action: 'claim', renderAtMs: t - 2 * PENDING_STALE_MS, recipientNames: null },
     'a second takeover keeps the first render time'
   )
-  assert.deepEqual(requestDedupeDecision({ status: 'pending' }, t), { action: 'claim', renderAtMs: t })
+  assert.deepEqual(requestDedupeDecision({ status: 'pending' }, t), { action: 'claim', renderAtMs: t, recipientNames: null })
 })
 
 test('request id: a stored record holds counts and ids only; a replay rebuilds to, cc and failed from the request', () => {
@@ -916,6 +990,7 @@ test('request id: a stored record holds counts and ids only; a replay rebuilds t
     failedCount: 1,
     failedPositions: [0],
     messages: [{ i: 1, id: 're_1' }],
+    recipientNames: null,
   })
   assert.equal(JSON.stringify(fields).includes('@'), false, 'no email address is stored')
   const replay = replayResponse(fields, { keyRecipients, ccFor: () => ['me@x.example'], from: '"Me via Project Planner" <info@projectplanner.us>' })
@@ -1064,6 +1139,102 @@ test('request id: a malformed id is a 400 and sends nothing; no id behaves exact
   assert.deepEqual(sendOptionsLog, [undefined, undefined], 'no Resend idempotency key without a request id')
 })
 
+test("request id: an order repeated after its first call died keeps the first call's names, with or without", async () => {
+  const to = ['wendy@pipes.example', 'Two@Shop.example', 'one@shop.example']
+  const NAMES = { 'one@shop.example': ' Bob\nBrown ', 'two@shop.example': 'Tess', 'new@evil.example': 'Eve' }
+  const tries = async (names, recipients = to) => {
+    const store = memoryDedupe()
+    const minutes = { value: 0 }
+    const payloads = []
+    let up = false
+    const { handler, sent, sendOptionsLog } = makeHandler({
+      requestDedupe: store,
+      now: () => new Date(Date.UTC(2026, 10, 3, 9, 15) + minutes.value * 60000),
+      sendBatch: async (messages, options) => {
+        payloads.push(JSON.stringify([messages, options]))
+        if (!up) throw new Error('no answer')
+        return messages.map((_, i) => ({ id: `b-${i}` }))
+      },
+    })
+    const codes = []
+    for (const recipientNames of names) {
+      up = codes.length === names.length - 1
+      const body = { ...iosMaterialBody({ recipientNames }), to: recipients, requestId: REQ }
+      codes.push((await call(handler, { headers: auth('M'), body })).code)
+      if (!up) assert.equal(JSON.stringify([...store.docs.values()]).includes('@'), false, 'no address is stored')
+      minutes.value += 6
+    }
+    return { codes, payloads, sent, sendOptionsLog, record: [...store.docs.values()][0], records: store.docs.size }
+  }
+  const hi = (payload) => JSON.parse(payload)[0].map((message) => /Hi ([^,]*),/.exec(message.html)[1])
+  for (const [names, greeted] of [
+    [[undefined, NAMES, { 'one@shop.example': 'Other' }], ['Wendy', 'Wendy', 'Wendy']],
+    [[NAMES, undefined, { 'one@shop.example': 'Other' }], ['Wendy', 'Tess', 'Bob']],
+    [[{}, NAMES, undefined], ['Wendy', 'there', 'there']],
+  ]) {
+    const run = await tries(names)
+    assert.deepEqual(run.codes, [502, 502, 200])
+    assert.deepEqual(hi(run.payloads[0]), greeted)
+    assert.equal(new Set(run.payloads).size, 1, 'the same text under the same key every time')
+    assert.equal(run.records, 1)
+    assert.equal(run.record.status, 'sent')
+    assert.equal(run.record.recipientNames, null, 'the names go once the order is sent')
+  }
+  // One supplier: sent on its own, greeted by its own name, as before.
+  const one = await tries([{ 'one@shop.example': 'Bob' }], ['one@shop.example'])
+  assert.deepEqual(one.codes, [200])
+  assert.match(one.sent[0].html, /Hi Bob,/)
+  // A name cut in the middle of an emoji is still text that can be stored.
+  const [cut] = storedRecipientNames({ 'a@x.example': 'x'.repeat(119) + '\u{1F600}' }, ['a@x.example'])
+  assert.equal(cut.name.isWellFormed(), true)
+  // A claim of an older version of this function has no names: the repeat is rendered without.
+  const t = Date.UTC(2026, 10, 3, 9, 0)
+  assert.equal(requestDedupeDecision({ status: 'pending', claimedAtMs: t - PENDING_STALE_MS, renderAtMs: t }, t).recipientNames, null)
+})
+
+test('request id: a refused takeover keeps the first claim, so the next try sends the same text; a refused first try frees its claim', async () => {
+  const body = (names) => ({ ...iosMaterialBody({ jobId: 'proj-1', jobNumber: 'J-200', recipientNames: names }), to: ['wendy@pipes.example', 'one@shop.example'], requestId: REQ })
+  const at = (minute) => () => new Date(Date.UTC(2026, 10, 3, 9, 15 + minute))
+  const refusals = [
+    [{ rateLimited: true }, 429],
+    [{ fixture: { jobs: { [ORG]: { 'proj-1': { kind: 'projects', data: { jobNumber: 'J-999' } } } } } }, 409],
+    [{ fixture: { jobs: { [ORG]: { 'proj-1': null } } } }, 404],
+    [{ fixture: { users: { M: { email: 'manager@example.com', organizationId: ORG, role: 'manager', manager: true, isActive: false } } } }, 403],
+  ]
+  for (const [refusal, code] of refusals) {
+    const store = memoryDedupe()
+    const payloads = []
+    const sendBatch = (up) => async (messages, options) => {
+      payloads.push(JSON.stringify([messages, options]))
+      if (!up) throw new Error('no answer')
+      return messages.map((_, i) => ({ id: `b-${i}` }))
+    }
+    const attempt = async (minute, names, options) => {
+      const { handler } = makeHandler({ requestDedupe: store, now: at(minute), ...options })
+      const res = await call(handler, { headers: auth('M'), body: body(names) })
+      return [res.code, res.payload.inProgress]
+    }
+    assert.deepEqual(await attempt(0, { 'one@shop.example': 'Bob' }, { sendBatch: sendBatch(false) }), [502, undefined])
+    assert.deepEqual(await attempt(6, undefined, { sendBatch: sendBatch(true), ...refusal }), [code, undefined])
+    assert.equal(payloads.length, 1, 'the refused try sends nothing')
+    // A minute later: not "still being sent", and still the first text under the first key.
+    assert.deepEqual(await attempt(7, { 'one@shop.example': 'Other' }, { sendBatch: sendBatch(true) }), [200, undefined])
+    assert.equal(payloads.length, 2)
+    assert.equal(payloads[1], payloads[0], `${code}: the same text under the same key`)
+    assert.equal([...store.docs.values()][0].status, 'sent')
+  }
+  // Refused at the first try, before anything was sent: the claim goes, and the next try is a first one.
+  for (const [refusal, code] of refusals) {
+    const store = memoryDedupe()
+    const first = makeHandler({ requestDedupe: store, now: at(0), ...refusal })
+    assert.equal((await call(first.handler, { headers: auth('M'), body: body(undefined) })).code, code)
+    assert.equal(store.docs.size, 0)
+    const next = makeHandler({ requestDedupe: store, now: at(1) })
+    assert.equal((await call(next.handler, { headers: auth('M'), body: body({ 'one@shop.example': 'Bob' }) })).code, 200)
+    assert.match(next.sent[1].html, /Hi Bob,/)
+  }
+})
+
 test('request id: each message gets a Resend idempotency key "<dedupe key>-<index>"', async () => {
   const store = memoryDedupe()
   const { handler, sendOptionsLog } = makeHandler({ requestDedupe: store })
@@ -1168,6 +1339,17 @@ test('request id: Admin store claims in a transaction, completes with merge and 
   await dedupe.release('k1')
   assert.equal(stored.has('k1'), false)
   assert.deepEqual(ops.map(([kind]) => kind), ['tx.set', 'set', 'delete'])
+  // A takeover keeps the first claim's names, not its own.
+  for (const [first, second] of [[[{ i: 0, name: 'Bob' }], null], [null, [{ i: 0, name: 'Bob' }]]]) {
+    stored.clear()
+    assert.equal((await dedupe.claim('k2', { recipientNames: first }, t)).recipientNames, undefined)
+    assert.deepEqual((await dedupe.claim('k2', { recipientNames: second }, t + PENDING_STALE_MS)).recipientNames, first)
+    assert.deepEqual(stored.get('k2').recipientNames, first)
+    assert.equal(stored.get('k2').renderAtMs, t)
+    // Refused: free at once, with the first claim's time and names.
+    await dedupe.reopen('k2')
+    assert.deepEqual(await dedupe.claim('k2', { recipientNames: second }, t + PENDING_STALE_MS + 1), { action: 'claim', renderAtMs: t, recipientNames: first })
+  }
 })
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { atSizeLimit, loadWithFakeFirestore, refused, resetFirestore, signInAs, store, trouble, writes } from '../testing/firestoreFake.ts'
+import { atSizeLimit, loadWithFakeFirestore, missingRefused, refused, resetFirestore, signInAs, store, trouble, writes } from '../testing/firestoreFake.ts'
 import { storedVariation } from '../testing/r1146Golden.fixtures.ts'
 import { stableManagerId } from '../canonical/staffAccess.ts'
 import { jobIdByVariationParent } from './variationFallback.ts'
@@ -272,4 +272,121 @@ test('P659: the company list files an old variation under its own job, and under
   }
   assert.equal(map.get('someone-elses-job'), undefined)
   assert.equal(map.get(''), undefined)
+})
+
+/** The variation in its three places, without what only a copy carries. */
+function places(id: string): Data[] {
+  const { recordType: _recordType, organizationId: _organizationId, ...item } = store.get(`${SETTINGS}variationItem_${id}`)!
+  const [one, copy, entry] = [store.get(VO + id)!, item, logItems().find((row) => row.id === id)!].map(({ updatedAt: _updatedAt, updatedBy: _by, updatedFrom: _from, ...rest }) => rest as Data)
+  return [one, copy, entry]
+}
+
+test('two people add a line to one open variation: both lines stay, in all three places', async () => {
+  start(job())
+  const opened = saved().find((row) => row.id === 'v1')!
+  const edit = (changes: object) => storage.updateVariation({ organizationId: 'org', actorUid: actor.uid, variation: { ...opened, ...changes }, base: opened })
+  const names = (kind: string, row: Data) => ((row[kind] ?? []) as Data[]).map((line) => line.trade ?? line.name)
+  const [labour, materials] = [names('labour', store.get(`${VO}v1`)!), names('materials', store.get(`${VO}v1`)!)]
+
+  await edit({ labour: [...opened.labour, { id: 'LA', trade: 'Roofer', hours: 5, operatives: 1, hoursEach: 5 }], customLines: [...(opened.customLines ?? []), { id: 'CA', name: 'Skip', description: '', quantity: 1, cost: 200 }] })
+  // The second save starts from the same opened copy; the first one's transaction lands in the middle of a third.
+  trouble.meanwhile = [() => store.set(`${VO}v1`, { ...store.get(`${VO}v1`)!, subcontractorLines: [{ id: 'SX', name: 'Scaffold Ltd', quantity: 1, cost: 90 }] })]
+  const outcome = await edit({
+    labour: [...opened.labour, { id: 'LB', trade: 'Painter', hours: 7, operatives: 1, hoursEach: 7 }],
+    materials: [...opened.materials, { id: 'MB', name: 'Paint', quantity: '2no', quantityValue: 2, unit: 'no' }],
+    subcontractorLines: [...(opened.subcontractorLines ?? []), { id: 'SB', name: 'Lifts Ltd', quantity: 1, cost: 40 }],
+  })
+  assert.deepEqual(outcome.copiesFailed, [])
+  const [one, copy, entry] = places('v1')
+  assert.deepEqual(names('labour', one), [...labour, 'Roofer', 'Painter'])
+  assert.deepEqual(names('materials', one), [...materials, 'Paint'])
+  assert.deepEqual(names('customLines', one).at(-1), 'Skip')
+  assert.deepEqual(names('subcontractorLines', one), ['Scaffold Ltd', 'Lifts Ltd'])
+  assert.equal(one.totalLabourHours, (one.labour as Data[]).reduce((sum, line) => sum + Number(line.hours), 0), 'the total follows the merged lines')
+  assert.equal(one.materialLineCount, (one.materials as Data[]).length)
+  assert.deepEqual(copy, one, 'the item copy is the same')
+  assert.deepEqual(entry, one, 'the log entry is the same')
+})
+
+test('an edit is saved in its three places or in none', async () => {
+  start(job())
+  const opened = saved().find((row) => row.id === 'v1')!
+  refused.add(`${SETTINGS}variationItem_v1`)
+  await assert.rejects(storage.updateVariation({ organizationId: 'org', actorUid: actor.uid, variation: { ...opened, heading: 'Edited' }, base: opened }), /refused/)
+  assert.deepEqual([store.get(`${VO}v1`)!.heading, logItems()[0].heading], [opened.heading, opened.heading])
+})
+
+/** VO-003 as an iPhone build left it: its two settings copies, and no `variations/v3`, which the rules let nobody read. */
+function copiesOnly(extra: Data = {}) {
+  const docs = job()
+  delete docs[`${VO}v3`]
+  docs[`${SETTINGS}variationItem_v3`] = { ...docs[`${SETTINGS}variationItem_v3`], ...extra }
+  start(docs)
+  missingRefused.add('organizations/org/variations')
+  return storage.variationFromFirestore('v3', store.get(`${SETTINGS}variationItem_v3`)!)
+}
+const main = () => store.get(`${VO}v3`)
+const file = (id: string) => ({ id, storagePath: `files/${id}`, fileName: `${id}.jpg`, contentType: 'image/jpeg', uploadedAt: new Date('2026-12-20T09:00:00Z') }) as never
+
+test('V1: a variation with only its settings copies can be submitted, edited, removed and given photos', async () => {
+  const change = { organizationId: 'org', actorUid: actor.uid }
+
+  let row = copiesOnly({ removedEvidence: [{ path: 'files/old', name: 'old.jpg', removedBy: 'U-MGR', removedAt: 1 }] })
+  await storage.setVariationStatus({ organizationId: 'org', variation: row, status: 'submitted' as never, actor })
+  assert.deepEqual([main()?.status, main()?.voNumber, main()?.voNumberLocked, main()?.isDeleted], ['submitted', 'VO-003', true, false])
+  assert.deepEqual([main()?.recordType, main()?.organizationId], [undefined, undefined], 'the marks of a copy stay with the copy')
+  assert.equal((main()?.removedEvidence as Data[]).length, 1, 'what the screen does not hold is kept')
+  assert.equal(store.get(`${SETTINGS}variationItem_v3`)?.status, 'submitted')
+
+  row = copiesOnly()
+  const saved = await storage.updateVariation({ ...change, variation: { ...row, heading: 'Edited' }, base: row })
+  assert.deepEqual([main()?.heading, main()?.createdByUid, saved.copiesFailed], ['Edited', row.createdByUid, []])
+
+  row = copiesOnly()
+  await storage.softDeleteVariation('org', row, actor.uid)
+  assert.equal(main()?.isDeleted, true)
+
+  row = copiesOnly()
+  const linked = await storage.addVariationEvidence({ ...change, variation: row, entries: [file('p1')] })
+  assert.deepEqual([linked.linked, linked.notLinked, linked.error], [['files/p1'], [], null])
+  assert.equal((main()?.evidence as Data[]).some((entry) => entry.id === 'p1'), true)
+
+  row = copiesOnly({ evidence: [{ id: 'p0', storagePath: 'files/p0', fileName: 'p0.jpg', uploadedAt: 1 }] })
+  await storage.removeVariationEvidence({ ...change, variation: row, evidenceId: 'p0' })
+  assert.deepEqual([(main()?.evidence as Data[]).length, (main()?.removedEvidence as Data[]).length], [0, 1])
+})
+
+test('V1: it can be dragged, given another number, and the tracker can be turned on', async () => {
+  let row = copiesOnly()
+  const moved = await order(['v3', 'v1', 'v2'], [...saved(), row])
+  assert.deepEqual([moved.changed.map((item) => item.id).sort(), moved.copiesFailed], [['v1', 'v2', 'v3'], []])
+  assert.deepEqual([main()?.voNumber, main()?.sequence], ['VO-001', 1])
+
+  row = copiesOnly()
+  assert.deepEqual([(await change('10', [...saved(), row])).to, main()?.voNumber], ['VO-010', 'VO-010'])
+
+  copiesOnly()
+  store.set(TRACKER, { ...store.get(TRACKER), enabled: false })
+  await storage.enableTracker({ organizationId: 'org', parentId: 'JOB-1', parentType: 'project' as never, actorUid: actor.uid })
+  assert.deepEqual([main()?.sequence, store.get(TRACKER)?.enabled], [3, true])
+})
+
+test('V1: the newest copy counts, a document somebody made meanwhile stands, and a real refusal is still told', async () => {
+  let row = copiesOnly()
+  const items = logItems().map((item) => (item.id === 'v3' ? { ...item, heading: 'Newer in the log', updatedAt: { toDate: () => new Date('2027-01-01T00:00:00Z'), toMillis: () => Date.parse('2027-01-01T00:00:00Z') } } : item))
+  store.set(LOG, { ...store.get(LOG), items })
+  await storage.setVariationStatus({ organizationId: 'org', variation: row, status: 'submitted' as never, actor })
+  assert.equal(main()?.heading, 'Newer in the log')
+
+  row = copiesOnly()
+  trouble.meanwhile.push(() => store.set(`${VO}v3`, { ...storedVariation('v3', 'VO-003', 3), description: 'Theirs' }))
+  await storage.updateVariation({ organizationId: 'org', actorUid: actor.uid, variation: { ...row, heading: 'Mine' }, base: row })
+  assert.deepEqual([main()?.description, main()?.heading], ['Theirs', 'Mine'], 'never written over from a copy')
+
+  // No copy at all: nothing is made up.
+  row = copiesOnly()
+  store.delete(`${SETTINGS}variationItem_v3`)
+  store.set(LOG, { ...store.get(LOG), items: logItems().filter((item) => item.id !== 'v3') })
+  await assert.rejects(storage.setVariationStatus({ organizationId: 'org', variation: row, status: 'submitted' as never, actor }), { code: 'permission-denied' })
+  assert.equal(main(), undefined)
 })

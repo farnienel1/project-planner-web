@@ -41,14 +41,20 @@ function createFirestoreReader(db) {
       const snap = await db.collection('organizations').doc(orgId).collection('managers').where('email', '==', wanted).limit(10).get()
       return snap.docs.map((doc) => ({ id: doc.id, data: doc.data() || {} }))
     },
-    async usersByEmail(email, orgId) {
+    /**
+     * The users documents on this email. One stored with capitals is not found by the query: it is then looked for among
+     * the accounts that name this organisation and `memberIds` (its people whose account names another one).
+     */
+    async usersByEmail(email, orgId, memberIds = []) {
       const wanted = normalizeEmail(email)
       const exact = await db.collection('users').where('email', '==', wanted).limit(10).get()
       if (!exact.empty) return exact.docs.map((doc) => ({ id: doc.id, data: doc.data() || {} }))
       if (!orgId) return []
-      // An email stored with capitals: look within this organisation's roster only.
-      const roster = await db.collection('users').where('organizationId', '==', orgId).limit(500).get()
-      return roster.docs
+      const roster = (await db.collection('users').where('organizationId', '==', orgId).limit(500).get()).docs
+      const have = new Set(roster.map((doc) => doc.id))
+      const others = [...new Set(memberIds)].filter((id) => id && !id.includes('/') && !have.has(id))
+      const visitors = others.length ? await db.getAll(...others.map((id) => db.collection('users').doc(id))) : []
+      return [...roster, ...visitors.filter((doc) => doc.exists)]
         .filter((doc) => normalizeEmail((doc.data() || {}).email) === wanted)
         .map((doc) => ({ id: doc.id, data: doc.data() || {} }))
     },

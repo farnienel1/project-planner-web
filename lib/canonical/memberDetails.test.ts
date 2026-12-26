@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as bundle from './bundleEntry'
-import { CARRIES_OVER, INVITATIONS, LEAVE_EMPLOYMENT, PEOPLE, RECORD, ROW_PHONES, SAM, TEXTS, WRITES } from './memberDetails.samples'
+import { CARRIES_OVER, INVITATIONS, LEAVE_EMPLOYMENT, PAY_SEEN, PEOPLE, RECORD, ROW_PHONES, SAM, TEXTS, WRITES } from './memberDetails.samples'
 import {
   linkedRosterRowProfileFields,
   MEMBER_DETAIL_FIELDS,
   MEMBER_DETAIL_OWN_FIELDS,
   OPERATIONAL_COLLECTION_PATHS,
   annualLeaveEmploymentInput,
+  canViewPersonPay,
   detailsKeptHere,
   memberDetailText,
   memberDetailsFromInvitation,
@@ -189,4 +190,26 @@ test('an invitation’s details are offered until an admin has set one here, but
     'the invitation of another company': {},
     'no invitation': {},
   })
+})
+
+test('an operative\'s pay is shown to an Operatives manager only where the server gives it to them', () => {
+  const seen = Object.fromEntries(Object.entries(PAY_SEEN).map(([name, args]) => [name, canViewPersonPay(...args)]))
+  assert.deepEqual(seen, {
+    'an Operatives manager, neither company given: as before': true,
+    'an Operatives manager of this company': true,
+    'an Operatives manager whose account names no company': true,
+    'an Operatives manager whose own company is another one': false,
+    'the same, an operative with no login': false,
+    'the same, their own pay': true,
+    'the same, on a timesheet they do not review': false,
+    'a line manager whose own company is another one, on the timesheet they review': true,
+    'an administrator here whose own company is another one': true,
+  })
+  // With one company the two inputs never change an answer, wherever the toggles are stored.
+  for (const viewer of [PAY_SEEN['an Operatives manager of this company'][0], { id: 'X', role: 'manager', permissions: { manager: true, operatives: true } }, { id: 'Y', role: 'manager', manager: true }]) {
+    const [, subject, roster] = PAY_SEEN['an Operatives manager of this company']
+    for (const context of ['profile', 'timesheetReview'] as const) {
+      assert.equal(canViewPersonPay(viewer, subject, roster, { context, organizationId: 'B', viewerHomeOrganizationId: 'B' }), canViewPersonPay(viewer, subject, roster, { context }))
+    }
+  }
 })

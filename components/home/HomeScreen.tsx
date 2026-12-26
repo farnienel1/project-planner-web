@@ -10,7 +10,7 @@ import { enforcedReadsFor } from '@/lib/access/securitySwitches'
 import { orgDailyOverviewScope } from '@/lib/warnings/warningScopeRoster'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
+import { useOrganizationDayKey, useWarningClockKey } from '@/lib/warnings/useOrganizationDayKey'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { ExclamationTriangleIcon, PlusIcon } from '@heroicons/react/24/solid'
@@ -106,11 +106,11 @@ import { watchResolvedWarningKeys } from '@/lib/warnings/warningResolutionStorag
 import { ORG_DATA_REFRESHED_EVENT } from '@/lib/stores/refreshOrgData'
 import { warningScanLanes } from '@/lib/warnings/warningsScan'
 import { loadOrganizationDetails, type OrganizationDetails } from '@/lib/settings/organizationSettings'
+import { useLiveOrganizationDetails } from '@/lib/settings/useLiveOrganizationDetails'
 import { mergeProjectsAndSmallWorks } from '@/lib/projects/workStatus'
 import { shouldShowTeamOnboardingPrompt } from '@/lib/orgSetup/teamOnboarding'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
-import { organizationDetailsFromData } from '@/lib/settings/organizationSettings'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
@@ -121,7 +121,7 @@ import { warningBankHolidayRange } from '@/lib/warnings/warningLookahead'
 import { filterTasksForView, getTaskDetailHref, resolveProjectName } from '@/lib/tasks/taskUtils'
 import { useVisibleTasksState } from '@/lib/tasks/useVisibleTasks'
 import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
-import { teamLeaveBookings, teamLeaveDecisionQueue, teamLeavePeople, teamLeaveTab } from '@/lib/annualLeave/teamLeaveQueue'
+import { teamLeaveTab } from '@/lib/annualLeave/teamLeaveQueue'
 import { getPendingHolidayApprovalsForUser, leaveDecisionInput, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getOperativeModeUsers, matchesRosterSegment } from '@/lib/staff/userRosterUtils'
 import { countUsersForTab, type ManageUsersTab } from '@/lib/staff/manageUsersUtils'
@@ -180,8 +180,14 @@ export function HomeScreen() {
   const homeTimeZone = useOrganizationTimeZone()
   const homeDayKey = useOrganizationDayKey(homeTimeZone)
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
-  const now = useMemo(() => new Date(), [homeDayKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day
-  const [orgDetails, setOrgDetails] = useState<OrganizationDetails | null>(null)
+  // The live settings: a cut-off, warning setting or payment run changed elsewhere counts here at once, as on Warnings.
+  // What is read once stands in until the live document is here.
+  const liveDetails = useLiveOrganizationDetails(organization?.id)
+  const [readDetails, setReadDetails] = useState<OrganizationDetails | null>(null)
+  const orgDetails = liveDetails ?? readDetails
+  // Also at the material order cut-off, when "Material order not placed" begins (as Warnings).
+  const homeClockKey = useWarningClockKey(homeTimeZone, orgDetails?.materialCutOff)
+  const now = useMemo(() => new Date(), [homeDayKey, homeClockKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day and at the cut-off
   const [managerBookingsSettled, setManagerBookingsSettled] = useState(false)
   const [materialsSettled, setMaterialsSettled] = useState(false)
   const [sendRecordsSettled, setSendRecordsSettled] = useState(false)
@@ -222,12 +228,12 @@ export function HomeScreen() {
     managerSawLoad.current = managerInFlight
     if (!managerInFlight) setManagerBookingsSettled(true)
     loadTasks(orgId)
-    loadOrganizationDetails(orgId).then(setOrgDetails).catch(() => setOrgDetails(null))
+    loadOrganizationDetails(orgId).then(setReadDetails).catch(() => setReadDetails(null))
     const t = window.setTimeout(() => loadHolidays(orgId), 400)
     const onRefreshed = () => {
       loadOrganizationDetails(orgId, { fromServer: true, allowCacheFallback: true })
         .then((details) => {
-          if (!cancelled && details) setOrgDetails(details)
+          if (!cancelled && details) setReadDetails(details)
         })
         .catch(() => {})
     }
@@ -384,6 +390,7 @@ export function HomeScreen() {
         managerBookings: managerSiteBookings,
         holidays,
         organizationUsers: users,
+        userIdAliases,
         liveProjectCount: liveCount,
         timeZone: homeTimeZone,
         now,
@@ -623,13 +630,6 @@ export function HomeScreen() {
 
   // ---- Unbooked banner (admins and managers): the Book labour list itself (owner decision 3). ----
   const liveOrganization = useOrganizationDocument()
-  const liveDetails = useMemo(
-    () =>
-      orgId && liveOrganization.organizationId === orgId && liveOrganization.data
-        ? organizationDetailsFromData(orgId, liveOrganization.data)
-        : null,
-    [orgId, liveOrganization.organizationId, liveOrganization.data]
-  )
   const bannerViewer = canBookWork(displayUser) && !pauseHomeLoads
   const bookLabour = useMemo(
     () =>
@@ -774,14 +774,11 @@ export function HomeScreen() {
     const items: WaitingItem[] = []
     const adminViewer = hasAdminAccess(displayUser) && !isOperativeMode(displayUser)
     if (!isOperativeMode(displayUser) && isAnnualLeaveFeatureEnabled(displayUser) && holidaysReady && rosterReady && operativesReady) {
-      // `leaveDecisionQueue`: on Annual leave → Team for viewers who have that tab; otherwise the same requests are the
-      // approvals list on the Tasks page (`getPendingHolidayApprovalsForUser`), so a line manager without the Team tab
-      // still gets a link that shows exactly these requests.
+      // `leaveDecisionQueue`: the list on Annual leave → Team for viewers who have that tab, else the approvals list on
+      // the Tasks page, so a line manager without the Team tab still gets a link that shows exactly these requests.
       // Rulebook 1.40.0 `annualLeaveTeamTabVisible`: every line manager has the Team tab now (not the Operatives toggle).
       const teamTab = teamLeaveTab(displayUser, users, operatives)
-      const queue = teamTab
-        ? teamLeaveDecisionQueue(teamLeaveBookings(holidays, teamLeavePeople(displayUser, users, operatives)), displayUser, users, operatives)
-        : getPendingHolidayApprovalsForUser(holidays, displayUser, users, operatives)
+      const queue = getPendingHolidayApprovalsForUser(holidays, displayUser, users, operatives)
       if (queue.length > 0) {
         items.push({
           key: 'leave',
@@ -793,7 +790,7 @@ export function HomeScreen() {
       }
     }
     if (adminViewer && rosterReady) {
-      const missing = usersWithoutRequiredLineManager(users).filter((member) => matchesRosterSegment(member, 'active'))
+      const missing = usersWithoutRequiredLineManager(users, claimedEmails)
       if (missing.length > 0) {
         items.push({
           key: 'line-manager',

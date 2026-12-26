@@ -21,9 +21,12 @@ import {
   approveBookingClash,
   approveBookingClashPairs,
   loadAcceptedBookingClashes,
+  unapproveBookingClash,
+  unapproveBookingClashPairs,
   watchAcceptedBookingClashes,
   type AcceptedBookingClash,
 } from '@/lib/warnings/acceptedClashStorage'
+import { loadClashUndoDocs } from '@/lib/warnings/clashUndoDocs'
 import {
   dismissQualificationWarning,
   loadDismissedWarnings,
@@ -38,7 +41,7 @@ import {
 import { organizationTimeZone } from '@/lib/canonical'
 import { activePaymentRunSummary } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
-import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
+import { useWarningClockKey } from '@/lib/warnings/useOrganizationDayKey'
 import { warningBankHolidayRange, warningLookaheadFallbackNotice } from '@/lib/warnings/warningLookahead'
 import {
   NO_WARNING_DECISION_FAILURES,
@@ -46,12 +49,13 @@ import {
   warningDecisionsFailed,
   type WarningDecisionFailures,
 } from '@/lib/warnings/warningDecisionsLoad'
-import { activeOrgWarnings, generateOrgWarnings, type WarningDecisionInputs } from '@/lib/warnings/generateOrgWarnings'
+import { activeOrgWarnings, approvedOrgClashes, generateOrgWarnings, type WarningDecisionInputs } from '@/lib/warnings/generateOrgWarnings'
 import { withResolvedKey } from '@/lib/warnings/warningDismiss'
 import {
   dismissWarningResolutions,
-  loadResolvedWarningKeys,
-  watchResolvedWarningKeys,
+  loadWarningResolutionKeys,
+  loadWarningResolutions,
+  watchWarningResolutionKeys,
 } from '@/lib/warnings/warningResolutionStorage'
 import {
   partitionRowsByOrganization,
@@ -100,6 +104,12 @@ export default function WarningsPage() {
   const [acceptedClashes, setAcceptedClashes] = useState<AcceptedBookingClash[]>([])
   const [dismissedWarnings, setDismissedWarnings] = useState<DismissedWarning[]>([])
   const [resolvedKeys, setResolvedKeys] = useState<string[]>([])
+  // Approvals only (`approvedWarningKeys`), for "Approved clashes": a dismissed clash is in `resolvedKeys` alone.
+  const [approvedKeys, setApprovedKeys] = useState<string[]>([])
+  const applyResolutionKeys = useCallback((keys: { resolvedKeys: string[]; approvedKeys: string[] }) => {
+    setResolvedKeys(keys.resolvedKeys)
+    setApprovedKeys(keys.approvedKeys)
+  }, [])
   // The latest lists, for the feedback after an awaited write (review of #372): the copies a handler closed over at
   // the click can miss keys the live listener delivered while the write was running.
   const latestResolvedKeys = useRef<string[]>([])
@@ -300,10 +310,10 @@ export default function WarningsPage() {
         .catch(() => {
           if (!cancelled && oneShotApplies(orgId, 'dismissed')) markDecision('dismissed', true)
         }),
-      loadResolvedWarningKeys(orgId)
+      loadWarningResolutionKeys(orgId)
         .then((keys) => {
           if (cancelled) return
-          if (oneShotApplies(orgId, 'resolved')) setResolvedKeys(keys)
+          if (oneShotApplies(orgId, 'resolved')) applyResolutionKeys(keys)
           markDecision('resolved', false)
         })
         .catch(() => {
@@ -315,22 +325,22 @@ export default function WarningsPage() {
     return () => {
       cancelled = true
     }
-  }, [organization?.id, decisionsAttempt, markDecision, oneShotApplies])
+  }, [organization?.id, decisionsAttempt, markDecision, oneShotApplies, applyResolutionKeys])
 
   // Rulebook 1.8.0 §5: an approval or removal on any device updates this page live.
   useEffect(() => {
     const orgId = organization?.id
     if (!orgId) return
-    return watchResolvedWarningKeys(
+    return watchWarningResolutionKeys(
       orgId,
       (keys) => {
         noteLiveDecision(orgId, 'resolved')
-        setResolvedKeys(keys)
+        applyResolutionKeys(keys)
         markDecision('resolved', false)
       },
       () => markDecision('resolved', true)
     )
-  }, [organization?.id, decisionsAttempt, markDecision, noteLiveDecision])
+  }, [organization?.id, decisionsAttempt, markDecision, noteLiveDecision, applyResolutionKeys])
 
   // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): accepted clashes and dismissed warnings are live too, so an approval or a
   // dismissal on iOS clears the row here without reopening the page.
@@ -378,9 +388,9 @@ export default function WarningsPage() {
           if (oneShotApplies(orgId, 'dismissed')) setDismissedWarnings(rows)
         })
         .catch(() => {})
-      loadResolvedWarningKeys(orgId)
+      loadWarningResolutionKeys(orgId)
         .then((keys) => {
-          if (oneShotApplies(orgId, 'resolved')) setResolvedKeys(keys)
+          if (oneShotApplies(orgId, 'resolved')) applyResolutionKeys(keys)
         })
         .catch(() => {})
       void loadOrganizationDetails(orgId, { fromServer: true, allowCacheFallback: true })
@@ -392,7 +402,7 @@ export default function WarningsPage() {
     }
     window.addEventListener(ORG_DATA_REFRESHED_EVENT, onRefreshed)
     return () => window.removeEventListener(ORG_DATA_REFRESHED_EVENT, onRefreshed)
-  }, [organization?.id, oneShotApplies])
+  }, [organization?.id, oneShotApplies, applyResolutionKeys])
 
   // Each snapshot of the organisation document (any device) re-reads the parsed details from it.
   useEffect(() => {
@@ -439,10 +449,10 @@ export default function WarningsPage() {
   const detailsForScan = orgDetails?.id === orgId ? orgDetails : null
   const warningDetection = warningDetectionForScan(detailsForScan?.warningDetection, null, detectionSettled)
   // "Now" moves on at the organisation's midnight and when the tab is focused again, so a tab left open
-  // overnight scans today's window, not yesterday's.
+  // overnight scans today's window, not yesterday's; and at the material order cut-off, when those warnings begin.
   const timeZone = organizationTimeZone(detailsForScan?.countryCode)
-  const todayKey = useOrganizationDayKey(timeZone)
-  const referenceDate = useMemo(() => new Date(), [todayKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day
+  const clockKey = useWarningClockKey(timeZone, detailsForScan?.materialCutOff)
+  const referenceDate = useMemo(() => new Date(), [clockKey]) // eslint-disable-line react-hooks/exhaustive-deps -- new instant per organisation day and at the cut-off
   // Rulebook 1.120.0 §5 (owner decision 8 Dec, item 6): nobody is unbooked on a bank holiday. The range is the scan's own
   // windows (`warningBankHolidayRange`, the same as Home's badge), and the unbooked lane waits for the holidays
   // (`bank.loaded`; a failed fetch is loaded with none, so the scan still runs).
@@ -576,6 +586,11 @@ export default function WarningsPage() {
         : null,
     [visible, decisionsReady, decisionsFailed, resolvedKeys, acceptedClashes, dismissedKeys]
   )
+  // The scan is the viewer's own already (`warningScopeFor`), so these are only the approved clashes they see.
+  const approvedClashes = useMemo(
+    () => (visible && decisionsReady && !decisionsFailed ? approvedOrgClashes(visible, { approvedKeys, acceptedClashes }) : null),
+    [visible, decisionsReady, decisionsFailed, approvedKeys, acceptedClashes]
+  )
 
   const shown = active ?? {
     clashWarnings: [],
@@ -701,12 +716,50 @@ export default function WarningsPage() {
       )
       const [accepted, resolved] = await Promise.all([
         loadAcceptedBookingClashes(openOrgId),
-        loadResolvedWarningKeys(openOrgId),
+        loadWarningResolutionKeys(openOrgId),
       ])
       setAcceptedClashes(accepted)
-      setResolvedKeys(resolved)
+      applyResolutionKeys(resolved)
     },
-    [openOrgId, viewerId, visible, dismissedKeys]
+    [openOrgId, viewerId, visible, dismissedKeys, applyResolutionKeys]
+  )
+
+  // Owner decision (audit answers, point 14): an approval is taken back here too, as in the weekly report — every
+  // pair's documents as stored, so the other app's copies go with them (`loadClashUndoDocs`, `clashDocumentsToRemove`).
+  const handleUnapproveClash = useCallback(
+    async (clash: {
+      bookingAId: string
+      bookingBId: string
+      resolutionKey?: string
+      pairs?: Array<{ bookingAId: string; bookingBId: string }>
+    }) => {
+      if (!openOrgId) return
+      try {
+        const docs = await loadClashUndoDocs({
+          acceptedClashes: () => loadAcceptedBookingClashes(openOrgId),
+          resolutions: () => loadWarningResolutions(openOrgId),
+        })
+        if (clash.pairs && clash.pairs.length > 0) {
+          await unapproveBookingClashPairs(openOrgId, clash.pairs, docs)
+        } else {
+          await unapproveBookingClash(
+            openOrgId,
+            { bookingAId: clash.bookingAId, bookingBId: clash.bookingBId, resolutionKey: clash.resolutionKey },
+            docs
+          )
+        }
+      } catch (error) {
+        // Owner decision 8: the refusal sound, then the error goes to the list, which shows it.
+        feedback('actionRefused')
+        throw error
+      }
+      // The live listeners list the clash as a warning again; this read only backs them up, and is dropped after a switch.
+      const lists = await Promise.all([loadAcceptedBookingClashes(openOrgId), loadWarningResolutionKeys(openOrgId)]).catch(() => null)
+      if (!lists || currentOrgId.current !== openOrgId) return
+      setAcceptedClashes(lists[0])
+      applyResolutionKeys(lists[1])
+    },
+    [openOrgId, applyResolutionKeys]
   )
 
   const handleDeleteBooking = useCallback(
@@ -799,6 +852,8 @@ export default function WarningsPage() {
       users={userScope.foreign ? [] : userScope.rows}
       smallWorkIds={smallWorkIds}
       onAcceptClash={handleAcceptClash}
+      approvedClashes={approvedClashes}
+      onUnapproveClash={handleUnapproveClash}
       onDismissQualification={handleDismissQualification}
       onDismissWarning={handleDismissWarning}
       onDeleteBooking={handleDeleteBooking}

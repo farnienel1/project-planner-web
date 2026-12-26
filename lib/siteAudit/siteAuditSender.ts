@@ -123,6 +123,7 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
     customTitle: record.meta.customTitle || undefined,
     authorName: record.meta.authorName,
     date,
+    createdAt: new Date(record.createdAtMs),
     createdByUserId: record.userId,
     visibleToOperatives: visibilityNow(record),
     items: record.items.map((item) => ({

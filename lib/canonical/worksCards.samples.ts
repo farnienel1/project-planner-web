@@ -124,7 +124,7 @@ const MANAGER_JOBS: Array<{ name: string; job: Record<string, unknown>; roster: 
   { name: 'primary not in the list comes first', job: { managerId: 'user-carl', managerIds: ['mgr-1'], managerName: null }, roster: FULL },
   { name: 'same person under two ids is named once', job: { managerIds: ['user-carl', 'cat-row-carl'], managerName: null }, roster: FULL },
   { name: 'an id nobody loaded: the stored name', job: { managerIds: ['ghost-id'], managerName: 'Old Name' }, roster: FULL },
-  { name: 'another company\'s account is not read', job: { managerIds: ['other-org'], managerName: null }, roster: FULL },
+  { name: 'somebody of this company whose own company is another one is named', job: { managerIds: ['other-org'], managerName: null }, roster: FULL },
 ]
 
 const SEARCH_JOBS = [

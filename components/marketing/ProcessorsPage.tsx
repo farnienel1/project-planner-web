@@ -4,7 +4,8 @@ import { LEGAL_ENTITY } from '@/lib/legal/customerLegalPack'
 import { PROCESSOR_INVENTORY, PROCESSORS_NOT_USED, PRIVACY_PATH, TERMS_PATH } from '@/lib/legal/processors'
 import { MktIcon } from '@/components/marketing/icons'
 
-export function ProcessorsPage() {
+/** `base`: the folder of the plain pages the phone apps open, so their links stay there. */
+export function ProcessorsPage({ base = '' }: { base?: string }) {
   return (
     <div className="page">
       <div className="phero">
@@ -47,9 +48,9 @@ export function ProcessorsPage() {
             </ul>
             <p className="muted small" style={{ marginTop: 28 }}>
               Related:{' '}
-              <Link href={PRIVACY_PATH}>Privacy Policy</Link>
+              <Link href={base + PRIVACY_PATH}>Privacy Policy</Link>
               {' · '}
-              <Link href={TERMS_PATH}>Terms of Service</Link>
+              <Link href={base + TERMS_PATH}>Terms of Service</Link>
               . Questions: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
             </p>
           </article>

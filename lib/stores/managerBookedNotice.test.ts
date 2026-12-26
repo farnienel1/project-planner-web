@@ -5,6 +5,7 @@ import type { Project, User } from '../../types/index.ts'
 import type { SaveManagerSiteBookingInput } from './managerScheduleStore.ts'
 import { loadWithFakeFirestore, resetFirestore, signInAs, store } from '../testing/firestoreFake.ts'
 
+const { useBookingStore } = loadWithFakeFirestore<typeof import('./bookingStore.ts')>('../stores/bookingStore.ts')
 const { useManagerScheduleStore } = loadWithFakeFirestore<typeof import('./managerScheduleStore.ts')>('../stores/managerScheduleStore.ts')
 const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
 const { useOrgUserStore } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
@@ -48,4 +49,23 @@ test('point 66: a manager booked on a job for two days gets one notice, and one 
 
 test('point 66: a manager who books themselves is told nothing', async () => {
   assert.deepEqual(await told(pat, [{ locationId: 'job-1' }, { locationType: 'office' }]), [])
+})
+
+test('a booking moved between the two booking lists tells nobody "You\'ve Been Booked"; a new one still does', async () => {
+  await told(ann, [{ locationType: 'office' }])
+  for (const path of [...store.keys()]) if (path.includes('/notifications/')) store.delete(path)
+  const from = useManagerScheduleStore.getState().managerSiteBookings.at(-1)!
+  const labour = { operativeId: pat.id, projectId: 'job-1', date: new Date(), timeSlot: 'Full Day', bookedBy: 'Ann Lee', status: 'Confirmed', notes: '', organizationId: ORG }
+  const settled = async () => {
+    for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 5))
+    flushBookingNotices()
+    for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setTimeout(resolve, 5))
+    return [...store].filter(([path]) => path.includes('/notifications/')).map(([, row]) => row.type)
+  }
+  await useBookingStore.getState().moveManagerSiteBookingIntoBookings(labour as never, from.id)
+  assert.equal(store.has(`organizations/${ORG}/managerSiteBookings/${from.id}`), false, 'moved')
+  assert.equal([...store.keys()].filter((path) => path.startsWith(`organizations/${ORG}/bookings/`)).length, 1)
+  assert.deepEqual((await settled()).filter((type) => type === 'booking_created'), [])
+  await useBookingStore.getState().createBooking(labour as never)
+  assert.deepEqual((await settled()).filter((type) => type === 'booking_created'), ['booking_created'])
 })

@@ -18,13 +18,13 @@
  *
  * `reader` is the Firestore access, injected so the rules are tested without Firebase:
  *   getInvitation(id) → data | null
- *   usersByEmail(email) → [{ id, data }]
+ *   usersByEmail(email, orgId, memberIds) → [{ id, data }]
  *   getMembership(uid, orgId) → data | null
  *   listWholesalers(orgId) → [{ id, data }]
  */
 
 const canonical = require('../loadCanonical')
-const { isValidEmail, normalizeEmail } = require('./text')
+const { clamp, isValidEmail, normalizeEmail, sanitizeHeader } = require('./text')
 const { isUuid } = require('./templates')
 
 class RecipientError extends Error {
@@ -64,7 +64,11 @@ async function invitationRecipients(emails, ctx) {
 }
 
 async function memberByEmail(email, ctx) {
-  const rows = await ctx.reader.usersByEmail(email, ctx.orgId)
+  // Rulebook §1 anchored people (the `members` keys and the creator) and the caller, whichever company their account names.
+  const org = ctx.org || {}
+  const members = org.members && typeof org.members === 'object' ? org.members : {}
+  const memberIds = [...Object.keys(members), org.creatorUserId, ctx.caller && ctx.caller.uid].map((id) => String(id || '').trim())
+  const rows = await ctx.reader.usersByEmail(email, ctx.orgId, memberIds)
   for (const row of rows) {
     const membership = await ctx.reader.getMembership(row.id, ctx.orgId)
     const result = canonical.organizationMemberActive({
@@ -89,6 +93,23 @@ async function memberRecipients(emails, ctx) {
   return recipients
 }
 
+/**
+ * `data.recipientNames` (optional): `{ "<address, lower case>": "<name>" }`, the name each of the request's own
+ * addresses is greeted by. Null when it is not sent (older app builds). An address that is not in `to` is not read, so
+ * a name never adds a recipient.
+ */
+function requestedNames(value, emails) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const names = new Map()
+  for (const [key, name] of Object.entries(value)) {
+    const email = normalizeEmail(key)
+    // Well formed: a claim stores the name (`storedRecipientNames`), and half a cut emoji cannot be stored.
+    const cleaned = sanitizeHeader(clamp(name, 120), 120).toWellFormed()
+    if (cleaned && emails.includes(email)) names.set(email, cleaned)
+  }
+  return names
+}
+
 async function wholesalerOrSelfRecipients(emails, ctx) {
   const contacts = new Map()
   for (const row of await ctx.reader.listWholesalers(ctx.orgId)) {
@@ -109,11 +130,14 @@ async function wholesalerOrSelfRecipients(emails, ctx) {
   if (!check.ok) throw new RecipientError(check.message, 400)
   const typed = new Set(check.typed)
   const self = normalizeEmail(ctx.caller.email)
+  const names = requestedNames(ctx.data.recipientNames, emails)
+  // With names in the request nobody is greeted by somebody else's (`greetByOwnName`).
+  const greeting = (email, saved) => (names ? { contactName: names.get(email) || saved, greetByOwnName: true } : { contactName: saved })
   const recipients = []
   for (const email of emails) {
     const contact = contacts.get(email)
-    if (contact) recipients.push({ email, ...contact })
-    else if (typed.has(email)) recipients.push({ email, isTyped: true, contactName: '' })
+    if (contact) recipients.push({ email, ...contact, ...greeting(email, contact.contactName) })
+    else if (typed.has(email)) recipients.push({ email, isTyped: true, ...greeting(email, '') })
     else if (self && email === self) recipients.push({ email, isSelf: true })
   }
   return recipients
@@ -148,4 +172,4 @@ async function resolveRecipients(template, to, ctx) {
   return rule(emails, ctx)
 }
 
-module.exports = { RecipientError, normalizedRecipientList, resolveRecipients }
+module.exports = { RecipientError, normalizedRecipientList, requestedNames, resolveRecipients }

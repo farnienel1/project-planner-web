@@ -40,7 +40,7 @@ export function writeWebActiveOrg(userId: string, organizationId: string): void 
   }
 }
 
-/** Account delete only. Same-user sign-out must keep this key. */
+/** Account delete, and a remembered company they are not in (`openCompanyAgain`). Same-user sign-out must keep this key. */
 export function clearWebActiveOrg(userId: string): void {
   const key = webSessionOrganizationStorageKey(userId)
   if (typeof localStorage === 'undefined' || !key) return
@@ -190,6 +190,14 @@ function staffPermissions(role: UserRole): UserPermissions {
   }
 }
 
+/** The person's role in a company by its own document: its list of members, else admin for its creator; null for neither. */
+export function memberRoleHere(data: Record<string, unknown> | null | undefined, userId: string): string | null {
+  const members = (data?.members as Record<string, unknown> | undefined) ?? {}
+  const key = Object.keys(members).find((id) => id.trim() === userId)
+  if (key != null && members[key] != null) return String(members[key])
+  return userId && String(data?.creatorUserId || '').trim() === userId ? Role.ADMIN : null
+}
+
 function roleToken(value: unknown): string {
   return String(value || '').trim().toLowerCase()
 }
@@ -212,6 +220,17 @@ export function applyDeviceOrgMembership(
   const here = deviceOrgMembership(user, documentOrganizationId, activeOrganizationId, membership, listedRole)
   // §11, §14: their mobile number, photo, trade, leave settings and Timesheets are this company's, never the account's.
   return here === user ? user : withDetailsHere(withSuperAdminHere(here, openOrganizationCreator(here.organizationId)), here.organizationId)
+}
+
+/**
+ * Whether the Super Admin mark on somebody's account counts in the open company: in their own company it does; in another
+ * only for that company's creator, and not before the creator is known (`isSuperAdminHere`).
+ */
+function superAdminMarkHere(user: User, organizationId: string, documentOrganizationId: string): boolean {
+  if (user.isSuperAdmin !== true) return false
+  if (!ownCompanyIsAnother({ organizationId, homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId })) return true
+  const creatorHere = openOrganizationCreator(organizationId)
+  return creatorHere != null && organizationIdsMatch(creatorHere, user.id)
 }
 
 function deviceOrgMembership(
@@ -247,6 +266,8 @@ function deviceOrgMembership(
       }
     }
     const listed = roleFrom(listedRole, Role.BASIC)
+    // Without a membership there is no active flag here; the one on the account is their own company's.
+    const isActive = ownCompanyIsAnother({ organizationId, homeOrganizationId: documentOrganizationId }) ? true : user.isActive
     const adminHere = listed === Role.ADMIN || (user.isSuperAdmin === true && !listedRole)
     if (adminHere) {
       return {
@@ -254,7 +275,8 @@ function deviceOrgMembership(
         organizationId,
         homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
         role: Role.ADMIN,
-        isSuperAdmin: user.isSuperAdmin === true,
+        isSuperAdmin: superAdminMarkHere(user, organizationId, documentOrganizationId),
+        isActive,
         permissions: staffPermissions(Role.ADMIN),
       }
     }
@@ -264,6 +286,7 @@ function deviceOrgMembership(
       homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
       role: listed,
       isSuperAdmin: false,
+      isActive,
       permissions: staffPermissions(listed),
     }
   }
@@ -276,16 +299,17 @@ function deviceOrgMembership(
   // An account that stores this company as a path is in its own company: as before.
   const elsewhere = ownCompanyIsAnother({ organizationId, homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId })
   const creatorHere = openOrganizationCreator(organizationId)
+  const markHere = superAdminMarkHere(user, organizationId, documentOrganizationId)
   const adminByMark =
     user.isSuperAdmin === true &&
-    (!elsewhere || !membershipRole || (creatorHere ? organizationIdsMatch(creatorHere, user.id) : isAdminRole(listedRole)))
+    (!elsewhere || (creatorHere ? organizationIdsMatch(creatorHere, user.id) : isAdminRole(listedRole)))
   if (stub && (isAdminRole(membershipRole) || adminByMark)) {
     return {
       ...user,
       organizationId,
       homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
       role: Role.ADMIN,
-      isSuperAdmin: user.isSuperAdmin === true || membership.isSuperAdmin === true,
+      isSuperAdmin: markHere || (!elsewhere && membership.isSuperAdmin === true),
       isActive: membership.accountActive !== false,
       permissions: staffPermissions(Role.ADMIN),
     }
@@ -293,8 +317,8 @@ function deviceOrgMembership(
 
   const permissions = membershipPermissions(membership)
   const isSuperAdmin =
-    membership.isSuperAdmin === true ||
-    (user.isSuperAdmin === true && (isAdminRole(membershipRole) || permissions.adminAccess))
+    (!elsewhere && membership.isSuperAdmin === true) ||
+    (markHere && (isAdminRole(membershipRole) || permissions.adminAccess))
   const keepsAdmin = isSuperAdmin || permissions.adminAccess || isAdminRole(membershipRole)
   const operativeMode = permissions.operativeMode && !keepsAdmin
   const role = keepsAdmin
@@ -304,7 +328,7 @@ function deviceOrgMembership(
       : permissions.manager
         ? Role.MANAGER
         : // A word that is no level reads as the list here says, never as the level in their own company.
-          roleFrom(membership.role, elsewhere ? roleFrom(listedRole, membershipRole ? Role.BASIC : user.role) : user.role)
+          roleFrom(membership.role, elsewhere ? roleFrom(listedRole, Role.BASIC) : user.role)
 
   return {
     ...user,

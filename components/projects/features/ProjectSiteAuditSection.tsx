@@ -6,9 +6,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
-import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditJobAllowed, siteAuditStatsRows } from '@/lib/siteAudit/siteAuditCreateDraft'
+import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditDayText, siteAuditJobAllowed, siteAuditStatsRows } from '@/lib/siteAudit/siteAuditCreateDraft'
 import { siteAuditListStats, siteAuditPhotoStampText, siteAuditsVisibleToViewer, siteAuditTypeChip } from '@/lib/canonical'
-import { format } from 'date-fns'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
@@ -56,6 +55,7 @@ function SiteAuditHero({
 
 function AuditListCard({ audit, onSelect }: { audit: SiteAudit; onSelect: () => void }) {
   const tone = siteAuditTypeTone(audit.type)
+  const timeZone = useOrganizationTimeZone()
   return (
     <button type="button" onClick={onSelect} className="w-full text-left">
       <FeatureCard className="p-3 transition hover:border-slate-300 hover:shadow-md">
@@ -96,7 +96,7 @@ function AuditListCard({ audit, onSelect }: { audit: SiteAudit; onSelect: () => 
                 </svg>
                 {audit.items.length} items
               </span>
-              <span>{format(audit.date, 'd MMM yyyy')}</span>
+              <span>{siteAuditDayText(audit.date, timeZone)}</span>
             </div>
           </div>
           <svg className="h-4 w-4 shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -140,9 +140,8 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
 
   const projectAudits = useMemo(() => {
     const mine = siteAuditsVisibleToViewer(audits, { operativeMode: isOperativeMode(user), viewerIds: jobContext.viewer?.ids ?? [] })
-    return mine
-      .filter((a) => a.projectId.toLowerCase() === project.id.toLowerCase())
-      .sort((a, b) => b.date.getTime() - a.date.getTime())
+    // In the store's order (`siteAuditListOrder`).
+    return mine.filter((a) => a.projectId.toLowerCase() === project.id.toLowerCase())
   }, [audits, project.id, user, jobContext.viewer])
 
   const filteredAudits = useMemo(() => {
@@ -159,7 +158,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
   // Owner 26 Dec (point 103): "Last submitted" is the audit made last, not the newest date typed on one.
   const lastSubmitted =
     stats.lastByCreated?.createdAtMs != null
-      ? `Last submitted ${format(stats.lastByCreated.createdAtMs, 'd MMM yyyy')} by ${stats.lastByCreated.authorName}`
+      ? `Last submitted ${siteAuditDayText(new Date(stats.lastByCreated.createdAtMs), timeZone)} by ${stats.lastByCreated.authorName}`
       : undefined
 
   const chips = useMemo(() => {
@@ -235,7 +234,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                   {selectedAudit.customTitle || selectedAudit.type}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {format(selectedAudit.date, 'd MMM yyyy')} · {selectedAudit.authorName}
+                  {siteAuditDayText(selectedAudit.date, timeZone)} · {selectedAudit.authorName}
                 </p>
               </div>
               <div className="flex items-center gap-3">

@@ -15,6 +15,8 @@ import {
  *
  * Pass every users document (`rosterDocumentsFor`), not the email-folded roster: the fold keeps an admin copy first,
  * and before 1.30.3 a stale admin copy (an old invite) left by repeated Change user type saves hid a live manager.
+ * They are the open company's people at the level and status they have here (`withLevelHere`, `withStatusHere`): which
+ * company somebody's own account names never leaves them out, as on iOS.
  *
  * iOS stores `managerIds` as `Manager.stableId(forFirestoreDocumentId:)` of a `managers` catalogue row. That equals the
  * document id when the id is a UUID, and a hash when the document id is a user id. A pick with no catalogue row is
@@ -88,27 +90,20 @@ export function choiceIdForRoster(documentId: string): string {
   return managerIdsMatch(stable, documentId) ? documentId : stable
 }
 
-function sameOrganisation(user: ProjectManagerAccount, organizationId?: string): boolean {
-  if (!organizationId || !clean(user.organizationId)) return true
-  return user.organizationId === organizationId
-}
-
-/** The web roster as `jobManagerCandidates` reads it (this organisation's users documents only). */
-function rosterRows(users: readonly ProjectManagerAccount[], organizationId?: string): JobManagerRosterPerson[] {
-  return users
-    .filter((user) => sameOrganisation(user, organizationId))
-    .map((user) => ({
-      id: user.id,
-      email: user.email ?? '',
-      firstName: user.firstName ?? '',
-      surname: user.surname ?? '',
-      isActive: user.isActive,
-      passwordSet: user.passwordSet,
-      status: user.status ?? null,
-      role: user.role ?? null,
-      isSuperAdmin: user.isSuperAdmin ?? null,
-      permissions: (user.permissions ?? null) as Record<string, unknown> | null,
-    }))
+/** The web roster as `jobManagerCandidates` reads it. */
+function rosterRows(users: readonly ProjectManagerAccount[]): JobManagerRosterPerson[] {
+  return users.map((user) => ({
+    id: user.id,
+    email: user.email ?? '',
+    firstName: user.firstName ?? '',
+    surname: user.surname ?? '',
+    isActive: user.isActive,
+    passwordSet: user.passwordSet,
+    status: user.status ?? null,
+    role: user.role ?? null,
+    isSuperAdmin: user.isSuperAdmin ?? null,
+    permissions: (user.permissions ?? null) as Record<string, unknown> | null,
+  }))
 }
 
 /** The catalogue row a candidate's pick is stored as: an active row on their email, else none. */
@@ -122,10 +117,9 @@ function catalogueRowForEmail(managers: readonly ProjectManagerRosterRow[], emai
 /** Options for the project and small-works manager picker (`jobManagerCandidates`), by name. */
 export function projectManagerChoices(
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): ProjectManagerChoice[] {
-  return jobManagerCandidates(rosterRows(users, organizationId)).map((candidate) => {
+  return jobManagerCandidates(rosterRows(users)).map((candidate) => {
     const row = catalogueRowForEmail(managers, candidate.email)
     return {
       id: row ? choiceIdForRoster(row.id) : `user:${candidate.id}`,
@@ -142,10 +136,9 @@ export function projectManagerChoices(
 export function projectManagerAssignments(
   project: { managerId?: string | null; managerIds?: readonly string[] | null },
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): JobManagerAssignment[] {
-  return jobManagerAssignmentsOnRoster(project, { managers, users, organizationId })
+  return jobManagerAssignmentsOnRoster(project, { managers, users })
 }
 
 function choiceFor(assignment: JobManagerAssignment, choices: readonly ProjectManagerChoice[]): ProjectManagerChoice | undefined {
@@ -163,12 +156,11 @@ function choiceFor(assignment: JobManagerAssignment, choices: readonly ProjectMa
 export function projectManagerSelectedEntries(
   selectedIds: readonly string[],
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): ProjectManagerSelectedEntry[] {
-  const choices = projectManagerChoices(managers, users, organizationId)
+  const choices = projectManagerChoices(managers, users)
   const out: ProjectManagerSelectedEntry[] = []
-  for (const assignment of projectManagerAssignments({ managerIds: selectedIds }, managers, users, organizationId)) {
+  for (const assignment of projectManagerAssignments({ managerIds: selectedIds }, managers, users)) {
     if (assignment.state === 'current') {
       const choice = choiceFor(assignment, choices)
       out.push({
@@ -196,11 +188,10 @@ export function projectManagerChoiceSelected(
   choice: ProjectManagerChoice,
   entries: readonly ProjectManagerSelectedEntry[],
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): boolean {
   if (entries.some((entry) => managerIdsMatch(entry.id, choice.id))) return true
-  const current = projectManagerAssignments({ managerIds: entries.map((entry) => entry.id) }, managers, users, organizationId)
+  const current = projectManagerAssignments({ managerIds: entries.map((entry) => entry.id) }, managers, users)
   return current.some((row) => row.candidate?.id === choice.userId)
 }
 
@@ -211,12 +202,11 @@ export function projectManagerChoiceSelected(
 export function projectManagerSelectionIds(
   project: { managerId?: string | null; managerIds?: readonly string[] | null },
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): string[] {
-  const choices = projectManagerChoices(managers, users, organizationId)
+  const choices = projectManagerChoices(managers, users)
   const selected: string[] = []
-  for (const assignment of projectManagerAssignments(project, managers, users, organizationId)) {
+  for (const assignment of projectManagerAssignments(project, managers, users)) {
     if (assignment.state === 'former') continue
     const next = assignment.state === 'current' ? choiceFor(assignment, choices)?.id || assignment.storedId : assignment.storedId
     if (!selected.some((existing) => managerIdsMatch(existing, next))) selected.push(next)
@@ -229,11 +219,10 @@ export function projectManagerIdsWithout(
   selectedIds: readonly string[],
   id: string,
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): string[] {
   const personOf = (value: string) =>
-    projectManagerAssignments({ managerIds: [value] }, managers, users, organizationId)[0]?.candidate?.id ?? null
+    projectManagerAssignments({ managerIds: [value] }, managers, users)[0]?.candidate?.id ?? null
   const person = personOf(id)
   return selectedIds.filter((existing) => !managerIdsMatch(existing, id) && (!person || personOf(existing) !== person))
 }
@@ -247,10 +236,9 @@ export function projectManagerIdsWith(
   selectedIds: readonly string[],
   choice: ProjectManagerChoice,
   managers: readonly ProjectManagerRosterRow[],
-  users: readonly ProjectManagerAccount[],
-  organizationId?: string
+  users: readonly ProjectManagerAccount[]
 ): string[] {
-  const entries = projectManagerSelectedEntries(selectedIds, managers, users, organizationId)
-  if (projectManagerChoiceSelected(choice, entries, managers, users, organizationId)) return [...selectedIds]
+  const entries = projectManagerSelectedEntries(selectedIds, managers, users)
+  if (projectManagerChoiceSelected(choice, entries, managers, users)) return [...selectedIds]
   return [...selectedIds, choice.id]
 }

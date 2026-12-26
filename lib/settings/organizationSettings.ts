@@ -46,7 +46,7 @@ import {
   parseAnnualLeaveDefaults,
   parseInvoicing,
   materialCutOffToFirestore,
-  parseMaterialCutOff,
+  resolveMaterialCutOffClock,
   parseMyScheduleOptions,
   parseOrganizationName,
   parsePayrollPolicy,
@@ -197,9 +197,6 @@ export function organizationDetailsFromData(
   now: Date = new Date()
 ): OrganizationDetails {
   const settings = asSettingsRecord(data.settings) ?? {}
-  const materialRaw =
-    asSettingsRecord(settings.materialCutOff) ??
-    asSettingsRecord(settings.notificationPreferences)
   const warningRaw = resolveWarningDetectionRaw(data.warningDetection, settings.warningDetection)
   const company = parseCompanyDetails(data)
   const timeZone = organizationTimeZone(company.countryCode)
@@ -233,7 +230,8 @@ export function organizationDetailsFromData(
     warningDetection: parseWarningDetection(warningRaw),
     invoicing: parseInvoicing(data.invoicing as Record<string, unknown> | undefined),
     myScheduleOptions: parseMyScheduleOptions(settings),
-    materialCutOff: parseMaterialCutOff(materialRaw),
+    // The one cut-off clock (`resolveMaterialCutOffClock`): the older `settings.notificationPreferences` is not it.
+    materialCutOff: resolveMaterialCutOffClock({ organizationSettings: settings }),
   }
 }
 

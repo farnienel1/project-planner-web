@@ -12,7 +12,7 @@ import { MissingDocumentError, addPartialDocumentToBatch, createWritePayload, sa
 import { commitBookingReplace, forgetReplacedBookings } from '@/lib/bookings/bookingReplaceWrite'
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
 import { BOOKING_REPLAY_REFUSED_MESSAGE, recordDatesOffCalendar, writeMetadataFields } from '@/lib/canonical'
-import { managerSiteBookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
+import { BOOKING_SLOT_WRITE_GROUP, managerSiteBookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { bookingPlanInputs, bookingPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
@@ -293,6 +293,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
             addPartialDocumentToBatch(tx, ref, payload, managerSiteBookingUpdateWriteFields, {
               userId: auth?.currentUser?.uid ?? null,
               base: serializeManagerSiteBooking({ ...existing, organizationId }),
+              together: BOOKING_SLOT_WRITE_GROUP,
             }),
         })
         await forgetReplacedBookings(organizationId, removed)
@@ -302,6 +303,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
           missing: 'refuse',
           // Diff against the booking this edit started from: only `updates` are written.
           base: serializeManagerSiteBooking({ ...existing, organizationId }),
+          together: BOOKING_SLOT_WRITE_GROUP,
         })
       }
     } catch (error: unknown) {

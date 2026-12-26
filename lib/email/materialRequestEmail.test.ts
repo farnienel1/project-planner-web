@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   buildMaterialRequestEmail,
   buildPlainTextEmail,
@@ -135,4 +136,20 @@ test('rulebook 1.58.0: a blank or legacy "Custom" brand reads "Manufacturer: N/A
     assert.doesNotMatch(body, /Custom/)
     assert.match(body, /Code: TE25; Details: Blue sheath/)
   }
+})
+
+test('§28: the "Sent" time and every delivery time are in the company’s time zone, never always London’s or the server’s', () => {
+  const sent = (timeZone: string) =>
+    /Sent ([^<]*?) via/.exec(buildMaterialRequestEmail({ context: { ...context, sentAt: new Date('2026-07-01T23:30:00Z'), timeZone }, isQuote: false, sendAsPlainText: false, contactName: 'Alex' }).html)?.[1]
+  assert.equal(sent('Europe/London'), 'Thursday, 2 July 2026 at 00:30')
+  assert.equal(sent('America/New_York'), 'Wednesday, 1 July 2026 at 19:30')
+  const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+  for (const path of ['components/projects/materials/MaterialsSendListSheet.tsx', 'components/projects/features/ProjectMaterialsSection.tsx', 'app/api/materials/send-request-email/route.ts']) {
+    const code = read(path)
+    assert.doesNotMatch(code, /CANONICAL_TIME_ZONE/, path)
+    const calls = [...code.matchAll(/(?:defaultMaterialDeliveryRequiredAt|formatMaterialDeliveryRequired|materialDeliveryInstant|clockMinutesFromDeliveryInstant)\(.*/g)].map((match) => match[0])
+    assert.ok(calls.length > 0, path)
+    for (const call of calls) assert.match(call, /timeZone\)/, `${path}: ${call}`)
+  }
+  assert.match(read('components/projects/materials/MaterialsSendListSheet.tsx'), /countryCode,\s*timeZone,\s*materials: selectedMaterials/)
 })

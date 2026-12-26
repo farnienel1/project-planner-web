@@ -20,6 +20,7 @@
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { derivedRowId } from './derivedIds'
+import { rowsOverStored } from './editMerge'
 import {
   DEVICE_PUSH_NOTIFICATION_TYPES,
   notificationDestination,
@@ -70,6 +71,8 @@ function text(value: unknown): string {
 function optionalText(value: unknown): string | null {
   return text(value) || null
 }
+
+const isRow = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
@@ -169,6 +172,8 @@ export type HSSignatureDocument = {
   status: HSSignatureStatus
   readConfirmed: boolean
   signatureImageBase64: string | null
+  /** 1.198.0: the document holding the picture when it is not in the record itself (`healthSafetySignaturePicture`). */
+  signatureImageId: string | null
   signedAtMs: number | null
   reminderSentAtMs: number | null
 }
@@ -226,6 +231,13 @@ export function healthSafetyDocumentIds(jobId: unknown, isSmallWorks: boolean): 
   const stored = `healthSafety_${isSmallWorks ? 'smallWorks' : 'projects'}_${text(jobId)}`
   return stored === shared || !text(jobId) ? [shared] : [shared, stored]
 }
+
+/**
+ * 1.198.0: what every app says when a save on a job's Health & Safety page is refused because the document would be over
+ * Firestore's 1 MiB (`invalid-argument`, and the message names the bytes), instead of Firestore's own words. Nothing of
+ * that save is stored, and trying again gives the same answer.
+ */
+export const HEALTH_SAFETY_PAGE_FULL_MESSAGE = "This job's Health & Safety page is full. Nothing was saved. Please contact support."
 
 /** Field holding one map entry per signer (1.8.0): `signatureRecords.{healthSafetySignatureKey}`. */
 export const HS_SIGNATURE_RECORDS_FIELD = 'signatureRecords'
@@ -295,12 +307,16 @@ function parseSignature(row: Record<string, unknown>): HSSignatureDocument | nul
     status: normalizeHSSignatureStatus(row.status),
     readConfirmed: documentBool(row.readConfirmed) === true,
     signatureImageBase64: optionalText(row.signatureImageBase64),
+    signatureImageId: optionalText(row.signatureImageId),
     signedAtMs: documentInstantMs(row.signedAt),
     reminderSentAtMs: documentInstantMs(row.reminderSentAt),
   }
 }
 
-/** Two copies of one person's signature: a signed copy wins; otherwise the later one; keep any image either has. */
+/**
+ * Two copies of one person's signature: a signed copy wins; otherwise the later one. A winner without a picture takes the
+ * other copy's; one whose picture is in its own document never takes another signing's.
+ */
 function richerSignature(a: HSSignatureDocument, b: HSSignatureDocument): HSSignatureDocument {
   let winner: HSSignatureDocument
   if (a.status === 'signed' && b.status !== 'signed') winner = a
@@ -315,7 +331,9 @@ function richerSignature(a: HSSignatureDocument, b: HSSignatureDocument): HSSign
     ...winner,
     id: a.id || b.id,
     readConfirmed: winner.readConfirmed || (winner.status === 'signed' && other.readConfirmed),
-    signatureImageBase64: winner.signatureImageBase64 ?? other.signatureImageBase64,
+    ...(winner.signatureImageBase64 || winner.signatureImageId
+      ? {}
+      : { signatureImageBase64: other.signatureImageBase64, signatureImageId: other.signatureImageId }),
     signedAtMs: winner.signedAtMs ?? other.signedAtMs,
     reminderSentAtMs: Math.max(winner.reminderSentAtMs ?? 0, other.reminderSentAtMs ?? 0) || null,
   }
@@ -336,6 +354,53 @@ export function foldHealthSafetySignatures(
     byKey.set(key, existing ? { ...richerSignature(existing, signature), id: existing.id } : signature)
   }
   return [...byKey.values()].sort((a, b) => (b.signedAtMs ?? 0) - (a.signedAtMs ?? 0))
+}
+
+export type HealthSafetySignaturePicture = {
+  /** `here`: in the record; `elsewhere`: in the document at `path`, to be loaded; `none`: not signed, or signed without one. */
+  state: 'here' | 'elsewhere' | 'none'
+  /** The picture (PNG, base64), only when `here`. */
+  base64: string | null
+  /** The picture's document under `organizations/{orgId}/`, only when `elsewhere`; its field is `signatureImageBase64`. */
+  path: string | null
+}
+
+/**
+ * `settings/{signatureImageId}` when that is a picture of this very issue, else null, so no record can make an app open or
+ * delete any other document. The id is `healthSafetyDocumentId` + `_signature_{issue}__{signer}_{signedAtMs}`.
+ */
+function signaturePicturePath(issueId: unknown, signatureImageId: unknown): string | null {
+  const id = text(signatureImageId)
+  const issue = healthSafetySignatureKey(issueId, 'x').slice(0, -1)
+  const known = /^healthSafety_(projects|smallWorks)_[^/]+$/.test(id) && issue !== '' && id.includes(`_signature_${issue}`)
+  return known ? `settings/${id}` : null
+}
+
+/**
+ * 1.198.0: where the picture of one signature is. An app that shows it, or puts it in a PDF or a zip, loads an `elsewhere`
+ * picture first, shows it as not loaded yet until then, and never as a signature without a picture. A document that is
+ * not there is a signature without one.
+ */
+export function healthSafetySignaturePicture(
+  signature: Partial<Pick<HSSignatureDocument, 'issueId' | 'signatureImageBase64' | 'signatureImageId'>> & { status?: unknown } | null | undefined
+): HealthSafetySignaturePicture {
+  const none: HealthSafetySignaturePicture = { state: 'none', base64: null, path: null }
+  if (normalizeHSSignatureStatus(signature?.status) !== 'signed') return none
+  const base64 = optionalText(signature?.signatureImageBase64)
+  if (base64) return { state: 'here', base64, path: null }
+  const path = signaturePicturePath(signature?.issueId, signature?.signatureImageId)
+  return path ? { state: 'elsewhere', base64: null, path } : none
+}
+
+/**
+ * 1.198.0: the picture of a signature on a toolbox talk or RAMS (timesheet signatures have no such limits). A job's
+ * signatures are in one document of at most 1 MiB, so every app sends: the ink alone, cut to it, its shape kept, at most
+ * `maxWidth` x `maxHeight` pixels and never made larger; the app's own ink colour on a clear background; each pixel's
+ * strength one of `levels` even steps from clear to full; a PNG of either kind (32-bit or palette). When its base64 is
+ * still longer than `maxBase64Length`, the same with fewer pixels.
+ */
+export function healthSafetySignatureImageSpec(): { maxWidth: number; maxHeight: number; levels: number; maxBase64Length: number } {
+  return { maxWidth: 280, maxHeight: 90, levels: 4, maxBase64Length: 6000 }
 }
 
 /**
@@ -424,7 +489,7 @@ export type HealthSafetySignatureWrite = {
   fieldPath: [string, string]
   /** The signature row stored at that path (instants pass through as given). */
   value: Record<string, unknown>
-  /** The same row, for an `arrayUnion` onto `signatures` so builds that read only the array see it. */
+  /** The same row without its picture (1.198.0), for an `arrayUnion` onto `signatures` so builds that read only the array see it. */
   arrayRow: Record<string, unknown>
 }
 
@@ -458,10 +523,11 @@ export function healthSafetySignatureWriteFields(input: {
     status,
     readConfirmed: input?.readConfirmed ?? status === 'signed',
   }
-  if (text(input?.signatureImageBase64)) value.signatureImageBase64 = text(input?.signatureImageBase64)
   if (input?.signedAt != null) value.signedAt = input.signedAt
   if (input?.reminderSentAt != null) value.reminderSentAt = input.reminderSentAt
-  return { fieldPath: [HS_SIGNATURE_RECORDS_FIELD, key], value, arrayRow: { ...value } }
+  const arrayRow = { ...value }
+  if (text(input?.signatureImageBase64)) value.signatureImageBase64 = text(input?.signatureImageBase64)
+  return { fieldPath: [HS_SIGNATURE_RECORDS_FIELD, key], value, arrayRow }
 }
 
 export const HEALTH_SAFETY_ARRAY_FIELDS = ['talks', 'issues', 'signatures', 'ramsDocuments', 'otherDocuments'] as const
@@ -594,6 +660,11 @@ export type HealthSafetySignatureRemovalWrite = {
   removeFieldPaths: Array<[string, string]>
   /** The legacy `signatures` array without the removed rows; null when no array row matched (do not write it). */
   signatures: Record<string, unknown>[] | null
+  /**
+   * 1.198.0: the pictures of the removed signatures that are documents of their own (`healthSafetySignaturePicture`), as
+   * paths under `organizations/{orgId}/`, deleted with this write. A picture a kept row still names is not among them.
+   */
+  deletePaths: string[]
 }
 
 /**
@@ -617,6 +688,12 @@ export function healthSafetySignatureRemovalWrites(
     return wanted.some((entry) => entry.issue === issue && (!entry.user || entry.user === user))
   }
   const removeFieldPaths: Array<[string, string]> = []
+  const removedPictures = new Set<string>()
+  const keptPictures = new Set<string>()
+  const picture = (removed: boolean, issueId: unknown, entry: Record<string, unknown>) => {
+    const path = signaturePicturePath(issueId, entry.signatureImageId)
+    if (path) (removed ? removedPictures : keptPictures).add(path)
+  }
   for (const [key, value] of Object.entries(record(row[HS_SIGNATURE_RECORDS_FIELD]))) {
     const entry = record(value)
     let issueId: unknown = entry.issueId
@@ -628,13 +705,16 @@ export function healthSafetySignatureRemovalWrites(
         userId = userId || split[1]
       }
     }
-    if (matches(issueId, userId)) removeFieldPaths.push([HS_SIGNATURE_RECORDS_FIELD, key])
+    const removed = matches(issueId, userId)
+    if (removed) removeFieldPaths.push([HS_SIGNATURE_RECORDS_FIELD, key])
+    picture(removed, issueId, entry)
   }
   const storedSignatures = rows(row.signatures)
+  for (const entry of storedSignatures) picture(matches(entry.issueId, entry.userId), entry.issueId, entry)
   const keptSignatures = storedSignatures.filter((entry) => !matches(entry.issueId, entry.userId))
   const signatures = keptSignatures.length === storedSignatures.length ? null : keptSignatures
   if (removeFieldPaths.length === 0 && !signatures) return null
-  return { removeFieldPaths, signatures }
+  return { removeFieldPaths, signatures, deletePaths: [...removedPictures].filter((path) => !keptPictures.has(path)) }
 }
 
 // MARK: - Variations
@@ -913,12 +993,17 @@ export const VARIATION_SUBCONTRACTOR_LINES_WRITE_GROUP = ['subcontractorLines'] 
  * fields; each line list with its counter, the status with its history, lock and stamps, and the number with its
  * sequence and history are written together. `id`, `orgId`, `organizationId`, `createdAt`, `createdByUid`,
  * `createdByName`, `origin`, `parentId` and `parentType` are never rewritten.
+ *
+ * `stored` (1.198.0): the document as it is stored now, read in the transaction that writes the answer. A changed line
+ * list is then laid over the stored one (`variationLinesOverStored`), so a line somebody else added since `before` was
+ * opened stays. Without it a changed list replaces the stored one whole.
  */
 export function variationWriteFields(
   before: Record<string, unknown> | null | undefined,
-  next: Record<string, unknown>
+  next: Record<string, unknown>,
+  stored?: Record<string, unknown> | null
 ): DocumentWriteFields {
-  return documentWriteFields(before, next, {
+  const write = documentWriteFields(before, next, {
     together: [
       VARIATION_LABOUR_WRITE_GROUP,
       VARIATION_MATERIALS_WRITE_GROUP,
@@ -930,6 +1015,58 @@ export function variationWriteFields(
     ],
     createOnly: ['id', 'orgId', 'organizationId', 'createdAt', 'createdByUid', 'createdByName', 'origin', 'parentId', 'parentType'],
   })
+  return stored ? { ...write, set: variationLinesOverStored(write.set, before, next, stored) } : write
+}
+
+/** A line's own fields, always taken together from one person, so hours never stand beside another person's crew. */
+const VARIATION_LINE_FIELDS = {
+  labour: ['trade', 'hours', 'operatives', 'hoursEach'],
+  materials: ['name', 'quantity', 'quantityValue', 'unit'],
+  customLines: ['name', 'description', 'quantity', 'cost'],
+  subcontractorLines: ['subcontractorId', 'name', 'quoteNumber', 'quantity', 'cost'],
+} as const
+
+/**
+ * The line lists of an edit (`set`) laid over the stored ones (`rowsOverStored`): a line this person added is added, one
+ * they changed is changed by its id, one they took off goes; every other line stays as it is stored now. A line two
+ * people changed is the last one's. A stored line without an id is known by its `variationLineId` and gets it, because
+ * its place in the list may be another one after this save. The stored counters follow the lists as they are written.
+ */
+function variationLinesOverStored(
+  set: Record<string, unknown>,
+  before: Record<string, unknown> | null | undefined,
+  next: Record<string, unknown>,
+  stored: Record<string, unknown>
+): Record<string, unknown> {
+  const id = text(next.id) || text(before?.id) || text(stored.id)
+  const out = { ...set }
+  for (const kind of Object.keys(VARIATION_LINE_FIELDS) as Array<keyof typeof VARIATION_LINE_FIELDS>) {
+    if (!(kind in set)) continue
+    const list = (value: unknown) =>
+      (Array.isArray(value) ? value : []).map((entry, index) =>
+        isRow(entry) ? { ...entry, id: text(entry.id) || variationLineId(id, kind, index, entry) } : entry
+      )
+    const lines = (value: unknown) => list(value).filter(isRow) as Array<Record<string, unknown> & { id: string }>
+    const changed = (line: Record<string, unknown>, opened: Record<string, unknown> | null) =>
+      !opened || VARIATION_LINE_FIELDS[kind].some((field) => (line[field] ?? null) !== (opened[field] ?? null))
+    out[kind] = rowsOverStored({
+      stored: list(stored[kind]),
+      opened: lines(before?.[kind]),
+      saved: lines(next[kind]),
+      idsOf: (line) => [text(line.id)],
+      changed,
+      write: (line, opened, now) => {
+        if (!now) return line
+        if (!changed(line, opened)) return now
+        const kept = Object.fromEntries(Object.entries(now).filter(([field]) => !(VARIATION_LINE_FIELDS[kind] as readonly string[]).includes(field)))
+        return { ...kept, ...line, id: now.id }
+      },
+    })
+  }
+  const counters = parseVariationDocument(id || 'variation', out)!
+  if ('labour' in set) out.totalLabourHours = counters.totalLabourHours
+  if ('materials' in set) out.materialLineCount = counters.materialLineCount
+  return out
 }
 
 /**

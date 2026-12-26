@@ -3,12 +3,12 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { APP_STORE_URL, COMPANY, NAV_LINKS, PLAY_STORE_URL, SUPPORT_EMAIL } from '@/lib/marketing/content'
+import { APP_OUT, COMPANY, NAV_LINKS, SUPPORT_EMAIL } from '@/lib/marketing/content'
 import { MODULES } from '@/lib/marketing/content'
 import { MktIcon } from '@/components/marketing/icons'
 import { LogoMark } from '@/components/marketing/LogoMark'
 import { Reveal } from '@/components/marketing/Reveal'
-import { StoreBadge } from '@/components/marketing/StoreBadge'
+import { StoreBadges } from '@/components/marketing/StoreBadge'
 import { AnalyticsConsentHost, CookieSettingsButton } from '@/components/analytics/AnalyticsConsentHost'
 import { SubscriptionDisclosure } from '@/components/marketing/SubscriptionDisclosure'
 import { PRICING_TRIAL_CTA } from '@/lib/stripe/billing'
@@ -91,7 +91,7 @@ export function MarketingShell({
       <a href="#main" className="btn sm skip-link">
         Skip to content
       </a>
-      {annc ? (
+      {annc && APP_OUT.android ? (
         <div className="annc" id="annc">
           <Link href="/download">
             New: Project Planner is now on Android <b>Get the app →</b>
@@ -167,10 +167,7 @@ export function MarketingShell({
                 Scheduling, timesheets, materials and H&S for MEP and construction subcontractors. Built by a
                 London MEP contractor.
               </p>
-              <div className="row wr" style={{ marginTop: 18 }}>
-                <StoreBadge store="ios" />
-                <StoreBadge store="android" />
-              </div>
+              <StoreBadges style={{ marginTop: 18 }} />
             </div>
             <div>
               <h4>Product</h4>

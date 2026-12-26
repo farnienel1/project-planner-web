@@ -68,6 +68,7 @@ export function parseHealthSafetyPayload(data: Record<string, unknown>, projectI
       status: signature.status,
       readConfirmed: signature.readConfirmed,
       signatureImageBase64: signature.signatureImageBase64 ?? undefined,
+      ...(signature.signatureImageId ? { signatureImageId: signature.signatureImageId } : {}),
       signedAt: when(signature.signedAtMs),
       reminderSentAt: when(signature.reminderSentAtMs),
     })),
@@ -135,6 +136,8 @@ function richerSignature(a: HSToolboxSignature, b: HSToolboxSignature): HSToolbo
   const aTime = a.signedAt?.getTime() || a.reminderSentAt?.getTime() || 0
   const bTime = b.signedAt?.getTime() || b.reminderSentAt?.getTime() || 0
   const newer = bTime >= aTime ? { ...a, ...b } : { ...b, ...a }
+  // A picture in its own document (`signatureImageId`) is the newer signing's, never the older copy's.
+  if (newer.signatureImageId) return newer
   return {
     ...newer,
     signatureImageBase64: a.signatureImageBase64 || b.signatureImageBase64,

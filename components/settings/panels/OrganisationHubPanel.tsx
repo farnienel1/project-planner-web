@@ -15,7 +15,7 @@ import {
   displayOrganizationName,
 } from '@/lib/settings/organizationSettings'
 import { useLiveOrganizationDetails } from '@/components/settings/useLiveOrganizationSettings'
-import { canReviewFileReports, listedRosterUsers, materialCutOffClockMinutes, organisationRoleCounts, resolveMaterialCutOffClock } from '@/lib/canonical'
+import { canReviewFileReports, listedRosterUsers, materialCutOffClockMinutes, organisationRoleCounts, resolveMaterialCutOffClock, resolveOrganizationCurrency } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { canExportCompanyData } from '@/lib/companyExport/access'
 import {
@@ -93,7 +93,7 @@ export function OrganisationHubPanel({
   const { users, claimedEmails, loadUsers } = useOrgUserStore()
 
   // Live organisation document: a save on iOS or in another tab updates these subtitles.
-  const { details } = useLiveOrganizationDetails()
+  const { data, details } = useLiveOrganizationDetails()
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; msg: string } | null>(null)
 
   useEffect(() => {
@@ -210,7 +210,7 @@ export function OrganisationHubPanel({
           iconBg="bg-[#854F0B]/18"
           iconColor="text-[#854F0B]"
           label="Currency & region"
-          value={`GBP · ${country}`}
+          value={data ? `${resolveOrganizationCurrency(data)} · ${country}` : undefined}
         />
       </SettingsCard>
 

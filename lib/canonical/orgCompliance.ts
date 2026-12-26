@@ -335,6 +335,17 @@ function cleanDetails(section: OrgComplianceSection, details: OrgComplianceDetai
   }
 }
 
+/**
+ * What an edit stores of a document's details. With `opened` (1.198.0: the entry as the form opened it), only the ones
+ * changed in the form, so what another admin changed meanwhile stays; without it, all of them.
+ */
+function editedDetails(section: OrgComplianceSection, details: OrgComplianceDetails, opened: OrgComplianceDetails | null | undefined) {
+  const next = cleanDetails(section, details)
+  if (!opened) return next
+  const before = cleanDetails(section, opened)
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== before[key as keyof typeof before])) as Partial<typeof next>
+}
+
 function parseEntry(entry: unknown, index: number, section: OrgComplianceSection, organizationId: string | null): OrgComplianceEntry | null {
   const row = record(entry)
   const path = text(row.path)
@@ -468,6 +479,8 @@ export function orgComplianceUpdateWriteFields(
     entryId: string
     todayKey: string
     details: OrgComplianceDetails
+    /** The entry as the form opened it: only what was changed is stored. Left out: every detail of the form. */
+    opened?: OrgComplianceDetails | null
     updatedAtMs: number
     updatedBy: string
   }
@@ -480,9 +493,9 @@ export function orgComplianceUpdateWriteFields(
   const index = indexOfEntry(list, section.key, input.organizationId, input.entryId)
   if (index < 0) return { set: null, outcome: 'missing', error: ORG_COMPLIANCE_MESSAGES.missing }
   const line = list[index]
-  const next = cleanDetails(section, input.details)
+  const next = editedDetails(section, input.details, input.opened)
   const current = cleanDetails(section, line as OrgComplianceDetails)
-  if (JSON.stringify(current) === JSON.stringify(next)) return { set: null, outcome: 'unchanged', error: null }
+  if (JSON.stringify(current) === JSON.stringify({ ...current, ...next })) return { set: null, outcome: 'unchanged', error: null }
   const value = [...list]
   value[index] = { ...line, ...next, updatedAtMs: Math.floor(Number(input.updatedAtMs)) || null, updatedBy: text(input.updatedBy) }
   return { set: { section: section.key, value }, outcome: 'changed', error: null }
@@ -500,6 +513,8 @@ export function orgComplianceReplaceWriteFields(
     entryId: string
     todayKey: string
     details: OrgComplianceDetails
+    /** The entry as the form opened it: only what was changed is stored. Left out: every detail of the form. */
+    opened?: OrgComplianceDetails | null
     file: OrgComplianceFileInput
   }
 ): { set: OrgComplianceWrite | null; outcome: 'replaced' | 'alreadyLinked' | 'missing' | 'invalid'; replacedPath: string | null; error: string | null } {
@@ -519,7 +534,7 @@ export function orgComplianceReplaceWriteFields(
   const value = [...list]
   // A stored entry without an id keeps its derived id from now on (written onto it).
   const id = text(line.id) || derivedRowId(input.organizationId, `documents.${section.key}`, index, [text(line.path)])
-  value[index] = { ...line, id, ...cleanDetails(section, input.details), ...file, updatedAtMs: file.uploadedAtMs, updatedBy: file.uploadedBy }
+  value[index] = { ...line, id, ...editedDetails(section, input.details, input.opened), ...file, updatedAtMs: file.uploadedAtMs, updatedBy: file.uploadedBy }
   return { set: { section: section.key, value }, outcome: 'replaced', replacedPath: text(line.path) || null, error: null }
 }
 

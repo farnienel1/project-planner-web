@@ -100,6 +100,12 @@ export const OVERTIME_GENERATE_NOT_READY_MESSAGE = 'Every line must be returned 
 export const OVERTIME_GENERATE_NOT_MARKED_MESSAGE = 'Tick, cross or change every line first.'
 export const OVERTIME_GENERATE_UNSENT_MESSAGE = 'Send your changes for approval first.'
 export const OVERTIME_GENERATE_SAVED_MESSAGE = 'A report for this range is already saved. It is marked out of date if a line changes.'
+/** 1.198.0: the saved reports have not been read yet, or could not be read. */
+export const OVERTIME_GENERATE_CHECKING_MESSAGE = 'Checking for saved reports…'
+export const OVERTIME_GENERATE_UNREAD_MESSAGE = 'Saved reports could not be loaded, so a new one cannot be made yet.'
+/** 1.198.0: a person's own ✓ ✕ ⚙ on a booking somebody else changed or deleted since the page showed it (`overtimeLineIsStale`). */
+export const OVERTIME_BOOKING_CHANGED_MEANWHILE_MESSAGE =
+  'Somebody else changed this booking in the meantime. Nothing was saved. Look at it and try again.'
 /** 1.33.0: a saved report whose lines no longer match the bookings (`overtimeReportOutOfDate`). */
 export const OVERTIME_REPORT_OUT_OF_DATE_LABEL = 'Out of date'
 /** 1.32.0: the one review button under the lines (Price work / Expenses, §26). Overtime uses `OVERTIME_RETURN_LABEL` from 1.33.0. */

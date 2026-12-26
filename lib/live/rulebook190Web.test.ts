@@ -68,6 +68,7 @@ test('1.9.0 live: shared collections load through live listeners scoped to the o
   assert.match(read('components/home/HomeScreen.tsx'), /watchResolvedWarningKeys\(orgId/)
   assert.match(read('components/timesheets/TimesheetPeriodPage.tsx'), /watchOrgDocument\(orgId, \['settings', docId\]/)
   assert.match(read('components/daily-overview/DailyOverviewScreen.tsx'), /watchSubcontractorBookings\(/)
+  assert.match(read('components/projects/features/ProjectActiveUsersSection.tsx'), /watchSubcontractorBookings\(/)
 })
 
 test('1.9.0: job types recovered on load are shown, never written', () => {

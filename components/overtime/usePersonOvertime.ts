@@ -57,9 +57,10 @@ export function usePersonOvertime(input: PersonOvertimeInput) {
   const [bookings, setBookings] = useState<OvertimeBookingInput[]>([])
   const [reviews, setReviews] = useState<OvertimeReviewRecord[]>([])
   const [requests, setRequests] = useState<OvertimeRequestRecord[]>([])
-  const [reports, setReports] = useState<SavedReport[]>([])
+  /** The saved reports and how far they have come, for the person and company they were asked for. */
+  const [savedReports, setSavedReports] = useState<{ key: string; rows: SavedReport[]; state: OvertimeReadState } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [reportsFailed, setReportsFailed] = useState(false)
   // What has been read, each for the listeners it came from: the answer of earlier listeners never counts for new ones.
   const [bookingReads, setBookingReads] = useState<{ key: string; reads: Pick<OvertimeReportReads, 'bookings' | 'managerSiteBookings'> } | null>(null)
   const [requestRead, setRequestRead] = useState<{ key: string; state: OvertimeReadState } | null>(null)
@@ -96,27 +97,25 @@ export function usePersonOvertime(input: PersonOvertimeInput) {
     () => listenOvertimeRequests(organizationId, subject.id, setRequests, onError, (state) => setRequestRead({ key: `${organizationId}/${subject.id}`, state })),
     [organizationId, subject.id]
   )
-  useEffect(
-    () =>
-      listenOvertimeReports(
-        organizationId,
-        subject.id,
-        (rows) => {
-          setReports(rows)
-          setReportsFailed(false)
-        },
-        () => {
-          setReports([])
-          setReportsFailed(true)
-        }
-      ),
-    [organizationId, subject.id]
-  )
-  // Once per person, never again when their ids or the jobs arrive.
+  useEffect(() => {
+    const key = `${organizationId}/${subject.id}`
+    const nothingYet = { key, rows: [], state: 'reading' as const }
+    const stop = listenOvertimeReports(
+      organizationId,
+      subject.id,
+      (rows) => setSavedReports((now) => ({ ...(now?.key === key ? now : nothingYet), rows })),
+      (state) => setSavedReports((now) => ({ ...(now?.key === key && state !== 'failed' ? now : nothingYet), state }))
+    )
+    return () => {
+      stop()
+      setSavedReports(null)
+    }
+  }, [organizationId, subject.id, attempt])
+  // Once per person (and per "Try again"), never again when their ids or the jobs arrive.
   useEffect(() => {
     const timer = setTimeout(() => setWaitedFor(personKey), READ_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [personKey])
+  }, [personKey, attempt])
 
   const operativesLoadedOrgId = useOperativeStore((state) => state.operativesLoadedOrgId)
   const operativesError = useOperativeStore((state) => state.error)
@@ -135,6 +134,15 @@ export function usePersonOvertime(input: PersonOvertimeInput) {
     waited: waitedFor === personKey,
   })
 
+  const ownReports = savedReports?.key === personKey ? savedReports : null
+  const reports = ownReports?.rows ?? []
+  /** `overtimeGenerateReady`: only the server's answer for this person in this company is "read". A later answer still counts. */
+  const reportsState: OvertimeReadState = ownReports && ownReports.state !== 'reading' ? ownReports.state : waitedFor === personKey ? 'failed' : 'reading'
+  const readReportsAgain = () => {
+    setWaitedFor('')
+    setAttempt((n) => n + 1)
+  }
+
   /** `overtimeReportCheck` for one saved report, over that report's own range. */
   const checkReport = (report: Parameters<typeof overtimeReportCheck>[0]['report']): OvertimeReportCheck =>
     overtimeReportCheck({ report, reads, personIds: operativeIds, bookings, reviews, requests, organization: orgDoc, timeZone })
@@ -147,5 +155,5 @@ export function usePersonOvertime(input: PersonOvertimeInput) {
     outOfDate: checkReport(report) === 'outOfDate',
   })
 
-  return { roster, subjectPerson, operativeIds, bookings, reviews, requests, reports, reportsFailed, loadError, checkReport, reportPdfOptions }
+  return { roster, subjectPerson, operativeIds, bookings, reviews, requests, reports, reportsFailed: ownReports?.state === 'failed', reportsState, readReportsAgain, loadError, checkReport, reportPdfOptions }
 }

@@ -7,7 +7,6 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import {
   variationEditFields,
   variationFields,
-  variationLogEntryFields,
   variationSaveRow,
   type VariationSaveFields,
   type VariationSaveRow,
@@ -75,13 +74,11 @@ export function variationToFirestore(row: Variation): Record<string, unknown> {
   return firestoreSaveFields(variationFields(variationSaveRowOf(row)))
 }
 
-/** Rulebook 1.146.0 `variationEditFields`: only what differs from the copy the editor opened (`base`). */
-export function variationEditWriteFields(base: Variation, next: Variation): DocumentWriteFields {
-  const write = variationEditFields(variationSaveRowOf(base), variationSaveRowOf(next))
+/**
+ * Rulebook 1.146.0 `variationEditFields`: only what differs from the copy the editor opened (`base`), with a changed line
+ * list laid over the one stored now (`stored`, read in the transaction that writes this; 1.198.0).
+ */
+export function variationEditWriteFields(base: Variation, next: Variation, stored?: Record<string, unknown> | null): DocumentWriteFields {
+  const write = variationEditFields(variationSaveRowOf(base), variationSaveRowOf(next), stored)
   return { set: firestoreSaveFields({ fields: write.set, timestampFields: write.timestampFields }), remove: write.remove }
-}
-
-/** Rulebook 1.146.0 `variationLogEntryFields`: the settings-log entry of a save. */
-export function variationLogEntry(base: Variation | null | undefined, next: Variation): Record<string, unknown> {
-  return firestoreSaveFields(variationLogEntryFields(base ? variationSaveRowOf(base) : null, variationSaveRowOf(next)))
 }

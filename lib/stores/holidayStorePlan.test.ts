@@ -5,10 +5,12 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Timestamp } from 'firebase/firestore'
 import { adoptCurrentOrganization } from '../canonical/index.ts'
+import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
 import { useAuthStore } from './authStore.ts'
 import { useOperativeStore } from './operativeStore.ts'
-import { HOLIDAY_RETRY_BACKOFF_MS, replanHolidayBookings, setHolidayListenersForTests, useHolidayStore } from './holidayStore.ts'
+import { HOLIDAY_RETRY_BACKOFF_MS, LEAVE_NOT_SAVED_MESSAGE, replanHolidayBookings, setHolidayListenersForTests, useHolidayStore } from './holidayStore.ts'
 
 type Calls = { ready: number; collection: string[]; plan: string[] }
 
@@ -397,4 +399,47 @@ test('1.56.0 holiday store: an older load\'s listener error never shows once a n
   } finally {
     restore()
   }
+})
+
+// The leave can arrive before the organisation document says which zone the company is in. Leave of 30 December in
+// Dubai starts at 20:00 on the 29th in London: read with London's zone it was the day before, on every page.
+test('leave that arrives before the company zone is known is read again in that zone', async () => {
+  adoptCurrentOrganization('ORG-ZONE', 'UID-M')
+  useAuthStore.setState({ user: { ...manager, id: 'UID-M' } as never })
+  setActiveOrganizationTimeZone(null)
+  let send: ((docs: unknown[], meta?: { authoritative: boolean }) => void) | undefined
+  const { restore } = harness({ ownLeave: false })
+  const listeners = setHolidayListenersForTests({
+    subscribeCollectionLoaded: ((_key: string, _org: string, _name: string, onDocs: typeof send) => {
+      send = onDocs
+      return Promise.resolve()
+    }) as never,
+  })
+  const days = () => useHolidayStore.getState().bookings.map((row) => [row.startDayKey, row.endDayKey, row.dayKeyTimeZone])
+  try {
+    await useHolidayStore.getState().loadBookings('ORG-ZONE')
+    const at = Timestamp.fromDate(new Date('2026-12-29T20:00:00Z'))
+    send?.([{ id: 'h1', data: { userId: 'u', status: 'approved', timeSlot: 'FULL DAY', startDate: at, endDate: at } }], { authoritative: true })
+    setActiveOrganizationTimeZone('Asia/Dubai')
+    assert.deepEqual(days(), [['2026-12-30', '2026-12-30', 'Asia/Dubai']])
+    // Another company's page is open: its rows are never read from the first company's documents.
+    adoptCurrentOrganization('ORG-OTHER', 'UID-M')
+    setActiveOrganizationTimeZone('America/New_York')
+    assert.deepEqual(days(), [['2026-12-30', '2026-12-30', 'Asia/Dubai']])
+  } finally {
+    setActiveOrganizationTimeZone(null)
+    listeners()
+    restore()
+  }
+})
+
+// Somebody removes the leave while the page asks "Change this booking?": the change is refused, not written as a new record.
+test('a change to leave that is gone is refused, never written back', async () => {
+  adoptCurrentOrganization('ORG-GONE', 'UID-M')
+  useHolidayStore.setState({ bookings: [] })
+  const day = new Date('2026-12-30T00:00:00Z')
+  const booking = { id: 'h1', organizationId: 'ORG-GONE', userId: 'UID-M', startDate: day, endDate: day, status: 'approved', timeSlot: 'AM', createdAt: day, updatedAt: day }
+  await assert.rejects(useHolidayStore.getState().saveBooking('ORG-GONE', booking as never), { message: LEAVE_NOT_SAVED_MESSAGE })
+  await assert.rejects(useHolidayStore.getState().requestCancellation('ORG-GONE', booking as never, 'UID-M'), { message: LEAVE_NOT_SAVED_MESSAGE })
+  assert.deepEqual(useHolidayStore.getState().bookings, [])
 })

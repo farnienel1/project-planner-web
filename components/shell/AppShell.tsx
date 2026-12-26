@@ -212,6 +212,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   const { users, loadUsers } = useOrgUserStore()
   const notifications = useNotificationStore((s) => s.notifications)
   const loadNotifications = useNotificationStore((s) => s.loadNotifications)
+  const markAsRead = useNotificationStore((s) => s.markAsRead)
   const markAllAsRead = useNotificationStore((s) => s.markAllAsRead)
   // Every id of the signed-in person (`personIdSet`): the inbox owner ids.
   const ownerIds = useMemo(() => inboxOwnerIds(user, users), [user, users])
@@ -302,21 +303,27 @@ function AppShellInner({ children }: { children: ReactNode }) {
     for (const href of hrefs) router.prefetch(href)
   }, [user, organization, users, router])
 
-  // Once per organisation per session, after the roster has loaded. The roster listener
-  // republishes `users` several times during boot; each pass used to re-read every recipient.
-  const remindersRunForOrg = useRef('')
+  // Once an hour per organisation, after the roster has loaded: a tab left open for days still sends each reminder when
+  // it falls due (what it sent already is remembered). The roster listener republishes `users` several times during
+  // boot; each pass used to re-read every recipient.
+  const remindersRun = useRef('')
   useEffect(() => {
     if (!organization?.id || users.length === 0) return
-    if (remindersRunForOrg.current === organization.id) return
     const orgId = organization.id
-    // Wait for the roster to settle so a partial first snapshot does not miss recipients.
-    const timer = window.setTimeout(() => {
-      if (remindersRunForOrg.current === orgId) return
-      remindersRunForOrg.current = orgId
+    const send = () => {
+      const run = `${orgId}:${Math.floor(Date.now() / 3_600_000)}`
+      if (remindersRun.current === run) return
+      remindersRun.current = run
       // Pay strip: only people whose employment type this viewer can read (`timesheetReminderAudience`).
       void deliverTimesheetRemindersForViewer(orgId, users).catch(() => {})
-    }, 1500)
-    return () => window.clearTimeout(timer)
+    }
+    // Wait for the roster to settle so a partial first snapshot does not miss recipients.
+    const timer = window.setTimeout(send, 1500)
+    const again = window.setInterval(send, 60_000)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearInterval(again)
+    }
   }, [organization?.id, users])
 
   useEffect(() => {
@@ -733,8 +740,11 @@ function AppShellInner({ children }: { children: ReactNode }) {
                     onClose={() => setNotifOpen(false)}
                     notifications={visibleNotifications}
                     user={user}
+                    onOpenRow={(row) => {
+                      if (organization?.id) void markAsRead(organization.id, row.id).catch(() => undefined)
+                    }}
                     onMarkAllRead={() => {
-                      if (organization?.id) void markAllAsRead(organization.id)
+                      if (organization?.id) void markAllAsRead(organization.id).catch(() => undefined)
                     }}
                   />
                 </div>

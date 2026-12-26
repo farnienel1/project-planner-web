@@ -339,6 +339,11 @@ test('1.152.0 P500: leave booked for someone, or taken off, is the rulebook’s 
     relatedId: 'BOOK-1',
     organizationId: 'org-1',
   })
+  // 1.198.0: the same leave changed afterwards has a row of its own (a row is created once).
+  const changed = buildLeaveChangedForPersonNotification({ ...input, kind: 'changed' })
+  assert.equal(changed?.message, booked?.message)
+  assert.notEqual(changed?.id, booked?.id)
+  assert.equal(changed?.relatedId, 'BOOK-1')
   const removed = buildLeaveChangedForPersonNotification({ ...input, kind: 'removed' })
   assert.equal(removed?.type, HOLIDAY_CANCELLED_BY_MANAGER)
   assert.equal(removed?.message, `Alex Manager has cancelled your annual leave request for 20 Oct 2026 – 22 Oct 2026 (AM).`)
@@ -356,4 +361,10 @@ test('1.152.0 P500: nobody is told about a list row with no account, a ghost or 
   assert.equal(buildLeaveChangedForPersonNotification({ ...input, booking: booking({ userId: 'op-row-9' }) }), null)
   assert.equal(buildLeaveChangedForPersonNotification({ ...input, users: [operativeUser({ ghost: true })], booking: booking() }), null)
   assert.equal(buildLeaveChangedForPersonNotification({ ...input, actorUserId: person.id, booking: booking() }), null)
+})
+
+test('1.198.0 §13: Change on the team calendar tells the person, after the save', () => {
+  const calendar = readFileSync(new URL('../../components/annual-leave/OperativeAnnualLeaveCalendar.tsx', import.meta.url), 'utf8')
+  const change = calendar.slice(calendar.indexOf('const confirmChange = async'), calendar.indexOf('const approveRequest = async'))
+  assert.match(change, /await saveBooking\(organization\.id, changed, approvedBooking\)[\s\S]*notifyLeaveChangedForPerson\(\{[\s\S]*booking: changed,\s*kind: 'changed'/)
 })

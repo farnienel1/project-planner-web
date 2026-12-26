@@ -78,7 +78,9 @@ test('103: an old audit stored without the moment it was made counts from its ow
   useSiteAuditStore.setState({ audits: [{ id: 'audit-1' }, newer] as never })
   await useSiteAuditStore.getState().editAudit(ORG, 'audit-1', { opened, next: { ...opened, customTitle: 'South stairs' }, user: manager })
   const audits = useSiteAuditStore.getState().audits
-  assert.equal(audits[0].createdAt.toISOString(), '2025-03-03T00:00:00.000Z')
+  // The older audit stands under the newer one (`siteAuditListOrder`).
+  assert.deepEqual(audits.map((row) => row.id), ['audit-2', 'audit-1'])
+  assert.equal(audits[1].createdAt.toISOString(), '2025-03-03T00:00:00.000Z')
   assert.equal(siteAuditListStats(siteAuditStatsRows(audits), { typeReading: 'stored' }).lastByCreated?.authorName, 'Pat Roe')
 })
 
@@ -146,6 +148,29 @@ test('the company switched while an audit is still being saved: it is saved, and
     adoptCurrentOrganization(ORG, 'u-1')
     await useSiteAuditStore.getState().saveAudit(ORG, input)
     assert.deepEqual(listed(), ['audit-2'])
+  } finally {
+    adoptCurrentOrganization('')
+  }
+})
+
+test('a job\'s audits stand by the audit date: one saved now for an earlier day goes to its own place, and moves when its date is changed', async () => {
+  const input = {
+    projectId: 'job-1', projectJobNumber: 'J-1', projectName: 'Block A', type: 'Safety Audit', authorName: 'Sam Lee',
+    createdByUserId: 'u-1', visibleToOperatives: true, items: [],
+  }
+  const { saveAudit, editAudit } = useSiteAuditStore.getState()
+  const listed = () => useSiteAuditStore.getState().audits.map((row) => row.id)
+  try {
+    adoptCurrentOrganization(ORG, 'u-1')
+    await saveAudit(ORG, { ...input, id: 'today', date: new Date('2026-12-26T00:00:00Z') })
+    await saveAudit(ORG, { ...input, id: 'back-dated', date: new Date('2026-12-01T00:00:00Z') })
+    // Saved on the phone at midday, made before the website's one of the same day.
+    useSiteAuditStore.setState({ audits: [...useSiteAuditStore.getState().audits, { ...mapped(), id: 'phone', date: new Date('2026-12-26T12:00:00Z'), createdAt: new Date('2026-12-26T00:00:01Z') }] })
+    await saveAudit(ORG, { ...input, id: 'audit-1', date: new Date('2026-12-21T00:00:00Z') })
+    assert.deepEqual(listed(), ['today', 'phone', 'audit-1', 'back-dated'])
+    assert.equal(siteAuditListStats(siteAuditStatsRows(useSiteAuditStore.getState().audits), { typeReading: 'stored' }).auditCount, 4)
+    await editAudit(ORG, 'audit-1', { opened, next: { ...opened, dateKey: '2026-11-30' }, user: manager })
+    assert.deepEqual(listed(), ['today', 'phone', 'back-dated', 'audit-1'])
   } finally {
     adoptCurrentOrganization('')
   }

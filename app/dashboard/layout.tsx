@@ -3,7 +3,9 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import type { User } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { AppShell } from '@/components/shell/AppShell'
 import { BillingReadOnlyBanner } from '@/components/billing/BillingReadOnlyBanner'
 import { ProductAnalyticsProvider } from '@/components/analytics/ProductAnalyticsProvider'
@@ -12,6 +14,7 @@ import { SplashScreen } from '@/components/auth/SplashScreen'
 import { PolicyGate } from '@/components/auth/PolicyGate'
 import { CheckEmailScreen } from '@/components/auth/CheckEmailScreen'
 import { hasCustomerOrganisation, isPlatformOwnerEmail } from '@/lib/platform/owner'
+import { CompanyNotOpenedScreen } from '@/components/auth/CompanyNotOpenedScreen'
 import { DeactivatedAccountScreen } from '@/components/auth/DeactivatedAccountScreen'
 import { isMfaGateOpen, mfaVerifyHref } from '@/lib/auth/mfa/mfaClient'
 import { MISSING_USER_PROFILE_SETUP_HREF } from '@/lib/auth/missingProfile'
@@ -32,9 +35,9 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   const router = useRouter()
-  const pathname = usePathname()
-  const { user, firebaseUser, organization, loading, error, mfaPending, mfaVerified, mfaStatusKnown, ensureSignedInProfile } =
+  const { user, firebaseUser, loading, error, mfaPending, mfaVerified, mfaStatusKnown, ensureSignedInProfile } =
     useAuthStore()
+  const companyOpening = useAuthStore((state) => state.companyOpening)
   const profileRetryStarted = useRef(false)
   // Rulebook 1.81.0 §11: the open organisation's names for people, laid over the roster and the signed-in user.
   useEffect(() => installMemberNames(), [])
@@ -99,6 +102,10 @@ export default function DashboardLayout({
   if (!user && firebaseUser) return <SplashScreen />
   if (!user) return <SplashScreen />
   if (!mfaVerified) return <SplashScreen />
+  // Rulebook 1.130.0 §14 (`organizationOpenDecision`): another company than the person's own opens once it says what they
+  // are here; the menu of their own company is never drawn for it.
+  if (companyOpening.decision === 'wait') return <SplashScreen />
+  if (companyOpening.decision === 'refuse') return <CompanyNotOpenedScreen message={companyOpening.message} />
   if (user.isActive === false && !isPlatformOwnerEmail(user.email)) return <DeactivatedAccountScreen />
   if (user.accountConfirmed === false) return <CheckEmailScreen email={user.email} />
   if (
@@ -110,6 +117,19 @@ export default function DashboardLayout({
   ) {
     return <PolicyGate />
   }
+
+  return <CompanyGate user={user}>{children}</CompanyGate>
+}
+
+/**
+ * The open company as it is now: it follows the live document, so a page that stays open locks and opens again by itself
+ * when the subscription lapses or is renewed, or the company is deleted or restored. Behind the sign-in checks above,
+ * because the rules refuse the live document before them.
+ */
+function CompanyGate({ user, children }: { user: User; children: React.ReactNode }) {
+  const pathname = usePathname()
+  const organization = useAuthStore((state) => state.organization)
+  useOrganizationDocument()
 
   // Rulebook 1.15.0 §20 (`organizationDeletionState`): a deleted organisation is locked until it is restored or erased;
   // the platform owner is never locked out.

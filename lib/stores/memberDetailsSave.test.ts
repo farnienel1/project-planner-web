@@ -13,10 +13,11 @@ import { MEMBER_DETAIL_FIELDS, MEMBER_DETAILS_NOT_LOADED_MESSAGE, memberDetailTe
 type Data = Record<string, unknown>
 const { useOrgUserStore } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
-const { sessionUserAfterDocument, useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
+const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
 const { useUserStore } = loadWithFakeFirestore<typeof import('./userStore.ts')>('../stores/userStore.ts')
 const { installMemberDetails } = loadWithFakeFirestore<typeof import('../staff/memberDetailsLive.ts')>('../staff/memberDetailsLive.ts')
 const { saveOwnDetails } = loadWithFakeFirestore<typeof import('../staff/ownDetailsSave.ts')>('../staff/ownDetailsSave.ts')
+const { sessionUserFromCurrentDocument } = loadWithFakeFirestore<typeof import('../auth/sessionUserFromCurrentDocument.ts')>('../auth/sessionUserFromCurrentDocument.ts')
 const { invitationDetailsHere } = loadWithFakeFirestore<typeof import('../staff/invitationDetailsHere.ts')>('../staff/invitationDetailsHere.ts')
 const { applyDeviceOrgMembership, writeWebActiveOrg } = loadWithFakeFirestore<typeof import('../orgMembership/webActiveOrg.ts')>('../orgMembership/webActiveOrg.ts')
 const switches = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
@@ -240,21 +241,18 @@ test('My profile: the own mobile number and photo go on the record in another co
   ])
 })
 
-test('another tab opens their own company: the signed-in person is the account’s own at once, nothing of this company stays', async () => {
+test('another tab opens their own company: this page stays in this one, with the details of this one', async () => {
   const kept = new Map<string, string>()
   const real = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) } })
   try {
     const stored = { ...(store.get('users/sam') as Data), updatedAt: new FakeTimestamp(1_800_000_000_000) }
     const here = { ...(await open('sam')), organizationId: ORG, homeOrganizationId: 'org-a', updatedAt: new Date(1_800_000_000_000) } as User
-    writeWebActiveOrg('sam', ORG)
-    const same = sessionUserAfterDocument(here, stored)
-    assert.deepEqual([same?.organizationId ?? ORG, detailsOf(same ?? here)], [ORG, expected(OF_RECORD)])
-    writeWebActiveOrg('sam', 'org-a')
-    const flipped = sessionUserAfterDocument(same ?? here, stored)!
-    assert.equal(flipped.organizationId, 'org-a')
-    assert.equal(flipped.detailsHere, undefined)
-    assert.deepEqual(detailsOf(flipped), expected(OF_ACCOUNT))
+    for (const remembered of [ORG, 'org-a']) {
+      writeWebActiveOrg('sam', remembered)
+      const heard = sessionUserFromCurrentDocument(here, stored) ?? here
+      assert.deepEqual([heard.organizationId, detailsOf(heard)], [ORG, expected(OF_RECORD)], `another tab is in ${remembered}`)
+    }
   } finally {
     if (real) Object.defineProperty(globalThis, 'localStorage', real)
     else delete (globalThis as Data).localStorage

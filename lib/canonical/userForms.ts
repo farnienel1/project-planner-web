@@ -11,6 +11,7 @@ import { canChangeLineManager } from './peopleAccess'
 import { defaultTimesheetsEnabled } from './peopleDocuments'
 import { readStoredRates } from './payRate'
 import { canManageOperatives, permissionLevelOf, userPermissionFlag } from './permissionLevels'
+import { noticePersonName } from './notificationRecipients'
 import { normalizeDocumentId } from './scheduleSources'
 import { inviteNeedsTrade, staffTradeComplete } from './staffTrade'
 import { normalizeEmploymentType } from './userProfile'
@@ -295,6 +296,31 @@ export function operativeCreatedNotices(
     organizationId: context?.organizationId,
     actorUserId: context?.actorUserId,
     actorEmail: context?.actorEmail,
+    roster: context?.roster,
+  })
+}
+
+/** 1.198.0: "New Manager Created" to the admins once a manager is added, in the iPhone's words; never the person who added them. */
+export function managerCreatedNotices(
+  person: { id: string; firstName?: string | null; surname?: string | null; email?: string | null },
+  context: {
+    /** Who added them: `id`, `email` and the name fields `noticePersonName` reads. */
+    actor: { id: string; email?: string | null } & NonNullable<Parameters<typeof noticePersonName>[0]>
+    organizationId: string
+    roster: Parameters<typeof companyActivityNoticeRows>[0]['roster']
+  }
+): CompanyActivityNoticeRow[] {
+  const id = text(person?.id)
+  if (!id) return []
+  return companyActivityNoticeRows({
+    type: 'manager_created',
+    title: 'New Manager Created',
+    message: `${noticePersonName(context?.actor)} created a new manager: ${noticePersonName(person)}`,
+    key: `managerCreated|${id}`,
+    relatedId: id,
+    organizationId: context?.organizationId,
+    actorUserId: context?.actor?.id,
+    actorEmail: context?.actor?.email,
     roster: context?.roster,
   })
 }

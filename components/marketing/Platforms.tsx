@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { MktIcon } from '@/components/marketing/icons'
 import { StoreBadge } from '@/components/marketing/StoreBadge'
+import { APP_OUT } from '@/lib/marketing/content'
 import { Reveal } from '@/components/marketing/Reveal'
 
 export function Platforms() {
@@ -21,7 +22,9 @@ export function Platforms() {
               <MktIcon name="apple" size={28} />
             </div>
             <h3>iPhone &amp; iPad</h3>
-            <p className="ink2">The full app for managers and operatives, from the App Store.</p>
+            <p className="ink2">
+              The full app for managers and operatives, {APP_OUT.ios ? 'from' : 'coming soon to'} the App Store.
+            </p>
             <div style={{ marginTop: 'auto' }}>
               <StoreBadge store="ios" />
             </div>
@@ -31,7 +34,9 @@ export function Platforms() {
               <MktIcon name="android" size={28} />
             </div>
             <h3>Android</h3>
-            <p className="ink2">Everything on iOS, on any Android phone, from Google Play.</p>
+            <p className="ink2">
+              Everything on iOS, on any Android phone, {APP_OUT.android ? 'from' : 'coming soon to'} Google Play.
+            </p>
             <div style={{ marginTop: 'auto' }}>
               <StoreBadge store="android" />
             </div>

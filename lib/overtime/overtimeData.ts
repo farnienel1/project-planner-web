@@ -24,12 +24,16 @@ import {
   personSignatureName,
   bookingHoursChangedNotice,
   BOOKING_TOMBSTONE_COLLECTION,
+  OVERTIME_BOOKING_CHANGED_MEANWHILE_MESSAGE,
   OVERTIME_REQUEST_REVIEWED_TYPE,
   OVERTIME_REQUEST_SUBMITTED_TYPE,
   bookingHoursChangedRecipients,
   jobManagerIds,
+  normalizeDocumentId,
   overtimeDeciderIsLineManager,
+  overtimeBookingFingerprint,
   overtimeDirectWrites,
+  overtimeLineIsStale,
   overtimeRequestRecipients,
   overtimeRequestSubmittedMessage,
   overtimeRequestWithdrawWriteFields,
@@ -189,17 +193,10 @@ export function listenOvertimeReports(
   organizationId: string,
   userId: string,
   onChange: (rows: Array<ReturnType<typeof parseOvertimeReportDocument>>) => void,
-  onError?: (error: Error) => void
+  onRead?: (state: OvertimeReadState) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, 'overtimeReports'), where('userId', '==', userId))
-  return onSnapshot(
-    q,
-    (snap) =>
-      onChange(
-        overtimeReportsNewestFirst(snap.docs.map((row) => parseOvertimeReportDocument(row.id, row.data())))
-      ),
-    (error) => onError?.(error)
-  )
+  return listenRows(q, (rows) => onChange(overtimeReportsNewestFirst(rows.map((row) => parseOvertimeReportDocument(row.id, row.data())))), onRead)
 }
 
 /**
@@ -425,7 +422,8 @@ export async function returnOvertimeRequest(input: {
   const deciderPerson = rulebookPerson(input.decider, input.users)
   const requesterRow = input.users.find((row) => row.id === result.userId) || input.requester
   const notice = overtimeReturnedMessage({
-    deciderName: [input.decider.firstName, input.decider.surname].filter(Boolean).join(' ') || null,
+    // As the iPhone and the request notice name a person: the name, else the email address.
+    deciderName: noticePersonName(input.decider),
     deciderIsLineManager: requesterRow ? overtimeDeciderIsLineManager(deciderPerson, rulebookPerson(requesterRow, input.users), roster) : false,
   })
   const recipients = overtimeReturnedRecipients(result.userId, deciderPerson, roster)
@@ -454,7 +452,7 @@ export async function returnOvertimeRequest(input: {
 /**
  * A direct tick, X or cog by a PAYE person with no line manager (or the Super Admin) who may edit the booking: the
  * booking change — 1.33.0 or its delete with the tombstone, for an X on an all-overtime day — and the line's review in
- * one batch; when the booking changes, `booking_hours_changed_by_owner` to the job's managers and the person's line
+ * one transaction, never over a booking that changed meanwhile; when the booking changes, `booking_hours_changed_by_owner` to the job's managers and the person's line
  * managers (inbox only).
  */
 export async function applyDirectOvertime(input: {
@@ -477,29 +475,52 @@ export async function applyDirectOvertime(input: {
     platform: 'web',
   })
   if (!writes) return false
-  // Rulebook 1.138.0: the booking as it is before a delete, for the "Booking cancelled" notice (who booked it).
-  const deletedDoc = writes.bookingDelete
-    ? await getDoc(doc(db, 'organizations', input.organizationId, writes.bookingDelete.collection, writes.bookingDelete.bookingId)).catch(() => null)
-    : null
-  const batch = writeBatch(db)
-  if (writes.bookingDelete) {
-    batch.delete(doc(db, 'organizations', input.organizationId, writes.bookingDelete.collection, writes.bookingDelete.bookingId))
-    batch.set(doc(db, 'organizations', input.organizationId, BOOKING_TOMBSTONE_COLLECTION, writes.bookingDelete.bookingId), {
-      ...writes.bookingDelete.tombstone,
-      deletedAt: serverTimestamp(),
+  const { bookingId, collection: bookingCollection } = writes.reviewWrite.fields as { bookingId: string; collection: 'bookings' | 'managerSiteBookings' }
+  const bookingRef = doc(db, 'organizations', input.organizationId, bookingCollection, bookingId)
+  const reviewRef = doc(db, 'organizations', input.organizationId, 'overtimeReviews', writes.reviewWrite.docId)
+  // As in a Return: the booking is read in the transaction that writes, and one that is no longer the booking shown
+  // (`overtimeLineIsStale`) is left as it is. After a dropped answer the step runs again, over its own save: a booking
+  // that is now as this press left it (or gone, when this press deletes it) is saved, and nobody else changed it.
+  let before: Record<string, unknown> | null = null
+  const stored = await runTransaction(db, async (tx) => {
+    // The rules refuse somebody who may not see every booking a booking that is gone, or is theirs no more.
+    const snap = await tx.get(bookingRef).catch((error) => {
+      if ((error as { code?: string })?.code === 'permission-denied') return null
+      throw error
     })
-  }
-  if (writes.bookingWrite) {
-    const update: Record<string, unknown> = { ...writes.bookingWrite.set, ...metadata() }
-    for (const key of writes.bookingWrite.remove) update[key] = deleteField()
-    batch.update(doc(db, 'organizations', input.organizationId, writes.bookingWrite.collection, writes.bookingWrite.bookingId), update)
-  }
-  batch.set(doc(db, 'organizations', input.organizationId, 'overtimeReviews', writes.reviewWrite.docId), {
-    ...writes.reviewWrite.fields,
-    reviewedAt: serverTimestamp(),
-    ...metadata(),
+    const data = snap?.exists() ? (snap.data() as Record<string, unknown>) : null
+    const live = data ? bookingInputFromDoc(bookingCollection, bookingId, data, input.timeZone) : null
+    // Given to somebody else with the same hours, it is not the booking shown either.
+    const theirs = live !== null && normalizeDocumentId(live.personId) !== normalizeDocumentId(input.booking.personId)
+    if (theirs || overtimeLineIsStale(overtimeBookingFingerprint(input.booking), live)) {
+      const written = !theirs && (writes.bookingDelete ? !data : !overtimeLineIsStale(writes.reviewWrite.fields.fingerprint as string, live))
+      // This press's own save left its review as well; a change somebody else made did not.
+      if (before && written) {
+        const review = (await tx.get(reviewRef).catch(() => null))?.data()
+        if (review?.fingerprint === writes.reviewWrite.fields.fingerprint && review?.decision === writes.reviewWrite.fields.decision) return before
+      }
+      throw new OvertimeApprovalRefused(OVERTIME_BOOKING_CHANGED_MEANWHILE_MESSAGE, [bookingId])
+    }
+    before = data
+    if (writes.bookingDelete) {
+      tx.delete(bookingRef)
+      tx.set(doc(db, 'organizations', input.organizationId, BOOKING_TOMBSTONE_COLLECTION, writes.bookingDelete.bookingId), {
+        ...writes.bookingDelete.tombstone,
+        deletedAt: serverTimestamp(),
+      })
+    }
+    if (writes.bookingWrite) {
+      const update: Record<string, unknown> = { ...writes.bookingWrite.set, ...metadata() }
+      for (const key of writes.bookingWrite.remove) update[key] = deleteField()
+      tx.update(bookingRef, update)
+    }
+    tx.set(reviewRef, {
+      ...writes.reviewWrite.fields,
+      reviewedAt: serverTimestamp(),
+      ...metadata(),
+    })
+    return before
   })
-  await batch.commit()
   if (writes.hoursChanged) {
     const recipients = bookingHoursChangedRecipients(
       rulebookPerson(input.person, input.users),
@@ -507,12 +528,13 @@ export async function applyDirectOvertime(input: {
       rulebookRoster(input.users)
     )
     // Rulebook 1.138.0 §13: whoever booked it is told too, unless "Hours changed" below already tells them.
-    if (writes.bookingDelete && deletedDoc?.exists()) {
+    if (writes.bookingDelete) {
       void notifyBookingDocumentCancelled(
         input.organizationId,
         writes.bookingDelete.collection,
         writes.bookingDelete.bookingId,
-        deletedDoc.data() as Record<string, unknown>,
+        // Rulebook 1.138.0: the booking as it was before the delete (who booked it).
+        stored,
         { alreadyNotifiedUserIds: recipients }
       ).catch(() => undefined)
     }

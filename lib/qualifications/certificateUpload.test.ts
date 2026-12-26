@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   QUALIFICATION_CERT_HINT,
   QUALIFICATION_CERT_MAX_BYTES,
@@ -13,6 +14,7 @@ import {
   qualificationCertificateFileError,
   uploadPendingCertificates,
 } from './certificateUpload.ts'
+import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
 
 function file(partial: { name: string; type?: string; size?: number }) {
   return { name: partial.name, type: partial.type || '', size: partial.size ?? 1024 }
@@ -36,6 +38,14 @@ test('1.50.0: photos and PDFs up to 10 MB; Office files and oversized files refu
     qualificationCertificateFileError(file({ name: 'big.pdf', type: 'application/pdf', size: QUALIFICATION_CERT_MAX_BYTES + 1 })) ?? '',
     /too large/
   )
+})
+
+test('a photo over 10 MB is taken, as in the other photo pickers: the upload makes it smaller and checks that', () => {
+  const photo = { name: 'card.jpg', type: 'image/jpeg', size: QUALIFICATION_CERT_MAX_BYTES * 2 }
+  assert.equal(qualificationCertificateFileError(file(photo)), null)
+  assert.match(qualificationCertificateFileError(file({ ...photo, size: QUALIFICATION_CERT_MAX_BYTES * 4 + 1 })) ?? '', /over 40 MB/)
+  const editor = readFileSync(new URL('../../components/qualifications/OperativeQualificationsEditor.tsx', import.meta.url), 'utf8')
+  assert.match(editor, /prepareClientUpload\(file, 'certificate'\)\s*if \(prepared\.error\) throw[\s\S]{0,200}uploadFile\(path, prepared\.file/)
 })
 
 test('uploadPendingCertificates merges new URLs and does not call upload when nothing is pending', async () => {
@@ -158,14 +168,24 @@ test('canonical certificate urls keep the qualification id iOS stores', () => {
   assert.equal(urls['abc-1'], undefined)
 })
 
-test('local date helpers round-trip without UTC day shift', () => {
-  const date = new Date(2026, 8, 21)
-  assert.equal(localDateInputValue(date), '2026-09-21')
-  const parsed = dateFromLocalInputValue('2026-09-21')
-  assert.ok(parsed)
-  assert.equal(parsed.getFullYear(), 2026)
-  assert.equal(parsed.getMonth(), 8)
-  assert.equal(parsed.getDate(), 21)
+test('an expiry is the picked day’s midnight in the company’s zone, and shown as that day, whatever the browser’s zone', () => {
+  assert.equal(dateFromLocalInputValue('2027-03-10', 'Europe/London')?.toISOString(), '2027-03-10T00:00:00.000Z')
+  assert.equal(dateFromLocalInputValue('2027-07-10', 'Europe/London')?.toISOString(), '2027-07-09T23:00:00.000Z')
+  assert.equal(dateFromLocalInputValue('2027-03-10', 'America/New_York')?.toISOString(), '2027-03-10T05:00:00.000Z')
+  for (const zone of ['Europe/London', 'America/New_York', 'Pacific/Auckland']) {
+    for (const day of ['2026-09-21', '2027-03-28', '2027-12-31']) assert.equal(localDateInputValue(dateFromLocalInputValue(day, zone), zone), day, `${zone} ${day}`)
+  }
+  // None given: the open company's zone, never the browser's.
+  setActiveOrganizationTimeZone('America/New_York')
+  assert.equal(dateFromLocalInputValue('2027-03-10')?.toISOString(), '2027-03-10T05:00:00.000Z')
+  assert.equal(localDateInputValue(new Date('2027-03-10T05:00:00.000Z')), '2027-03-10')
+  setActiveOrganizationTimeZone(null)
+  assert.equal(dateFromLocalInputValue(''), undefined)
+  assert.equal(dateFromLocalInputValue('nope'), undefined)
+  assert.equal(localDateInputValue(null), '')
+  // The person's profile page shows it in the same zone.
+  const profile = readFileSync(new URL('../../components/users/UserProfileSummary.tsx', import.meta.url), 'utf8')
+  assert.match(profile, /Expires \$\{englishDayKeyText\(dayKeyInZone\(qual\.expiry, timeZone\), 'dayShortMonthYear'\)\}/)
 })
 
 test('formatCertificateSaveError explains Storage permission failures', () => {

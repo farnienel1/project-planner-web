@@ -148,7 +148,9 @@ export type JobManagerCardAccount = {
 
 /**
  * Who the card can name: the organisation's `managers` catalogue, its users documents (every document, not the email
- * fold) and the open organisation's id (a users document of another organisation is not read).
+ * fold) as its people list has them: at the level and status they have here (`organizationLevelFor`, `isActiveHere`).
+ * Somebody on that list whose own account names another organisation counts like everybody else. `organizationId` is not
+ * read; the apps pass it.
  */
 export type JobManagerRoster = {
   managers?: ReadonlyArray<JobManagerCardCatalogueRow> | null
@@ -180,11 +182,6 @@ export function managerIdsMatch(left: unknown, right: unknown): boolean {
   return idsMatch(a, b) || idsMatch(bareId(a), bareId(b))
 }
 
-function sameOrganisation(user: JobManagerCardAccount, organizationId: string): boolean {
-  if (!organizationId || !clean(user.organizationId)) return true
-  return user.organizationId === organizationId
-}
-
 /** What the manager rules read of a roster, worked out once for every job. */
 type ReadRoster = {
   /** The first loaded row a stored manager id names: `managerIdsMatch`, or that of the row's iOS `stableManagerId`. */
@@ -204,7 +201,6 @@ function matchKeys(id: string): string[] {
 function readRoster(roster: JobManagerRoster | null | undefined): ReadRoster {
   const managers = (roster?.managers || []).filter((row) => row && clean(row.id))
   const users = (roster?.users || []).filter((row) => row && clean(row.id))
-  const organizationId = clean(roster?.organizationId)
   const known = [...managers.map((row) => row.id), ...users.map((row) => row.id)]
   let placeByKey: Map<string, number> | null = null
   const rowOf = (id: string) => {
@@ -229,20 +225,18 @@ function readRoster(roster: JobManagerRoster | null | undefined): ReadRoster {
     const ids = [...(job?.managerIds || [])].map(normalise)
     const primary = job?.managerId ? normalise(job.managerId) : null
     assignmentsOf ??= jobManagerAssignmentsFor(
-      users
-        .filter((user) => sameOrganisation(user, organizationId))
-        .map((user): JobManagerRosterPerson => ({
-          id: user.id,
-          email: user.email ?? '',
-          firstName: user.firstName ?? '',
-          surname: user.surname ?? '',
-          isActive: user.isActive ?? undefined,
-          passwordSet: user.passwordSet ?? undefined,
-          status: user.status ?? null,
-          role: user.role ?? null,
-          isSuperAdmin: user.isSuperAdmin ?? null,
-          permissions: (user.permissions ?? null) as Record<string, unknown> | null,
-        })),
+      users.map((user): JobManagerRosterPerson => ({
+        id: user.id,
+        email: user.email ?? '',
+        firstName: user.firstName ?? '',
+        surname: user.surname ?? '',
+        isActive: user.isActive ?? undefined,
+        passwordSet: user.passwordSet ?? undefined,
+        status: user.status ?? null,
+        role: user.role ?? null,
+        isSuperAdmin: user.isSuperAdmin ?? null,
+        permissions: (user.permissions ?? null) as Record<string, unknown> | null,
+      })),
       managers.map((row) => ({
         id: row.id,
         email: row.email ?? '',
@@ -264,7 +258,7 @@ function readRoster(roster: JobManagerRoster | null | undefined): ReadRoster {
 /**
  * Each manager stored on the job (`managerIds`, then `managerId`) as it reads now (`jobManagerAssignments`), with ids
  * matched loosely to the loaded rows first (`managerIdsMatch`, or a catalogue row's iOS `stableManagerId`) and the
- * stored id given back. Users documents of another organisation are left out.
+ * stored id given back.
  */
 export function jobManagerAssignmentsOnRoster(job: JobManagerCardJob | null | undefined, roster: JobManagerRoster | null | undefined): JobManagerAssignment[] {
   return readRoster(roster).assignments(job)

@@ -8,7 +8,6 @@ import { bookingCoverageIsArchive } from '@/lib/firebase/orgCollectionMerge'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { CalendarDaysIcon, ClockIcon, UserGroupIcon } from '@heroicons/react/24/solid'
-import { withTimeoutFallback } from '@/lib/client/withTimeout'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
@@ -24,15 +23,7 @@ import {
   userTimesheetSubjectIds,
   exportedTimesheetSubjectIds,
 } from '@/lib/permissions'
-import {
-  DEFAULT_INVOICING,
-  DEFAULT_MY_SCHEDULE,
-  DEFAULT_PAYROLL_POLICY,
-  loadOrganizationDetails,
-  type MyScheduleOptions,
-  type OrgInvoicingSettings,
-  type OrgPayrollTimePolicy,
-} from '@/lib/settings/organizationSettings'
+import type { OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
 import {
   currentPaymentRunCopy,
   formatPaymentPeriodLine,
@@ -40,7 +31,9 @@ import {
   organizationCreatedAt,
   periodStartKey,
 } from '@/lib/timesheets/paymentRunCopy'
-import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
+import { retryOrganizationDocument, useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
+import { useLiveTimesheetList } from '@/components/timesheets/useLiveTimesheetList'
+import { failedWhenSlow, useSameWhileEqual, useSlowKey, useTimesheetOrgSettings } from '@/components/timesheets/useTimesheetOrgSettings'
 import { TimesheetsScreen, type TeamTimesheetTab } from '@/components/timesheets/TimesheetsScreen'
 import { TimesheetPeriodPage } from '@/components/timesheets/TimesheetPeriodPage'
 import { TimesheetScreenBoundary } from '@/components/timesheets/TimesheetScreenBoundary'
@@ -81,8 +74,8 @@ import {
 } from '@/lib/timesheets/timesheetRoutes'
 import {
   emptyDayRateHistory,
-  loadOperativeDayRateHistoryOrNull,
   rateHistoryPlanKey,
+  watchWholeDayRateHistory,
   type OperativeDayRateHistoryCollection,
 } from '@/lib/timesheets/dayRateHistoryStorage'
 import {
@@ -179,20 +172,22 @@ export function TimesheetsHub() {
   const { operatives, loadOperatives } = useOperativeStore()
   const { users, loadUsers, loading: usersLoading, rosterServerOrgId } = useOrgUserStore()
   const { projects, smallWorks, loadProjects, loadSmallWorks } = useProjectStore()
-  const [invoicing, setInvoicing] = useState<OrgInvoicingSettings>(DEFAULT_INVOICING)
-  const [payrollPolicy, setPayrollPolicy] = useState<OrgPayrollTimePolicy>(DEFAULT_PAYROLL_POLICY)
-  const [payrollPolicyPrior, setPayrollPolicyPrior] = useState<OrgPayrollTimePolicy | null>(null)
-  const [payrollPolicyEffectiveFrom, setPayrollPolicyEffectiveFrom] = useState<string | null>(null)
-  // Rulebook 1.19.0: the whole working-hours state (history + pending change), so every day of a pay run is priced
-  // under the rules in effect on it — including a change scheduled to start inside the run.
-  const [payrollPolicyState, setPayrollPolicyState] = useState<PayrollTimePolicyState | null>(null)
-  const [scheduleOptions, setScheduleOptions] = useState<MyScheduleOptions>(DEFAULT_MY_SCHEDULE)
-  const [timeZone, setTimeZone] = useState(organizationTimeZone('GB'))
-  const [history, setHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
   // Pay inputs: never price from the defaults or an empty history after a failed or unfinished load.
-  const [detailsLoad, setDetailsLoad] = useState<TimesheetInputLoad>('loading')
-  const [historyLoad, setHistoryLoad] = useState<TimesheetInputLoad>('loading')
   const [inputsAttempt, setInputsAttempt] = useState(0)
+  // Rulebook §1 (`LIVE_COLLECTIONS`): working hours, payment runs and pay rates are live on every timesheet page, so a
+  // change made while a page is open is in the figures shown, signed and exported.
+  const {
+    load: detailsLoad,
+    invoicing,
+    payrollPolicy,
+    payrollPolicyPrior,
+    payrollPolicyEffectiveFrom,
+    payrollPolicyState,
+    scheduleOptions,
+    timeZone,
+  } = useTimesheetOrgSettings(inputsAttempt)
+  const [history, setHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
+  const [historyAnswer, setHistoryAnswer] = useState<TimesheetInputLoad>('loading')
 
   // Pay strip: the signed-in person's employment type comes from their pay profile while `privatePay` is on
   // (`useOwnPayUser`); the session user alone reads as self-employed once the strip has run. Off: unchanged.
@@ -226,49 +221,8 @@ export function TimesheetsHub() {
     if (!canAccessOperativeTimesheets(user, usersLoading, users)) router.replace(TIMESHEETS_HUB_PATH)
   }, [surface, user, users, usersLoading, router])
 
-  // A new organisation (or Retry) starts the details load again (render-time reset, not an effect).
-  const [prevDetailsKey, setPrevDetailsKey] = useState({ organizationId: organization?.id, inputsAttempt })
-  if (prevDetailsKey.organizationId !== organization?.id || prevDetailsKey.inputsAttempt !== inputsAttempt) {
-    setPrevDetailsKey({ organizationId: organization?.id, inputsAttempt })
-    if (organization?.id) setDetailsLoad('loading')
-  }
-
   useEffect(() => {
-    if (!organization?.id) return
-    let cancelled = false
-    let settled = false
-    loadUsers(organization.id)
-    const detailsPromise = loadOrganizationDetails(organization.id)
-    const applyDetails = (details: Awaited<ReturnType<typeof loadOrganizationDetails>>) => {
-      if (cancelled) return
-      if (!details) {
-        setDetailsLoad('failed')
-        return
-      }
-      settled = true
-      if (details.payrollTimePolicy) setPayrollPolicy(details.payrollTimePolicy)
-      setPayrollPolicyPrior(details.payrollTimePolicyPrior ?? null)
-      setPayrollPolicyEffectiveFrom(details.payrollTimePolicyEffectiveFrom ?? null)
-      setPayrollPolicyState(details.payrollTimePolicyState ?? null)
-      if (details.invoicing) setInvoicing(details.invoicing)
-      if (details.myScheduleOptions) setScheduleOptions(details.myScheduleOptions)
-      setTimeZone(organizationTimeZone(details.countryCode))
-      setDetailsLoad('loaded')
-    }
-    // A slow read shows the error with Retry after 8 s; the read keeps running and still applies when it lands.
-    void withTimeoutFallback(detailsPromise, 8_000, null)
-      .then((details) => {
-        if (!cancelled && !settled && !details) setDetailsLoad('failed')
-      })
-      .catch(() => {})
-    void detailsPromise
-      .then((details) => applyDetails(details))
-      .catch(() => {
-        if (!cancelled) setDetailsLoad('failed')
-      })
-    return () => {
-      cancelled = true
-    }
+    if (organization?.id) loadUsers(organization.id)
   }, [organization?.id, loadUsers, inputsAttempt])
 
   // Rulebook 1.47.0 §8: the hub's "My timesheets" entry shows the yellow triangle when a signed sheet's bookings changed,
@@ -283,20 +237,15 @@ export function TimesheetsHub() {
   // Whose history is read follows the people list and this company's line managers: read again when that changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const historyPlan = useMemo(() => rateHistoryPlanKey(organization?.id), [organization?.id, user, users, operatives, payProfilesStatus])
-  // A new booking window, other people to read (or Retry) starts the pay-history load again (render-time reset, not an effect).
-  const historyKey = { organizationId: organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt, historyPlan }
+  // Other people to read (or Retry) starts the pay history again (render-time reset, not an effect).
+  const historyKey = `${organization?.id ?? ''}|${needsNestedCatalogue}|${inputsAttempt}|${historyPlan}`
   const [prevHistoryKey, setPrevHistoryKey] = useState(historyKey)
-  if (
-    prevHistoryKey.organizationId !== historyKey.organizationId ||
-    prevHistoryKey.needsNestedCatalogue !== historyKey.needsNestedCatalogue ||
-    prevHistoryKey.surface !== historyKey.surface ||
-    prevHistoryKey.hubScanFromDayKey !== historyKey.hubScanFromDayKey ||
-    prevHistoryKey.inputsAttempt !== historyKey.inputsAttempt ||
-    prevHistoryKey.historyPlan !== historyKey.historyPlan
-  ) {
+  if (prevHistoryKey !== historyKey) {
     setPrevHistoryKey(historyKey)
-    if (historyKey.organizationId && historyKey.needsNestedCatalogue) setHistoryLoad('loading')
+    if (organization?.id && needsNestedCatalogue) setHistoryAnswer('loading')
   }
+  // No answer after a while is said, with Retry; the page goes on listening and the answer still counts when it comes.
+  const historyLoad = failedWhenSlow(historyAnswer, useSlowKey(historyAnswer === 'loading' && needsNestedCatalogue, historyKey), historyKey)
 
   useEffect(() => {
     if (!organization?.id || !needsNestedCatalogue) return
@@ -321,24 +270,11 @@ export function TimesheetsHub() {
 
   useEffect(() => {
     if (!organization?.id || !needsNestedCatalogue) return
-    let cancelled = false
-    loadOperativeDayRateHistoryOrNull(organization.id)
-      .then((rows) => {
-        if (cancelled) return
-        if (rows) {
-          setHistory(rows)
-          setHistoryLoad('loaded')
-        } else {
-          setHistoryLoad('failed')
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setHistoryLoad('failed')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [organization?.id, needsNestedCatalogue, surface, hubScanFromDayKey, inputsAttempt, historyPlan])
+    return watchWholeDayRateHistory(organization.id, (rows) => {
+      if (rows) setHistory(rows)
+      setHistoryAnswer(rows ? 'loaded' : 'failed')
+    })
+  }, [organization?.id, needsNestedCatalogue, inputsAttempt, historyPlan])
 
   const runCopy = useMemo(() => currentPaymentRunCopy(invoicing, new Date(), timeZone), [invoicing, timeZone])
   // The User timesheets tile's own counts (loaded by the tile as before), repeated display-only in the band.
@@ -363,7 +299,8 @@ export function TimesheetsHub() {
       ),
     [invoicing, timeZone, currentPeriod, listFromDayKey]
   )
-  const selectedPeriod = useMemo(() => {
+  // The same days keep the same period, so a settings save elsewhere never loads the open sheet again.
+  const selectedPeriod = useSameWhileEqual(useMemo(() => {
     if (!periodParam) return currentPeriod
     if (periodEndParam) {
       return { start: dateFromDayKey(periodParam, timeZone), end: dateFromDayKey(periodEndParam, timeZone) }
@@ -377,7 +314,7 @@ export function TimesheetsHub() {
     } catch {
       return currentPeriod
     }
-  }, [periodParam, periodEndParam, invoicing, currentPeriod, pastPeriods, timeZone])
+  }, [periodParam, periodEndParam, invoicing, currentPeriod, pastPeriods, timeZone]))
 
   const legacyRedirect = pathSurface === 'hub' ? legacyTimesheetRedirect(searchParams.get('surface'), searchParams.toString()) : null
 
@@ -406,6 +343,7 @@ export function TimesheetsHub() {
     ...timesheetInputsStatus({ details: detailsLoad, history: historyLoad, payProfiles }),
     retry: () => {
       setInputsAttempt((value) => value + 1)
+      retryOrganizationDocument()
       retryPayProfiles(organization?.id, ownPay.status)
     },
   })
@@ -724,6 +662,17 @@ function MineTimesheetsList({
 }) {
   const router = useRouter()
   const [drafts, setDrafts] = useState<Map<string, TimesheetDraft>>(new Map())
+  // The statuses follow a sign-off or an export by somebody else while the page is open (RULEBOOK §2).
+  const { changes, load: loadLive } = useLiveTimesheetList(organizationId)
+  // The person's own sheets could not be read: said, with "Try again", and tried again when the connection is back.
+  const [unread, setUnread] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!unread) return
+    const again = () => setAttempt((value) => value + 1)
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [unread])
   const [discoveredPast, setDiscoveredPast] = useState<Array<{ start: Date; end: Date }>>(pastPeriods)
 
   // New past periods from the parent replace the list (render-time reset, not an effect).
@@ -764,9 +713,17 @@ function MineTimesheetsList({
       // Rulebook 1.194.0 (point 23): the viewer's own list, so also a login they had before that is gone.
       own: true,
     })
-    listPersonTimesheetStates(organizationId, plan.ids, 400, 'latest', plan.includeDocumentPrefix)
+    const { read, shown } = loadLive()
+    let ownUnread = false
+    listPersonTimesheetStates(organizationId, plan.ids, 400, 'latest', plan.includeDocumentPrefix, read, () => {
+      ownUnread = true
+    })
       .then(async (rows) => {
       if (cancelled) return
+      shown()
+      setUnread(ownUnread)
+      // Nothing read is not "no timesheets": what is on the screen stays.
+      if (ownUnread && rows.length === 0) return
       const byKey = new Map<string, { start: Date; end: Date }>()
       for (const period of pastPeriods) byKey.set(periodKey(period), period)
       const live = timesheetPeriodFromInvoicing({
@@ -825,12 +782,14 @@ function MineTimesheetsList({
       }
       setDrafts(next)
     })
+      // Their list was read and is empty; a person without one timesheet may not look for older ones by document id.
+      .catch((error) => console.warn('[timesheets] My Timesheets: no older sheet could be looked up', error))
     return () => {
       cancelled = true
     }
     // `subjectIds` is read through `subjectIdsKey` (a new roster array with the same ids does not reload).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organizationId, subject.id, subjectIdsKey, subjectIsOperative, subjectIsAdmin, lookupPrivatePay, currentPeriod, pastPeriods, invoicing, timeZone])
+  }, [organizationId, subject.id, subjectIdsKey, subjectIsOperative, subjectIsAdmin, lookupPrivatePay, currentPeriod, pastPeriods, invoicing, timeZone, changes, attempt, loadLive])
 
   // Rulebook 1.47.0 §8: a signed, unexported sheet whose bookings changed is back with the person.
   const changeOf = (period: { start: Date; end: Date }) =>
@@ -871,6 +830,16 @@ function MineTimesheetsList({
           <span className="pu-sub">Review bookings, add extras, and sign your timesheet.</span>
         </ActionCard>
       </WithChangedTriangle>
+      {unread ? (
+        <div className="stack" style={{ gap: 8, alignItems: 'flex-start' }}>
+          <p className="pu-err" role="alert">
+            {TIMESHEETS_LOAD_FAILED_MESSAGE}
+          </p>
+          <button type="button" className="pu-btn" onClick={() => setAttempt((value) => value + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : null}
       {pending.length > 0 ? (
         <Card title="Pending timesheets" subtitle="You signed — waiting for your line manager to counter-sign, or bookings changed and it needs signing again.">
           <DataTable
@@ -1039,6 +1008,8 @@ function ManagerTimesheetsTile({
 }) {
   const [loaded, setLoaded] = useState<{ sheets: TimesheetQueueStoredSheet[]; exportedCount: number } | 'empty' | 'failed' | null>(null)
   const [repairs, setRepairs] = useState(0)
+  // The counts follow what other people sign, sign off and export while the hub is open (RULEBOOK §2).
+  const { changes, load: loadLive } = useLiveTimesheetList(organizationId)
   // Final review of #381: a failed load is tried again when the browser comes back online or the window regains focus
   // (the tile is itself a button, so it cannot hold a Retry button).
   const [retries, setRetries] = useState(0)
@@ -1072,6 +1043,7 @@ function ManagerTimesheetsTile({
     let cancelled = false
     // A new attempt clears a previous failure (shown as '–' while it loads); every other state stays until it answers.
     setLoaded((previous) => (previous === 'failed' ? null : previous))
+    const { read, shown } = loadLive()
     Promise.all([
       reviewIds.length > 0
         ? // Rulebook 1.66.0 §8 (owner decision 17 Nov): every stored sheet, however old — never only the recent runs.
@@ -1082,6 +1054,7 @@ function ManagerTimesheetsTile({
             // Admins: the recent runs are also read by `weekStartKey`, so a sheet stored under another spelling of an id
             // (or with no `userId`) stays listed for them (guardrail 3).
             recentRunStartDayKeys: hasAdminAccess(user) ? runs.map((run) => periodStartKey(run.start, timeZone)) : undefined,
+            read,
           })
         : Promise.resolve([] as TimesheetQueueStoredSheet[]),
       // 17 Nov follow-up: the same Exported list as User Timesheets → Exported (former ids matched; admins also count
@@ -1095,11 +1068,13 @@ function ManagerTimesheetsTile({
         rosterLoaded,
         viewerIsOperative: isOperativeMode(user),
         viewerIsAdmin: hasAdminAccess(user),
+        read,
       }),
     ])
       .then(([sheets, exportedRows]) => {
         if (cancelled) return
         setLoaded({ sheets, exportedCount: exportedRows.length })
+        shown()
       })
       .catch(() => {
         // Rulebook 1.66.0 §8: a failed load is shown (the message User Timesheets uses), never 0 / 0 / 0.
@@ -1110,7 +1085,7 @@ function ManagerTimesheetsTile({
     }
     // `runs` is read through `runsKey`, the people through `queryKey` (ids), the roster through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [organizationId, users.length === 0, queryKey, runsKey, timeZone, repairs, retries])
+  }, [organizationId, users.length === 0, queryKey, runsKey, timeZone, repairs, retries, changes, loadLive])
 
   useEffect(() => {
     if (loaded !== 'failed' || typeof window === 'undefined') return
@@ -1137,7 +1112,7 @@ function ManagerTimesheetsTile({
     })
     // The catalogue is read as it is when this runs; re-run when its bookings or load state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, user, users, invoicing, timeZone, changeCatalogue.bookings, changeCatalogue.managerSiteBookings, changeCatalogue.liveLoaded])
+  }, [loaded, user, users, invoicing, timeZone, changeCatalogue.history, changeCatalogue.bookings, changeCatalogue.managerSiteBookings, changeCatalogue.liveLoaded])
   const stats = useMemo(() => {
     if (loaded == null || loaded === 'failed') return null
     if (loaded === 'empty') return { awaiting: 0, signed: 0, exported: 0 }

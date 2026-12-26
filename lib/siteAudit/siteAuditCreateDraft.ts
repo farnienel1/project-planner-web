@@ -12,7 +12,7 @@ import {
   type WorksTab,
   type WorksTabCounts,
 } from '@/lib/canonical'
-import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
 import type { SiteAuditOutboxRecord } from '@/lib/siteAudit/siteAuditOutbox'
 import type { PhotoUpload } from '@/lib/siteAudit/auditPhotoUploads'
@@ -91,6 +91,11 @@ export function siteAuditDateText(dayKey: string, timeZone: string): string {
   } catch {
     return dayKey
   }
+}
+
+/** The day of a saved audit in the same words, in the company's zone whatever the browser's own. */
+export function siteAuditDayText(date: Date, timeZone: string): string {
+  return siteAuditDateText(dayKeyInZone(date, timeZone), timeZone)
 }
 
 export const SITE_AUDIT_LEAVE_CONFIRM_MESSAGE = 'Leave this audit? Your photos and details will be lost.'

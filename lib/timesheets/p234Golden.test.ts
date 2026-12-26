@@ -108,7 +108,7 @@ const TS = Timestamp as unknown as new (s: number, n: number) => unknown
 const sheets = storedSheets(TS)
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16)
 
-function save(sheetName: string, editName: string, writerName: string, withBase: boolean) {
+function saveAsWritten(sheetName: string, editName: string, writerName: string, withBase: boolean) {
   const sheet = sheets[sheetName]
   const writer = writers[writerName]
   const read = (): GoldenDraft =>
@@ -128,6 +128,21 @@ function save(sheetName: string, editName: string, writerName: string, withBase:
     })
   )
 }
+
+/** The recording is of what is saved. A new signature is saved in a transaction since 26 Dec: the same write, one locked step. */
+async function save(...what: Parameters<typeof saveAsWritten>) {
+  const { calls, result } = await saveAsWritten(...what)
+  return { calls: calls.map((call) => ({ ...call, op: call.op.replace(/^tx\./, '') })), result }
+}
+
+test('P234 save: a new signature is one locked step, any other save is not', async () => {
+  const ops = async (...what: Parameters<typeof saveAsWritten>) => (await saveAsWritten(...what)).calls.map((call) => call.op)
+  assert.deepEqual(await ops('none', 'ownerSigns', 'owner', false), ['tx.set'])
+  assert.deepEqual(await ops('open', 'ownerSigns', 'owner', true), ['tx.update'])
+  assert.deepEqual(await ops('signed', 'reviewerSigns', 'reviewer', true), ['tx.update'])
+  assert.deepEqual(await ops('signed', 'ownerNote', 'owner', true), ['update'])
+  assert.deepEqual(await ops('none', 'ownerExtras', 'owner', false), ['set'])
+})
 
 const named: Array<[string, string, string, string, boolean]> = [
   ["owner's first save", 'none', 'ownerExtras', 'owner', false],

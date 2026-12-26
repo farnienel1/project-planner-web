@@ -21,6 +21,7 @@
 import { useSyncExternalStore } from 'react'
 import { collection, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { keepListening } from '@/lib/firebase/keepListening'
 import { MEMBER_LINE_MANAGERS_COLLECTION, withOrganizationLineManager } from '@/lib/canonical'
 import { refreshPayProfilesForNewPeople } from '@/lib/pay/payProfileOverlay'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -125,10 +126,11 @@ function listen(nextOrganizationId: string) {
   notify()
   if (!nextOrganizationId) return
   const forOrg = nextOrganizationId
-  unsubscribe = onSnapshot(
+  unsubscribe = keepListening((heard, failed) => onSnapshot(
     collection(getFirebaseDb(), 'organizations', forOrg, MEMBER_LINE_MANAGERS_COLLECTION),
     (snap) => {
       if (organizationId !== forOrg) return
+      heard()
       const next = new Map<string, Record<string, unknown>>()
       for (const row of snap.docs) next.set(row.id.toLowerCase(), row.data() as Record<string, unknown>)
       records = next
@@ -139,8 +141,9 @@ function listen(nextOrganizationId: string) {
     (error) => {
       // Rules before 1.88.0 refuse the collection: the users document stays the source.
       console.warn('[memberLineManagers] listener failed', error instanceof Error ? error.message : 'unknown')
+      failed()
     }
-  )
+  ))
 }
 
 /** Starts the open company's `memberLineManagers` listener. Idempotent; called by the dashboard layout. */

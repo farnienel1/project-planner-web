@@ -18,6 +18,7 @@ import {
   signInEmailMessage,
   signInFormMessages,
   siteAuditAuthoredJobIds,
+  siteAuditListOrder,
   siteAuditListStats,
   siteAuditTypeChip,
   siteAuditsVisibleToViewer,
@@ -87,6 +88,19 @@ export function launchJCases(): LaunchJCase[] {
     add('siteAuditTypeChip', `an unknown type read as ${typeReading}`, ['Damp survey', typeReading], siteAuditTypeChip)
   }
   add('siteAuditListStats', 'no audits', [[], { typeReading: 'general' }], siteAuditListStats)
+  // By the audit date's day in the company's zone, then the one made last. `midday` and `midnight` are one day in London.
+  const listed = [
+    { id: 'B-BACKDATED', dateMs: Date.UTC(2026, 10, 2), createdAtMs: Date.UTC(2026, 11, 20, 9) },
+    { id: 'a-midday', dateMs: Date.UTC(2026, 11, 10, 12), createdAtMs: Date.UTC(2026, 11, 10, 12) },
+    { id: 'A-MIDNIGHT', dateMs: Date.UTC(2026, 11, 10), createdAtMs: Date.UTC(2026, 11, 11, 8) },
+    { id: 'no-date', dateMs: null, createdAtMs: Date.UTC(2026, 11, 5, 9) },
+    { id: 'late', dateMs: Date.UTC(2026, 11, 9, 23, 30), createdAtMs: Date.UTC(2026, 11, 12, 8) },
+    { id: 'z-same', dateMs: Date.UTC(2026, 10, 2), createdAtMs: Date.UTC(2026, 11, 20, 9) },
+    { id: 'nothing', dateMs: null, createdAtMs: null },
+  ]
+  add('siteAuditListOrder', 'by audit date, the same day the one made last first', [listed, 'Europe/London'], siteAuditListOrder as never)
+  add('siteAuditListOrder', 'the day is the company\'s own', [listed, 'Europe/Paris'], siteAuditListOrder as never)
+  add('siteAuditListOrder', 'no audits', [null, null], siteAuditListOrder as never)
 
   // P28: health & safety hub.
   const nowMs = Date.UTC(2026, 11, 16, 10, 0)

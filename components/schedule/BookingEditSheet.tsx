@@ -22,7 +22,7 @@ import { OvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 
 export function BookingEditSheet({
-  booking,
+  booking: liveBooking,
   operativeName,
   projectName,
   onSave,
@@ -54,6 +54,9 @@ export function BookingEditSheet({
   allowReplace?: boolean
 }) {
   const conflictGate = useBookingConflictGate()
+  // The booking as this sheet opened it: a save sends only what was changed here. What somebody else saved meanwhile (a
+  // note, the hours, the overtime rate) stays, also where the page hands the live booking in.
+  const [booking] = useState(liveBooking)
   // Rulebook 1.17.0 §4.3: the live organisation document, so the weekend note, prefill and break check read the
   // working hours in effect on the booking day (`effectivePayrollTimePolicy` in bookingSlotRules).
   useOrganizationDocument()
@@ -137,7 +140,7 @@ export function BookingEditSheet({
       await onSave({
         // The four hours fields, or none of them when the hours were not changed (a parent spreads what it is given).
         ...hours.write,
-        notes,
+        ...(isNew || notes !== (booking.notes || '') ? { notes } : {}),
         // Only when changed: a number sets it, null removes it (the converter deletes the field); untouched keeps it.
         ...(overtimeRate !== storedRate ? { otMultiplierOverride: overtimeRate } : {}),
       }, { replaces: allReplacedBookings(choices) })

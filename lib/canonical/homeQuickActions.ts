@@ -16,7 +16,7 @@ import { canOpenClients, canOpenJobTypes, canOpenNavigationPage, staffAccountRol
 import { canManageMaterialCatalogue } from './materialOrderAccess'
 import { canManageOperatives, canOpenWeeklyReport, effectivePermissions, permissionLevelOf } from './permissionLevels'
 import { canEditWorkCatalogue, isStaffAccount } from './staffAccess'
-import { documentOrganizationId } from './peopleDocuments'
+import { operativesManagerWritesAccepted } from './orgLineManagers'
 import { normalizeEmploymentType } from './userProfile'
 
 export type HomeQuickActionTile = {
@@ -186,26 +186,6 @@ export function canOpenTimesheets(user: unknown, options?: HomeQuickActionOption
   if (!known(user)) return false
   if (permissionLevelOf(user) === 'operative' || isStaffAccount(staffAccountRoleOf(user))) return true
   return options?.hasMyTimesheets ?? normalizeEmploymentType(user.employmentType) === 'self_employed'
-}
-
-function storedTrue(value: unknown): boolean {
-  return value === true || value === 1
-}
-
-/**
- * Whether the security rules accept an Operatives manager's people writes: `manager` and `operatives` stored on at the
- * TOP level of their users document (a flag only in the `permissions` map does not count) with `operativeMode` not on,
- * and that document's organisation is the open one. An app that passes a
- * parsed user passes the stored top-level values as `storedTopLevelFlags`.
- */
-export function operativesManagerWritesAccepted(user: unknown, options?: HomeQuickActionOptions | null): boolean {
-  if (!known(user)) return false
-  const flags = known(user.storedTopLevelFlags) ? user.storedTopLevelFlags : user
-  if (!storedTrue(flags.manager) || !storedTrue(flags.operatives) || storedTrue(flags.operativeMode)) return false
-  const own = documentOrganizationId(user.organizationId)
-  const home = documentOrganizationId(user.homeOrganizationId) ?? own
-  const open = documentOrganizationId(options?.organizationId) ?? own
-  return !home || (open !== null && home.toLowerCase() === open.toLowerCase())
 }
 
 /** Add user: admins (any level); an Operatives manager, operatives only, where the security rules accept it. */

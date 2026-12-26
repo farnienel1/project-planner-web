@@ -27,11 +27,6 @@ service cloud.firestore {
     return pp.get('r', pp.get('h', null));
   }
 
-  function callerHomeIsOperative() {
-    let u = callerHomeFlags();
-    return 'o' in u && !('a' in u);
-  }
-
   function userDocOrganizationMatches(userData, orgId) {
     let v = userData.get('organizationId', null);
     let o = orgId.lower();
@@ -1411,7 +1406,7 @@ service cloud.firestore {
       return uid is string && uid.matches('[^/]+') && uid != request.auth.uid &&
         d.get('hasNoLineManager', false) != true &&
         request.auth.uid in lineManagerIdList(d) &&
-        !callerHomeIsOperative();
+        callerOrg(orgId)[0] != 'operative';
     }
     function overtimeCallerIsStaffHere() {
       let u = callerHomeFlags();
@@ -1765,7 +1760,7 @@ service cloud.firestore {
         let hp0 = /databases/(default)/documents/users/$(u);
         let ch = callerHomeData();
         let fu = ch.get('formerUserIds', []);
-        return orgAdminEither(orgId) || !callerHomeIsOperative() && u is string && exists(hp0) &&
+        return orgAdminEither(orgId) || callerOrg(orgId)[0] != 'operative' && u is string &&
           lineManagerIdList(lmData(u, get(hp0).data)).hasAny([request.auth.uid].concat(
             fu is list && homeOrgIs(ch, orgId) ? fu : []));
       }
@@ -1848,6 +1843,7 @@ service cloud.firestore {
           resource.data.get('managerSignedAt', null) == null && resource.data.get('exportedAt', null) == null &&
           tsEmptyish(resource.data.get('payrollLineReviews', null)) && tsEmptyish(resource.data.get('extraEntryReviews', null))
         ) : (tsReviewer() && !tsExportedIn(resource.data))))
+          : settingId.matches('healthSafety_.*') ? settingId.matches('.*_signature_.*') && staffHere()
           : (anyoneSetting() || !settingId.matches('^variation(s|Item)_.*') && staffHere())
       ))) ? (!tsId() || (settingId.matches('.*_rev[0-9]+$') ? (settingId.matches('.*_rev[1-9][0-9]?$') && (request.method == 'delete' ? !tsIdIsCallers(resource.data.userId)
           : request.resource.data.get('revisionDraft', null) in [null, resource.data.get('revisionDraft', null)] && !affected().hasAny(['revisionOf','revision','previousVersionId','revisionCreatedBy','revisionCreatedAt'].concat(tsIdIsCallers(resource.data.userId) ? ['priceWorkEntries','expenseEntries','lateExtras'].concat(resource.data.get('revisionDraft', null) == true ? request.resource.data.keys().concat(resource.data.keys()) : []) : []))))
@@ -2058,10 +2054,10 @@ service cloud.firestore {
       }
       function hbCanDecide(data) {
         let userId2 = data.get('userId', null);
-        return (hbIsOwner(data) || callerHomeIsOperative()) ? false : (('E' in callerOrg(orgId) || isPlatformOwner()) ? true :
+        let c = callerOrg(orgId);
+        return (hbIsOwner(data) || c[0] == 'operative' || 'h' in c && !('H' in c) && 'o' in callerHomeFlags()) ? false : (('E' in c || isPlatformOwner()) ? true :
           ((userId2 is string &&
-            userId2.size() > 0 &&
-            exists(userPath(userId2))) && request.auth.uid in lineManagerIdList(lmData(userId2, get(userPath(userId2)).data))));
+            userId2.size() > 0) && request.auth.uid in lineManagerIdList(lmData(userId2, get(userPath(userId2)).data))));
       }
 
       function hbIsRequestShape(next) {
@@ -2169,8 +2165,8 @@ service cloud.firestore {
       return request.auth.uid == subjectId ||
         request.auth.token.email is string && subject.get('email', '') is string &&
          subject.get('email', '').lower() == request.auth.token.email.lower() ||
-        lmToo && lineManagerIdList(lmData(subjectId, subject)).hasAny([request.auth.uid]) && !callerHomeIsOperative() ||
-        managerMayManageOperative(subjectId, subject);
+        lmToo && lineManagerIdList(lmData(subjectId, subject)).hasAny([request.auth.uid]) && callerOrg(orgId)[0] != 'operative' ||
+        'h' in callerOrg(orgId) && managerMayManageOperative(subjectId, subject);
     }
     function payRowLinkText(row, key) {
       let v = row.get(key, '');
@@ -2186,9 +2182,9 @@ service cloud.firestore {
     }
 
     function canViewPayOfAsMember(subjectId, lmToo) {
-      return subjectId is string && subjectId.size() > 0 && (
-        (exists((/databases/(default)/documents/users/$(subjectId))) && canViewPayOfUser(subjectId, get((/databases/(default)/documents/users/$(subjectId))).data, lmToo)) ||
-        !exists((/databases/(default)/documents/users/$(subjectId))) && get(payOperativeRowPath(subjectId)) != null && ((
+      let u = get(userPath(subjectId));
+      return subjectId is string && subjectId.size() > 0 && (u != null ? canViewPayOfUser(subjectId, u.data, lmToo) :
+        get(payOperativeRowPath(subjectId)) != null && ((
         request.auth.token.email is string &&
         string(get(payOperativeRowPath(subjectId)).data.get('email', '')).lower() == request.auth.token.email.lower()
       ) ||

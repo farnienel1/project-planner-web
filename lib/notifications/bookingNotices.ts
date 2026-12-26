@@ -19,7 +19,7 @@ import type { Booking, Project, User } from '@/types'
 export const BOOKING_NOTICE_GATHER_MS = 2500
 
 /** What the notice reads of a new booking; `place` for a manager's booking that is not on a job. */
-type NewBooking = Pick<Booking, 'organizationId' | 'projectId' | 'operativeId' | 'date' | 'bookedBy'> & {
+type NewBooking = Pick<Booking, 'id' | 'organizationId' | 'projectId' | 'operativeId' | 'date' | 'bookedBy'> & {
   place?: Pick<ManagerSiteBooking, 'locationType' | 'customLocationName'>
 }
 
@@ -46,6 +46,7 @@ function gatherKey(input: NoticeInput): string {
 export function managerBookingForNotice(booking: ManagerSiteBooking, actor: User | null): NewBooking {
   const onJob = booking.locationType === 'project' || booking.locationType === 'small_work'
   return {
+    id: booking.id,
     organizationId: booking.organizationId,
     projectId: onJob ? String(booking.locationId ?? '').trim() : '',
     operativeId: booking.userId,
@@ -56,18 +57,20 @@ export function managerBookingForNotice(booking: ManagerSiteBooking, actor: User
 }
 
 /**
- * Writes the notices for the bookings of one save (all on the same job, by the same booker): one per person, whichever
- * ids their bookings are filed under (rulebook 1.125.0 §13 `bookingCreatedNotices`).
+ * The notices for the bookings of one save (all on the same job, by the same booker): one per person, whichever ids their
+ * bookings are filed under (rulebook 1.125.0 §13 `bookingCreatedNotices`).
  */
-export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>): Promise<void> {
+export function bookingCreatedRows(inputs: ReadonlyArray<NoticeInput>): ReturnType<typeof bookingCreatedNotices> {
   const first = inputs[0]
-  if (!first) return
-  const notices = bookingCreatedNotices({
+  if (!first) return []
+  return bookingCreatedNotices({
     booked: inputs.map(({ booking }) => {
       const date = booking.date instanceof Date ? booking.date : new Date(booking.date)
       return {
         personId: String(booking.operativeId ?? ''),
         dayKeys: [dayKeyInOrganizationZone(date.toISOString(), first.timeZone)],
+        // A second booking of the same day and job is another notice.
+        bookingIds: [booking.id],
       }
     }),
     booker: first.actor ? rulebookPerson(first.actor, first.users) : null,
@@ -77,8 +80,14 @@ export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>):
     job: first.job ? { id: first.job.id, jobNumber: first.job.jobNumber, siteName: first.job.siteName } : { id: first.booking.projectId },
     place: first.booking.place ?? null,
   })
+}
+
+/** Writes them, each row once. */
+export async function notifyBookingsCreated(inputs: ReadonlyArray<NoticeInput>): Promise<void> {
+  const first = inputs[0]
+  if (!first) return
   await Promise.all(
-    notices.map((notice) =>
+    bookingCreatedRows(inputs).map((notice) =>
       saveInboxNotification({
         id: notice.id,
         organizationId: first.booking.organizationId || '',

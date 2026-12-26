@@ -1,10 +1,11 @@
 /** Point 131: a ready-made qualification the company deletes stays deleted, through web's own reads and writes on the in-memory Firestore. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import type { Operative } from '../../types/index.ts'
 import { missingStarterQualificationCodes } from '../canonical/organizationSettings.ts'
 import { STARTER_QUALIFICATION_LIBRARY } from '../canonical/starterQualificationLibrary.ts'
-import { loadWithFakeFirestore, resetFirestore, store } from '../testing/firestoreFake.ts'
+import { listeners, loadWithFakeFirestore, resetFirestore, store } from '../testing/firestoreFake.ts'
 
 const library = loadWithFakeFirestore<typeof import('./starterLibrary.ts')>('../qualifications/starterLibrary.ts')
 const storage = loadWithFakeFirestore<typeof import('./orgQualificationStorage.ts')>('../qualifications/orgQualificationStorage.ts')
@@ -49,4 +50,24 @@ test('an entry with a name is an entry, whatever is left beside it', async () =>
   resetFirestore({ [at(first.code)]: { removed: true, removedName: 'Old', name: 'New name', hasEndDate: false } })
   const { rows, removed } = await storage.loadOrganisationQualificationLibrary(ORG)
   assert.deepEqual([rows.map((row) => row.name), removed], [['New name'], []])
+})
+
+test('§1: the library is live: entries added, renamed or deleted elsewhere reach an open page, removed marks included', async () => {
+  const seen: Array<{ names: string[]; removed: number }> = []
+  storage.watchOrganisationQualificationLibrary(ORG, ({ rows, removed }) => seen.push({ names: rows.map((row) => row.name), removed: removed.length }))
+  const path = `organizations/${ORG}/qualifications`
+  const arrive = () =>
+    listeners.get(path)!({
+      docs: [...store].filter(([key]) => key.startsWith(`${path}/`)).map(([key, row]) => ({ id: key.slice(path.length + 1), data: () => row })),
+    })
+  arrive()
+  await storage.saveOrganisationQualification(ORG, { id: 'own', name: 'Site rules' })
+  await storage.saveOrganisationQualification(ORG, { id: 'new', name: 'Abseiling' })
+  await library.deleteOrganisationQualification(ORG, { id: first.code, name: first.name })
+  arrive()
+  assert.deepEqual(seen.at(0), { names: ['House rules'], removed: 0 })
+  assert.deepEqual(seen.at(-1), { names: ['Abseiling', 'Site rules'], removed: 1 })
+  for (const screen of ['../../components/qualifications/QualificationsScreen.tsx', '../../components/users/EditUserProfile.tsx']) {
+    assert.match(readFileSync(new URL(screen, import.meta.url), 'utf8'), /watchOrganisationQualificationLibrary\(/, screen)
+  }
 })

@@ -21,6 +21,7 @@ import {
 import { orderWarningListItems } from '@/lib/warnings/warningListOrder'
 import { projectMaterialsPath } from '@/lib/navigation/projectSchedulePaths'
 import { ClashWarningCard } from '@/components/warnings/ClashWarningCard'
+import { ApprovedClashes, type ApprovedClashLists, type ClashToUnapprove } from '@/components/warnings/ApprovedClashes'
 import { displayTitle, type ClashTimelineEntry } from '@/lib/warnings/clashTimeline'
 import { canOpenJobScheduling, canOpenWarningSettings, canViewWarnings } from '@/lib/permissions'
 import type { Operative, User } from '@/types'
@@ -377,6 +378,8 @@ export function WarningsScreen({
   users = [],
   smallWorkIds,
   onAcceptClash,
+  approvedClashes = null,
+  onUnapproveClash,
   onDismissQualification,
   onDismissWarning,
   onDeleteBooking,
@@ -405,6 +408,9 @@ export function WarningsScreen({
     resolutionKey?: string
     pairs?: Array<{ bookingAId: string; bookingBId: string }>
   }) => Promise<void>
+  /** The clashes this viewer sees that are approved (`approvedOrgClashes`); null while the approvals are not read. */
+  approvedClashes?: ApprovedClashLists | null
+  onUnapproveClash?: (clash: ClashToUnapprove) => Promise<void>
   onDismissQualification?: (warning: QualificationExpiryWarning) => Promise<void>
   /**
    * Permanent dismissal on every device: `warningResolutions/{key}` status `dismissed` for every key of one card, in one
@@ -788,6 +794,16 @@ export function WarningsScreen({
           />
         )
       })}
+      {/* Who sees this page approves here, so who sees it takes an approval back (`canViewWarnings`, the open company's role). */}
+      {onUnapproveClash && canViewWarnings(user) ? (
+        <ApprovedClashes
+          key={organization?.id ?? ''}
+          clashes={approvedClashes}
+          sortDirection={sortDirection}
+          hidden={allCount > 0 && !showClashes}
+          onUnapprove={onUnapproveClash}
+        />
+      ) : null}
       {pendingDismiss ? (
         <WarningDismissDialog
           request={pendingDismiss}

@@ -7,10 +7,10 @@ import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import type { Project } from '@/types'
 import { DEFAULT_JOB_TYPES } from '@/types'
-import { collectionJobTypeForName, recoverJobTypesFromWork } from '@/lib/jobTypes/jobTypesStorage'
+import { collectionJobTypeForName, followJobTypes } from '@/lib/jobTypes/jobTypesStorage'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
-import { notifyClientCreated } from '@/lib/notifications/companyActivity'
+import { notifyClientCreated, notifyJobCreated } from '@/lib/notifications/companyActivity'
 import type { ProjectSaveInput } from '@/lib/firebase/projectPayload'
 import { emptyProjectCreateIdentity } from '@/lib/projects/projectCreateRules'
 import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/components/forms/FormShell'
@@ -63,9 +63,11 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   const { managers, loadManagers, saveManager } = useOperativeStore()
   const { users: foldedUsers, rosterDocuments, rosterDocumentsOrgId, rosterLoadedOrgId, loadUsers } = useOrgUserStore()
   // Rulebook 1.30.3: the job-manager rules read every users document, not the email-folded roster.
+  // Nobody while the list held is still the one of the company open before (the picker says it is loading).
+  const listIsOfThisCompany = rosterLoadedOrgId === organization?.id
   const users = useMemo(
-    () => rosterDocumentsFor({ users: foldedUsers, rosterDocuments, rosterDocumentsOrgId }, organization?.id),
-    [foldedUsers, rosterDocuments, rosterDocumentsOrgId, organization?.id]
+    () => (listIsOfThisCompany ? rosterDocumentsFor({ users: foldedUsers, rosterDocuments, rosterDocumentsOrgId }, organization?.id) : []),
+    [listIsOfThisCompany, foldedUsers, rosterDocuments, rosterDocumentsOrgId, organization?.id]
   )
   const timeZone = useOrganizationTimeZone()
   const [saving, setSaving] = useState(false)
@@ -125,8 +127,8 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   )
 
   // The job's own type stays in the list even when no other job uses it.
-  const showRecoveredJobTypes = useEffectEvent((recovered: string[]) => {
-    const names = [...recovered]
+  const showJobTypes = useEffectEvent((shown: string[]) => {
+    const names = [...shown]
     if (initial?.customJobType && !names.includes(initial.customJobType)) {
       names.push(initial.customJobType)
     }
@@ -139,20 +141,21 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       loadClients(organization.id)
       loadManagers(organization.id)
       loadUsers(organization.id)
-      recoverJobTypesFromWork(organization.id)
-        .then((recovered) => showRecoveredJobTypes(recovered))
-        .catch(() => {})
     }
   }, [organization, loadClients, loadManagers, loadUsers])
 
+  // A type added or deleted on another device appears here while the form is open.
+  const jobTypesOrganizationId = organization?.id
+  useEffect(() => (jobTypesOrganizationId ? followJobTypes(jobTypesOrganizationId, (names) => showJobTypes(names)) : undefined), [jobTypesOrganizationId])
+
   const managerOptions = useMemo(
-    () => projectManagerChoices(managers, users, organization?.id),
-    [managers, users, organization?.id]
+    () => projectManagerChoices(managers, users),
+    [managers, users]
   )
 
   const selectedManagers = useMemo(
-    () => projectManagerSelectedEntries(form.managerIds, managers, users, organization?.id),
-    [form.managerIds, managers, users, organization?.id]
+    () => projectManagerSelectedEntries(form.managerIds, managers, users),
+    [form.managerIds, managers, users]
   )
 
   const setAddressField = (patch: Partial<Pick<typeof form, 'addressLine1' | 'addressLine2' | 'townCity' | 'postcode'>>) => {
@@ -277,8 +280,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       const resolvedManagerIds = projectManagerSelectionIds(
         { managerIds: await resolveManagerIds() },
         managers,
-        users,
-        organization.id
+        users
       )
       // Rulebook 1.31.0 `jobManagerRequiredError`: a new project or small works needs a manager.
       const managerRequired = creating ? jobManagerRequiredError(resolvedManagerIds) : null
@@ -363,6 +365,11 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         createdAt: initial?.createdAt,
       }
       const id = await saveProject(input, collection, { base: openedJob })
+      // The other admins are told of a new job, as when it is made on the iPhone (`jobCreatedNotices`).
+      if (creating) {
+        const job = { id, jobNumber: input.jobNumber, siteName: input.siteName }
+        afterPrimaryWrite('notifyJobCreated', notifyJobCreated({ organizationId: organization.id, job, collection, actor: user, users: foldedUsers }))
+      }
       onSaved(id)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save project')
@@ -454,7 +461,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
             choices={managerOptions}
             selected={selectedManagers}
             isSelected={(choice) =>
-              projectManagerChoiceSelected(choice, selectedManagers, managers, users, organization?.id)
+              projectManagerChoiceSelected(choice, selectedManagers, managers, users)
             }
             onAdd={(choice) => {
               setManagerFieldError(false)
@@ -462,7 +469,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
               // 1.42.0: several managers per job — each pick is added to the list (never replaces it).
               setForm((current) => ({
                 ...current,
-                managerIds: projectManagerIdsWith(current.managerIds, choice, managers, users, organization?.id),
+                managerIds: projectManagerIdsWith(current.managerIds, choice, managers, users),
               }))
             }}
             onRemove={(id) => {
@@ -470,7 +477,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
               setRemovedManagerIds((current) => [...current, id])
               setForm((current) => ({
                 ...current,
-                managerIds: projectManagerIdsWithout(current.managerIds, id, managers, users, organization?.id),
+                managerIds: projectManagerIdsWithout(current.managerIds, id, managers, users),
               }))
             }}
             disabled={!userCanChangeJobManagers(user, collection)}

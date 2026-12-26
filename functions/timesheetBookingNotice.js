@@ -24,6 +24,9 @@
  * Every decision is the packed rulebook's; this file only reads documents and writes the row.
  */
 
+const { organizationPerson } = require('./organizationRoster')
+const { personWithPay } = require('./timesheetPayChangeNotice')
+
 function trimmed(value) {
   return String(value ?? '').trim()
 }
@@ -70,12 +73,6 @@ function bookingDocument(canonical, collection, bookingId, data, timeZone) {
   }
 }
 
-function sameOrganization(user, orgId) {
-  const stored = user && user.organizationId
-  const id = typeof stored === 'string' ? stored.split('/').pop() : stored && typeof stored.id === 'string' ? stored.id : ''
-  return trimmed(id) === orgId
-}
-
 /** A sheet as plain values (instants as epoch ms) for the rulebook. */
 function plainSheet(data) {
   const out = { ...data }
@@ -105,6 +102,8 @@ const WEEK_END_SLACK_MS = 2 * 24 * 60 * 60 * 1000
  * `store`:
  *   organization(orgId) → data | null
  *   user(uid) → data | null
+ *   memberships?(orgId, ids) → { [id]: data }             (users/{id}/orgMemberships/{orgId}, `organizationRoster.js`)
+ *   platformConfig?() → data | null; payProfile?(orgId, ids) → { id, data } | null  (`personWithPay`)
  *   operative(orgId, id) → data | null
  *   userEmailClaim(orgId, email) → data | null            (organizations/{orgId}/userEmails/{email})
  *   usersListingFormerId(id) → [{ id, data }]             (users where formerUserIds array-contains id, at most 5)
@@ -120,15 +119,18 @@ const WEEK_END_SLACK_MS = 2 * 24 * 60 * 60 * 1000
  * the organisation (1), the booking person's users document (1) and one sheets query (1 query, at most 4 documents
  * per changed day — usually 1). A labour booking filed under an `operatives` row adds that row, its email claim and the
  * account (3); a booking under a former invite id adds one `formerUserIds` query instead; a delete adds its tombstone
- * (1); a booking given to another person adds the `operatives` rows on the person's email (1 query). Known limit: a
+ * (1); a booking given to another person adds the `operatives` rows on the person's email (1 query). An account that
+ * names another company adds its membership here (1); a person with a sheet to judge adds the switches (1) and, where
+ * this company keeps their pay itself (`payKeptInCompanyProfile`), their pay profile (1). Known limit: a
  * sheet stored without `userId` (very old web sheets) is not found and gets no notice (the triangle still shows).
  */
 function createTimesheetBookingNotice({ store, canonical, logger = console, serverTimestamp = () => new Date(), now = () => Date.now() }) {
-  async function personAccounts(orgId, personId) {
+  async function personAccounts(orgId, org, personId) {
     const out = new Map()
     if (!personId) return out
-    const direct = await store.user(personId)
-    if (direct && sameOrganization(direct, orgId)) {
+    const personOf = (id, data) => organizationPerson({ store, canonical, orgId, org, id, data })
+    const direct = await personOf(personId, await store.user(personId))
+    if (direct) {
       out.set(personId, direct)
       return out
     }
@@ -138,14 +140,15 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
       const claim = await store.userEmailClaim(orgId, email)
       const uid = trimmed(claim && claim.userId)
       if (uid) {
-        const user = await store.user(uid)
-        if (user && sameOrganization(user, orgId)) out.set(uid, user)
+        const user = await personOf(uid, await store.user(uid))
+        if (user) out.set(uid, user)
       }
       return out
     }
     // A booking filed under an old invite id: the account that lists it.
     for (const row of await store.usersListingFormerId(personId)) {
-      if (sameOrganization(row.data, orgId)) out.set(row.id, row.data)
+      const user = await personOf(row.id, row.data)
+      if (user) out.set(row.id, user)
     }
     return out
   }
@@ -180,7 +183,7 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
     const personChanged = bookingPersonIds.length > 1
     const accounts = new Map()
     for (const personId of bookingPersonIds) {
-      for (const [uid, user] of await personAccounts(orgId, personId)) accounts.set(uid, user)
+      for (const [uid, user] of await personAccounts(orgId, org, personId)) accounts.set(uid, user)
     }
     const dayMs = [before, after].map((row) => (row ? millis(row.date) : null)).filter((ms) => ms != null)
     if (accounts.size === 0 || dayMs.length === 0) return { written: 0, reason: 'no account or day' }
@@ -225,6 +228,8 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
           .filter(Boolean)
           .map((version) => version.documentId)
       )
+      // Whose days are on the sheet follows the employment type this company has them under (`personWithPay`).
+      const person = latestIds.size > 0 ? await personWithPay({ store, canonical, orgId, uid, user }) : null
       for (const sheetRow of sheets) {
         if (!latestIds.has(sheetRow.id)) continue
         const sheet = plainSheet(sheetRow.data || {})
@@ -240,7 +245,7 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
           before: beforeDoc,
           after: afterDoc,
           personIds,
-          person: { ...user, id: uid },
+          person,
           timeZone,
           nowMs: now(),
           includeExported: true,
@@ -278,12 +283,20 @@ function createTimesheetBookingNotice({ store, canonical, logger = console, serv
   return { handle }
 }
 
-/** The admin-SDK store for `createTimesheetBookingNotice`. */
-function createAdminTimesheetNoticeStore(db, Timestamp) {
+/** The admin-SDK store for `createTimesheetBookingNotice`; `people` is the sign-off reminder store (its people reads). */
+function createAdminTimesheetNoticeStore(db, Timestamp, people) {
   const data = (snap) => (snap.exists ? snap.data() : null)
   return {
     organization: async (orgId) => data(await db.doc(`organizations/${orgId}`).get()),
     user: async (uid) => (uid && !uid.includes('/') ? data(await db.doc(`users/${uid}`).get()) : null),
+    memberships: people.memberships,
+    platformConfig: async () => data(await db.doc('platformConfig/app').get()),
+    payProfile: async (orgId, ids) => {
+      if (!ids.length) return null
+      const snaps = await db.getAll(...ids.map((id) => db.doc(`organizations/${orgId}/payProfiles/${id}`)))
+      const hit = snaps.find((snap) => snap.exists)
+      return hit ? { id: hit.id, data: hit.data() } : null
+    },
     operative: async (orgId, id) => (id && !id.includes('/') ? data(await db.doc(`organizations/${orgId}/operatives/${id}`).get()) : null),
     userEmailClaim: async (orgId, email) => (email && !email.includes('/') ? data(await db.doc(`organizations/${orgId}/userEmails/${email}`).get()) : null),
     usersListingFormerId: async (id) => {

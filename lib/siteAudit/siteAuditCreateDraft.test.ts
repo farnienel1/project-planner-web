@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   siteAuditAuthoredJobIds,
   siteAuditsVisibleToViewer,
@@ -13,6 +14,7 @@ import {
   siteAuditAfterSend,
   siteAuditBrowseJobs,
   siteAuditDateText,
+  siteAuditDayText,
   siteAuditDefaultDate,
   siteAuditHasUnsavedWork,
   siteAuditJobAllowed,
@@ -141,6 +143,12 @@ test('audit date: today in the organisation zone, shown as "23 Nov 2026"', () =>
   assert.equal(siteAuditDateText('2026-11-23', 'Europe/London'), '23 Nov 2026')
   assert.equal(siteAuditDateText('2026-11-23', 'Pacific/Auckland'), '23 Nov 2026')
   assert.equal(siteAuditDateText('nope', 'Europe/London'), 'nope')
+  // A saved audit's day is the company's, not the browser's: midnight in London is the evening before in New York.
+  assert.equal(siteAuditDayText(new Date('2026-11-23T00:00:00.000Z'), 'Europe/London'), '23 Nov 2026')
+  assert.equal(siteAuditDayText(new Date('2026-11-23T00:00:00.000Z'), 'America/New_York'), '22 Nov 2026')
+  for (const path of ['components/site-audit/SiteAuditScreen.tsx', 'components/projects/features/ProjectSiteAuditSection.tsx']) {
+    assert.doesNotMatch(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'), /\bformat\(/, path)
+  }
 })
 
 const role = (over: Partial<JobAccessViewer['role']> = {}): JobAccessViewer['role'] => ({

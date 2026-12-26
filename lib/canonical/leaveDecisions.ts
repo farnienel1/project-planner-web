@@ -25,6 +25,7 @@ import {
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import {
   canDecideLeave,
+  decidesAnyLeave,
   holidayCancellationRequested,
   leaveDecisionRequester,
   normalizeHolidayStatus,
@@ -76,6 +77,27 @@ export function ownLeaveRowAction(
   }
   if (status === 'approved' && !holidayCancellationRequested(record)) return 'requestCancellation'
   return 'none'
+}
+
+/**
+ * §9 (owner, 26 Dec): whether the person may change their own record between full day and half day
+ * (`holidaySlotChangeWriteFields`), as the security rules allow it. A request that still waits is theirs to change;
+ * approved leave only for somebody who may book their own leave in the open company (`canSelfBookAnnualLeave`).
+ * Approved leave stored under an older id of theirs (an invitation) is somebody else's to the server: only an admin of
+ * the open company outside operative mode changes it. `viewer` is the signed-in person; without it the record counts as
+ * stored under their own id.
+ */
+export function ownLeaveSlotChangeAllowed(
+  record: LeaveRecordLike | null | undefined,
+  options: { selfBooks: boolean; viewer?: LeaveDecisionViewer | null }
+): boolean {
+  if (!record) return false
+  const status = normalizeHolidayStatus(record.status)
+  if (status === 'pending') return true
+  if (status !== 'approved') return false
+  const me = text(options?.viewer?.id)
+  if (!me || text(record.userId) === me || text(record.operativeId) === me) return options?.selfBooks === true
+  return decidesAnyLeave(options?.viewer)
 }
 
 /** §9 (owner, 26 Dec): stands beside every field where somebody writes a note on annual leave (request, book, edit, refuse). */
@@ -446,7 +468,7 @@ type LeaveChangedNoticeInput = {
 
 function leaveChangedNotice(
   input: LeaveChangedNoticeInput,
-  shape: { prefix: string; type: string; title: string; message: (who: string, when: string) => string },
+  shape: { prefix: string; type: string; title: string; message: (who: string, when: string) => string; change?: string[] | null },
   who: string
 ): LeaveChangedForPersonNotice | null {
   const holidayId = text(input?.holidayId)
@@ -455,7 +477,7 @@ function leaveChangedNotice(
   const dates = holidayDecisionDateText(input)
   return {
     // The iPhone's key: the leave record's id upper case (its `uuidString`), as `holidayRequestNotice` (1.123.0).
-    id: notificationDocumentId(`${shape.prefix}|${holidayId.toUpperCase()}|${userId}`),
+    id: notificationDocumentId([shape.prefix, holidayId.toUpperCase(), userId, ...(shape.change ?? [])].join('|')),
     type: shape.type,
     title: shape.title,
     // The iPhone always writes "for " before the dates, and the leave id upper case as the row's relatedId.
@@ -470,8 +492,18 @@ function leaveChangedNotice(
  * (`holiday_booked_for_you`), in the iPhone's words: "Pat Lee booked your annual leave for 8 Dec 2026 (FULL DAY). Tap to
  * view your annual leave." Pass `bookedByName`, or the person as `bookedBy` (P500). Dates are `holidayDecisionDateText` (organisation days, "8 Dec 2026 – 10 Dec 2026 (AM)"). A
  * blank name reads "Your manager". De-dupe key `annualLeaveBooked|{LEAVE ID}|{recipient}`. Null for a ghost.
+ * 1.198.0: `changedAtMs`, the moment the leave was changed (epoch ms, the `updatedAt` of that save), for a change of
+ * leave that stands already: its row has an id of its own (`…|{first day}|{last day}|{SLOT}|{ms}`), because the row of
+ * the booking itself is there and a row is created once. Leave it out when the leave is booked.
  */
-export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { bookedByName?: unknown; bookedBy?: NoticeActor }): LeaveChangedForPersonNotice | null {
+export function holidayBookedForYouNotice(
+  input: LeaveChangedNoticeInput & { bookedByName?: unknown; bookedBy?: NoticeActor; changedAtMs?: unknown }
+): LeaveChangedForPersonNotice | null {
+  const changedAt = Number(input?.changedAtMs)
+  const change =
+    input?.changedAtMs != null && Number.isFinite(changedAt)
+      ? [text(input.startDayKey), text(input.endDayKey) || text(input.startDayKey), text(input.timeSlot).toUpperCase(), String(Math.round(changedAt))]
+      : null
   return leaveChangedNotice(
     input,
     {
@@ -479,6 +511,7 @@ export function holidayBookedForYouNotice(input: LeaveChangedNoticeInput & { boo
       type: 'holiday_booked_for_you',
       title: HOLIDAY_BOOKED_FOR_YOU_NOTICE_TITLE,
       message: (who, when) => `${who} booked your annual leave${when}. Tap to view your annual leave.`,
+      change,
     },
     noticeActorName(input?.bookedByName, input?.bookedBy, 'Your manager')
   )

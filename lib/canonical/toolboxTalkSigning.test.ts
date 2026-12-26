@@ -291,3 +291,13 @@ test('§1: a talk I signed under any of my ids is signed, whatever the order of 
     assert.deepEqual([list.openCount, list.bannerCount, list.bannerText], [1, 1, '1 toolbox talk to sign'])
   }
 })
+
+test('1.198.0: a talk is taken back while nobody has signed it, and a person only while it is still scheduled', () => {
+  const ask = (publishAtMs: number | null, userId?: string, signatures = [sig('other', 'u1', 'signed'), sig('I1', 'u1')]) =>
+    R.toolboxTalkTakeBackRefusal({ issue: { id: 'i1', publishAtMs }, signatures, nowMs: now, userId })
+  const signed = [sig('I1', 'u1', 'complete'), sig('I1', 'u2')]
+  assert.deepEqual([ask(null), ask(now), ask(now + 1)], [null, null, null])
+  assert.deepEqual([ask(null, 'u1'), ask(now, 'u1'), ask(now + 1, 'u1'), ask(null, ' ')], ['sent', 'sent', null, null])
+  assert.deepEqual([ask(null, undefined, signed), ask(now + 1, 'u2', signed)], ['signed', 'signed'])
+  for (const refusal of ['signed', 'sent'] as const) assert.ok(R.TOOLBOX_TAKE_BACK_COPY[refusal].endsWith('.'))
+})

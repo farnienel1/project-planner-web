@@ -30,9 +30,11 @@ import { issueIsScheduled, issueSignatures } from '@/lib/healthSafety/hsTracking
 import { ramsForIssue, talkOrRamsForIssue } from '@/lib/healthSafety/issueToolboxTalk'
 import {
   HsIssueDetail,
+  HsScheduledTalkDetail,
   HsSignedTalkBody,
   HsTalkBody,
   HsTrackingIssueCard,
+  hsPersonName,
 } from '@/components/projects/features/hsTalkScreens'
 import { withOtherDocument, withRamsDocument } from '@/lib/healthSafety/healthSafetySave'
 import { useJobBookings } from '@/lib/healthSafety/useJobBookings'
@@ -42,7 +44,9 @@ import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/
 import { Banner } from '@/components/ui/surfaces'
 import { FormInput } from '@/components/forms/FormShell'
 import type { HSRamsDocument, HSToolboxIssue, HSToolboxTalk, Project } from '@/types'
+import { ChevronRightIcon } from '@heroicons/react/24/outline'
 import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
+import { ConfirmDialog } from '@/components/tasks/upgrade/TaskDialog'
 import {
   DocListRow,
   FeatureCard,
@@ -70,6 +74,7 @@ import {
   HEALTH_SAFETY_ISSUABLE_TEXT,
   RAMS_SIGNATURE_COPY,
   TOOLBOX_ISSUE_COPY,
+  TOOLBOX_TAKE_BACK_COPY,
   TOOLBOX_TALK_UPLOADED_TEXT,
   canonicalTalkCategory,
   filterToolboxTalks,
@@ -87,6 +92,7 @@ import {
   toolboxScheduleTime,
   toolboxTalkPickerRow,
   toolboxTalkRecipientChoices,
+  toolboxTalkTakeBackRefusal,
   type ToolboxRecipientChoicesInput,
 } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -145,7 +151,7 @@ export function ProjectHealthSafetySection({
   isSmallWorks: boolean
 }) {
   const { organization, user } = useAuthStore()
-  const { data, loading, error, notNotified, load, save, issueToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
+  const { data, loading, error, notNotified, load, save, issueToolboxTalk, takeBackToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
     useHealthSafetyStore()
   const { users, loadUsers } = useOrgUserStore()
 
@@ -198,6 +204,10 @@ export function ProjectHealthSafetySection({
   const [extraRecipients, setExtraRecipients] = useState<string[]>([])
   const [showAddRecipients, setShowAddRecipients] = useState(false)
   const [reminding, setReminding] = useState(false)
+  /** The question before a talk, or (`userId`) one person of it, is taken back. */
+  const [takeBack, setTakeBack] = useState<{ issueId: string; scheduled: boolean; userId?: string } | null>(null)
+  const [takingBack, setTakingBack] = useState(false)
+  const [takeBackError, setTakeBackError] = useState<string | null>(null)
   /** The RAMS whose "Send for signatures" sheet is open, and who is chosen on it. */
   const [ramsToSign, setRamsToSign] = useState<HSRamsDocument | null>(null)
   const [ramsRecipients, setRamsRecipients] = useState<string[]>([])
@@ -383,6 +393,31 @@ export function ProjectHealthSafetySection({
       notSaved(err instanceof Error ? err.message : 'Could not send this talk. Please try again.')
     } finally {
       setIssuing(false)
+    }
+  }
+
+  const askTakeBack = (issueId: string, scheduled: boolean, userId?: string) => {
+    setTakeBackError(null)
+    // Asked at the press: a page left open past the talk's time still shows it as scheduled.
+    const issue = projectIssues.find((row) => row.id === issueId)
+    setTakeBack({ issueId, scheduled: scheduled && (!issue || issueIsScheduled(issue, Date.now())), userId })
+  }
+
+  const confirmTakeBack = async () => {
+    if (!organization?.id || !takeBack || takingBack) return
+    setTakingBack(true)
+    setTakeBackError(null)
+    try {
+      const refusal = await takeBackToolboxTalk(organization.id, project.id, isSmallWorks, takeBack.issueId, takeBack.userId)
+      setTakeBackError(refusal)
+      if (refusal) return
+      setTakeBack(null)
+      if (!takeBack.userId) setTrackIssue(null)
+    } catch (err) {
+      // Firestore's own words are never shown.
+      setTakeBackError(err instanceof Error && !('code' in err) ? err.message : TOOLBOX_TAKE_BACK_COPY.notSaved)
+    } finally {
+      setTakingBack(false)
     }
   }
 
@@ -629,6 +664,12 @@ export function ProjectHealthSafetySection({
       setUploading(false)
     }
   }
+
+  /** The open talk while it has not gone out yet, with the people who are on it now. */
+  const scheduledTalk =
+    trackIssue && issueIsScheduled(trackIssue, issuesNowMs) ? (projectIssues.find((issue) => issue.id === trackIssue.id) ?? trackIssue) : null
+  const mayTakeBack = (issue: HSToolboxIssue) =>
+    !issue.ramsDocumentId && toolboxTalkTakeBackRefusal({ issue: { id: issue.id }, signatures: data?.signatures ?? [], nowMs: issuesNowMs }) === null
 
   const resolveTalk = (issue: HSToolboxIssue) => (data ? talkOrRamsForIssue(issue, libraryTalks, data) : undefined)
 
@@ -1002,7 +1043,17 @@ export function ProjectHealthSafetySection({
 
       {tab === 'tracking' && isManager && (
         <div className="space-y-3">
-          {trackIssue ? (
+          {scheduledTalk ? (
+            <HsScheduledTalkDetail
+              talk={resolveTalk(scheduledTalk)}
+              whenText={`Scheduled for ${scheduledTalk.publishAt ? toolboxPublishTimeText(scheduledTalk.publishAt.getTime(), organizationZoneOr()) : ''}`}
+              recipientUserIds={scheduledTalk.recipientUserIds}
+              users={users}
+              onBack={() => setTrackIssue(null)}
+              onRemovePerson={(userId) => askTakeBack(scheduledTalk.id, true, userId)}
+              onCancelTalk={() => askTakeBack(scheduledTalk.id, true)}
+            />
+          ) : trackIssue ? (
             <HsIssueDetail
               issue={trackIssue}
               talk={resolveTalk(trackIssue)}
@@ -1061,6 +1112,7 @@ export function ProjectHealthSafetySection({
                 setExtraRecipients([])
                 openTalkSheet(setShowAddRecipients)
               }}
+              onRemove={mayTakeBack(trackIssue) ? () => askTakeBack(trackIssue.id, false) : undefined}
             />
           ) : (
             <>
@@ -1070,13 +1122,21 @@ export function ProjectHealthSafetySection({
               {scheduledIssues.map((issue) => {
                 const talk = resolveTalk(issue)
                 return (
-                  <FeatureCard key={issue.id} className="mb-2 p-4">
-                    <p className="text-sm font-semibold text-slate-900">{talk?.title || 'Toolbox talk'}</p>
-                    <p className="text-xs text-slate-500">
-                      {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || 'Scheduled'} ·{' '}
-                      {issue.recipientUserIds.length} recipients
-                    </p>
-                  </FeatureCard>
+                  <button
+                    key={issue.id}
+                    type="button"
+                    onClick={() => setTrackIssue(issue)}
+                    className="card mb-2 flex w-full items-center gap-3 p-4 text-left"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-slate-900">{talk?.title || 'Toolbox talk'}</span>
+                      <span className="block text-xs text-slate-500">
+                        {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || 'Scheduled'} ·{' '}
+                        {issue.recipientUserIds.length} recipients
+                      </span>
+                    </span>
+                    <ChevronRightIcon className="h-4 w-4 shrink-0 text-slate-400" />
+                  </button>
                 )
               })}
             </div>
@@ -1591,6 +1651,32 @@ export function ProjectHealthSafetySection({
           </form>
         </HsSheet>
       )}
+
+      <ConfirmDialog
+        open={takeBack !== null}
+        title={
+          takeBack?.userId
+            ? TOOLBOX_TAKE_BACK_COPY.personQuestion
+            : takeBack?.scheduled
+              ? TOOLBOX_TAKE_BACK_COPY.cancelQuestion
+              : TOOLBOX_TAKE_BACK_COPY.removeQuestion
+        }
+        body={
+          takeBack?.userId
+            ? `${hsPersonName(users, takeBack.userId)} ${TOOLBOX_TAKE_BACK_COPY.personText}`
+            : takeBack?.scheduled
+              ? TOOLBOX_TAKE_BACK_COPY.cancelText
+              : TOOLBOX_TAKE_BACK_COPY.removeText
+        }
+        confirm={takeBack?.scheduled && !takeBack.userId ? TOOLBOX_TAKE_BACK_COPY.cancelTalk : TOOLBOX_TAKE_BACK_COPY.remove}
+        cancel={TOOLBOX_TAKE_BACK_COPY.keep}
+        danger
+        busy={takingBack}
+        error={takeBackError}
+        onConfirm={() => void confirmTakeBack()}
+        // Not while it is being saved, or a talk somebody chose to keep would still go.
+        onCancel={() => !takingBack && setTakeBack(null)}
+      />
 
       {showAddRecipients && trackIssue && (
         <HsSheet

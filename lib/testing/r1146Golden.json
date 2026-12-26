@@ -7061,7 +7061,7 @@
         },
         "updatedByUid": "U-MGR",
         "updatedAt": {
-         "timestamp": 1798018200000
+         "timestamp": 1793610000000
         },
         "statusHistory": [
          {
@@ -9515,7 +9515,8 @@
        "_methodName": "serverTimestamp"
       },
       "updatedBy": "U-MGR",
-      "updatedFrom": "web"
+      "updatedFrom": "web",
+      "closedAt": null
      }
     },
     {

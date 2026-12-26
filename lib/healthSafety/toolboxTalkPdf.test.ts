@@ -132,3 +132,26 @@ test('a signature picture that cannot be read leaves a line to sign on, never a 
   const cut = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.from([0, 0, 2, 8, 0, 0, 0, 130, 8, 6, 0, 0, 0])])
   for (const broken of [Buffer.from('not a picture').toString('base64'), cut.toString('base64')]) assert.equal(await page(broken), none)
 })
+
+test('a signature picture in a document of its own is loaded before the page is made (rulebook 1.198.0)', async () => {
+  const ink = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  const id = 'healthSafety_projects_JOB1_signature_i1__u1_1000'
+  const at = new Date('2026-03-02T09:00:00Z')
+  const signed = (more: object) => ({ id: 's1', issueId: 'i1', userId: 'u1', status: 'signed', readConfirmed: true, signedAt: at, ...more })
+  const page = async (signatures: ReturnType<typeof signed>[], readPicture: (path: string) => Promise<string | null>) =>
+    pdfPlainText(await buildToolboxTalkPdf({ talk: talk(), signatures, readPicture })).match(/q[\s\S]*S of|BT[\s\S]*ET/g)?.join('') ?? ''
+  const never = async (): Promise<string | null> => assert.fail('nothing to load')
+  const here = await page([signed({ signatureImageBase64: ink })], never)
+  const without = await page([signed({})], never)
+  assert.notEqual(here, without)
+
+  const asked: string[] = []
+  const elsewhere = [signed({ signatureImageId: id })]
+  assert.equal(await page(elsewhere, async (path) => (asked.push(path), ink)), here)
+  // One picture for two rows of one signing is read once.
+  await page([...elsewhere, { ...signed({ signatureImageId: id }), id: 's2', userId: 'old' }], async (path) => (asked.push(path), ink))
+  assert.deepEqual(asked, [`settings/${id}`, `settings/${id}`])
+  // Not there: signed without a picture. Not readable: no page, never one that looks as if nobody signed.
+  assert.equal(await page(elsewhere, async () => null), without)
+  await assert.rejects(page(elsewhere, async () => { throw new Error('offline') }), /offline/)
+})

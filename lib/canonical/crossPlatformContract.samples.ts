@@ -27,7 +27,8 @@ import { homeQuickActionChoices, homeQuickActionDefaults, homeQuickActionLayout,
 import { materialCatalogueImportPlan } from './materialCatalogueImport'
 import { materialCatalogueItemFields, wholesalerFields } from './operationsDocuments'
 import { jobCreateDocument, jobCreatedNotices, jobDurationText, jobFormDefaultEndDay, jobFormRequiredProgress, jobSaveFields } from './jobForm'
-import { addUserDefaultLineManagers, addUserLeaveDays, editUserAccess, inviteDetailsError, inviteEmailValid, invitePlaceholderUserCreateFields, operativeCreatedNotices } from './userForms'
+import { orgComplianceUpdateWriteFields } from './orgCompliance'
+import { addUserDefaultLineManagers, addUserLeaveDays, editUserAccess, inviteDetailsError, inviteEmailValid, invitePlaceholderUserCreateFields, managerCreatedNotices, operativeCreatedNotices } from './userForms'
 import { personDayHours, scheduleEmptyDayLabel, scheduleQuickAddTarget } from './scheduleQuickAdd'
 import { homeUpNextBookerName } from './homeCards'
 import { bookingOnSiteHours, bookingPersonHoursText, bookingWheelTimes, canBookStandardDayWindow, customHoursBookingFields, customHoursTimesError, scheduleBookingHoursTotals, schedulablePeople } from './bookingWizard'
@@ -1199,6 +1200,16 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('jobCreatedNotices', 'a project, told to the other admin', [{ id: 'JOB-1', jobNumber: 'C646', siteName: 'Lancelot Place' }, { collection: 'projects', organizationId: 'ORG', actorUserId: 'A1', actorName: 'Jo Bloggs', roster: companyAdmins }], jobCreatedNotices)
   call1125('operativeCreatedNotices', 'added by an admin', [{ id: 'U5', firstName: 'Sam', surname: 'Lee' }, { organizationId: 'ORG', actorUserId: 'A1', roster: companyAdmins }], operativeCreatedNotices)
   call1125('operativeCreatedNotices', 'added by an Operatives manager', [{ id: 'U5', firstName: 'Sam', surname: 'Lee' }, { organizationId: 'ORG', actorUserId: 'OM', roster: companyAdmins }], operativeCreatedNotices)
+  const complianceStored = { documents: { insurance: [{ id: 'D1', path: 'organizations/ORG/compliance/u1_10.pdf', docType: 'professional_indemnity', title: 'Professional indemnity', issuer: 'Acme', reference: 'NEW-1', coverAmount: 5000000, expiresOn: '2027-03-31', uploadedBy: 'u1' }] } }
+  const complianceOpened = { docType: 'professional_indemnity', title: 'Professional indemnity', issuer: 'Acme', reference: 'OLD-1', coverAmount: 5000000, expiresOn: '2027-03-31' }
+  const complianceEdit = { section: 'insurance', organizationId: 'ORG', entryId: 'D1', todayKey: '2026-12-26', details: { ...complianceOpened, coverAmount: '5000000', expiresOn: '2028-03-31' }, updatedAtMs: 1797000000000, updatedBy: 'u2' }
+  for (const [name, edit] of [
+    ['the entry as opened: only the changed expiry, another admin\u2019s reference stays', { ...complianceEdit, opened: complianceOpened }],
+    ['without `opened`: every detail of the form', complianceEdit],
+    ['nothing changed in the form', { ...complianceEdit, details: complianceOpened, opened: complianceOpened }],
+  ] as const) call1125('orgComplianceUpdateWriteFields', `1.198.0 ${name}`, [complianceStored, edit], orgComplianceUpdateWriteFields as never)
+  call1125('managerCreatedNotices', 'added by an admin', [{ id: 'U6', firstName: 'Max', surname: 'Lee' }, { organizationId: 'ORG', actor: { id: 'A1', firstName: 'Jo', surname: 'Bloggs' }, roster: companyAdmins }], managerCreatedNotices as never)
+  call1125('managerCreatedNotices', 'a manager and an actor with no name: their emails', [{ id: 'U6', email: 'max@x.test' }, { organizationId: 'ORG', actor: { id: 'A1', email: 'a1@x.test' }, roster: companyAdmins }], managerCreatedNotices as never)
   const editAdmin = { id: 'AD', role: 'admin', adminAccess: true }
   const editManager = { id: 'MG', role: 'manager', manager: true }
   const editOperativesManager = { id: 'OM', role: 'manager', manager: true, operatives: true }
@@ -1346,6 +1357,13 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('leaveDecisionNoteText', 'manager note', ' Crew covered ', rule1124.leaveDecisionNoteText)
   call1125('ownLeaveRowAction', 'self-booker, rejected: nothing', [{ status: 'rejected' }, { selfBooks: true }], rule1124.ownLeaveRowAction)
   call1125('ownLeaveRowAction', 'self-booker, past: nothing', [{ status: 'approved', endDayKey: '2026-12-19' }, { selfBooks: true, todayDayKey: '2026-12-20' }], rule1124.ownLeaveRowAction)
+  const slotViewer = { id: 'U1', role: { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true } }
+  const slotAdmin = { id: 'U1', role: { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false } }
+  call1125('ownLeaveSlotChangeAllowed', 'own request still waiting', [{ status: 'pending', userId: 'U1' }, { selfBooks: false, viewer: slotViewer }], rule1124.ownLeaveSlotChangeAllowed)
+  call1125('ownLeaveSlotChangeAllowed', 'approved, not a self-booker', [{ status: 'approved', userId: 'U1' }, { selfBooks: false, viewer: slotViewer }], rule1124.ownLeaveSlotChangeAllowed)
+  call1125('ownLeaveSlotChangeAllowed', 'approved, a self-booker', [{ status: 'approved', userId: 'U1' }, { selfBooks: true, viewer: slotViewer }], rule1124.ownLeaveSlotChangeAllowed)
+  call1125('ownLeaveSlotChangeAllowed', 'approved under an old invitation id', [{ status: 'approved', userId: 'INVITE-1' }, { selfBooks: true, viewer: slotViewer }], rule1124.ownLeaveSlotChangeAllowed)
+  call1125('ownLeaveSlotChangeAllowed', 'approved under an old invitation id, an admin here', [{ status: 'approved', userId: 'INVITE-1' }, { selfBooks: false, viewer: slotAdmin }], rule1124.ownLeaveSlotChangeAllowed)
   call1123('ownLeaveRemoveOutcomeText', 'queued offline', 'pendingSync', rule1124.ownLeaveRemoveOutcomeText)
   call1123('ownLeaveRemoveOutcomeText', 'removed', 'removed', rule1124.ownLeaveRemoveOutcomeText)
   call1123('offlineAvailability', 'removing own leave is allowed offline', 'annual_leave.remove_own', rule1124.offlineAvailability)
@@ -1542,6 +1560,7 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('worksListUnmatchedOperative', 'a manager', { viewer: { role: role137({ isManager: true }), ids: ['M1'], email: 'm@x.com' }, operatives: [], jobCount: 3 }, rule1124.worksListUnmatchedOperative)
   call1123('worksListUnmatchedOperative', 'a row on one of their ids (converted ghost)', { viewer: { ...op137, email: '' }, operatives: [{ id: 'u1', email: '' }], jobCount: 1 }, rule1124.worksListUnmatchedOperative)
   call1123('holidayBookedForYouNotice', 'one day, full day', { holidayId: 'h-1', recipientUserId: 'U1', bookedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'FULL DAY' }, rule1124.holidayBookedForYouNotice)
+  call1123('holidayBookedForYouNotice', '1.198.0 the leave is changed to a half day: a row of its own', { holidayId: 'h-1', recipientUserId: 'U1', bookedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-08', timeSlot: 'AM', changedAtMs: 1797000000000 }, rule1124.holidayBookedForYouNotice)
   call1123('holidayBookedForYouNotice', 'a ghost: nobody', { holidayId: 'h-1', recipientUserId: 'U1', startDayKey: '2026-12-08', person: { ghost: true } }, rule1124.holidayBookedForYouNotice)
   call1123('holidayCancelledByManagerNotice', 'a range, AM, no name', { holidayId: 'H-2', recipientUserId: 'U1', managerName: '', startDayKey: '2026-12-08', endDayKey: '2026-12-10', timeSlot: 'AM' }, rule1124.holidayCancelledByManagerNotice)
   const rows137 = [{ id: 'P', email: 'jo@x.com', name: 'Initial Operative' }, { id: 'O1', email: ' Jo@X.com' }, { id: 'O2', email: 'jo@x.com' }, { id: 'GHOST-ID', email: '' }]
@@ -2337,6 +2356,20 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('variationSaveRow', 'a stored variation, crew and quantity only where stored', ['V1', stored146, { nowMs: ms146 }], rule1124.variationSaveRow as never)
   call1125('variationFields', 'the whole document', [row146], rule1124.variationFields as never)
   call1125('variationEditFields', 'a new heading writes the heading alone', [row146, { ...row146, heading: 'More sockets' }], rule1124.variationEditFields as never)
+  const now146 = {
+    ...stored146,
+    labour: [...stored146.labour, { trade: 'Roofer', hours: 5 }],
+    materials: [{ id: 'm1', name: 'Cable', quantity: '90m' }, stored146.materials[1]],
+    customLines: [{ id: 'c1', name: 'Skip', description: '', quantity: 1, cost: 200 }],
+  }
+  const edited146 = {
+    ...row146,
+    labour: [{ ...row146.labour[1], operatives: 3, hours: 12 }, { id: 'l9', trade: 'Painter', hours: 7, operatives: 1, hoursEach: 7 }],
+    materials: [...row146.materials, { id: 'm9', name: 'Paint', quantity: '2no', quantityValue: 2, unit: 'no' }],
+    customLines: [{ id: 'c9', name: 'Lift', description: '', quantity: 1, cost: 90 }],
+  } as never
+  call1125('variationEditFields', 'lines laid over the stored ones, the totals with them', [row146, edited146, now146], rule1124.variationEditFields as never)
+  call1125('variationLogEntryFields', 'the log entry says the same', [row146, edited146, now146], rule1124.variationLogEntryFields as never)
   const submitted146 = rule1124.variationRowWithStatus(row146, { status: 'submitted', actor: actor146, nowMs: ms146 + 1000 })
   for (const [name, row, status] of [['submitted', row146, 'submitted'], ['closed', row146, 'closed'], ['reopened keeps the date sent', submitted146, 'open']] as const)
     call1125('variationStatusChangeFields', name, [row, { status, actor: actor146, nowMs: ms146 + 2000 }], rule1124.variationStatusChangeFields as never)
@@ -2641,6 +2674,12 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('toolboxTalksToSign', 'signed under a former id, and one talk sent to two ids', { ...signing148, ...twoIds148 }, rule1124.toolboxTalksToSign)
   call1123('toolboxTalkReminder', 'not someone who signed under a former id', { ...reminder148, ...twoIds148 }, rule1124.toolboxTalkReminder)
   call1123('toolboxTalkReminder', 'a scheduled talk: nobody', { ...reminder148, issue: { id: 'this-week', publishAtMs: signing148.nowMs + 1 } }, rule1124.toolboxTalkReminder)
+  for (const [name, publishAtMs, userId, status] of [
+    ['a talk nobody has signed', null, null, 'pending'],
+    ['a signed talk', null, null, 'signed'],
+    ['a person on a scheduled talk', signing148.nowMs + 1, 'u-1', 'pending'],
+    ['a person on a talk that went out just now', signing148.nowMs, 'u-1', 'pending'],
+  ] as const) call1123('toolboxTalkTakeBackRefusal', name, { issue: { id: 'this-week', publishAtMs }, signatures: [sig148('THIS-WEEK', 'u-1', status), sig148('last-week', 'u-1', 'signed')], nowMs: signing148.nowMs, userId }, rule1124.toolboxTalkTakeBackRefusal as never)
 
   // P430: My Schedule "Add this week to Calendar".
   const calendarDay = { ...rule1124.DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', breakWindowStart: '12:00', breakWindowEnd: '12:30' }
@@ -2907,6 +2946,23 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('preferredOperativeRow', 'the active row, whatever the other one holds', [{ id: 'a', isActive: false, qualifications: [{ id: 'q', name: 'CSCS' }] }, { id: 'b', isActive: true }], rule1124.preferredOperativeRow as never)
   call1125('preferredOperativeRow', 'of two active rows, the one with the most qualifications', [{ id: 'a', updatedAt: Date.UTC(2026, 11, 1) }, { id: 'B', qualifications: [{ id: 'q', name: 'CSCS' }], updatedAt: Date.UTC(2026, 0, 1) }], rule1124.preferredOperativeRow as never)
   call1125('preferredOperativeRow', 'level rows: the lowest id, without case', [{ id: 'b' }, { id: 'A' }], rule1124.preferredOperativeRow as never)
+  // 1.198.0 §1: the picture of a talk or RAMS signature: once in the document, small, and where to read it.
+  const signed1198 = { issueId: 'I1', userId: 'U1', status: 'signed', signedAt: 1798290000000 }
+  const picture1198 = 'healthSafety_projects_JOB1_signature_i1__u1_1798290000000'
+  call1123('healthSafetySignatureImageSpec', 'the limits of a signature picture', {}, rule1124.healthSafetySignatureImageSpec as never)
+  call1123('healthSafetySignatureWriteFields', 'the picture is only in the signer’s own entry', { ...signed1198, signatureId: 'S1', readConfirmed: true, signatureImageBase64: 'INK' }, rule1124.healthSafetySignatureWriteFields as never)
+  for (const [name, extra] of [
+    ['in the record', { signatureImageBase64: 'INK' }],
+    ['in a document of its own', { signatureImageId: picture1198 }],
+    ['signed without a picture', {}],
+    ['not signed', { status: 'pending', signatureImageId: picture1198 }],
+    ['an id that is not a picture', { signatureImageId: 'healthSafety_projects_JOB1' }],
+    ['a picture of another talk', { signatureImageId: picture1198.replace('i1__', 'i2__') }],
+  ] as const) call1123('healthSafetySignaturePicture', name, { ...signed1198, ...extra }, rule1124.healthSafetySignaturePicture as never)
+  call1125('healthSafetySignatureRemovalWrites', 'a removed signature takes its picture document with it', [
+    { signatureRecords: { i1__u1: { ...signed1198, signatureImageId: picture1198 }, i1__u2: { ...signed1198, userId: 'U2' } } },
+    [{ issueId: 'I1', userId: 'U1' }],
+  ], rule1124.healthSafetySignatureRemovalWrites as never)
   call1123('operativeRowsTidyConfirmText', 'the question before the save', { name: 'Fin Donovan', retire: [{ id: 'row-a', set: { isActive: false } }], carried: ['Phone: 07700 900111'], conflicts: [] }, rule1124.operativeRowsTidyConfirmText as never)
   return out
 }

@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import {
   arrayUnion,
+  deleteField,
   doc,
   FieldPath,
   getDoc,
@@ -24,7 +25,10 @@ import {
   issueIn,
   MOVED_TO_PHONES_COPY,
   NothingToSave,
+  OTHERS_WRITING,
+  pageFullError,
   planHealthSafetySave,
+  planTakeBack,
   remindedRows,
   statusAfterSigning,
   untilSaved,
@@ -55,6 +59,7 @@ import {
   toolboxTalkIssueWrite,
   toolboxTalkNotNotifiedText,
   toolboxTalkReminder,
+  TOOLBOX_TAKE_BACK_COPY,
   type HealthSafetySignatureWrite,
   type ToolboxIssueNotice,
 } from '@/lib/canonical'
@@ -190,6 +195,17 @@ interface HealthSafetyState {
     recipientUserIds: string[],
     audience: ToolboxTalkAudience,
     options: { issueId: string; includeIssuer: boolean; scheduled?: boolean; publishAtMs?: number | null }
+  ) => Promise<string | null>
+  /**
+   * Takes a talk back, or (`userId`) one person off a scheduled one (rulebook §39 `toolboxTalkTakeBackRefusal`).
+   * Resolves to why it stays, or null once it is gone. Without a connection it fails: it is never made later.
+   */
+  takeBackToolboxTalk: (
+    organizationId: string,
+    projectId: string,
+    isSmallWorks: boolean,
+    issueId: string,
+    userId?: string
   ) => Promise<string | null>
   signToolboxTalk: (
     organizationId: string,
@@ -352,10 +368,14 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         })
       )
     // Firestore refuses a document over 1 MiB ("invalid-argument"). No room for the move never stops what the person did.
-    const data = await saveNow(true).catch((error) => {
-      if (!moved || (error as { code?: unknown } | null)?.code !== 'invalid-argument') throw error
-      return saveNow(false)
-    })
+    const data = await saveNow(true)
+      .catch((error) => {
+        if (!moved || (error as { code?: unknown } | null)?.code !== 'invalid-argument') throw error
+        return saveNow(false)
+      })
+      .catch((error) => {
+        throw pageFullError(error)
+      })
     // Not when the listener has shown something newer meanwhile, or the person has opened another job.
     if (get().data === shown && get().projectKey === hsProjectKey(organizationId, projectId, isSmallWorks)) {
       set({ data: { ...data, updatedAt: new Date() } })
@@ -391,6 +411,46 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     return null
   },
 
+  takeBackToolboxTalk: async (organizationId, projectId, isSmallWorks, issueId, userId) => {
+    const refs = hsReadRefs(organizationId, projectId, isSmallWorks)
+    let shown = get().data
+    let refusal: string | null = null
+    const data = await untilSaved(
+      () =>
+        runTransaction(db, async (transaction) => {
+          shown = get().data
+          const [second, phones, ...older] = await Promise.all(
+            refs.map(async (ref) => ((await transaction.get(ref)).data() as Record<string, unknown> | undefined) ?? null)
+          )
+          const plan = planTakeBack([second, phones, ...older], projectId, { issueId, userId, nowMs: Date.now() })
+          refusal = plan.refusal && TOOLBOX_TAKE_BACK_COPY[plan.refusal]
+          if (plan.writes.every((write) => !write)) throw new NothingToSave(plan.data)
+          plan.writes.forEach((write, index) => {
+            if (!write) return
+            transaction.update(
+              refs[index],
+              new FieldPath('updatedAt'),
+              serverTimestamp(),
+              ...Object.entries(write.set).flatMap(([field, value]) => [new FieldPath(field), value]),
+              ...write.removeFieldPaths.flatMap((path) => [new FieldPath(...path), deleteField()])
+            )
+          })
+          for (const path of new Set(plan.writes.flatMap((write) => write?.deletePaths ?? []))) {
+            transaction.delete(doc(db, 'organizations', organizationId, ...path.split('/')))
+          }
+          return plan.data
+        }),
+      undefined,
+      OTHERS_WRITING
+    ).catch((error) => {
+      throw (error as { code?: unknown } | null)?.code === 'unavailable' ? new Error(TOOLBOX_TAKE_BACK_COPY.notSaved) : error
+    })
+    if (get().data === shown && get().projectKey === hsProjectKey(organizationId, projectId, isSmallWorks)) {
+      set({ data: { ...data, updatedAt: new Date() } })
+    }
+    return refusal
+  },
+
   signToolboxTalk: async (organizationId, projectId, isSmallWorks, issueId, userId, signatureImageBase64, aliasUserIds) => {
     const current = get().data ?? emptyHealthSafetyData()
     const now = new Date()
@@ -413,7 +473,9 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         })
       )
       .filter((write): write is NonNullable<typeof write> => write !== null)
-    await writeSignatures(phonesHsDocRef(organizationId, projectId, isSmallWorks), writes)
+    await writeSignatures(phonesHsDocRef(organizationId, projectId, isSmallWorks), writes).catch((error) => {
+      throw pageFullError(error)
+    })
     // Read after the signature is stored, so the last two people to sign at once still complete the talk. The person has
     // signed also when this fails: the next save on the job puts the status right (`planHealthSafetySave`).
     await get()

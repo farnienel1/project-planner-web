@@ -8,7 +8,7 @@ import { overtimeReportCheck } from '../canonical/index.ts'
 import { earlyReportQuestion, overtimeReportGenerator } from './reportGenerate.ts'
 import { savedReportReads } from './savedReportReads.ts'
 
-const { listenOvertimeRequests, listenPersonOvertimeBookings } = loadWithFakeFirestore<typeof import('./overtimeData.ts')>('../overtime/overtimeData.ts')
+const { listenOvertimeReports, listenOvertimeRequests, listenPersonOvertimeBookings } = loadWithFakeFirestore<typeof import('./overtimeData.ts')>('../overtime/overtimeData.ts')
 
 const doc = (id: string, data: Record<string, unknown>) => ({ id, exists: () => true, data: () => data })
 /** An answer as the SDK gives it; `changes` 0 is one that only says the server has answered. */
@@ -69,6 +69,19 @@ test('one id that cannot be read, or a day on no calendar, makes the list unread
   offCalendar.own.next(answer([booking('b1')], false))
   offCalendar.invite.next(answer([], false))
   assert.equal(offCalendar.seen.reads?.bookings, 'read')
+})
+
+test('the saved reports count as read once the server has answered, and as failed when it refuses', () => {
+  resetFirestore()
+  const states: string[] = []
+  let rows: string[] = []
+  listenOvertimeReports('org', 'SAM', (reports) => (rows = reports.map((report) => report.id)), (state) => states.push(state))
+  assert.deepEqual([listening[0].path, listening[0].filters[0][2]], ['organizations/org/overtimeReports', 'SAM'])
+  listening[0].next(answer([doc('r1', { userId: 'SAM' })], true))
+  assert.deepEqual([rows, states], [['r1'], []], "the tab's own memory is shown, and is not read")
+  listening[0].next(answer([doc('r1', { userId: 'SAM' })], false, 0))
+  listening[0].error!(Object.assign(new Error('no'), { code: 'permission-denied' }))
+  assert.deepEqual(states, ['read', 'failed'])
 })
 
 test('the overtime requests say when they are read, and when they cannot be', () => {

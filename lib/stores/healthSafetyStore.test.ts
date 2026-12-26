@@ -16,12 +16,13 @@ type Ref = { path: string }
 
 const stored = new Map<string, Doc>()
 /** What happens to the next saves: a refusal, or what a colleague does before it is run again (stored first, or not). */
-let next: ({ refuse: true } | { noAnswer: true } | { stored: boolean; meanwhile: () => unknown })[] = []
+let next: ({ refuse: true } | { noAnswer: true } | { offline: true } | { stored: boolean; meanwhile: () => unknown })[] = []
 
 let refuseSignature = false
 const refuseNoticesOf = new Set<unknown>()
 /** The longest the phones' copy may get, as Firestore refuses a document over 1 MiB. */
 let room = Infinity
+const tooBig = () => Object.assign(new Error("Document 'organizations/org' cannot be written because its size (1,048,900 bytes) exceeds the maximum allowed size of 1,048,576 bytes."), { code: 'invalid-argument' })
 const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
 
 class FakeFieldPath {
@@ -31,7 +32,9 @@ class FakeFieldPath {
   }
 }
 const snapshot = (ref: Ref) => ({ exists: () => stored.has(ref.path), data: () => stored.get(ref.path) })
+const GONE = { gone: true }
 const put = (doc: Doc, [key, ...rest]: string[], value: unknown): Doc => {
+  if (value === GONE && rest.length === 0) return Object.fromEntries(Object.entries(doc).filter(([name]) => name !== key))
   if (rest.length > 0) return { ...doc, [key]: put((doc[key] as Doc) ?? {}, rest, value) }
   const union = (value as { union?: unknown[] } | null)?.union
   return { ...doc, [key]: union ? [...((doc[key] as unknown[]) ?? []), ...union] : value }
@@ -45,6 +48,7 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
   FieldPath: FakeFieldPath,
   arrayUnion: (...union: unknown[]) => ({ union }),
   serverTimestamp: () => 'now',
+  deleteField: () => GONE,
   doc: (_db: unknown, ...segments: string[]): Ref => ({ path: segments.join('/') }),
   getDoc: async (ref: Ref) => snapshot(ref),
   onSnapshot: (ref: Ref, heard: (snap: unknown) => void) => {
@@ -57,19 +61,30 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
   },
   updateDoc: async (ref: Ref, ...pairs: unknown[]) => {
     if (refuseSignature) throw refused()
+    if (JSON.stringify(stored.get(ref.path)).length + JSON.stringify(pairs).length > room) throw tooBig()
     for (let at = 0; at < pairs.length; at += 2) stored.set(ref.path, put(stored.get(ref.path) ?? {}, (pairs[at] as FakeFieldPath).segments, pairs[at + 1]))
   },
   runTransaction: async (_db: unknown, run: (transaction: unknown) => Promise<unknown>) => {
     for (;;) {
       const writes: [Ref, Doc][] = []
       const write = (ref: Ref, fields: Doc) => void writes.push([ref, fields])
-      const result = await run({ get: async (ref: Ref) => snapshot(ref), set: write, update: write })
+      const byPath: [Ref, FakeFieldPath, unknown][] = []
+      const update = (ref: Ref, first: Doc | FakeFieldPath, ...rest: unknown[]) => {
+        if (!(first instanceof FakeFieldPath)) return write(ref, first)
+        const pairs = [first, ...rest]
+        for (let at = 0; at < pairs.length; at += 2) byPath.push([ref, pairs[at] as FakeFieldPath, pairs[at + 1]])
+      }
+      const result = await run({ get: async (ref: Ref) => snapshot(ref), set: write, update })
       const answer = next.shift()
       if (answer && 'refuse' in answer) throw refused()
+      if (answer && 'offline' in answer) throw Object.assign(new Error('The client is offline.'), { code: 'unavailable' })
       if (writes.some(([ref, fields]) => JSON.stringify({ ...stored.get(ref.path), ...fields }).length > room)) {
-        throw Object.assign(new Error('maximum entity size is 1048572 bytes'), { code: 'invalid-argument' })
+        throw tooBig()
       }
-      if (!answer || 'noAnswer' in answer || answer.stored) writes.forEach(([ref, fields]) => lay(ref, fields))
+      if (!answer || 'noAnswer' in answer || answer.stored) {
+        writes.forEach(([ref, fields]) => lay(ref, fields))
+        byPath.forEach(([ref, path, value]) => stored.set(ref.path, put(stored.get(ref.path) ?? {}, path.segments, value)))
+      }
       if (!answer) return result
       if ('noAnswer' in answer) throw Object.assign(new Error('no answer'), { code: 'deadline-exceeded' })
       await answer.meanwhile()
@@ -78,6 +93,7 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
 })
 
 const JOB = 'JOB-1'
+const PAGE_FULL = "This job's Health & Safety page is full. Nothing was saved. Please contact support."
 const COPIES = [`organizations/org/projects/${JOB}/healthSafety/data`, `organizations/org/settings/healthSafety_projects_${JOB}`]
 const users = ['pat', 'ann', 'bob', 'cat', 'dee', 'eve'].map(
   (id) => ({ id, organizationId: 'org', email: `${id}@x.test`, firstName: id, surname: 'X', passwordSet: true, isActive: true, role: UserRole.OPERATIVE, permissions: { operativeMode: true } }) as unknown as User
@@ -96,6 +112,7 @@ const load = async () => {
       to().issueToolboxTalk(...job, talk, people, by('pat'), { issueId: id, includeIssuer: false, scheduled: publishAtMs != null, publishAtMs }),
     add: (people: string[], id = 'I1') => to().addRecipients(...job, id, people, by('pat')),
     sign: (who: string, id = 'I1') => to().signToolboxTalk(...job, id, who, `INK-${who}`),
+    takeBack: (id = 'I1', who?: string) => to().takeBackToolboxTalk(...job, id, who),
     remind: () => to().remindPending(...job, 'I1', 'Ladders', by('pat')),
     talk: (id: string) => to().addToolboxTalk(...job, { ...talk, id }),
     rams: (id: string) => to().save(...job, changes.withRamsDocument(upload(id, 'Roof RAMS'))),
@@ -379,7 +396,7 @@ test('37: when the phones\' copy has no room for the move, what the person did i
   assert.deepEqual(stored.get(COPIES[0]), second)
   // Not even room for that: the person is told, as today.
   room = 10
-  await assert.rejects(job.other('more'), { code: 'invalid-argument' })
+  await assert.rejects(job.other('more'), { code: 'invalid-argument', message: PAGE_FULL })
   room = Infinity
   await job.other('last')
   assert.deepEqual([rows('otherDocuments').some((row) => row.id === 'BIG'), stored.get(COPIES[0])?.movedToPhonesCopy], [true, true])
@@ -481,4 +498,113 @@ test('1.191.0: what is said about people who were not told stays with the job it
   } finally {
     refuseNoticesOf.clear()
   }
+})
+
+/** Two talks in both copies, each with ann's own `signatureRecords` entry (a reminder), as the phones write it. */
+function talksInEveryCopy(publishAt?: number) {
+  const entry = (issueId: string, userId: string) => ({ issueId, userId, status: 'pending', reminderSentAt: 5 })
+  for (const path of COPIES) {
+    const doc = stored.get(path)!
+    stored.set(path, {
+      ...doc,
+      issues: [{ ...(doc.issues as Row[])[0], iosOnly: 'kept', ...(publishAt ? { publishAt, status: 'scheduled' } : {}) }, { id: 'I2', projectId: JOB, talkId: 'T1', issuedAt: 5, recipientUserIds: ['ann'], status: 'awaiting' }, { title: 'A row without an id' }],
+      signatures: [...(doc.signatures as Row[]), { id: 'S2', issueId: 'I2', userId: 'ann', status: 'pending', readConfirmed: false }],
+      signatureRecords: { i1__ann: entry('I1', 'ann'), i2__ann: entry('I2', 'ann') },
+    })
+  }
+}
+const everywhere = () => COPIES.map((path) => stored.get(path)!).map((doc) => [
+  (doc.issues as Row[]).map((row) => [row.id, row.recipientUserIds]),
+  (doc.signatures as Row[]).map((row) => row.id),
+  Object.keys(doc.signatureRecords as Doc),
+])
+
+test('15: a talk nobody has signed is taken back from both copies with its signatures, once, and the rest stays', async () => {
+  const job = await load()
+  talksInEveryCopy()
+  job.show()
+  assert.equal(await job.takeBack(), null)
+  const left = [[['I2', ['ann']], [undefined, undefined]], ['S2'], ['i2__ann']]
+  assert.deepEqual(everywhere(), [left, left])
+  assert.deepEqual(job.state().data?.issues.map((row) => row.id), ['I2'])
+  assert.deepEqual([rows('talks').length, rows('ramsDocuments').length, rows('otherDocuments').length, told()], [1, 1, 1, []])
+  // Pressed again, or somebody else had removed it: it is gone, so there is nothing to say and nothing to write.
+  const before = copies()
+  assert.equal(await job.takeBack(), null)
+  assert.deepEqual(copies(), before)
+  // Neither the move of the second copy nor the next save brings it back.
+  await job.other('new')
+  assert.deepEqual([rows('issues').map((row) => row.id), stored.get(COPIES[0])?.movedToPhonesCopy], [['I2', undefined], true])
+})
+
+test('15: the last talk of a job can be taken back, also when only the second copy holds it', async () => {
+  const job = await load()
+  stored.delete(COPIES[1])
+  assert.equal(await job.takeBack(), null)
+  assert.deepEqual([rows('issues', 0), rows('signatures', 0), stored.has(COPIES[1])], [[], [], false])
+})
+
+test('15: a talk somebody has signed stays whole, also when they sign at that very moment or only in one copy', async () => {
+  const job = await load()
+  const signed = "Somebody has signed this talk, so it stays."
+  next = [{ stored: false, meanwhile: () => job.sign('bob') }]
+  assert.equal(await job.takeBack(), signed)
+  assert.deepEqual([issue('I1')?.recipientUserIds, rows('signatures').filter((row) => row.status === 'signed').map((row) => row.userId)], [['ann', 'bob'], ['bob']])
+  assert.equal(await job.takeBack('I1', 'ann'), signed)
+  // As the iPhone stores a signature: only the signer's own entry, in the phones' copy.
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), signatures: [], signatureRecords: { i1__ann: { issueId: 'I1', userId: 'ann', status: 'signed' } } })
+  const before = copies()
+  assert.equal(await job.takeBack(), signed)
+  assert.deepEqual(copies(), before)
+})
+
+test('15: one person comes off a scheduled talk in both copies, whatever the letter case, and off no talk that went out', async () => {
+  const job = await load()
+  talksInEveryCopy(Date.now() + 9e7)
+  job.show()
+  assert.equal(await job.takeBack('i1', 'ANN'), null)
+  const left = [[['I1', ['bob']], ['I2', ['ann']], [undefined, undefined]], ['S-bob', 'S2'], ['i2__ann']]
+  assert.deepEqual(everywhere(), [left, left])
+  assert.deepEqual([issue('I1')?.iosOnly, issue('I1')?.status, told()], ['kept', 'scheduled', []])
+  assert.deepEqual(job.state().data?.issues.find((row) => row.id === 'I1')?.recipientUserIds, ['bob'])
+  const before = copies()
+  assert.equal(await job.takeBack('I2', 'ann'), 'This talk has been sent, so nobody can be taken off it.')
+  assert.deepEqual(copies(), before)
+})
+
+test('15: without a connection, or refused, nothing goes and the person is told; it is never made later', async () => {
+  const job = await load()
+  const before = copies()
+  next = [{ offline: true }]
+  await assert.rejects(job.takeBack(), { message: 'This was not saved. Check your connection, then try again.' })
+  next = [{ refuse: true }]
+  await assert.rejects(job.takeBack(), { code: 'permission-denied' })
+  assert.deepEqual([copies(), next], [before, []])
+})
+
+test('15: the page asks first, offers it to staff only, and never on a signed talk or for one person of a sent one', () => {
+  const page = readFileSync(new URL('../../components/projects/features/ProjectHealthSafetySection.tsx', import.meta.url), 'utf8')
+  assert.equal(page.match(/takeBackToolboxTalk\(/g)?.length, 1)
+  assert.ok(page.includes('onConfirm={() => void confirmTakeBack()}'))
+  assert.ok(page.includes('onRemove={mayTakeBack(trackIssue) ? () => askTakeBack(trackIssue.id, false) : undefined}'))
+  // Both ways in are on the Tracking tab, which only whoever may issue a talk has.
+  const tracking = page.slice(page.indexOf("{tab === 'tracking' && isManager && ("), page.indexOf("{tab === 'rams' && ("))
+  assert.equal(page.match(/askTakeBack\(/g)?.length, tracking.match(/askTakeBack\(/g)?.length)
+})
+
+test('when the page is full every save says so in words anybody understands, and any other refusal keeps its own', async () => {
+  const job = await load()
+  const changes = await import('../healthSafety/healthSafetySave.ts')
+  stored.set(COPIES[0], { ...stored.get(COPIES[0]), movedToPhonesCopy: true })
+  const before = copies()
+  room = 10
+  const saves = [job.sign('ann'), job.issue('new', ['dee']), job.add(['dee']), job.remind(), job.talk('T9'), job.rams('R9'), job.sendRams(['dee']), job.other('O9')]
+  for (const save of await Promise.allSettled(saves)) assert.equal(save.status === 'rejected' && (save.reason as Error).message, PAGE_FULL)
+  assert.deepEqual([copies(), told()], [before, []])
+  // Taking a talk back makes room, so it is never refused for that.
+  room = Infinity
+  assert.equal(await job.takeBack(), null)
+  const other = Object.assign(new Error('Unsupported field value: undefined'), { code: 'invalid-argument' })
+  assert.equal(changes.pageFullError(other), other)
+  assert.equal(changes.pageFullError(null), null)
 })

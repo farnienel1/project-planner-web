@@ -20,7 +20,7 @@
  */
 
 import { lineManagerIds } from './leaveRequests'
-import { ownCompanyIsAnother } from './orgLineManagers'
+import { operativesManagerWritesAccepted, ownCompanyIsAnother } from './orgLineManagers'
 import { documentOrganizationId } from './peopleDocuments'
 import { effectivePermissions, permissionLevelOf } from './permissionLevels'
 import { idKey, personIdSet, type PersonRosterRow } from './personIds'
@@ -81,12 +81,16 @@ export type PaySubject = {
  * caller passes `{ context: 'timesheetReview' }` there and nowhere else (no profile rate, no Operatives page, no rate
  * history). Read live from the roster, so a level change recalculates it (no rights carry over). The security rules
  * (`canViewPayOf`) still let a line manager read the report's pay documents, because the timesheet review needs them.
+ *
+ * With `organizationId` (the open company) and `viewerHomeOrganizationId` (the one the viewer's account names)
+ * the Operatives toggle counts only where the server accepts it (`operativesManagerWritesAccepted`): not for a manager
+ * here whose own company is another one, whom the rules refuse that pay. Without them nothing changes.
  */
 export function canViewPersonPay(
   viewer: PayViewer | null | undefined,
   subject: PaySubject | null | undefined,
   roster?: ReadonlyArray<PersonRosterRow> | null,
-  options?: { context?: PayViewContext | null } | null
+  options?: { context?: PayViewContext | null; organizationId?: string | null; viewerHomeOrganizationId?: string | null } | null
 ): boolean {
   if (!viewer || !subject) return false
   const viewerIds = new Set(personIdSet(viewer as never, roster).map(idKey))
@@ -97,7 +101,11 @@ export function canViewPersonPay(
   if (viewer.isActive === false) return false
   const level = permissionLevelOf(viewer)
   if (level === 'admin') return true
-  const operativesManager = level === 'manager' && effectivePermissions(viewer).operatives === true
+  const operativesManager =
+    level === 'manager' &&
+    effectivePermissions(viewer).operatives === true &&
+    (!options?.organizationId ||
+      operativesManagerWritesAccepted({ manager: true, operatives: true, homeOrganizationId: options.viewerHomeOrganizationId }, options))
   // 1.27.0: a catalogue operative (an `operatives` row with no account) has no line manager and no level of its own:
   // admins, the person on the row's email (above) and managers with the Operatives toggle see its pay.
   if (subject.catalogueOperative === true) return operativesManager

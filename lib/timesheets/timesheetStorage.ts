@@ -9,6 +9,7 @@ import type { StoredTimesheet } from '@/lib/timesheets/ownManagerDays'
 import { timesheetExportStampDecision, type TimesheetExportStampDecision } from '@/lib/canonical/timesheetExport'
 import { collection, deleteField, doc, documentId, getDoc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, where, type Transaction } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
+import type { ReadQuery } from '@/lib/firebase/liveQueries'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { parseFirestoreDate as parseSharedFirestoreDate, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
@@ -20,7 +21,7 @@ import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
 import { LONDON_TIME_ZONE, unixStartOfDay, dayKey } from '@/lib/ios-parity/londonTime'
 import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
-import { queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
+import { isPermissionDenied, queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
 import { personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
 import { STORED_DATE_UNREAD_MESSAGE, UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
 import {
@@ -474,12 +475,13 @@ async function loadTimesheetCandidatesByUserIds(
    * invite id whose users document is gone is unreadable to a line manager under `privatePay`). Off: a refused chunk
    * throws, as before.
    */
-  skipRefused = false
+  skipRefused = false,
+  read: ReadQuery = getDocs
 ): Promise<Map<string, TimesheetPeriodCandidate[]>> {
   const grouped = new Map<string, TimesheetPeriodCandidate[]>()
   for (const userId of userIds) grouped.set(userId, [])
   const runChunk = async (chunk: string[]) =>
-    (await getDocs(query(collection(db, 'organizations', organizationId, 'settings'), where('userId', 'in', chunk)))).docs
+    (await read(query(collection(db, 'organizations', organizationId, 'settings'), where('userId', 'in', chunk)))).docs
   const docs = skipRefused
     ? (await queryIdsSkippingRefused(userIds, USER_ID_QUERY_CHUNK, runChunk)).rows
     : (
@@ -820,16 +822,18 @@ export async function loadTimesheetQueueSheets(input: {
   timeZone: string
   /** Admins only: the start day keys of the recent pay runs to also read by `weekStartKey`. */
   recentRunStartDayKeys?: ReadonlyArray<string>
+  /** How the queries are asked: an open list also follows them (`createLiveQueries`). */
+  read?: ReadQuery
 }): Promise<TimesheetQueueStoredSheet[]> {
   const userIds = [...new Set(input.userIds.filter(Boolean))]
   if (userIds.length === 0) return []
   const variants = timesheetQueueCaseVariants(userIds)
   const [grouped, variantGrouped, recent] = await Promise.all([
-    loadTimesheetCandidatesByUserIds(input.organizationId, userIds, false, input.timeZone, true),
+    loadTimesheetCandidatesByUserIds(input.organizationId, userIds, false, input.timeZone, true, input.read),
     variants.length > 0
-      ? loadTimesheetCandidatesByUserIds(input.organizationId, variants, false, input.timeZone, true)
+      ? loadTimesheetCandidatesByUserIds(input.organizationId, variants, false, input.timeZone, true, input.read)
       : Promise.resolve(new Map<string, TimesheetPeriodCandidate[]>()),
-    loadRecentRunTimesheetsForIds(input.organizationId, userIds, input.recentRunStartDayKeys ?? [], input.timeZone),
+    loadRecentRunTimesheetsForIds(input.organizationId, userIds, input.recentRunStartDayKeys ?? [], input.timeZone, input.read),
   ])
   const out: TimesheetQueueStoredSheet[] = []
   const seen = new Set<string>()
@@ -851,7 +855,8 @@ async function loadRecentRunTimesheetsForIds(
   organizationId: string,
   userIds: ReadonlyArray<string>,
   startDayKeys: ReadonlyArray<string>,
-  timeZone: string
+  timeZone: string,
+  read: ReadQuery = getDocs
 ): Promise<Map<string, TimesheetPeriodCandidate[]>> {
   const grouped = new Map<string, TimesheetPeriodCandidate[]>()
   const keys = [...new Set(startDayKeys.filter(Boolean))]
@@ -859,7 +864,7 @@ async function loadRecentRunTimesheetsForIds(
   const wanted = new Set(userIds.map((id) => id.toLowerCase()))
   // One query per key; a key the rules refuse is skipped (as iOS and §8), any other failure still fails the list.
   const { rows: docs } = await queryIdsSkippingRefused(keys, 1, async ([key]) =>
-    (await getDocs(query(collection(db, 'organizations', organizationId, 'settings'), where('weekStartKey', '==', key)))).docs
+    (await read(query(collection(db, 'organizations', organizationId, 'settings'), where('weekStartKey', '==', key)))).docs
   )
   for (const entry of docs) {
     const data = entry.data() as Record<string, unknown>
@@ -969,52 +974,88 @@ export async function saveTimesheetDraft({
   }
   const nowMs = Date.now()
   let entryReviews = draft.extraEntryReviews ?? null
+  /** This save puts a signature on the sheet that was not on it when the page read it. */
+  const signs = [
+    [draft.operativeSignedAt, base?.operativeSignedAt],
+    [draft.managerSignedAt, base?.managerSignedAt],
+  ].some(([next, before]) => next != null && next.getTime() !== before?.getTime())
   await Promise.all(
     ids.map(async (id) => {
       const ref = doc(db, 'organizations', organizationId, 'settings', id)
-      let stored: Record<string, unknown> | null = null
-      try {
-        stored = await readDoc(organizationId, id)
-      } catch {
-        // This page read the sheet, so it is there and this save must be compared with it: try again, never write it all.
-        if (base) throw new Error('Could not save the timesheet. Check your connection and try again.')
-        // A sheet that is not there may be refused: a merge write, which never deletes a stored field.
+      const planFor = (stored: Record<string, unknown> | null) => {
+        // Rulebook 1.139.0 (`timesheetSavePlan`): which fields this save writes — an existing sheet gets only what this
+        // editor changed (`updateDoc`), and a reviewer's decisions go in the same write as the sheet.
+        return timesheetSavePlan({
+          ...question,
+          // The document this save writes: an entry stored without an id is known by it (`timesheetEntryId`).
+          documentId: id,
+          stored,
+          bookingsShown,
+          notSavedShown,
+          subjectHasLineManager: access?.subjectHasLineManager,
+          timeZone,
+          period: {
+            startDayKey: dayKey(weekStart, timeZone),
+            endDayKey: dayKey(end, timeZone),
+            startMs: weekStart.getTime(),
+            endMs: end.getTime(),
+          },
+          nowMs,
+          makingChanges: access?.makingChanges === true,
+          refusalChecked: true,
+          storedInstants: 'sdk',
+        })
       }
-      // Rulebook 1.139.0 (`timesheetSavePlan`): which fields this save writes — an existing sheet gets only what this
-      // editor changed (`updateDoc`), and a reviewer's decisions go in the same write as the sheet.
-      const plan = timesheetSavePlan({
-        ...question,
-        // The document this save writes: an entry stored without an id is known by it (`timesheetEntryId`).
-        documentId: id,
-        stored,
-        bookingsShown,
-        notSavedShown,
-        subjectHasLineManager: access?.subjectHasLineManager,
-        timeZone,
-        period: {
-          startDayKey: dayKey(weekStart, timeZone),
-          endDayKey: dayKey(end, timeZone),
-          startMs: weekStart.getTime(),
-          endMs: end.getTime(),
-        },
-        nowMs,
-        makingChanges: access?.makingChanges === true,
-        refusalChecked: true,
-        storedInstants: 'sdk',
+      type Plan = ReturnType<typeof planFor>
+      const fieldsOf = (plan: Plan) => ({
+        ...withTimestamps(plan.update, plan.timestampFields),
+        ...Object.fromEntries(plan.deleteKeys.map((key) => [key, deleteField()])),
+        ...(writeMetadataFields(writerId, 'web') ?? {}),
+        ...Object.fromEntries(plan.serverTimestampFields.map((key) => [key, serverTimestamp()])),
       })
+      const unread = () => new Error('Could not save the timesheet. Check your connection and try again.')
+      /** One locked step: the sheet a signature was checked against is the sheet it is written on (as the iPhone). */
+      const signInOneStep = (): Promise<Plan> =>
+        runTransaction(db, async (transaction) => {
+          let stored: Record<string, unknown> | null = null
+          try {
+            const snap = await transaction.get(ref)
+            stored = snap.exists() ? (snap.data() as Record<string, unknown>) : null
+          } catch (error) {
+            // Refused: as below. Anything else: Firestore tries the whole step again.
+            if (!isPermissionDenied(error)) throw error
+            if (base) throw unread()
+          }
+          const plan = planFor(stored)
+          if (plan.action === 'create') transaction.set(ref, fieldsOf(plan), { merge: true })
+          else if (plan.action === 'update') transaction.update(ref, fieldsOf(plan))
+          return plan
+        }).catch((error: unknown) => {
+          const code = (error as { code?: unknown } | null)?.code
+          throw code === 'unavailable' || code === 'deadline-exceeded' ? unread() : error
+        })
+      let plan: Plan
+      if (signs) plan = await signInOneStep()
+      else {
+        let stored: Record<string, unknown> | null = null
+        try {
+          stored = await readDoc(organizationId, id)
+        } catch {
+          // This page read the sheet, so it is there and this save must be compared with it: try again, never write it all.
+          if (base) throw unread()
+          // A sheet that is not there may be refused: a merge write, which never deletes a stored field.
+        }
+        plan = planFor(stored)
+      }
       // The sheet changed on another device meanwhile (signed off, exported, or changed under their signature): say so, never a silent "saved".
       if (plan.action === 'refused') throw new Error(plan.refusal ?? 'Could not save the timesheet')
       entryReviews = plan.entryReviews
       if (plan.action === 'none') onNotSaved?.(plan.notSaved ?? [])
       if (plan.action !== 'create' && plan.action !== 'update') return
-      const fields = {
-        ...withTimestamps(plan.update, plan.timestampFields),
-        ...Object.fromEntries(plan.deleteKeys.map((key) => [key, deleteField()])),
-        ...(writeMetadataFields(writerId, 'web') ?? {}),
-        ...Object.fromEntries(plan.serverTimestampFields.map((key) => [key, serverTimestamp()])),
+      if (!signs) {
+        if (plan.action === 'create') await setDoc(ref, fieldsOf(plan), { merge: true })
+        else await updateDoc(ref, fieldsOf(plan))
       }
-      if (plan.action === 'create') await setDoc(ref, fields, { merge: true })
-      else await updateDoc(ref, fields)
       if (plan.signatureRemoved) onSignatureRemoved?.()
       if (plan.changedElsewhere) onChangedElsewhere?.()
       const recorded = reviewerRecordsInUpdate(plan.update)
@@ -1385,23 +1426,36 @@ export async function listPersonTimesheetStates(
    * Review of #386 (N1): ask the document-id prefix (sheets stored without `userId`) only when the viewer may run it —
    * the rules refuse it to an operative (`tests/timesheetLookups.rules.test.ts`), so for them it only logged warnings.
    */
-  includeDocumentPrefix = true
+  includeDocumentPrefix = true,
+  /** How the queries are asked: an open list also follows them (`createLiveQueries`). */
+  read: ReadQuery = getDocs,
+  /** Told when the sheets under the person's present id could not be read: the rows are then not their whole list. */
+  onOwnUnread?: () => void
 ): Promise<TimesheetStateRow[]> {
   const settings = collection(db, 'organizations', organizationId, 'settings')
+  const ownId = (ids[0] ?? '').trim()
   const toDocs = (snap: Awaited<ReturnType<typeof getDocs>>) =>
     snap.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
   const docs = await personTimesheetDocs(ids, {
-    byUserIds: async (chunk) =>
-      toDocs(
-        await getDocs(
+    byUserIds: async (chunk) => {
+      const own = chunk.length === 1 && chunk[0] === ownId
+      try {
+        const snap = await read(
           chunk.length === 1 ? query(settings, where('userId', '==', chunk[0])) : query(settings, where('userId', 'in', chunk))
         )
-      ),
+        // Without a connection the browser answers from its own memory, which may be empty, and says so here only.
+        if (own && snap.metadata.fromCache) onOwnUnread?.()
+        return toDocs(snap)
+      } catch (error) {
+        if (own) onOwnUnread?.()
+        throw error
+      }
+    },
     byDocumentPrefix: includeDocumentPrefix
       ? async (id) => {
           const prefix = `timesheet_${id}_`
           return toDocs(
-            await getDocs(query(settings, where(documentId(), '>=', prefix), where(documentId(), '<', prefix + DOCUMENT_ID_PREFIX_END)))
+            await read(query(settings, where(documentId(), '>=', prefix), where(documentId(), '<', prefix + DOCUMENT_ID_PREFIX_END)))
           )
         }
       : null,
@@ -1579,6 +1633,7 @@ export async function loadExportedTimesheetHistory({
   viewerIsOperative = false,
   viewerIsAdmin = false,
   formerPeople = [],
+  read,
 }: {
   organizationId: string
   users: import('@/types').User[]
@@ -1608,12 +1663,14 @@ export async function loadExportedTimesheetHistory({
    * read passes none and the row keeps "Unknown person · …".
    */
   formerPeople?: ReadonlyArray<FormerPerson>
+  /** An open list also follows the queries (`createLiveQueries`), and is never answered with the copy of 20 seconds ago. */
+  read?: ReadQuery
 }): Promise<ExportedTimesheetHistoryRow[]> {
   const includeUnresolved = includeUnresolvedAsked && rosterLoaded && (roster?.length ?? 0) > 0
   if (users.length === 0 && !includeUnresolved) return []
   const cacheKey = `${exportedHistoryCacheKey(organizationId, users)}|${includeUnresolved ? 'u' : ''}|${(roster ?? []).length}|${viewerIsOperative ? 'o' : ''}|${viewerIsAdmin ? 'a' : ''}|${formerPeople.length > 0 ? 'f' : ''}`
   const now = Date.now()
-  if (exportedHistoryMemo && exportedHistoryMemo.key === cacheKey && now - exportedHistoryMemo.at < EXPORTED_HISTORY_TTL_MS) {
+  if (!read && exportedHistoryMemo && exportedHistoryMemo.key === cacheKey && now - exportedHistoryMemo.at < EXPORTED_HISTORY_TTL_MS) {
     return exportedHistoryMemo.rows
   }
   const byId = new Map<string, ExportedTimesheetHistoryRow>()
@@ -1635,7 +1692,7 @@ export async function loadExportedTimesheetHistory({
   // read that answers with no exported sheets is the answer, never a reason to ask person by person.
   let companyWide: Awaited<ReturnType<typeof getDocs>> | null = null
   try {
-    companyWide = await getDocs(
+    companyWide = await (read ?? getDocs)(
       query(collection(db, 'organizations', organizationId, 'settings'), where('exportedAt', '!=', null))
     )
   } catch {
@@ -1679,7 +1736,7 @@ export async function loadExportedTimesheetHistory({
     // sheets stored without `userId` whose document id names them — when this viewer's rules allow those queries
     // (`timesheetLookupPlan`: not for an operative; while `privatePay` is on, admins only).
     const plan = timesheetLookupPlan({ ids: timesheetMemberIds(member, fullRoster), viewerIsOperative, viewerIsAdmin, privatePay })
-    const rows = await listPersonTimesheetStates(organizationId, plan.ids, 400, 'all', plan.includeDocumentPrefix)
+    const rows = await listPersonTimesheetStates(organizationId, plan.ids, 400, 'all', plan.includeDocumentPrefix, read)
     return { member, rows }
   })
   for (const { member, rows } of batches) {

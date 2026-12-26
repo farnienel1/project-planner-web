@@ -251,3 +251,25 @@ test('security review of #441: a link stops when its creator is no longer an act
   assert.equal(orgComplianceShareCreatorActive({ ...base, createdBy: 'gone', user: null }), false)
   assert.equal(orgComplianceShareCreatorActive({ organizationId: 'org', createdBy: 'a1', organization: null }), false)
 })
+
+test('1.198.0 two admins with the same document open: with `opened` only what each changed is stored', () => {
+  const base = { section: 'insurance' as const, organizationId: ORG, todayKey: TODAY }
+  const stored = orgComplianceMergePayload(orgComplianceAddWriteFields(null, { ...base, details, file: file(10) }).set!)
+  const [opened] = parseOrgComplianceDocuments(stored, { organizationId: ORG }).insurance
+  const entryId = opened.id
+  // The first admin changes the reference; the second, whose form still has the old one, the expiry.
+  const first = orgComplianceUpdateWriteFields(stored, { ...base, entryId, details: { ...opened, reference: 'NEW-1' }, opened, updatedAtMs: 20, updatedBy: 'u2' })
+  const afterFirst = orgComplianceMergePayload(first.set!)
+  const change = { ...base, entryId, details: { ...opened, coverAmount: String(opened.coverAmount), expiresOn: '2028-03-31' }, updatedAtMs: 30, updatedBy: 'u3' }
+  const second = orgComplianceUpdateWriteFields(afterFirst, { ...change, opened })
+  assert.deepEqual([second.outcome, second.set!.value[0].reference, second.set!.value[0].expiresOn, second.set!.value[0].updatedBy], ['changed', 'NEW-1', '2028-03-31', 'u3'])
+  // Without `opened`, as before 1.198.0: every detail of the form.
+  assert.equal(orgComplianceUpdateWriteFields(afterFirst, change).set!.value[0].reference, opened.reference)
+  // Nothing changed in the form: nothing is stored, whatever changed meanwhile.
+  assert.equal(orgComplianceUpdateWriteFields(afterFirst, { ...change, details: { ...opened }, opened }).outcome, 'unchanged')
+  // The form's own problem is still refused.
+  assert.equal(orgComplianceUpdateWriteFields(afterFirst, { ...change, details: { ...opened, title: ' ' }, opened }).outcome, 'invalid')
+  // A renewal: the new file, and only the details changed with it.
+  const renewed = orgComplianceReplaceWriteFields(afterFirst, { ...base, entryId, details: change.details, opened, file: file(40) })
+  assert.deepEqual([renewed.set!.value[0].reference, renewed.set!.value[0].expiresOn, renewed.set!.value[0].path], ['NEW-1', '2028-03-31', `organizations/${ORG}/compliance/u1_40.pdf`])
+})

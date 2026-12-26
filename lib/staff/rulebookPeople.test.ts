@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { User } from '../../types/index.ts'
@@ -136,6 +137,24 @@ test('Manage Users: operatives and managers need an active line manager whatever
   assert.equal(userLineManagerRequiredError(admin, users), ADMIN_LINE_MANAGER_REQUIRED_MESSAGE)
   assert.equal(userLineManagerRequiredError(op, users), null)
   assert.deepEqual(usersWithoutRequiredLineManager(users).map((user) => user.id), ['adm', 'mgr'])
+})
+
+test('somebody invited who has not signed up yet needs a line manager too, as on the iPhone', () => {
+  const roster = [
+    person('operative', { id: 'active', email: 'a@test.com' }),
+    person('operative', { id: 'invited', email: 'i@test.com', passwordSet: false }),
+    person('operative', { id: 'taken-back', email: 'gone@test.com', passwordSet: false }),
+    person('operative', { id: 'off', email: 'o@test.com', isActive: false }),
+    person('operative', { id: 'deleted', email: '', firstName: 'Deleted', surname: 'user' }),
+  ]
+  const ids = (claimed?: string[]) => usersWithoutRequiredLineManager(roster, claimed).map((user) => user.id)
+  assert.deepEqual(ids(['a@test.com', 'i@test.com', 'o@test.com']), ['active', 'invited'])
+  assert.deepEqual(ids(), ['active', 'invited', 'taken-back'], 'the emails are not read yet: nobody is dropped')
+  for (const screen of ['users/ManageUsersScreen', 'home/HomeScreen', 'dataHealth/UsersMissingLineManager']) {
+    const source = readFileSync(new URL(`../../components/${screen}.tsx`, import.meta.url), 'utf8')
+    assert.match(source, /usersWithoutRequiredLineManager\(users, claimedEmails\)/, screen)
+    assert.doesNotMatch(source, /usersWithoutRequiredLineManager\([^)]*\)\s*\.filter/, screen)
+  }
 })
 
 test('line manager on the same email as the person is the person: never a recipient or approver', () => {

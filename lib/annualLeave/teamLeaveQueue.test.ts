@@ -1,14 +1,14 @@
 /**
- * Owner decision 12 (5 Nov 2026): Home's "Waiting for you" leave count is the Annual leave → Team queue. The queue
- * moved into `teamLeaveQueue.ts` unchanged; this checks it is `leaveDecisionQueue` over the Team tab's people.
+ * Owner decision 12 (5 Nov 2026): Home's "Waiting for you" leave count is the Annual leave → Team queue. Both, and the
+ * Tasks page, are `leaveDecisionQueue` over every record (`getPendingHolidayApprovalsForUser`).
  */
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { UserRole, type HolidayBooking, type User } from '../../types/index.ts'
 import { getPendingHolidayApprovalsForUser } from './holidayApprovalUtils.ts'
-import { isPendingHolidayRequest } from '../stores/holidayStore.ts'
-import { teamLeaveBookings, teamLeaveDecisionQueue, teamLeavePeople, teamLeaveTab } from './teamLeaveQueue.ts'
+import { teamLeaveBookings, teamLeavePeople, teamLeaveTab } from './teamLeaveQueue.ts'
 
 function person(id: string, partial: Partial<User> = {}): User {
   return {
@@ -56,19 +56,25 @@ test('1.40.0: the Team list is annualLeaveTeamPeople — admins everyone but the
   assert.deepEqual(teamLeavePeople(mgr, [admin, mgr, selfBooker, op2], []).map((p) => p.userId), ['op1'])
 })
 
-test('1.40.0: the queue is leaveDecisionQueue over the Team list', () => {
+test('1.40.0: the queue is the same with the Team list and without it, but for somebody made inactive', () => {
   for (const viewer of [admin, mgr, op1]) {
     const team = teamLeaveBookings(bookings, teamLeavePeople(viewer, users, []))
-    const expected = getPendingHolidayApprovalsForUser(team, viewer, users, [])
-      .filter((b) => isPendingHolidayRequest(b))
-      .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
-    assert.deepEqual(teamLeaveDecisionQueue(team, viewer, users, []).map((b) => b.id), expected.map((b) => b.id))
+    assert.deepEqual(
+      getPendingHolidayApprovalsForUser(team, viewer, users, []).map((b) => b.id),
+      getPendingHolidayApprovalsForUser(bookings, viewer, users, []).map((b) => b.id)
+    )
   }
+  // Counted on Home and Tasks, and missing on Annual leave → Team while that list was cut to the Team people.
+  const left = [admin, mgr, { ...op1, isActive: false } as User, op2]
+  assert.ok(!teamLeavePeople(admin, left, []).some((p) => p.userId === 'op1'))
+  assert.ok(getPendingHolidayApprovalsForUser(bookings, admin, left, []).some((b) => b.id === 'L1'))
+  const page = readFileSync(new URL('../../components/annual-leave/OperativeAnnualLeaveManagement.tsx', import.meta.url), 'utf8')
+  assert.match(page, /const pendingRequests = useMemo\(\s*\(\) => getPendingHolidayApprovalsForUser\(bookings, user, users, operatives\)/)
 })
 
 test('a line manager decides only their reports; nobody decides their own', () => {
   const queue = (viewer: User) =>
-    teamLeaveDecisionQueue(teamLeaveBookings(bookings, teamLeavePeople(viewer, users, [])), viewer, users, []).map((b) => b.id)
+    getPendingHolidayApprovalsForUser(bookings, viewer, users, []).map((b) => b.id)
   assert.deepEqual(queue(mgr), ['L1'])
   assert.ok(!queue(admin).includes('L3'))
   assert.ok(queue(admin).includes('L4'))

@@ -14,7 +14,7 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { hasAdminAccess } from '@/lib/permissions'
-import { loadSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
+import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import {
   DEFAULT_PAYROLL_POLICY,
   loadOrganizationDetails,
@@ -76,6 +76,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   const formerPeople = useFormerPeople(organization?.id, enabled)
   const { subcontractors, loadSubcontractors } = useSubcontractorStore()
   const [subBookings, setSubBookings] = useState<SubcontractorBookingRow[]>([])
+  const [subBookingsOrgId, setSubBookingsOrgId] = useState('')
   const [payroll, setPayroll] = useState<PayrollTimePolicyState | null>(null)
   const [loading, setLoading] = useState(enabled)
   // Loading starts again whenever the load below restarts (turned on, or another company).
@@ -97,9 +98,6 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
       loadManagers(orgId),
       loadUsers(orgId),
       loadSubcontractors(orgId),
-      loadSubcontractorBookings(orgId).then((rows) => {
-        if (!cancelled) setSubBookings(rows)
-      }),
       loadOrganizationDetails(orgId).then((details) => {
         if (!cancelled) setPayroll(details?.payrollTimePolicyState ?? null)
       }),
@@ -121,6 +119,25 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
     loadUsers,
     loadSubcontractors,
   ])
+
+  // Rulebook §1 (`LIVE_COLLECTIONS`): sub contractor bookings are live, as the labour bookings above are.
+  useEffect(() => {
+    if (!enabled || !organization?.id) return
+    const orgId = organization.id
+    const stop = watchSubcontractorBookings(
+      orgId,
+      (rows) => {
+        setSubBookings(rows)
+        setSubBookingsOrgId(orgId)
+      },
+      () => setSubBookingsOrgId(orgId)
+    )
+    return () => {
+      stop()
+      setSubBookings([])
+      setSubBookingsOrgId('')
+    }
+  }, [enabled, organization?.id])
 
   const allowed = canViewProjectActiveUsers(user, managers, project, users)
   const input = useMemo(
@@ -144,7 +161,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   // The same people as the list (`jobTileBadges`), so the tile and the list agree.
   const count = useMemo(() => (enabled ? countProjectActiveUsers(input) : 0), [enabled, input])
 
-  return { loading, allowed, summaries, count, input, user, managers }
+  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), allowed, summaries, count, input, user, managers }
 }
 
 export function ProjectActiveUsersSection({ project, basePath }: { project: Project; basePath: string }) {

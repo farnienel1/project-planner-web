@@ -12,6 +12,18 @@ test('103: "Last submitted" is the audit made last, on the Site Audits page and 
   }
 })
 
+test('a job\'s audits: every list and picker keeps the order of the store (`siteAuditListOrder`), none has its own', () => {
+  assert.match(code('lib/stores/siteAuditStore.ts'), /inListOrder\(retainScopedRows\(`siteAudits:/)
+  for (const path of [
+    'components/site-audit/SiteAuditScreen.tsx',
+    'components/projects/features/ProjectSiteAuditSection.tsx',
+    'components/projects/features/ProjectDeadlinesSection.tsx',
+    'components/tasks/upgrade/TaskForm.tsx',
+  ]) {
+    assert.doesNotMatch(code(path), /b\.date\.getTime\(\) - a\.date\.getTime\(\)/, path)
+  }
+})
+
 test('104: a wholesaler\'s "Last order" is the last order, never the last quote', () => {
   const screen = code('components/wholesalers/WholesalersScreen.tsx')
   assert.match(screen, /label="Last order" value=\{activity\?\.lastOrderMs/)

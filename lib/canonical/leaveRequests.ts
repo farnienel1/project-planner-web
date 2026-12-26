@@ -593,9 +593,14 @@ export function canDecideLeave(
   if (!viewer || !me) return false
   if (me === text(requester?.id).toLowerCase()) return false
   if (personIdSet(requester, roster).some((id) => idKey(id) === me)) return false
-  const role = viewer.role
-  if (role && !role.isOperativeMode && (role.isAdmin || role.isSuperAdmin)) return true
+  if (decidesAnyLeave(viewer)) return true
   return leaveApproverIds(requester, roster).some((id) => id.toLowerCase() === me)
+}
+
+/** An admin or the Super Admin of the open company, outside operative mode: any leave but their own. */
+export function decidesAnyLeave(viewer: LeaveDecisionViewer | null | undefined): boolean {
+  const role = viewer?.role
+  return Boolean(role && !role.isOperativeMode && (role.isAdmin || role.isSuperAdmin))
 }
 
 export type LeaveQueueRequest = {

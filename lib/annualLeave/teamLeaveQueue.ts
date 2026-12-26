@@ -1,14 +1,11 @@
 /**
- * The leave requests a viewer can decide on Annual leave → Team (`leaveDecisionQueue` / `canDecideLeave`), over the
- * people that tab lists for them. Shared by the Team tab (its count badge) and Home's "Waiting for you" card, so the
- * two always show the same number (owner decision 12, 5 Nov 2026). Moved unchanged out of
- * `components/annual-leave/OperativeAnnualLeaveManagement.tsx`.
+ * Annual leave → Team: the people that tab lists and their records. The requests to decide are not cut to these people:
+ * they are `leaveDecisionQueue` (`getPendingHolidayApprovalsForUser`), as on Home and Tasks, so all of them show the
+ * same number (owner decision 12, 5 Nov 2026) and a request of somebody made inactive can still be decided.
  */
 
-import { isPendingHolidayRequest } from '@/lib/stores/holidayStore'
 import type { HolidayBooking, Operative, User } from '@/types'
 import { bookingMatchesPerson, teamLeavePeopleFor, teamLeaveTabVisible, type AnnualLeavePerson } from './annualLeavePerson'
-import { getPendingHolidayApprovalsForUser } from './holidayApprovalUtils'
 
 /** The people Annual leave → Team lists for this viewer (rulebook 1.40.0 `annualLeaveTeamPeople`). */
 export function teamLeavePeople(
@@ -28,14 +25,4 @@ export function teamLeaveTab(user: User | null, users: User[], operatives: Opera
 /** Leave records of those people. */
 export function teamLeaveBookings(bookings: HolidayBooking[], people: AnnualLeavePerson[]): HolidayBooking[] {
   return bookings.filter((b) => people.some((p) => bookingMatchesPerson(b, p)))
-}
-
-/** Pending requests and cancellation requests this viewer may decide, in `leaveDecisionList` order (the Team tab's queue). */
-export function teamLeaveDecisionQueue(
-  teamBookings: HolidayBooking[],
-  user: User | null,
-  users: User[],
-  operatives: Operative[]
-): HolidayBooking[] {
-  return getPendingHolidayApprovalsForUser(teamBookings, user, users, operatives).filter((b) => isPendingHolidayRequest(b))
 }

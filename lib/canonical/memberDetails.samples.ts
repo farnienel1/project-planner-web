@@ -5,6 +5,7 @@
 import { annualLeaveEmploymentInput } from './annualLeaveBalance'
 import { linkedRosterRowProfileFields } from './linkedRosterRow'
 import { detailsKeptHere, memberDetailText, memberDetailsFromInvitation, memberDetailsPath, memberDetailsWrites, memberLeaveCarriesOver, organizationDetailsPerson, parseMemberDetails, type MemberDetailsRead } from './memberDetails'
+import { canViewPersonPay } from './payProfile'
 
 const AT_B = { organizationId: 'B', homeOrganizationId: 'A' }
 
@@ -105,6 +106,28 @@ export const CARRIES_OVER = {
   'their own company, not set': { keptHere: false, stored: null, companyDefault: true },
 }
 
+/**
+ * Whose pay a manager of B with the Operatives toggle sees: the server gives an operative's to one whose own company B is,
+ * never to one whose account names A. A line manager's timesheet review and one's own pay do not ask it.
+ */
+const OPS = { id: 'OPS', email: 'ops@x.test', isActive: true, role: 'manager', manager: true, operatives: true, permissions: { manager: true, operatives: true } }
+const PAID = { id: 'PAT', email: 'pat@x.test', isActive: true, role: 'operative', operativeMode: true, assignedManagerUserIds: ['LINE'] }
+const LINE = { id: 'LINE', email: 'line@x.test', isActive: true, role: 'manager', manager: true, permissions: { manager: true } }
+const ROW = { id: 'row-1', email: null, catalogueOperative: true }
+const PAY_ROSTER = [OPS, PAID, LINE]
+const FROM_A = { organizationId: 'B', viewerHomeOrganizationId: 'A' }
+export const PAY_SEEN: Record<string, Parameters<typeof canViewPersonPay>> = {
+  'an Operatives manager, neither company given: as before': [OPS, PAID, PAY_ROSTER],
+  'an Operatives manager of this company': [OPS, PAID, PAY_ROSTER, { organizationId: 'B', viewerHomeOrganizationId: 'b' }],
+  'an Operatives manager whose account names no company': [OPS, PAID, PAY_ROSTER, { organizationId: 'B', viewerHomeOrganizationId: null }],
+  'an Operatives manager whose own company is another one': [OPS, PAID, PAY_ROSTER, FROM_A],
+  'the same, an operative with no login': [OPS, ROW, PAY_ROSTER, FROM_A],
+  'the same, their own pay': [OPS, OPS, PAY_ROSTER, FROM_A],
+  'the same, on a timesheet they do not review': [OPS, PAID, PAY_ROSTER, { ...FROM_A, context: 'timesheetReview' }],
+  'a line manager whose own company is another one, on the timesheet they review': [LINE, PAID, PAY_ROSTER, { ...FROM_A, context: 'timesheetReview' }],
+  'an administrator here whose own company is another one': [{ id: 'ADM', isActive: true, role: 'admin', adminAccess: true }, PAID, PAY_ROSTER, FROM_A],
+}
+
 const PAYE_HERE = { fields: { employmentType: 'paye' } }
 const ACCOUNT_TYPE = { ...AT_B, person: { employmentType: 'self_employed' }, privatePay: false, payProfileRead: true }
 export const LEAVE_EMPLOYMENT: Record<string, Parameters<typeof annualLeaveEmploymentInput>[0]> = {
@@ -151,6 +174,7 @@ export function memberDetailsCases() {
   for (const [name, args] of Object.entries(TEXTS)) push('memberDetailText', name, args, memberDetailText as never)
   for (const [name, input] of Object.entries(CARRIES_OVER)) push('memberLeaveCarriesOver', name, [input], memberLeaveCarriesOver as never)
   for (const [name, input] of Object.entries(LEAVE_EMPLOYMENT)) push('annualLeaveEmploymentInput', name, [input], annualLeaveEmploymentInput as never)
+  for (const [name, args] of Object.entries(PAY_SEEN)) push('canViewPersonPay', name, args as unknown[], canViewPersonPay as never)
   for (const [name, input] of Object.entries(ROW_PHONES)) push('linkedRosterRowProfileFields', name, [input], linkedRosterRowProfileFields as never)
   return out
 }

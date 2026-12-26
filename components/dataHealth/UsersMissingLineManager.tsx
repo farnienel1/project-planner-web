@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Rulebook 1.28.0 §8, §11: active people who need a line manager and have none (`usersMissingLineManager`) — operatives
+ * Rulebook 1.28.0 §8, §11: people, active or invited, who need a line manager and have none (`usersMissingLineManager`) — operatives
  * and managers, and admins whose self-manage toggles are not both on (Annual Leave Management, and Timesheet self-sign
  * unless PAYE). Each row links to the person in Manage Users and says what fixes it (`lineManagerRequiredError`).
  * Until fixed their timesheets and leave go to the other active admins (`leaveApproverIds`). Admin only. Never writes.
@@ -9,13 +9,12 @@
 
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import { matchesRosterSegment } from '@/lib/canonical'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { rosterDisplayName } from '@/lib/staff/userRosterUtils'
 import { userLineManagerRequiredError, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 
 export function UsersMissingLineManager({ organizationId }: { organizationId: string }) {
-  const { users, loadUsers, rosterLoadedOrgId } = useOrgUserStore()
+  const { users, claimedEmails, loadUsers, rosterLoadedOrgId } = useOrgUserStore()
 
   useEffect(() => {
     void loadUsers(organizationId)
@@ -23,10 +22,9 @@ export function UsersMissingLineManager({ organizationId }: { organizationId: st
 
   const missing = useMemo(
     () =>
-      usersWithoutRequiredLineManager(users)
-        .filter((user) => matchesRosterSegment(user, 'active'))
+      usersWithoutRequiredLineManager(users, claimedEmails)
         .map((user) => ({ user, message: userLineManagerRequiredError(user, users) })),
-    [users]
+    [users, claimedEmails]
   )
 
   if (rosterLoadedOrgId !== organizationId) return null

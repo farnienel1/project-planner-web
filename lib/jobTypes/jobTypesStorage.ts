@@ -83,9 +83,10 @@ export async function loadJobTypes(organizationId: string): Promise<string[]> {
       readOrganizationDocument(db, organizationId),
     ])
     const orgData = orgSnap.data() as Record<string, unknown> | undefined
+    companyListMemory.set(organizationId, { jobTypes: orgData?.jobTypes, settings: orgData?.settings })
     // Rulebook 1.8.0 `parseJobTypesDocument`: settings/jobTypes, then the organisation document's list.
     const names = parseJobTypesDocument(snap.data() as Record<string, unknown> | undefined, orgData ?? null).jobTypes
-    if (names.length) rememberJobTypes(organizationId, names)
+    if (names.length) rememberJobTypes(organizationId, shownWith(organizationId, names))
     return names
   } catch {
     return []
@@ -118,6 +119,17 @@ export function peekCachedJobTypes(organizationId: string): string[] | undefined
 
 function rememberJobTypes(organizationId: string, names: string[]): void {
   jobTypesMemory.set(organizationId, [...names])
+}
+
+/** The older list on the company's own document, as last read: a live answer of `settings/jobTypes` does not hold it. */
+const companyListMemory = new Map<string, Record<string, unknown>>()
+
+/** The names `recoverJobTypesFromWork` found on jobs, by organisation. */
+const onJobsMemory = new Map<string, string[]>()
+
+/** What the lists show of a stored list: a name only a job still has stays on them, and so do the standard ones. */
+function shownWith(organizationId: string, stored: string[]): string[] {
+  return mergeJobTypeCatalogues(stored, onJobsMemory.get(organizationId) ?? [])
 }
 
 /**
@@ -155,7 +167,8 @@ export async function recoverJobTypesFromWork(
   }
   recoveredJobTypesOrgs.add(organizationId)
   const stored = await loadJobTypes(organizationId)
-  const merged = mergeJobTypeCatalogues(stored, await jobTypesOnJobs(organizationId, loadedWork))
+  onJobsMemory.set(organizationId, await jobTypesOnJobs(organizationId, loadedWork))
+  const merged = shownWith(organizationId, stored)
   // Rulebook 1.9.0 §1 "Never re-save what you didn't change": the recovered names are shown, never written on load.
   // They are saved when a manager saves the job type list (a user action).
   const names = merged.length > 0 ? merged : [...RESTORED_JOB_TYPES]
@@ -174,13 +187,34 @@ export async function saveJobTypes(
   await persistJobTypes(organizationId, change)
 }
 
-/** Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): `settings/jobTypes` is live while a job-type screen is open. */
+/**
+ * Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): `settings/jobTypes` is live while a job-type screen is open. Gives the names to
+ * show, those on jobs included, also when the last stored one was deleted.
+ */
 export function watchJobTypes(organizationId: string, onNames: (names: string[]) => void): Unsubscribe {
   return watchOrgDocument(organizationId, ['settings', ORG_SETTINGS_JOB_TYPES_DOC], (data) => {
-    const names = parseJobTypesDocument(data ?? undefined, null).jobTypes
-    if (names.length) rememberJobTypes(organizationId, names)
+    const names = shownWith(organizationId, parseJobTypesDocument(data ?? undefined, companyListMemory.get(organizationId) ?? null).jobTypes)
+    rememberJobTypes(organizationId, names)
     onNames(names)
   })
+}
+
+/** The names to show on an open job form: now, and again each time the stored list changes. */
+export function followJobTypes(organizationId: string, onNames: (names: string[]) => void): Unsubscribe {
+  let stop: Unsubscribe | null = null
+  let closed = false
+  void recoverJobTypesFromWork(organizationId)
+    .then((names) => {
+      if (!closed) onNames(names)
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (!closed) stop = watchJobTypes(organizationId, onNames)
+    })
+  return () => {
+    closed = true
+    stop?.()
+  }
 }
 
 /**
@@ -196,10 +230,10 @@ async function persistJobTypes(organizationId: string, change: { add?: string[];
     if (stored.length === 0 && (change.add ?? []).length === 0) {
       throw new Error('Job types cannot be empty. Add at least one type.')
     }
-    rememberJobTypes(organizationId, stored)
+    rememberJobTypes(organizationId, shownWith(organizationId, stored))
     return
   }
-  rememberJobTypes(organizationId, write.set.jobTypes)
+  rememberJobTypes(organizationId, shownWith(organizationId, write.set.jobTypes))
   const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}
   if (snap.exists()) {
     await updateDoc(ref, { ...write.set, updatedAt: serverTimestamp(), ...metadata })

@@ -218,10 +218,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     await updateDoc(doc(db, 'organizations', organizationId, 'notifications', row.id), fields.set)
   },
 
+  // Every listed row, each written as `markAsRead` writes it.
   markAllAsRead: async (organizationId) => {
-    const unread = get().notifications.filter((row) => !row.isRead)
-    await Promise.all(
-      unread.map((row) => updateDoc(doc(db, 'organizations', organizationId, 'notifications', row.id), { isRead: true }))
-    )
+    await Promise.all(get().notifications.map((row) => get().markAsRead(organizationId, row.id)))
   },
 }))

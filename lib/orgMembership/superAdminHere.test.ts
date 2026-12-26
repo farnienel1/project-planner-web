@@ -34,10 +34,11 @@ test('89: an admin of B whose account is Super Admin of A is not the Super Admin
     // His own company made him this company's creator: he is.
     opens('SAM')
     assert.equal(applyDeviceOrgMembership(SAM, 'A', 'B', membership, listed).isSuperAdmin, true, `${name}: the creator`)
-    // Read before the creator is known: nothing is taken away, and it is asked again when they are.
+    // Read before the creator is known: an admin here, the mark of his own company does not count yet; asked again when
+    // they are. With nothing read yet his rights stay as they are, and the page of B is not shown (`companyOpening` wait).
     opens(null)
     const early = applyDeviceOrgMembership(SAM, 'A', 'B', membership, listed)
-    assert.equal(early.isSuperAdmin, true, `${name}: not known yet`)
+    assert.equal(early.isSuperAdmin, name === 'neither read yet', `${name}: not known yet`)
     assert.equal(withSuperAdminHere(early, null), early)
     assert.equal(withSuperAdminHere(early, 'ANN').isSuperAdmin, false, name)
     assert.equal(withSuperAdminHere(withSuperAdminHere(early, 'ANN'), 'SAM').isSuperAdmin, true, `${name}: passed back to him`)
@@ -64,14 +65,22 @@ test("a role and nothing else on the membership is the level here, not the one i
       const plain = applyDeviceOrgMembership(account('KIM', 'A', { role, adminAccess: false, permissions: {} }), 'A', 'B', { role, status: 'active' }, role)
       assert.deepEqual([here.role, here.isSuperAdmin, here.permissions], [role, false, plain.permissions], `${role}, creator ${creator}`)
     }
+    // A membership that names no level: the list here decides, and with nothing there the lowest level, never the own one.
+    for (const person of [SAM, account('KIM', 'A')]) {
+      const none = applyDeviceOrgMembership(person, 'A', 'B', { status: 'active' }, null)
+      assert.deepEqual([none.role, none.isSuperAdmin, none.permissions.adminAccess], ['basic', false, false])
+    }
     // The role is on the list only.
     assert.equal(applyDeviceOrgMembership(SAM, 'A', 'B', { status: 'active' }, role).role, role)
     assert.equal(applyDeviceOrgMembership(SAM, 'A', 'B', { role: 'member' }, role).role, role)
-    // The creator stays an admin whatever a stub says, also before the creator is known (this company lists them as admin).
+    // The creator stays an admin whatever a stub says, also before the creator is known (this company lists them as admin);
+    // Super Admin as soon as they are.
     opens('SAM')
     assert.deepEqual([applyDeviceOrgMembership(SAM, 'A', 'B', { role }, null).role, applyDeviceOrgMembership(SAM, 'A', 'B', { role }, null).isSuperAdmin], ['admin', true])
     opens(null)
-    assert.deepEqual([applyDeviceOrgMembership(SAM, 'A', 'B', { role }, 'admin').role, applyDeviceOrgMembership(SAM, 'A', 'B', { role }, 'admin').isSuperAdmin], ['admin', true])
+    assert.deepEqual([applyDeviceOrgMembership(SAM, 'A', 'B', { role }, 'admin').role, applyDeviceOrgMembership(SAM, 'A', 'B', { role }, 'admin').isSuperAdmin], ['admin', false])
+    // A mark on a membership never counts (§14): only who made the company.
+    assert.equal(applyDeviceOrgMembership(SAM, 'A', 'B', { role: 'admin', isSuperAdmin: true }, 'admin').isSuperAdmin, false)
   }
 })
 

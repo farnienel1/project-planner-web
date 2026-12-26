@@ -15,6 +15,7 @@ import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUn
 import { canManageMaterialCatalogue } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
@@ -308,10 +309,10 @@ export function MaterialCatalogueScreen() {
                 category: next.category.trim() || 'Other',
                 createdByUserId: next.createdByUserId || user.id,
                 createdByName: next.createdByName || personSignatureName(user),
-              })
+              }, existingId ? editor : null)
               setEditor(null)
-            } catch {
-              setAlert('Could not save material')
+            } catch (error) {
+              setAlert(error instanceof MissingDocumentError ? error.message : 'Could not save material')
             }
           }}
           onDelete={

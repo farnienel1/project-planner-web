@@ -63,6 +63,7 @@ export function noticesAndAccessCases() {
     ['a manager booked on a job', { job: { id: 'job-1', jobNumber: 'C12', siteName: 'Station Road' }, place: { locationType: 'project' } }],
     ['a manager booked at the office', { place: { locationType: 'office' } }],
     ['a manager booked at a place of their own', { place: { locationType: 'custom', customLocationName: 'Yard' } }],
+    ['a booking of its own: its id is in the row id', { booked: [{ personId: 'u-pat', dayKeys: ['2026-12-28'], bookingIds: ['b-2', 'B-1', 'B-2'] }], place: { locationType: 'office' } }],
     ['a manager who booked themselves', { booker: { id: 'U-PAT' }, place: { locationType: 'working_from_home' } }],
   ] as const) call('bookingCreatedNotices', name, [{ ...MANAGER_BOOKED, ...over }], bookingCreatedNotices)
   for (const [name, id, user] of [
