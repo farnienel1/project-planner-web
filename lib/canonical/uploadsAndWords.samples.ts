@@ -4,7 +4,8 @@
  * answers are the rulebook's.
  */
 import { SHARE_LINK } from './accountsLinksNotices.samples'
-import { companyMapCentre, companyMapCentreQuery, companyMapCentreStays } from './companyMapCentre'
+import { companyMapCentre, companyMapCentreQuery, companyMapCentreStays, companyMapDefaultText } from './companyMapCentre'
+import { dailyOverviewMayPublish } from './dailyOverview'
 import { newCompanyToolboxTalk, newOtherHealthSafetyDocument, newRamsDocument, nextRamsVersion, ramsDocumentStatus } from './healthSafetyUploads'
 import { orgComplianceShareLinkRowText } from './orgComplianceShareLinks'
 import { ramsRecipientChoices, ramsSignatureRequest, ramsSignatureRows, ramsSignatureWrite } from './toolboxTalkIssuing'
@@ -96,6 +97,15 @@ export function uploadsAndWordsCases(): Sample[] {
   stays('the capital, not found last time', {}, { ...storedCentre, defaultLatitude: 51.5074, defaultLongitude: -0.1278 })
   stays('no centre stored', {}, { ...storedCentre, defaultLatitude: null, defaultLongitude: null })
   stays('nothing stored', {}, null)
+  // P837.
+  for (const countryCode of ['GB', 'uk', 'IE', 'AU', 'ZA', '']) push('companyMapDefaultText', countryCode || 'no country', [countryCode], companyMapDefaultText as never)
+  // P817 b.
+  const lists = (name: string, bookingsLoading: boolean, bookingCount: number, managerLoading: boolean, managerBookingCount: number) =>
+    push('dailyOverviewMayPublish', name, [{ bookingsLoading, bookingCount, managerLoading, managerBookingCount }], dailyOverviewMayPublish as never)
+  lists('both still loading, both empty', true, 0, true, 0)
+  lists('one has come, the other is loading and empty', false, 4, true, 0)
+  lists('both loading, rows of both on screen', true, 2, true, 1)
+  lists('both have come and are empty', false, 0, false, 0)
   // P709.
   for (const title of ['ROOF rams', 'Lift plan', 'Scaffold']) push('nextRamsVersion', title, [STORED_RAMS, title], nextRamsVersion as never)
   for (const [name, input] of Object.entries(RAMS_UPLOADS)) push('newRamsDocument', name, [input], newRamsDocument as never)

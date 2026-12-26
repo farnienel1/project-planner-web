@@ -12,6 +12,10 @@
 
 export const PLATFORM_CONFIG_APP_PATH = 'platformConfig/app'
 
+/** The words of the update screen, the same on the iPhone and Android (P148). The store button's words are each phone's own. */
+export const APP_UPDATE_REQUIRED_TITLE = 'Update required'
+export const APP_UPDATE_REQUIRED_MESSAGE = 'This version of Project Planner is no longer supported. Update the app to keep using it.'
+
 export type AppUpdatePlatform = 'ios' | 'web' | 'android'
 
 export type AppUpdateConfig = {
