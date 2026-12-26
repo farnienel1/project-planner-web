@@ -20,7 +20,8 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
   {
     id: 'firebase',
     name: 'Google Firebase Auth, Firestore, Storage',
-    purpose: 'Authentication, customer database, and file storage.',
+    purpose:
+      'Authentication, customer database, and file storage. Firebase also sends the password reset email asked for in the iOS or Android app, and on the web when our own email cannot be sent.',
     surfaces: 'Web, iOS and Android',
     region: { label: 'United States', confidence: 'Likely' },
   },
@@ -36,6 +37,13 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
     name: 'Google FCM and Apple APNs',
     purpose: 'Device push delivery.',
     surfaces: 'iOS and Android. Android uses FCM only.',
+    region: null,
+  },
+  {
+    id: 'crashlytics',
+    name: 'Google Firebase Crashlytics',
+    purpose: 'Crash reports of the released Android app, without error messages, names or user ids.',
+    surfaces: 'Android',
     region: null,
   },
   {
@@ -62,30 +70,39 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
   {
     id: 'netlify',
     name: 'Netlify',
-    purpose: 'Website hosting and register-interest Blobs.',
-    surfaces: 'Web',
+    purpose:
+      'Website hosting and register-interest Blobs. The mobile apps use the same server to delete an account and, on iOS, for the links to shared company documents.',
+    surfaces: 'Web, iOS and Android',
     region: null,
   },
   {
     id: 'resend',
     name: 'Resend',
     purpose:
-      'iOS DEBUG fallback for email. Production email is the Cloud Function above. The function source is not in this repo, so this page does not claim production Resend.',
-    surfaces: 'iOS DEBUG only',
+      'Sends the emails of the product (invites, sign-in codes, account emails, notices, exports, orders and support), handed over by the Cloud Functions above.',
+    surfaces: 'Shared backend, for web, iOS and Android',
     region: null,
   },
   {
     id: 'apple-on-device',
     name: 'Apple MapKit and EventKit',
-    purpose: 'On-device maps and calendar.',
+    purpose:
+      'Maps, and looking up an address or postcode, which is sent to Apple. Calendar entries are made on the device.',
     surfaces: 'iOS',
     region: null,
   },
   {
     id: 'osm',
     name: 'OpenStreetMap tiles, Nominatim, Photon, and postcodes.io',
-    purpose: 'Web map tiles and geocoding fallbacks.',
-    surfaces: 'Web',
+    purpose: 'Map tiles, postcode lookup and geocoding fallbacks.',
+    surfaces: 'Web. iOS uses OpenStreetMap tiles and postcodes.io only.',
+    region: null,
+  },
+  {
+    id: 'bank-holidays',
+    name: 'Nager.Date (date.nager.at)',
+    purpose: 'Bank holiday dates. Only the year and the country are asked for; nothing personal is sent beyond the connection.',
+    surfaces: 'Web (from our server), iOS and Android',
     region: null,
   },
   {
@@ -98,4 +115,4 @@ export const PROCESSOR_INVENTORY: readonly ProcessorRow[] = [
 ]
 
 export const PROCESSORS_NOT_USED =
-  'This list does not include analytics SDKs, Crashlytics, Sentry, or AI APIs — those are not wired as processors in this product.'
+  'This list does not include analytics SDKs, Sentry, or AI APIs — those are not wired as processors in this product.'

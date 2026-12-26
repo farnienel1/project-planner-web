@@ -292,10 +292,12 @@ function callsOf(names: ReadonlySet<string>): Array<{ file: string; name: string
 
 test('every screen that makes a booking passes a company midnight, never the picked cell', () => {
   const dates = callsOf(
-    new Set(['createBooking', 'saveManagerSiteBooking', 'createSubcontractorBooking', 'moveManagerSiteBookingIntoBookings', 'moveBookingIntoManagerSchedule'])
+    new Set(['createBooking', 'saveManagerSiteBooking', 'saveSubcontractorBookings', 'moveManagerSiteBookingIntoBookings', 'moveBookingIntoManagerSchedule'])
   ).map(({ file, args, source }) => {
-    const body = args.find(ts.isObjectLiteralExpression)
-    const date = body?.properties.find((prop): prop is ts.PropertyAssignment => ts.isPropertyAssignment(prop) && /^date(Ms)?$/.test(prop.name.getText(source)))
+    // The booking itself, or the list of days a sub contractor is booked for.
+    const dateIn = (node: ts.Node): ts.PropertyAssignment | undefined =>
+      ts.isPropertyAssignment(node) && /^date(Ms)?$/.test(node.name.getText(source)) ? node : ts.forEachChild(node, dateIn)
+    const date = args.map(dateIn).find(Boolean)
     return `${path.basename(file)}: ${date?.initializer.getText(source)}`
   })
   // A new entry needs a look at where its date comes from: a day key or a stored booking is right as it is, a picked

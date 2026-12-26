@@ -18,10 +18,11 @@ import {
 import { db } from '@/lib/firebase/config'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { healthSafetyDocPath } from '@/lib/healthSafety/healthSafetyPaths'
-import { parseHealthSafetyPayload, mergeHealthSafetyPayload } from '@/lib/healthSafety/parseHealthSafety'
 import {
   emptyHealthSafetyData,
+  healthSafetyAsStored,
   issueIn,
+  MOVED_TO_PHONES_COPY,
   NothingToSave,
   planHealthSafetySave,
   remindedRows,
@@ -61,22 +62,23 @@ import { firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { keyedSingleFlight } from '@/lib/healthSafety/singleFlight'
 
+/** The website's second copy, no longer written: read until everything only it holds is moved to the phones' copy. */
 function hsDocRef(organizationId: string, projectId: string, isSmallWorks: boolean) {
   const { segments } = healthSafetyDocPath(organizationId, projectId, isSmallWorks)
   return doc(db, ...(segments as [string, string, string, string, string, string]))
 }
 
-/** The settings copy iOS reads: `healthSafetyDocumentId` (job id upper-cased, rulebook 1.8.0). */
-function legacyHsDocRef(organizationId: string, projectId: string, isSmallWorks: boolean) {
+/** The one copy, as on the phones: `healthSafetyDocumentId` (job id upper-cased, rulebook 1.8.0). */
+function phonesHsDocRef(organizationId: string, projectId: string, isSmallWorks: boolean) {
   return doc(db, 'organizations', organizationId, 'settings', healthSafetyDocumentId(projectId, isSmallWorks))
 }
 
-/** Every document that may hold the job's data: the two copies a save writes, then a settings id older builds wrote. */
+/** Every document that may hold the job's data: the second copy, the phones' copy, then a settings id older builds wrote. */
 function hsReadRefs(organizationId: string, projectId: string, isSmallWorks: boolean) {
   const [, ...olderIds] = healthSafetyDocumentIds(projectId, isSmallWorks)
   return [
     hsDocRef(organizationId, projectId, isSmallWorks),
-    legacyHsDocRef(organizationId, projectId, isSmallWorks),
+    phonesHsDocRef(organizationId, projectId, isSmallWorks),
     ...olderIds.map((id) => doc(db, 'organizations', organizationId, 'settings', id)),
   ] as const
 }
@@ -245,9 +247,9 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   error: null,
   notNotified: '',
 
-  // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): the open job's health & safety documents are live. Every copy (the nested
-  // web document and each settings id, `healthSafetyDocumentIds`) has a listener; the merged result is published on
-  // each change, so an issue or signature from iOS appears without reopening the screen.
+  // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): the open job's health & safety documents are live, so an issue or signature
+  // from iOS appears without reopening the screen. What is shown is `healthSafetyAsStored`: the phones' copy, and until
+  // it is moved, what only the website's second copy holds.
   load: async (organizationId, projectId, isSmallWorks) => {
     const projectKey = hsProjectKey(organizationId, projectId, isSmallWorks)
     const stale = get().projectKey !== projectKey
@@ -263,7 +265,8 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     hsUnsubs = []
     hsListeningKey = projectKey
     const refs = hsReadRefs(organizationId, projectId, isSmallWorks)
-    const latest: Array<HSProjectSafetyData | undefined> = refs.map(() => undefined)
+    const latest: Array<Record<string, unknown> | null | undefined> = refs.map(() => undefined)
+    let moving = false
     await new Promise<void>((resolve) => {
       let resolved = false
       const finish = () => {
@@ -275,25 +278,39 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       const publish = () => {
         if (hsListeningKey !== projectKey || !liveResultStillCurrent(organizationId)) return
         if (latest.some((entry) => entry === undefined)) return
-        const data = (latest as HSProjectSafetyData[]).reduce((merged, next) => mergeHealthSafetyPayload(merged, next))
-        set({ data, projectKey, loading: false, error: null })
+        const [second, phones, ...older] = latest as Array<Record<string, unknown> | null>
+        set({ data: healthSafetyAsStored([second, phones, ...older], projectId), projectKey, loading: false, error: null })
         finish()
+        // Moved over once per job, with no word to the person: what is shown does not change. When it cannot be written
+        // now, the next save on the job or the next opening does it.
+        if (second && second[MOVED_TO_PHONES_COPY] !== true && !moving) {
+          moving = true
+          void get()
+            .save(organizationId, projectId, isSmallWorks, (data) => data)
+            .catch((error) => console.warn('health and safety not moved to the phones\' copy', projectId, error))
+        }
       }
       refs.forEach((ref, index) => {
         hsUnsubs.push(
           onSnapshot(
             ref,
             (snap) => {
-              latest[index] = snap.exists()
-                ? parseHealthSafetyPayload(snap.data() as Record<string, unknown>, projectId)
-                : emptyHealthSafetyData()
+              latest[index] = snap.exists() ? (snap.data() as Record<string, unknown>) : null
               publish()
             },
             (error) => {
-              // A copy this account cannot read counts as empty; the others still publish.
-              latest[index] = emptyHealthSafetyData()
-              if (latest.every((entry) => entry !== undefined)) publish()
-              else if (index === 0) set({ error: error.message })
+              if (hsListeningKey === projectKey) {
+                if (index === 0) {
+                  // The website's old copy counts as empty when it cannot be read; the phones' copy still publishes.
+                  latest[0] = null
+                  publish()
+                } else {
+                  // Without the phones' copy nothing can be said about the job: what was shown stays, never an empty
+                  // page, and the error is shown. It listens no more, so opening the job again reads it again.
+                  get().stopListening()
+                  set({ error: error.message, loading: false })
+                }
+              }
               finish()
             }
           )
@@ -310,29 +327,35 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   },
 
   save: async (organizationId, projectId, isSmallWorks, change) => {
-    const [own, settings, ...older] = hsReadRefs(organizationId, projectId, isSmallWorks)
-    // Rulebook §1 (`healthSafetyDocumentWriteFields`, `keepStoredRows`): both copies are read and written in one
-    // transaction, so a row a colleague saved meanwhile stays, and one they removed is not put back.
+    const [second, phones, ...older] = hsReadRefs(organizationId, projectId, isSmallWorks)
+    // Rulebook §1 (`healthSafetyDocumentWriteFields`, `keepStoredRows`): read and written in one transaction, so a row a
+    // colleague saved meanwhile stays, and one they removed is not put back.
     let shown = get().data
-    const data = await untilSaved(() =>
-      runTransaction(db, async (transaction) => {
-        shown = get().data
-        const stored = async (ref: DocumentReference) => ((await transaction.get(ref)).data() as Record<string, unknown> | undefined) ?? null
-        const [ownDoc, settingsDoc, ...olderDocs] = await Promise.all([stored(own), stored(settings), ...older.map(stored)])
-        const plan = planHealthSafetySave([ownDoc, settingsDoc, ...olderDocs], projectId, change)
-        const copies = [
-          { ref: own, missing: !ownDoc, write: plan.writes[0] },
-          { ref: settings, missing: !settingsDoc, write: plan.writes[1] },
-        ].filter(({ write }) => Object.keys(write.set).length > 0 || write.remove.length > 0)
-        if (copies.length === 0) throw new NothingToSave(plan.data)
-        for (const { ref, missing, write } of copies) {
-          const fields = { ...firestoreUpdateFields(write), updatedAt: serverTimestamp() }
-          if (missing) transaction.set(ref, fields, { merge: true })
-          else transaction.update(ref, fields)
-        }
-        return plan.data
-      })
-    )
+    let moved = false
+    const saveNow = (move: boolean) =>
+      untilSaved(() =>
+        runTransaction(db, async (transaction) => {
+          shown = get().data
+          const stored = async (ref: DocumentReference) => ((await transaction.get(ref)).data() as Record<string, unknown> | undefined) ?? null
+          const [secondDoc, phonesDoc, ...olderDocs] = await Promise.all([stored(second), stored(phones), ...older.map(stored)])
+          const plan = planHealthSafetySave([secondDoc, phonesDoc, ...olderDocs], projectId, change, move)
+          moved = plan.moved
+          const changes = Object.keys(plan.write.set).length > 0 || plan.write.remove.length > 0
+          if (!changes && !plan.moved) throw new NothingToSave(plan.data)
+          if (changes) {
+            const fields = { ...firestoreUpdateFields(plan.write), updatedAt: serverTimestamp() }
+            if (phonesDoc) transaction.update(phones, fields)
+            else transaction.set(phones, fields, { merge: true })
+          }
+          if (plan.moved) transaction.update(second, { [MOVED_TO_PHONES_COPY]: true })
+          return plan.data
+        })
+      )
+    // Firestore refuses a document over 1 MiB ("invalid-argument"). No room for the move never stops what the person did.
+    const data = await saveNow(true).catch((error) => {
+      if (!moved || (error as { code?: unknown } | null)?.code !== 'invalid-argument') throw error
+      return saveNow(false)
+    })
     // Not when the listener has shown something newer meanwhile, or the person has opened another job.
     if (get().data === shown && get().projectKey === hsProjectKey(organizationId, projectId, isSmallWorks)) {
       set({ data: { ...data, updatedAt: new Date() } })
@@ -355,14 +378,14 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
     const { issue } = rows
     if (!issue) return rows.message
     let notices: ToolboxIssueNotice[] | null = null
-    await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
+    await get().save(organizationId, projectId, isSmallWorks, (stored) => {
       // Rulebook §39 (`toolboxTalkIssueWrite`): tried again after a save whose answer was lost, the talk is already
       // stored, so nothing is written and what colleagues did with it since stays. The first try says who is told:
       // somebody a colleague has added since was told by that colleague.
-      const write = toolboxTalkIssueWrite({ ...input, stored: { ...all } })
+      const write = toolboxTalkIssueWrite({ ...input, stored: { ...stored } })
       notices ??= write.notices
-      if (write.action === 'none') return copy
-      return dataWithIssuedTalk(copy, { ...toolboxTalkIssueRows({ ...input, storedTalks: copy.talks }), issue }, talk)
+      if (write.action === 'none') return stored
+      return dataWithIssuedTalk(stored, { ...toolboxTalkIssueRows({ ...input, storedTalks: stored.talks }), issue }, talk)
     })
     await saveToolboxTalkNotices([organizationId, projectId, isSmallWorks], notices ?? [], { scheduled: options.scheduled })
     return null
@@ -390,11 +413,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         })
       )
       .filter((write): write is NonNullable<typeof write> => write !== null)
-    await Promise.all(
-      [hsDocRef(organizationId, projectId, isSmallWorks), legacyHsDocRef(organizationId, projectId, isSmallWorks)].map(
-        (ref) => writeSignatures(ref, writes)
-      )
-    )
+    await writeSignatures(phonesHsDocRef(organizationId, projectId, isSmallWorks), writes)
     // Read after the signature is stored, so the last two people to sign at once still complete the talk. The person has
     // signed also when this fails: the next save on the job puts the status right (`planHealthSafetySave`).
     await get()
@@ -425,10 +444,10 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         words: 'web',
       })
     let notices: ReturnType<typeof toolboxTalkReminder>['notices'] = []
-    await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
-      const reminder = reminderFor(all)
+    await get().save(organizationId, projectId, isSmallWorks, (stored) => {
+      const reminder = reminderFor(stored)
       notices = reminder.notices
-      return remindedRows(copy, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), now)
+      return remindedRows(stored, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), now)
     })
     await Promise.all(
       notices.map((notice) =>
@@ -455,12 +474,12 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       if (shown.addedUserIds.length === 0) return shown.message
       const change = withAddedPeople(issueId, rowsFor)
       let saved: typeof shown | null = null
-      await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
-        const rows = rowsFor(all)
+      await get().save(organizationId, projectId, isSmallWorks, (stored) => {
+        const rows = rowsFor(stored)
         // Tried again after a save whose answer was lost, nobody is left to add: those people are still told. Not when
         // the talk is gone by now: then nothing is sent, and the person is told why.
         if (!saved || rows.addedUserIds.length > 0 || rows.refusal) saved = rows
-        return change(copy, all)
+        return change(stored)
       })
       const { message, notices } = saved ?? shown
       const rams = Boolean(issueIn(get().data ?? emptyHealthSafetyData(), issueId)?.ramsDocumentId)
@@ -495,11 +514,11 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       let told: ReturnType<typeof ramsSignatureWrite> | null = null
       const asked = new Set(earlierTry?.addedUserIds)
       try {
-        await get().save(organizationId, projectId, isSmallWorks, (copy, all) => {
-          const write = ramsSignatureWrite({ ...press, earlierTry, stored: { ...all } })
+        await get().save(organizationId, projectId, isSmallWorks, (stored) => {
+          const write = ramsSignatureWrite({ ...press, earlierTry, stored: { ...stored } })
           if (!told || write.action !== 'none') told = write
           for (const id of write.addedUserIds ?? []) asked.add(id)
-          return change(copy, all)
+          return change(stored)
         })
       } catch (error) {
         if (asked.size > 0) unansweredRamsPresses.set(issueId, { nowMs: earlierTry?.nowMs ?? press.nowMs, addedUserIds: [...asked] })

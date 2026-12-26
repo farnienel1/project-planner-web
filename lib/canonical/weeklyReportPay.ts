@@ -20,7 +20,7 @@
 
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
 import { timesheetRevisionReportState } from './timesheetRevisions'
-import { signedTimesheetChangeForReports, type TimesheetReportChange } from './timesheetBookingChanges'
+import { signedTimesheetChangeForReports, signedTimesheetLineBookingKey, type SignedPayLine, type TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL } from './timesheetClarity'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
@@ -110,6 +110,9 @@ export type WeeklyReportPayMoneyLine = { id?: string | null; date: unknown; amou
 /** An approved timesheet week (the feed, `weeklyReportTimesheetFeed`). */
 export type WeeklyReportPayWeek = FeedWeek<WeeklyReportPaySignedLine & { date: unknown }, WeeklyReportPayMoneyLine & { date: unknown }>
 
+/** `pricedAsSigned` (1.192.0): the line holds what somebody of another company signed (`timesheetLinesAsSigned`). */
+type ReportPayrollLine = InvoiceLineInput & Partial<Pick<SignedPayLine, 'payrollBasis' | 'dayRate' | 'hourlyRate' | 'otMultiplier'>> & { id: string; amount: number; pricedAsSigned?: true }
+
 /**
  * One payment run of one person for the check line: the stored sheet (`settings/timesheet_*`, null when there is none),
  * the live payroll lines the app's timesheet collector builds for that run (the input of `timesheetInvoiceRows`), and
@@ -120,7 +123,7 @@ export type WeeklyReportPaySheet = {
   startDayKey: string
   endDayKey: string
   sheet?: Record<string, unknown> | null
-  payrollLines?: ReadonlyArray<InvoiceLineInput & { id: string; amount: number }> | null
+  payrollLines?: ReadonlyArray<ReportPayrollLine> | null
   /** 1.57.0: `snapshotGapOnly` — under J1 (`SNAPSHOT_GAP_REPORTS`) a gap-only change keeps the signed figures. */
   /** 1.103.0: with the booking-change ids and pay signals, so a pay change alone waiting for the line manager keeps the signed figures. */
   change?: TimesheetReportChange | null
@@ -404,6 +407,32 @@ function rateOn(person: WeeklyReportPayPerson, input: WeeklyReportPayInput, zone
   })
 }
 
+const storedSheet = (row: WeeklyReportPaySheet) => Boolean(row.sheet || row.status)
+
+/** One entry per run (review finding 2): the person's own id first, else one with a stored sheet. */
+function sheetsByRun(person: WeeklyReportPayPerson, input: WeeklyReportPayInput): WeeklyReportPaySheet[] {
+  const ownId = idKey(person.id)
+  const ids = new Set([person.id, ...(person.ids ?? [])].map(idKey).filter(Boolean))
+  const runs = new Map<string, WeeklyReportPaySheet>()
+  const rank = (row: WeeklyReportPaySheet) => (storedSheet(row) ? 0 : 2) + (idKey(row.personId) === ownId ? 0 : 1)
+  for (const row of input.sheets || []) {
+    if (!row || !ids.has(idKey(row.personId)) || row.endDayKey < input.range.start || row.startDayKey > input.range.end) continue
+    const key = `${row.startDayKey}|${row.endDayKey}`
+    const held = runs.get(key)
+    if (!held || rank(row) < rank(held)) runs.set(key, row)
+  }
+  return [...runs.values()]
+}
+
+/** 1.192.0: a booking's parts at what the person signed for it (`lines`, its `pricedAsSigned` ones), or null: as they are. */
+function partsAsSigned(slices: BookingPaySlice[], lines: ReadonlyArray<ReportPayrollLine>): { slices: BookingPaySlice[]; rate: number } | null {
+  const signed = slices.map((slice) => ({ ...slice, pay: lines.find((line) => (line.isOvertimeLine === true) === slice.isOvertime)?.amount ?? slice.pay }))
+  if (Math.abs(signed.reduce((sum, slice, at) => sum + slice.pay - slices[at].pay, 0)) < 0.005) return null
+  const [line] = lines
+  const paid = Number(line.payrollBasis === 'hourly' ? line.hourlyRate : line.dayRate) || 0
+  return { slices: signed, rate: roundPennies(paid / (line.isOvertimeLine === true ? Number(line.otMultiplier) || 1 : 1)) }
+}
+
 type RowAcc = WeeklyReportPayRow & { clockHours: number; breakHours: number; overtime: boolean; weekendDayKey: string | null; weekendIso: number | null; creditHours: number }
 
 function rateTextOf(basis: 'day' | 'hourly' | null, rate: number | null, currency: string): string {
@@ -516,6 +545,8 @@ export function weeklyReportPayRows(input: WeeklyReportPayInput): WeeklyReportPa
     }
     return found
   }
+  // 1.192.0: each person's lines that hold what was signed, of the very sheets the check line reads.
+  const signedLines = new Map(people.map((person) => [person.id, sheetsByRun(person, input).flatMap((row) => row.payrollLines ?? []).filter((line) => line?.pricedAsSigned === true)]))
   const rows = new Map<string, Map<string, RowAcc>>()
   // Q2: each person's report pay by day — labour rows, and price work / expenses from approved weeks — so the check line
   // compares like with like, run by run.
@@ -637,13 +668,16 @@ export function weeklyReportPayRows(input: WeeklyReportPayInput): WeeklyReportPa
       dayRate: period.payBasis === 'day' ? period.rate : null,
       hourlyRate: period.payBasis === 'hourly' ? period.rate : null,
     })
-    for (const slice of slices) {
+    const bookingKey = signedTimesheetLineBookingKey({ bookingId: booking.id, bookingCollection: booking.collection })
+    const signed = partsAsSigned(slices, signedLines.get(person.id)?.filter((line) => signedTimesheetLineBookingKey(line) === bookingKey) ?? [])
+    const rate = signed ? signed.rate : period.rate
+    for (const slice of signed?.slices ?? slices) {
       const kind = kindOf(iso, slice.isOvertime, everyHour)
       const multiplier = slice.isOvertime ? slice.otMultiplier ?? 1 : null
       const divisor = slice.standardDayHours
       const sliceHours = slice.isOvertime ? slice.paidHours * (multiplier ?? 1) : slice.paidHours
-      const key = ['live', period.index, period.payBasis, kind, kind.startsWith('weekend') ? dayKey : '', multiplier ?? '', round2(divisor)].join('|')
-      addRow(person, key, () => seedFor(person, period, kind, period.payBasis, period.rate, 'live', divisor, multiplier, dayKey, iso), slice, sliceHours, sliceHours / Math.max(divisor, 0.01), dayKey)
+      const key = ['live', period.index, period.payBasis, kind, kind.startsWith('weekend') ? dayKey : '', multiplier ?? '', round2(divisor), rate].join('|')
+      addRow(person, key, () => seedFor(person, period, kind, period.payBasis, rate, 'live', divisor, multiplier, dayKey, iso), slice, sliceHours, sliceHours / Math.max(divisor, 0.01), dayKey)
     }
   }
 
@@ -870,18 +904,6 @@ function checkLine(
   const selfEmployedDays = eachDayKey(start, end, zone).filter((day) => signedDays.has(day) || !rateOn(person, input, zone, day).isPaye)
   if (selfEmployedDays.length === 0) return null
   const counted = new Set(selfEmployedDays)
-  const ownId = idKey(person.id)
-  const ids = new Set([person.id, ...(person.ids ?? [])].map(idKey).filter(Boolean))
-  // One entry per run (review finding 2): the person's own id first, else one with a stored sheet.
-  const runs = new Map<string, WeeklyReportPaySheet>()
-  const stored = (row: WeeklyReportPaySheet) => Boolean(row.sheet || row.status)
-  const rank = (row: WeeklyReportPaySheet) => (stored(row) ? 0 : 2) + (idKey(row.personId) === ownId ? 0 : 1)
-  for (const row of input.sheets || []) {
-    if (!row || !ids.has(idKey(row.personId)) || row.endDayKey < start || row.startDayKey > end) continue
-    const key = `${row.startDayKey}|${row.endDayKey}`
-    const held = runs.get(key)
-    if (!held || rank(row) < rank(held)) runs.set(key, row)
-  }
   const money = (value: number) => formatMoney(value, currency)
   const sum = (byDay: Map<string, number>, days: string[]) => days.reduce((total, day) => total + (byDay.get(day) ?? 0), 0)
   let invoice = 0
@@ -899,8 +921,8 @@ function checkLine(
   let revision = 0
   // Owner decision 16 Nov (J4): a run whose revision is due or open reads "Revision due" / "REV 1 waiting for signature".
   let revisionStateLabel = ''
-  for (const row of [...runs.values()].sort((a, b) => a.startDayKey.localeCompare(b.startDayKey))) {
-    if (!stored(row)) {
+  for (const row of sheetsByRun(person, input).sort((a, b) => a.startDayKey.localeCompare(b.startDayKey))) {
+    if (!storedSheet(row)) {
       states.push('notStarted')
       continue
     }

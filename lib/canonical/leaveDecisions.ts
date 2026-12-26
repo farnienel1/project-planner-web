@@ -78,6 +78,9 @@ export function ownLeaveRowAction(
   return 'none'
 }
 
+/** §9 (owner, 26 Dec): stands beside every field where somebody writes a note on annual leave (request, book, edit, refuse). */
+export const LEAVE_NOTE_HINT = "Please don't write medical details here."
+
 /** 1.133.0 (P300): the words of removing your own leave, the same on every app (web's words). */
 export const OWN_LEAVE_REMOVE_COPY = Object.freeze({
   confirmTitle: 'Remove this booking?',

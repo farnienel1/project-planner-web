@@ -17,7 +17,7 @@ import {
   sanitizeDocument,
 } from './sources'
 import { exportDocument, exportValue, isoInZone } from './values'
-import { loadWithFakeFirestore, refused, resetFirestore } from '../testing/firestoreFake'
+import { loadWithFakeFirestore, refused, resetFirestore, store } from '../testing/firestoreFake'
 
 const LONDON = 'Europe/London'
 
@@ -406,4 +406,53 @@ test('1.168.0: a variation is listed once when two jobs differ only in the lette
   const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()))
   const rows = parseCsv(new TextDecoder().decode(files['variations.csv'])).slice(1)
   assert.deepEqual(rows.map((row) => row[0]), ['V1', 'V2'])
+})
+
+test('37: the old copy of a job\'s health & safety is left out once it was moved, and stays in until then', async () => {
+  const { runCompanyExport } = loadWithFakeFirestore<typeof import('./runCompanyExport')>('../companyExport/runCompanyExport.ts')
+  const copy = (state: string) => ({ issues: [{ id: 'I1', talkId: 'T1', status: state }], signatures: [{ id: 'S1', issueId: 'I1', userId: 'ann', status: state }] })
+  const start = {
+    'organizations/o1': { name: 'Acme Ltd', countryCode: 'GB', creatorUserId: 'founder' },
+    'organizations/o1/projects/J1': { name: 'Moved' },
+    'organizations/o1/smallWorks/J2': { name: 'Not opened since' },
+    'organizations/o1/projects/J1/healthSafety/data': { ...copy('pending'), movedToPhonesCopy: true },
+    'organizations/o1/smallWorks/J2/healthSafety/data': copy('pending'),
+    'organizations/o1/settings/healthSafety_projects_J1': copy('signed'),
+    'organizations/o1/settings/general': { name: 'x' },
+  }
+  const run = async () => {
+    const result = await runCompanyExport({ db: {} as never, organizationId: 'o1', creatorUserId: 'founder', viewer: { id: 'founder', organizationId: 'o1' } as never, includeNotifications: false })
+    assert.deepEqual(result.problems, [])
+    const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()))
+    const read = (name: string) => parseCsv(new TextDecoder().decode(files[name])).slice(1).map((row) => `${row[1]}/${row[0]}`)
+    return { healthSafety: read('health-safety.csv'), settings: read('settings.csv') }
+  }
+  resetFirestore(start)
+  assert.deepEqual(await run(), {
+    healthSafety: ['organizations/o1/smallWorks/J2/healthSafety/data', 'organizations/o1/settings/healthSafety_projects_J1'],
+    settings: ['organizations/o1/settings/general'],
+  })
+  // A signature that never reached the phones' copy keeps the old copy in; one the phones hold too does not.
+  const entry = { signatureRecords: { i1_ann: { issueId: 'I1', userId: 'ANN', status: 'signed' } } }
+  const moved = 'organizations/o1/projects/J1/healthSafety/data'
+  resetFirestore({ ...start, [moved]: { ...start[moved], ...entry } })
+  assert.ok((await run()).healthSafety.includes(moved))
+  resetFirestore({ ...start, [moved]: { ...start[moved], ...entry }, 'organizations/o1/settings/healthSafety_projects_J1': { ...copy('signed'), ...entry } })
+  assert.ok(!(await run()).healthSafety.includes(moved))
+  // Somebody opens J2 while the export runs, so it is moved then: `settings` is read after it, and nothing is missing.
+  resetFirestore(start)
+  const read = store.get.bind(store)
+  store.get = (path: string) => {
+    const found = read(path)
+    if (path === 'organizations/o1/smallWorks/J2/healthSafety/data' && !found?.movedToPhonesCopy) {
+      store.set(path, { ...found, movedToPhonesCopy: true })
+      store.set('organizations/o1/settings/healthSafety_smallWorks_J2', copy('pending'))
+    }
+    return found
+  }
+  try {
+    assert.ok((await run()).healthSafety.includes('organizations/o1/settings/healthSafety_smallWorks_J2'))
+  } finally {
+    store.get = read
+  }
 })

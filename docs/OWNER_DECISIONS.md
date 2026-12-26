@@ -3070,7 +3070,7 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **126**: a firm has one row on a job's week. | done web; phones already so |
 | 26 Dec | **133**: "Draft ready to send" opens the nearest day with a draft, only its drafts ticked. | done web + rulebook; iPhone, Android open |
 | 26 Dec | **97**: an account with no company stored. | done web: reading in 1.189.0, the change of level in 1.191.0 |
-| 26 Dec | **Linking a former person's old records to a new user never brings in a colleague's records** (found by the Android review): an old login that a colleague has been given since is left out, as Data health already refuses it. | done on the website; the phones follow |
+| 26 Dec | **Linking a former person's old records to a new user never brings in a colleague's records** (found by the Android review): an old login that a colleague has been given since is left out, as Data health already refuses it. 1.192.0: so is an old id that is a colleague's entry in the Operatives list. | done on the website; the phones follow |
 
 ## 26 Dec: notices, who sees what, lists and search (1.188.0)
 
@@ -3121,7 +3121,7 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **Points 24 and 4:** how far back a list of pay runs goes, and the question before a Replace on a signed timesheet, moved out of the website, unchanged, for the phones. Point 4: every app asks first. | done web (1.190.0); phones below |
 | 26 Dec | **Point 26: the iPhone's sum and two decimals** on both. | done web (1.190.0); iPhone text below |
 | 26 Dec | **34** The first decision on a leave request stands, and the second manager is told. | done web + rulebook; phones follow |
-| 26 Dec | **37** A job's Health & safety has one copy, the phones'. | **waits for the owner**: built and tested, not live. Talks a phone removed earlier would come back once on every phone; the owner has to know that first |
+| 26 Dec | **37** A job's Health & safety has one copy, the phones'. | **yes (owner, 26 Dec)**: built, website only; see "one copy, and no booking twice" below. Talks a phone removed earlier can come back once |
 | 26 Dec | **38** A task is not completed while a checklist item a colleague added is not ticked. | done web + rulebook; phones follow |
 | 26 Dec | **39, 40** Editing a deadline keeps a deactivated person and a site audit that cannot be found. | done web + rulebook; iPhone to check |
 | 26 Dec | **41** A timesheet save says which photo, line or decision was not saved. | done web + rulebook; Android follows |
@@ -3165,14 +3165,22 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 |---|---|---|
 | 26 Dec | Every item about a person except the email belongs to the company: a separate record for each person in each company, with its security rule. Website and Android now, iPhone after launch. | in work for a version after 1.191.0 |
 | 26 Dec | **23, 93**: their security rule change is published together with the rule of that record, once a second independent check has passed. | in work |
-| 26 Dec | **37**: one stored copy of a job's Health & safety, the one the phones use. | in work, 1.192.0 |
-| 26 Dec | **65**: the exact repeat of a sub contractor booking is refused. | in work, 1.192.0 |
+| 26 Dec | **37**: one stored copy of a job's Health & safety, the one the phones use. | done web (1.192.0); nothing to change on the phones |
+| 26 Dec | **65**: the exact repeat of a sub contractor booking is refused. | done web + rulebook (1.192.0); Android follows; iPhone asked first |
 | 26 Dec | **167**: the three sentences stay as they are. | no change needed |
 | 26 Dec | **179**: after launch. | after launch |
 | 26 Dec | **186**: the list of personal data the apps collect is approved, for the Privacy Policy, the App Store and Google Play. | approved; used in the items below |
-| 26 Dec | The supplier page is brought up to date. | in work, 1.192.0 |
-| 26 Dec | The iPhone's privacy file names everything the app collects. | draft iOS #389 |
-| 26 Dec | Photos of every format are stored without the place they were taken, on every app. | website in work, 1.192.0; Android in work |
+| 26 Dec | The supplier page is brought up to date. | done web (1.192.0) |
+| 26 Dec | The iPhone's privacy file names everything the app collects. | done iOS (#389) |
+| 26 Dec | Photos of every format are stored without the place they were taken, on every app. | done web (1.192.0); Android in work; iPhone to check |
 | 26 Dec | Usage data is kept 13 months, the record of a deleted account 12 months. | in work; the owner deploys the clean-up and switches it on |
-| 26 Dec | No app asks for health data; the leave notes carry a short hint not to write medical details there. | in work, 1.192.0 |
+| 26 Dec | No app asks for health data; the leave notes carry a short hint not to write medical details there. | done web (1.192.0); iPhone and Android follow |
 | 26 Dec | The Privacy Policy names the private items and an age of 16 or over. It goes live only after the owner's legal adviser has read it. | words in work |
+
+## 26 Dec: one copy, and no booking twice (1.192.0)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | **37**: a job's Health & safety has one copy, the phones'. What only the website's second copy held is moved over once per job, when it is opened or saved on the website; that copy is then marked and no longer used. Nothing is deleted. | ✓ built, website; nothing to change on the phones |
+| 26 Dec | **65**: an exact repeat of a sub contractor booking is refused: same firm, job, day, slot or hours, and people. The same press again after a lost answer finds its own booking. Anything that differs is booked. | ✓ built, rulebook + website; iPhone and Android follow, and where the iPhone shows the words is asked separately |
+| 26 Dec | **To confirm, 65:** the *people* are compared, not only how many: Dave alone and Steve alone are two bookings. When some of the picked days repeat, those are left out without a word and the others are booked, as for the company's own people. | built so |

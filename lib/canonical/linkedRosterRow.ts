@@ -192,14 +192,17 @@ type OwnStaffRowsInput<T extends BookingPersonDocument> = {
  * 1.191.0 (§11, `isActiveHere`): every Operatives and Managers entry of the open company that is this person's. Each is
  * asked about by itself with `linkedRosterRowFor` (staff), so an entry linked or claimed by another account is never
  * theirs, whatever its email. In the order of `compareOperativeRows`, the ones that are on first.
+ * 1.192.0: they are asked about as somebody of the open company, whichever company `user` still names: an app may hold
+ * their account as stored, and then an entry linked to them, or on an email given to them, was missed.
  */
 export function ownStaffRows<T extends BookingPersonDocument>(input: OwnStaffRowsInput<T>): T[] {
   const email = text(record(input?.user?.data).email).toLowerCase()
   const users = (input?.users ?? []).filter((row) => email !== '' && text(record(row.data).email).toLowerCase() === email)
   const emailClaims = input?.emailClaims ? new Map(Object.entries(input.emailClaims)) : null
   const read = (row: T) => ({ ...record(row.data), id: row.id })
+  const user = { id: input?.user?.id, data: { ...record(input?.user?.data), organizationId: input?.organizationId } }
   return (input?.rows ?? [])
-    .filter((row) => linkedRosterRowFor({ organizationId: input.organizationId, user: input.user, rows: [row], users, emailClaims, actor: 'staff' }) != null)
+    .filter((row) => linkedRosterRowFor({ organizationId: input.organizationId, user, rows: [row], users, emailClaims, actor: 'staff' }) != null)
     .sort((a, b) => compareOperativeRows(read(a), read(b)))
 }
 

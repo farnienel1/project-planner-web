@@ -10,7 +10,7 @@ import {
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
-export { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_SECTION_ICONS, type WeeklyReportSectionKey } from '@/lib/canonical'
+export { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_BRAND, WEEKLY_REPORT_SECTION_ICONS, type WeeklyReportSectionKey } from '@/lib/canonical'
 
 export type WeeklyReportSection = Omit<CanonicalSection, 'columns' | 'totalRows'> & { headers: string[] }
 

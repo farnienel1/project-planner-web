@@ -82,6 +82,34 @@ test('1.191.0: the check line reads a signed sheet at what they signed when thei
   assert.deepEqual(amounts('B'), [180, 180], 'somebody of this company: as before')
 })
 
+test('1.192.0: the whole report, as the web builds it: signed at £250, £180 here by now, not signed off yet', () => {
+  const { bookings, jobs, policyState } = sheetAtB()
+  const report = (organizationId: string) => {
+    const users = reportUsersWithOwnPay('B', [parseOrgUser('SAM', { ...stored, ...PAID_AT_A, email: 'sam@x.test', organizationId, dayRate: 180 })!], () => ({ subjectId: 'SAM', fields: { payBasis: 'day', dayRate: 180, employmentType: 'self_employed' } }))
+    const booked = bookings.map((row) => ({ ...row, date: new Date(row.date as string) })) as unknown as Booking[]
+    const projects = jobs as unknown as Project[]
+    const range = { rangeStart: new Date('2026-12-01T00:00:00Z'), rangeEnd: new Date('2026-12-15T00:00:00Z') }
+    const load = weeklyReportTimesheetLoad({
+      users, bookings: booked, projects, smallWorks: [], operatives: [], managerSiteBookings: [], ...range,
+      storedSheets: [{ id: `timesheet_SAM_${Date.UTC(2026, 11, 1) / 1000}`, data: { userId: 'SAM', weekStart: '2026-12-01T00:00:00.000Z', weekEnd: '2026-12-15T00:00:00.000Z', ...signedAtB(PAID_AT_A) } }],
+      invoicing: DEFAULT_INVOICING, payrollPolicyState: policyState, bookingsCoverFromDayKey: '', timeZone: 'Europe/London',
+    })
+    const built = buildWeeklyReportData({
+      showAllPay: true, organizationName: 'Acme', period: { start: range.rangeStart, end: range.rangeEnd, label: 'fortnight' },
+      bookings: booked, managerSiteBookings: [], subcontractorBookings: [], subcontractors: [], operatives: [], users, projects, smallWorks: [], holidays: [],
+      orgDetails: null, history: emptyDayRateHistory(), timesheetSheets: load.sheets, timesheetWeeks: load.weeks,
+    } as Parameters<typeof buildWeeklyReportData>[0])
+    return { total: built.grandTotal, rows: built.paySummary.map((row) => [row.rate, row.personTotal]), text: JSON.stringify(weeklyReportSections(built)) }
+  }
+  const theirs = report('A')
+  assert.equal(theirs.total, 500)
+  assert.match(theirs.text, /Timesheet £500\.00 ✓/)
+  assert.doesNotMatch(theirs.text, /£180|£360/)
+  const ours = report('B')
+  assert.equal(ours.total, 360, 'somebody of this company: as before')
+  assert.match(ours.text, /Timesheet £360\.00 ✓/)
+})
+
 const realFetch = globalThis.fetch
 const realKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY
 afterEach(() => {

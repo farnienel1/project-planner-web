@@ -11,6 +11,7 @@ import {
   claimEvidencePhotoStampScale,
   claimEvidencePhotoStampText,
 } from '@/lib/canonical'
+import { withoutPhotoPlace } from '@/lib/security/photoPlace'
 import { assertBitmapPreparable, assertPhotoPreparable } from '@/lib/security/uploadGuard'
 import { auditPhotoStampLayout } from '@/lib/siteAudit/prepareAuditPhoto'
 
@@ -48,8 +49,8 @@ function jpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> 
 
 /**
  * The photo to upload as claim evidence. Throws `UploadRefusedError` for a photo over 40 MB or 50 megapixels (checked
- * before it is decoded). A photo the browser cannot redraw is returned as it is. `added`: the stamp says "Added" (a task's
- * proof photo).
+ * before it is decoded). A photo the browser cannot redraw is returned as it is, without its place. `added`: the stamp
+ * says "Added" (a task's proof photo).
  */
 export async function prepareClaimEvidencePhoto(
   file: File,
@@ -58,12 +59,12 @@ export async function prepareClaimEvidencePhoto(
   options?: { added?: boolean }
 ): Promise<File> {
   await assertPhotoPreparable(file)
-  if (typeof createImageBitmap !== 'function') return file
+  if (typeof createImageBitmap !== 'function') return withoutPhotoPlace(file)
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    return file
+    return withoutPhotoPlace(file)
   }
   try {
     assertBitmapPreparable(bitmap.width, bitmap.height)
@@ -76,7 +77,7 @@ export async function prepareClaimEvidencePhoto(
         canvas = drawStamped(bitmap, attempt.longEdge, stamp)
         canvasEdge = attempt.longEdge
       }
-      if (!canvas) return file
+      if (!canvas) return withoutPhotoPlace(file)
       const blob = await jpeg(canvas, attempt.quality)
       if (!blob) continue
       if (!best || blob.size < best.size) best = blob
@@ -85,7 +86,7 @@ export async function prepareClaimEvidencePhoto(
         break
       }
     }
-    if (!best) return file
+    if (!best) return withoutPhotoPlace(file)
     const base = file.name.replace(/\.[^.]+$/, '') || 'photo'
     return new File([best], `${base}.jpg`, { type: 'image/jpeg', lastModified: takenAt.getTime() })
   } finally {

@@ -15,6 +15,7 @@ test('processor inventory is the published set only', () => {
       'firebase',
       'functions',
       'push',
+      'crashlytics',
       'app-check',
       'maps-google',
       'stripe',
@@ -22,28 +23,50 @@ test('processor inventory is the published set only', () => {
       'resend',
       'apple-on-device',
       'osm',
+      'bank-holidays',
       'whatsapp',
     ]
   )
-  assert.equal(PROCESSOR_INVENTORY.some((row) => /sentry|crashlytics|openai|analytics sdk/i.test(row.name)), false)
+  assert.equal(PROCESSOR_INVENTORY.some((row) => /sentry|openai|analytics sdk/i.test(row.name)), false)
   assert.match(PROCESSORS_NOT_USED, /Sentry/)
+  assert.doesNotMatch(PROCESSORS_NOT_USED, /Crashlytics/)
 })
 
-test('Cloud Functions region is us-central1 United States, Resend is DEBUG only', () => {
+test('Cloud Functions region is us-central1 United States, and Resend sends the emails', () => {
   const functions = PROCESSOR_INVENTORY.find((row) => row.id === 'functions')
   assert.equal(functions?.region?.confidence, 'Certain')
   assert.match(functions?.region?.label || '', /us-central1/)
   assert.match(functions?.purpose || '', /email/)
   const resend = PROCESSOR_INVENTORY.find((row) => row.id === 'resend')
-  assert.match(resend?.purpose || '', /iOS DEBUG/)
-  assert.match(resend?.purpose || '', /does not claim production Resend/)
+  assert.match(resend?.purpose || '', /Sends the emails of the product/)
+  assert.doesNotMatch(`${resend?.purpose} ${resend?.surfaces}`, /DEBUG/)
+  // What the row says is what the code does.
+  const source = readFileSync(new URL('../../functions/index.js', import.meta.url), 'utf8')
+  assert.match(source, /sendMessage: resendSender\(/)
 })
 
 test('Android is named on every row it uses, and not on map or postcode services', () => {
   const android = PROCESSOR_INVENTORY.filter((row) => /Android/.test(row.surfaces)).map((row) => row.id)
-  assert.deepEqual(android, ['firebase', 'push', 'app-check', 'whatsapp'])
+  assert.deepEqual(android, ['firebase', 'push', 'crashlytics', 'app-check', 'netlify', 'resend', 'bank-holidays', 'whatsapp'])
   assert.match(PROCESSOR_INVENTORY.find((row) => row.id === 'app-check')?.name || '', /Play Integrity/)
   assert.match(PROCESSOR_INVENTORY.find((row) => row.id === 'app-check')?.surfaces || '', /iOS \(App Attest\)/)
+})
+
+test('the server of the website also serves the apps, and Firebase sends the reset email when ours cannot be sent', () => {
+  const row = (id: string) => PROCESSOR_INVENTORY.find((entry) => entry.id === id)
+  assert.match(row('netlify')?.purpose || '', /mobile apps use the same server to delete an account and, on iOS, .* shared company documents/)
+  assert.equal(row('netlify')?.surfaces, 'Web, iOS and Android')
+  assert.match(row('firebase')?.purpose || '', /on the web when our own email cannot be sent/)
+  // What the row says is what the code does.
+  const source = readFileSync(new URL('../auth/requestPasswordReset.ts', import.meta.url), 'utf8')
+  assert.match(source, /fallback === 'firebase'\) \{\s+await sendPasswordResetEmail\(/)
+})
+
+test('which place lookups the iPhone uses, and that Apple is sent the address', () => {
+  const row = (id: string) => PROCESSOR_INVENTORY.find((entry) => entry.id === id)
+  assert.match(row('osm')?.surfaces || '', /iOS uses OpenStreetMap tiles and postcodes\.io only/)
+  assert.match(row('apple-on-device')?.purpose || '', /sent to Apple/)
+  assert.equal(row('maps-google')?.surfaces, 'Web')
 })
 
 test('public processors URL is www-canonical', () => {

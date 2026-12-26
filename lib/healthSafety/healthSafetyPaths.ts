@@ -1,4 +1,4 @@
-/** Dual-write: iOS reads `settings/healthSafety_{projects|smallWorks}_{projectId}`. Web also keeps the nested job doc. */
+/** The website's second copy, under the job: read until it is moved to the phones' copy, never written again (`healthSafetySave.ts`). */
 export const HEALTH_SAFETY_DOC_ID = 'data'
 
 export function healthSafetyDocPath(

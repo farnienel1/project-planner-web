@@ -349,8 +349,9 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
           }) as SheetChange | null)
         : null
       // 1.191.0: what somebody of another company signed stands, as on the timesheet page; anybody else's lines as they are.
+      const live = timesheetPayrollLinesOrThrow({ ...linesInput, aliasUserIds, period: run }).lines
       const lines = timesheetLinesAsSigned({
-        lines: timesheetPayrollLinesOrThrow({ ...linesInput, aliasUserIds, period: run }).lines,
+        lines: live,
         sheet: sheet as unknown as SignedTimesheetSheet | null,
         change,
       })
@@ -360,7 +361,8 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
         sheet: sheet ? sheetFields(withCurrentLateRows(sheet, fingerprints!)) : null,
         status: sheet ? statusFields(sheet) : null,
         change: change ? reportChangeFields(change) : null,
-        payrollLines: lines.map(reportLine) as unknown as WeeklyReportPaySheet['payrollLines'],
+        // 1.192.0: a line priced as signed says so, and the report's own pay reads it (`weeklyReportPayRows`).
+        payrollLines: lines.map((line, at) => ({ ...reportLine(line), ...(line === live[at] ? {} : { pricedAsSigned: true }) })) as unknown as WeeklyReportPaySheet['payrollLines'],
         entryFingerprints: fingerprints,
         // Rulebook 1.55.0: the check line reads "· REV N", "Revision due" or "REV N waiting for signature".
         revision: sheet?.revision ?? 0,

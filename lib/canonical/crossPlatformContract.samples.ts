@@ -74,10 +74,12 @@ import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
 import { accountsLinksNoticesCases } from './accountsLinksNotices.samples'
 import { listsAndWordsCases } from './listsAndWords.samples'
 import { lostAnswerCases } from './lostAnswer.samples'
+import { subcontractorBookingRepeatCases } from './subcontractorBookingRepeat.samples'
 import { noticesAndAccessCases } from './noticesAndAccess.samples'
 import { keepingWorkCases } from './keepingWork.samples'
 import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
+import { formerPersonLinkCases } from './formerPersonLink.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
 import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
 import { ownReminderAndFilterCases } from './ownRemindersAndFilters.samples'
@@ -2800,6 +2802,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of listsAndWordsCases()) out.push(sample as RuleCallCase)
   // 1.186.0: a save whose answer was lost.
   for (const sample of lostAnswerCases()) out.push(sample as RuleCallCase)
+  // The same sub contractor booking twice.
+  for (const sample of subcontractorBookingRepeatCases()) out.push(sample as RuleCallCase)
   for (const sample of keepingWorkCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
@@ -2813,6 +2817,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of timesheetSmallFaultCases()) out.push(sample as RuleCallCase)
   // Points 183, 184 and 189.
   for (const sample of tidyUpCases()) out.push(sample as RuleCallCase)
+  // §11: an old id that is somebody else's Operatives entry is neither offered nor linked.
+  for (const sample of formerPersonLinkCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

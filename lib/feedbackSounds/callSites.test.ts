@@ -46,7 +46,7 @@ const SITES: Site[] = [
   { file: 'components/schedule/QuickAddBookingSheet.tsx', fn: 'handleSave', success: ['bookingSaved'], after: ['onSave'], refusal: true },
   { file: 'components/schedule/MyScheduleSelfBookingScreen.tsx', fn: 'commitBooking', success: ['bookingSaved'], after: ['saveManagerSiteBooking'], refusal: true },
   { file: 'components/schedule/MyScheduleSelfBookingScreen.tsx', fn: 'removeBooking', success: ['bookingDeleted'], after: ['deleteManagerSiteBooking'], refusal: true },
-  { file: 'components/projects/scheduling/ScheduleSubcontractorForm.tsx', fn: 'confirm', success: ['bookingSaved'], after: ['all'], refusal: true },
+  { file: 'components/projects/scheduling/ScheduleSubcontractorForm.tsx', fn: 'confirm', success: ['bookingSaved'], after: ['saveSubcontractorBookings'], refusal: true },
   { file: 'components/schedule/BookingEditSheet.tsx', fn: 'handleSave', success: ['bookingSaved', 'bookingEdited'], after: ['onSave'], refusal: true },
   { file: 'components/schedule/BookingEditSheet.tsx', fn: 'handleDelete', success: ['bookingDeleted'], after: ['onDelete'], refusal: true },
   { file: 'components/daily-overview/DailyOverviewBookingSheet.tsx', fn: 'saveToProject', success: ['bookingEdited'], after: ['updateBooking', 'moveManagerSiteBookingIntoBookings', 'updateManagerSiteBooking'], refusal: true },

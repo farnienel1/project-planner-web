@@ -27,7 +27,7 @@ Session `session_01V4UhkUAxMLCVM4HriaeXvo`, with the `send_message` tool. It sen
 
 ## 5. Known gaps found on the way, not fixed
 - Weekly report PDF shortens wide cells (`weeklyReportPdf.ts` `fitText`).
-- A job's Health & safety is stored twice: the website reads both copies, the iPhone and Android the settings one only, so a change made on a phone can stay hidden on the website (question of 24 Dec, 1.165.0).
+- A job's Health & safety has one copy, the phones' (owner, 26 Dec, point 37). The website moves over what only its old second copy held when a job's Health & safety is opened or saved there.
 - iPhone: My Schedule's Edit booking and the sub contractor booking sheet save an unchanged booking as custom hours (pay; raise `minimumIosBuild` with the fix); the toolbox reminder can overwrite a signature; `InvoicePDFBuilder` still has its own wording.
 - `warningRows.ts` and `dailyOverviewPeople.ts` pick between two records of one person by raw count; the same qualification under two ids shows twice.
 

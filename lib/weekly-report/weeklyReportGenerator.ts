@@ -1,7 +1,7 @@
 import { weeklyReportSections as canonicalSections, weeklyReportSheetRows as canonicalSheetRows } from '@/lib/canonical'
 import { formatReportPeriodLabel } from '@/lib/weekly-report/invoicingPeriodUtils'
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
-import { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_SECTION_ICONS, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
+import { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_BRAND, WEEKLY_REPORT_SECTION_ICONS, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
 import { escapeHtml } from '@/lib/security/htmlEscape'
 import { neutralizeSpreadsheetFormula } from '@/lib/security/spreadsheetCell'
 
@@ -101,7 +101,7 @@ export function buildWeeklyReportHtml(data: WeeklyReportData): string {
 </head>
 <body>
   <div class="banner">
-    <div class="brand">PROJECTPLANNER</div>
+    <div class="brand">${WEEKLY_REPORT_BRAND}</div>
     <div class="org">${escapeHtml(data.organizationName)}</div>
     <div class="title">WEEKLY REPORT</div>
     <div class="meta">

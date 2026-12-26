@@ -2606,7 +2606,7 @@ export {
   formerPersonRecordNeeded,
   parseFormerPersonDocument,
 } from './formerPeople'
-export type { FormerPerson, FormerPersonInput, FormerPersonRecordWrite, FormerPersonSource } from './formerPeople'
+export type { FormerPerson, FormerPersonInput, FormerPersonLinkEntry, FormerPersonRecordWrite, FormerPersonSource } from './formerPeople'
 export { isTaskPersonSelected, newTaskAssignees, taskOwnPerson, taskPersonIndex, taskPersonKeys, toggleTaskPerson } from './taskPeople'
 // Rulebook 1.89.0 §34: tasks upgrade.
 export {
@@ -3594,6 +3594,7 @@ export {
   OWN_LEAVE_REMOVE_FAILED_MESSAGE,
   ownLeaveRemoveOutcomeText,
   LEAVE_DECISION_NOTE_LABEL,
+  LEAVE_NOTE_HINT,
   leaveDecisionNoteText,
 } from './leaveDecisions'
 export type { OwnLeaveRemoveOutcome } from './leaveDecisions'
@@ -3764,6 +3765,8 @@ export * from './toolboxTalkPdfLayout'
 
 // 1.186.0: a save whose answer was lost: a new document, and the steps of deleting a person.
 export * from './lostAnswer'
+// The same sub contractor booking twice (§37).
+export * from './subcontractorBookingRepeat'
 
 // Two people editing one task (§1, §34).
 export { taskEditFields } from './taskEdit'

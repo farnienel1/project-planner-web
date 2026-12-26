@@ -1,13 +1,14 @@
 import { shouldStripPhotoLocation, uploadLimitError, uploadPickError, type UploadFamily } from '@/lib/security/uploadLimits'
 import { uploadFileExtension } from '@/lib/canonical/uploadPolicy'
+import { withoutPhotoPlace } from '@/lib/security/photoPlace'
 import { UploadRefusedError, assertBitmapPreparable, assertPhotoPreparable } from '@/lib/security/uploadGuard'
 
 /**
  * Rulebook 1.50.0 §24: photos are redrawn before upload, which drops EXIF / GPS, and scaled down so a photo is at
  * most `PHOTO_MAX_EDGE` pixels on its long edge and, where the browser can encode it, at most about
  * `PHOTO_TARGET_BYTES`. A PNG stays a PNG (logos keep their transparency) unless it is still larger than the
- * target, when it becomes a JPEG. A photo the browser cannot decode (HEIC in Chrome) is uploaded as it is — HEIC is
- * an allowed type and the Storage cap still applies.
+ * target, when it becomes a JPEG. A photo the browser cannot decode (HEIC in Chrome) is uploaded as it is, without the
+ * place it was taken (`withoutPhotoPlace`) — HEIC is an allowed type and the Storage cap still applies.
  */
 export const PHOTO_MAX_EDGE = 2560
 export const PHOTO_TARGET_BYTES = 2.5 * 1024 * 1024
@@ -65,17 +66,18 @@ function isJpeg(file: File): boolean {
 
 /**
  * Redraw an image so EXIF/GPS is not uploaded, scaled down when large. Throws `UploadRefusedError` for a photo over
- * 40 MB or 50 megapixels (checked before it is decoded). A photo the browser cannot redraw is returned as it is.
+ * 40 MB or 50 megapixels (checked before it is decoded). A photo the browser cannot redraw is returned as it is,
+ * without its place.
  */
 export async function stripPhotoLocation(file: File, output: PhotoOutput = 'auto'): Promise<File> {
   if (!shouldStripPhotoLocation(file)) return file
   await assertPhotoPreparable(file)
-  if (typeof createImageBitmap !== 'function') return file
+  if (typeof createImageBitmap !== 'function') return withoutPhotoPlace(file)
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
   } catch {
-    return file
+    return withoutPhotoPlace(file)
   }
   try {
     assertBitmapPreparable(bitmap.width, bitmap.height)
@@ -102,7 +104,7 @@ export async function stripPhotoLocation(file: File, output: PhotoOutput = 'auto
         if (second && second.size < blob.size) blob = second
       }
     }
-    if (!blob) return file
+    if (!blob) return withoutPhotoPlace(file)
     const ext = outType === 'image/png' ? 'png' : 'jpg'
     return new File([blob], `photo.${ext}`, { type: outType, lastModified: file.lastModified })
   } finally {

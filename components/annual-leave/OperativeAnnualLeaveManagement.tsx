@@ -8,7 +8,7 @@ import { useLeaveDecision } from '@/lib/annualLeave/useLeaveDecision'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useSearchParams } from 'next/navigation'
-import { annualLeaveTeamEmptyMessage, annualLeaveTeamFilter, annualLeaveTeamTrades, normalizeDocumentId } from '@/lib/canonical'
+import { LEAVE_NOTE_HINT, annualLeaveTeamEmptyMessage, annualLeaveTeamFilter, annualLeaveTeamTrades, normalizeDocumentId } from '@/lib/canonical'
 import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import {
   resolvePersonName,
@@ -495,13 +495,17 @@ export function OperativeAnnualLeaveManagement({
               {resolvePersonName(declineTarget, users, operatives)} · {formatLeaveRange(declineTarget, bank.loaded ? bankDayKeys : null)}
             </p>
             {isCancellationRequest(declineTarget) ? null : (
-              <textarea
-                value={declineNote}
-                onChange={(event) => setDeclineNote(event.target.value)}
-                placeholder="Note for them (optional)"
-                rows={2}
-                className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-              />
+              <>
+                <textarea
+                  value={declineNote}
+                  onChange={(event) => setDeclineNote(event.target.value)}
+                  placeholder="Note for them (optional)"
+                  aria-describedby="leave-decline-hint"
+                  rows={2}
+                  className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+                <p id="leave-decline-hint" className="mt-1 text-xs text-slate-500">{LEAVE_NOTE_HINT}</p>
+              </>
             )}
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button

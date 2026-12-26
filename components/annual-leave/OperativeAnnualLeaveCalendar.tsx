@@ -26,7 +26,7 @@ import {
 import { leaveBalanceShowsEmploymentType, userLeaveBalance, userLeaveBankHolidayRange, userLeaveReportYearMonths } from '@/lib/annualLeave/leaveBalance'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { addAnnualLeaveAdjustment, useAnnualLeaveAdjustments, type AnnualLeaveAdjustmentSave } from '@/lib/annualLeave/leaveAdjustments'
-import { annualLeaveBalanceNotes, canAdjustAnnualLeave, canViewAnnualLeaveAdjustments, normalizeDocumentId } from '@/lib/canonical'
+import { LEAVE_NOTE_HINT, annualLeaveBalanceNotes, canAdjustAnnualLeave, canViewAnnualLeaveAdjustments, normalizeDocumentId } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { DEFAULT_ANNUAL_LEAVE, loadOrganizationDetails, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
@@ -411,7 +411,7 @@ export function OperativeAnnualLeaveCalendar({
   const declineRequest = async () => {
     if (!organization?.id || !user || !pendingBooking) return
     const note = window.prompt(
-      `Decline this annual leave request for ${person.displayName}? Add a note for them (optional).`,
+      `Decline this annual leave request for ${person.displayName}? Add a note for them (optional).\n${LEAVE_NOTE_HINT}`,
       ''
     )
     if (note === null) return
