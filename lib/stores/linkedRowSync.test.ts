@@ -10,9 +10,11 @@ const manageUsers = read('../../components/users/ManageUsersScreen.tsx')
 const payload = read('../firebase/userPayload.ts')
 
 test('1.113.0: syncLinkedOperative finds the row and its fields through the rulebook only', () => {
-  const fn = store.slice(store.indexOf('syncLinkedOperative: async'))
+  const fn = store.slice(store.indexOf('const copyProfileOntoOperativeRow'), store.indexOf('export const useUserStore'))
   assert.match(fn, /linkedRosterRowFor\(\{/)
-  assert.match(fn, /linkedRosterRowProfileFields\(\{\s*user,\s*row: stored\.data\(\),\s*actor,\s*privatePay: privatePayFor\(organizationId\),\s*organizationId,\s*homeOrganizationId,\s*activeHere: options\?\.activeHere,/)
+  assert.match(fn, /linkedRosterRowProfileFields\(\{\s*user,\s*row: stored\.data\(\),\s*actor,\s*privatePay: privatePayFor\(organizationId\),\s*organizationId,\s*homeOrganizationId,\s*\}\)/)
+  // 1.191.0: the status here goes on the entries through `staffRowsActiveWrites` alone.
+  assert.doesNotMatch(fn, /activeHere/)
   // An edit of the row: a missing row is never created.
   assert.match(fn, /if \(!stored\.exists\(\)\) return/)
   assert.doesNotMatch(fn, /savePartialDocument|operativeRecordForUser/)
@@ -58,7 +60,7 @@ test('review of #522: a self copy matches the row on the signed-in Auth email, l
 })
 
 test('review of #530: a staff or self copy passes the organisation email claims', () => {
-  const fn = store.slice(store.indexOf('syncLinkedOperative: async'))
+  const fn = store.slice(store.indexOf('const copyProfileOntoOperativeRow'), store.indexOf('export const useUserStore'))
   assert.match(fn, /const emailClaims = await linkedRowEmailClaims\(organizationId, \[signedInEmail, user\.email, options\?\.previousEmail\]\)/)
   assert.match(fn, /\n\s+emailClaims,\n/)
   assert.match(store, /doc\(db, 'organizations', organizationId, 'userEmails', email\)/)

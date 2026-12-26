@@ -52,6 +52,7 @@ import {
   toolboxTalkAddRecipientsRows,
   toolboxTalkIssueRows,
   toolboxTalkIssueWrite,
+  toolboxTalkNotNotifiedText,
   toolboxTalkReminder,
   type HealthSafetySignatureWrite,
   type ToolboxIssueNotice,
@@ -122,15 +123,29 @@ const addRecipientsOnce = keyedSingleFlight<string | null>()
  */
 const unansweredRamsPresses = new Map<string, { nowMs: number; addedUserIds: string[] }>()
 
-/** `toolbox_talk_issued` rows (rulebook §13, from `toolboxTalkIssueRows`). One failed row does not stop the others. */
-async function saveToolboxTalkNotices(organizationId: string, notices: ToolboxIssueNotice[]): Promise<void> {
-  await Promise.all(
+/**
+ * `toolbox_talk_issued` rows (rulebook §13, from `toolboxTalkIssueRows`). One failed row does not stop the others; the
+ * people it was for are counted in the sentence the page of that job shows (`toolboxTalkNotNotifiedText`).
+ */
+async function saveToolboxTalkNotices(
+  [organizationId, ...job]: Parameters<typeof hsProjectKey>,
+  notices: ToolboxIssueNotice[],
+  what?: { scheduled?: boolean; rams?: boolean }
+): Promise<void> {
+  const failed = await Promise.all(
     notices.map((notice) =>
-      saveInboxNotification({ organizationId, ...notice }).catch((error) => {
-        console.warn('toolbox talk notice not saved', notice.userId, error)
-      })
+      saveInboxNotification({ organizationId, ...notice }).then(
+        () => false,
+        (error) => {
+          console.warn('toolbox talk notice not saved', notice.userId, error)
+          return true
+        }
+      )
     )
   )
+  const notNotified = toolboxTalkNotNotifiedText(failed.filter(Boolean).length, what)
+  // Not when the person has opened another job meanwhile.
+  if (useHealthSafetyStore.getState().projectKey === hsProjectKey(organizationId, ...job)) useHealthSafetyStore.setState({ notNotified })
 }
 
 /** The job, roster and sender the rulebook's issuing rules take. */
@@ -149,6 +164,8 @@ interface HealthSafetyState {
   projectKey: string | null
   loading: boolean
   error: string | null
+  /** The last send was saved, but these people could not be told ('' = everybody was). */
+  notNotified: string
   load: (organizationId: string, projectId: string, isSmallWorks: boolean) => Promise<void>
   save: (
     organizationId: string,
@@ -226,6 +243,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   projectKey: null,
   loading: false,
   error: null,
+  notNotified: '',
 
   // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): the open job's health & safety documents are live. Every copy (the nested
   // web document and each settings id, `healthSafetyDocumentIds`) has a listener; the merged result is published on
@@ -233,6 +251,8 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
   load: async (organizationId, projectId, isSmallWorks) => {
     const projectKey = hsProjectKey(organizationId, projectId, isSmallWorks)
     const stale = get().projectKey !== projectKey
+    // What was said about people who were not told is about the job it was sent on.
+    if (stale) set({ notNotified: '' })
     if (stale || !get().data) set({ loading: true, error: null, data: stale ? null : get().data, projectKey })
     else set({ error: null })
     if (hsListeningKey === projectKey && hsUnsubs.length > 0) {
@@ -344,7 +364,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       if (write.action === 'none') return copy
       return dataWithIssuedTalk(copy, { ...toolboxTalkIssueRows({ ...input, storedTalks: copy.talks }), issue }, talk)
     })
-    await saveToolboxTalkNotices(organizationId, notices ?? [])
+    await saveToolboxTalkNotices([organizationId, projectId, isSmallWorks], notices ?? [], { scheduled: options.scheduled })
     return null
   },
 
@@ -443,7 +463,8 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
         return change(copy, all)
       })
       const { message, notices } = saved ?? shown
-      await saveToolboxTalkNotices(organizationId, notices)
+      const rams = Boolean(issueIn(get().data ?? emptyHealthSafetyData(), issueId)?.ramsDocumentId)
+      await saveToolboxTalkNotices([organizationId, projectId, isSmallWorks], notices, { rams })
       return message
     })
   },
@@ -486,7 +507,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       }
       unansweredRamsPresses.delete(issueId)
       const { message, notices } = told ?? { message: null, notices: [] }
-      await saveToolboxTalkNotices(organizationId, notices)
+      await saveToolboxTalkNotices([organizationId, projectId, isSmallWorks], notices, { rams: true })
       return message
     }),
 }))

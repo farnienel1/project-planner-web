@@ -19,6 +19,7 @@ const stored = new Map<string, Doc>()
 let next: ({ refuse: true } | { noAnswer: true } | { stored: boolean; meanwhile: () => unknown })[] = []
 
 let refuseSignature = false
+const refuseNoticesOf = new Set<unknown>()
 const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
 
 class FakeFieldPath {
@@ -44,7 +45,14 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
   serverTimestamp: () => 'now',
   doc: (_db: unknown, ...segments: string[]): Ref => ({ path: segments.join('/') }),
   getDoc: async (ref: Ref) => snapshot(ref),
-  setDoc: async (ref: Ref, fields: Doc) => void lay(ref, fields),
+  onSnapshot: (ref: Ref, heard: (snap: unknown) => void) => {
+    heard(snapshot(ref))
+    return () => undefined
+  },
+  setDoc: async (ref: Ref, fields: Doc) => {
+    if (refuseNoticesOf.has(fields.userId)) throw refused()
+    lay(ref, fields)
+  },
   updateDoc: async (ref: Ref, ...pairs: unknown[]) => {
     if (refuseSignature) throw refused()
     for (let at = 0; at < pairs.length; at += 2) stored.set(ref.path, put(stored.get(ref.path) ?? {}, (pairs[at] as FakeFieldPath).segments, pairs[at + 1]))
@@ -88,6 +96,9 @@ const load = async () => {
     rams: (id: string) => to().save(...job, changes.withRamsDocument(upload(id, 'Roof RAMS'))),
     sendRams: (people: string[], id = 'new', rams = 'R1') => to().sendRamsForSignatures(...job, rams, people, by('pat'), id),
     other: (id: string) => to().save(...job, changes.withOtherDocument(upload(id))),
+    state: to,
+    /** The Health & safety screen of a job. */
+    open: (id = JOB) => to().load('org', id, false),
     /** The page shows what is stored now. */
     show: () => useHealthSafetyStore.setState({ data: changes.planHealthSafetySave([stored.get(COPIES[0])!, stored.get(COPIES[1])!], JOB, (copy) => copy).data }),
   }
@@ -243,4 +254,48 @@ test('a refused reminder is an error, tells nobody, and the page shows it', asyn
   assert.deepEqual(told(), [])
   const page = readFileSync(new URL('../../components/projects/features/ProjectHealthSafetySection.tsx', import.meta.url), 'utf8')
   assert.match(page, /void remindPending\([^;]*?\)\s*\.catch\(\(err\) => setUploadError\(/)
+})
+
+test('1.191.0: a send that is saved while somebody could not be told says so, for a talk and for a RAMS', async () => {
+  const job = await load()
+  await job.open()
+  const shown = () => job.state().notNotified
+  refuseNoticesOf.add('dee')
+  try {
+    assert.equal(await job.sendRams(['ann', 'dee']), null)
+    assert.deepEqual(told(), ['toolbox_talk_issued:ann'])
+    assert.equal(shown(), 'The RAMS is saved, but 1 person could not be notified. They will still see it to sign in the app.')
+    // More people, all told: nothing is left to say.
+    assert.equal(await job.sendRams(['eve'], 'other'), null)
+    assert.equal(shown(), '')
+  } finally {
+    refuseNoticesOf.clear()
+  }
+})
+
+test('1.191.0: what is said about people who were not told stays with the job it is about', async () => {
+  const job = await load()
+  await job.open()
+  for (const id of ['dee', 'eve']) refuseNoticesOf.add(id)
+  try {
+    await job.sendRams(['bob', 'dee'])
+    assert.notEqual(job.state().notNotified, '')
+    await job.open('job-2')
+    assert.equal(job.state().notNotified, '', 'another job is opened')
+    // Job 1 again: a send that ends once job 2 is open says nothing there.
+    await job.open()
+    const sent = job.sendRams(['eve'], 'later')
+    await job.open('job-2')
+    await sent
+    assert.equal(job.state().notNotified, '')
+    // The job that is open, loaded again, keeps what it says.
+    await job.open()
+    await job.issue('again', ['eve'])
+    const said = job.state().notNotified
+    assert.notEqual(said, '')
+    await job.open()
+    assert.equal(job.state().notNotified, said)
+  } finally {
+    refuseNoticesOf.clear()
+  }
 })

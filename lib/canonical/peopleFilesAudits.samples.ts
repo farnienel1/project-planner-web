@@ -1,9 +1,10 @@
 /**
- * Contract fixtures for the owner's list of 26 December, people, files and site audits (91, 92, 152, 153, 156, 157, 159,
+ * Contract fixtures for the owner's list of 26 December, people, files and site audits (89, 91, 92, 152, 153, 156, 157, 159,
  * 162, 164, 165). Plain JSON in; the expected answers are the rulebook's.
  */
 import { onlineReplaceFailureMessage } from './bookingSaveText'
 import { orgComplianceShareLinksHeading } from './orgComplianceShareLinks'
+import { superAdminTransferWrites } from './peopleAccess'
 import { qualificationShownCode } from './peopleDocuments'
 import { sensitiveProfileBoxesShown } from './sensitiveProfile'
 import { siteAuditPdfPhotosNotice, siteAuditPhotoAnswer } from './siteAuditPhotos'
@@ -14,6 +15,14 @@ import { variationLabourTwinWarning } from './variations'
 const ENTRY = '6B04F81D-A55E-41D2-8676-ECD116AD8450'
 
 const admin = (id: string, over: object = {}) => ({ id, email: `${id.toLowerCase()}@x.test`, role: 'admin', adminAccess: true, organizationId: 'B', ...over })
+/** SAM is the Super Admin of B; his own company is A. ANN is an admin of B, her own company. */
+export const PASSED_ON = {
+  organizationId: 'B',
+  fromUserId: 'SAM',
+  toUserId: 'ANN',
+  previousCreatorUserId: 'SAM',
+  roster: [admin('SAM', { organizationId: 'A', isSuperAdmin: true }), admin('ANN'), admin('BEN')],
+}
 
 type Replace = Parameters<typeof onlineReplaceFailureMessage>[0]
 export const REPLACES: Record<string, Replace> = {
@@ -72,6 +81,7 @@ export function peopleFilesAuditsCases() {
   const push = (fn: string, name: string, args: unknown[], run: (...values: never[]) => unknown) =>
     out.push(json({ function: fn, name, ...(args.length === 1 ? { input: args[0] } : { input: null, args }), expected: run(...(args as never[])) ?? null }))
 
+  push('superAdminTransferWrites', 'the outgoing Super Admin’s own company is another one', [PASSED_ON], superAdminTransferWrites as never)
   for (const [name, input] of Object.entries(REPLACES)) push('onlineReplaceFailureMessage', name, [input], onlineReplaceFailureMessage as never)
   for (const [name, args] of Object.entries(CODES)) push('qualificationShownCode', name, args, qualificationShownCode as never)
   for (const [name, input] of Object.entries(TAX_VIEWS)) push('sensitiveProfileBoxesShown', name, [input], sensitiveProfileBoxesShown as never)

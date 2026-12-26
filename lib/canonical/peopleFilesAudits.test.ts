@@ -3,10 +3,24 @@ import assert from 'node:assert/strict'
 import * as R from './index'
 import { editUserTaxIdsSectionShown } from '../staff/editUserSections'
 import type { User } from '../../types'
-import { CODES, EDIT_USER, PDF_NOTICES, PHOTO_ANSWERS, REPLACES, TAX_VIEWS } from './peopleFilesAudits.samples'
+import { CODES, EDIT_USER, PASSED_ON, PDF_NOTICES, PHOTO_ANSWERS, REPLACES, TAX_VIEWS } from './peopleFilesAudits.samples'
 
 const answers = <T>(cases: Record<string, T>, ask: (input: T) => unknown) =>
   Object.fromEntries(Object.entries(cases).map(([name, input]) => [name, ask(input)]))
+
+test('89: passing company B on never writes the account of somebody whose own company is another one', () => {
+  const writes = R.superAdminTransferWrites(PASSED_ON)!
+  assert.deepEqual(writes.map((write) => write.path), [
+    'organizations/B', 'users/ANN', 'users/ANN/orgMemberships/B', 'users/SAM/orgMemberships/B',
+  ])
+  assert.equal(writes[3].fields.isSuperAdmin, false)
+  assert.equal(writes[3].fields['permissions.annualLeaveSelfBook'], true)
+  // At home, and for an account that names no company, as before.
+  for (const organizationId of ['B', 'organizations/b', null]) {
+    const roster = PASSED_ON.roster.map((row) => (row.id === 'SAM' ? { ...row, organizationId } : row))
+    assert.ok(R.superAdminTransferWrites({ ...PASSED_ON, roster } as never)!.some((write) => write.path === 'users/SAM'), String(organizationId))
+  }
+})
 
 test('91: the VAT and UTR boxes are not shown in another company; who may have the numbers on a PDF is as before', () => {
   assert.deepEqual(answers(TAX_VIEWS, R.sensitiveProfileBoxesShown), {

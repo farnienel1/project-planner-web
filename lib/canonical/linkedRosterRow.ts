@@ -19,6 +19,8 @@
  *   manager) also writes `email` and `isActive` (never on a ghost) and the pay, through `sharedDocumentPayWrite` (no
  *   pay on the row while `privatePay` is on). 1.179.0: of a person whose own company is another one, never the pay on
  *   their account, nor its `isActive`: only `activeHere`, when this save turned them on or off here.
+ * - `ownStaffRows`, `staffRowsActiveWrites` (1.191.0): every entry that is the person's, and what Deactivate or Reactivate
+ *   in a company that is not their own writes on them, and notes on their membership there.
  * - `personPhone` — the phone a screen shows or searches for a person: the profile's mobile number first (it is the
  *   one people edit), else the row's phone.
  */
@@ -33,7 +35,7 @@ import {
   USER_DOCUMENT_KEYS,
   type DocumentWriteFields,
 } from './peopleDocuments'
-import { compareOperativeRows } from './operativeRowPreference'
+import { compareOperativeRows, operativeRowIsActive } from './operativeRowPreference'
 import { sharedDocumentPayWrite } from './payProfile'
 import { readStoredRates } from './payRate'
 import { normalizeDocumentId } from './scheduleSources'
@@ -163,6 +165,97 @@ export function linkedRosterRowFor<T extends BookingPersonDocument>(input: {
     return !emailShared && userEmail !== '' && rowEmail === userEmail
   })
   return pick(fallback)
+}
+
+/** On the membership here (`users/{uid}/orgMemberships/{orgId}`): the entries Deactivate here turned off, until Reactivate. */
+const ENTRIES_TURNED_OFF_FIELD = 'entriesTurnedOff'
+
+export type StaffRowsActiveWrites = {
+  entries: Array<{ collection: LinkedRosterRowKind; id: string; isActive: boolean }>
+  /** The partial write of the membership here, in the same batch as the entries. */
+  membership: DocumentWriteFields
+}
+
+/** An `operatives` or `managers` row of the open company; `T` keeps what the caller gave. */
+type OwnStaffRowsInput<T extends BookingPersonDocument> = {
+  organizationId: string
+  user: BookingPersonDocument
+  /** This company's `operatives` and `managers` rows together. */
+  rows: ReadonlyArray<T>
+  /** This company's own users documents, when read: two accounts on one email make a row on it nobody's for certain. */
+  users?: ReadonlyArray<BookingPersonDocument> | null
+  /** This company's email claims (`userEmails`) as email → users id, when read. */
+  emailClaims?: Readonly<Record<string, string>> | null
+}
+
+/**
+ * 1.191.0 (§11, `isActiveHere`): every Operatives and Managers entry of the open company that is this person's. Each is
+ * asked about by itself with `linkedRosterRowFor` (staff), so an entry linked or claimed by another account is never
+ * theirs, whatever its email. In the order of `compareOperativeRows`, the ones that are on first.
+ */
+export function ownStaffRows<T extends BookingPersonDocument>(input: OwnStaffRowsInput<T>): T[] {
+  const email = text(record(input?.user?.data).email).toLowerCase()
+  const users = (input?.users ?? []).filter((row) => email !== '' && text(record(row.data).email).toLowerCase() === email)
+  const emailClaims = input?.emailClaims ? new Map(Object.entries(input.emailClaims)) : null
+  const read = (row: T) => ({ ...record(row.data), id: row.id })
+  return (input?.rows ?? [])
+    .filter((row) => linkedRosterRowFor({ organizationId: input.organizationId, user: input.user, rows: [row], users, emailClaims, actor: 'staff' }) != null)
+    .sort((a, b) => compareOperativeRows(read(a), read(b)))
+}
+
+/**
+ * 1.191.0 (§11): what Deactivate or Reactivate here writes on this company's own entries for somebody whose own company is
+ * another one, so that a manager, who may not read their membership, sees it. For everybody else nothing: their account
+ * says it.
+ *
+ * - **Off**: every entry of theirs that is on, and which ones those were on their membership here (`entriesTurnedOff`:
+ *   "managers/{id}", "operatives/{id}"). Nothing else stored says it: an entry switched off by "Keep one row", or an old
+ *   one beside a live one, looks the same. What was noted before and is still theirs stays noted: a phone turns on only
+ *   one of them and leaves the note.
+ * - **On**: the noted entries that are still theirs, and the note goes; every other entry stays off.
+ * - **Nothing noted** (off before this version, or by a phone), or none of those noted is theirs any more: with none on,
+ *   one entry in each list, the first by `compareOperativeRows`, which is never one that "Keep one row" retired: the kept
+ *   one holds all of it and was turned off later. With one on, only the Operatives entry of an operative (here, or by
+ *   their account): that is the one entry an earlier Deactivate, or a phone, turned off.
+ *
+ * `membership` is their membership here as stored; null (none, or it may not be read): the entries only, no note.
+ */
+export function staffRowsActiveWrites(
+  input: OwnStaffRowsInput<BookingPersonDocument & { collection: LinkedRosterRowKind }> & {
+    homeOrganizationId: unknown
+    membership?: Record<string, unknown> | null
+    isActive: boolean
+    level: string
+  }
+): StaffRowsActiveWrites {
+  const plan: StaffRowsActiveWrites = { entries: [], membership: { set: {}, remove: [] } }
+  if (!ownCompanyIsAnother({ organizationId: input?.organizationId, homeOrganizationId: input?.homeOrganizationId })) return plan
+  type Row = BookingPersonDocument & { collection: LinkedRosterRowKind }
+  const own = ownStaffRows(input)
+  const isOn = (row: Row) => operativeRowIsActive(record(row.data))
+  const keyOf = (row: Row) => `${row.collection}/${row.id}`
+  const write = (rows: Row[]) => rows.map((row) => ({ collection: row.collection, id: row.id, isActive: input.isActive }))
+  const on = own.filter(isOn)
+  const note = record(input.membership)[ENTRIES_TURNED_OFF_FIELD]
+  const noted = own.filter((row) => Array.isArray(note) && note.includes(keyOf(row)))
+  if (!input.isActive) {
+    plan.entries = write(on)
+    if (input.membership && on.length > 0) {
+      plan.membership.set[ENTRIES_TURNED_OFF_FIELD] = own.filter((row) => isOn(row) || noted.includes(row)).map(keyOf)
+    }
+    return plan
+  }
+  if (note !== undefined) plan.membership.remove.push(ENTRIES_TURNED_OFF_FIELD)
+  if (noted.length > 0) {
+    plan.entries = write(noted.filter((row) => !isOn(row)))
+    return plan
+  }
+  const user = record(input.user.data)
+  const operative = input.level === 'operative' || user.operativeMode === true || record(user.permissions).operativeMode === true
+  const lists: LinkedRosterRowKind[] = on.length === 0 ? ['managers', 'operatives'] : operative ? ['operatives'] : []
+  // `own` is in the order of `compareOperativeRows`, the ones that are on first.
+  plan.entries = write(lists.flatMap((list) => own.filter((row) => row.collection === list).slice(0, 1)).filter((row) => !isOn(row)))
+  return plan
 }
 
 /** The row fields a profile save writes before the partial-write diff (null = remove when stored). */

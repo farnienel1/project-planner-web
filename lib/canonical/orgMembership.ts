@@ -40,8 +40,11 @@ export const ORG_MEMBERSHIP_DEFAULT_ON: ReadonlyArray<OrgMembershipPermissionKey
   'dailyOverview',
 ]
 
-/** Fields only an admin of the organisation writes (the rules refuse a self write that changes them). */
-export const ORG_MEMBERSHIP_ADMIN_FIELDS = ['role', 'isSuperAdmin', 'accountActive', 'isActive', 'permissions', ...ORG_MEMBERSHIP_PERMISSION_KEYS] as const
+/**
+ * Fields only an admin of the organisation writes (the rules refuse a self write that changes them). `entriesTurnedOff`
+ * (1.191.0) is `staffRowsActiveWrites`' note; every reader leaves it alone.
+ */
+export const ORG_MEMBERSHIP_ADMIN_FIELDS = ['role', 'isSuperAdmin', 'accountActive', 'isActive', 'entriesTurnedOff', 'permissions', ...ORG_MEMBERSHIP_PERMISSION_KEYS] as const
 
 /** Fields the person writes on their own membership: accepting (`status` active, `acceptedAt`). */
 export const ORG_MEMBERSHIP_SELF_FIELDS = ['status', 'acceptedAt', 'updatedAt', 'updatedBy', 'updatedFrom'] as const

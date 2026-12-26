@@ -13,12 +13,12 @@
  * confirmed missing (`missingIds`) or they leave `members`; a denied read never removes them (`unreadIds`). Pure.
  */
 
-import { parseOrgMembershipDocument } from './orgMembership'
+import { organizationMemberActive, parseOrgMembershipDocument } from './orgMembership'
 import { permissionLevelOf, storedPermissionFlag, type PermissionLevel } from './permissionLevels'
-import { rosterPeople, type RosterDocument } from './scheduleSources'
-import { selfManageToggles } from './leaveRequests'
+import { normalizeDocumentId, rosterPeople, type RosterDocument } from './scheduleSources'
+import { isSuperAdminAccount, selfManageToggles, type LeaveSelfBookUser } from './leaveRequests'
 import { applyMemberNames, type MemberNames } from './memberNames'
-import { withOrganizationLineManager } from './orgLineManagers'
+import { ownCompanyIsAnother, withOrganizationLineManager } from './orgLineManagers'
 
 export type OrgRosterLevel = {
   level: PermissionLevel
@@ -86,6 +86,49 @@ export function organizationLevelFor(input: {
     }
   }
   return { level: levelFromRole(input.membersRole) ?? 'operative', isSuperAdmin: false, source: 'members' }
+}
+
+/** A person as an app holds them: `homeOrganizationId` is their own company when `organizationId` is the open one. */
+type PersonHere = Record<string, unknown> & { organizationId?: unknown; homeOrganizationId?: unknown }
+
+const elsewhere = (organizationId: unknown, person: PersonHere | null | undefined): boolean =>
+  ownCompanyIsAnother({ organizationId, homeOrganizationId: person?.homeOrganizationId || person?.organizationId })
+
+/**
+ * 1.191.0 (§11, the owner's list, 89): whether a person is Super Admin of the open company. Its creator is. The mark on an
+ * account (`isSuperAdminAccount`) is the one of the person's own company, so somebody whose own company is another one
+ * (`ownCompanyIsAnother`) is not Super Admin here for it: whoever passed this company on, and a Super Admin elsewhere who
+ * was invited here. For everybody else, and while no company is open, the mark counts as before. It also counts while it
+ * is not known who made this company (`creatorUserId` missing), so nobody is opened up before that is read.
+ */
+export function isSuperAdminHere(input: { organizationId?: unknown; creatorUserId?: unknown; person: PersonHere | null | undefined }): boolean {
+  const creator = normalizeDocumentId(input?.creatorUserId)
+  if (creator !== '' && creator === normalizeDocumentId(input?.person?.id)) return true
+  return (creator === '' || !elsewhere(input?.organizationId, input?.person)) && isSuperAdminAccount((input?.person ?? null) as LeaveSelfBookUser | null)
+}
+
+/**
+ * 1.191.0 (§11, the owner's list, 90): whether a person is active in the open company, for the people lists, the pickers,
+ * the profile and Edit user. Somebody whose own company is another one: `accountActive` of their membership here
+ * (`organizationMemberActive`), which Deactivate here writes (`userActiveWrites`). Only admins may read that: without it,
+ * `isActive` of this company's own Operatives and Managers entries for them (`ownStaffRows`): inactive only when they
+ * have one and none is on; with neither, active. Never the status on their account, which is their own company's. Everybody else, and an account that names no company: the account's
+ * `isActive`, as before.
+ */
+export function isActiveHere(input: {
+  organizationId: string
+  person: (PersonHere & { isActive?: unknown }) | null | undefined
+  /** `users/{id}/orgMemberships/{organizationId}`; null when there is none or it may not be read. */
+  membership?: Record<string, unknown> | null
+  /** This company's own `operatives` and `managers` entries for them, in any order. */
+  staffRows?: ReadonlyArray<{ isActive?: unknown }> | null
+}): boolean {
+  if (!elsewhere(input?.organizationId, input?.person)) return input?.person?.isActive !== false
+  if (input.membership) {
+    return organizationMemberActive({ organizationId: input.organizationId, userId: text(input.person?.id) || '-', membership: input.membership }).active
+  }
+  const rows = input.staffRows ?? []
+  return rows.length === 0 || rows.some((row) => row?.isActive !== false)
 }
 
 /**

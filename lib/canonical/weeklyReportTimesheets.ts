@@ -14,7 +14,7 @@ import { timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parsePaymentRunDateRanges, type OrgInvoicingSettings } from './organizationSettings'
 import { documentDayKey, documentInstantMs, timesheetParticipant } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import type { TimesheetReportChange } from './timesheetBookingChanges'
+import { timesheetLinesAsSigned, type SignedTimesheetSheet, type TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetEntryFingerprintMap } from './timesheetEntryReviews'
 import { timesheetLateExtraFingerprintMap, timesheetSnapshotMoneyRowsCurrent } from './timesheetLateExtras'
 import { timesheetLoadedSheet, type LoadedSignedCopy, type TimesheetLoadedSheet } from './timesheetLoadedSheet'
@@ -60,6 +60,8 @@ export type WeeklyReportTimesheetUser = WeeklyReportUser &
      * from the user's flags (`organizationSuperAdmin` set by the app, `isOrganizationSuperAdmin`).
      */
     timesheetSelfSigned?: boolean | null
+    /** 1.191.0: the person's own company is another one, as `TimesheetPayrollLinesInput` takes it (§8); missing = it is not. */
+    otherCompanyPerson?: boolean | null
   }
 
 /**
@@ -319,6 +321,7 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
     const selfSigned = typeof user.timesheetSelfSigned === 'boolean' ? user.timesheetSelfSigned : timesheetSelfSigned(user as LeaveSelfBookUser)
     const linesInput: Omit<TimesheetPayrollLinesInput, 'period'> = {
       person: user as unknown as TimesheetPayrollLinesInput['person'],
+      ...(user.otherCompanyPerson === true ? { otherCompanyPerson: true } : {}),
       bookings: input.bookings,
       managerSiteBookings: input.managerSiteBookings,
       operatives,
@@ -345,7 +348,12 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
             exportedAtStored: storedExported(sheet),
           }) as SheetChange | null)
         : null
-      const { lines } = timesheetPayrollLinesOrThrow({ ...linesInput, aliasUserIds, period: run })
+      // 1.191.0: what somebody of another company signed stands, as on the timesheet page; anybody else's lines as they are.
+      const lines = timesheetLinesAsSigned({
+        lines: timesheetPayrollLinesOrThrow({ ...linesInput, aliasUserIds, period: run }).lines,
+        sheet: sheet as unknown as SignedTimesheetSheet | null,
+        change,
+      })
       sheets.push({
         personId: user.id,
         ...run,

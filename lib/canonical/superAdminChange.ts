@@ -88,13 +88,14 @@ export function superAdminChangeQuestion(
 
 /**
  * Whether "Change Super Admin" shows, and may be used, on a person's Edit user page: only on the viewer's own page, and
- * only for the Super Admin. The company's creator is one even with no `isSuperAdmin` stored (`editUserAccess`).
+ * only for the Super Admin. The company's creator is one even with no `isSuperAdmin` stored (`editUserAccess`). 1.191.0:
+ * given the open `organizationId`, somebody whose own company is another one only as this company's creator.
  */
 export function canChangeSuperAdmin(
   viewer: Record<string, unknown> | null | undefined,
   target: Record<string, unknown> | null | undefined,
-  options?: { creatorUserId?: string | null } | null
+  options?: { creatorUserId?: string | null; organizationId?: string | null } | null
 ): boolean {
   if (!viewer?.id || viewer.id !== target?.id) return false
-  return editUserAccess(viewer, viewer, { creatorUserId: options?.creatorUserId }).targetIsSuperAdmin
+  return editUserAccess(viewer, viewer, options).targetIsSuperAdmin
 }

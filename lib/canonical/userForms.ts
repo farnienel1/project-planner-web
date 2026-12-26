@@ -4,9 +4,9 @@
  */
 import { LEAVE_DAYS_PER_YEAR_MAX, LEAVE_DAYS_PER_YEAR_MESSAGE } from './annualLeaveBalance'
 import { ownCompanyIsAnother } from './orgLineManagers'
+import { isSuperAdminHere } from './orgRoster'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import { invitePlaceholderUserWriteFields } from './inviteEmailClaim'
-import { isSuperAdminAccount, type LeaveSelfBookUser } from './leaveRequests'
 import { canChangeLineManager } from './peopleAccess'
 import { defaultTimesheetsEnabled } from './peopleDocuments'
 import { readStoredRates } from './payRate'
@@ -58,7 +58,8 @@ export type EditUserAccess = {
  * ghost's and, given `organizationId`, not of somebody whose own company is another one, except on their own page
  * (`sensitiveProfileBoxesShown`); `changeUserType`, `activeAction` never for the Super Admin; `trade` whoever may edit the person, a ghost
  * included. Pay is `canChangePersonPay`, delete `canDeleteUser`. `targetIsSuperAdmin` is about the person alone, so it
- * is answered with no viewer too.
+ * is answered with no viewer too. 1.191.0: given `organizationId`, the mark of somebody whose own company is another one
+ * does not count here (`isSuperAdminHere`), so an admin of this company edits them and turns them off here as anybody else.
  */
 export function editUserAccess(
   viewer: Row | null | undefined,
@@ -72,7 +73,7 @@ export function editUserAccess(
 ): EditUserAccess {
   const targetId = normalizeDocumentId(target?.id)
   const creator = normalizeDocumentId(options?.creatorUserId)
-  const targetIsSuperAdmin = (creator !== '' && creator === targetId) || isSuperAdminAccount(target as LeaveSelfBookUser | null)
+  const targetIsSuperAdmin = isSuperAdminHere({ organizationId: options?.organizationId, creatorUserId: creator, person: target })
   const nothing: EditUserAccess = {
     canEdit: false,
     targetIsSuperAdmin,

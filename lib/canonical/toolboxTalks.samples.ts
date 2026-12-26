@@ -154,6 +154,7 @@ export function toolboxTalkCases() {
   push('toolboxTalkNotNotifiedText', 'nobody', [0], toolboxTalkNotNotifiedText)
   push('toolboxTalkNotNotifiedText', 'one person', [1], toolboxTalkNotNotifiedText)
   push('toolboxTalkNotNotifiedText', 'a scheduled talk', [2, { scheduled: true }], toolboxTalkNotNotifiedText)
+  push('toolboxTalkNotNotifiedText', 'a RAMS', [2, { rams: true }], toolboxTalkNotNotifiedText)
   push('toolboxTalkAddRecipientsWrite', 'nobody chosen', [{ ...ADD, addedUserIds: [] }], toolboxTalkAddRecipientsWrite as never)
   push('toolboxTalkAddRecipientsWrite', 'deleted on another device', [{ ...ADD, issueId: 'gone', addedUserIds: ['U-2'] }], toolboxTalkAddRecipientsWrite as never)
   return out

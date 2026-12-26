@@ -12,6 +12,7 @@ import { create } from 'zustand'
 import { doc, onSnapshot, type DocumentData, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
+import { organizationIdsMatch, withSuperAdminHere } from '@/lib/orgMembership/webActiveOrg'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { setActiveOrganizationTimeZone } from '@/lib/orgTime/activeOrganizationZone'
 import { setActiveOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
@@ -48,9 +49,13 @@ function startListening(organizationId: string) {
       const data = snap.exists() ? snap.data() : null
       setActiveOrganizationTimeZone(organizationTimeZone(data && typeof data.countryCode === 'string' ? data.countryCode : null))
       // 1.28.0: a live creator change (Change Super Admin) reaches `rulebookPerson` too.
-      setActiveOrganizationIdentity({
-        organizationId,
-        creatorUserId: data && typeof data.creatorUserId === 'string' ? data.creatorUserId : null,
+      const creatorUserId = data && typeof data.creatorUserId === 'string' ? data.creatorUserId : null
+      setActiveOrganizationIdentity({ organizationId, creatorUserId })
+      // 1.191.0: who is Super Admin here, asked again now the creator is known (or has changed).
+      useAuthStore.setState((state) => {
+        if (!state.user || !organizationIdsMatch(state.user.organizationId, organizationId)) return state
+        const user = withSuperAdminHere(state.user, creatorUserId)
+        return user === state.user ? state : { user }
       })
       useOrganizationDocumentStore.setState({
         organizationId,

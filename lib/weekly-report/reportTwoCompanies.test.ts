@@ -8,10 +8,13 @@ import { NextRequest } from 'next/server'
 import type { Booking, Project, User } from '@/types'
 import { GET as bankHolidays } from '../../app/api/bank-holidays/route'
 import type { PayProfileDocument } from '../canonical'
+import { DEFAULT_INVOICING } from '../canonical/organizationSettings'
+import { PAID_AT_A, sheetAtB, signedAtB } from '../canonical/ownCompany.samples'
 import { parseOrgUser } from '../firebase/parseUser'
 import { installFakeFirestore } from '../owner/fakeFirestoreRest'
 import { resetRateLimitForTests } from '../security/rateLimit'
 import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage'
+import { weeklyReportTimesheetLoad } from './loadTimesheetFeed'
 import { reportUsersWithOwnPay } from './reportPeople'
 import { buildWeeklyReportData } from './weeklyReportData'
 import { weeklyReportSections } from './weeklyReportSections'
@@ -62,6 +65,21 @@ test('a company where nobody opened another one gets the very same list back, wh
   const users = [user('org-a'), user('ORG-A')]
   assert.equal(reportUsersWithOwnPay('org-a', users, () => ({ subjectId: 'jo', fields: { dayRate: 1 } })), users)
   assert.equal(joPay(user('org-a'), null).total, 500)
+})
+
+test('1.191.0: the check line reads a signed sheet at what they signed when their own company is another one, else at the rate here', () => {
+  const { bookings, jobs, policyState } = sheetAtB()
+  const amounts = (organizationId: string) =>
+    weeklyReportTimesheetLoad({
+      users: reportUsersWithOwnPay('B', [parseOrgUser('SAM', { ...stored, ...PAID_AT_A, email: 'sam@x.test', organizationId, dayRate: 180 })!], () => null),
+      storedSheets: [{ id: `timesheet_SAM_${Date.UTC(2026, 11, 1) / 1000}`, data: { userId: 'SAM', weekStart: '2026-12-01T00:00:00.000Z', weekEnd: '2026-12-15T00:00:00.000Z', ...signedAtB(PAID_AT_A) } }],
+      bookings: bookings.map((row) => ({ ...row, date: new Date(row.date as string) })) as unknown as Booking[],
+      projects: jobs as unknown as Project[], smallWorks: [], operatives: [], managerSiteBookings: [],
+      rangeStart: new Date('2026-12-01T00:00:00Z'), rangeEnd: new Date('2026-12-15T00:00:00Z'),
+      invoicing: DEFAULT_INVOICING, payrollPolicyState: policyState, bookingsCoverFromDayKey: '', timeZone: 'Europe/London',
+    }).sheets[0].payrollLines!.map((line) => line.amount)
+  assert.deepEqual(amounts('A'), [250, 250])
+  assert.deepEqual(amounts('B'), [180, 180], 'somebody of this company: as before')
 })
 
 const realFetch = globalThis.fetch

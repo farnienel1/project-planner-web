@@ -1,6 +1,8 @@
 import type { User } from '@/types'
 import { canManageOperativesOnly, canManageUsers } from '@/lib/navigation/menuPermissions'
 import { canViewOperatives } from '@/lib/permissions'
+import { ownCompanyIsAnother } from '@/lib/canonical/orgLineManagers'
+import { isSuperAdminHere } from '@/lib/canonical/orgRoster'
 import { editUserAccess } from '@/lib/canonical/userForms'
 import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
 
@@ -39,6 +41,17 @@ export function isManageableOperative(target: User, openOrganizationId: string |
 }
 
 /**
+ * Rulebook 1.191.0 `isSuperAdminHere`: of somebody whose own company is another one, whether they made the open company
+ * (while that is not known, the mark on their account). Of everybody else the mark, as before; their creator without a mark
+ * is asked about apart, by `editUserAccess`.
+ */
+export function markedSuperAdminHere(target: User): boolean {
+  const open = activeOrganizationIdentity()
+  if (!ownCompanyIsAnother({ organizationId: open?.organizationId, homeOrganizationId: target.homeOrganizationId || target.organizationId })) return target.isSuperAdmin === true
+  return isSuperAdminHere({ ...open, person: { ...target } })
+}
+
+/**
  * May the signed-in person open Edit user for `target` and change their details (rulebook §11 / §16)?
  *   - Admins and super admins (`canManageUsers`): anyone but the Super Admin, unless they are the Super Admin.
  *   - A manager with the Operatives permission where the rules accept their writes (`canManageOperativesOnly`, which
@@ -50,10 +63,10 @@ export function isManageableOperative(target: User, openOrganizationId: string |
  */
 export function canEditTargetUser(current: User | null, target: User): boolean {
   if (!current) return false
-  if (target.isSuperAdmin && !current.isSuperAdmin) return false
+  if (markedSuperAdminHere(target) && !current.isSuperAdmin) return false
   // Rulebook 1.128.0 `editUserAccess`: the organisation's creator counts as the Super Admin even with no stored flag.
-  const creatorUserId = activeOrganizationIdentity()?.creatorUserId
-  if (!editUserAccess({ ...current }, { ...target }, { creatorUserId }).canEdit) return false
+  const open = activeOrganizationIdentity()
+  if (!editUserAccess({ ...current }, { ...target }, { creatorUserId: open?.creatorUserId, organizationId: open?.organizationId }).canEdit) return false
   if (canManageUsers(current)) return true
   if (!canManageOperativesOnly(current)) return false
   if (target.id === current.id) return false
@@ -94,7 +107,7 @@ export function canEditIdentityDetails(current: User | null, target: User): bool
 
 /** `superAdmin`: the caller's own Super Admin answer (rulebook 1.132.0: the organisation's creator counts with no flag stored). */
 export function roleLabel(user: User, superAdmin?: boolean): string {
-  if (superAdmin ?? user.isSuperAdmin) return 'Super Admin'
+  if (superAdmin ?? markedSuperAdminHere(user)) return 'Super Admin'
   if (user.permissions.adminAccess || user.role === 'admin') return 'Administrator'
   if (user.permissions.operativeMode) return 'Operative'
   if (user.permissions.manager) return 'Manager'
@@ -102,7 +115,7 @@ export function roleLabel(user: User, superAdmin?: boolean): string {
 }
 
 export function setupSectionTitle(user: User, superAdmin?: boolean): string {
-  if (superAdmin ?? user.isSuperAdmin) return 'Super Admin setup'
+  if (superAdmin ?? markedSuperAdminHere(user)) return 'Super Admin setup'
   if (user.permissions.adminAccess || user.role === 'admin') return 'Administrator setup'
   if (user.permissions.operativeMode) return 'Operative setup'
   if (user.permissions.manager) return 'Manager setup'

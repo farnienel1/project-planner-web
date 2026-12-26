@@ -5,8 +5,10 @@ import { membershipPermissions } from '@/lib/orgMembership/orgRoleFlags'
 import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
 import {
   chooseSessionOrganization,
+  isSuperAdminHere,
   organizationIdsMatch,
   organizationSelfManageFlags,
+  ownCompanyIsAnother,
   provisionalOrganizationId,
   webSessionOrganizationStorageKey,
   type OrgAccessProbe,
@@ -221,6 +223,17 @@ export function applyDeviceOrgMembership(
   membership: Record<string, unknown> | null,
   listedRole?: string | null
 ): User {
+  const here = deviceOrgMembership(user, documentOrganizationId, activeOrganizationId, membership, listedRole)
+  return here === user ? user : withSuperAdminHere(here, openOrganizationCreator(here.organizationId))
+}
+
+function deviceOrgMembership(
+  user: User,
+  documentOrganizationId: string,
+  activeOrganizationId: string,
+  membership: Record<string, unknown> | null,
+  listedRole?: string | null
+): User {
   const organizationId = activeOrganizationId || documentOrganizationId
   if (!organizationId) return user
   // iOS loadDeviceSessionProfile: the shared user document is this company's profile.
@@ -270,7 +283,15 @@ export function applyDeviceOrgMembership(
 
   const membershipRole = membership.role || listedRole
   const stub = explicitPermissionKeys(membership).size === 0
-  if (stub && (isAdminRole(membershipRole) || user.isSuperAdmin === true)) {
+  // 1.191.0: a role and nothing else is the level here (`organizationLevelFor`), also for a Super Admin of their own company;
+  // this company's creator stays an admin (before the creator is known, whoever its list has as an admin).
+  // An account that stores this company as a path is in its own company: as before.
+  const elsewhere = ownCompanyIsAnother({ organizationId, homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId })
+  const creatorHere = openOrganizationCreator(organizationId)
+  const adminByMark =
+    user.isSuperAdmin === true &&
+    (!elsewhere || !membershipRole || (creatorHere ? organizationIdsMatch(creatorHere, user.id) : isAdminRole(listedRole)))
+  if (stub && (isAdminRole(membershipRole) || adminByMark)) {
     return {
       ...user,
       organizationId,
@@ -294,7 +315,8 @@ export function applyDeviceOrgMembership(
       ? Role.OPERATIVE
       : permissions.manager
         ? Role.MANAGER
-        : roleFrom(membership.role, user.role)
+        : // A word that is no level reads as the list here says, never as the level in their own company.
+          roleFrom(membership.role, elsewhere ? roleFrom(listedRole, membershipRole ? Role.BASIC : user.role) : user.role)
 
   return {
     ...user,
@@ -313,6 +335,19 @@ export function applyDeviceOrgMembership(
       siteAudit: operativeMode ? permissions.siteAudit : true,
     },
   }
+}
+
+/**
+ * Rulebook 1.191.0 §11 (`isSuperAdminHere`): in a company that is not the one on their account the signed-in person is
+ * Super Admin only as its creator. The mark on their account is their own company's: somebody who passed this company on,
+ * and a Super Admin elsewhere who was invited here, is an admin here. Until the creator is known nothing is taken away; the
+ * auth store and the company's live document ask again once it is.
+ */
+export function withSuperAdminHere(user: User, creatorUserId: string | null | undefined): User {
+  if (!creatorUserId || !user.homeOrganizationId || !ownCompanyIsAnother({ organizationId: user.organizationId, homeOrganizationId: user.homeOrganizationId })) return user
+  const admin = user.role === Role.ADMIN || user.permissions.adminAccess
+  const isSuperAdmin = admin && isSuperAdminHere({ organizationId: user.organizationId, creatorUserId, person: { id: user.id, homeOrganizationId: user.homeOrganizationId } })
+  return user.isSuperAdmin === isSuperAdmin ? user : { ...user, isSuperAdmin }
 }
 
 /** The session user while the open company is still being read; their home company stays the one on the user document. */
@@ -352,13 +387,17 @@ export function sessionUserForOrganizationProbe(
     !organizationIdsMatch(organizationId, documentOrganizationId)
   if (unconfirmedElsewhere) {
     // Rulebook 1.30.2: no self-manage toggle from the home company while this company is unconfirmed.
-    const here = organizationSelfManageFlags({ organizationId, userId: user.id, membership: null, creatorUserId: openOrganizationCreator(organizationId) })
-    return {
-      ...user,
-      organizationId,
-      homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
-      permissions: { ...user.permissions, annualLeaveSelfBook: here.annualLeaveSelfBook, timesheetSelfSign: here.timesheetSelfSign },
-    }
+    const creator = openOrganizationCreator(organizationId)
+    const here = organizationSelfManageFlags({ organizationId, userId: user.id, membership: null, creatorUserId: creator })
+    return withSuperAdminHere(
+      {
+        ...user,
+        organizationId,
+        homeOrganizationId: user.homeOrganizationId ?? documentOrganizationId,
+        permissions: { ...user.permissions, annualLeaveSelfBook: here.annualLeaveSelfBook, timesheetSelfSign: here.timesheetSelfSign },
+      },
+      creator
+    )
   }
   return applyDeviceOrgMembership(
     user,

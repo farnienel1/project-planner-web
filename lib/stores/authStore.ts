@@ -45,6 +45,7 @@ import {
   readWebActiveOrg,
   rememberedOrgWasDenied,
   sessionUserForOrganizationProbe,
+  withSuperAdminHere,
   writeWebActiveOrg,
 } from '@/lib/orgMembership/webActiveOrg'
 import { sessionUserFromCurrentDocument } from '@/lib/auth/sessionUserFromCurrentDocument'
@@ -477,7 +478,7 @@ function publishOrganization(
   useAuthStore.setState((state) => {
     if (token !== organizationHydration || signingOut) return state
     if (state.user?.id !== uid || !organizationIdsMatch(state.user.organizationId, organizationId)) return state
-    return { organization: built.organization }
+    return { organization: built.organization, user: withSuperAdminHere(state.user, built.organization.creatorUserId) }
   })
   return built
 }

@@ -1,0 +1,66 @@
+/**
+ * Rulebook 1.191.0 §11 (`isActiveHere`): whether somebody whose own company is another one is active in the open company.
+ * It is on their membership here, which only admins may read; without it this company's own Operatives and Managers
+ * entries say it (`ownStaffRows`). This module keeps what was read of both, so the people list, its live changes, the profile and Edit user all
+ * show the same. Everybody else is never changed here.
+ */
+import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
+import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { ownStaffRows } from '@/lib/canonical/linkedRosterRow'
+import { isActiveHere } from '@/lib/canonical/orgRoster'
+import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
+import type { User } from '@/types'
+
+type Data = Record<string, unknown>
+const keyOf = (organizationId: string, userId: string) => `${organizationId}|${userId}`.toLowerCase()
+const membershipRef = (organizationId: string, userId: string) => doc(getFirebaseDb(), 'users', userId, 'orgMemberships', organizationId)
+
+/** By company and person: their membership here; null when they have none. Not held: never read, or not theirs to read. */
+const memberships = new Map<string, Data | null>()
+type Row = { id: string; data: Data }
+/** This company's own Operatives and Managers entries, users documents and email claims, as the people list last read them. */
+type StaffHere = { organizationId: string; rows: ReadonlyArray<Row>; users: ReadonlyArray<Row>; emailClaims: Readonly<Record<string, string>> | null }
+let staff: StaffHere = { organizationId: '', rows: [], users: [], emailClaims: null }
+
+/** Reads the membership here. Refused or failed, what was held stays. Never throws. */
+export async function readMembershipHere(organizationId: string, userId: string): Promise<Data | null> {
+  if (!organizationId || !userId) return null
+  try {
+    const snap = await getDoc(membershipRef(organizationId, userId))
+    memberships.set(keyOf(organizationId, userId), snap.exists() ? (snap.data() as Data) : null)
+  } catch {
+    /* A manager may not read it. */
+  }
+  return memberships.get(keyOf(organizationId, userId)) ?? null
+}
+
+/** Hears the membership here, so another admin's Deactivate shows without a reload. Refused: nothing more is heard. */
+export function watchMembershipHere(organizationId: string, userId: string, changed: () => void): Unsubscribe {
+  return onSnapshot(
+    membershipRef(organizationId, userId),
+    (snap) => {
+      memberships.set(keyOf(organizationId, userId), snap.exists() ? (snap.data() as Data) : null)
+      changed()
+    },
+    () => undefined
+  )
+}
+
+export function holdStaffHere(next: StaffHere): void {
+  staff = next
+}
+
+/** A Deactivate or Reactivate here that went through. */
+export function holdStatusHere(organizationId: string, userId: string, isActive: boolean): void {
+  const key = keyOf(organizationId, userId)
+  memberships.set(key, { ...memberships.get(key), accountActive: isActive })
+}
+
+export function withStatusHere(user: User, organizationId: string): User {
+  if (!isOfAnotherCompany(organizationId, user)) return user
+  const membership = memberships.get(keyOf(organizationId, user.id)) ?? null
+  const staffRows =
+    membership || staff.organizationId !== organizationId ? [] : ownStaffRows({ ...staff, user: { id: user.id, data: { ...user } } }).map((row) => row.data)
+  const isActive = isActiveHere({ organizationId, person: { ...user }, membership, staffRows })
+  return user.isActive === isActive ? user : { ...user, isActive }
+}
