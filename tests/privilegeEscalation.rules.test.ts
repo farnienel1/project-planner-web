@@ -25,6 +25,9 @@ const rules = readFileSync(process.env.RULES_PATH || path.join(root, 'firestore.
 
 let env: RulesTestEnvironment
 const ORG = 'pe-org'
+/** Ids of new companies (rulebook 1.194.1): a UUID in small letters (web) or in capitals (iOS). */
+const NEW_ORG = '5e2a9c10-4b7d-4a63-9f21-7c0d8e6b1a34'
+const NEW_ORG_IOS = 'C71E0B5A-92D4-4E38-8A6F-13B5D7F9E024'
 const FOUNDER = 'pe-founder'
 const ADMIN = 'pe-admin'
 const MGR = 'pe-mgr' // a manager with the Operatives toggle
@@ -155,18 +158,18 @@ test('D organisation create: only the exact create shape, the creator alone as a
   await seed()
   const evil = env.authenticatedContext('pe-evil', { email: 'pe-evil@test.com', email_verified: false }).firestore()
   const base = organizationCreateFields({ name: 'Evil', creatorUserId: 'pe-evil', createdAt: NOW, updatedAt: NOW }) as Record<string, unknown>
-  await assertFails(setDoc(doc(evil, 'organizations', 'neworg'), {
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), {
     name: 'X', creatorUserId: 'pe-evil', members: { 'pe-evil': 'admin', [MGR]: 'operative' },
     billing: { status: 'active', accessOpen: true, mrrPence: 99900 },
   })) // D1
-  await assertFails(setDoc(doc(evil, 'organizations', 'o2'), { ...base, billing: { ...(base.billing as object), status: 'active' } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o3'), { ...base, billing: { ...(base.billing as object), accessOpen: true } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o4'), { ...base, billing: { ...(base.billing as object), trialUsed: true } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o5'), { ...base, subscription: { status: 'active' } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o6'), { ...base, members: { 'pe-evil': 'admin', [MGR]: 'manager' } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o7'), { ...base, creatorUserId: MGR }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o8'), { ...base, deletion: { status: 'scheduled' } }))
-  await assertFails(setDoc(doc(evil, 'organizations', 'o9'), { ...base, isInternal: true }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, billing: { ...(base.billing as object), status: 'active' } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, billing: { ...(base.billing as object), accessOpen: true } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, billing: { ...(base.billing as object), trialUsed: true } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, subscription: { status: 'active' } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, members: { 'pe-evil': 'admin', [MGR]: 'manager' } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, creatorUserId: MGR }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, deletion: { status: 'scheduled' } }))
+  await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, isInternal: true }))
 })
 
 test('E tasks and operatives rows: an operative completes their task and edits only their own qualifications', async () => {
@@ -249,7 +252,7 @@ test('sweep: privileged keys on organisation, notification, idea, task, operativ
   const base = organizationCreateFields({ name: 'Evil', creatorUserId: 'pe-evil', createdAt: NOW, updatedAt: NOW }) as Record<string, unknown>
   for (const extra of [{ billing: { status: 'active' } }, { members: { 'pe-evil': 'admin', x: 'admin' } }, { creatorUserId: 'x' },
     { deletion: { status: 'scheduled' } }, { platformOwner: true }, { role: 'admin' }]) {
-    await assertFails(setDoc(doc(evil, 'organizations', 'sw-org'), { ...base, ...extra }))
+    await assertFails(setDoc(doc(evil, 'organizations', NEW_ORG), { ...base, ...extra }))
   }
   const op = await db(OP)
   const n = { organizationId: ORG, type: 'task_created', title: 'T', message: 'M', userId: ADMIN, isRead: false, createdAt: NOW, actorUserId: OP }
@@ -350,13 +353,13 @@ test('positive: organisation create from the web setup wizard and from iOS sign-
       warningDetection: { detectClashes: true }, invoicing: { paymentRunMode: 'date_ranges', payePayday: 25 },
     },
   }) as Record<string, unknown>
-  await assertSucceeds(setDoc(doc(founder, 'organizations', 'pe-new-org'), web))
+  await assertSucceeds(setDoc(doc(founder, 'organizations', NEW_ORG), web))
   const ios = organizationCreateFields({
     name: 'iOS Co', creatorUserId: 'pe-new', planKey: null, createdAt: NOW, updatedAt: NOW, setupFields: { countryCode: 'GB' }, settings: {},
   }) as Record<string, unknown>
-  await assertSucceeds(setDoc(doc(founder, 'organizations', 'pe-ios-org'), ios))
+  await assertSucceeds(setDoc(doc(founder, 'organizations', NEW_ORG_IOS), ios))
   // The founder's own email claim right after the create (their token has no claims for the new company yet).
-  await assertSucceeds(setDoc(doc(founder, 'organizations', 'pe-new-org', 'userEmails', 'pe-new@test.com'), { userId: 'pe-new' }))
+  await assertSucceeds(setDoc(doc(founder, 'organizations', NEW_ORG, 'userEmails', 'pe-new@test.com'), { userId: 'pe-new' }))
 })
 
 test('positive: leave, notifications, feedback, tasks, operative rows, confirmations and sessions', async () => {
